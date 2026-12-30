@@ -45,8 +45,8 @@ theorem GivesRel.putOff (given : GivesRel mem laws config key cookieKey deviceMt
     TcpLayerTopTimersBurstHost.prepare_retry_flight_spec now base.1.toRel prepared
   have holders : HoldersKept mem s next :=
     ((RowsKept.refl s).of_prepare (laws := laws) prepared).holders.trans
-      (.of_waiting laws ((chosen hd rfl).imp_right fun ⟨i, row, chose, slot, _⟩ => ⟨i, row, chose, slot⟩)
-        waited deferred)
+      ((RowsRel.of_waiting laws ((chosen hd rfl).imp_right fun ⟨i, row, chose, slot, _⟩ => ⟨i, row, chose, slot⟩)
+        waited deferred).mono fun _ _ _ kept => kept.1)
   dsimp only
   simp only [settleForm_clock]
   exact ⟨row, marked, next, es, isRow, waited, deferred,

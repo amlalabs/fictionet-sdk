@@ -22,7 +22,7 @@ private def testCfgOf : Unit → NamedConfig := fun _ => .all
 private def ackArr : Arriving where
   source := .v4 0
   destination := .v4 0
-  s := ⟨[], { segment := () }, ⟨.v4 0, []⟩⟩
+  s := ⟨[], { segment := () }, ⟨.v4 0, [], 0⟩⟩
   seg :=
     { header :=
         { srcPort := 1, dstPort := 2, seq := 0, ack := 0, dataOffset := 5, reserved := 0,
@@ -136,9 +136,9 @@ theorem witness_owed_not_finished (cfg : EndpointConfig) (bs : Bytes) :
 /-- Positive witness: draining the owed reply via `sendReply` empties
 `owedState` and satisfies `owedState = some OwedState.empty`. -/
 theorem witness_owed_then_sent_queue (bs : Bytes) :
-    owedState ([.closedOwe 0 ackArr rstReply bs, .sendReply 0 ackArr rstReply bs] :
+    owedState ([.closedOwe 0 ackArr rstReply bs, .sendReply 0 ackArr 0 rstReply bs] :
       List (CallsEv Unit)) = some OwedState.empty := by
-  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty]
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty, ackArr]
 
 /-- An arrival like `ackArr`, from another host. -/
 private def otherArr : Arriving := { ackArr with source := .v4 9 }
@@ -147,32 +147,66 @@ private def otherArr : Arriving := { ackArr with source := .v4 9 }
 another, which stays owed. -/
 theorem witness_reply_passes_one_to_another_host (bs : Bytes) :
     owedState ([.closedOwe 0 otherArr rstReply bs, .closedOwe 0 ackArr rstReply bs,
-        .sendReply 0 ackArr rstReply bs] : List (CallsEv Unit)) =
-      some ⟨[.reply otherArr rstReply bs], []⟩ := by
-  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty,
+        .sendReply 0 ackArr 0 rstReply bs] : List (CallsEv Unit)) =
+      some ⟨[.reply otherArr 0 rstReply bs], []⟩ := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty,
     otherArr, ackArr]
 
-/-- Negative witness: a reply never goes before an older one to the same
-host. -/
+/-- Negative witness: a reply never goes before an older one from the same address
+to the same host with the same type of service. -/
 theorem witness_reply_before_older_to_same_host_refused {first second : Bytes}
     (differ : first ≠ second) :
     owedState ([.closedOwe 0 ackArr rstReply first, .closedOwe 0 ackArr rstReply second,
-        .sendReply 0 ackArr rstReply second] : List (CallsEv Unit)) = none := by
-  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty, differ]
+        .sendReply 0 ackArr 0 rstReply second] : List (CallsEv Unit)) = none := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty, ackArr, differ]
 
-/-- Negative witness: nor before an older connection `<RST>` to that host. -/
+/-- Negative witness: nor before an older connection `<RST>` of that kind. -/
 theorem witness_reply_before_older_reset_to_same_host_refused (x : Rx) (m : RecvMore)
     (bs : Bytes) :
     owedState ([.connRstOwe 0 1 testPair x m testTx testMore, .closedOwe 0 ackArr rstReply bs,
-        .sendReply 0 ackArr rstReply bs] : List (CallsEv Unit)) = none := by
-  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty,
+        .sendReply 0 ackArr 0 rstReply bs] : List (CallsEv Unit)) = none := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty,
+    testPair, testMore, ackArr]
+
+/-- Positive witness: a reply goes before an older connection `<RST>` to the same
+host with another type of service, which stays owed. -/
+theorem witness_reply_passes_one_of_another_service (x : Rx) (m : RecvMore) (bs : Bytes) :
+    owedState ([.connRstOwe 0 1 testPair x m testTx { testMore with diffserv := 4 }, .closedOwe 0 ackArr rstReply bs,
+        .sendReply 0 ackArr 0 rstReply bs] : List (CallsEv Unit)) =
+      some ⟨[.conn (.v4 0) (.v4 0) testTx { testMore with diffserv := 4 }], []⟩ := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty,
     testPair, ackArr]
+
+/-- Positive witness: a reply goes before an older connection `<RST>` to the same
+host from another address of ours, which stays owed. -/
+theorem witness_reply_passes_one_of_another_address (x : Rx) (m : RecvMore) (bs : Bytes) :
+    owedState ([.connRstOwe 0 1 { testPair with localSocket := ⟨.v4 7, testPair.localSocket.port⟩ } x m testTx testMore,
+        .closedOwe 0 ackArr rstReply bs, .sendReply 0 ackArr 0 rstReply bs] : List (CallsEv Unit)) =
+      some ⟨[.conn (.v4 7) (.v4 0) testTx testMore], []⟩ := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty,
+    testPair, ackArr]
+
+/-- The arrival `ackArr` with the Diffserv field `service`. -/
+private def ackArrWith (service : Nat) : Arriving :=
+  { ackArr with s := { ackArr.s with ip := { ackArr.s.ip with diffserv := service } } }
+
+/-- Positive witness: a reset that belongs to no connection leaves with the Diffserv field of the segment it answers. -/
+theorem witness_reset_has_the_arrivals_service (service : Nat) (bs : Bytes) :
+    owedState ([.closedOwe 0 (ackArrWith service) rstReply bs, .sendReply 0 (ackArrWith service) service rstReply bs] :
+      List (CallsEv Unit)) = some OwedState.empty := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty, ackArrWith]
+
+/-- Negative witness: it never leaves with another. -/
+theorem witness_reset_with_another_service_refused {service other : Nat} (differ : service ≠ other) (bs : Bytes) :
+    owedState ([.closedOwe 0 (ackArrWith service) rstReply bs, .sendReply 0 (ackArrWith service) other rstReply bs] :
+      List (CallsEv Unit)) = none := by
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty, ackArrWith, differ]
 
 /-- Negative witness: emitting a reply when none was owed fails `owedState`
 and is rejected by `HostCalls.form.Allowed`. -/
 theorem witness_unsolicited_reply_rejected (cfg : EndpointConfig) (bs : Bytes) :
     ¬ (form Unit testCfgOf () 0 cfg).Allowed
-        [.sendReply 0 ackArr rstReply bs] := by
+        [.sendReply 0 ackArr 0 rstReply bs] := by
   rintro ⟨-, ⟨q, hq⟩, -⟩
   simp [owedState, owedFrom, owedStep, takeOldestTo, OwedState.empty] at hq
 
@@ -182,14 +216,14 @@ theorem witness_unsolicited_reply_rejected (cfg : EndpointConfig) (bs : Bytes) :
 theorem witness_abort_flush_interleaved_pos (bs : Bytes) :
     owedState ([.abortOwe 5 1 testPair testTx testMore,
                 .closedOwe 6 ackArr rstReply bs,
-                .sendReply 7 ackArr rstReply bs,
+                .sendReply 7 ackArr 0 rstReply bs,
                 .flushAbort 8 1,
                 .sendConnReply 8 (.v4 0) (.v4 0) testTx testMore] :
       List (CallsEv Unit)) = some OwedState.empty ∧
     CallsEv.above (Message := Unit) (.abortOwe 5 1 testPair testTx testMore) = [.call 1 .abort] ∧
     CallsEv.up (Message := Unit) (.abortOwe 5 1 testPair testTx testMore) = [.user 1 .taken] ∧
     CallsEv.down (Message := Unit) (.abortOwe 5 1 testPair testTx testMore) = [] := by
-  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty, eraseFirstAbort,
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty, ackArr, eraseFirstAbort,
     testPair, CallsEv.above, CallsEv.up, CallsEv.down]
 
 /-- Negative witness: an `abortOwe` whose `<RST>` has not been flushed and sent
@@ -216,7 +250,7 @@ theorem witness_keep_alive_abort_owe_pos :
     CallsEv.up (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
     CallsEv.below (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
     CallsEv.down (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] := by
-  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, OwedState.empty, eraseFirstAbort, toHostLog,
+  simp [owedState, owedFrom, owedStep, takeOldestTo, QueuedReply.way, OwedState.empty, eraseFirstAbort, toHostLog,
     testPair, testTx, CallsEv.above, CallsEv.up, CallsEv.below, CallsEv.down]
 
 /-- Negative witness: a `keepAliveAbortOwe` whose `<RST>` has not been flushed and
@@ -446,7 +480,7 @@ private def listenResetSyn : Segment :=
 
 private def listenResetInput : SegmentIn :=
   { bytes := WireRoundTrip.encode listenResetNet listenResetSyn
-    ip := ⟨listenResetDst, []⟩
+    ip := ⟨listenResetDst, [], 0⟩
     facts := { segment := () } }
 
 private def listenResetDecoded : Segment := WireRoundTrip.sent listenResetNet listenResetSyn

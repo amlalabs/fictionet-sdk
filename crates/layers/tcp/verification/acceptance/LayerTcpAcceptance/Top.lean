@@ -38,8 +38,9 @@ theorem top_slot_none (h : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice 
     (net : fictionet_proto_tcp.segment.Network) (dp : U16) :
     Tcp.persistent_listener_slot topMem h net dp = ok none := by
   unfold Tcp.persistent_listener_slot
+  simp only [topMem, emptyRows, bind_ok]
   rw [Tcp.persistent_listener_slot_loop.eq_def]
-  simp [topMem, emptyRows]
+  simp
 
 
 /-- The host without rows, with a cookie key. -/
@@ -181,7 +182,7 @@ theorem subLog_append {Msg : Type} (nm : Nat)
     | ignored _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
     | discarded _ _ _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
     | refused _ _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
-    | cookie _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
+    | cookie _ _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
     | cookieHeld _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
     | dropped _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
 
@@ -209,7 +210,7 @@ theorem subLog_mem {Msg : Type} (nm : Nat)
     | ignored _ _ => exact List.mem_cons_of_mem _ (ih hx)
     | discarded _ _ _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
     | refused _ _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
-    | cookie _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
+    | cookie _ _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
     | cookieHeld _ _ => exact List.mem_cons_of_mem _ (ih hx)
     | dropped _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
 
@@ -268,7 +269,7 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
     (hq : TcpProtoSpec.HostCalls.owedFrom st l = some st') :
     st.replies.length + st.aborts.length ≤ st'.replies.length + st'.aborts.length ∧
       (∀ e ∈ l, match e with
-        | .closedOwe _ _ _ _ | .listenOwe _ _ _ _ _ | .cookieOwe _ _ _ _
+        | .closedOwe _ _ _ _ | .listenOwe _ _ _ _ _ | .cookieOwe _ _ _ _ _
         | .connRstOwe _ _ _ _ _ _ _ | .abortOwe _ _ _ _ _ | .keepAliveAbortOwe _ _ _ _ _ =>
           st.replies.length + st.aborts.length < st'.replies.length + st'.aborts.length
         | _ => True) := by
@@ -299,7 +300,7 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
         | listenOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]; simp
-        | cookieOwe _ _ _ _ =>
+        | cookieOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]; simp
         | connRstOwe _ _ _ _ _ _ _ =>
@@ -316,9 +317,9 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
             rw [hf] at hs; simp only [Option.some.injEq] at hs; rw [← hs]
             have hlen := eraseFirstAbort_len hf
             simp only [List.length_append, List.length_singleton]; omega
-        | sendReply _ _ _ _ =>
+        | sendReply _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
-        | unsentReply _ _ _ _ _ =>
+        | unsentReply _ _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | sendConnReply _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
@@ -366,7 +367,7 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
         | connRstOwe _ _ _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
-        | cookieOwe _ _ _ _ =>
+        | cookieOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
         | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
@@ -378,7 +379,7 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
         | closedOwe _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | listenOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | connRstOwe _ _ _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
-        | cookieOwe _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
+        | cookieOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | _ => trivial
 
@@ -747,7 +748,7 @@ theorem toHostLog_below_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.Calls
       exact ⟨h1, ih h.2⟩
     | closedOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | listenOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
-    | cookieOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
+    | cookieOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | connRstOwe _ _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.below,
@@ -771,7 +772,7 @@ theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.CallsE
       (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
       (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr) ∧
       (∀ t nm p tx mr, z ≠ .keepAliveAbortOwe t nm p tx mr) ∧
-      (∀ t a r bs, z ≠ .cookieOwe t a r bs)) :
+      (∀ t a diffserv r bs, z ≠ .cookieOwe t a diffserv r bs)) :
     ∀ d ∈ (TcpProtoSpec.HostCalls.toHostLog l).flatMap TcpProtoSpec.HostForm.HostEv.down,
       ∀ src dst b ec df m, d ≠ .conn src dst (.segment b ec df m) := by
   induction l with
@@ -786,7 +787,7 @@ theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.CallsE
     | connRstOwe t nm p x m tx mr => exact absurd rfl (hz.2.2.1 t nm p x m tx mr)
     | abortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2.1 t nm p tx mr)
     | keepAliveAbortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2.2.1 t nm p tx mr)
-    | cookieOwe t a r bs => exact absurd rfl (hz.2.2.2.2.2 t a r bs)
+    | cookieOwe t a diffserv r bs => exact absurd rfl (hz.2.2.2.2.2 t a diffserv r bs)
     | host he =>
       intro d hd
       have hhe : he.down = [] := h.1

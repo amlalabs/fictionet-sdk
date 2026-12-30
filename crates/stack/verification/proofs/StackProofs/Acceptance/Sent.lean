@@ -390,12 +390,13 @@ def connectionPath (nm : TcpName) (c : Inc fictionet_interface_datagrams.IcmpMes
 
 /-- The ends of a reset that waits: ours, then the peer's. -/
 def endsOf : QueuedReply → List UInt8 × List UInt8
-  | .reply a _ _ => (wireOf a.destination, wireOf a.source)
+  | .reply a _ _ _ => (wireOf a.destination, wireOf a.source)
   | .conn source destination _ _ => (wireOf source, wireOf destination)
 
-/-- The type of service a reset that waits is sent with: that of its connection, which is part of its path. -/
+/-- The type of service a reset that waits is sent with: that of its connection, or
+the one the reply has. It is part of its path. -/
 def serviceOf : QueuedReply → Nat
-  | .reply .. => 0
+  | .reply _ diffserv _ _ => 4 * diffserv
   | .conn _ _ _ more => 4 * more.diffserv
 
 open Classical in

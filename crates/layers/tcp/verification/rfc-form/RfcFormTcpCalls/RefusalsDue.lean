@@ -131,7 +131,7 @@ theorem ArrivalsFrom.of_dated (dated : ∀ t nm pair x m tx more, .connRstOwe t 
       rcases List.mem_cons.mp inside with is | inside
       · exact skip is nofun
       · exact later nm y x inside arrives
-    | closedOwe _ _ _ _ | listenOwe _ _ _ _ _ | cookieOwe _ _ _ _ =>
+    | closedOwe _ _ _ _ | listenOwe _ _ _ _ _ | cookieOwe _ _ _ _ _ =>
       rcases List.mem_cons.mp inside with is | inside
       · cases is
       · exact later nm y x inside arrives

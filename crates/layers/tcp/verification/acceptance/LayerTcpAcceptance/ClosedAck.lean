@@ -20,7 +20,7 @@ def closedAckBelow : TcpProtoSpec.HostCalls.CallsBelow fictionet_interface_datag
       { bytes := List.map (fun b : U8 => UInt8.ofNat b.val) (sl closedAckBytes).val,
         facts := { segment := (), broadcastDestination := false, sourceValid := true,
                    more := false, ce := false, returnRoute := none, sourceUnspecified := false },
-        ip := { localAddress := .v4 0xC6336402#32, ipOptions := [] } })
+        ip := { localAddress := .v4 0xC6336402#32, ipOptions := [], diffserv := 0 } })
 
 theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : TcpProtoSpec.EndpointConfig}
@@ -47,13 +47,14 @@ theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec
   cases e with
   | closedOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
   | listenOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
-  | cookieOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
+  | cookieOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
   | connRstOwe _ _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
   | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
     simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
   | flushAbort _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
-  | sendReply _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
-  | unsentReply _ _ _ _ reason => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
+  | sendReply _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+  | unsentReply _ _ _ _ _ reason => cases reason <;>
+      simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
   | sendConnReply _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
   | unsentConnReply _ _ _ _ _ reason => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
   | unsentSeg _ _ _ _ reason _ => cases reason <;> simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostCalls.IpRefusal.below] at hfe
@@ -83,7 +84,7 @@ theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec
     rw [htake] at hevok
     cases hev with
     | refused _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below] at hfe
-    | cookie _ _ _ => simp [TcpProtoSpec.HostForm.EvOk] at hevok
+    | cookie _ _ _ _ => simp [TcpProtoSpec.HostForm.EvOk] at hevok
     | cookieHeld _ _ => simp [TcpProtoSpec.HostForm.EvOk] at hevok
     | dropped _ a why =>
       simp only [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
@@ -201,7 +202,7 @@ theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec
           (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
           (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr) ∧
           (∀ t nm p tx mr, z ≠ .keepAliveAbortOwe t nm p tx mr) ∧
-          (∀ t a r bs, z ≠ .cookieOwe t a r bs) := by
+          (∀ t a diffserv r bs, z ≠ .cookieOwe t a diffserv r bs) := by
         intro z hz
         have hm := hno_owe z (by rw [hsplit]; exact List.mem_append_left _ hz)
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -210,7 +211,7 @@ theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec
         · intro t nm p x m tx mr h; subst h; simp at hm
         · intro t nm p tx mr h; subst h; simp at hm
         · intro t nm p tx mr h; subst h; simp at hm
-        · intro t a r bs h; subst h; simp at hm
+        · intro t a diffserv r bs h; subst h; simp at hm
       have hab_pre := toHostLog_above_nil pre hpre_ab
       have hbel_pre := toHostLog_below_nil pre hpre_bel
       have hdown_pre := toHostLog_down_nil pre hpre_dn hpre_no_owe

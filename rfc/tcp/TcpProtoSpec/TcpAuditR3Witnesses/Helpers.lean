@@ -58,7 +58,7 @@ def sMore (addr : AddressesRoutes.Address := addr1) : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none, localAddress := addr }
 
 def rMore (addr : AddressesRoutes.Address := addr1) : RecvMore :=
-  { localAddress := addr, ipOptions := [] }
+  { localAddress := addr, ipOptions := [], diffserv := 0 }
 
 def fFin : Nat := 1
 def fSyn : Nat := 2

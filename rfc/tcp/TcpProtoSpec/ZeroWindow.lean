@@ -39,7 +39,7 @@ def sendMore : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none,
     localAddress := .v4 0x0a000001#32 }
 
-def recvMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [] }
+def recvMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [], diffserv := 0 }
 
 /-- The log of the open, the same for both runs. -/
 def opened : List Event := [.sent openSyn, .received zeroSynAck, .sent openAck]

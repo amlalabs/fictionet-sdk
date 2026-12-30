@@ -165,9 +165,7 @@ theorem set_hop_limit_zero_wit :
 theorem set_tos_row_wit :
     ∃ c', conn.Conn.set_tos asRef asMut asRefRuns asMutRuns row 0#u8 = ok c' := by
   rewrite [conn.Conn.set_tos_eq]
-  obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns
-    { row with settings := { row.settings with tos := 0#u8 &&& 252#u8 } }
-  exact ⟨_, by rw [hm, bind_ok]⟩
+  exact ⟨_, by rw [(refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns _).choose_spec, bind_ok]⟩
 
 
 theorem send_of_with_wit (tos : U8) (hl : Option U8) :

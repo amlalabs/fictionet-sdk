@@ -42,7 +42,7 @@ private def ecfg : EndpointConfig where
   challengeLimit := 100
   challengeIntervalMs := 1000
 private def sMore : SendMore := { diffserv := 0, ttl := 64, sourceRoute := none, localAddress := .v4 0x0a000001#32 }
-private def rMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [] }
+private def rMore : RecvMore := { diffserv := 0, localAddress := .v4 0x0a000001#32, ipOptions := [] }
 private def segment (sp dp : UInt16) (seq ack : UInt32) (flags : Nat) (window : UInt16) : Segment :=
   { header := { srcPort := sp, dstPort := dp, seq := seq, ack := ack, dataOffset := 5, reserved := 0,
                 flags := Flags.ofNat flags, window := window, checksum := 0, urgent := 0 }

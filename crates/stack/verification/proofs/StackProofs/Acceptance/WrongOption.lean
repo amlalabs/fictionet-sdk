@@ -85,7 +85,7 @@ def synAck : Rx :=
 def data : Tx := tx 11 (wire lp rp 1001 5001 24 65535 [] (List.replicate 100 65)) []
 
 def events : List (Entry IcmpMessage) :=
-  [.user 1 (.openActive (some here) false none), .sent openSyn more, .received synAck ⟨here, []⟩, .sent data more]
+  [.user 1 (.openActive (some here) false none), .sent openSyn more, .received synAck ⟨here, [], 0⟩, .sent data more]
 
 def record : Records :=
   { tcpLog := events.map fun e => .base (.host (.conn 0 ⟨some ⟨⟨here, lp⟩, ⟨there, rp⟩⟩, none, .entry e⟩)) }

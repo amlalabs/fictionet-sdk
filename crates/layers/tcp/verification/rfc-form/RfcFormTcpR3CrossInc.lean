@@ -140,14 +140,14 @@ private def mkRstArriving (reportedLocal : AddressesRoutes.Address) : Arriving :
     s := { bytes := rstBytes
            facts := { segment := (), broadcastDestination := false, sourceValid := true
                       more := false, ce := false, returnRoute := none }
-           ip := { localAddress := reportedLocal, ipOptions := [] } }
+           ip := { localAddress := reportedLocal, ipOptions := [], diffserv := 0 } }
     seg := rstSeg }
 
 private def mkDiscardSegIn (reportedLocal : AddressesRoutes.Address) : SegmentIn :=
   { bytes := []
     facts := { segment := (), broadcastDestination := false, sourceValid := true
                more := false, ce := false, returnRoute := none }
-    ip := { localAddress := reportedLocal, ipOptions := [] } }
+    ip := { localAddress := reportedLocal, ipOptions := [], diffserv := 0 } }
 
 private theorem rstBytes_received :
     Received net12 rstBytes (.accept rstSeg) := by

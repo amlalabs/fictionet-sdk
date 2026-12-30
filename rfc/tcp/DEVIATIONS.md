@@ -217,9 +217,16 @@ Kinds:
   CLOSED (2 MSL after TIME-WAIT, a reset, or ABORT), is released, or opens
   actively. TIME-WAIT counts as open, so a server that closes first keeps
   its port for other peers. The SYN,ACK carries a SYN cookie (RFC 4987
-  section 3.6). The peer's ACK of it is seated in the lowest record in
+  section 3.6), and the Diffserv field of the listener whose connection
+  keeps the port. The peer's ACK of it is seated in the lowest record in
   LISTEN when it arrives, and the connection goes on from there as if that
   record had taken the SYN. Without a cookie key nothing changes.
+  A Diffserv field that the program sets for its listener once that
+  connection's handshake is done does not reach the cookies: they keep the one
+  the port was opened with, or that was set before the handshake was done, for
+  as long as only that record keeps the port. In Linux the listener is a
+  socket of its own, and the next SYN,ACK has the new field
+  (`tcp_v4_send_synack`).
 - **RFC 9293 3.10.7.1:** "An incoming segment not containing a RST causes a
   RST to be sent in response."
 - **Kind:** Departs.

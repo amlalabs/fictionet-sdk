@@ -28,8 +28,8 @@ reads `HostForm.form` for a layer of calls:
 * `abortOwe` + `flushAbort`: queue an `ABORT` `<RST>` in `OwedState.aborts`
   (matching per-row `Reset::Owed`), then move it onto `OwedState.replies` when
   `offer_reset` / `flush_row_reset` flushes the row.
-* `sendReply` / `sendConnReply`: pop the oldest reset queued to its remote
-  address from `OwedState.replies` (`takeOldestTo`) and hand it down to IP.
+* `sendReply` / `sendConnReply`: pop the oldest reset queued for its way
+  from `OwedState.replies` (`takeOldestTo`) and hand it down to IP.
 * `unsentReply` / `unsentConnReply`: IP answered such a reset's
   SEND with a refusal (`StackBoundary.SendRefusal`, RFC 1122 §3.4); pop it
   from `OwedState.replies`.
@@ -142,7 +142,7 @@ inductive CallsEv (Message : Type) where
   /-- A <SYN> for a port a live connection keeps, answered with a cookie
   <SYN,ACK> (`HostEv.cookie`, RFC 4987 §3.6) queued to send in a later
   `prepare`/`emit` call, as a CLOSED reset is. -/
-  | cookieOwe (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
+  | cookieOwe (t : Nat) (a : Arriving) (diffserv : Nat) (reply : Segment) (bytes : Bytes)
   /-- A segment processed by a connection (`SYN-SENT` / `SYN-RECEIVED` bad ACK)
   whose `<RST>` reply is queued in `OwedState.replies` for a later `prepare`/`emit`
   (RFC 9293 §§3.10.7.3–3.10.7.4). -/
@@ -160,11 +160,11 @@ inductive CallsEv (Message : Type) where
   back of `OwedState.replies` (`offer_reset` / `flush_row_reset`). -/
   | flushAbort (t : Nat) (nm : Nat)
   /-- Emitting a queued CLOSED/LISTEN reset reply down to IP: the oldest reply
-  to its remote address (`takeOldestTo`), as in the three events below. -/
-  | sendReply (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
+  on its way (`takeOldestTo`), as in the three events below. -/
+  | sendReply (t : Nat) (a : Arriving) (diffserv : Nat) (reply : Segment) (bytes : Bytes)
   /-- Dropping a queued CLOSED/LISTEN reset reply after IP refused
   its SEND (RFC 1122 §3.4). -/
-  | unsentReply (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
+  | unsentReply (t : Nat) (a : Arriving) (diffserv : Nat) (reply : Segment) (bytes : Bytes)
       (reason : IpRefusal)
   /-- Emitting a queued connection `<RST>` down to IP. -/
   | sendConnReply (t : Nat) (source destination : Address) (tx : Tx) (more : SendMore)
@@ -243,7 +243,7 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .host e :: rest => e :: toHostLog rest
   | .closedOwe t a r bs :: rest => .closed t a (some (r, bs)) :: toHostLog rest
   | .listenOwe t nm a r bs :: rest => .listen t nm a (some (r, bs)) :: toHostLog rest
-  | .cookieOwe t a r bs :: rest => .cookie t a (r, bs) :: toHostLog rest
+  | .cookieOwe t a diffserv r bs :: rest => .cookie t a diffserv (r, bs) :: toHostLog rest
   | .connRstOwe _ nm pair x m tx more :: rest =>
       .conn nm ⟨some pair, none, .entry (.received x m)⟩ ::
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
@@ -294,39 +294,43 @@ def noDeferredReply : HostEv Message → Bool
   | _ => true
 
 /-- A queued reset awaiting `prepare`/`emit` (or `unsent`): either a
-CLOSED/LISTEN reply or a connection-level `<RST>`. -/
+CLOSED/LISTEN reply, with its Diffserv field, or a connection-level `<RST>`. -/
 inductive QueuedReply where
-  | reply (a : Arriving) (seg : Segment) (bytes : Bytes)
+  | reply (a : Arriving) (diffserv : Nat) (seg : Segment) (bytes : Bytes)
   | conn (source destination : Address) (tx : Tx) (more : SendMore)
 
-/-- The address a queued reply goes to. -/
-def QueuedReply.remote : QueuedReply → Address
-  | .reply a _ _ => a.source
-  | .conn _ destination _ _ => destination
+/-- The way of a queued reply: this host's address, the address it goes to and its
+Diffserv field. IP may have another next hop for each of the three: a route cache entry
+has "(1) Local IP address (for a multihomed host) (2) Destination IP address (3)
+Type(s)-of-Service" (RFC 1122 §3.3.1.3). It may also have to test one address of
+this host again while another is in use (RFC 4862 §5.4). -/
+def QueuedReply.way : QueuedReply → Address × Address × Nat
+  | .reply a diffserv _ _ => (a.destination, a.source, diffserv)
+  | .conn source destination _ more => (source, destination, more.diffserv)
 
-/-- The oldest reply queued to `remote`, of either kind, and the others in
-their order. It may go before an older one to another address: RFC 4861
+/-- The oldest reply queued for `way`, of either kind, and the others in
+their order. It may go before an older one on another way: RFC 4861
 §7.2.2, "the sender MUST, for each neighbor, retain a small queue of packets
 waiting for address resolution to complete"; for IPv4 RFC 1122 §2.3.2.2 (a
 SHOULD, for "each set of packets destined to the same unresolved IP address")
-and Linux (`__neigh_event_send`). Replies to one host keep their order; between
-two hosts, behind one router or not, no order is promised. -/
-def takeOldestTo (remote : Address) : List QueuedReply → Option (QueuedReply × List QueuedReply)
+and Linux (`__neigh_event_send`). Replies on one way keep their order; between
+two ways, by one router or not, no order is promised. -/
+def takeOldestTo (way : Address × Address × Nat) : List QueuedReply → Option (QueuedReply × List QueuedReply)
   | [] => none
   | reply :: rest =>
-    if reply.remote = remote then some (reply, rest)
-    else (takeOldestTo remote rest).map fun (taken, left) => (taken, reply :: left)
+    if reply.way = way then some (reply, rest)
+    else (takeOldestTo way rest).map fun (taken, left) => (taken, reply :: left)
 
 /-- The pair a queued reply goes to, this host's socket first. -/
 def QueuedReply.pair : QueuedReply → Lookup.Pair Address
-  | .reply a _ _ => a.pair
+  | .reply a _ _ _ => a.pair
   | .conn source destination tx _ =>
     ⟨⟨source, tx.seg.header.srcPort⟩, ⟨destination, tx.seg.header.dstPort⟩⟩
 
 /-- A queued reply has the SYN flag. Of the replies TCP queues, only a SYN,ACK with a cookie (RFC 4987
 section 3.6) has it. -/
 def QueuedReply.syn : QueuedReply → Bool
-  | .reply _ seg _ => seg.header.flags.syn
+  | .reply _ _ seg _ => seg.header.flags.syn
   | .conn _ _ tx _ => tx.seg.header.flags.syn
 
 /-- Two-stage pending reset state matching `Tcp`:
@@ -348,14 +352,14 @@ def eraseFirstAbort (nm : Nat) : List (Nat × QueuedReply) → List (Nat × Queu
 /-- Step the two-stage pending reset state across one call-layer event. Returns
 `none` if a bundled reply appears inside `.host`, if `flushAbort` names no
 pending abort reset, if `sendReply`/`unsentReply`/`sendConnReply`/`unsentConnReply`
-does not match the oldest entry of `st.replies` to its remote address, or if
+does not match the oldest entry of `st.replies` on its way, or if
 `droppedReply` finds no queued entry or comes at a time other than the clock's
 ceiling `2^64 - 2`. -/
 def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .host e => if noDeferredReply e then some st else none
-  | .closedOwe _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
-  | .listenOwe _ _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
-  | .cookieOwe _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
+  | .closedOwe _ a r bs => some { st with replies := st.replies ++ [.reply a a.s.ip.diffserv r bs] }
+  | .listenOwe _ _ a r bs => some { st with replies := st.replies ++ [.reply a a.s.ip.diffserv r bs] }
+  | .cookieOwe _ a diffserv r bs => some { st with replies := st.replies ++ [.reply a diffserv r bs] }
   | .connRstOwe _ _ pair _ _ tx more =>
       some { st with replies := st.replies ++ [.conn pair.localSocket.address pair.remoteSocket.address tx more] }
   | .abortOwe _ nm pair tx more =>
@@ -367,22 +371,22 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
     | none => none
     | some (_, item) =>
       some { replies := st.replies ++ [item], aborts := eraseFirstAbort nm st.aborts }
-  | .sendReply _ a r bs =>
-    match takeOldestTo a.source st.replies with
-    | some (.reply a' r' bs', rest) =>
+  | .sendReply _ a diffserv r bs =>
+    match takeOldestTo (a.destination, a.source, diffserv) st.replies with
+    | some (.reply a' _ r' bs', rest) =>
       if a'.destination = a.destination ∧ a'.source = a.source ∧ r' = r ∧ bs' = bs then
         some { st with replies := rest }
       else none
     | _ => none
-  | .unsentReply _ a r bs _ =>
-    match takeOldestTo a.source st.replies with
-    | some (.reply a' r' bs', rest) =>
+  | .unsentReply _ a diffserv r bs _ =>
+    match takeOldestTo (a.destination, a.source, diffserv) st.replies with
+    | some (.reply a' _ r' bs', rest) =>
       if a'.destination = a.destination ∧ a'.source = a.source ∧ r' = r ∧ bs' = bs then
         some { st with replies := rest }
       else none
     | _ => none
   | .sendConnReply _ src dst tx more =>
-    match takeOldestTo dst st.replies with
+    match takeOldestTo (src, dst, more.diffserv) st.replies with
     | some (.conn src' dst' tx' more', rest) =>
       if src' = src ∧ dst' = dst ∧ tx'.seg = tx.seg ∧ tx'.bytes = tx.bytes ∧
          tx'.ect = tx.ect ∧ tx'.dontFragment = tx.dontFragment ∧
@@ -391,7 +395,7 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
       else none
     | _ => none
   | .unsentConnReply _ src dst tx more _ =>
-    match takeOldestTo dst st.replies with
+    match takeOldestTo (src, dst, more.diffserv) st.replies with
     | some (.conn src' dst' tx' more', rest) =>
       if src' = src ∧ dst' = dst ∧ tx'.seg = tx.seg ∧ tx'.bytes = tx.bytes ∧
          tx'.ect = tx.ect ∧ tx'.dontFragment = tx.dontFragment ∧
@@ -575,14 +579,14 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .host e => e.below.map hostBelowToCalls
   | .closedOwe _ a _ _ => [.host (.segment a.source a.destination a.s)]
   | .listenOwe _ _ a _ _ => [.host (.segment a.source a.destination a.s)]
-  | .cookieOwe _ a _ _ => [.host (.segment a.source a.destination a.s)]
+  | .cookieOwe _ a _ _ _ => [.host (.segment a.source a.destination a.s)]
   | .connRstOwe _ _ pair x m _ _ =>
       [.host (.segment pair.remoteSocket.address pair.localSocket.address (x.input m))]
   | .abortOwe .. => []
   | .keepAliveAbortOwe .. => []
   | .flushAbort .. => []
   | .sendReply .. => []
-  | .unsentReply _ _ _ _ reason => [reason.below]
+  | .unsentReply _ _ _ _ _ reason => [reason.below]
   | .sendConnReply .. => []
   | .unsentConnReply _ _ _ _ _ reason => [reason.below]
   | .droppedReply _ => []
@@ -622,8 +626,8 @@ def CallsEv.up : CallsEv Message → List Up
 
 def CallsEv.down : CallsEv Message → List Down
   | .host e => e.down
-  | .sendReply _ a _ bs => [.reply a.destination a.source bs]
-  | .unsentReply _ a _ bs _ => [.reply a.destination a.source bs]
+  | .sendReply _ a diffserv _ bs => [.reply a.destination a.source diffserv bs]
+  | .unsentReply _ a diffserv _ bs _ => [.reply a.destination a.source diffserv bs]
   | .sendConnReply _ src dst tx more =>
       [.conn src dst (.segment tx.bytes tx.ect tx.dontFragment more)]
   | .unsentConnReply _ src dst tx more _ =>

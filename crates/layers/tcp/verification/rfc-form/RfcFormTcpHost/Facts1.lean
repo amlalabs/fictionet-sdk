@@ -157,8 +157,8 @@ theorem HostRules.cookieOpensOk {mmsS : TcpProtoSpec.IpVersion → Nat} {log : L
 
 /-- Without a cookie tag no cookie <SYN,ACK> is sent. -/
 theorem evOk_cookie_none {mmsS : TcpProtoSpec.IpVersion → Nat} (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
-    (t : Nat) (a : Arriving) (reply : Segment × Bytes) (dropSynFin : Bool) :
-    ¬ EvOk mmsS cs pre (.cookie t a reply) dropSynFin none := by
+    (t : Nat) (a : Arriving) (diffserv : Nat) (reply : Segment × Bytes) (dropSynFin : Bool) :
+    ¬ EvOk mmsS cs pre (.cookie t a diffserv reply) dropSynFin none := by
   rintro ⟨-, -, -, -, -, -, -, k, net, none_eq, -⟩
   cases none_eq
 
@@ -201,7 +201,7 @@ or `.discarded`). -/
 def HostEv.ipOptions? : HostEv Message → Option (List (Nat × Bytes))
   | .conn _ x => x.ev.ipOptions?
   | .closed _ a _ | .listen _ _ a _ | .ignored _ a => some a.s.ip.ipOptions
-  | .cookie _ a _ | .cookieHeld _ a | .dropped _ a _ => some a.s.ip.ipOptions
+  | .cookie _ a _ _ | .cookieHeld _ a | .dropped _ a _ => some a.s.ip.ipOptions
   | .discarded _ _ _ s _ => some s.ip.ipOptions
   | .refused .. => none
 
@@ -211,7 +211,7 @@ def HostEv.setIpOptions (opts : List (Nat × Bytes)) : HostEv Message → HostEv
   | .closed t a r => .closed t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
   | .listen t nm a r => .listen t nm { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
   | .ignored t a => .ignored t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } }
-  | .cookie t a r => .cookie t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
+  | .cookie t a diffserv r => .cookie t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } diffserv r
   | .cookieHeld t a =>
     .cookieHeld t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } }
   | .dropped t a why =>
@@ -702,6 +702,32 @@ theorem firstMatchingListener_mem {cs : Nat → List (Inc Message)} {pre : List 
     cases selected
     exact (List.mem_filter.mp (pickMin_mem _ _ bound)).1
 
+/-- A member that comes before every other is the one picked, those that have the property `p` before
+those that do not, and of two alike the lower. -/
+theorem pickMin_filter_or_eq_some {xs : List Nat} {p : Nat → Bool} {nm : Nat} (member : nm ∈ xs)
+    (first : ∀ other ∈ xs, other ≠ nm → (p nm = true ∧ p other = false) ∨ (p nm = p other ∧ nm ≤ other)) :
+    (pickMin (xs.filter p)).or (pickMin xs) = some nm := by
+  have least : ∀ other ∈ xs, p other = p nm → nm ≤ other := fun other inside alike => by
+    by_cases same : other = nm
+    · exact Nat.le_of_eq same.symm
+    · rcases first other inside same with ⟨yes, no⟩ | ⟨_, le⟩
+      · rw [alike, yes] at no; cases no
+      · exact le
+  cases bound : p nm with
+  | true =>
+    rw [pickMin_eq_some (List.mem_filter.mpr ⟨member, bound⟩) fun other h => ?_, Option.some_or]
+    obtain ⟨inside, yes⟩ := List.mem_filter.mp h
+    exact least other inside (yes.trans bound.symm)
+  | false =>
+    have alike : ∀ other ∈ xs, p other = false := fun other inside => by
+      by_cases same : other = nm
+      · exact same ▸ bound
+      · rcases first other inside same with ⟨yes, _⟩ | ⟨alike, _⟩
+        · rw [bound] at yes; cases yes
+        · exact alike.symm.trans bound
+    rw [List.filter_eq_nil_iff.mpr fun other h => by simp [alike other h], pickMin, Option.none_or]
+    exact pickMin_eq_some member fun other h => least other h ((alike other h).trans bound.symm)
+
 /-- A matching listener that comes before every other is the one selected: one
 bound to the address before one bound to none, and of two alike the lower. -/
 theorem firstMatchingListener_eq_some {cs : Nat → List (Inc Message)} {pre : List (HostEv Message)}
@@ -710,29 +736,9 @@ theorem firstMatchingListener_eq_some {cs : Nat → List (Inc Message)} {pre : L
       (nm ∈ boundListeners cs pre pair ∧ other ∉ boundListeners cs pre pair) ∨
       ((nm ∈ boundListeners cs pre pair ↔ other ∈ boundListeners cs pre pair) ∧ nm ≤ other)) :
     firstMatchingListener cs pre pair = some nm := by
-  have sub : ∀ other ∈ boundListeners cs pre pair, other ∈ matchingListeners cs pre pair :=
-    fun _ h => (List.mem_filter.mp h).1
-  unfold firstMatchingListener
-  by_cases bound : nm ∈ boundListeners cs pre pair
-  · rw [pickMin_eq_some bound fun other h => ?_, Option.some_or]
-    by_cases same : other = nm
-    · exact Nat.le_of_eq same.symm
-    · rcases first other (sub other h) same with ⟨_, no⟩ | ⟨_, le⟩
-      · exact absurd h no
-      · exact le
-  · have empty : boundListeners cs pre pair = [] := by
-      refine List.eq_nil_iff_forall_not_mem.mpr fun other h => ?_
-      have same : other ≠ nm := fun e => bound (e ▸ h)
-      rcases first other (sub other h) same with ⟨yes, _⟩ | ⟨alike, _⟩
-      · exact bound yes
-      · exact bound (alike.mpr h)
-    rw [empty, pickMin, Option.none_or]
-    refine pickMin_eq_some member fun other h => ?_
-    by_cases same : other = nm
-    · exact Nat.le_of_eq same.symm
-    · rcases first other h same with ⟨yes, _⟩ | ⟨_, le⟩
-      · exact absurd yes bound
-      · exact le
+  refine pickMin_filter_or_eq_some member fun other inside apart => ?_
+  simpa only [boundListeners, List.mem_filter, member, inside, true_and, Bool.not_eq_true, Bool.coe_iff_coe]
+    using first other inside apart
 
 theorem recReads_congr_staleOffer {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)}

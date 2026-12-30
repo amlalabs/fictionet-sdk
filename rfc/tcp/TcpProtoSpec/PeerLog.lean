@@ -200,7 +200,7 @@ def peerSendMore : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none,
     localAddress := .v4 0x0a000002#32 }
 
-def peerRecvMore : RecvMore := { localAddress := .v4 0x0a000002#32, ipOptions := [] }
+def peerRecvMore : RecvMore := { localAddress := .v4 0x0a000002#32, ipOptions := [], diffserv := 0 }
 
 open TcpProtoSpec.EndpointSatisfiable in
 /-- The peer's endpoint log: the application opens passively, SENDs "world!"

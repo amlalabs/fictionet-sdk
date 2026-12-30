@@ -534,7 +534,7 @@ theorem tcp_recoverable_empty {cookies : Option Cookie.Tag} :
 /-- Draining a list of queued resets in `OwedState.replies` via `Own` events. -/
 def drainReplies (t : Nat) (q : List QueuedReply) : List (CallsEv Message) :=
   q.map fun
-    | .reply a r bs => .sendReply t a r bs
+    | .reply a diffserv r bs => .sendReply t a diffserv r bs
     | .conn src dst tx more => .sendConnReply t src dst tx more
 
 /-- Draining per-row abort resets in `OwedState.aborts` (each flushed then sent)
@@ -543,7 +543,7 @@ def drainAborts (t : Nat) : List (Nat × QueuedReply) → List (CallsEv Message)
   | [] => []
   | (nm, item) :: rest =>
     let sendEv := match item with
-      | .reply a r bs => CallsEv.sendReply t a r bs
+      | .reply a diffserv r bs => CallsEv.sendReply t a diffserv r bs
       | .conn src dst tx more => CallsEv.sendConnReply t src dst tx more
     .flushAbort t nm :: sendEv :: drainAborts t rest
 
@@ -640,7 +640,7 @@ theorem drainReplies_owedFrom (t : Nat) (q : List QueuedReply) (ab : List (Nat �
   induction q with
   | nil => rfl
   | cons x rest ih =>
-    cases x <;> simp only [drainReplies, List.map_cons, owedFrom, owedStep, takeOldestTo, QueuedReply.remote,
+    cases x <;> simp only [drainReplies, List.map_cons, owedFrom, owedStep, takeOldestTo, QueuedReply.way,
       and_self, ↓reduceIte] <;> exact ih
 
 theorem drainAborts_owedFrom (t : Nat) (ab : List (Nat × QueuedReply)) :
@@ -650,7 +650,7 @@ theorem drainAborts_owedFrom (t : Nat) (ab : List (Nat × QueuedReply)) :
   | cons p rest ih =>
     rcases p with ⟨nm, item⟩
     cases item <;>
-      simp only [drainAborts, owedFrom, owedStep, takeOldestTo, QueuedReply.remote, List.find?,
+      simp only [drainAborts, owedFrom, owedStep, takeOldestTo, QueuedReply.way, List.find?,
         beq_self_eq_true, ↓reduceIte, eraseFirstAbort, List.nil_append, and_self] <;>
       exact ih
 

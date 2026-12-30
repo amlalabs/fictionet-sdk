@@ -270,7 +270,7 @@ def tcpReading :
                 ce := decide (dg.traffic_class.val % 4 = 3)
                 returnRoute := none
                 sourceUnspecified := unspecifiedSource src }
-            ip := { localAddress := dst, ipOptions := [] } })
+            ip := { localAddress := dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 } })
     | .record (.Upward (.Error _ e)) => .icmp (tcpErroredOf e)
     | .record (.ProbeDue _ pn) =>
         .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
@@ -315,10 +315,11 @@ def tcpReading :
     | .never _ => False
   down := fun d o =>
     match d, o with
-    | .unit rq octets, .reply src dst bs =>
+    | .unit rq octets, .reply src dst diffserv bs =>
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
+        rq.tos.val = 4 * diffserv ∧
         rq.payload.val = octets.length ∧
         tcpOcts octets = bs
     | .unit rq octets, .conn src dst (.segment bs ect df more) =>
@@ -331,10 +332,11 @@ def tcpReading :
         ((rq.tos.val % 4 == 2) || (rq.tos.val % 4 == 1)) = ect ∧
         rq.payload.val = octets.length ∧
         tcpOcts octets = bs
-    | .request rq, .reply src dst bs =>
+    | .request rq, .reply src dst diffserv bs =>
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
+        rq.tos.val = 4 * diffserv ∧
         rq.payload.val = bs.length
     | .request rq, .conn src dst (.segment bs ect df more) =>
         tcpToAddr rq.source = src ∧

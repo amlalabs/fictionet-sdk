@@ -58,10 +58,10 @@ theorem deferred_crossing_makes_nothing_down
 /-- `Kept` refuses the unsent reply logged after a `.deferred` crossing. -/
 theorem deferred_crossing_refuses_unsentReply
     {l : List (CallsEv Message)} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
-    (a : Arriving) (reply : Segment) (bytes : Bytes) (reason : IpRefusal)
+    (a : Arriving) (diffserv : Nat) (reply : Segment) (bytes : Bytes) (reason : IpRefusal)
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h) :
     ¬ Kept (form Message cfgOf secret tolPpm cfg cookies) rd
-      (l ++ [.unsentReply t' a reply bytes reason]) (h ++ [Machines.Calls.Ev.deferred t]) := by
+      (l ++ [.unsentReply t' a diffserv reply bytes reason]) (h ++ [Machines.Calls.Ev.deferred t]) := by
   intro k'
   have none := deferred_crossing_makes_nothing_down cfgOf secret tolPpm cfg cookies rd k k'
   simp [CallsEv.down] at none
@@ -69,10 +69,10 @@ theorem deferred_crossing_refuses_unsentReply
 /-- `Kept` refuses the reply sent after a `.deferred` crossing too. -/
 theorem deferred_crossing_refuses_sendReply
     {l : List (CallsEv Message)} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
-    (a : Arriving) (reply : Segment) (bytes : Bytes)
+    (a : Arriving) (diffserv : Nat) (reply : Segment) (bytes : Bytes)
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h) :
     ¬ Kept (form Message cfgOf secret tolPpm cfg cookies) rd
-      (l ++ [.sendReply t' a reply bytes]) (h ++ [Machines.Calls.Ev.deferred t]) := by
+      (l ++ [.sendReply t' a diffserv reply bytes]) (h ++ [Machines.Calls.Ev.deferred t]) := by
   intro k'
   have none := deferred_crossing_makes_nothing_down cfgOf secret tolPpm cfg cookies rd k k'
   simp [CallsEv.down] at none
@@ -161,7 +161,7 @@ theorem witness_closed_reply_dropped_at_ceiling {t : Nat} (a : Arriving) (r : Se
       owedState ([.closedOwe t a r bs, .droppedReply 18446744073709551614] : List (CallsEv Message)) =
         some OwedState.empty := by
   have hst : owedState ([.closedOwe t a r bs] : List (CallsEv Message)) =
-      some { replies := [.reply a r bs], aborts := [] } := by
+      some { replies := [.reply a a.s.ip.diffserv r bs], aborts := [] } := by
     simp [owedState, owedFrom, owedStep, OwedState.empty]
   have hle : (form Message cfgOf secret tolPpm cfg cookies).latest [.closedOwe t a r bs] ≤
       18446744073709551614 := by

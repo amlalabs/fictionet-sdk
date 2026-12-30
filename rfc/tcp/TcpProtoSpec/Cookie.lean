@@ -103,12 +103,14 @@ RFC 4987 §3.6). -/
 abbrev Tag := Network → (localPort remotePort : UInt16) → (peerIsn : UInt32) →
   (epoch : Nat) → Fin 4 → UInt32
 
-/-- What a host that answers with SYN cookies uses: its keyed tag, and its
+/-- What a host that answers with SYN cookies uses: its keyed tag, its
 MMS_R (`LocalConfig.mmsR`), which bounds the MSS it offers on a cookie
-<SYN,ACK> as on every SYN it sends. -/
+<SYN,ACK> as on every SYN it sends, and the Diffserv field of a connection
+whose program set none (`EndpointConfig.diffserv`). -/
 structure Keyed where
   tag : Tag
   mmsR : Nat
+  diffserv : Nat
 
 /-- The sequence number: the tag's low 30 bits above the two bucket bits. -/
 def token (tag : Tag) (net : Network) (lp rp : UInt16) (peerIsn : UInt32) (e : Nat) (b : Fin 4) :

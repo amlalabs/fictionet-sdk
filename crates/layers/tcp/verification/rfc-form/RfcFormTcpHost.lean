@@ -227,8 +227,11 @@ inductive HostEv (Message : Type) where
   /-- A passive OPEN that returned an error. -/
   | refused (t : Nat) (l : Awaits Address) (localAddress : Option Address) (why : OpenRefusal)
   /-- A <SYN> for a port a live connection keeps, with no TCB and no record
-  in LISTEN: answered with a cookie <SYN,ACK> and no record (RFC 4987 §3.6). -/
-  | cookie (t : Nat) (a : Arriving) (reply : Segment × Bytes)
+  in LISTEN: answered with a cookie <SYN,ACK> and no record (RFC 4987 §3.6).
+  `diffserv` is the Diffserv field the answer has, that of the listener as it is
+  now (`listenerDiffservAt`): while the answer waits, nothing the program does
+  changes it. -/
+  | cookie (t : Nat) (a : Arriving) (diffserv : Nat) (reply : Segment × Bytes)
   /-- An <ACK> that confirms a cookie while no record is in LISTEN: dropped
   with no reply. -/
   | cookieHeld (t : Nat) (a : Arriving)
@@ -264,8 +267,10 @@ inductive Down where
   addresses. -/
   | conn (source destination : Address) (d : ToIp)
   /-- A reset the host sends for a segment no connection took, with its
-  source and destination addresses. -/
-  | reply (source destination : Address) (bytes : Bytes)
+  source and destination addresses and its Diffserv field. No RFC names one for
+  such a reset: it has that of the segment it answers, as in Linux
+  (`tcp_v4_send_reset`, `tcp_v6_send_reset`). -/
+  | reply (source destination : Address) (diffserv : Nat) (bytes : Bytes)
 
 def Tagged.below (nm : Nat) (x : Tagged Message) : List (Below Message) :=
   x.ev.below.flatMap fun b => match b, x.pair with
@@ -289,7 +294,7 @@ def Tagged.down (x : Tagged Message) : List Down :=
 def HostEv.below : HostEv Message → List (Below Message)
   | .conn nm x => x.below nm
   | .closed _ a _ | .listen _ _ a _ | .ignored _ a => [.segment a.source a.destination a.s]
-  | .cookie _ a _ | .cookieHeld _ a | .dropped _ a _ => [.segment a.source a.destination a.s]
+  | .cookie _ a _ _ | .cookieHeld _ a | .dropped _ a _ => [.segment a.source a.destination a.s]
   | .discarded _ src dst s _ => [.segment src dst s]
   | .refused .. => []
 
@@ -307,9 +312,9 @@ def HostEv.down : HostEv Message → List Down
   | .conn _ x => x.down
   | .closed _ a r | .listen _ _ a r =>
     match r with
-    | some (_, bs) => [.reply a.destination a.source bs]
+    | some (_, bs) => [.reply a.destination a.source a.s.ip.diffserv bs]
     | none => []
-  | .cookie _ a (_, bs) => [.reply a.destination a.source bs]
+  | .cookie _ a diffserv (_, bs) => [.reply a.destination a.source diffserv bs]
   | _ => []
 
 def HostEv.time : HostEv Message → Option Nat
@@ -598,6 +603,33 @@ def firstMatchingListener (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) (pair : Pair Address) : Option Nat :=
   (pickMin (boundListeners cs pre pair)).or (pickMin (matchingListeners cs pre pair))
 
+/-- The records that keep the port of `pair` (`keptAt`). -/
+def keepers (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (pair : Pair Address) :
+    List Nat :=
+  (names pre).eraseDups.filter fun nm => (keptAt cs pre nm).any (·.takes pair)
+
+/-- The busy listener that a cookie answers for: of the records that keep the
+port, one bound to the segment's address before one bound to none, and of two
+alike the lowest `nm`, as for a listener that is free (`firstMatchingListener`). -/
+def firstKeeper (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (pair : Pair Address) :
+    Option Nat :=
+  (pickMin ((keepers cs pre pair).filter fun nm => (keptAt cs pre nm).any (·.address.isSome))).or
+    (pickMin (keepers cs pre pair))
+
+/-- The Diffserv field of the listener whose connection the record `nm` has: the
+last one the program set before that connection was synchronized, or `unset`
+(RFC 9293 §3.9.1.9, MUST-48). What it sets later is for that connection alone, as
+in Linux, where the listener is a socket of its own (`tcp_v4_send_synack`). -/
+def listenerDiffservAt (unset : Nat) (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (nm : Nat) : Nat :=
+  match current (cs nm) (subLog nm pre).length with
+  | some (c, log) =>
+    ((prefixes (entries log)).filterMap fun
+      | (before, .user _ (.setDiffserv v)) =>
+        if phase c.agreed (proj before) = .synchronized then none else some v
+      | _ => none).getLast?.getD unset
+  | none => unset
+
 /-- Index in `evs` of the `.entry` producing `entryIdx` in `entries evs`. -/
 def evIdxOfEntry : List (Ev Message) → Nat → Option Nat
   | [], _ => none
@@ -801,13 +833,14 @@ def EvOk (mmsS : IpVersion → Nat) (cs : Nat → List (Inc Message)) (pre : Lis
       ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
         some net ∧ Received net s.bytes (.drop e)
   | .refused _ l la _ => la = l.address
-  | .cookie t a reply =>
+  | .cookie t a diffserv reply =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a (some reply) ∧
       discardsIngress a.arrival = false ∧ a.pair ∉ (held cs pre).tcbs ∧
       (∀ l ∈ (held cs pre).listening, ¬ l.takes a.pair) ∧
       (∃ k ∈ kept cs pre, k.takes a.pair) ∧
       ∃ k net, cookies = some k ∧ network a.pair = some net ∧
-        Cookie.SynAckOk k.tag net k.mmsR t a.seg reply.1
+        Cookie.SynAckOk k.tag net k.mmsR t a.seg reply.1 ∧
+        (firstKeeper cs pre a.pair).map (listenerDiffservAt k.diffserv cs pre) = some diffserv
   | .cookieHeld t a =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧
       discardsIngress a.arrival = false ∧ a.pair ∉ (held cs pre).tcbs ∧
@@ -1029,7 +1062,7 @@ def HostReads {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
   (∀ nm ∈ names log, RecReads (ownConfig cfgOf nm) secret tolPpm cfg (subLog nm log) (cs nm)
     (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧
     HostRules (cfgOf secret).host.mmsSAtOpen log cs (cfgOf secret).host.dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩)
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR, cfg.diffserv⟩)
 
 /-- `rfc/tcp` as core reads an RFC spec, for a whole TCP host: the endpoint
 rules of every record's connection logs, and the host rules between them.

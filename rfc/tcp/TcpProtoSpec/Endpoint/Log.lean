@@ -603,6 +603,9 @@ structure RecvMore where
   /-- The IP options IP passed up with the segment, as (option type,
   option data) (RFC 9293 §3.9.2, MUST-50). -/
   ipOptions : List (Nat × List UInt8)
+  /-- The Diffserv field the segment came with: IP's RECV gives its TOS
+  (RFC 1122 §3.4). -/
+  diffserv : Nat
 deriving DecidableEq, Repr
 
 /- RFC 5681 §3.1, verbatim:

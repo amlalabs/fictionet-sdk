@@ -55,7 +55,7 @@ private def sMore : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none, localAddress := .v4 0x0a000001#32 }
 
 private def rMore : RecvMore :=
-  { localAddress := .v4 0x0a000001#32, ipOptions := [] }
+  { localAddress := .v4 0x0a000001#32, ipOptions := [], diffserv := 0 }
 
 private def mkSeg (sp dp : UInt16) (seq ack : UInt32) (flags : Nat) : Segment :=
   { header :=

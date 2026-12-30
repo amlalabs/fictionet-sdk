@@ -81,7 +81,7 @@ def sendMore1 : SendMore :=
     localAddress := addr1 }
 
 def recvMore1 : RecvMore :=
-  { localAddress := addr1, ipOptions := [] }
+  { localAddress := addr1, ipOptions := [], diffserv := 0 }
 
 /-- Valid wire `<SYN>` for `p1` (`12345 → 80`, `t = 1`), reusing `exWireSend`. -/
 def syn1Tx : Tx := exWireSend

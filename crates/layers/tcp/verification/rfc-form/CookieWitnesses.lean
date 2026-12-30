@@ -61,7 +61,7 @@ def other : Pair Address := ⟨⟨server, 80⟩, ⟨.v4 0x0a000003#32, 5555⟩�
 /-- A passive OPEN on port 80, any local address, any remote socket. -/
 def awaits80 : Awaits Address := ⟨none, 80, none⟩
 
-def keyed : Cookie.Keyed := ⟨tag, 1500⟩
+def keyed : Cookie.Keyed := ⟨tag, 1500, 0⟩
 
 /-- Record 0: its passive OPEN, then a connection accepted from `q`. -/
 def busyOwn : List (Ev Unit) :=
@@ -146,6 +146,12 @@ theorem takes80 : awaits80.takes pair := by
   unfold Awaits.takes
   refine ⟨rfl, ?_, ?_⟩ <;> intro _ h <;> cases h
 
+/-- Record 0 is the listener that a cookie answers for, if it alone keeps port 80. -/
+theorem firstKeeper_zero {cs : Nat → List (Inc Unit)} {pre : List (HostEv Unit)}
+    (alone : (names pre).eraseDups = [0]) (keeps : keptAt cs pre 0 = [awaits80]) :
+    firstKeeper cs pre pair = some 0 := by
+  simp [firstKeeper, keepers, alone, keeps, takes80, pickMin, show awaits80.address = none from rfl]
+
 /-- Octets accepted over `peerNet` as the segment `segOf` reads. -/
 macro "accepted" : tactic => `(tactic| (
   refine ⟨peerNet, rfl, ?_⟩
@@ -178,9 +184,12 @@ theorem reply_synAckOk : Cookie.SynAckOk keyed.tag peerNet keyed.mmsR 12 openSyn
 /-! ## Allowed -/
 
 /-- The busy port answers the <SYN> with a cookie. -/
-theorem cookie_ok {mmsS : TcpProtoSpec.IpVersion → Nat} : EvOk mmsS (cs other) (busyLog other) (.cookie 12 synArr reply) false (some keyed) :=
+theorem cookie_ok {mmsS : TcpProtoSpec.IpVersion → Nat} : EvOk mmsS (cs other) (busyLog other)
+    (.cookie 12 synArr 0 reply) false (some keyed) :=
   ⟨rfl, synArr_accepted, reply_ok, by decide +kernel, by decide +kernel, by decide +kernel,
-    ⟨awaits80, by decide +kernel, takes80⟩, keyed, peerNet, rfl, rfl, reply_synAckOk⟩
+    ⟨awaits80, by decide +kernel, takes80⟩, keyed, peerNet, rfl, rfl, reply_synAckOk, by
+      rw [show synArr.pair = pair from rfl, firstKeeper_zero (by decide +kernel) (by decide +kernel)]
+      decide +kernel⟩
 
 /-- The confirming <ACK> is held while no record is in LISTEN. -/
 theorem held_ok {mmsS : TcpProtoSpec.IpVersion → Nat} : EvOk mmsS (cs other) (busyLog other) (.cookieHeld 12 ackArr) false (some keyed) :=
@@ -344,7 +353,7 @@ theorem lone_syn_rejected : ¬ CookieOpensOk (some tag) loneSynLog (cs other) :=
 
 /-- No cookie when no connection keeps the port: no record at all. -/
 theorem unkept_port_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
-    ¬ EvOk mmsS (cs other) [] (.cookie 12 synArr reply) false (some keyed) := by
+    ¬ EvOk mmsS (cs other) [] (.cookie 12 synArr 0 reply) false (some keyed) := by
   rintro ⟨-, -, -, -, -, -, ⟨k, hk, -⟩, -⟩
   simp [kept, names] at hk
 
@@ -359,20 +368,51 @@ def releasedLog : List (HostEv Unit) :=
 
 /-- No cookie when the connection that kept the port was released. -/
 theorem released_port_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
-    ¬ EvOk mmsS releasedCs releasedLog (.cookie 13 synArr reply) false (some keyed) := by
+    ¬ EvOk mmsS releasedCs releasedLog (.cookie 13 synArr 0 reply) false (some keyed) := by
   rintro ⟨-, -, -, -, -, -, ⟨k, hk, -⟩, -⟩
   rw [show kept releasedCs releasedLog = [] by decide +kernel] at hk
   cases hk
 
+/-- Record 0's program sets the Diffserv field 10 before its passive OPEN, and 20
+once a connection is accepted. -/
+def markedInc : Inc Unit :=
+  { busyInc other with own :=
+      [.entry (.user 0 (.setDiffserv 10))] ++ busyOwn ++ [.entry (.user 12 (.setDiffserv 20))] }
+
+def markedCs (nm : Nat) : List (Inc Unit) := if nm = 0 then [markedInc] else []
+
+def markedLog : List (HostEv Unit) :=
+  .conn 0 ⟨none, none, .entry (.user 0 (.setDiffserv 10))⟩ :: busyLog other ++
+    [.conn 0 ⟨some other, none, .entry (.user 12 (.setDiffserv 20))⟩]
+
+theorem marked_field : (firstKeeper markedCs markedLog synArr.pair).map
+    (listenerDiffservAt keyed.diffserv markedCs markedLog) = some 10 := by
+  rw [show synArr.pair = pair from rfl, firstKeeper_zero (by decide +kernel) (by decide +kernel)]
+  decide +kernel
+
+/-- The cookie has the field of the listener. -/
+theorem listeners_diffserv_ok {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    EvOk mmsS markedCs markedLog (.cookie 12 synArr 10 reply) false (some keyed) :=
+  ⟨rfl, synArr_accepted, reply_ok, by decide +kernel, by decide +kernel, by decide +kernel,
+    ⟨awaits80, by decide +kernel, takes80⟩, keyed, peerNet, rfl, rfl, reply_synAckOk, marked_field⟩
+
+/-- It has no other: not 0, and not what the program set for the accepted connection. -/
+theorem other_diffserv_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} {diffserv : Nat} (other : diffserv ≠ 10) :
+    ¬ EvOk mmsS markedCs markedLog (.cookie 12 synArr diffserv reply) false (some keyed) := by
+  rintro ⟨-, -, -, -, -, -, -, k, -, same, -, -, field⟩
+  cases same
+  exact other (Option.some.inj (marked_field.symm.trans field)).symm
+
 /-- No cookie for a pair that has a TCB: record 0's connection is the
 client's own. -/
 theorem tcb_present_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
-    ¬ EvOk mmsS (cs pair) (busyLog pair) (.cookie 12 synArr reply) false (some keyed) := by
+    ¬ EvOk mmsS (cs pair) (busyLog pair) (.cookie 12 synArr 0 reply) false (some keyed) := by
   rintro ⟨-, -, -, -, notTcb, -⟩
   exact notTcb (by decide +kernel)
 
 /-- No cookie on a host with no cookie tag. -/
-theorem no_tag_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} : ¬ EvOk mmsS (cs other) (busyLog other) (.cookie 12 synArr reply) false none :=
-  evOk_cookie_none _ _ _ _ _ _
+theorem no_tag_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} : ¬ EvOk mmsS (cs other) (busyLog other)
+    (.cookie 12 synArr 0 reply) false none :=
+  evOk_cookie_none _ _ _ _ _ _ _
 
 end TcpProtoSpec.CookieWitnesses
