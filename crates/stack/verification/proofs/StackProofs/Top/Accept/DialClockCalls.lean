@@ -12,7 +12,7 @@ A dial has no number until the first poll, and that poll gives it the clock's at
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines (callTime)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpTop (DialClock DialTo)
+open TcpTop (DialClock DialTo numberClock numberClock_at)
 open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
@@ -26,34 +26,22 @@ variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {
 
 local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- The clock of the numbers reads the time of the call in microseconds, and zero before the time zero. -/
-private theorem isnTime_now {state : p.State} (reached : PublicReached p state m) :
-    (TcpEffect.isnTime state.ifaceState.stack.last_now state.ifaceState.clockMicros).val =
-      state.ifaceState.now.micros.val.toNat := by
+/-- **The clock of the numbers in a call**, from the time of the call on and not after it: the time of the call in microseconds, and
+zero before the time zero. -/
+theorem numberClock_in_call {state : p.State} (reached : PublicReached p state m) {ms : Nat}
+    (from_ : callTime state.ifaceState.stack.last_now ≤ ms) (upTo : ms ≤ state.ifaceState.stack.last_now.val) :
+    numberClock ms state.ifaceState.clockMicros = state.ifaceState.now.micros.val.toNat := by
   have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := reached.lower.maxTime
   rw [max_instant_ms_val] at most
-  have ms := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
-  have part : (⟨state.ifaceState.clockMicros.bv % 1000#64⟩ : U64).val = state.ifaceState.clockMicros.val % 1000 := rfl
-  have top : U64.max = 18446744073709551615 := U64.max_eq
-  have size : UScalar.size .U64 = 18446744073709551616 := by scalar_tac
-  have cast : state.ifaceState.clockMicros.val = state.ifaceState.now.micros.val.toNat := by
+  have read := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
+  have top := U64.max_eq
+  have micros : state.ifaceState.clockMicros.val = state.ifaceState.now.micros.val.toNat := by
     unfold iface.InterfaceOf.clockMicros
     split <;> scalar_tac
-  unfold msOf at ms
-  simp only [TcpEffect.isnTime, core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, part, cast, size]
-  rw [Nat.mod_eq_of_lt (by scalar_tac), Nat.mod_eq_of_lt (by scalar_tac)]
-  scalar_tac
-
-/-- A number chosen in a call from the time of the call on, and not after it, is the clock's at that time. -/
-theorem isnTime_in_call {state : p.State} (reached : PublicReached p state m) {now : U64}
-    (from_ : callTime state.ifaceState.stack.last_now ≤ now.val) (upTo : now.val ≤ state.ifaceState.stack.last_now.val) :
-    (TcpEffect.isnTime now state.ifaceState.clockMicros).val = state.ifaceState.now.micros.val.toNat := by
-  have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := reached.lower.maxTime
-  rw [max_instant_ms_val] at most
-  have top := U64.max_eq
   unfold callTime at from_
-  obtain rfl : now = state.ifaceState.stack.last_now := UScalar.eq_of_val_eq (by omega)
-  exact isnTime_now reached
+  unfold msOf at read
+  obtain rfl : ms = state.ifaceState.clockMicros.val / 1000 := by omega
+  rw [numberClock_at, micros]
 
 /-- From its clock step on a poll moves the TCP table at its own time. -/
 theorem _root_.StackGlue.Poll.PublicReached.polled_at (reached : PublicReached p before m) (call : PublicCall p before after)
@@ -89,8 +77,8 @@ private theorem dial_moved {reads now micros : U64} (reached : PublicReached p b
     (slot : TcpLayerTopInv.SlotSome Mem after.sockets.tcp.host nm.row row) (same : row.generation = nm.generation)
     (open_ : row.incarnation.state ≠ .Closed) :
     row.incarnation.opened = .Active ∧ (row.incarnation.isn = .Due ∨ row.incarnation.isn = .Seated ∧
-      ∃ now, callTime reads ≤ now.val ∧ now.val ≤ after.sockets.tcp.host.clock.val ∧
-        row.incarnation.isn_chosen_at = TcpEffect.isnTime now micros) := by
+      ∃ ms, callTime reads ≤ ms ∧ ms ≤ after.sockets.tcp.host.clock.val ∧
+        row.incarnation.isn_chosen_at.val = numberClock ms micros) := by
   obtain ⟨rel, -, -, dials⟩ := reached.tcp
   obtain ⟨numbered, _, counted⟩ := TcpTop.named_number rel (mem_names_of_conn_mem on.2.choose_spec.1)
   have numbers := moved.chosen p.storage.tcpLayer p.storage.tcpEntries counted
@@ -119,8 +107,8 @@ theorem _root_.StackGlue.Poll.PublicReached.dial_clock (reached : PublicReached 
     intro row slot same open_
     obtain ⟨active, none_ | ⟨seated, now, from_, upTo, chosen⟩⟩ :=
       dial_moved reached there follows on clock (reached.polled_at call polling) slot same open_
-    · exact absurd ⟨none_, active⟩ (due.dials_polled reached there call ((polls_shownBy call).trans polling) slot open_)
-    · exact ⟨active, seated, (congrArg (·.val) chosen).trans (isnTime_in_call there from_ (upTo.trans early))⟩
+    · exact absurd ⟨active, none_⟩ (due.dials_polled reached there call ((polls_shownBy call).trans polling) slot open_)
+    · exact ⟨active, seated, chosen.trans (numberClock_in_call there from_ (upTo.trans early))⟩
   | false =>
     rcases reached.tcp_moved call polling with moved | ⟨_, ran⟩
     · -- No time is after the last one.

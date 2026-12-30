@@ -36,7 +36,7 @@ theorem DialsStand.of_held_text_waits (stand : DialsStand mem laws config key co
   obtain ⟨passive, dials⟩ := stand.marked i old prior
   refine ⟨kept.listens passive, fun due => ⟨?_, fun state => ?_⟩⟩
   · exact (kept.dial passive due).elim (·.1) fun ⟨was, nothing, _⟩ => nothing (dials was).1
-  · exact (numbered_of_held rel stand.marked run slot (by rw [show row.state = _ from state]; nofun) due).elim
+  · exact (numbered_of_held rel stand.marked run slot (by rw [show row.state = _ from state]; nofun) due.symm).elim
 
 theorem DialsStand.of_run_timers (stand : DialsStand mem laws config key cookieKey deviceMtu s l h)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (run : Tcp.run_timers mem s now = ok s') :

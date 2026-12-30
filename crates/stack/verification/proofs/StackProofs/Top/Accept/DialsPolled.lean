@@ -38,7 +38,7 @@ theorem TcpDueKept.dials_polled (kept : TcpDueKept before) (reached : PublicReac
     (there : PublicReached p after n) (call : PublicCall p before after) (polling : polls (shownBy call) = true)
     {i : Usize} {row : fictionet_layer_tcp.conn.Conn p.B p.G}
     (slot : TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host i row)
-    (open_ : row.state ≠ .Closed) : ¬ TcpRowKept.Unnumbered row := by
+    (open_ : row.state ≠ .Closed) : ¬ TcpTop.DialRow none row := by
   have ends : (∃ t, TcpTop.RestsAt p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu after.sockets.tcp.host n.base.mtu) t) ∨ after.sockets.tcp.host.text_untimed = false := by
     cases call with

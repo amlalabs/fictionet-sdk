@@ -76,7 +76,7 @@ theorem CallRan.dial_number (c : CallRan codeOffsets s n call m next seen device
     rw [ordered.valid.follows.tcpLog, follows.tcpLog, ← all, PublicObservation.tcpSteps_append,
       List.append_assoc]
   have number := dials'.numbered.now rel' nm row flow.pair x tx slot (front.generation.trans was)
-    (onward.dial.opened.trans had.1) (by
+    (had.opened_after onward) (by
       rw [follows.tcpLog, TcpLayerTopJoin.project_append, toHostLog_append]
       exact List.mem_append_left _ opened) active (follows.tcpLog ▸ synOn_append.mpr (.inr syn))
   have clocked (port : row.incarnation.ends.remote_port ≠ 0#u16) :
@@ -96,7 +96,7 @@ theorem CallRan.dial_number (c : CallRan codeOffsets s n call m next seen device
         rw [PublicModel.tcpRules, PublicModel.tcpRules, ordered.valid.follows.base, follows.base]
       rw [same, went, IpLayerTop.latest_append, here_] at last
       rw [Option.getD_none, ran.shown.clock_after, chosen]
-      exact isnTime_in_call there from_ (upTo.trans ((le_max_left ..).trans last.le |>.trans early))
+      exact numberClock_in_call there from_ (upTo.trans ((le_max_left ..).trans last.le |>.trans early))
   have is := number.clockNumber
   rwa [follows.base, ← holds.tcpKey, clocked fun none_ => ‹flow.pair.remoteSocket.port ≠ 0› ?_] at is
   rw [← number.ends, TcpLayerTopInv.endsToPair, none_]; rfl

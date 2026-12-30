@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollTcpHostRanNames
-import TcpLayer.Top.Calls.DialClock
 import TcpLayer.Top.Calls.LogSteps
 import TcpLayer.Top.Calls.OpenActiveRan
 
@@ -9,7 +8,7 @@ After the calls of the application the connection of an active OPEN has no numbe
 (`TcpHostRan.unnumbered`) or by one of them (`TcpHostRan.opens_unnumbered`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core
-open TcpLayerTopJoin (HoldersKept RowsKept TcpSettleCall TcpSettleAnswer LayerEvSettle)
+open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle)
 open TcpProtoSpec.HostForm (mem_names_of_conn_mem)
 open TcpTop (DialClock DialTo NameKept NewNumber)
 open fictionet_interface_streams.tcp (TcpName)
@@ -45,16 +44,12 @@ theorem TcpHostRan.unnumbered (ran : TcpHostRan mem laws deviceMtu opens now hos
     exact clock old ⟨n, held.count.symm.trans counted, inside, prior⟩
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
-    have wrote := TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» (seat := default) ran
-    exact ih after (marked.of_write laws place wrote rfl fun on => (Bool.or_eq_true ..).mpr (.inl on)) on.append
-      (clock.of_write marked (.of_holders
-        (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))).holders)
-        place wrote.number rfl after on.append)
+    exact ih after (marked.of_send_in_place place ran rfl laws fun on => (Bool.or_eq_true ..).mpr (.inl on)) on.append
+      (clock.of_send_in_place place ran rfl marked after on.append)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open now live data place owned some_ held consumed
-    have wrote := TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» (seat := default) consumed
-    exact ih after (marked.of_write laws place wrote rfl id) on.append
-      (clock.of_write marked (.of_holders (.of_consume laws place consumed rfl)) place wrote.number rfl after on.append)
+    exact ih after (marked.of_consume_in_place place consumed rfl laws id) on.append
+      (clock.of_consume_in_place place consumed rfl marked after on.append)
 
 /-- **The connection of each active OPEN** among the calls has no number after them. -/
 theorem TcpHostRan.opens_unnumbered (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
@@ -76,11 +71,11 @@ theorem TcpHostRan.opens_unnumbered (ran : TcpHostRan mem laws deviceMtu opens n
   | room held _ ih => exact ih (live.of_rowsHeld held) (marked.of_rows_held held) asked
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
-    exact ih after (marked.of_write laws place (TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» ran) rfl
+    exact ih after (marked.of_send_in_place place ran rfl laws
       fun on => (Bool.or_eq_true ..).mpr (.inl on)) ((List.mem_cons.mp asked).resolve_left nofun)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open now live data place owned some_ held consumed
-    exact ih after (marked.of_write laws place (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» consumed) rfl id)
+    exact ih after (marked.of_consume_in_place place consumed rfl laws id)
       ((List.mem_cons.mp asked).resolve_left nofun)
 
 #print axioms TcpHostRan.opens_unnumbered

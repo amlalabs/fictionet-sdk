@@ -60,6 +60,9 @@ theorem trans (first : NumbersKept mem scope s₁ s) (second : NumbersKept mem s
     let ⟨old, prior, early⟩ := first.rows i mid between
     ⟨old, prior, (late.mono (callSeat_last first.choice)).trans (early.mono (callSeat_first second.choice))⟩
 
+/-- The calls leave the reading of the clock of the numbers. -/
+theorem micros (kept : NumbersKept mem scope s s') : s'.micros = s.micros := kept.choice.micros
+
 /-- A step that leaves the rows. -/
 theorem of_rows (same : s'.rows = s.rows) (choice : SameChoice s s' := by exact ⟨rfl, rfl, rfl, le_rfl⟩) :
     NumbersKept mem scope s s' :=

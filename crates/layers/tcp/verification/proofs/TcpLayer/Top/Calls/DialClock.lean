@@ -1,5 +1,6 @@
 import TcpLayer.Top.Calls.DialSyn
 import TcpLayer.Top.Calls.DialsNumbered
+import TcpLayer.Top.Calls.NumberClock
 import TcpLayer.Top.Calls.NumbersFrom
 import TcpLayer.Top.Join.OpenOthers
 
@@ -34,11 +35,15 @@ def DialRow (chosen : Option Nat) (row : conn.Conn Bf Rn) : Prop :=
 def DialClock (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (chosen : Option Nat) : Prop :=
   ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → row.incarnation.state ≠ .Closed → DialRow chosen row
 
+/-- A dial stays a dial. -/
+theorem DialRow.opened_after {chosen : Option Nat} (had : DialRow chosen old) (onward : Onward old row) :
+    row.incarnation.opened = .Active := onward.dial.opened.trans had.1
+
 /-- **The number of a dial stays**, also when the row closes. -/
 theorem DialRow.stays (had : DialRow (some time) old) (onward : Onward old row) (passive : PassiveListen old) :
     DialRow (some time) row := by
+  have still := had.opened_after onward
   obtain ⟨active, seated, at_⟩ := had
-  have still := onward.dial.opened.trans active
   have numbers := ((onward.dial.dialed still).resolve_left fun listens =>
     nomatch active.symm.trans (passive listens)).2 seated
   simp only [TcpEffect.numbering, Prod.mk.injEq] at numbers
@@ -77,13 +82,12 @@ theorem NewNumber.of_kept {seat : Seat} {times : U64 → Prop} {old row : conn.C
 theorem DialRow.step {times : U64 → Prop} (had : DialRow none old) (onward : Onward old row) (passive : PassiveListen old)
     (number : NewNumber times old row) (port : row.incarnation.ends.remote_port ≠ 0#u16) : row.incarnation.opened = .Active ∧
       (row.incarnation.isn = .Due ∨ row.incarnation.isn = .Seated ∧ times row.incarnation.isn_chosen_at) := by
-  obtain ⟨active, due⟩ := had
-  have still := onward.dial.opened.trans active
+  have still := had.opened_after onward
   refine ⟨still, ?_⟩
   cases isn : row.incarnation.isn with
   | Due => exact .inl rfl
   | Seated =>
-    exact .inr ⟨rfl, ((number passive still isn).resolve_left port).resolve_left fun was => nomatch due.symm.trans was⟩
+    exact .inr ⟨rfl, ((number passive still isn).resolve_left port).resolve_left fun was => nomatch had.2.symm.trans was⟩
 
 /-- An open row of a dial has the port of its peer. -/
 theorem DialTo.port_of_open (on : DialTo l nm pair) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -106,7 +110,7 @@ theorem DialClock.step {times : U64 → Prop} (clock : DialClock mem s nm none) 
   obtain rfl := SlotSome.unique prior prior'
   have had := clock old prior was (open_ ∘ onward.closed)
   have passive := (marked _ old prior).1
-  have dialled := ((onward.dial.dialed (onward.dial.opened.trans had.1)).resolve_left fun listens =>
+  have dialled := ((onward.dial.dialed (had.opened_after onward)).resolve_left fun listens =>
     nomatch had.1.symm.trans (passive listens)).1
   exact had.step onward passive number (on.port_of_open rel slot same open_ dialled)
 
@@ -118,12 +122,13 @@ theorem DialClock.quiet (clock : DialClock mem s nm none) (marked : DialsMarked 
 
 /-- **A run of calls that may choose numbers** gives one at a time of the run, or none. -/
 theorem NumbersFrom.new_number {start : Nat} (numbers : NumbersFrom mem start s s') {i : Usize} (slot : SlotSome mem s' i row) :
-    ∃ old, SlotSome mem s i old ∧ NewNumber (fun time => ∃ now, start ≤ now.val ∧ now.val ≤ s'.clock.val ∧
-      time = TcpEffect.isnTime now s.micros) old row :=
+    ∃ old, SlotSome mem s i old ∧ NewNumber (fun time => ∃ ms, start ≤ ms ∧ ms ≤ s'.clock.val ∧
+      time.val = numberClock ms s.micros) old row :=
   let ⟨n, counted, inside, read⟩ := slot
   let ⟨old, prior, number⟩ := numbers.rows i row read
   ⟨old, ⟨n, numbers.count.symm.trans counted, inside, prior⟩,
-    .of_kept number fun _ _ _ ⟨now, from_, upTo, chosen, _⟩ => ⟨now, from_, upTo, chosen⟩⟩
+    .of_kept number fun _ _ _ ⟨now, from_, upTo, chosen, _⟩ =>
+      ⟨now.val, from_, upTo, chosen ▸ isnTime_val now s.micros⟩⟩
 
 /-- The setting that offers ECN leaves the numbers. -/
 theorem offer_numbers (laws : TcpStorageLaws mem) {slot : TcpName} {answer}

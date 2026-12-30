@@ -138,15 +138,14 @@ private theorem untaken_of_deaf (deaf : rxs (ranIn log nm) = []) {z : Tagged Msg
 def TookNumbered (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (micros : Nat → U64) (log : List (HostEv Msg)) (nm : Nat) (pair : Lookup.Pair Address) (seq : UInt32) : Prop :=
   ∃ before x after rx, log = before ++ .conn nm x :: after ∧ TakenSyn rx x ∧ (∀ z, .conn nm z ∈ after → ∀ rx, ¬ TakenSyn rx z) ∧
-    ∃ now : U64, now.val = rx.t ∧
-      SynNumbered config key cookieKey deviceMtu log nm before.length rx pair (TcpEffect.isnTime now (micros before.length)).val seq
+    SynNumbered config key cookieKey deviceMtu log nm before.length rx pair (numberClock rx.t (micros before.length)) seq
 
 theorem TookNumbered.grows (took : TookNumbered config key cookieKey deviceMtu micros log nm pair seq)
     (untaken : ∀ z, .conn nm z ∈ more → ∀ rx, ¬ TakenSyn rx z) :
     TookNumbered config key cookieKey deviceMtu micros (log ++ more) nm pair seq := by
-  obtain ⟨before, x, after, rx, rfl, taken, last, now, time, number⟩ := took
+  obtain ⟨before, x, after, rx, rfl, taken, last, number⟩ := took
   exact ⟨before, x, after ++ more, rx, by simp, taken, fun z inside => (List.mem_append.mp inside).elim (last z) (untaken z),
-    now, time, number.grows (List.prefix_append _ _)⟩
+    number.grows (List.prefix_append _ _)⟩
 
 /-- Each SYN on the record of a name that no active OPEN has goes with the number that `TookNumbered` says. -/
 def SynsNumbered (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
@@ -206,8 +205,8 @@ theorem ListenersNumbered.shown_as (numbered : ListenersNumbered mem config key 
   have took {log rest : List (HostEv Msg)} (split : toHostLog (project l) = log ++ rest) {nm pair seq}
       (took : TookNumbered config key cookieKey deviceMtu micros log nm pair seq) :
       TookNumbered config key cookieKey deviceMtu micros' log nm pair seq := by
-    obtain ⟨before, x, after, rx, rfl, taken, last, now, time, number⟩ := took
-    exact ⟨before, x, after, rx, rfl, taken, last, now, time, by rwa [same _ (by rw [split]; simp)]⟩
+    obtain ⟨before, x, after, rx, rfl, taken, last, number⟩ := took
+    exact ⟨before, x, after, rx, rfl, taken, last, by rwa [same _ (by rw [split]; simp)]⟩
   exact ⟨fun i row slot => (numbered.rows i row slot).imp_right fun had passive opens => took (List.append_nil _).symm (had passive opens),
     fun nm before y after tx more split is syn passive =>
       let ⟨pair, ends, had⟩ := numbered.sent nm before y after tx more split is syn passive
@@ -353,11 +352,10 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
       exact List.countP_eq_zero.mp alone z (rest ▸ mem_subLog_of_entry there) (by simp [is', Heard])
     have numbered := numbered_of_took inv' reads' active (base.clock_inv.key_eq ▸ took) none_
       (by rw [show row.state = _ from state]; trivial) whole known taken last
-    refine ⟨toHostLog (project l) ++ before, x, after, rx, by rw [split, List.append_assoc], taken, last,
-      TcpLayerStepClock.effNow s now, ?_, ?_⟩
-    · obtain ⟨⟨_, is⟩, -⟩ := taken
-      exact (received_in_call rel' (clocked ▸ at_) inside is).symm
-    · rw [shown _ (by simp), ← toHostLog_append]; exact numbered
+    refine ⟨toHostLog (project l) ++ before, x, after, rx, by rw [split, List.append_assoc], taken, last, ?_⟩
+    obtain ⟨⟨_, is⟩, -⟩ := taken
+    rw [received_in_call rel' (clocked ▸ at_) inside is, shown _ (by simp), ← toHostLog_append]
+    exact numbered
 
 #print axioms ListenersNumbered.arrive
 

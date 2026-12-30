@@ -57,8 +57,7 @@ theorem SynsNumbered.answers (numbered : SynsNumbered config key none deviceMtu 
     (unknown : peerSyn (proj (logTo (cs nm) k c (subLog nm before).length)) = none) {rx : Rx}
     (known : peerSyn (proj (logTo (cs nm) k c (subLog nm upTo).length)) = some rx) :
     ∃ q x m, before.length ≤ q ∧ q < upTo.length ∧ log[q]? = some (.conn nm x) ∧ x.ev = .entry (.received rx m) ∧
-      ∃ now : U64, now.val = rx.t ∧
-        SynNumbered config key none deviceMtu log nm q rx c.pair (TcpEffect.isnTime now (micros q)).val seg.header.seq := by
+      SynNumbered config key none deviceMtu log nm q rx c.pair (numberClock rx.t (micros q)) seg.header.seq := by
   have record := reads.1 nm named
   have : NoCookieKey none := ⟨rfl⟩
   have member := List.mem_of_getElem? at_
@@ -80,7 +79,7 @@ theorem SynsNumbered.answers (numbered : SynsNumbered config key none deviceMtu 
     omega
   obtain ⟨insideY, isY⟩ := List.getElem?_eq_some_iff.mp yLog.1
   have before_ : log = log.take j ++ .conn nm y :: log.drop (j + 1) := by rw [← isY, List.getElem_cons_drop, List.take_append_drop]
-  obtain ⟨pair, ends, front, z, after, rx₀, splitJ, taken, last, now, time, number⟩ := numbered nm _ y _ tx more before_ yIs
+  obtain ⟨pair, ends, front, z, after, rx₀, splitJ, taken, last, number⟩ := numbered nm _ y _ tx more before_ yIs
     (List.mem_filter.mp syn).2 notDialled
   obtain rfl := Option.some.inj (ends.symm.trans ((yLog.tag reads (by rwa [List.length_take_of_le inside.le])).2.1 (by rw [yIs]; rfl)))
   have atI : (front ++ .conn nm z :: after)[i]? = some (.conn nm x) := by rw [← splitJ, List.getElem?_take_of_lt lt, atX]
@@ -100,7 +99,7 @@ theorem SynsNumbered.answers (numbered : SynsNumbered config key none deviceMtu 
     obtain ⟨past, same⟩ := Option.ite_none_right_eq_some.mp known
     cases same
     have fresh := fun reached => Option.some_ne_none _ ((ite_eq_left reached).symm.trans unknown)
-    refine ⟨_, x, m, ?_, ?_, atX, xIs, now, time, number.grows (List.take_prefix _ _)⟩
+    refine ⟨_, x, m, ?_, ?_, atX, xIs, number.grows (List.take_prefix _ _)⟩
     · by_contra lt
       have := count_mono nm log (Nat.succ_le_of_lt (Nat.lt_of_not_le lt))
       rw [count_succ atX, countX, ← List.prefix_iff_eq_take.mp early] at this

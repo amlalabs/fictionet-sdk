@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollTcpRowsAgree
-import TcpLayer.Top.Calls.DialsStand
+import TcpLayer.Top.Calls.DialsInPlace
 import TcpLayer.Top.Calls.ListenersInPlace
 import TcpLayer.Top.Calls.ListenersStood
 import TcpLayer.Top.Calls.NameOver
@@ -85,11 +85,11 @@ theorem TcpHostRan.marked (ran : TcpHostRan mem laws deviceMtu opens now host ca
   | room held _ ih => exact ih (live.of_rowsHeld held) (marked.of_rows_held held)
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
-    exact ih after (marked.of_write laws place (TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» ran) rfl
+    exact ih after (marked.of_send_in_place place ran rfl laws
       fun on => (Bool.or_eq_true ..).mpr (.inl on))
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open now live data place owned some_ held consumed
-    exact ih after (marked.of_write laws place (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» consumed) rfl id)
+    exact ih after (marked.of_consume_in_place place consumed rfl laws id)
 
 /-- The dials stand after the run, on every log that goes on with what the calls put on record. -/
 theorem TcpHostRan.dials (ran : TcpHostRan mem laws deviceMtu opens now host calls last)

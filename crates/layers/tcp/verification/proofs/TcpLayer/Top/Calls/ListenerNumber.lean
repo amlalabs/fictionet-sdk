@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Top.Calls.DialNumber
+import TcpLayer.Top.Calls.NumberClock
 import TcpLayer.Top.Calls.RecordPlaces
 import TcpLayer.Top.Calls.SynOfOpen
 import TcpLayer.Top.Join.RecordOpened
@@ -92,9 +93,9 @@ theorem numbered_of_took {micros now : U64} (rows : RowsInvPlus mem laws config 
     (known : peerSyn inc.proto = some syn) (taken : TakenSyn syn x)
     (last : ∀ z, .conn (slotRecordId i row) z ∈ after → ∀ rx, ¬ TakenSyn rx z) :
     SynNumbered config key cookieKey deviceMtu (toHostLog l) (slotRecordId i row) before.length syn (endsToPair row.incarnation.ends)
-      (TcpEffect.isnTime now micros).val (.ofNat row.incarnation.send.iss.val) := by
+      (numberClock now.val micros) (.ofNat row.incarnation.send.iss.val) := by
   obtain ⟨chosen, number, clock, is, seats⟩ := took.number
-  have clocked := clockNumber_of_isn clock
+  have clocked := isnTime_val now micros ▸ clockNumber_of_isn clock
   have iss : UInt32.ofNat row.incarnation.send.iss.val = .ofNat number.val := by
     have sum := Counted.uscalar_add_ok seats
     rw [TcpLayerArrive.ofNat32_eq]

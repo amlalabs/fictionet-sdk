@@ -55,7 +55,7 @@ theorem AnswersNumbered.of_calls (on : OnRecord codeOffsets run e ran host) {sta
   have reads := on.reads
   rw [tcpHost_code, plain] at reads
   rw [plain] at numbered
-  obtain ⟨q, x, m, from_, upTo, there, is, now, time, number⟩ := numbered.answers rules reads has.1 has.2 passive
+  obtain ⟨q, x, m, from_, upTo, there, is, number⟩ := numbered.answers rules reads has.1 has.2 passive
     (((((host.log_begins c run.length).filterMap _).filterMap _).map _).filter _ |>.subset sent)
     (on.tcp_mono within.le le_rfl) (on.tcp_mono within le_rfl) unknown known
   obtain ⟨later, calls⟩ := callsOf_take run e (i + 1)
@@ -64,7 +64,7 @@ theorem AnswersNumbered.of_calls (on : OnRecord codeOffsets run e ran host) {sta
   have after := before (i + 1) within
   rw [grown, List.length_append, List.length_singleton] at after
   rw [clock _ step _ _ (by rw [calls, grown, List.append_assoc, List.getElem?_append_right le_rfl, Nat.sub_self]; rfl)
-    (before i within.le) after q _ x rx m there from_ upTo is now time] at number
+    (before i within.le) after q _ x rx m there from_ upTo is] at number
   refine number.imp_right fun ⟨last, chosen, taken, clocked, behind, seq⟩ => ?_
   obtain ⟨who, k, z, old, other, named, at_, pair, eligible, rfl, over⟩ := taken.on_record reads
   exact ⟨⟨who, k, z⟩, old, chosen, fun is => other (is ▸ rfl), ⟨named, at_⟩, pair, over _ (on.tcp_mono within le_rfl) upTo,
