@@ -18,17 +18,22 @@ inductive StrictOffer (read : B → Slice U8) : Prop where
   | agreed (x : engine.Exchange B N M) (hx : s.exchange = some x)
       (hp : x.peer ≠ none) (hon : s.strict = .On)
 
-/-- A generic command cannot change the engine. Automatic replies wait with
-service messages. Every packet selected for output, apart from a terminal
-disconnect, is KEXINIT first and then a server exchange message. -/
+/-- A generic command cannot change the engine. Processing a received packet
+gives the transport queue nothing, unless it ends the connection, and an
+unknown transport message stays in the inbox until it can be answered. Every
+packet selected for output, apart from a terminal disconnect, is KEXINIT first
+and then a server exchange message. -/
 theorem strict_send (read : B → Slice U8)
     (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b))
     (hm : s.send_material = none) (hs : StrictOffer s read) :
     (∀ m now, step.Ssh.take_above buf w a s now (.SendGeneric m) =
       ok (.Err (if s.transport_ready.len < s.settings.transport_limit then .Refused
         else .Busy (.SendGeneric m)), s)) ∧
-    (∀ seq, auth.Ssh.unimplemented buf w a s seq =
-      engine.Ssh.hold buf w a s (.Unimplemented seq)) ∧
+    (∀ did next, step.Ssh.process_one buf w a s = ok (did, next) →
+      next.transport_ready = s.transport_ready ∨ next.closed = true) ∧
+    (∀ p n body, engine.Ssh.oldest_kept buf w a s = ok (some p) →
+      p.message = .Unrecognized n body → n.val < 80 →
+      ∀ did next, step.Ssh.process_one buf w a s = ok (did, next) → did = false ∧ next = s) ∧
     (∀ plan, step.Ssh.flush_plan buf w a s = ok (some plan) → ¬ aborts plan →
       plan = .Transport ∧ ∃ n, frontNumber s n ∧ allowed (sent s) n.val = true) := by
   have guard : engine.Ssh.strict_sending buf w a s = ok true := by
