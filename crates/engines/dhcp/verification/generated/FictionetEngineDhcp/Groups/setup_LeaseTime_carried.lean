@@ -27,12 +27,15 @@ def setup.LeaseTime.carried
   (self : LeaseTime) : Result (core.result.Result Duration Std.U64) := do
   match self with
   | LeaseTime.Ends time =>
-    let seconds ← core.time.Duration.as_secs time
-    let i ← lift (UScalar.cast .U64 core.num.U32.MAX)
-    if seconds < i
+    let i ← core.time.Duration.subsec_nanos time
+    let part ← lift (UScalar.cast_fromBool .U64 (i > 0#u32))
+    let i1 ← core.time.Duration.as_secs time
+    let seconds ← lift (core.num.U64.saturating_add i1 part)
+    let i2 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+    if seconds < i2
     then
-      let i1 ← lift (UScalar.cast .U32 seconds)
-      ok (core.result.Result.Ok (Duration.Seconds i1))
+      let i3 ← lift (UScalar.cast .U32 seconds)
+      ok (core.result.Result.Ok (Duration.Seconds i3))
     else ok (core.result.Result.Err seconds)
   | LeaseTime.NoEnd => ok (core.result.Result.Ok Duration.Infinity)
 

@@ -61,7 +61,8 @@ impl LeaseTime {
         match self {
             Self::NoEnd => Ok(Duration::Infinity),
             Self::Ends(time) => {
-                let seconds = time.as_secs();
+                let part = (time.subsec_nanos() > 0) as u64;
+                let seconds = time.as_secs().saturating_add(part);
                 if seconds < u32::MAX as u64 {
                     Ok(Duration::Seconds(seconds as u32))
                 } else {

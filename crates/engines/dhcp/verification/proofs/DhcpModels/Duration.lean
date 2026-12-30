@@ -23,6 +23,9 @@ structure Duration where
 /-- `Duration::as_secs`. -/
 @[expose] def Duration.as_secs (span : Duration) : Result U64 := ok span.secs
 
+/-- `Duration::subsec_nanos`. -/
+@[expose] def Duration.subsec_nanos (span : Duration) : Result U32 := ok span.nanos
+
 /-- `==` of two spans: both counts are equal. -/
 @[expose] def Duration.Insts.CoreCmpPartialEqDuration.eq (a b : Duration) : Result Bool :=
   ok (a.secs = b.secs ∧ a.nanos = b.nanos)

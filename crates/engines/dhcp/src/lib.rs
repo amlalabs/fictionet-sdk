@@ -102,7 +102,8 @@ pub enum Duration {
 /// How long a lease lasts, for the settings of a [`Builder`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaseTime {
-    /// At most 4,294,967,294 seconds. A builder refuses a longer lease.
+    /// So long, a part of a second counting as a whole one: at most
+    /// 4,294,967,294 seconds. A builder refuses a longer lease.
     Ends(time::Duration),
     /// For good: the client keeps the address without renewing it.
     NoEnd,
