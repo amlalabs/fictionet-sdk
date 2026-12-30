@@ -610,8 +610,13 @@ theorem forwardable_must_forward (dec : Decision) (st' : State)
             · simp [udpMeaning] at hm
             · simp [firstSourceRoute, udpMeaning] at hsr
           | tooBig =>
-            obtain ⟨-, -, -, -, -, -, -, -, -, -, hdf, -⟩ := hfw
-            simp [udpMeaning] at hdf
+            obtain ⟨-, -, -, -, d', pc, ⟨-, -, -, hhdr⟩, -, hpc, long, -⟩ := hfw
+            rw [hhdr] at long
+            change pc.mtu < 28 at long
+            match p, hpc with
+            | 0, hpc => simp only [cfg, Config.port] at hpc; cases hpc; exact absurd long (by decide)
+            | 1, hpc => simp only [cfg, Config.port] at hpc; cases hpc; exact absurd long (by decide)
+            | n + 2, hpc => simp [cfg, Config.port] at hpc
           | congestion => exact hfw.elim
       · exact absurd heq (by simp only [udpMeaning, cfg]; decide)
     · exact absurd hog.1 (by simp only [udpMeaning, v4IsMulticast]; decide)

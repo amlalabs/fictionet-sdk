@@ -206,6 +206,36 @@ def Out4 (cfg : Config) (p : Nat) (d' : Ipv4Datagram) (wires : List (Nat × Byte
         List.Forall₂ Ipv4Encodes fs bs ∧ wires = bs.map (fun w => (p, withReserved d'.header.reservedFlag w))
 
 /- RFC text (verbatim):
+RFC 791 3.1:
+  Fragment Offset:  13 bits
+
+    This field indicates where in the datagram this fragment belongs.
+
+    The fragment offset is measured in units of 8 octets (64 bits).  The
+    first fragment has offset zero.
+
+RFC 791 3.2:
+  (3)  NFB <- (MTU-IHL*4)/8;
+  (4)  Attach the first NFB*8 data octets;
+
+RFC 791 3.2:
+             FO <- OFO + NFB;  MF <- OMF;  Recompute Checksum;
+-/
+/-- RFC 791's procedure would give a part of `d'` a Fragment Offset past 8,191,
+the greatest its 13 bits hold. While what is left after `n` parts of NFB blocks
+exceeds the MTU, another is cut off and the rest starts NFB blocks later. Every
+part's header is as long as that of `d'`: No Operation may stand for an option
+that is not copied.
+
+`Ipv4Fragmentation` alone would allow more: it takes smaller parts too, and some
+of these datagrams have such parts with an offset each. A router need not look
+for them. -/
+def PartHasNoOffset (mtu : Nat) (d' : Ipv4Datagram) : Prop :=
+  let nfb := (mtu - d'.header.ihl.toNat * 4) / 8
+  ∃ n, mtu + n * (nfb * 8) < d'.header.totalLength.toNat ∧
+    8191 < d'.header.fragmentOffset.toNat + (n + 1) * nfb
+
+/- RFC text (verbatim):
 RFC 1812 5.2.1.2:
    (6) The forwarder verifies that forwarding the packet is permitted.
         The source and destination addresses should be valid, as
@@ -305,8 +335,9 @@ congestion is decided by `Arrives`, which knows the storage.
 * `.ttl`: the TTL expires (`Ipv4TtlExpires`), with Time Exceeded required.
 * `.header`: a processed Timestamp option overflows, with its Parameter
   Problem required (4.3.3.5).
-* `.tooBig`: the forwarded datagram exceeds the link MTU with DF set, with
-  code 4 carrying that MTU required.
+* `.tooBig`: the forwarded datagram exceeds the link MTU, either with DF set,
+  with code 4 carrying that MTU required, or with DF clear and a part that
+  would have no Fragment Offset (`PartHasNoOffset`). The second is silent.
 * `.forward`: none of those, a port the routing rules allow, the datagram as
   `Forwarded4` makes it, put on that port as `Out4` says. -/
 def Forward4 (cfg : Config) (st : State) (a : Arrival) (d : Ipv4Datagram) (dst : BitVec 32)
@@ -349,8 +380,10 @@ def Forward4 (cfg : Config) (st : State) (a : Arrival) (d : Ipv4Datagram) (dst :
   | .discard .tooBig =>
     linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧
     ∃ d' pc, Forwarded4 cfg dec d dst sr d' ∧ NextHop4 cfg dst p ∧ cfg.port p = some pc ∧
-      pc.mtu < d'.header.totalLength.toNat ∧ d.header.df = true ∧
-      MustReport4 cfg st a (· = .rfc (.fragNeeded pc.mtu)) dec.origin dec.originated
+      pc.mtu < d'.header.totalLength.toNat ∧
+      ((d.header.df = true ∧
+        MustReport4 cfg st a (· = .rfc (.fragNeeded pc.mtu)) dec.origin dec.originated) ∨
+       (d.header.df = false ∧ PartHasNoOffset pc.mtu d' ∧ none'))
   | .forward =>
     linkGroup = false ∧ ¬ srcBad ∧ ¬ groupDst ∧ ¬ martian ∧
     ¬ (sw.sourceRouteDiscard = true ∧ srPresent = true) ∧

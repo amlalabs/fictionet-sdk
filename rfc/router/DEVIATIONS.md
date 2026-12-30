@@ -226,6 +226,17 @@ this one. Where the two differ, the reason is here.
   is told, as in Linux.
 - **Goes away** No.
 
+## A fragment is dropped when a part of it would have no offset
+
+- **Does** The router drops an IPv4 fragment that is too long for the next link
+  when one of the parts it would cut starts past offset 8,191. No part of it is
+  sent, no one is told, and it counts as too big.
+- **RFC 791 section 3.1** gives the Fragment Offset 13 bits. In section 3.2 the
+  rest of a datagram gets "FO <- OFO + NFB", which these bits then do not hold.
+- **Kind** Fills a gap in the RFC. Linux sends the parts, with offsets that
+  start over from zero and More Fragments set.
+- **Goes away** No.
+
 ## Rules see fragments, not the packets they are parts of
 
 - **Does** The router does not put fragments together. A rule that asks for the

@@ -82,7 +82,7 @@ own index; this index lists what the router rules add.
 | 1812 5.3.1, 4.2.2.9; 791 3.1, 3.2 | Decrement TTL by at least one when forwarding; never forward TTL zero; expiry discards and requires Time Exceeded code 0 to a unicast or broadcast destination's source; never check TTL except when forwarding; never discard for a predicted expiry | `Ipv4TtlForward`, `Ipv4TtlExpires`, `Forward4` (`.ttl`) |
 | 1812 5.2.7.3 | Generate Time Exceeded code 0 when discarding for expired TTL | `Forward4` (`.ttl`) |
 | 791 3.1, 3.2; 1812 4.2.2.5 | Recompute the header checksum after changing the header | `Forwarded4` |
-| 1812 5.2.6, 4.2.2.7; 791 3.2 | Support fragmentation; never reassemble before forwarding; a DF packet over the MTU is discarded with code 4 carrying the next-hop MTU (1191 4) | `Out4`, `Forward4` (`.tooBig`) |
+| 1812 5.2.6, 4.2.2.7; 791 3.2 | Support fragmentation; never reassemble before forwarding; a DF packet over the MTU is discarded with code 4 carrying the next-hop MTU (1191 4); one with a part that would have no Fragment Offset (791 3.1) is discarded in silence | `Out4`, `Forward4` (`.tooBig`) |
 | 1812 5.3.13.1, 5.3.13.3; 4.2.2.6 | Unrecognized options and Stream ID pass through unchanged | `RouterForwardedOptions` |
 | 1812 5.3.13.4 | Support source routes in forwarded packets; a discard-all switch MUST NOT be on by default | `RouterForwardedOptions`, `Switches.sourceRouteDiscard`, `Switches.rfcDefaults` |
 | 1812 5.3.13.5 | Support Record Route in forwarded packets; an ignore switch defaults to recording | `RouterForwardedOptions`, `Switches.recordRouteIgnore` |
