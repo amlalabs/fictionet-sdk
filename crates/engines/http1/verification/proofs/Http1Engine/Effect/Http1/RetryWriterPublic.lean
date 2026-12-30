@@ -46,11 +46,21 @@ theorem time {now} (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) :
   subst next
   split <;> exact id
 
-theorem settle {did} (run : Http1.settle aR aM cB hH kK cC s = ok (did, next)) :
-    WriterSafe s → WriterSafe next := by
+def originOf (s : Engine) (request : Bool := false) : Origin where
+  config := s.config
+  clock := s.now
+  last := s.last_activity
+  writer := s.write
+  request := request
+
+theorem watch {request : Bool} (h : WriterSafe s) : Observed (originOf s request) s :=
+  ⟨h, by grind only [Tracks, originOf]⟩
+
+theorem settle {origin : Origin} {did} (run : Http1.settle aR aM cB hH kK cC s = ok (did, next)) :
+    Observed origin s → Observed origin next := by
   rw [Http1EngineLengthBody.settle_eq] at run
   let keeps (before : Engine) (_ : Nat) (_ : Bool) (after : Engine) :=
-    WriterSafe before → WriterSafe after
+    Observed origin before → Observed origin after
   obtain ⟨_, turns, kinds⟩ := Http1EngineLengthBody.settle_loop_run aR aM cB hH kK cC keeps id
     (fun _ _ _ step => advance aR aM cB hH kK cC step) s false _ run
   change Http1EngineLengthBody.Run keeps s _ next at turns
@@ -68,7 +78,9 @@ theorem input (call : RetryQueueInput aR aM cB hH kK cC s next) : WriterSafe s �
   | step run =>
     unfold Http1.step at run
     obtain ⟨_, tick, settled⟩ := bind_eq_ok.mp run
-    exact fun h => settle aR aM cB hH kK cC settled (time aR aM cB hH kK cC tick h)
+    intro h
+    exact (settle aR aM cB hH kK cC settled
+      (watch (request := false) (time aR aM cB hH kK cC tick h))).1
   | below run =>
     unfold Http1.take_below at run
     obtain ⟨room, _, run⟩ := bind_eq_ok.mp run
@@ -80,8 +92,9 @@ theorem input (call : RetryQueueInput aR aM cB hH kK cC s next) : WriterSafe s �
       obtain ⟨pair, result, done⟩ := bind_eq_ok.mp run
       obtain ⟨_, after⟩ := pair
       cases Result.ok_injective done
-      exact fun h => settle aR aM cB hH kK cC result
-        (stream aR aM cB hH kK cC received (time aR aM cB hH kK cC tick h))
+      intro h
+      have fed := stream aR aM cB hH kK cC received (time aR aM cB hH kK cC tick h)
+      exact (settle aR aM cB hH kK cC result (watch (request := false) fed)).1
   | above run =>
     unfold Http1.take_above at run
     obtain ⟨room, _, run⟩ := bind_eq_ok.mp run
@@ -95,7 +108,9 @@ theorem input (call : RetryQueueInput aR aM cB hH kK cC s next) : WriterSafe s �
         obtain ⟨_, tick, run⟩ := bind_eq_ok.mp run
         obtain ⟨_, called, done⟩ := bind_eq_ok.mp run
         cases Result.ok_injective done
-        exact fun h => command aR aM cB hH kK cC called (time aR aM cB hH kK cC tick h)
+        intro h
+        have timed := watch (request := true) (time aR aM cB hH kK cC tick h)
+        exact (command aR aM cB hH kK cC called (by unfold MayStart; split <;> simp [originOf]) timed).1
 
 theorem unpark (run : rules.Http1.unpark aR aM cB hH kK cC s = ok next) :
     WriterSafe s → WriterSafe next := by
