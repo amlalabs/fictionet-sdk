@@ -249,6 +249,25 @@ fn pings_are_refused_when_their_octets_do_not_fit() {
 }
 
 #[test]
+fn scratch_covers_the_larger_of_output_and_field_block_budgets() {
+    let mut cfg = config(Role::Server);
+    cfg.queued_output_byte_limit = 64;
+    cfg.field_block_limit = 4096;
+    let Some(engine) = Http2::new(cfg) else {
+        panic!("valid")
+    };
+    assert_eq!(engine.scratch.len(), 3 * 4096 + 128);
+
+    let mut cfg = config(Role::Server);
+    cfg.queued_output_byte_limit = 2048;
+    cfg.field_block_limit = 128;
+    let Some(engine) = Http2::new(cfg) else {
+        panic!("valid")
+    };
+    assert_eq!(engine.scratch.len(), 3 * 2048 + 128);
+}
+
+#[test]
 fn only_the_newest_pings_are_remembered() {
     let mut engine = engine(Role::Client);
     for round in 0..(PING_LIMIT as u8 + 3) {

@@ -23,7 +23,7 @@ fn length(d: Declared) -> Result<Option<u64>, ()> {
     }
 }
 
-fn run(site: Site, fields: &[(&[u8], &[u8])]) -> Says {
+fn pack(fields: &[(&[u8], &[u8])]) -> (Vec<u8>, Vec<FieldLengths>) {
     let mut octets = Vec::new();
     let mut lengths = Vec::new();
     for (name, value) in fields {
@@ -34,8 +34,17 @@ fn run(site: Site, fields: &[(&[u8], &[u8])]) -> Says {
             value: value.len() as u32,
         });
     }
+    (octets, lengths)
+}
+
+fn run(site: Site, fields: &[(&[u8], &[u8])]) -> Says {
+    let (octets, lengths) = pack(fields);
     let mut scratch = std::vec![0u8; 3 * octets.len() + 128];
-    match classify(&octets, &lengths, site, &mut scratch) {
+    says(classify(&octets, &lengths, site, &mut scratch))
+}
+
+fn says(result: Classified) -> Says {
+    match result {
         Classified::Malformed => Says::Malformed,
         Classified::Trailers => Says::Trailers,
         Classified::Request {
@@ -275,4 +284,67 @@ fn lengths_past_the_octets_stop_there() {
         classify(octets, &lengths, Site::Request, &mut scratch),
         Classified::Malformed
     ));
+}
+
+fn check_key_space(fields: &[(&[u8], &[u8])], needed: usize) {
+    let (octets, lengths) = pack(fields);
+    let mut scratch = [0; 128];
+    for cap in 0..=scratch.len() {
+        let result = classify(&octets, &lengths, Site::Request, &mut scratch[..cap]);
+        let expected = if cap < needed { Says::Malformed } else { PLAIN };
+        assert_eq!(says(result), expected, "{fields:?} at {cap}");
+    }
+}
+
+#[test]
+fn origin_keys_must_fit_in_full() {
+    // Each key follows the normalized authority it was made from.
+    check_key_space(&[GET, HTTPS, ROOT, AUTH], 6 + 6);
+    check_key_space(&[GET, HTTPS, ROOT, AUTH, (b"host", b"ex.com")], 12 + 12);
+    check_key_space(
+        &[GET, HTTPS, ROOT, AUTH, (b"host", b"%65X.COM:443")],
+        12 + 10 + 6,
+    );
+    check_key_space(
+        &[
+            GET,
+            HTTP,
+            ROOT,
+            (b":authority", b"[::1]:8080"),
+            (b"host", b"[0:0:0:0:0:0:0:1]:08080"),
+        ],
+        10 + 22 + 23 + 22,
+    );
+    check_key_space(
+        &[
+            GET,
+            HTTP,
+            ROOT,
+            (b":authority", b"ex.com:000"),
+            (b"host", b"ex.com:0"),
+        ],
+        10 + 8 + 8 + 8,
+    );
+}
+
+#[test]
+fn a_short_buffer_cannot_hide_a_different_host() {
+    // An obs-text octet takes one place in the normalized host and two
+    // more in its UTF-8 key. Also cover a port copied without conversion.
+    for suffix in [&b""[..], b":8080", b":abc", b"]:8080"] {
+        let mut host = Vec::new();
+        if suffix.starts_with(b"]") {
+            host.push(b'[');
+        }
+        host.extend_from_slice(&[0xe9; 64]);
+        host.extend_from_slice(suffix);
+        let (octets, lengths) = pack(&[GET, HTTPS, ROOT, AUTH, (b"host", &host)]);
+        let mut scratch = std::vec![0; 3 * host.len() + 32];
+        for cap in (0..=scratch.len()).rev() {
+            assert!(matches!(
+                classify(&octets, &lengths, Site::Request, &mut scratch[..cap]),
+                Classified::Malformed
+            ));
+        }
+    }
 }
