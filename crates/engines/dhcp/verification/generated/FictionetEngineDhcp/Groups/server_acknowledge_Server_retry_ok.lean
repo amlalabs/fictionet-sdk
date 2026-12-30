@@ -6,7 +6,9 @@ public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_receive_RequestKind
 public import FictionetEngineDhcp.Groups.server_table_conflicts_loop
+public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_live_binding
+public import FictionetEngineDhcp.Groups.server_select_retry_parameters_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,7 +35,8 @@ def server.acknowledge.Server.retry_ok
   Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
   Clause0_Places Clause0_Joined) (kind : server.receive.RequestKind)
-  (row : Option Std.Usize) (recorded : server.Params) :
+  (row : Option Std.Usize) (ctx : server.select.Context)
+  (recorded : server.Params) :
   Result Bool
   := do
   match kind with
@@ -43,7 +46,9 @@ def server.acknowledge.Server.retry_ok
     | none => ok false
     | some b =>
       let b1 ← server.table.conflicts b.params recorded false
-      ok (¬ b1)
+      if b1
+      then ok false
+      else server.select.retry_parameters ctx recorded
   | server.receive.RequestKind.Rebooting _ => ok true
   | server.receive.RequestKind.Extending _ => ok true
 

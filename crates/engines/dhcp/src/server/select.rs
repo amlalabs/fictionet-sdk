@@ -298,6 +298,42 @@ pub(super) fn choice(ctx: Context<'_>, code: u8) -> Pick {
     }
 }
 
+/// A class can change this parameter between two offers of the same address.
+fn class_parameter(config: Config<'_>, code: u8) -> bool {
+    let mut i = 0;
+    while i < config.classes.len() {
+        if config.classes[i].code == code {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// After the offer expires, the old binding alone cannot tell us which
+/// class values the client saw. For each such value in the ACK, require
+/// that this request selects it even without the binding. T1 and T2 are
+/// computed for the remaining lease and never read from a binding.
+pub(super) fn retry_parameters(ctx: Context<'_>, recorded: &Params) -> bool {
+    let fresh = Context {
+        binding: &Params::EMPTY,
+        ..ctx
+    };
+    let mut i = 0;
+    while i < recorded.count {
+        let e = recorded.entries[i];
+        if !timer_code(e.code) && class_parameter(ctx.config, e.code) {
+            let start = e.start as usize;
+            let value = &recorded.octets[start..start + e.length as usize];
+            if !pick_is(fresh, choice(fresh, e.code), value) {
+                return false;
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
 /// Adds option `code` with the value `pick` holds; `false` when there is no
 /// room. Nothing is added for [`Pick::Nothing`].
 pub(super) fn push_pick(draft: &mut Draft, ctx: Context<'_>, code: u8, pick: Pick) -> bool {

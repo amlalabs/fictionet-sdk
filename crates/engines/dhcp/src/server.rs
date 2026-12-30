@@ -546,6 +546,9 @@ impl<'c, M: Memory> Server<'c, M> {
     /// identifier. The server matches its client, subnet and requested
     /// address to the held offer. Once the hold ends, only a live lease
     /// of that address for the same client can support the retry.
+    /// For options configurable by vendor class, the request must
+    /// independently select the returned value. The expired offer can
+    /// no longer tell us whether the client saw the old class values.
     pub fn receive(&mut self, payload: &[u8], interface: u32, out: &mut [u8]) -> Outcome {
         if out.len() < REPLY_BYTES_MAX {
             return Outcome::Refused;

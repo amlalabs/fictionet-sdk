@@ -215,10 +215,19 @@ impl<M: Memory> Server<'_, M> {
     /// Without a held offer, a selecting request can repeat a grant
     /// whose ACK was lost. Keep the binding's configuration. T1 and T2
     /// follow the remaining lease. Other request forms need no offer.
-    fn retry_ok(&self, kind: RequestKind, row: Option<usize>, recorded: &Params) -> bool {
+    fn retry_ok(
+        &self,
+        kind: RequestKind,
+        row: Option<usize>,
+        ctx: Context<'_>,
+        recorded: &Params,
+    ) -> bool {
         match kind {
             RequestKind::Selecting(_, a) => match self.live_binding(row, a) {
-                Some(b) => !table::conflicts(&b.params, recorded, false),
+                Some(b) => {
+                    !table::conflicts(&b.params, recorded, false)
+                        && super::select::retry_parameters(ctx, recorded)
+                }
                 None => false,
             },
             _ => true,
@@ -342,7 +351,7 @@ impl<M: Memory> Server<'_, M> {
             if table::conflicts(&o.params, &recorded, same_lease) {
                 return Some(self.nak(request, pool, out));
             }
-        } else if !self.retry_ok(kind, row, &recorded) {
+        } else if !self.retry_ok(kind, row, ctx, &recorded) {
             return None;
         }
         let binding = Binding {

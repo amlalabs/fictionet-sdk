@@ -106,7 +106,14 @@ def server.acknowledge.Server.acknowledge
               | none =>
                 let b2 ←
                   server.acknowledge.Server.retry_ok MemoryInst self kind row
-                    recorded
+                    {
+                      config := self.config,
+                      pool,
+                      key,
+                      request,
+                      joined := s1,
+                      binding := params
+                    } recorded
                 if b2
                 then
                   let self1 ←
