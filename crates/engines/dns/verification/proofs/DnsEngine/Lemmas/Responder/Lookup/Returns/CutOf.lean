@@ -2,7 +2,8 @@ import DnsEngine.Lemmas.Responder.Lookup.Exact.Node
 
 /-! # The search for a cut ends
 
-`cut_of` walks over the record rows once. At each row it reads names that the store holds as valid names. -/
+`cut_of` walks over the record rows once. At each row it reads names that the store holds as valid names.
+`is_cut` reads the row that `cut_of` found. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsEffect.Responder.Store
@@ -36,5 +37,21 @@ theorem cut_of_returns (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
         · exact ⟨_, .notCut read ofZone octets isStrict isBelow both⟩
       · exact ⟨_, .other read ofZone⟩) s.records_len.val 0#usize ⟨none, 0#usize⟩ (by simp)
   exact ⟨cut, (cut_of_effect MI s z x a cut).mpr ⟨_, zone, walk⟩⟩
+
+/-- `is_cut` returns for a zone in use and a valid name. -/
+theorem is_cut_returns (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s : responder.Server M Z R B O S X}
+    {w : Option Nat} (good : StoreGoodW MI w config s) {z a : Usize} {x : Slice U8} {n : Dns.Name} {rest : Dns.Bytes}
+    (inUse : z.val < s.zones_len.val) (valid : n.Valid)
+    (at_name : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
+    ∃ cut, responder.store.Server.is_cut MI s z x a = ok cut := by
+  obtain ⟨found, cut⟩ := cut_of_returns hlaw good inUse valid at_name
+  cases found with
+  | none => exact ⟨_, (is_cut_effect ..).mpr (.noCut cut)⟩
+  | some row =>
+    obtain ⟨inZones, -⟩ := zone_view MI hlaw good z inUse
+    obtain ⟨⟨inRows, -⟩, -⟩ := cut_of_spec MI hlaw good z inUse x a n rest valid at_name _ inZones
+      (DnsResponderLookupExact.origin_at MI good z.val inZones) _ cut row rfl
+    obtain ⟨_, _, _, owned⟩ := owned_by_row MI hlaw good row (lt_records MI good inRows) x a n rest valid at_name
+    exact ⟨_, (is_cut_effect ..).mpr (.cut cut owned.owned)⟩
 
 end DnsResponderLookupReturns

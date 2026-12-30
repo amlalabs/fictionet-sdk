@@ -72,8 +72,8 @@ theorem at_cut_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
   obtain ⟨_, view⟩ := ref_ok hlaw.stage s.arenas.stage
   obtain ⟨_, _, read, _⟩ := row_view MI hlaw (good.toW MI none) cut inUse
   obtain ⟨_, octets, -⟩ := octets_ok MI hlaw s
-  exact (DnsEngineNames.same_name_returns ..).imp fun _ same =>
-    (DnsEffect.Responder.Resolve.at_cut_effect ..).mpr (.mk read octets view same)
+  rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a view, DnsEffect.Responder.Store.owned_by_eq MI s cut _ a read octets]
+  exact DnsEngineNames.same_name_returns ..
 
 /-- `ds_zone` returns for a zone in use. It looks at each zone once. -/
 theorem ds_zone_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) {best : Usize} (qtype : U16)

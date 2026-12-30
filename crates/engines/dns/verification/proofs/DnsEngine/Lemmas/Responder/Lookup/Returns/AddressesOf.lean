@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Responder.Lookup.Returns.AddRow
 import DnsEngine.Lemmas.Responder.Lookup.Returns.ReplyRows
+import DnsEngine.Lemmas.Responder.Lookup.Returns.Usable
 
 /-! # `addresses_of` returns
 
@@ -12,17 +13,22 @@ open DnsEffect.Responder.Resolve (AddressesOf.Walk AddressesOf.At wantedB addres
 namespace DnsResponderLookupReturns
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
 
-/-- `addresses_of` finds whether a row in use is an address of the target. -/
+/-- `addresses_of` finds whether a row in use is an address of the target that its zone may use. -/
 private theorem address_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Server M Z R B O S X}
     (good : StoreGood MI config s) (target : Usize) (six : Bool) (cls : U16) {i : Usize} (inUse : i.val < s.records_len.val) :
     ∃ row taken, AddressesOf.At MI s target six cls i row taken := by
-  obtain ⟨_, _, read, _⟩ := row_view MI hlaw (good.toW MI none) i inUse
+  obtain ⟨_, _, read, stored⟩ := row_view MI hlaw (good.toW MI none) i inUse
   cases wanted : wantedB ((recordRows MI s)[i.val]) six cls with
   | false => exact ⟨_, _, .unwanted inUse read wanted⟩
   | true =>
     obtain ⟨_, octets, -⟩ := octets_ok MI hlaw s
     obtain ⟨_, view⟩ := ref_ok hlaw.stage s.arenas.stage
-    exact ⟨_, _, .wanted inUse read wanted octets view (DnsEngineNames.same_name_returns ..).choose_spec⟩
+    obtain ⟨owned, owner⟩ := DnsEngineNames.same_name_returns ..
+    cases owned with
+    | false => exact ⟨_, _, .other inUse read wanted octets view owner⟩
+    | true =>
+      obtain ⟨_, usable⟩ := usable_returns hlaw good stored
+      exact ⟨_, _, .wanted inUse read wanted octets view owner usable⟩
 
 theorem addresses_of_returns (hlaw : DnsResponderArena.MemoryLawful MI) {phase : responder.resolve.Part}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (inv : Inv MI config held phase s rp) (target : Usize) (six : Bool)

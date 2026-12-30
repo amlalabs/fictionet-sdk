@@ -48,7 +48,7 @@ private theorem addresses_of_added (hlaw : DnsResponderArena.MemoryLawful MI) {p
   exact ⟨inv', (count rows'.built).symm.trans (DnsResponderLookupSets.addresses_of_keep MI hlaw
     (.ofRows inv.good inv.data ⟨rows.built, rows.allFrom, rows.isOpen, rfl⟩) target six cls glue before
     (fun L => L.an.length + L.ns.length = rp.answers.val + rp.authorities.val)
-    (fun L y => by unfold addrPart; split <;> exact id) (fun _ => count) run rfl L' rows'.built)⟩
+    (fun L y _ => by unfold addrPart; split <;> exact id) (fun _ => count) run rfl L' rows'.built)⟩
 
 theorem addresses_returns (hlaw : DnsResponderArena.MemoryLawful MI) {phase : responder.resolve.Part} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} (inv : Inv MI config held phase s rp) (from_ : Usize) {stop : Usize} (pick : responder.resolve.Pick)
