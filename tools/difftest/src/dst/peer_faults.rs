@@ -2252,6 +2252,13 @@ mod tests {
         // 1410300007811 (smol>ours): the ACK of its octets comes past the
         // window it offered (100), so the peer does not read it.
         assert!(held_back(3000, 576, &run(676, 99_500), end).is_none());
+        // 300020201942 (smol>ours): its octets were never acknowledged; a
+        // forged reset carries an ACK of them.
+        let mut forged = run(100, 500);
+        forged.push(seen(5, Out, false, (400, 676, flag::RST | flag::ACK, 0)));
+        assert!(held_back(3000, 576, &forged, end).is_none());
+        forged[4].tcp.flags = flag::ACK;
+        assert!(held_back(3000, 576, &forged, end).is_some(), "control");
         // 1410300004813 (smol>ours): its SYN drew no SYN (smoltcp sends a
         // FIN in its place): the peer is in SYN-SENT.
         let mut no_syn = run(100, 500);
