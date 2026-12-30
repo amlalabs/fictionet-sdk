@@ -396,6 +396,21 @@ fn two_opts_formerr() {
     assert!(r.opt().is_some());
 }
 
+/// Two OPT records on an OPCODE not implemented: NOTIMP. What follows the
+/// header is not known to be OPT records then (RFC 8906 section 3.1.4).
+#[test]
+fn two_opts_with_an_unknown_opcode_get_notimp() {
+    let mut s = server();
+    example(&mut s);
+    let mut q = Q::new("www.example.", A);
+    q.flags = 2 << 11;
+    let mut q = q.wire();
+    q[11] = 2;
+    q.extend_from_slice(&[0, 0, 41, 4, 0xd0, 0, 0, 0, 0, 0, 0]);
+    let r = run(&mut s, Transport::Udp, &q).expect("reply");
+    assert_eq!(r.rcode(), 4);
+}
+
 /// QCLASS ANY (255) for a name in a zone held here.
 #[test]
 fn qclass_any() {
