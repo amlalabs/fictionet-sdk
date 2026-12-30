@@ -253,6 +253,11 @@ pub fn all() -> Vec<Case> {
         ("ipv4-cut", one(flags(0, 1400))),
         ("ipv4-cut-a-fragment", one(flags(MF | 0x64, 1400))),
         ("ipv4-cut-the-last-fragment", one(flags(100, 1400))),
+        ("ipv4-cut-to-the-last-offset", one(flags(MF | 0x1f62, 1400))),
+        (
+            "ipv4-cut-past-the-last-offset",
+            one(flags(MF | 0x1f63, 1400)),
+        ),
         (
             "ipv4-cut-with-options",
             one(V4 {

@@ -4,6 +4,7 @@
 use super::cases::group6;
 use super::compare::Seen;
 use super::hosts::{host4, host6};
+use super::machine::MTUS;
 use super::packets::check4;
 
 /// The router's own addresses, but the link-local ones.
@@ -159,6 +160,7 @@ fn has_odd_option(p: &[u8]) -> bool {
 
 /// Why the routers may differ in what they sent for the frame `given`, if it
 /// is for one of the reasons written down.
+#[must_use]
 pub fn why(given: &[u8], linux: &[Seen], ours: &[Seen]) -> Option<&'static str> {
     let is_silent = ours.is_empty();
     // That it waited in vain for the rest of an earlier packet.
@@ -185,6 +187,17 @@ pub fn why(given: &[u8], linux: &[Seen], ours: &[Seen]) -> Option<&'static str> 
     (is_other && is_silent).then_some("ARP for the address of another port")
 }
 
+/// Whether a part of the IPv4 packet `p` would start past offset 8,191, cut as
+/// RFC 791 section 3.2 says for a link that takes `mtu` octets.
+fn part_has_no_offset(p: &[u8], mtu: usize) -> bool {
+    let length = usize::from(u16::from_be_bytes([p[2], p[3]]));
+    let first = usize::from(u16::from_be_bytes([p[6], p[7]]) & 0x1fff);
+    let blocks = (mtu - header(p)) / 8;
+    (0..length)
+        .take_while(|cut| mtu + cut * blocks * 8 < length)
+        .any(|cut| first + (cut + 1) * blocks > 0x1fff)
+}
+
 fn why4(
     given: &[u8],
     p: &[u8],
@@ -208,6 +221,13 @@ fn why4(
     let is_error = is_message(12) || (linux.is_empty() && (is_message(3) || is_message(11)));
     if has_odd_option(p) && (is_silent || is_error) {
         return Some("a damaged option that Linux passes on");
+    }
+    let has_no_offset = |(port, frame): &Seen| {
+        packet(frame, [8, 0]).is_some_and(|q| q[4..6] == p[4..6] && q[12..16] == p[12..16])
+            && part_has_no_offset(p, MTUS[*port])
+    };
+    if is_silent && p[6] & 0x40 == 0 && linux.iter().any(has_no_offset) {
+        return Some("a fragment with a part that would have no offset");
     }
     if is_silent && all_messages {
         if is_martian(&p[16..20]) {

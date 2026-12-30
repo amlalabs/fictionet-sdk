@@ -7,6 +7,7 @@ mod last_line;
 #[cfg(feature = "packetdrill")]
 mod packetdrill;
 mod planted;
+mod router_allowed;
 #[cfg(feature = "smollet")]
 mod second_judge;
 mod syn_flood_arp_busy_poll;

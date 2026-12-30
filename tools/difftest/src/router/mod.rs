@@ -6,7 +6,7 @@
 //! each; `random` draws more from a seed.
 #![allow(missing_docs, reason = "used by this part alone")]
 
-mod allowed;
+pub mod allowed;
 mod cases;
 mod compare;
 mod hosts;
