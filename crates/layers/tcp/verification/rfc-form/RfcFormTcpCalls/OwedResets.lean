@@ -11,12 +11,12 @@ set_option autoImplicit false
 
 namespace TcpProtoSpec.HostCalls
 
-variable {Message : Type} {l es : List (CallsEv Message)}
+variable {Message : Type} {l es : List (CallsEv Message)} {e : CallsEv Message}
 
 /-- What the event queues is a reset without text, and the segment it answers is dated at the call that took it. -/
 def CallsEv.OwesReset : CallsEv Message → Prop
   | .connRstOwe t _ _ x _ tx _ => x.t = t ∧ tx.seg.header.flags.rst = true ∧ tx.seg.data = []
-  | .abortOwe _ _ _ tx _ | .keepAliveAbortOwe _ _ _ tx _ => tx.seg.data = []
+  | .abortOwe _ _ _ tx _ | .keepAliveAbortOwe _ _ _ tx _ => tx.seg.header.flags.rst = true ∧ tx.seg.data = []
   | _ => True
 
 /-- Every event of the log queues only a reset without text (`CallsEv.OwesReset`). -/
@@ -30,25 +30,25 @@ theorem OwedResets.append (before : OwedResets l) (added : OwedResets es) : Owed
 theorem OwedResets.one {e : CallsEv Message} (owes : e.OwesReset) : OwedResets [e] :=
   List.forall_mem_singleton.mpr owes
 
-theorem OwedResets.cons {e : CallsEv Message} (first : OwedResets [e]) (rest : OwedResets es) : OwedResets (e :: es) :=
+theorem OwedResets.cons (first : OwedResets [e]) (rest : OwedResets es) : OwedResets (e :: es) :=
   first.append rest
 
-/-- No event of `es` queues a reset for a segment, and what one queues for an ABORT carries no text. -/
+/-- No event of `es` queues a reset for a segment, and one queued for an ABORT carries no text. -/
 def NoConnRst (es : List (CallsEv Message)) : Bool :=
   es.all fun
     | .connRstOwe .. => false
-    | .abortOwe _ _ _ tx _ | .keepAliveAbortOwe _ _ _ tx _ => tx.seg.data.isEmpty
+    | .abortOwe _ _ _ tx _ | .keepAliveAbortOwe _ _ _ tx _ => tx.seg.header.flags.rst && tx.seg.data.isEmpty
     | _ => true
 
 theorem OwedResets.of_none (none_ : NoConnRst es = true) : OwedResets es := fun e member => by
   have owes := List.all_eq_true.mp none_ e member
-  cases e <;> first | trivial | cases owes | exact List.isEmpty_iff.mp owes
+  cases e <;> first | trivial | cases owes | simpa [CallsEv.OwesReset] using owes
 
 /-- Events that only carry host events queue nothing. -/
 theorem OwedResets.of_hosts {Source : Type} (xs : List Source) (host : Source → HostForm.HostEv Message) :
     OwedResets (xs.map fun x => .host (host x)) := List.forall_mem_map.mpr fun _ _ => trivial
 
-/-- Events that leave the queue of resets as it was queue none. -/
+/-- Events that leave the queues of resets as they were queue none. -/
 theorem OwedResets.of_unqueued {st : OwedState} (same : ∀ e ∈ es, owedStep st e = some st) : OwedResets es :=
   fun e member => by
     have kept := same e member
@@ -69,7 +69,7 @@ theorem OwedResets.of_unrecorded (none_ : toHostLog es = []) : OwedResets es := 
   have here := (List.append_eq_nil_iff.mp none_).2
   cases e <;> trivial
 
-/-- A log grown by concrete events, none a reset for a segment, stays dated. -/
+/-- A log grown by concrete events, none a reset for a connection, keeps `OwedResets`. -/
 macro "owed_resets_kept" : tactic =>
   `(tactic| first
     | exact id

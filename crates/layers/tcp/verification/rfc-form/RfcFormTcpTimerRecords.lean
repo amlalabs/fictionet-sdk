@@ -29,6 +29,11 @@ def over (p : List Event) : Bool :=
   | some (.sent _) => awaitingRstClose p.dropLast
   | _ => false
 
+/-- The event opened a connection in TIME-WAIT again. -/
+def reopens : Event → Bool
+  | .received x => x.d.action == .reopen
+  | _ => false
+
 theorem over_snoc (p : List Event) (e : Event) :
     over (p ++ [e]) = match e with
       | .closed _ _ => true
@@ -167,49 +172,46 @@ theorem settled_before (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (
       exact settled
     · exact before
 
+/-- An event of a log ends its connection exactly where it ends one of the logs up to there. -/
+theorem ended_in_log (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (clean : AllListenStartClean zs)
+    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) {own rest : List Event} {e : Event}
+    (split : pevs z = own ++ e :: rest) :
+    ended (proj (entries z.carried) ++ own ++ [e]) = (over (((zs.take k).map pevs).flatten ++ own ++ [e]) || reopens e) := by
+  obtain ⟨_, -, -, ok⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
+  have proto : proj (entries z.log) = (proj (entries z.carried) ++ own) ++ e :: rest := by
+    rw [List.append_assoc, ← split]; exact proto_split z
+  rw [ended_snoc, ended_prefix_false (proto ▸ ok.valid_trace) (List.cons_ne_nil _ _), Bool.false_or, over_snoc]
+  cases e with
+  | received x => cases act : x.d.action <;> simp [reopens, act]
+  | sent =>
+    have settled : awaitingRstClose (proj (entries z.carried)) = false := by
+      rcases carried_events reads clean atZ with ⟨-, quiet⟩ | ⟨-, y, act, one⟩
+      · rw [quiet]; rfl
+      · rw [one]; simp [awaitingRstClose, lastRxTx, act]
+    dsimp only [reopens]
+    rw [Bool.or_false, awaiting_append, awaiting_append, settled,
+      settled_before reads clean k (List.getElem?_eq_some_iff.mp atZ).1]
+  | _ => rfl
+
 /-- The last event of the logs up to one that has ended is the one that ended it. -/
 theorem over_of_ended (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (clean : AllListenStartClean zs)
-    {k : Nat} {z d : Inc Message} (atZ : zs[k]? = some z) (atD : zs[k + 1]? = some d)
-    (new : d.start ≠ .reopened) : over ((zs.take (k + 1)).map pevs).flatten = true := by
-  have insideD := (List.getElem?_eq_some_iff.mp atD).1
+    {k : Nat} {z d : Inc Message} (atZ : zs[k]? = some z) (atD : zs[k + 1]? = some d) :
+    ∃ front e, ((zs.take (k + 1)).map pevs).flatten = front ++ [e] ∧ (over (front ++ [e]) || reopens e) = true ∧
+      (d.start ≠ .reopened → reopens e = false) := by
   have closed := linked_ended_at none zs k z d reads.2.1 atZ atD
   obtain ⟨own, e, last⟩ := (List.eq_nil_or_concat (pevs z)).resolve_left (own_events_of_ended reads clean atZ closed)
   rw [List.concat_eq_append] at last
-  have flat : ((zs.take (k + 1)).map pevs).flatten = (((zs.take k).map pevs).flatten ++ own) ++ [e] := by
-    rw [List.take_add_one, atZ]
-    simp [last]
-  obtain ⟨_, -, -, ok⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
-  have valid := ok.valid_trace
-  have proto : proj (entries z.log) = (proj (entries z.carried) ++ own) ++ [e] := by
-    rw [List.append_assoc, ← last]; exact proto_split z
-  rw [proto] at valid
-  have before := ended_prefix_false valid (List.cons_ne_nil _ _)
-  rw [show z.proto = _ from proto, ended_snoc, before, Bool.false_or] at closed
-  rw [flat, over_snoc]
-  cases e with
-  | closed => rfl
-  | sent =>
-    dsimp only at closed ⊢
-    rw [awaiting_append] at closed ⊢
-    split at closed
-    · rename_i some_; rw [ite_eq_left some_]; exact closed
-    · rcases carried_events reads clean atZ with ⟨-, quiet⟩ | ⟨-, y, act, one⟩
-      · rw [quiet] at closed; cases closed
-      · rw [one] at closed; simp [awaitingRstClose, lastRxTx, act] at closed
-  | received x =>
-    dsimp only at closed ⊢
-    by_cases reopens : x.d.action = .reopen
-    · exfalso
-      obtain ⟨b, follows, -⟩ := follows_at none zs k z d reads.2.1 atZ atD
-      have next : nextStart z.toConn b = .reopened := by
-        unfold nextStart
-        rw [show z.toConn.proto = _ from proto, List.getLast?_concat]
-        simp [reopens]
-      rcases follows.2.1 with same | ⟨listen, -⟩
-      · exact new (same.trans next)
-      · rw [next] at listen; cases listen
-    · cases act : x.d.action <;> simp_all
-  | _ => cases closed
+  rw [proto_split, last, ← List.append_assoc, ended_in_log reads clean atZ last] at closed
+  refine ⟨((zs.take k).map pevs).flatten ++ own, e, by rw [List.take_add_one, atZ]; simp [last], closed, fun new =>
+    Bool.eq_false_iff.mpr fun again => ?_⟩
+  obtain ⟨b, follows, -⟩ := follows_at none zs k z d reads.2.1 atZ atD
+  have next : nextStart z.toConn b = .reopened := by
+    unfold nextStart
+    rw [show z.toConn.proto = _ from proto_split z, last, ← List.append_assoc, List.getLast?_concat]
+    cases e <;> simp_all [reopens]
+  rcases follows.2.1 with same | ⟨listen, -⟩
+  · exact new (same.trans next)
+  · rw [next] at listen; cases listen
 
 end reading
 
@@ -360,24 +362,10 @@ theorem begun_of_live (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (c
         rw [show ((pevs zs[n]).getLast own) = .received x from Option.some.inj lastX]
         simp [act]
   · rw [List.concat_eq_append] at split
+    have open_ := live
+    rw [proto_split, split, ← List.append_assoc, ended_in_log reads clean atZ split, Bool.or_eq_false_iff] at open_
     rw [split, ← List.append_assoc]
-    refine ⟨?_, fun quiet => absurd quiet (by simp)⟩
-    have settled := settled_before reads clean (zs.length - 1) (by omega)
-    rw [proto_split, split, ← List.append_assoc, ended_snoc, Bool.or_eq_false_iff] at live
-    rw [over_snoc]
-    obtain ⟨-, live⟩ := live
-    cases e with
-    | closed => cases live
-    | received x =>
-      dsimp only at live ⊢
-      cases act : x.d.action <;> simp_all
-    | sent =>
-      dsimp only at live ⊢
-      rw [awaiting_append] at live ⊢
-      split at live
-      · rename_i some_; rw [ite_eq_left some_]; exact live
-      · rename_i none_; rw [ite_eq_right none_]; exact settled
-    | _ => rfl
+    exact ⟨open_.1, fun quiet => absurd quiet (by simp)⟩
 
 /-- Before the first segment of a later log that no arrival opened, the timer has no record. -/
 theorem no_timer_in_front (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (clean : AllListenStartClean zs)
@@ -397,8 +385,10 @@ theorem no_timer_in_front (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀
   rw [List.getElem?_map] at at_
   obtain ⟨x, atX, rfl⟩ := Option.map_eq_some_iff.mp at_
   have begun := (timer _ x atX off).1
+  obtain ⟨_, last, whole, closed, again⟩ := over_of_ended reads clean atZ atD
+  rw [again new, Bool.or_false] at closed
   rw [List.map_take, log, List.take_left, entries_append, proj_append, quiet, List.append_nil,
-    proj_entries_flatten, over_of_ended reads clean atZ atD new] at begun
+    proj_entries_flatten, whole, closed] at begun
   cases begun
 
 /-- In the first log, before the first segment and with no active OPEN, the timer has no record. -/

@@ -276,6 +276,10 @@ theorem RowsBody.send_max_le_buf (h : RowsBody mem laws config key cookieKey dev
 
 end RowClauseReads
 
+/-- `last` is the number just before the position `max`, and there is one. -/
+def LastBefore (max : U64) (last : UInt32) : Prop :=
+  1 ≤ max.val ∧ UInt32.ofNat ((max.val - 1) % 4294967296) = last
+
 /-- Before the recipient sends its SYN, the sequence floor on its row
 is the last sequence position sent by the TIME-WAIT donor at this host index. -/
 def HandoffIsnFloorAt (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
@@ -293,8 +297,7 @@ def HandoffIsnFloorAt (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn 
     ∃ twC twEvs,
       current (cs twNm) (subLog twNm ((toHostLog l).take i)).length = some (twC, twEvs) ∧
       row.reopen.from_tw = true ∧
-      UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296) =
-        (sndState twC.agreed (proj (entries twEvs))).nxt - 1
+      LastBefore row.reopen.prev_max ((sndState twC.agreed (proj (entries twEvs))).nxt - 1)
 
 /-- The inherited ISS floor matches the donor at every completed handoff. -/
 def HandoffIsnFloor (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)

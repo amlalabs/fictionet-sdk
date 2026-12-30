@@ -1,4 +1,4 @@
-import RfcFormTcpTimerRecords
+import RfcFormTcpDataPutOff
 import TcpLayer.Inv.TopInv.TaggedList
 
 /-! # What a host's log says of the connections it opened (`OpenedLog`)
@@ -87,25 +87,37 @@ theorem call {event : CallsEv Msg}
 
 end NoOpenOrTimer
 
-/-- No protocol event comes before a record of the timer, and one asks for `going`. -/
-def TimerFirst (going : Prop) (xs : List (Tagged Msg)) : Prop :=
-  Uniq.timerFirst xs = true ∧ ((xs.any fun x => Uniq.ofTimer x.ev) = true → going)
+/-- No protocol event comes before a record of the timer, and one asks for `going`. A segment after the SYN that was put
+off asks for `went`. -/
+def TimerFirst (going : Prop) (xs : List (Tagged Msg)) (went : Prop := False) : Prop :=
+  Uniq.timerFirst xs = true ∧ ((xs.any fun x => Uniq.ofTimer x.ev) = true → going) ∧
+    ((xs.any fun x => Uniq.putsText x.ev) = true → went)
 
-theorem TimerFirst.none {going : Prop} {xs : List (Tagged Msg)}
-    (other : (xs.any fun x => Uniq.ofTimer x.ev) = false) : TimerFirst going xs :=
-  ⟨Uniq.timerFirst_of_none other, fun some_ => absurd some_ (by rw [other]; exact Bool.false_ne_true)⟩
+theorem TimerFirst.of_no_text {going went : Prop} {xs : List (Tagged Msg)} (first : Uniq.timerFirst xs = true) (goes : going)
+    (none_ : (xs.any fun x => Uniq.putsText x.ev) = false) : TimerFirst going xs went :=
+  ⟨first, fun _ => goes, fun puts => (Bool.false_ne_true (none_.symm.trans puts)).elim⟩
+
+theorem TimerFirst.none {going went : Prop} {xs : List (Tagged Msg)}
+    (other : (xs.any fun x => Uniq.ofTimer x.ev) = false) : TimerFirst going xs went :=
+  have never {some_ : Prop} (is : (xs.any fun x => Uniq.ofTimer x.ev) = true) : some_ :=
+    (Bool.false_ne_true (other.symm.trans is)).elim
+  ⟨Uniq.timerFirst_of_none other, never, fun puts => by
+    obtain ⟨x, here, text⟩ := List.any_eq_true.mp puts
+    exact never (List.any_eq_true.mpr ⟨x, here, Uniq.ofTimer_of_putsText text⟩)⟩
 
 /-! ## The log -/
 
 structure OpenedLog (log : List (HostEv Msg)) : Prop where
   first : ∀ nm, Uniq.OpenFirst (subLog nm log)
   timer : ∀ nm, Uniq.TimerOpen (subLog nm log)
+  text : ∀ nm, Uniq.TextPutOff (subLog nm log)
 
 namespace OpenedLog
 
 theorem nil : OpenedLog [] where
   first _ _ _ _ _ _ _ _ get := by simp [subLog] at get
   timer _ := .nil
+  text _ := .nil
 
 /-- The record's events after a step that opens nothing. -/
 theorem first_append {l r : List (HostEv Msg)} (before : ∀ nm, Uniq.OpenFirst (subLog nm l))
@@ -121,12 +133,12 @@ theorem first_append {l r : List (HostEv Msg)} (before : ∀ nm, Uniq.OpenFirst 
     exact (added nm x t la b rc op (Uniq.mem_subLog (List.mem_of_getElem? get)) call opens).elim
 
 theorem append {l r : List (HostEv Msg)} (before : OpenedLog l) (added : NoOpenOrTimer r) :
-    OpenedLog (l ++ r) where
-  first := first_append before.first added.no_open
-  timer nm := by
-    rw [Uniq.subLog_append]
-    refine (before.timer nm).append fun x member => ?_
+    OpenedLog (l ++ r) :=
+  have quiet (nm x) (member : x ∈ subLog nm r) : Uniq.ofTimer x.ev = false := by
     simpa [ofTimerConn] using List.any_eq_false.mp added.no_timer _ (Uniq.mem_subLog member)
+  { first := first_append before.first added.no_open
+    timer := fun nm => Uniq.subLog_append nm l r ▸ (before.timer nm).append (quiet nm)
+    text := fun nm => Uniq.subLog_append nm l r ▸ (before.text nm).append (quiet nm) }
 
 theorem appendCalls {l es : List (CallsEv Msg)} (before : OpenedLog (toHostLog l))
     (added : NoOpenOrTimer (toHostLog es)) : OpenedLog (toHostLog (l ++ es)) := by
@@ -143,10 +155,12 @@ theorem subLog_conns (n nm : Nat) : ∀ xs : List (Tagged Msg),
     split <;> rfl
 
 /-- A step's entries under one name. -/
-theorem record {l es : List (CallsEv Msg)} {nm : Nat} {xs : List (Tagged Msg)} {going : Prop}
+theorem record {l es : List (CallsEv Msg)} {nm : Nat} {xs : List (Tagged Msg)} {going went : Prop}
     (before : OpenedLog (toHostLog l)) (log : toHostLog es = xs.map (HostEv.conn nm))
-    (closed : ∀ x ∈ xs, x.ev.isOpen = false) (first : TimerFirst going xs)
-    (begun : going → Uniq.Begun (subLog nm (toHostLog l))) : OpenedLog (toHostLog (l ++ es)) where
+    (closed : ∀ x ∈ xs, x.ev.isOpen = false) (first : TimerFirst going xs went)
+    (begun : going → Uniq.Begun (subLog nm (toHostLog l)))
+    (sent : went → Uniq.SynWent (proj (entries ((subLog nm (toHostLog l)).map Tagged.ev))) := by exact False.elim) :
+    OpenedLog (toHostLog (l ++ es)) where
   first := by
     rw [toHostLog_append, log]
     refine first_append before.first fun _ _ _ _ _ _ _ member call _ => ?_
@@ -159,9 +173,17 @@ theorem record {l es : List (CallsEv Msg)} {nm : Nat} {xs : List (Tagged Msg)} {
     by_cases same : nm = n
     · subst same
       rw [subLog_conns, ite_eq_left rfl]
-      exact (before.timer nm).records first.1 fun of => begun (first.2 of)
+      exact (before.timer nm).records first.1 fun of => begun (first.2.1 of)
     · rw [subLog_conns, ite_eq_right same, List.append_nil]
       exact before.timer n
+  text n := by
+    rw [toHostLog_append, log, Uniq.subLog_append]
+    by_cases same : nm = n
+    · subst same
+      rw [subLog_conns, ite_eq_left rfl]
+      exact (before.text nm).records first.1 fun of => sent (first.2.2 of)
+    · rw [subLog_conns, ite_eq_right same, List.append_nil]
+      exact before.text n
 
 /-- A record event under a name the log has not used is its record's first
 event, whatever it is. -/
@@ -180,11 +202,10 @@ theorem fresh {l : List (HostEv Msg)} {nm : Nat} {tag : Tagged Msg} (before : Op
       have none : subLog n [HostEv.conn nm tag] = [] := by simp [subLog, same]
       rw [none, List.append_nil] at get
       exact before.first n k x t la b rc op get call opens
-  timer n := by
-    rw [Uniq.subLog_append]
-    refine (before.timer n).append fun x member => ?_
-    rw [(HostEv.conn.inj (List.mem_singleton.mp (Uniq.mem_subLog member))).2]
-    exact stays
+  timer n := Uniq.subLog_append n l _ ▸ (before.timer n).append fun x member =>
+    (HostEv.conn.inj (List.mem_singleton.mp (Uniq.mem_subLog member))).2 ▸ stays
+  text n := Uniq.subLog_append n l _ ▸ (before.text n).append fun x member =>
+    (HostEv.conn.inj (List.mem_singleton.mp (Uniq.mem_subLog member))).2 ▸ stays
 
 end OpenedLog
 
