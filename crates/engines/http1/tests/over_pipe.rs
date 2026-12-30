@@ -9,12 +9,17 @@
 mod common;
 
 use std::collections::VecDeque;
+use std::rc::Rc;
 
-use common::{Buf, Cmd, Engine, Heap, SEGMENT, Seen, command, engine, get, ok, pull};
+use common::{Buf, Cmd, Engine, Heap, Parts, SEGMENT, Seen, command, engine, get, ok, pull};
+use fictionet_codec::parse::Span;
 use fictionet_core::Time;
-use fictionet_interface_byte_stream::Event as StreamEvent;
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_engine_http1::{Command, ResponseContext};
+use fictionet_interface_byte_stream::{Event as StreamEvent, ReceiveEnd};
 use fictionet_interface_streams::over::Over;
 use fictionet_interface_streams::pipe::{End, Pipe};
+use fictionet_proto_http1::http1::{BodyKind, Version};
 
 const BODY: &[u8] = b"hello over the pipe";
 
@@ -328,4 +333,48 @@ fn an_idle_deadline_at_the_last_tick_does_not_wrap() {
     let mut later = server(Time(u64::MAX - 29));
     assert_eq!(later.wake(), None);
     assert!(!later.step(Time(u64::MAX)));
+}
+
+/// A server closes with its answer (RFC 9112 9.6) while it holds the first
+/// lines of a next request, which it then never answers. The end of the
+/// stream after that is an end like any other.
+#[test]
+fn a_cut_request_after_the_close_ends_the_connection() {
+    let mut server = engine(true);
+    let octets = b"GET / HTTP/1.1\r\nHost: a\r\n\r\nGET / HTTP/1.1\r\nHost : b\r\n";
+    let span = Octets::new(Buf(Rc::from(&octets[..])));
+    let taken = server.take_below(Time(0), StreamEvent::Data { span });
+    assert!(taken.is_ok());
+    while server.step(Time(0)) {}
+    pull(&mut server, &mut Seen::default());
+    // The next request is read up to where it is cut off.
+    while server.step(Time(0)) {}
+
+    let (head, spans) = Parts::new(
+        &[b"OK"],
+        &[(b"Content-Length", b"0"), (b"Connection", b"close")],
+    );
+    let answer = Command::Response {
+        head,
+        context: ResponseContext {
+            get_length: Some(0),
+            upgrade_acceptable: Span { start: 0, end: 0 },
+            client_needs_downgrade: false,
+        },
+        version: Version::HTTP_11,
+        status: 200,
+        reason: spans[0],
+        room: Buf(Rc::from(vec![0u8; 1024])),
+        kind: BodyKind::Length(0),
+        drain: true,
+    };
+    command(&mut server, 0, &mut VecDeque::from([answer]));
+    while server.step(Time(0)) || server.give_below().is_some() {}
+    assert!(!server.overrun());
+
+    let end = StreamEvent::Ended(ReceiveEnd::Normal);
+    assert!(server.take_below(Time(0), end).is_ok());
+    while server.step(Time(0)) || server.give_below().is_some() {}
+    assert!(!server.live());
+    assert!(!server.overrun(), "a rule found no room");
 }
