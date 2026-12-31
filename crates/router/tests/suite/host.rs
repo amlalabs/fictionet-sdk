@@ -65,6 +65,85 @@ fn an_echo_request_with_the_reserved_flag_is_answered() {
 }
 
 #[test]
+fn an_echo_request_from_the_link_local_broadcast_address_is_not_answered() {
+    let mut r = rig(&[IP, IP], vec![]);
+    let own = [10, 0, 1, 1];
+    let normal = echo_request(packet4(A, own, 60, 0, 1));
+    assert_eq!(r.answers(0, &normal).len(), 1);
+    let link_local = echo_request(packet4([169, 254, 0, 9], own, 60, 0, 1));
+    let sent = r.answers(0, &link_local);
+    let [(0, reply)] = &sent[..] else {
+        panic!("{sent:x?}");
+    };
+    assert_eq!(reply[12..20], [10, 0, 1, 1, 169, 254, 0, 9]);
+    let broadcast = echo_request(packet4([169, 254, 255, 255], own, 60, 0, 1));
+    assert_eq!(r.answers(0, &broadcast), []);
+    // Neither does a router with a Net hand it up or answer it.
+    assert_eq!(r.router.receive(at_ms(0)), None);
+    assert_eq!(r.answers(0, &broadcast), []);
+    assert_eq!(r.router.receive(at_ms(0)), None);
+}
+
+#[test]
+fn an_echo_request_from_an_invalid_or_broadcast_source_is_not_answered() {
+    #[derive(Default)]
+    struct Seen(usize);
+    impl Rule for Seen {
+        fn received(
+            &mut self,
+            _: &mut fictionet_router::Packet<'_>,
+        ) -> Result<(), fictionet_router::Refusal> {
+            self.0 += 1;
+            Ok(())
+        }
+    }
+    struct ToLinkLocalBroadcast([u8; 4]);
+    impl Rule for ToLinkLocalBroadcast {
+        fn received(
+            &mut self,
+            packet: &mut fictionet_router::Packet<'_>,
+        ) -> Result<(), fictionet_router::Refusal> {
+            let mut flow = packet.flow()?.unwrap();
+            if flow.source.address == v4(self.0) {
+                flow.destination.address = v4([169, 254, 255, 255]);
+                packet.set_flow(flow)?;
+            }
+            Ok(())
+        }
+    }
+    let all = [10, 0, 1, 255];
+    let group4 = [239, 1, 2, 3];
+    let group6 = 0xff0e << 112 | 9;
+    let routes = vec![
+        route(1, cidr(v4(all), 32), v4(all)),
+        route(1, cidr(v4([224, 0, 0, 0]), 4), v4(B)),
+        route(1, cidr(v6(0xff00 << 112), 8), v6(B6)),
+    ];
+    let mut r = rig_with(&[IP, IP], routes, Seen::default());
+    let own4 = [10, 0, 1, 1];
+    let own6 = ula(1, 1);
+    for (n, request) in [
+        echo_request(packet4(all, own4, 60, 0, 1)),
+        echo_request(packet4(group4, own4, 60, 0, 1)),
+        echo_request(packet4([0; 4], own4, 60, 0, 1)),
+        echo_request(packet4([169, 254, 255, 255], own4, 60, 0, 1)),
+        echo_request(packet6(group6, own6, 100, 1)),
+        echo_request(packet6(0, own6, 100, 1)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(r.answers(0, &request), []);
+        // No reply is constructed or shown to the rule.
+        assert_eq!(r.router.rule().0, n + 1);
+    }
+    // Nor can a rule redirect a reply to the link-local broadcast address.
+    let mut r = rig_with(&[IP, IP], vec![], ToLinkLocalBroadcast(own4));
+    let normal = echo_request(packet4(A, own4, 60, 0, 1));
+    assert_eq!(r.answers(0, &normal), []);
+}
+
+#[test]
 fn without_a_net_what_is_for_the_router_takes_no_room() {
     let mut r = rig(&[IP, IP], vec![]);
     for _ in 0..20 {
