@@ -38,8 +38,8 @@ private theorem offers_loop (calls : HeadCalls hH) (head : H) (protocol octets :
   obtain ⟨row, get⟩ := calls.field head i
   cases row with
   | none =>
-    simp only [get, bind_ok, inc]
-    exact offers_loop calls head protocol octets count false k
+    simp only [get, bind_ok]
+    exact ⟨_, rfl⟩
   | some field =>
     obtain ⟨nm, label⟩ := part_returns octets field.name.start field.name.end
     obtain ⟨v, span⟩ := part_returns octets field.value.start field.value.end

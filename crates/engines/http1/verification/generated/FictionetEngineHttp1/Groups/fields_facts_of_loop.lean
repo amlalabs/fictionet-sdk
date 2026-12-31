@@ -35,16 +35,14 @@ def fields.facts_of_loop
   if i < count
   then
     let o ← HeadInst.field head i
-    let facts1 ←
-      match o with
-      | none => ok facts
-      | some field =>
-        do
-        let s ← fields.part octets field.name.start field.name.end
-        let s1 ← fields.part octets field.value.start field.value.end
-        fields.line facts s s1
-    let i1 ← i + 1#usize
-    fields.facts_of_loop HeadInst head octets count facts1 i1
+    match o with
+    | none => ok facts
+    | some field =>
+      let s ← fields.part octets field.name.start field.name.end
+      let s1 ← fields.part octets field.value.start field.value.end
+      let facts1 ← fields.line facts s s1
+      let i1 ← i + 1#usize
+      fields.facts_of_loop HeadInst head octets count facts1 i1
   else ok facts
 partial_fixpoint
 

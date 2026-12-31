@@ -193,9 +193,7 @@ private theorem facts_loop {bytes : Slice U8} {count : Usize}
     obtain ⟨row, entry⟩ := rows i ((UScalar.lt_equiv _ _).mp short)
     rw [entry, bind_ok]
     cases row with
-    | none =>
-      simp only [inc, bind_ok]
-      exact facts_loop rows _ j
+    | none => exact ⟨_, rfl⟩
     | some field =>
       obtain ⟨nm, nameRead⟩ := part_returns bytes field.name.start field.name.end
       obtain ⟨v, valueRead⟩ := part_returns bytes field.value.start field.value.end

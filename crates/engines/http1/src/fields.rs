@@ -250,40 +250,40 @@ pub fn line(facts: Facts, name: &[u8], value: &[u8]) -> Facts {
     out
 }
 
-/// The facts of a head the application sends.
+/// The facts of a head the application sends. They end at a field the head
+/// announces but cannot hand out; the encoder refuses such a head.
 pub fn facts_of<H: Head>(head: &H) -> Facts {
     let octets = head.octets();
     let count = head.fields();
     let mut facts = Facts::NONE;
     let mut i = 0usize;
     while i < count {
-        facts = match head.field(i) {
-            Some(field) => line(
-                facts,
-                part(octets, field.name.start, field.name.end),
-                part(octets, field.value.start, field.value.end),
-            ),
-            None => facts,
+        let Some(field) = head.field(i) else {
+            return facts;
         };
+        facts = line(
+            facts,
+            part(octets, field.name.start, field.name.end),
+            part(octets, field.value.start, field.value.end),
+        );
         i += 1;
     }
     facts
 }
 
-/// Whether an Upgrade line of `head` lists `protocol`.
+/// Whether an Upgrade line of `head` lists `protocol`. A field the head
+/// announces but cannot hand out ends the search.
 pub fn offers<H: Head>(head: &H, protocol: &[u8]) -> bool {
     let octets = head.octets();
     let count = head.fields();
     let mut found = false;
     let mut i = 0usize;
     while !found && (i < count) {
-        found = match head.field(i) {
-            Some(field) => {
-                same(part(octets, field.name.start, field.name.end), b"upgrade")
-                    & lists_protocol(part(octets, field.value.start, field.value.end), protocol)
-            }
-            None => false,
+        let Some(field) = head.field(i) else {
+            return false;
         };
+        found = same(part(octets, field.name.start, field.name.end), b"upgrade")
+            & lists_protocol(part(octets, field.value.start, field.value.end), protocol);
         i += 1;
     }
     found

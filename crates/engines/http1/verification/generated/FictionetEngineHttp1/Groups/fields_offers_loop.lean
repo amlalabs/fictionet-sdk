@@ -37,23 +37,20 @@ def fields.offers_loop
     if i < count
     then
       let o ← HeadInst.field head i
-      let found1 ←
-        match o with
-        | none => ok false
-        | some field =>
-          do
-          let s ← fields.part octets field.name.start field.name.end
-          let s1 ←
-            lift (Array.to_slice
-              (Array.make 7#usize [
-                117#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
-                ]))
-          let b ← fields.same s s1
-          let s2 ← fields.part octets field.value.start field.value.end
-          let b1 ← fields.lists_protocol s2 protocol
-          ok (b && b1)
-      let i1 ← i + 1#usize
-      fields.offers_loop HeadInst head protocol octets count found1 i1
+      match o with
+      | none => ok false
+      | some field =>
+        let s ← fields.part octets field.name.start field.name.end
+        let s1 ←
+          lift (Array.to_slice
+            (Array.make 7#usize [
+              117#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
+              ]))
+        let b ← fields.same s s1
+        let s2 ← fields.part octets field.value.start field.value.end
+        let b1 ← fields.lists_protocol s2 protocol
+        let i1 ← i + 1#usize
+        fields.offers_loop HeadInst head protocol octets count (b && b1) i1
     else ok found
 partial_fixpoint
 
