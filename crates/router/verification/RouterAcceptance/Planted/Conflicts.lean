@@ -130,13 +130,27 @@ private theorem probeNonce_probeFrame : probeNonce probeFrame = some testNonce6 
   simp [probeNonce, ndMessage_probeFrame]
 
 private theorem conflicts_badNsFrame {v : View Unit} : v.conflicts 0 badNsFrame own0 = false := by
-  simp [View.conflicts, ndMessage_badNsFrame]
+  unfold View.conflicts
+  cases v.ports[0]? with
+  | none => rfl
+  | some opt =>
+    cases opt with
+    | none => rfl
+    | some set =>
+      cases hm : set.device.medium <;> cases hh : set.hardware <;> simp [hm, hh, ndMessage_badNsFrame]
 
 private theorem conflicts_probeFrame {v : View Unit}
     (sent : (0, own0, 0, some testNonce6) ∈ v.tested) : v.conflicts 0 probeFrame own0 = false := by
   have hany : (v.tested.any fun t => t.1 == 0 && t.2.1 == own0 && t.2.2.2 == some testNonce6) = true :=
     List.any_eq_true.2 ⟨(0, own0, 0, some testNonce6), sent, by decide⟩
-  simp [View.conflicts, ndMessage_probeFrame, hany]
+  unfold View.conflicts
+  cases v.ports[0]? with
+  | none => rfl
+  | some opt =>
+    cases opt with
+    | none => rfl
+    | some set =>
+      cases hm : set.device.medium <;> cases hh : set.hardware <;> simp [hm, hh, ndMessage_probeFrame, hany]
 
 /-- An IPv6 packet that is not an ICMPv6 Destination Unreachable code 3 message. -/
 private def NoCode3 (o : Octets) : Prop :=

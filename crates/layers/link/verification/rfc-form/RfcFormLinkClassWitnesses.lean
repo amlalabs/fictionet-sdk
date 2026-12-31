@@ -117,10 +117,11 @@ private theorem nd_exhaustion_facts (missed : Bool) :
     (ndAfterExhaustion missed).nd.failedUntil yLl = some 3001 ∧
     (ndAfterExhaustion missed).nd.owedUp = [.unreachable yLl.toList true] ∧
     (ndAfterExhaustion missed).nd.assigned xLl = true ∧
+    (ndAfterExhaustion missed).nd.assignedUnicast xLl = true ∧
     (ndAfterExhaustion missed).nd.test xLl = none := by
   simp [ndAfterExhaustion, ndBeforeExhaustion, withEntry, NdState.afterNud, NdState.passedNud, NdState.passesRouter,
     NdState.applyNud, nudStep, maxMulticastSolicit, Config.resolutionOwedUp,
-    Checks.x, State.initial, NdState.setEntry, NdState.act, pushOwedUp, NdState.assigned,
+    Checks.x, State.initial, NdState.setEntry, NdState.act, pushOwedUp, NdState.assigned, NdState.assignedUnicast,
     NdState.test, Checks.xOwn]
 
 /-- An exhausted IPv6 resolution queues a notice and refuses sends during
@@ -130,7 +131,7 @@ theorem nd_exhaustion_starts_cooldown :
       q'.nd.owedUp = [.unreachable yLl.toList true] ∧ q'.nd.assigned xLl = true ∧
       Step Checks.x q' (.sendRefused yLl.toList 64 .localNetwork) q' := by
   obtain ⟨missed, clock⟩ := exists_missedAt Checks.x ndBeforeExhaustion.nd 3000
-  obtain ⟨cache, deadline, reports, source, -⟩ := nd_exhaustion_facts missed
+  obtain ⟨cache, deadline, reports, source, -, -⟩ := nd_exhaustion_facts missed
   refine ⟨ndAfterExhaustion missed, ?_, reports, source, ?_⟩
   · refine ⟨Nat.zero_le _, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, clock,
       fun h => by simp [NdState.passesRouter, ndBeforeExhaustion, withEntry, State.initial] at h, rfl⟩
@@ -140,7 +141,7 @@ theorem nd_exhaustion_starts_cooldown :
     change 3000 < 3001
     decide
 
-private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : q.nd.assigned xLl = true)
+private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : q.nd.assignedUnicast xLl = true)
     (enabled : q.nd.ipv6Disabled = false)
     (notCooling : ¬ q.nd.CoolingDown yLl q.arp.clock) :
     ¬ SendRefusable c q yLl.toList 64 .localNetwork := by
@@ -164,7 +165,7 @@ theorem nd_cooldown_expires (missed : Bool) :
     (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 3000 yLl) q') ∧
     ¬ SendRefusable Checks.x ((ndAfterExhaustion missed).at 3001)
       yLl.toList 64 .localNetwork := by
-  obtain ⟨-, deadline, -, assigned, -⟩ := nd_exhaustion_facts missed
+  obtain ⟨-, deadline, -, -, assigned, -⟩ := nd_exhaustion_facts missed
   refine ⟨?_, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
   · intro q' step
     exact step.2.2.2.2.1 ⟨3001, deadline, by decide⟩
@@ -240,13 +241,13 @@ theorem nd_solicitation_ends_cooldown (missed : Bool) :
       n'.failedUntil yLl = none ∧
       ¬ SendRefusable Checks.x { (ndAfterExhaustion missed).at 3000 with nd := n' } yLl.toList 64 .localNetwork := by
   let n := (ndAfterExhaustion missed).nd
-  obtain ⟨cache, -, -, assigned, untested⟩ := nd_exhaustion_facts missed
+  obtain ⟨cache, -, -, assigned, assignedU, untested⟩ := nd_exhaustion_facts missed
   have learned : nsLearn yLl (slla Checks.nsOptions) (n.cache yLl) = some ⟨.stale, some yMac, false⟩ := by
     rw [show n.cache yLl = none from cache]; decide +kernel
   let n' : NdState := { n.setObservedEntry 3000 yLl (nsLearn yLl (slla Checks.nsOptions) (n.cache yLl)) false with
     owedNa := n.owedNa ++ [⟨3000, nsIp, nsWire, xLl, none⟩] }
   have cleared : n'.failedUntil yLl = none := by simp [n', NdState.setObservedEntry, learned]
-  refine ⟨n', ?_, cleared, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
+  refine ⟨n', ?_, cleared, nd_refusal_requires_cooldown Checks.x _ assignedU rfl ?_⟩
   · simp only [Accepts, NdState.WithObservation, NdState.observe, untested, assigned, Checks.x,
       Bool.false_eq_true, false_implies, true_and, ↓reduceIte]
     rfl
@@ -513,7 +514,7 @@ def solicitingDeferred (src : Bool) : NdState :=
 2001, as in the native run (a solicitation due, deferred, offered
 again at the next time). -/
 theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Checks.x 2001 := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, ⟨-, -, hmv⟩ | ⟨hlt, -⟩⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · simp [solicitingDeferred, soliciting, State.initial, NdState.test] at h
   · by_cases ha : a = yLl
     · subst ha
@@ -525,6 +526,10 @@ theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Che
       or_false] at h
     obtain ⟨rfl, -⟩ := h
     exact hmv ⟨true, by simp [solicitingDeferred], by simp [solicitingDeferred, soliciting, State.initial, Checks.x], rfl⟩
+  · simp only [solicitingDeferred, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.unsendableBase, maxMulticastSolicit] at hlt
   · simp [solicitingDeferred, soliciting, State.initial] at h
   · simp [solicitingDeferred, soliciting, State.initial] at h
 
@@ -544,7 +549,7 @@ retransmission due at 2000 may still go at 2002 (backpressure for two times
 in a row). -/
 theorem deferral_twice_moves_retransmission :
     ¬ solicitingDeferredTwice.Overdue Checks.x 2002 := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, ⟨-, -, hmv⟩ | ⟨hlt, -⟩⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
   · by_cases ha : a = yLl
     · subst ha
@@ -556,6 +561,10 @@ theorem deferral_twice_moves_retransmission :
       or_false] at h
     obtain ⟨rfl, -⟩ := h
     exact hmv ⟨true, by simp [solicitingDeferredTwice], by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x], rfl⟩
+  · simp only [solicitingDeferredTwice, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x, NdState.unsendableBase, maxMulticastSolicit] at hlt
   · simp [solicitingDeferredTwice, soliciting, State.initial] at h
   · simp [solicitingDeferredTwice, soliciting, State.initial] at h
 
@@ -565,7 +574,7 @@ not overdue at 2001 either: a timed event at 2001 after the second deferral
 deferral read it as overdue there. -/
 theorem deferral_twice_keeps_first_move :
     ¬ solicitingDeferredTwice.Overdue Checks.x 2001 := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, ⟨-, -, hmv⟩ | ⟨hlt, -⟩⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
   · by_cases ha : a = yLl
     · subst ha
@@ -577,6 +586,10 @@ theorem deferral_twice_keeps_first_move :
       or_false] at h
     obtain ⟨rfl, -⟩ := h
     exact hmv ⟨true, by simp [solicitingDeferredTwice], by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x], rfl⟩
+  · simp only [solicitingDeferredTwice, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x, NdState.unsendableBase, maxMulticastSolicit] at hlt
   · simp [solicitingDeferredTwice, soliciting, State.initial] at h
   · simp [solicitingDeferredTwice, soliciting, State.initial] at h
 

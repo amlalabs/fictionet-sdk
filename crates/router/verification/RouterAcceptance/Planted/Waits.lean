@@ -178,14 +178,13 @@ theorem Old.move {ms : Nat} (old : Old (random := random) ms v) (move : Move asR
 
 /-- After a poll more than a second later each packet waits for the `Net` or for a lookup that asked lately. -/
 theorem in_time (time : k.time = zero) (late : 1000 ≤ v.ms)
-    (inTime : k.InTime v fun _ => false) : ForNet k ∨ ∃ l ∈ v.lookups, k.Asked l.hop ∧ v.ms < l.last + 1000 := by
+    (inTime : k.InTime v fun _ => false) : ForNet k ∨ ∃ l ∈ v.lookups, k.Asked l.hop ∧ v.ms < l.last + 3000 := by
   unfold Kept.InTime at inTime
   split at inTime
   · exact .inl ⟨_, _, _, _, by assumption⟩
-  · refine .inr ((inTime.resolve_left (by simp)).resolve_left ?_)
-    simp only [msOf, time, zero]
-    simp
-    omega
+  · refine .inr ?_
+    obtain ⟨l, mem, asked, bound⟩ := (inTime.resolve_left (by simp)).resolve_left (by simp [msOf, time, zero]; omega)
+    exact ⟨l, mem, asked, bound.elim (by omega) (·.2.2)⟩
   · exact absurd inTime id
 
 /-- A poll in which nothing comes in begins so. -/
