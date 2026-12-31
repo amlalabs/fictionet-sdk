@@ -8,6 +8,7 @@ mod last_line;
 mod packetdrill;
 mod syn_flood_arp_busy_poll;
 mod thirdparty;
+mod wrong_octet;
 mod zero_window_stall;
 
 /// Runs the test `name` (in the module `module`, from `module_path!()`) in a
