@@ -1106,7 +1106,9 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// Sends `data` to port `port` of every machine on the cable, while this network has no
     /// address of its own. It works when the network has one, too.
     ///
-    /// It goes from 0.0.0.0 to 255.255.255.255.
+    /// It goes from 0.0.0.0 to 255.255.255.255. Through a clone of the handle after
+    /// [`end_bootstrap`](Self::end_bootstrap) it goes from this network's own address, and is
+    /// [`UdpSendError::Unaddressable`] while the network has none.
     /// [`start_bootstrap`](Self::start_bootstrap) has an example.
     ///
     /// # Errors

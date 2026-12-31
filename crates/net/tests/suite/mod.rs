@@ -22,6 +22,7 @@ mod allocator;
 mod any_ip;
 mod arp_wait_deferred;
 mod begun_datagram;
+mod broadcast_after_bootstrap;
 mod build_stack;
 mod built_sockets;
 mod clock_before_zero;
