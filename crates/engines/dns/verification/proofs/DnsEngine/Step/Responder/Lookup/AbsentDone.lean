@@ -287,6 +287,7 @@ theorem step_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
         · rw [encloser'.unique encloser] at hwild' hnx'
           by_cases hos : Occupied MI s z (Dns.wildcardLabel :: v.drop k)
           · obtain ⟨wanted, cn, hans, hcn, hwo⟩ := hwild hos
+            have hans := hans _ rfl
             obtain ⟨L1, w1⟩ := hwo.1 rfl
             have hb1 := w1.built; have hrc1 := w1.rcode; have hcopy := w1.covered
             have e := built_unique hb1 hb'

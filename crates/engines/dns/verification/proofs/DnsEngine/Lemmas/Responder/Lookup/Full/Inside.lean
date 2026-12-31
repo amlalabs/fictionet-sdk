@@ -24,14 +24,15 @@ theorem Stops.inside {most : Nat} {zones : List HeldZone} {q : Dns.Message} {qn 
     · exact (silent speaks).elim
   have unspoken {z m} (reaches : Reaches zones q qn m) : ¬ SpeaksFor zones q qn z m := fun speaks =>
     silent (SpeaksFor.congr speaks (here reaches).symm)
-  obtain ⟨L, due, many⟩ := stops.many ⟨[], fun _ => False, fun _ => False, fun _ _ => False⟩ nofun
+  obtain ⟨L, due, many⟩ := stops.many ⟨[], fun _ => False, fun _ => False, fun _ _ => False, True⟩ trivial nofun
     (fun x mem => let ⟨_, _, reaches, speaks, _⟩ := stops.asked x mem; unspoken reaches speaks) {
       answer := fun _ speaks => (unspoken stops.reaches speaks).elim
       soa := fun _ speaks => (unspoken stops.reaches speaks).elim
       referral := fun z cut left => (outside ⟨z, left.isZone, left.rclass, DnsResponderStore.below_congr (here stops.reaches).symm
         (DnsResponderStore.eqv_refl _) (DnsResponderStore.below_trans left.below
           ((DnsResponderStore.zoneStructure_fields.mp (kept.rules z left.isZone).zone_structure).cuts_ok cut left.isCut).below)⟩).elim
-      addresses := fun _ asked x mem => ((asked x mem).elim id id).elim }
+      addresses := fun _ asked x mem => ((asked x mem).elim id id).elim
+      tried := fun _ _ _ _ _ speaks => (unspoken stops.reaches speaks).elim }
   have an := List.eq_nil_iff_forall_not_mem.mpr due.answer
   have ns := List.eq_nil_iff_forall_not_mem.mpr due.authority
   have rest := List.eq_nil_iff_forall_not_mem.mpr due.additional

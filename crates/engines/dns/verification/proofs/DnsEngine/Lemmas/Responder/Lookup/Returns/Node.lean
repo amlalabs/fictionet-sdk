@@ -96,16 +96,26 @@ theorem node_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.S
   obtain ⟨_, _, view, here, -⟩ := named_here hlaw named
   obtain ⟨_, valid, -, staged⟩ := named
   obtain ⟨_, beside, -⟩ := DnsResponderLookupExact.beside_answers_spec MI hlaw inv.good z at_ rp.qtype _ valid staged
-  obtain ⟨qtype, answered⟩ := answered_type_returns hlaw inv.good rp z view here
+  obtain ⟨chosen, answered⟩ := answered_type_returns hlaw inv.good rp z view here
   obtain ⟨_, rows⟩ := inv.rows
-  obtain ⟨_, _, _, walk⟩ := node_walk_returns hlaw (.ofRows inv.good inv.data ⟨rows.built, rows.allFrom, rows.isOpen, rfl⟩) inUse at_ qtype
+  have walk (qtype : U16) := node_walk_returns hlaw (.ofRows inv.good inv.data ⟨rows.built, rows.allFrom, rows.isOpen, rfl⟩) inUse at_ qtype
     (rp.answers = 0#usize)
   cases wanted : cnameWanted rp.qtype _ with
-  | false => exact ⟨_, _, _, (node_effect ..).mpr (.data beside wanted answered walk)⟩
+  | false =>
+    cases chosen with
+    | Err => exact ⟨_, _, _, (node_effect ..).mpr (.unheld beside (fun is => nomatch wanted.symm.trans is) answered)⟩
+    | Ok qtype =>
+      obtain ⟨_, _, _, walk⟩ := walk qtype
+      exact ⟨_, _, _, (node_effect ..).mpr (.data beside wanted answered walk)⟩
   | true =>
   obtain ⟨cname, first⟩ := first_at_returns hlaw inv.good z (some responder.store.CNAME) here
   cases cname with
-  | none => exact ⟨_, _, _, (node_effect ..).mpr (.noCname beside wanted view first answered walk)⟩
+  | none =>
+    cases chosen with
+    | Err => exact ⟨_, _, _, (node_effect ..).mpr (.unheld beside (fun _ => ⟨_, view, first⟩) answered)⟩
+    | Ok qtype =>
+      obtain ⟨_, _, _, walk⟩ := walk qtype
+      exact ⟨_, _, _, (node_effect ..).mpr (.noCname beside wanted view first answered walk)⟩
   | some c =>
   have lt := DnsResponderLookupFrame.first_at_lt MI s z _ at_ _ first
   obtain ⟨r, s1, _, add, kept⟩ := add_row_returns hlaw inv .Answer le_rfl lt (addrRow_low _ (by simp [rank])) .Own [] nofun

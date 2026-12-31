@@ -31,6 +31,13 @@ theorem lookup_follow {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S 
       exact ⟨s0, any, kept.trans kept', same, found⟩
   exact ends ((lookup_effect ..).mp run) stage short rfl
 
+/-- A lookup without room had none at its first try. -/
+theorem lookup_first {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
+    {rp rp' : responder.write.Reply} {ask : responder.Ask} (run : responder.resolve.Server.lookup MI s rp ask = ok (.Err (), s', rp')) :
+    ∃ s1 rp1, responder.resolve.Server.follow MI s rp ask = ok (.Err (), s1, rp1) := by
+  cases (lookup_effect ..).mp run with
+  | full follow | again follow => exact ⟨_, _, follow⟩
+
 /-- When no RRset has room, `follow` ran for each TYPE that a record held has, and that RRset had none. -/
 theorem lookup_tries {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderArena.MemoryLawful MI) {k L : Nat}
     {s s' : responder.Server M Z R B O S X} {rp rp' : responder.write.Reply} {ask : responder.Ask} (staged : k ≤ rp.staged.val)

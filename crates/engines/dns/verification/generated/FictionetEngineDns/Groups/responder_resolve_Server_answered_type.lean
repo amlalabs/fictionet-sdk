@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_resolve_ANY
+public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_first_at_loop
@@ -35,22 +36,26 @@ def responder.resolve.Server.answered_type
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize) :
-  Result Std.U16
+  Result (core.result.Result Std.U16 responder.resolve.Full)
   := do
   match reply.any with
-  | responder.write.AnyAnswer.All => ok reply.qtype
+  | responder.write.AnyAnswer.All => ok (core.result.Result.Ok reply.qtype)
   | responder.write.AnyAnswer.One kind =>
     if reply.qtype != responder.resolve.ANY
-    then ok reply.qtype
+    then ok (core.result.Result.Ok reply.qtype)
     else
       let s ←
         MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
           self.arenas.stage
       let o ← responder.store.Server.first_at MemoryInst self z s «at» kind
       match o with
-      | none => ok reply.qtype
+      | none =>
+        let b := core.option.Option.is_none kind
+        if b
+        then ok (core.result.Result.Ok reply.qtype)
+        else ok (core.result.Result.Err ())
       | some i =>
         let rr ← responder.store.Server.record MemoryInst self i
-        ok rr.kind
+        ok (core.result.Result.Ok rr.kind)
 
 end fictionet_engine_dns

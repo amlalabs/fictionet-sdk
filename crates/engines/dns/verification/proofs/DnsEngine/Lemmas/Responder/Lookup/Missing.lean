@@ -34,7 +34,7 @@ theorem node_never_missing (run : responder.resolve.Server.node MI s reply z at_
     | full => nofun
     | nodata | answered => exact doneOr_never_missing
   cases (DnsEffect.Responder.Resolve.node_effect MI s reply z at_ len _ _ _).mp run with
-  | cname | cnameFull => nofun
+  | cname | cnameFull | unheld => nofun
   | noCname _ _ _ _ _ walk | data _ _ _ walk => exact never walk
 
 /-- Nor is one that a wildcard stands for. -/
@@ -51,6 +51,7 @@ theorem wildcard_never_missing {star : Usize} (run : responder.resolve.Server.wi
     | nodata | answered => exact doneOr_never_missing
   cases (DnsEffect.Responder.Resolve.wildcard_effect MI s reply z at_ len star _ _ _).mp run with
   | mk _ _ walk => exact never walk
+  | unheld => nofun
 
 /-- If the lookup of the name at `at_` reports a missing name, it is that one, and the program asked for it. -/
 theorem nxdomain_missing (run : responder.resolve.Server.nxdomain MI s reply z at_ len ask = ok (.Ok (.Missing a l), s', reply')) :

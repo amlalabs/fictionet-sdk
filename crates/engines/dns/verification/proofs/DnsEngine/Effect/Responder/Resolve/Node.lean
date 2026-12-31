@@ -12,9 +12,7 @@ its own owner's ancestor), added once (`add_once`, RFC 2181 5); with
 nothing added, NODATA (`negative`, RFC 2308 2.2); otherwise the additional
 addresses (`additional`).
 
-The translation writes the walk over the zone rows twice (`node_loop0`
-after a CNAME test that found none, `node_loop1` when no CNAME is wanted),
-with the same body; `Walk` is that walk, once. -/
+`Walk` is the walk over the zone rows (`node_rows`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -132,7 +130,7 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       (wanted : cnameWanted reply.qtype b = true)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
       (first : responder.store.Server.first_at MI s z st at_ (some responder.store.CNAME) = ok none)
-      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok w)
+      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok (.Ok w))
       (walk : Walk MI z at_ w (reply.answers = 0#usize) s reply 0#i32 0#usize res s' reply') :
       Run MI s reply z at_ len res s' reply'
   | data {b : Bool} {w : Std.U16}
@@ -140,21 +138,26 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
       (beside : responder.resolve.Server.beside_answers MI s z at_ reply.qtype = ok b)
       (notWanted : cnameWanted reply.qtype b = false)
-      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok w)
+      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok (.Ok w))
       (walk : Walk MI z at_ w (reply.answers = 0#usize) s reply 0#i32 0#usize res s' reply') :
       Run MI s reply z at_ len res s' reply'
+  /-- The name has no CNAME to follow and no record of the TYPE that is tried. -/
+  | unheld {b : Bool} (beside : responder.resolve.Server.beside_answers MI s z at_ reply.qtype = ok b)
+      (noCname : cnameWanted reply.qtype b = true → ∃ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
+        responder.store.Server.first_at MI s z st at_ (some responder.store.CNAME) = ok none)
+      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok (.Err ())) : Run MI s reply z at_ len (.Err ()) s reply
 
 variable {MI : responder.Memory M Z R B O S X}
 
-theorem of_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ : Usize}
+theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ : Usize}
     {qtype : Std.U16} {fresh : Bool} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (walk : Walk MI z at_ qtype fresh s reply added i res s' reply') :
-    responder.resolve.Server.node_loop0 MI s reply z at_ fresh qtype added i = ok (res, s', reply') := by
+    responder.resolve.Server.node_rows_loop MI s reply z at_ qtype fresh added i = ok (res, s', reply') := by
   induction walk with
   | @pass s s' reply reply' added i i1 row res cell step rest ih =>
-    unfold responder.resolve.Server.node_loop0
+    unfold responder.resolve.Server.node_rows_loop
     cases cell with
     | untaken lt read selects untaken =>
       have : i < s.records_len := by scalar_tac
@@ -166,7 +169,7 @@ theorem of_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         Bool.false_eq_true]
       rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
   | @put s s1 s' reply reply1 reply' added added1 i i1 row res cell put count step rest ih =>
-    unfold responder.resolve.Server.node_loop0
+    unfold responder.resolve.Server.node_rows_loop
     cases cell with
     | taken lt read selects taken octets view owner =>
       have : i < s.records_len := by scalar_tac
@@ -184,7 +187,7 @@ theorem of_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         rw [i32_add_eq_of_val (by simp; omega), bind_ok, add_eq_of_val (by simp; omega), bind_ok]
         exact ih
   | @full s s1 reply reply1 added i row cell put =>
-    unfold responder.resolve.Server.node_loop0
+    unfold responder.resolve.Server.node_rows_loop
     cases cell with
     | taken lt read selects taken octets view owner =>
       have : i < s.records_len := by scalar_tac
@@ -198,27 +201,27 @@ theorem of_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         simp only [Bool.false_eq_true, ↓reduceIte, once, bind_ok, uncurry_apply_pair,
           branch_err, residual_err]
   | @nodata s s1 reply reply1 i r past neg =>
-    unfold responder.resolve.Server.node_loop0
+    unfold responder.resolve.Server.node_rows_loop
     have : ¬ i < s.records_len := by scalar_tac
     simp only [this, ↓reduceIte, neg, bind_ok, uncurry_apply_pair]
     cases r with
     | Ok u => simp only [branch_ok, bind_ok, doneOr]
     | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
   | @answered s s1 reply reply1 added i r past some addl =>
-    unfold responder.resolve.Server.node_loop0
+    unfold responder.resolve.Server.node_rows_loop
     have : ¬ i < s.records_len := by scalar_tac
     simp only [this, ↓reduceIte, eq_false some, addl, bind_ok, uncurry_apply_pair]
     cases r with
     | Ok u => simp only [branch_ok, bind_ok, doneOr]
     | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
 
-theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ : Usize}
+theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ : Usize}
     {qtype : Std.U16} {fresh : Bool} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (h : responder.resolve.Server.node_loop0 MI s reply z at_ fresh qtype added i = ok (res, s', reply')) :
+    (h : responder.resolve.Server.node_rows_loop MI s reply z at_ qtype fresh added i = ok (res, s', reply')) :
     Walk MI z at_ qtype fresh s reply added i res s' reply' := by
-  unfold responder.resolve.Server.node_loop0 at h
+  unfold responder.resolve.Server.node_rows_loop at h
   split at h
   · rename_i lt
     have lt' : i.val < s.records_len.val := by scalar_tac
@@ -228,7 +231,7 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     · simp only [ht, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨i1, hi1, h⟩ := bind_inv h
       have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
-      exact .pass (.untaken lt' read selects ht) step (to_walk0 h)
+      exact .pass (.untaken lt' read selects ht) step (to_walk h)
     · simp only [ht, ↓reduceIte] at h
       obtain ⟨o, octets, h⟩ := bind_inv h
       obtain ⟨st, view, h⟩ := bind_inv h
@@ -237,7 +240,7 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
       · simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨i1, hi1, h⟩ := bind_inv h
         have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
-        exact .pass (.taken lt' read selects ht octets view owner) step (to_walk0 h)
+        exact .pass (.taken lt' read selects ht octets view owner) step (to_walk h)
       · simp only [↓reduceIte] at h
         have cell : At MI s z at_ qtype i row true := .taken lt' read selects ht octets view owner
         cases fresh
@@ -253,7 +256,7 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
             obtain ⟨i1, hi1, h⟩ := bind_inv h
             have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
             exact .put cell (.once rfl once) (by have := i32_add_val ha1; simpa using this) step
-              (to_walk0 h)
+              (to_walk h)
           | Err u =>
             cases u
             simp only [branch_err, bind_ok, residual_err] at h
@@ -270,172 +273,7 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
             obtain ⟨i1, hi1, h⟩ := bind_inv h
             have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
             exact .put cell (.add rfl add) (by have := i32_add_val ha1; simpa using this) step
-              (to_walk0 h)
-          | Err u =>
-            cases u
-            simp only [branch_err, bind_ok, residual_err] at h
-            obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-            exact .full cell (.addFull rfl add)
-  · rename_i ge
-    have past : s.records_len.val ≤ i.val := by scalar_tac
-    by_cases zero : added = 0#i32
-    · subst zero
-      simp only [↓reduceIte] at h
-      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
-      have neg := hbind.run; have h := hbind.rest
-      simp only [uncurry_apply_pair] at h
-      cases r with
-      | Ok u =>
-        simp only [branch_ok, bind_ok] at h
-        obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-        exact .nodata (r := .Ok u) past neg
-      | Err u =>
-        cases u
-        simp only [branch_err, bind_ok, residual_err] at h
-        obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-        exact .nodata (r := .Err ()) past neg
-    · simp only [eq_false zero, ↓reduceIte] at h
-      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
-      have addl := hbind.run; have h := hbind.rest
-      simp only [uncurry_apply_pair] at h
-      cases r with
-      | Ok u =>
-        simp only [branch_ok, bind_ok] at h
-        obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-        exact .answered (r := .Ok u) past zero addl
-      | Err u =>
-        cases u
-        simp only [branch_err, bind_ok, residual_err] at h
-        obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-        exact .answered (r := .Err ()) past zero addl
-termination_by Usize.max + 1 - i.val
-decreasing_by all_goals (have := add_val hi1; have := i1.hBounds; simp at this; scalar_tac)
-
-theorem of_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ : Usize}
-    {qtype : Std.U16} {fresh : Bool} {added : I32} {i : Usize}
-    {res : core.result.Result responder.resolve.Step responder.resolve.Full}
-    {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (walk : Walk MI z at_ qtype fresh s reply added i res s' reply') :
-    responder.resolve.Server.node_loop1 MI s reply z at_ fresh qtype added i = ok (res, s', reply') := by
-  induction walk with
-  | @pass s s' reply reply' added i i1 row res cell step rest ih =>
-    unfold responder.resolve.Server.node_loop1
-    cases cell with
-    | untaken lt read selects untaken =>
-      have : i < s.records_len := by scalar_tac
-      simp only [this, ↓reduceIte, read, selects, bind_ok, untaken, Bool.false_eq_true]
-      rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
-    | taken lt read selects taken octets view owner =>
-      have : i < s.records_len := by scalar_tac
-      simp only [this, ↓reduceIte, read, selects, bind_ok, taken, octets, view, owner,
-        Bool.false_eq_true]
-      rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
-  | @put s s1 s' reply reply1 reply' added added1 i i1 row res cell put count step rest ih =>
-    unfold responder.resolve.Server.node_loop1
-    cases cell with
-    | taken lt read selects taken octets view owner =>
-      have : i < s.records_len := by scalar_tac
-      simp only [this, ↓reduceIte, read, selects, bind_ok, taken, octets, view, owner]
-      cases put with
-      | add isFresh add =>
-        subst isFresh
-        simp only [↓reduceIte, add, bind_ok, uncurry_apply_pair, branch_ok]
-        rw [i32_add_eq_of_val (by simp; omega), bind_ok, add_eq_of_val (by simp; omega), bind_ok]
-        exact ih
-      | once notFresh once =>
-        subst notFresh
-        simp only [Bool.false_eq_true, ↓reduceIte, once, bind_ok, uncurry_apply_pair,
-          branch_ok]
-        rw [i32_add_eq_of_val (by simp; omega), bind_ok, add_eq_of_val (by simp; omega), bind_ok]
-        exact ih
-  | @full s s1 reply reply1 added i row cell put =>
-    unfold responder.resolve.Server.node_loop1
-    cases cell with
-    | taken lt read selects taken octets view owner =>
-      have : i < s.records_len := by scalar_tac
-      simp only [this, ↓reduceIte, read, selects, bind_ok, taken, octets, view, owner]
-      cases put with
-      | addFull isFresh add =>
-        subst isFresh
-        simp only [↓reduceIte, add, bind_ok, uncurry_apply_pair, branch_err, residual_err]
-      | once notFresh once =>
-        subst notFresh
-        simp only [Bool.false_eq_true, ↓reduceIte, once, bind_ok, uncurry_apply_pair,
-          branch_err, residual_err]
-  | @nodata s s1 reply reply1 i r past neg =>
-    unfold responder.resolve.Server.node_loop1
-    have : ¬ i < s.records_len := by scalar_tac
-    simp only [this, ↓reduceIte, neg, bind_ok, uncurry_apply_pair]
-    cases r with
-    | Ok u => simp only [branch_ok, bind_ok, doneOr]
-    | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
-  | @answered s s1 reply reply1 added i r past some addl =>
-    unfold responder.resolve.Server.node_loop1
-    have : ¬ i < s.records_len := by scalar_tac
-    simp only [this, ↓reduceIte, eq_false some, addl, bind_ok, uncurry_apply_pair]
-    cases r with
-    | Ok u => simp only [branch_ok, bind_ok, doneOr]
-    | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
-
-theorem to_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ : Usize}
-    {qtype : Std.U16} {fresh : Bool} {added : I32} {i : Usize}
-    {res : core.result.Result responder.resolve.Step responder.resolve.Full}
-    {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (h : responder.resolve.Server.node_loop1 MI s reply z at_ fresh qtype added i = ok (res, s', reply')) :
-    Walk MI z at_ qtype fresh s reply added i res s' reply' := by
-  unfold responder.resolve.Server.node_loop1 at h
-  split at h
-  · rename_i lt
-    have lt' : i.val < s.records_len.val := by scalar_tac
-    obtain ⟨row, read, h⟩ := bind_inv h
-    obtain ⟨sel, selects, h⟩ := bind_inv h
-    cases ht : ((row.zone = z) && sel)
-    · simp only [ht, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨i1, hi1, h⟩ := bind_inv h
-      have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
-      exact .pass (.untaken lt' read selects ht) step (to_walk1 h)
-    · simp only [ht, ↓reduceIte] at h
-      obtain ⟨o, octets, h⟩ := bind_inv h
-      obtain ⟨st, view, h⟩ := bind_inv h
-      obtain ⟨bo, owner, h⟩ := bind_inv h
-      cases bo
-      · simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨i1, hi1, h⟩ := bind_inv h
-        have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
-        exact .pass (.taken lt' read selects ht octets view owner) step (to_walk1 h)
-      · simp only [↓reduceIte] at h
-        have cell : At MI s z at_ qtype i row true := .taken lt' read selects ht octets view owner
-        cases fresh
-        · simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
-          have once := hbind.run; have h := hbind.rest
-          simp only [uncurry_apply_pair] at h
-          cases ra with
-          | Ok u =>
-            cases u
-            simp only [branch_ok, bind_ok] at h
-            obtain ⟨added1, ha1, h⟩ := bind_inv h
-            obtain ⟨i1, hi1, h⟩ := bind_inv h
-            have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
-            exact .put cell (.once rfl once) (by have := i32_add_val ha1; simpa using this) step
-              (to_walk1 h)
-          | Err u =>
-            cases u
-            simp only [branch_err, bind_ok, residual_err] at h
-            obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-            exact .full cell (.once rfl once)
-        · simp only [↓reduceIte] at h
-          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
-          have add := hbind.run; have h := hbind.rest
-          simp only [uncurry_apply_pair] at h
-          cases ra with
-          | Ok d =>
-            simp only [branch_ok, bind_ok] at h
-            obtain ⟨added1, ha1, h⟩ := bind_inv h
-            obtain ⟨i1, hi1, h⟩ := bind_inv h
-            have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
-            exact .put cell (.add rfl add) (by have := i32_add_val ha1; simpa using this) step
-              (to_walk1 h)
+              (to_walk h)
           | Err u =>
             cases u
             simp only [branch_err, bind_ok, residual_err] at h
@@ -496,12 +334,18 @@ theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   | .noCname (beside := beside) (wanted := wanted) (view := view) (first := first)
       (answered := answered) (walk := walk) .. =>
     rw [beside, bind_ok, wanted_eq, wanted]
-    simp only [↓reduceIte, view, first, answered, bind_ok]
-    exact of_walk0 walk
+    simp only [↓reduceIte, view, first, answered, bind_ok, branch_ok, responder.resolve.Server.node_rows]
+    exact of_walk walk
   | .data (beside := beside) (notWanted := notWanted) (answered := answered) (walk := walk) .. =>
     rw [beside, bind_ok, wanted_eq, notWanted]
-    simp only [Bool.false_eq_true, ↓reduceIte, answered, bind_ok]
-    exact of_walk1 walk
+    simp only [Bool.false_eq_true, ↓reduceIte, answered, bind_ok, branch_ok, responder.resolve.Server.node_rows]
+    exact of_walk walk
+  | .unheld (b := b) (beside := beside) (noCname := noCname) (answered := answered) =>
+    rw [beside, bind_ok, wanted_eq]
+    cases wanted : cnameWanted reply.qtype b
+    · simp only [Bool.false_eq_true, ↓reduceIte, answered, bind_ok, branch_err, residual_err]
+    · obtain ⟨_, view, first⟩ := noCname wanted
+      simp only [↓reduceIte, view, first, answered, bind_ok, branch_err, residual_err]
 
 theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ len : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
@@ -514,7 +358,15 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   cases hw : cnameWanted reply.qtype b
   · simp only [hw, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨w, answered, h⟩ := bind_inv h
-    exact .data beside hw answered (to_walk1 h)
+    cases w with
+    | Ok w =>
+      simp only [branch_ok, bind_ok] at h
+      exact .data beside hw answered (to_walk h)
+    | Err u =>
+      cases u
+      simp only [branch_err, bind_ok, residual_err] at h
+      obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
+      exact .unheld beside (by simp [hw]) answered
   · simp only [hw, ↓reduceIte] at h
     obtain ⟨st, view, h⟩ := bind_inv h
     obtain ⟨o, first, h⟩ := bind_inv h
@@ -522,7 +374,15 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     | none =>
       simp only at h
       obtain ⟨w, answered, h⟩ := bind_inv h
-      exact .noCname beside hw view first answered (to_walk0 h)
+      cases w with
+      | Ok w =>
+        simp only [branch_ok, bind_ok] at h
+        exact .noCname beside hw view first answered (to_walk h)
+      | Err u =>
+        cases u
+        simp only [branch_err, bind_ok, residual_err] at h
+        obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
+        exact .unheld beside (fun _ => ⟨_, view, first⟩) answered
     | some c =>
       simp only at h
       obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h

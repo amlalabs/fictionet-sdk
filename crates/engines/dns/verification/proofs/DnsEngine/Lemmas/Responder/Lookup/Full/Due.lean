@@ -22,6 +22,8 @@ structure Demand where
   authority : Dns.RR → Prop
   /-- The addresses that go beside these records of the answer and the authority section. -/
   additional : List Dns.RR → Dns.RR → Prop
+  /-- A name that has records has one of the TYPE that the lookup tries. -/
+  tried : Prop
 
 /-- The records `L` are demanded, and no two of them are the same. An address that the answer has already is not repeated beside it. -/
 structure Due (demand : Demand) (L : Secs) : Prop where

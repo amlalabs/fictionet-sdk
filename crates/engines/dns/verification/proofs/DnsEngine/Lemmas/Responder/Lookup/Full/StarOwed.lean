@@ -67,7 +67,7 @@ theorem wants_selected (good : StoreGood MI config s) (isZone : z.val < s.zones_
   have alone := cnames.mp taken
   by_cases isAny : qtype = responder.resolve.ANY
   · cases answered with
-    | keep | unheld => rw [isAny, DnsResponderLookupNegative.ANY_val]; exact .inr (.inl rfl)
+    | keep | empty => rw [isAny, DnsResponderLookupNegative.ANY_val]; exact .inr (.inl rfl)
     | held _ _ mem owner' type =>
       rcases beside_cname good isZone held isCname owner mem owner' with beside | isCname'
       · exact absurd (beside_iff.mpr ⟨type ▸ beside, _, mem, owner', type⟩) alone
@@ -102,7 +102,11 @@ theorem star_full (law : DnsResponderArena.MemoryLawful MI) {at_ len star : Usiz
     (run : responder.resolve.Server.wildcard MI s rp z at_ len star = ok (r, s', rp')) :
     Comes most demand (After MI config most demand s' rp') r := by
   have good := saying.good
-  obtain @⟨wanted, b, _, _, _, answered, beside, walk⟩ := (wildcard_effect ..).mp run
+  cases (wildcard_effect ..).mp run with
+  | unheld answered =>
+    obtain ⟨isAny, none_⟩ := answered_type_none MI law good z star source valid starNamed answered
+    exact .full saying.due (absurd · (owed.untried isAny none_))
+  | @mk wanted b _ _ _ answered beside walk =>
   obtain ⟨_, beside', besideAt⟩ := beside_answers_spec MI law good z star wanted source valid starNamed
   obtain rfl := DnsEffect.Lib.ok_inj (beside.symm.trans beside')
   have answered := answered_type_spec MI law good z star source valid starNamed answered

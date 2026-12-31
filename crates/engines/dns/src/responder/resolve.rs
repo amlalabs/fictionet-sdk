@@ -589,8 +589,22 @@ impl<M: Memory> Server<M> {
         len: usize,
         star: usize,
     ) -> Result<Step, Full> {
+        let wanted = self.answered_type(reply, z, star)?;
+        self.wildcard_rows(reply, z, (at, len), star, wanted)
+    }
+
+    /// The records of TYPE `wanted` at the wildcard `star`, and its CNAME,
+    /// for the name `name`.
+    fn wildcard_rows(
+        &mut self,
+        reply: &mut Reply,
+        z: usize,
+        name: (usize, usize),
+        star: usize,
+        wanted: u16,
+    ) -> Result<Step, Full> {
+        let (at, len) = name;
         let qtype = reply.qtype;
-        let wanted = self.answered_type(reply, z, star);
         let cname = !self.beside_answers(z, star, wanted);
         let mut next = None;
         let mut added = 0;
@@ -627,19 +641,20 @@ impl<M: Memory> Server<M> {
     /// owns, so that one RRset answers (RFC 8482 section 4.1: a responder
     /// may answer ANY with one RRset of the name; BIND's `minimal-any`
     /// returns the first one it finds). In place of the first, `lookup` may
-    /// ask for the RRset of another TYPE. A name without it selects by the
-    /// QTYPE.
-    fn answered_type(&self, reply: &Reply, z: usize, at: usize) -> u16 {
+    /// ask for the RRset of another TYPE, and that try ends here when the
+    /// name has none. A name without records selects by the QTYPE.
+    fn answered_type(&self, reply: &Reply, z: usize, at: usize) -> Result<u16, Full> {
         let qtype = reply.qtype;
         let AnyAnswer::One(kind) = reply.any else {
-            return qtype;
+            return Ok(qtype);
         };
         if qtype != ANY {
-            return qtype;
+            return Ok(qtype);
         }
         match self.first_at(z, self.arenas.stage.as_ref(), at, kind) {
-            Some(i) => self.record(i).kind,
-            None => qtype,
+            Some(i) => Ok(self.record(i).kind),
+            None if kind.is_none() => Ok(qtype),
+            None => Err(Full),
         }
     }
 
@@ -681,11 +696,22 @@ impl<M: Memory> Server<M> {
                 });
             }
         }
+        let wanted = self.answered_type(reply, z, at)?;
+        self.node_rows(reply, z, at, wanted)
+    }
+
+    /// The records of TYPE `wanted` that the name at `at` owns in zone `z`.
+    fn node_rows(
+        &mut self,
+        reply: &mut Reply,
+        z: usize,
+        at: usize,
+        wanted: u16,
+    ) -> Result<Step, Full> {
         // A record an earlier name of this answer added (a DNAME whose
         // target is its own owner's ancestor) is not added again (RFC 2181
         // section 5: "servers should suppress such duplicates").
         let fresh = reply.answers == 0;
-        let wanted = self.answered_type(reply, z, at);
         let mut added = 0;
         let mut i = 0;
         while i < self.records_len {

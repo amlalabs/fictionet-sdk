@@ -44,7 +44,7 @@ def WildOut (MI : responder.Memory M Z R B O S X) (config : responder.Config) (h
   (r = .Ok .Done → ∃ L', WildDone MI config held z qtype wanted cname src m A0 aa0 s' rp' L') ∧
   (∀ a l, r = .Ok (.Next a l) → ∃ t L', WildNext MI config held z qtype wanted cname src m A0 aa0 s' rp' a l t L')
 
-/-- `WildOut` with the TYPE `answered_type` picked and the CNAME switch
+/-- `WildOut` with the TYPE `answered_type` picked, when the run has room, and the CNAME switch
 `wildcard` computes at the wildcard name `src`: true exactly when no RRset of
 the picked TYPE beside a CNAME is at `src` (`beside_answers`, RFC 4592 3.3.3
 with RFC 1034 4.3.2 step 3a "Otherwise"). -/
@@ -54,7 +54,7 @@ def WildC (MI : responder.Memory M Z R B O S X) (config : responder.Config) (hel
     (r : core.result.Result responder.resolve.Step responder.resolve.Full)
     (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) : Prop :=
   ∃ wanted cname,
-    DnsResponderLookupExact.AnsweredSpec (zoneRRs MI s z.val) qtype any src wanted ∧
+    (∀ step, r = .Ok step → DnsResponderLookupExact.AnsweredSpec (zoneRRs MI s z.val) qtype any src wanted) ∧
     (cname = true ↔ ¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z wanted src) ∧
     WildOut MI config held z qtype wanted cname src m A0 aa0 r s' rp'
 
@@ -91,9 +91,8 @@ theorem wildC_err (MI : responder.Memory M Z R B O S X) (config : responder.Conf
     (aa0 : Bool) (e : responder.resolve.Full) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) :
     WildC MI config held s z qtype any src m A0 aa0 (.Err e) s' rp' := by
   classical
-  obtain ⟨wanted, answered⟩ := DnsResponderLookupExact.AnsweredSpec.exists MI s qtype any z src
-  exact ⟨wanted, decide (¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z wanted src), answered,
-    decide_eq_true_iff, ⟨nofun, nofun⟩⟩
+  exact ⟨qtype, decide (¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z qtype src), nofun, decide_eq_true_iff,
+    ⟨nofun, nofun⟩⟩
 
 /-- What `nxdomain` gives when it completes the answer (the conclusion of
 `nxdomain_spec`): the answer section `A` kept, NXDOMAIN, AA kept; it never
@@ -601,12 +600,13 @@ theorem absent_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     obtain ⟨i2, rfl, -⟩ := hS.staged
     obtain ⟨L, hR5⟩ := hS.inv.rows; have hbL := hR5.built; have haL := hR5.an
     match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp h with
+    | .unheld .. => exact wildC_err ..
     | .mk (w := w) (b := bb) (answered := hans) (beside := hbb) (walk := hwalk) .. =>
       have hspec := DnsResponderLookupExact.answered_type_spec MI hlaw hS.inv.good z rp.staged src hsv hS.star hans
       obtain ⟨bb', hbb', hbiff⟩ := DnsResponderLookupExact.beside_answers_spec MI hlaw hS.inv.good z rp.staged w src
         (rp := { rp with staged := i2 }) hsv hS.star
       rw [hbb', ok.injEq] at hbb; subst hbb
-      refine ⟨w, decide (¬ bb' = true), hspec, ⟨fun h1 hB => ?_, fun h1 => ?_⟩, ?_⟩
+      refine ⟨w, decide (¬ bb' = true), fun _ _ => hspec, ⟨fun h1 hB => ?_, fun h1 => ?_⟩, ?_⟩
       · rw [hbiff.mpr hB] at h1; simp at h1
       · simp only [decide_eq_true_eq]; exact fun hbb => h1 (hbiff.mp hbb)
       exact wildcard_walk_spec MI hlaw z at_ len rp.staged rp.qtype w (decide (¬ bb' = true)) m src A rp.aa _ _ none

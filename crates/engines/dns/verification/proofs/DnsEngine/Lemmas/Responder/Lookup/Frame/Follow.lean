@@ -227,6 +227,7 @@ theorem wildcard_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     Moves MI k s rp s' rp' ∧ StepIn L r := by
   match (DnsEffect.Responder.Resolve.wildcard_effect MI s rp z at_ len star r s' rp').mp h with
   | .mk (walk := walk) .. => exact wildcard_walk_moves MI hlaw k L walk hk hL hrd (fun _ _ h => by cases h)
+  | .unheld .. => exact ⟨.refl MI _ _ hk, stepIn_err L _⟩
 
 /-- `closest`: the wildcard at the closest encloser, or NXDOMAIN. -/
 theorem closest_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -313,6 +314,7 @@ theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
       exact ⟨hb1 row read d rfl, hrd c row hcl read⟩
     · cases hal
   | .cnameFull (add := add) .. => exact ⟨(add_moves MI hlaw s rp _ _ _ k hk L hL add).1, stepIn_err L _⟩
+  | .unheld .. => exact ⟨.refl MI _ _ hk, stepIn_err L _⟩
   | .noCname (walk := walk) .. => exact node_walk_moves MI hlaw k L walk hk hL
   | .data (walk := walk) .. => exact node_walk_moves MI hlaw k L walk hk hL
 

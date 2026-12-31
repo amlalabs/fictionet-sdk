@@ -158,7 +158,7 @@ theorem node_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hg z _ at_ _ m rest hmv hrest _ ho
     obtain ⟨-, hs1, hadd⟩ := ag_add MI hlaw hI _ hfas.in_records h1
     exact ⟨fun h => (by cases h), fun a l _ => ⟨hs1, hadd _ rfl⟩⟩
-  | .cnameFull .. => exact ⟨fun h => (by cases h), fun _ _ h => by cases h⟩
+  | .cnameFull .. | .unheld .. => exact ⟨fun h => (by cases h), fun _ _ h => by cases h⟩
   | .noCname (walk := w) .. | .data (walk := w) .. =>
     obtain ⟨h1, h2⟩ := node_walk_ag MI hlaw A0 z at_ _ _ s rp 0#i32 0#usize _ _ _ hI hz w
     exact ⟨h1, fun a l hal => absurd hal (h2 a l)⟩

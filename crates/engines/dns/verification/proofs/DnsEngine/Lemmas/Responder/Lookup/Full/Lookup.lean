@@ -72,10 +72,9 @@ theorem done_of_lookup (law : DnsResponderArena.MemoryLawful MI) (taken : Questi
 theorem stops_of_lookup (law : DnsResponderArena.MemoryLawful MI) (taken : QuestionTaken MI config s query q qn Q asked t len s1)
     (seats : Seats MI s most) (run : responder.resolve.Server.lookup MI (staged0 s t) (echoReply opt responder.write.NOERROR len asked any) ask =
       ok (.Err (), s', rp')) :
-    ∃ any' said n, isOne any' = isOne any ∧ Stops most (dataOf MI s).zones q qn (UsableNow MI s) any' said n := by
-  obtain ⟨_, any', _, keeps, isOne, -, follow⟩ := taken.last_run law run
-  obtain ⟨_, _, stops⟩ := (follow_full law taken.question_eq (starts taken seats keeps opt _) follow).2 rfl
-  exact ⟨any', _, _, isOne, stops⟩
+    ∃ said n, Stops most (dataOf MI s).zones q qn (UsableNow MI s) any said n := by
+  obtain ⟨_, _, follow⟩ := lookup_first run
+  exact (follow_full law taken.question_eq (starts taken seats (.refl MI _ _) opt _) follow).2 rfl
 
 /-- When one RRset may answer ANY, the lookup fails only after it has tried the TYPE of each record that the server holds. -/
 theorem stops_for_each (law : DnsResponderArena.MemoryLawful MI) (taken : QuestionTaken MI config s query q qn Q asked t len s1)

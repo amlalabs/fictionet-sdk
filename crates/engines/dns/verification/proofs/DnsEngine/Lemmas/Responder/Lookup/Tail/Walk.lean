@@ -90,7 +90,7 @@ theorem node_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (r = .Ok .Done → Fin MI s' rp' A held) := by
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
   | .cname .. => exact fun h => by cases h
-  | .cnameFull .. => exact fun h => by cases h
+  | .cnameFull .. | .unheld .. => exact fun h => by cases h
   | .noCname (walk := walk) .. =>
     exact node_walk_fin MI hlaw z at_ _ _ A s rp 0#i32 0#usize r s' rp' hI (fun _ => hA) (by decide) hz walk
   | .data (walk := walk) .. =>
@@ -253,6 +253,7 @@ theorem closest_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     | .mk (walk := walk) .. =>
       exact wildcard_walk_fin MI hlaw z at_ len rp.staged _ _ _ A _ _ none 0#i32 0#usize r s' rp'
         I2 (fun _ => hA2) (by decide) hz2 hn2 (fun _ _ h => by cases h) walk
+    | .unheld .. => exact nofun
   | nxdomain stg view notHeld nx =>
     have hz2 := (staged stg).zone
     obtain ⟨t2, es, e, hm2'⟩ := (staged stg).back

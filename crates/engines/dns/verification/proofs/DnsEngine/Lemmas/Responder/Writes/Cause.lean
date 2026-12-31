@@ -30,7 +30,7 @@ structure TooMany (MI : responder.Memory M Z R B O S X) (s : responder.Server M 
   notTransfer : ¬ (qn.qtype.val = 251 ∨ qn.qtype.val = 252)
   rclass : DataClass qn.qclass.val
   stops {most : Nat} (seats : Seats MI s most) :
-    ∃ any said n, isOne any = isOne (anyOf on) ∧ Stops most (dataOf MI s).zones q qn (UsableNow MI s) any said n
+    ∃ said n, Stops most (dataOf MI s).zones q qn (UsableNow MI s) (anyOf on) said n
   /-- The one RRset that would answer ANY may have any TYPE, and none has room. -/
   each {most : Nat} (seats : Seats MI s most) (one : isOne (anyOf on) = true) (asksAny : qn.qtype.val = Dns.RRType.any) :
     ∀ row ∈ recordRows MI s, ∃ said n, Stops most (dataOf MI s).zones q qn (UsableNow MI s) (.One (some row.kind)) said n
@@ -42,7 +42,7 @@ theorem TooMany.gives {MI : responder.Memory M Z R B O S X} {s : responder.Serve
   rintro (transfer | noData | outside)
   · exact tooMany.notTransfer transfer
   · exact noData tooMany.rclass
-  · obtain ⟨_, _, _, -, stops⟩ := tooMany.stops seats
+  · obtain ⟨_, _, stops⟩ := tooMany.stops seats
     obtain ⟨z, isZone, rclass, below⟩ := stops.inside kept
     exact outside z isZone rclass below
 

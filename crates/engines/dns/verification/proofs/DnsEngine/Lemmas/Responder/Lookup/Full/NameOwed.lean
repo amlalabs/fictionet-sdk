@@ -34,6 +34,8 @@ structure NameOwed (MI : responder.Memory M Z R B O S X) (demand : Demand) (s : 
   soa : (∀ y, ¬ Leads MI s qtype z source y) → ∀ wanted, AnsweredSpec (zoneRRs MI s z.val) qtype any source wanted →
     (∀ y ∈ zoneRRs MI s z.val, ¬ AtName source (Dns.QuestionSelectsType wanted.val) y) → SoaOwed MI demand s z.val
   addresses : demand.Addresses (UsableNow MI s)
+  tried : demand.tried → qtype = responder.resolve.ANY → ∀ kind, any = .One (some kind) →
+    ∃ y ∈ zoneRRs MI s z.val, Dns.Name.Equiv y.name source ∧ y.type.val = kind.val
 
 variable {MI : responder.Memory M Z R B O S X} {demand : Demand} {s : responder.Server M Z R B O S X} {qtype wanted : U16}
   {any : responder.write.AnyAnswer} {z : Usize} {source : Dns.Name} {put : Dns.RR → Dns.RR}
@@ -46,7 +48,16 @@ theorem NameOwed.keeps {s' : responder.Server M Z R B O S X} {k : Nat} (keeps : 
     ext y
     exact ⟨fun led => { led with alone := rows ▸ octets ▸ led.alone, held := data ▸ led.held },
       fun led => { led with alone := rows.symm ▸ octets.symm ▸ led.alone, held := data.symm ▸ led.held }⟩
-  exact ⟨led ▸ owed.alias, led ▸ data ▸ owed.rows, by rw [led, data, soaOwed_keeps keeps]; exact owed.soa, usableNow_keeps keeps ▸ owed.addresses⟩
+  exact ⟨led ▸ owed.alias, led ▸ data ▸ owed.rows, by rw [led, data, soaOwed_keeps keeps]; exact owed.soa, usableNow_keeps keeps ▸ owed.addresses,
+    data ▸ owed.tried⟩
+
+/-- The lookup tries a TYPE that the name has. -/
+theorem NameOwed.untried (owed : NameOwed MI demand s qtype any z source put) (isAny : qtype = responder.resolve.ANY)
+    (none_ : ∃ kind, any = .One (some kind) ∧ ∀ y ∈ zoneRRs MI s z.val, Dns.Name.Equiv y.name source → y.type.val ≠ kind.val) : ¬ demand.tried :=
+  fun tried =>
+    let ⟨_, one, none_⟩ := none_
+    let ⟨y, mem, owner, type⟩ := owed.tried tried isAny _ one
+    none_ y mem owner type
 
 theorem NameOwed.data (owed : NameOwed MI demand s qtype any z source put) (notLed : ∀ y, ¬ Leads MI s qtype z source y)
     (answered : AnsweredSpec (zoneRRs MI s z.val) qtype any source wanted) :

@@ -52,7 +52,7 @@ theorem node_full (law : DnsResponderArena.MemoryLawful MI) (saying : Saying MI 
   -- the RRs that the query asks for go in the answer
   have walk {w : U16} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
       (notLed : ∀ y, ¬ Leads MI s rp.qtype z m y)
-      (answered : responder.resolve.Server.answered_type MI s rp z at_ = ok w)
+      (answered : responder.resolve.Server.answered_type MI s rp z at_ = ok (.Ok w))
       (walk : Node.Walk MI z at_ w (rp.answers = 0#usize) s rp 0#i32 0#usize r s' rp') :
       Comes most demand (After MI config most demand s' rp') r := by
     refine node_walk_full law valid walk (saying.mono (Nat.zero_le _)) staged isZone (.start fun x mem => ?_)
@@ -78,6 +78,9 @@ theorem node_full (law : DnsResponderArena.MemoryLawful MI) (saying : Saying MI 
     refine none_.mp rfl j inUse y rr (UScalar.eq_of_val_eq zone) (fun _ is => ?_) owner
     obtain rfl := Option.some.inj is
     exact UScalar.eq_of_val_eq (by rw [CNAME_val, ← fin16_val, ← (rrOf_fields rr).1, isCname]; rfl)
+  | unheld _ _ answered =>
+    obtain ⟨isAny, none_⟩ := answered_type_none MI law good z at_ m valid staged answered
+    exact .full saying.due (absurd · (owed.untried isAny none_))
   | data beside notWanted answered rows =>
     obtain rfl := DnsEffect.Lib.ok_inj (besideRun.symm.trans beside)
     refine walk (fun y led => ?_) answered rows

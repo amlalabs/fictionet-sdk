@@ -128,11 +128,11 @@ theorem node_sel (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Serve
     (hmv : m.Valid) (hm : DnsResponderLookupExact.StagedName MI s rp at_ m) (hsel : SelFrom MI s z rp.qtype m 0)
     {s' rp'} (h : responder.resolve.Server.node MI s rp z at_ len = ok (.Ok .Done, s', rp')) :
     ∀ L, Built MI s' rp' L → L.ns = [] := by
-  have hselW : ∀ {w}, responder.resolve.Server.answered_type MI s rp z at_ = ok w →
+  have hselW : ∀ {w}, responder.resolve.Server.answered_type MI s rp z at_ = ok (.Ok w) →
       SelFrom MI s z w m 0 := by
     intro w answered
     cases DnsResponderLookupExact.answered_type_spec MI hlaw hI.good z at_ m hmv hm answered with
-    | keep | unheld => exact hsel
+    | keep | empty => exact hsel
     | @held _ y _ _ _ mem owner type =>
       obtain ⟨j, inUse, zone, rr⟩ := (DnsResponderStore.mem_zoneRRs MI s _ y).mp mem
       refine ⟨j, inUse, Nat.zero_le _, y, rr, UScalar.eq_of_val_eq zone, Or.inl ?_, owner⟩

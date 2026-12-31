@@ -343,7 +343,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
           · rename_i hmin
             simp only [Bool.and_eq_true, beq_iff_eq] at hmin
             rintro ⟨a, ha, hac, han, -, -⟩
-            rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
+            rcases (hans _ rfl).row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
             · refine ⟨_, ⟨a, ha, hac, han, rfl⟩, fun a1 ha1 _ ha1n _ => ?_⟩
               obtain ⟨j1, hj1⟩ := hat rp.qtype cn src a1 ha1 ha1n (Or.inl (Or.inr (Or.inl hmin.2)))
               exact hcopy j1 a1 hj1
@@ -356,7 +356,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
               obtain ⟨j1, hj1⟩ := hat _ cn src a1 ha1 ha1n (Or.inl (Or.inl ha1t.symm))
               exact hcopy j1 a1 hj1
           · rename_i hnot
-            obtain rfl := hans.row.resolve_right fun one => hnot (by
+            obtain rfl := (hans _ rfl).row.resolve_right fun one => hnot (by
               rw [one.1, one.2.1, DnsResponderLookupNegative.ANY_val]; rfl)
             intro a ha hac han hsel hnb
             obtain ⟨j, hj⟩ := hat rp.qtype cn src a ha han (by
@@ -367,7 +367,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
         · rw [wildcardSource_unique hws' hws] at hB
           have hne255 : rp.qtype ≠ responder.resolve.ANY := fun h =>
             (DnsResponderLookupNegative.beside_ne hB.1).2 (by rw [h, DnsResponderLookupNegative.ANY_val]; rfl)
-          have hwq : wanted = rp.qtype := hans.qtype_of_not_any hne255
+          have hwq : wanted = rp.qtype := (hans _ rfl).qtype_of_not_any hne255
           subst hwq
           have hf := hcf hB
           obtain ⟨N, hN, hNs⟩ := hwa
@@ -387,7 +387,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
         have hcopy := w1.covered; have hq5 := w1.ne_cname; have hq255 := w1.ne_any
         have hne255 : rp.qtype ≠ responder.resolve.ANY := fun h =>
           hq255 (by rw [h, DnsResponderLookupNegative.ANY_val])
-        have hwq : wanted = rp.qtype := hans.qtype_of_not_any hne255
+        have hwq : wanted = rp.qtype := (hans _ rfl).qtype_of_not_any hne255
         subst hwq
         obtain ⟨j0, y0, hcr⟩ := w1.row
         have hat0 := hcr.atSrc; have hy05 := hcr.isCname

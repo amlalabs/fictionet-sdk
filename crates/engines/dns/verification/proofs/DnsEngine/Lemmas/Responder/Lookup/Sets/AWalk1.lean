@@ -383,6 +383,7 @@ theorem closest_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
     | .mk (walk := walk) .. =>
       exact wildcard_walk_adone MI hlaw A0 walk I2.toInv hz2 hn2 i32_zero_pos (fun _ => I2)
+    | .unheld .. => exact nofun
   | nxdomain staged view notHeld nx =>
     obtain ⟨-, -, hz2, I3⟩ := key staged
     exact nxdomain_adone MI hlaw I3 z at_ len hz2 ask nx
@@ -420,7 +421,7 @@ theorem node_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (r = .Ok .Done → ADone MI config held A0 s' rp') := by
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
   | .cname .. => exact fun h => by cases h
-  | .cnameFull .. => exact fun h => by cases h
+  | .cnameFull .. | .unheld .. => exact fun h => by cases h
   | .noCname (walk := walk) .. =>
     exact node_walk_adone MI hlaw A0 walk hI.toInv hz i32_zero_pos (fun _ => hI)
   | .data (walk := walk) .. =>

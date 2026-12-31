@@ -12,7 +12,7 @@ public import FictionetEngineDns.Groups.responder_write_Server_stage
 public import FictionetEngineDns.Groups.responder_store_Server_name_exists_loop
 public import FictionetEngineDns.Groups.responder_write_Server_stage_again_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_nxdomain
-public import FictionetEngineDns.Groups.responder_resolve_Server_wildcard_loop
+public import FictionetEngineDns.Groups.responder_resolve_Server_wildcard
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

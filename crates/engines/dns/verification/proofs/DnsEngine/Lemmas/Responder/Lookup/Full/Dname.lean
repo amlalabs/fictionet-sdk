@@ -51,7 +51,7 @@ theorem dname_tail_full (law : DnsResponderArena.MemoryLawful MI) (saying : Sayi
   cases tail with
   | againFull again =>
     have := stage_again_refused MI law stage (by omega) again
-    exact .full due (by rw [all_add_length]; omega)
+    exact .full due fun _ => (by rw [all_add_length]; omega)
   | dataFull again put =>
     have keeps := (stage_again_moves MI law _ _ _ _ 0 (Nat.zero_le _) size stage again).1.keeps
     obtain ⟨octets, view, same⟩ := octets_ok MI law s
@@ -60,7 +60,7 @@ theorem dname_tail_full (law : DnsResponderArena.MemoryLawful MI) (saying : Sayi
     have := rowOk.data
     have := saying.good.sizes.octets
     have stored : Stored MI s (recordRows MI s)[d.val].data (recordRows MI s)[d.val].data_len := ⟨octets, view, by simp only [Slice.length]; omega⟩
-    refine .full due ?_
+    refine .full due fun _ => ?_
     rw [all_add_length]
     by_contra room
     cases (stage_again_effect ..).mp again with
@@ -76,7 +76,7 @@ theorem dname_tail_full (law : DnsResponderArena.MemoryLawful MI) (saying : Sayi
     cases r with
     | Err =>
       have : most ≤ recordCount rp := (push_full law room.seats push).2
-      exact .full due (by rw [all_add_length]; omega)
+      exact .full due fun _ => (by rw [all_add_length]; omega)
     | Ok done =>
       cases done
       obtain ⟨staged', fewer⟩ := push_ok room.seats push

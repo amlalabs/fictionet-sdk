@@ -42,7 +42,7 @@ theorem absent_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     | Next a l => exact absurd rfl (hn.2 a l)
     | Missing a l => exact absurd rfl (hnm a l)
   | star encloser _ staged wild =>
-    obtain ⟨_, _, walk⟩ := (DnsEffect.Responder.Resolve.wildcard_effect ..).mp wild
+    obtain @⟨_, _, _, _, _, _, _, walk⟩ := (DnsEffect.Responder.Resolve.wildcard_effect ..).mp wild
     obtain ⟨_, rfl⟩ := staged.stage
     obtain ⟨_, rfl, -⟩ := staged.staged
     exact wildcard_walk_nd MI hlaw m _ A walk hz staged.named staged.star (valid_star hm.1 encloser.pos encloser.le).1

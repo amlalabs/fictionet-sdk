@@ -49,6 +49,11 @@ structure Silent (qn : Dns.Question) (z : HeldZone) (n : Dns.Name) : Prop where
   nothing : ∀ x, InAnswer qn z n x → ¬ Dns.Name.Equiv x.name n
   noDname : ¬ z.1.DnameMatch z.2.1 z.2.2 n
 
+/-- When the lookup tries a TYPE for ANY, the name `n` has a record of that TYPE. -/
+def HasTried (any : responder.write.AnyAnswer) (zones : List HeldZone) (q : Dns.Message) (qn : Dns.Question) (n : Dns.Name) : Prop :=
+  ∀ kind, qn.qtype.val = Dns.RRType.any → any = .One (some kind) → ∀ z, SpeaksFor zones q qn z n →
+    ∃ x, InAnswer qn z n x ∧ Dns.Name.Equiv x.name n ∧ x.type.val = kind.val
+
 /-- What the reply gets for the name `n` is demanded. -/
 structure Asks (demand : Demand) (zones : List HeldZone) (use : Dns.RR → Prop) (q : Dns.Message) (qn : Dns.Question)
     (any : responder.write.AnyAnswer) (n : Dns.Name) : Prop where
@@ -58,6 +63,7 @@ structure Asks (demand : Demand) (zones : List HeldZone) (use : Dns.RR → Prop)
     Dns.Name.Equiv y.name z.1.origin → demand.authority y
   referral : ∀ z cut, LeftAt zones qn z cut n → ∀ y ∈ z.2.2, y.type.val = Dns.RRType.ns → Dns.Name.Equiv y.name cut → demand.authority y
   addresses : demand.Addresses use
+  tried : demand.tried → HasTried any zones q qn n
 
 /-- The zone has the name `n`, or a wildcard that covers it. -/
 def Has (z : HeldZone) (n : Dns.Name) : Prop := z.1.NameExists z.2.1 z.2.2 n ∨ ∃ star, Dns.WildcardSource z.1 z.2.1 z.2.2 n star

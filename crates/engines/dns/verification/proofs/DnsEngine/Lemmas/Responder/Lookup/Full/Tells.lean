@@ -24,8 +24,9 @@ def tellFor (zones : List HeldZone) (held : List Dns.RR) (q : Dns.Message) (qn :
   authority y := (y.type.val = Dns.RRType.soa ∨ y.type.val = Dns.RRType.ns) ∧
     (∀ z, SpeaksFor zones q qn z n → ∀ x, InAnswer qn z n x → x.type ≠ y.type) ∧ ∃ x, InAuthority zones q qn n x ∧ Dns.SameRR x y
   additional := InAdditional held
+  tried := True
 
-theorem tellFor_asks (kept : WellKept zones) (formed : Formed zones) (one : q.question = [qn]) :
+theorem tellFor_asks (kept : WellKept zones) (formed : Formed zones) (one : q.question = [qn]) (tried : HasTried any zones q qn n) :
     Asks (tellFor zones held q qn said n) zones (Dns.UsableData zones held) q qn any n where
   answer z speaks x asked := .inr ⟨z, speaks, asked.said⟩
   soa z speaks silent y mem type _ := by
@@ -42,12 +43,14 @@ theorem tellFor_asks (kept : WellKept zones) (formed : Formed zones) (one : q.qu
     ⟨.inr type, fun z' speaks => (LeftAt.no_speaker kept left speaks).elim, y,
       .referral left.isZone left.rclass mem type left.isCut owner left.below, DnsResponderStore.sameRR_refl y⟩
   addresses _ _ x mem host six target y usable owner rclass type := ⟨usable.1, x, mem, host, six, target, owner, rclass, type⟩
+  tried _ := tried
 
 theorem Stops.leads {p : Dns.Run.Responder} (stops : Stops most p.zones q qn (Dns.UsableData p.zones p.held) any said n) (kept : WellKept p.zones)
-    (formed : Formed p.zones) (one : q.question = [qn]) :
+    (formed : Formed p.zones) (one : q.question = [qn]) (tried : HasTried any p.zones q qn n) :
     ∃ told, OnlyTells p q told ∧ (told.answer ++ told.authority ++ told.additionalRRs).Pairwise (¬ Dns.SameRR · ·) ∧
       most < (told.answer ++ told.authority ++ told.additionalRRs).length := by
-  obtain ⟨L, due, many⟩ := stops.many (tellFor p.zones p.held q qn said n) (fun _ => id) (fun _ => .inl) (tellFor_asks kept formed one)
+  obtain ⟨L, due, many⟩ := stops.many (tellFor p.zones p.held q qn said n) trivial (fun _ => id) (fun _ => .inl)
+    (tellFor_asks kept formed one tried)
   have isQuestion : qn ∈ q.question := by simp [one]
   have ofZone : ∀ z ∈ p.zones, ∀ y ∈ z.2.2, y.rclass = z.2.1 := fun z isZone y mem => ((kept.rules z isZone).in_zone y mem).1
   have led := answerName_mono stops.led due.before

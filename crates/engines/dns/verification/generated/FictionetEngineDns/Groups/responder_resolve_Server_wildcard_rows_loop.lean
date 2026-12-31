@@ -18,7 +18,6 @@ public import FictionetEngineDns.Groups.responder_resolve_Server_add
 public import FictionetEngineDns.Groups.responder_resolve_Server_negative
 public import FictionetEngineDns.Groups.responder_store_CNAME
 public import FictionetEngineDns.Groups.responder_resolve_Server_additional
-public import FictionetEngineDns.Groups.responder_resolve_Server_answered_type
 public import FictionetEngineDns.Groups.responder_resolve_Server_beside_answers
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,10 +36,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::wildcard]: loop 0:
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::wildcard_rows]: loop 0:
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[rust_loop]
-def responder.resolve.Server.wildcard_loop
+def responder.resolve.Server.wildcard_rows_loop
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
@@ -48,8 +47,8 @@ def responder.resolve.Server.wildcard_loop
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (len : Std.Usize) (star : Std.Usize) (qtype : Std.U16) (wanted : Std.U16)
+  (reply : responder.write.Reply) (z : Std.Usize) (star : Std.Usize)
+  (wanted : Std.U16) («at» : Std.Usize) (len : Std.Usize) (qtype : Std.U16)
   (cname : Bool) (next : Option (Std.Usize × Std.Usize)) (added : Std.I32)
   (i : Std.Usize) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
@@ -83,8 +82,8 @@ def responder.resolve.Server.wildcard_loop
             then ok (some (val, row.data_len))
             else ok next
           let i1 ← i + 1#usize
-          responder.resolve.Server.wildcard_loop MemoryInst self1 reply1 z
-            «at» len star qtype wanted cname next1 added1 i1
+          responder.resolve.Server.wildcard_rows_loop MemoryInst self1 reply1 z
+            star wanted «at» len qtype cname next1 added1 i1
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r1 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -93,12 +92,12 @@ def responder.resolve.Server.wildcard_loop
           ok (r1, self1, reply1)
       else
         let i1 ← i + 1#usize
-        responder.resolve.Server.wildcard_loop MemoryInst self reply z «at»
-          len star qtype wanted cname next added i1
+        responder.resolve.Server.wildcard_rows_loop MemoryInst self reply z
+          star wanted «at» len qtype cname next added i1
     else
       let i1 ← i + 1#usize
-      responder.resolve.Server.wildcard_loop MemoryInst self reply z «at» len
-        star qtype wanted cname next added i1
+      responder.resolve.Server.wildcard_rows_loop MemoryInst self reply z star
+        wanted «at» len qtype cname next added i1
   else
     match next with
     | none =>
@@ -136,9 +135,9 @@ def responder.resolve.Server.wildcard_loop
         self, reply)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::wildcard]:
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::wildcard_rows]:
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
-def responder.resolve.Server.wildcard
+def responder.resolve.Server.wildcard_rows
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
@@ -146,17 +145,16 @@ def responder.resolve.Server.wildcard
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (len : Std.Usize) (star : Std.Usize) :
+  (reply : responder.write.Reply) (z : Std.Usize)
+  («name» : (Std.Usize × Std.Usize)) (star : Std.Usize) (wanted : Std.U16) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
-  let wanted ←
-    responder.resolve.Server.answered_type MemoryInst self reply z star
+  let («at», len) := «name»
   let b ←
     responder.resolve.Server.beside_answers MemoryInst self z star wanted
-  responder.resolve.Server.wildcard_loop MemoryInst self reply z «at» len
-    star reply.qtype wanted (¬ b) none 0#i32 0#usize
+  responder.resolve.Server.wildcard_rows_loop MemoryInst self reply z star
+    wanted «at» len reply.qtype (¬ b) none 0#i32 0#usize
 
 end fictionet_engine_dns

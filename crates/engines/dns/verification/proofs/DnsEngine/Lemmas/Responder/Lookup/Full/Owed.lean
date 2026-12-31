@@ -21,6 +21,7 @@ def demandOf (full : Dns.Message) : Demand where
   answer := CopyIn full.answer
   authority := CopyIn full.authority
   additional _ := CopyIn (full.answer ++ full.additionalRRs)
+  tried := True
 
 /-- Records that are all different, and all in `owed`, are no more than `owed` has. -/
 theorem copies_le {said owed : List Dns.RR} (once : ND said) (copies : ∀ x ∈ said, CopyIn owed x) : said.length ≤ owed.length := by

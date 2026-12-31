@@ -12,7 +12,6 @@ UDP `full` may have one RRset of the name alone. The lookup has tried the TYPE o
 
 open Aeneas Aeneas.Std fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupChain DnsResponderFull DnsResponderWrites DnsResponderEchoed
-open DnsEffect.Responder.Resolve (isOne)
 
 set_option autoImplicit false
 
@@ -27,17 +26,29 @@ theorem HasRows.congr (has : HasRows p q full qn any n) (same : Dns.Name.Equiv n
   has z (SpeaksFor.congr speaks same.symm) x (InAnswer.congr said same.symm) (owner.trans same.symm) fun kind asksAny one ⟨y, said, owner, type⟩ =>
     chosen kind asksAny one ⟨y, InAnswer.congr said same, owner.trans same, type⟩
 
+theorem HasTried.congr (has : HasTried any p.zones q qn n) (same : Dns.Name.Equiv n m) : HasTried any p.zones q qn m :=
+  fun kind asksAny one z speaks =>
+    let ⟨x, said, owner, type⟩ := has kind asksAny one z (SpeaksFor.congr speaks same.symm)
+    ⟨x, InAnswer.congr said same, owner.trans same, type⟩
+
+/-- A lookup that tries no TYPE of its own has nothing to find. -/
+theorem hasTried_first (on : responder.Transport) : HasTried (anyOf on) p.zones q qn n := by
+  cases on <;> exact fun _ _ one => nomatch one
+
 theorem ByZones.many (by_ : ByZones p q full qn minimalAny) (formed : Formed p.zones) (addresses : Dns.AdditionalAddresses use full)
-    (rows : minimalAny = true → qn.qtype.val = Dns.RRType.any → HasRows p q full qn any qn.qname) (stops : Stops most p.zones q qn use any said n) :
+    (rows : minimalAny = true → qn.qtype.val = Dns.RRType.any → HasRows p q full qn any qn.qname) (tried : HasTried any p.zones q qn qn.qname)
+    (stops : Stops most p.zones q qn use any said n) :
     most < (recordsOf full).length := by
+  -- a query for ANY follows no alias
+  have here {m} (reaches : Reaches p.zones q qn m) (asksAny : qn.qtype.val = Dns.RRType.any) : Dns.Name.Equiv qn.qname m := by
+    obtain ⟨_, way, same⟩ := reaches
+    rcases way.cases_head with rfl | ⟨_, ⟨_, _, _, is, _⟩, _⟩
+    · exact same
+    · exact absurd asksAny is.notAny
   have asks {m} (reaches : Reaches p.zones q qn m) : Asks (demandOf full) p.zones use q qn any m :=
-    by_.asks (by_.reaches reaches) formed (fun minimal asksAny => by
-      obtain ⟨_, way, same⟩ := reaches
-      -- a query for ANY follows no alias
-      rcases way.cases_head with rfl | ⟨_, ⟨_, _, _, is, _⟩, _⟩
-      · exact (rows minimal asksAny).congr same
-      · exact absurd asksAny is.notAny) addresses
-  obtain ⟨_, due, many⟩ := stops.many (demandOf full) nofun
+    by_.asks (by_.reaches reaches) formed (fun minimal asksAny => (rows minimal asksAny).congr (here reaches asksAny)) addresses
+      fun kind asksAny => HasTried.congr tried (here reaches asksAny) kind asksAny
+  obtain ⟨_, due, many⟩ := stops.many (demandOf full) trivial nofun
     (fun x mem => let ⟨_, z, reaches, speaks, asked⟩ := stops.asked x mem; (asks reaches).answer z speaks x asked) (asks stops.reaches)
   exact many.trans_le due.count
 
@@ -86,9 +97,9 @@ theorem Tables.out_of_room (tables : Tables MI udp loads s) (seats : Seats MI s 
   obtain ⟨_, good, -⟩ := tables.good
   have kept : WellKept (authority (dataOf MI s) udp).zones := wellKept_of good
   have formed : Formed (authority (dataOf MI s) udp).zones := formed_of good
-  obtain ⟨any, said, n, isOne', stops⟩ := tooMany.stops seats
+  obtain ⟨said, n, stops⟩ := tooMany.stops seats
   have isQuestion : qn ∈ q.question := by simp [one]
-  refine ⟨standard, fun qn' mem => ?_, stops.leads kept formed one, ?_, fun full owed => ?_⟩
+  refine ⟨standard, fun qn' mem => ?_, stops.leads kept formed one (hasTried_first on), ?_, fun full owed => ?_⟩
   · obtain rfl := List.mem_singleton.mp (one ▸ mem)
     exact fun notGiven => tooMany.gives seats kept (tables.refuses notGiven)
   · obtain ⟨full, all⟩ := exists_all (p := authority (dataOf MI s) udp) kept formed isQuestion valid.2
@@ -98,12 +109,12 @@ theorem Tables.out_of_room (tables : Tables MI udp loads s) (seats : Seats MI s 
     have addresses := (DnsResponderSpec.responderFullOk_iff.mp owed.rules).addresses.1
     by_cases single : on = .Udp ∧ qn.qtype.val = Dns.RRType.any
     · obtain ⟨rfl, asksAny⟩ := single
-      rcases by_.one_rrset (.question _ (eqv_refl _)) asksAny with rows | ⟨z, isZone, y, mem, rows⟩
-      · exact by_.many formed addresses (fun _ _ => rows any) stops
+      rcases by_.one_rrset (.question _ (eqv_refl _)) asksAny with rows | ⟨z, isZone, y, mem, chosen⟩
+      · exact by_.many formed addresses (fun _ _ => rows _) (hasTried_first _) stops
       · obtain ⟨row, isRow, -, kind⟩ := row_of good isZone mem
         obtain ⟨_, _, stops⟩ := tooMany.each seats rfl asksAny row isRow
-        exact by_.many formed addresses (fun _ _ => rows row.kind kind) stops
-    · refine by_.many formed addresses (fun minimal asksAny => (single ⟨?_, asksAny⟩).elim) stops
+        exact by_.many formed addresses (fun _ _ => (chosen row.kind kind).1) (chosen row.kind kind).2 stops
+    · refine by_.many formed addresses (fun minimal asksAny => (single ⟨?_, asksAny⟩).elim) (hasTried_first on) stops
       cases on with
       | Udp => rfl
       | Tcp => cases minimal

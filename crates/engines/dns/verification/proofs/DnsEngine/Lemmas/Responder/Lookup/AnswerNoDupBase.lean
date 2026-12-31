@@ -355,7 +355,7 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     have htype := (DnsResponderStore.sameRRSet_iff.mp hsr.1).type
     have hx5 : x.type.val = 5 := by rw [htype]; exact hy5
     exact hnc x hx hx5 (DnsResponderStore.eqv_trans heq hym)
-  | .cnameFull .. => cases hst
+  | .cnameFull .. | .unheld .. => cases hst
   | .noCname (walk := walk) .. =>
     exact node_walk_nd MI hlaw walk (hK0 _ (fun hf => by simpa using hf)) hz st hst
   | .data (walk := walk) .. =>

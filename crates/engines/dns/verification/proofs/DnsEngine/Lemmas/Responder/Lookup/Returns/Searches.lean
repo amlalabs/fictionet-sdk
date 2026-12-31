@@ -110,7 +110,7 @@ theorem ds_zone_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : Store
 
 theorem answered_type_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) (rp : responder.write.Reply)
     (z : Usize) (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok x) (here : NameHere x a n) :
-    ∃ qtype, responder.resolve.Server.answered_type MI s rp z a = ok qtype := by
+    ∃ chosen, responder.resolve.Server.answered_type MI s rp z a = ok chosen := by
   by_cases any : rp.qtype = responder.resolve.ANY
   swap
   · exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.keep (.inl any))⟩
@@ -119,7 +119,10 @@ theorem answered_type_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good :
   | One kind =>
   obtain ⟨found, scan⟩ := first_at_returns hlaw good z kind here
   cases found with
-  | none => exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.unheld any first view scan)⟩
+  | none =>
+    cases kind with
+    | none => exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.empty any first view scan)⟩
+    | some => exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.unheld any first view scan)⟩
   | some i =>
     obtain ⟨_, _, read, -⟩ := row_view MI hlaw (good.toW MI none) i (DnsResponderLookupFrame.first_at_lt MI s z x a kind scan)
     exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.held any first view scan read)⟩

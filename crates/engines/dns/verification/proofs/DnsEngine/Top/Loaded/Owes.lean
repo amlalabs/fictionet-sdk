@@ -131,15 +131,20 @@ TYPE to choose. -/
 theorem ByZones.one_rrset (by_ : ByZones p q full qn true) (led : Dns.AnswerName qn full.answer qn.qclass n)
     (asksAny : qn.qtype.val = Dns.RRType.any) :
     (∀ any, HasRows p q full qn any n) ∨
-      ∃ z ∈ p.zones, ∃ y ∈ z.2.2, ∀ kind : U16, kind.val = y.type.val → HasRows p q full qn (.One (some kind)) n := by
+      ∃ z ∈ p.zones, ∃ y ∈ z.2.2, ∀ kind : U16, kind.val = y.type.val →
+        HasRows p q full qn (.One (some kind)) n ∧ HasTried (.One (some kind)) p.zones q qn n := by
   by_cases has : ∃ z source put, SpeaksFor p.zones q qn z n ∧ Found full qn z true n source put ∧ ∃ y ∈ z.2.2, Dns.Name.Equiv y.name source
   · obtain ⟨z, source, put, speaks, found, some_⟩ := has
     obtain ⟨y, held, atSource, rows⟩ := found.oneType rfl asksAny some_
-    refine .inr ⟨z, speaks.isZone, y, held, fun kind isKind z' speaks' x said owner chosen => ?_⟩
+    refine .inr ⟨z, speaks.isZone, y, held, fun kind isKind => ?_⟩
+    have tried : HasTried (.One (some kind)) p.zones q qn n := by
+      rintro _ - ⟨⟩ z' speaks'
+      obtain rfl := one_speaker by_.kept by_.isQuestion speaks speaks'
+      exact ⟨put y, found.src.told y held atSource (.inl (.inr (.inl asksAny))), found.src.owner y atSource, by rw [found.src.type, isKind]⟩
+    refine ⟨fun z' speaks' x said owner chosen => ?_, tried⟩
+    have ofKind := chosen kind asksAny rfl (tried kind asksAny rfl z' speaks')
     obtain rfl := one_speaker by_.kept by_.isQuestion speaks speaks'
     obtain ⟨r, held', atSource', type, -, same⟩ := found.src.back x said owner
-    have ofKind := chosen kind asksAny rfl ⟨put y, found.src.told y held atSource (.inl (.inr (.inl asksAny))), found.src.owner y atSource,
-      by rw [found.src.type, isKind]⟩
     exact copy_trans (rows r held' atSource' (by rw [← type, ofKind, isKind])) same
   · refine .inl fun any z speaks x said owner _ => ?_
     have data := by_.kept.rules z speaks.isZone

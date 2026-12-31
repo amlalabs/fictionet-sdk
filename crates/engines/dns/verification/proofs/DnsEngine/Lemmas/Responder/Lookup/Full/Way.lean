@@ -53,6 +53,7 @@ def askedFor (zones : List HeldZone) (q : Dns.Message) (qn : Dns.Question) (any 
   answer x := ∃ n z, Reaches zones q qn n ∧ SpeaksFor zones q qn z n ∧ Asked any qn z n x
   authority _ := True
   additional _ _ := True
+  tried := False
 
 theorem Reaches.asks {any : responder.write.AnyAnswer} (reaches : Reaches zones q qn n) (use : Dns.RR → Prop) :
     Asks (askedFor zones q qn any) zones use q qn any n where
@@ -60,6 +61,7 @@ theorem Reaches.asks {any : responder.write.AnyAnswer} (reaches : Reaches zones 
   soa _ _ _ _ _ _ _ := trivial
   referral _ _ _ _ _ _ _ := trivial
   addresses _ _ _ _ _ _ _ _ _ _ _ _ := trivial
+  tried := False.elim
 
 /-- The names that a lookup has followed are not the same, and it has a CNAME in the answer for each of them. -/
 theorem followed_few {visited : List Dns.Name} {answer : List Dns.RR} (path : FollowedChain qn visited answer n) :

@@ -77,7 +77,10 @@ theorem wildcard_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : respond
     (named : NameIs MI s rp at_ length n) (valid : source.Valid) (staged : DnsResponderLookupExact.StagedName MI s rp star source) :
     ∃ r s' rp', responder.resolve.Server.wildcard MI s rp z at_ length star = ok (r, s', rp') := by
   obtain ⟨st, view⟩ := ref_ok hlaw.stage s.arenas.stage
-  obtain ⟨qtype, answered⟩ := answered_type_returns hlaw inv.good rp z view (.staged valid (staged st view))
+  obtain ⟨chosen, answered⟩ := answered_type_returns hlaw inv.good rp z view (.staged valid (staged st view))
+  cases chosen with
+  | Err => exact ⟨_, _, _, (wildcard_effect ..).mpr (.unheld answered)⟩
+  | Ok qtype =>
   obtain ⟨beside, isBeside, -⟩ := DnsResponderLookupExact.beside_answers_spec MI hlaw inv.good z star qtype _ valid staged
   obtain ⟨_, _, _, walk⟩ := wild_walk_returns hlaw inv inUse named star rp.qtype qtype (¬ beside)
   exact ⟨_, _, _, (wildcard_effect ..).mpr (.mk answered isBeside walk)⟩

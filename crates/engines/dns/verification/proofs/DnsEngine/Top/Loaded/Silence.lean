@@ -111,7 +111,7 @@ chooses the TYPE of this RRset (`rows`). -/
 theorem ByZones.asks (by_ : ByZones p q full qn minimalAny) (led : Dns.AnswerName qn full.answer qn.qclass n)
     (formed : Formed p.zones) {any : fictionet_engine_dns.responder.write.AnyAnswer}
     (rows : minimalAny = true → qn.qtype.val = Dns.RRType.any → HasRows p q full qn any n) {use : Dns.RR → Prop}
-    (addresses : Dns.AdditionalAddresses use full) : Asks (demandOf full) p.zones use q qn any n where
+    (addresses : Dns.AdditionalAddresses use full) (tried : HasTried any p.zones q qn n) : Asks (demandOf full) p.zones use q qn any n where
   answer z speaks x asked := by
     cases asked with
     | «alias» is => exact by_.alias led speaks is
@@ -129,5 +129,6 @@ theorem ByZones.asks (by_ : ByZones p q full qn minimalAny) (led : Dns.AnswerNam
     exact referral by_.answers qn by_.isQuestion left.rclass.symm n (left.rclass ▸ led) cut left.isCut left.below left.notDs left.noZone y mem
       ((by_.kept.rules z left.isZone).in_zone y mem).1 type owner
   addresses := demandOf_addresses addresses
+  tried _ := tried
 
 end DnsLoaded

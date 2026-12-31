@@ -432,6 +432,7 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
         rcases hout with ⟨k', encloser', hw', -⟩ | ⟨hno, -⟩
         · obtain rfl := encloser'.unique encloser
           obtain ⟨wanted, cn, hans, hcn, hwo'⟩ := hw' hwo
+          have hans := hans _ rfl
           have hsome : ∃ j' y', DnsResponderLookupNegative.AtSrc MI s z wanted cn (Dns.wildcardLabel :: m.drop k') j' y' := by
             rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
             · exact DnsResponderLookupAbsent.atSrc_some hcn ⟨j, y, hat⟩

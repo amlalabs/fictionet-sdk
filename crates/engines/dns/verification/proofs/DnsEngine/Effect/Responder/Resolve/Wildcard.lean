@@ -108,10 +108,12 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       responder.Server M Z R B O S X → responder.write.Reply → Prop
   | mk {w : Std.U16} {b : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full}
       {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-      (answered : responder.resolve.Server.answered_type MI s reply z star = ok w)
+      (answered : responder.resolve.Server.answered_type MI s reply z star = ok (.Ok w))
       (beside : responder.resolve.Server.beside_answers MI s z star w = ok b)
       (walk : Walk MI z at_ len star reply.qtype w (¬ b) s reply none 0#i32 0#usize res s' reply') :
       Run MI s reply z at_ len star res s' reply'
+  /-- The wildcard has no record of the TYPE that is tried. -/
+  | unheld (answered : responder.resolve.Server.answered_type MI s reply z star = ok (.Err ())) : Run MI s reply z at_ len star (.Err ()) s reply
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -132,11 +134,11 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (walk : Walk MI z at_ len star qtype wanted cname s reply next added i res s' reply') :
-    responder.resolve.Server.wildcard_loop MI s reply z at_ len star qtype wanted cname next added i =
+    responder.resolve.Server.wildcard_rows_loop MI s reply z star wanted at_ len qtype cname next added i =
       ok (res, s', reply') := by
   induction walk with
   | @pass s s' reply reply' next added i i1 row res cell step rest ih =>
-    unfold responder.resolve.Server.wildcard_loop
+    unfold responder.resolve.Server.wildcard_rows_loop
     cases cell with
     | untaken lt read selects untaken =>
       have : i < s.records_len := by scalar_tac
@@ -151,7 +153,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
       simp only [↓reduceIte, octets, view, owner, bind_ok, Bool.false_eq_true]
       rw [add_eq_of_val (by simp; omega), bind_ok]; exact ih
   | @added s s1 s' reply reply1 reply' next added added1 i i1 d row res cell add count step rest ih =>
-    unfold responder.resolve.Server.wildcard_loop
+    unfold responder.resolve.Server.wildcard_rows_loop
     cases cell with
     | taken lt read selects taken octets view owner =>
       have : i < s.records_len := by scalar_tac
@@ -162,7 +164,7 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
         add_eq_of_val (by simp; omega), bind_ok]
       exact ih
   | @full s s1 reply reply1 next added i row cell add =>
-    unfold responder.resolve.Server.wildcard_loop
+    unfold responder.resolve.Server.wildcard_rows_loop
     cases cell with
     | taken lt read selects taken octets view owner =>
       have : i < s.records_len := by scalar_tac
@@ -171,18 +173,18 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
       simp only [↓reduceIte, octets, view, owner, bind_ok, add, uncurry_apply_pair, branch_err,
         residual_err]
   | @follow s reply added i t l past =>
-    unfold responder.resolve.Server.wildcard_loop
+    unfold responder.resolve.Server.wildcard_rows_loop
     have : ¬ i < s.records_len := by scalar_tac
     simp only [this, ↓reduceIte, uncurry_apply_pair]
   | @nodata s s1 reply reply1 i r past neg =>
-    unfold responder.resolve.Server.wildcard_loop
+    unfold responder.resolve.Server.wildcard_rows_loop
     have : ¬ i < s.records_len := by scalar_tac
     simp only [this, ↓reduceIte, neg, bind_ok, uncurry_apply_pair]
     cases r with
     | Ok u => simp only [branch_ok, bind_ok, doneOr]
     | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
   | @answered s s1 reply reply1 added i r past some addl =>
-    unfold responder.resolve.Server.wildcard_loop
+    unfold responder.resolve.Server.wildcard_rows_loop
     have : ¬ i < s.records_len := by scalar_tac
     simp only [this, ↓reduceIte, eq_false some, addl, bind_ok, uncurry_apply_pair]
     cases r with
@@ -193,10 +195,10 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     {qtype wanted : Std.U16} {cname : Bool} {next : Option (Usize × Usize)} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (h : responder.resolve.Server.wildcard_loop MI s reply z at_ len star qtype wanted cname next added i =
+    (h : responder.resolve.Server.wildcard_rows_loop MI s reply z star wanted at_ len qtype cname next added i =
       ok (res, s', reply')) :
     Walk MI z at_ len star qtype wanted cname s reply next added i res s' reply' := by
-  unfold responder.resolve.Server.wildcard_loop at h
+  unfold responder.resolve.Server.wildcard_rows_loop at h
   split at h
   · rename_i lt
     have lt' : i.val < s.records_len.val := by scalar_tac
@@ -286,8 +288,9 @@ theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   match run with
   | .mk (answered := answered) (beside := beside) (walk := walk) .. =>
     unfold responder.resolve.Server.wildcard
-    rw [answered, bind_ok, beside, bind_ok]
+    simp only [answered, bind_ok, branch_ok, responder.resolve.Server.wildcard_rows, beside, uncurry_apply_pair]
     exact of_walk walk
+  | .unheld (answered := answered) => simp only [responder.resolve.Server.wildcard, answered, bind_ok, branch_err, residual_err]
 
 theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ len star : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
@@ -296,8 +299,16 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     Run MI s reply z at_ len star res s' reply' := by
   unfold responder.resolve.Server.wildcard at h
   obtain ⟨w, answered, h⟩ := bind_inv h
-  obtain ⟨b, beside, h⟩ := bind_inv h
-  exact .mk answered beside (to_walk h)
+  cases w with
+  | Ok w =>
+    simp only [branch_ok, bind_ok, responder.resolve.Server.wildcard_rows, uncurry_apply_pair] at h
+    obtain ⟨b, beside, h⟩ := bind_inv h
+    exact .mk answered beside (to_walk h)
+  | Err u =>
+    cases u
+    simp only [branch_err, bind_ok, residual_err] at h
+    obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
+    exact .unheld answered
 
 end Wildcard
 
@@ -309,11 +320,5 @@ theorem wildcard_effect (MI : responder.Memory M Z R B O S X) (s : responder.Ser
     responder.resolve.Server.wildcard MI s reply z at_ len star = ok (res, s', reply') ↔
       Wildcard.Run MI s reply z at_ len star res s' reply' :=
   ⟨Wildcard.to_run, Wildcard.of_run⟩
-
-namespace Wildcard
-
-variable {MI : responder.Memory M Z R B O S X}
-
-end Wildcard
 
 end DnsEffect.Responder.Resolve

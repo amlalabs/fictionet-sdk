@@ -313,7 +313,7 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
       · obtain ⟨j, y, hat, rfl⟩ := hNs x hx
         have hat := DnsResponderLookupNegative.AtSrc.keeps' hmv.keeps hat
         exact hW.toldHere MI hq hzl hzc hcont hncut (fun _ => List.mem_append_left _) (.wildcard hat.mem_zone hcov hat.owner (eqv_refl _) rfl
-          (hat.sel.imp (fun h => hW.qtype ▸ AnsweredSpec.sel_imp hans h) And.left))
+          (hat.sel.imp (fun h => hW.qtype ▸ AnsweredSpec.sel_imp (hans _ rfl) h) And.left))
     · rw [hN]
       intro h5 h255 x hx hxc hx5 t ht
       rcases List.mem_append.mp hx with hx | hx

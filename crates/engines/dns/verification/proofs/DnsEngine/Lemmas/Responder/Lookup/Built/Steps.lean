@@ -251,7 +251,7 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
     exact ⟨I1, cname_next MI hlaw hI.good c _ hil hc y hy (hk _ rfl) hdl hat⟩
-  | .cnameFull .. => exact stepOk_err MI config held _ _ ()
+  | .cnameFull .. | .unheld .. => exact stepOk_err MI config held _ _ ()
   | .noCname (walk := walk) .. => exact node_walk_inv MI hlaw walk hI hz
   | .data (walk := walk) .. => exact node_walk_inv MI hlaw walk hI hz
 
@@ -516,6 +516,7 @@ theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     have cs := closest_staged MI hlaw hI hz hn staged
     match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
     | .mk (walk := walk) .. => exact wildcard_walk_inv MI hlaw walk cs.inv cs.zone cs.named (fun _ _ h => by cases h)
+    | .unheld .. => exact stepOk_err ..
   | nxdomain staged view notHeld nx =>
     have cs := closest_staged MI hlaw hI hz hn staged
     rw [cs.back] at nx

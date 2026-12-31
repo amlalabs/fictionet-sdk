@@ -71,7 +71,7 @@ theorem absent_full (law : DnsResponderArena.MemoryLawful MI) (saying : Saying M
     obtain ⟨-, -, -, zones⟩ := DnsResponderLookupExact.keeps_rows MI keeps
     exact nxdomain_full law (onStage keeps inv (Nat.le_add_right ..)) (zones ▸ isZone) (soaOwed_keeps keeps ▸ noStar none_) run
   | full encloser view short =>
-    refine .full saying.due ?_
+    refine .full saying.due fun _ => ?_
     obtain ⟨size, stage, large⟩ := saying.room.stage
     have := stage _ view
     have := saying.staged

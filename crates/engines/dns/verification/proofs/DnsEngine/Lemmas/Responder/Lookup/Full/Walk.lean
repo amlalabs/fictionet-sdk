@@ -48,7 +48,7 @@ structure Stops (most : Nat) (zones : List HeldZone) (q : Dns.Message) (qn : Dns
   told : ∀ x ∈ said, Told zones q qn said x
   asked : ∀ x ∈ said, (askedFor zones q qn any).answer x
   aliases : ∀ x ∈ said, x.type.val = Dns.RRType.cname ∨ x.type.val = 39
-  many : ∀ demand : Demand, (∀ x ∈ demand.before, x ∈ said) → (∀ x ∈ said, demand.answer x) → Asks demand zones use q qn any n →
+  many : ∀ demand : Demand, demand.tried → (∀ x ∈ demand.before, x ∈ said) → (∀ x ∈ said, demand.answer x) → Asks demand zones use q qn any n →
     ∃ L, Due demand L ∧ most < L.all.length
 
 /-- The reply that the lookup leaves, with the reason for its RCODE when that is an error. -/
@@ -118,9 +118,9 @@ theorem Walking.stops (law : DnsResponderArena.MemoryLawful MI) (one : q.questio
     (run : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Err (), s', rp')) : Stops most zones q qn use any L.an n := by
   have aliases := walking.aliases one
   obtain ⟨inv, ttls, saying, way, rfl, rfl⟩ := walking
-  refine ⟨way.reaches, inv.here MI, inv.told, saying.due.answer, aliases, fun demand before answer asks => ?_⟩
+  refine ⟨way.reaches, inv.here MI, inv.told, saying.due.answer, aliases, fun demand tried before answer asks => ?_⟩
   cases one_name_full law one (saying.asked before answer) inv ttls.kind asks run with
-  | full due many => exact ⟨_, due, many⟩
+  | full due many => exact ⟨_, due, many tried⟩
 
 theorem follow_full (law : DnsResponderArena.MemoryLawful MI) (one : q.question = [qn])
     (walking : Walking MI config most held zones q qn use any [] L qn.qname true s rp 0#usize rp.qname_len)

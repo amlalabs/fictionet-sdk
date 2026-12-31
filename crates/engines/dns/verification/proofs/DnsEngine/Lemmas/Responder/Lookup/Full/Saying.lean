@@ -94,10 +94,11 @@ theorem Saying.ends (saying : Saying MI config most demand part L s rp extra) (w
   have := saying.few
   exact ⟨size, stage, by omega⟩
 
-/-- What a step of the lookup comes to: it goes on with `next`, or it fails when more records are demanded than a reply may hold. -/
+/-- What a step of the lookup comes to: it goes on with `next`, or it fails when more records are demanded than a reply may hold, or
+when the name has no record of the TYPE that it tries. -/
 inductive Comes {α : Type} (most : Nat) (demand : Demand) (next : α → Prop) : core.result.Result α responder.resolve.Full → Prop
   | on {a : α} (holds : next a) : Comes most demand next (.Ok a)
-  | full {L : Secs} (due : Due demand L) (many : most < L.all.length) : Comes most demand next (.Err ())
+  | full {L : Secs} (due : Due demand L) (many : demand.tried → most < L.all.length) : Comes most demand next (.Err ())
 
 theorem Saying.add (law : DnsResponderArena.MemoryLawful MI) {before : responder.resolve.Part}
     (saying : Saying MI config most demand before L s rp extra)
@@ -115,7 +116,7 @@ theorem Saying.add (law : DnsResponderArena.MemoryLawful MI) {before : responder
   obtain ⟨size, stage, large⟩ := saying.room.stage
   cases r with
   | Err =>
-    refine .full due ?_
+    refine .full due fun _ => ?_
     rw [all_add_length, count]
     by_contra few
     obtain ⟨octets, view, same⟩ := octets_ok MI law s
