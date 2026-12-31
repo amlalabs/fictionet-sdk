@@ -100,10 +100,10 @@ def Reading.isOld (r : Reading) (l : Step) : Bool :=
       !hasPassed stampLasts at_ l.now
   | _, _, _ => false
 
-/-- Whether `seg` occupies no sequence space, a SYN counted as none, as the
-pace of 500 ms does. -/
-def isEmpty (seg : Seg) : Bool :=
-  seg.syn || seg.text.isEmpty && !seg.fin
+/-- Whether `seg` occupies no sequence space, as the pace of 500 ms counts it: a
+SYN as none, but for one in TIME-WAIT. -/
+def isEmpty (t : Tcb) (seg : Seg) : Bool :=
+  if seg.syn then t.state != .timeWait else seg.text.isEmpty && !seg.fin
 
 /-- Whether the last paced ACK went less than 500 ms before `now`. -/
 def Reading.isPaced (r : Reading) (now : Instant) : Bool :=
@@ -116,7 +116,7 @@ def Reading.drawsPaced (r : Reading) (l : Step) (p : Packet) : Bool :=
   let t := r.tcb
   let isOutOfRange := p.seg.ack.any fun ack =>
     !SeqNum.sle ack t.sndNxt || SeqNum.slt (ack.add t.maxSndWnd) t.sndUna
-  t.receives p && t.synAcked && isEmpty p.seg &&
+  t.receives p && t.synAcked && isEmpty t p.seg &&
     if p.seg.rst then t.acceptable p.seg && p.seg.seq != t.rcvNxt
     else p.seg.syn || r.isOld l || !t.acceptable p.seg || t.rcvWnd == 0 || isOutOfRange
 
@@ -253,7 +253,7 @@ per 500 ms. -/
 def pacedAnswer : Departure where
   title := "Answers to unacceptable segments are paced per connection"
   excuses r l := match l.event with
-    | .arrive p _ => isEmpty p.seg && r.isPaced l.now
+    | .arrive p _ => isEmpty r.tcb p.seg && r.isPaced l.now
     | _ => false
 
 /-- A keep-alive limit reached with no user timeout set resets the peer. -/
