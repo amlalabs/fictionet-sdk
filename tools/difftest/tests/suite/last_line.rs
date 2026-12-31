@@ -108,6 +108,53 @@ fn a_failure_of_another_stack_is_listed_and_does_not_fail_the_run() {
     assert!(text.contains(&format!("peer rule ack-delay in {name} [ours>smol]")));
 }
 
+#[test]
+fn a_note_about_the_peer_is_not_called_a_rule() {
+    let mut c = ran(Pairing::SmolOurs, &[Direction::In]);
+    let late = Violation::new("fin-ack-delay", Direction::In, 0, "late".into());
+    c.peer_violations.push(late);
+    let text = render(&[c], Instant::now(), false);
+    let name = scenario().name;
+    assert!(text.contains(&format!("peer rule ack-delay in {name} [smol>ours]")));
+    assert!(text.contains(&format!("peer note fin-ack-delay in {name} [smol>ours]")));
+}
+
+/// A run that hung, in which `who` broke a MUST rule each.
+fn hung(pairing: Pairing, who: &[Direction]) -> Cell {
+    let outcome = Outcome {
+        still_moving: false,
+        ..broken_by(who)
+    };
+    cell(&scenario(), pairing, &outcome, &options(1))
+}
+
+#[test]
+fn a_hang_no_rule_explains_with_fictionet_as_the_peer_is_not_settled() {
+    let text = |cells: &[Cell]| render(cells, Instant::now(), false);
+    let name = scenario().name;
+    let listed = format!("not settled, ours was the peer: 1 runs: {name} [smol>ours]\n");
+    let cells = [hung(Pairing::SmolOurs, &[])];
+    assert!(text(&cells).contains(&listed), "{}", text(&cells));
+    assert!(closing(&cells, &[]).1);
+
+    // Another stack broke a rule on the first link seed, not on the second.
+    let c = over_seeds(&options(2), |seed| match seed {
+        1 => hung(Pairing::SmolOurs, &[Direction::Out]),
+        _ => hung(Pairing::SmolOurs, &[]),
+    });
+    assert!(text(&[c]).contains(&listed));
+
+    // Settled: a rule was broken, or the failure is Fictionet's own.
+    for (pairing, who) in [
+        (Pairing::SmolOurs, &[Direction::Out][..]),
+        (Pairing::SmolOurs, &[Direction::In]),
+        (Pairing::OursSmol, &[]),
+        (Pairing::OursOurs, &[]),
+    ] {
+        assert!(text(&[hung(pairing, who)]).contains("not settled, ours was the peer: 0 runs\n"));
+    }
+}
+
 /// Another stack fails on the first link seed, and Fictionet breaks a rule as
 /// its peer on the second.
 #[test]
@@ -151,6 +198,17 @@ fn the_command_ends_with_what_fictionet_did() {
     let text = String::from_utf8(ran.stdout).unwrap();
     assert!(text.contains("== rst-in-window-inexact [smol>ours]"));
     assert_eq!(line, "Fictionet passed", "{text}");
+    assert!(ran.status.success());
+}
+
+#[test]
+fn without_a_guest_the_last_line_says_what_was_compared() {
+    let only = "rst-in-window-inexact";
+    let (line, ran) = difftest(&["--part", "probes", "--only", only]);
+    assert_eq!(
+        line,
+        "Fictionet passed; only the runs in one process were made, against smol (there is no guest)"
+    );
     assert!(ran.status.success());
 }
 
