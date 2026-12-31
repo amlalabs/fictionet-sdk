@@ -116,19 +116,21 @@ pub unsafe extern "C" fn fnet_new(
             .as_ref()
             .map_or(RustLimits::new(), |own| own.limits(&limits));
         let builder = RustNet::builder_in(hardware(&config, &device), secrets(&config), rust);
-        let rust = set(builder, &config)
-            .build_in(sockets, &mut device, Instant::from_micros(now_us))
-            .map_err(|e| match Code::from(e) {
+        match set(builder, &config).build_in(sockets, &mut device, Instant::from_micros(now_us)) {
+            Ok(rust) => {
+                let Own {
+                    place, tcp, udp, ..
+                } = own?;
+                // SAFETY: `place` is aligned, inside the caller's memory, and
+                // nothing else is cut from its octets.
+                out.put(unsafe { Placed::put(place, rust, tcp, udp, None) });
+                Ok(())
+            }
+            Err(e) => Err(match Code::from(e) {
                 Code::Memory => limits.size().err().unwrap_or(Code::Memory),
                 code => code,
-            })?;
-        let Own {
-            place, tcp, udp, ..
-        } = own?;
-        // SAFETY: `place` is aligned, inside the caller's memory, and nothing
-        // else is cut from its octets.
-        out.put(unsafe { Placed::put(place, rust, tcp, udp, None) });
-        Ok(())
+            }),
+        }
     })())
 }
 
@@ -188,21 +190,24 @@ pub unsafe extern "C" fn fnet_create(
         if capacity.icmp_messages > 0 {
             builder = builder.icmp_messages(capacity.icmp_messages);
         }
-        let rust = set(builder, &config)
-            .allocator(allocator)
-            .build(&mut device, Instant::from_micros(now_us))?;
-        let records = tcp_records(capacity.tcp_sockets).ok_or(Code::Layout)?;
-        let tcp = Records::from_allocator(records, allocator)?;
-        let udp = Records::from_allocator(capacity.udp_sockets, allocator)?;
-        let place = allocator
-            .allocate(Layout::new::<Placed<AcquiringOwnedNet<CAllocator>>>())
-            .map_err(|_| Code::Allocation)?
-            .cast()
-            .as_ptr();
-        // SAFETY: the block has the size and alignment of the place, and
-        // nothing else uses it.
-        out.put(unsafe { Placed::put(place, rust, tcp, udp, Some(allocator)) });
-        Ok(())
+        let builder = set(builder, &config).allocator(allocator);
+        match builder.build(&mut device, Instant::from_micros(now_us)) {
+            Ok(rust) => {
+                let records = tcp_records(capacity.tcp_sockets).ok_or(Code::Layout)?;
+                let tcp = Records::from_allocator(records, allocator)?;
+                let udp = Records::from_allocator(capacity.udp_sockets, allocator)?;
+                let place = allocator
+                    .allocate(Layout::new::<Placed<AcquiringOwnedNet<CAllocator>>>())
+                    .map_err(|_| Code::Allocation)?
+                    .cast()
+                    .as_ptr();
+                // SAFETY: the block has the size and alignment of the place,
+                // and nothing else uses it.
+                out.put(unsafe { Placed::put(place, rust, tcp, udp, Some(allocator)) });
+                Ok(())
+            }
+            Err(e) => Err(e.into()),
+        }
     })())
 }
 
