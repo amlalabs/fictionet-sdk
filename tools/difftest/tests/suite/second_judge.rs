@@ -328,7 +328,7 @@ fn scripted<F: planted::Fault + 'static>(
     let mut now = 0;
     host.poll(now, &mut Vec::new());
     host.receive(wire::build_arp_reply(macs.0, peer, macs.1, subject));
-    let mut their_next = 0;
+    let mut their_next = 0_u32;
     for (index, segment) in segments.into_iter().enumerate() {
         if close == Some(index) {
             host.tcp_close(socket);
@@ -336,7 +336,7 @@ fn scripted<F: planted::Fault + 'static>(
         let segment = wire::Segment {
             sport: PORTS.0,
             dport: PORTS.1,
-            ack: their_next + segment.ack,
+            ack: their_next.wrapping_add(segment.ack),
             window: 65535,
             ..segment
         };
@@ -398,7 +398,7 @@ impl planted::Fault for Mute {
     }
 }
 
-/// A SYN in the window comes, and 100 ms later a segment with an old timestamp.
+/// A reset in the window comes, and 100 ms later a segment with an old timestamp.
 /// The ACK for the first, which the judge does not ask for, paces that for the
 /// second, so a stack that sends neither owes one.
 #[test]
@@ -407,7 +407,7 @@ fn a_pace_without_its_ack_is_refused() {
         [
             (0, flag::SYN, 1000),
             (1, flag::ACK, 1001),
-            (1, flag::SYN, 1002),
+            (2, flag::RST, 1002),
             (1, flag::ACK, 1),
         ]
         .map(|(at, flags, stamp): (u32, u8, u32)| wire::Segment {
@@ -429,12 +429,15 @@ fn a_pace_without_its_ack_is_refused() {
     assert!(said.text.contains(why), "{}", said.text);
 }
 
-/// Each segment draws an ACK by RFC 9293 3.10.7.4, and the stack sends none.
+/// Each segment draws an ACK by RFC 9293 3.10.7.4 or RFC 5961, and the stack
+/// sends none.
 #[test]
 fn a_missing_ack_is_refused() {
     let old = segment(1, flag::ACK, 10);
     let mut unsent = segment(11, flag::ACK, 0);
     unsent.ack = 100_000;
+    let mut too_old = segment(1, flag::ACK, 0);
+    too_old.ack = 0_u32.wrapping_sub(1 << 30);
     let outside = "a segment that is not acceptable (RFC 9293 3.10.7.4";
     let not_sent = "an ACK of something not yet sent (RFC 5961 5.2";
     let mut passed = Vec::new();
@@ -451,6 +454,16 @@ fn a_missing_ack_is_refused() {
             outside,
         ),
         ("an ACK for what was not sent", unsent, not_sent),
+        (
+            "an ACK 2^30 below SND.UNA",
+            too_old,
+            "an ACK that is too old (RFC 5961 5.2",
+        ),
+        (
+            "a SYN in the window",
+            segment(5, flag::SYN, 0),
+            "a SYN (RFC 5961 4.2",
+        ),
     ] {
         let segments = || {
             vec![
@@ -511,7 +524,7 @@ fn a_syn_in_time_wait_is_not_paced() {
     // Its SYN,ACK, its FIN, the ACK of the peer's and that of the empty segment.
     let said = scripted("time-wait-syn", First(4), tcp, 2, Some(2), segments());
     assert_eq!(said.ran, Ran::Failed, "{}", said.text);
-    let why = "no ACK for a segment that is not acceptable";
+    let why = "no ACK for a SYN (RFC 5961 4.2";
     assert!(said.text.contains(why), "{}", said.text);
     assert!(said.text.contains("State.timeWait"), "{}", said.text);
 }
