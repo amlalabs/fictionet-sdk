@@ -240,22 +240,13 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     rw [k.fresh.sent, wroteP, now₁]; rfl
   -- The answer came in the second poll.
   have came : AnswerCame s (g₀.after o s (keepsData p) r₁ moreP tcpP) (keepsData q) d := by
-    have away : ¬ HoldsNow q.addressing d.remote.address := by
-      rintro ⟨x, mem, eq⟩
-      rw [k.remote, show isV6 there.address = false from rfl, addrs₂, List.mem_singleton] at mem
-      rw [mem, k.remote, value_there] at eq
-      revert eq; decide
-    refine ⟨⟨_, by rw [k.source4]; exact addrs₂ ▸ List.mem_singleton.mpr rfl, k.source.symm⟩, ⟨(3221225985, 24), ?_, ?_⟩, away, ?_, ?_, ?_, ?_,
+    refine ⟨takes_from_there addrs₂ k.remote k.source4 k.source, ⟨(3221225985, 24), ?_, ?_⟩, ?_, ?_, ?_,
       (0, dialFrame), ?_, 100, 5000, answerFrame, ?_, readQ.1, ?_, ?_, ?_, ?_⟩
     · rw [k.remote, show isV6 there.address = false from rfl]; exact addrs₂ ▸ List.mem_singleton.mpr rfl
     · rw [k.remote, show isV6 there.address = false from rfl]
       unfold Shares widthOf
       rw [value_there]
       decide
-    · rintro ⟨_, x, mem, _, _, last⟩
-      rw [show heldBy (keepsData q).addressing false = _ from addrs₂, List.mem_singleton] at mem
-      rw [mem, k.remote, value_there] at last
-      revert last; decide
     · show (g₀.options d.handle).timeout = none; rw [k.handle, k.options]; rfl
     · show (g₀.options d.handle).keep_alive = none; rw [k.handle, k.options]; rfl
     · show (g₀.got ++ p.read.map _).drop d.got = []; rw [k.fresh.got, readP.1]; exact List.drop_nil

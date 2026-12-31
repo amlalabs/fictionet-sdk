@@ -128,7 +128,7 @@ theorem after_answered {o : Offsets} {s : Settings} {g : Program} {step : Step} 
   simp only [Program.after]
   split
   · rename_i came
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, no, _⟩ := came
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, no, _⟩ := came
     rw [quiet] at no; cases no
   · rfl
 
