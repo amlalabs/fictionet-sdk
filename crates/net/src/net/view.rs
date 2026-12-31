@@ -157,7 +157,9 @@ impl core::fmt::Display for UdpMetadata {
 /// | receive | [`recv_with`](Self::recv_with) | [`peek`](Self::peek), then [`consume`](Self::consume) |
 ///
 /// That buffer is a ring, so one call may give you only the part up to its end. The
-/// rest comes with the next.
+/// rest comes with the next, once you have consumed or committed that part. So a message
+/// that you can only use whole may never come whole with `peek` or `recv_with`: read it
+/// with [`peek_slice`](Self::peek_slice).
 pub struct Tcp<T> {
     pub(super) table: T,
     pub(super) h: TcpHandle,
@@ -209,7 +211,9 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// Shows you the data that has arrived, at most `max` bytes, without a copy, and leaves
     /// it there. [`consume`](Self::consume) then takes as much of it as you have used.
     ///
-    /// It may show less than has arrived: see [`Tcp`](Self#without-a-copy).
+    /// It may show less than has arrived, and shows the same again until you consume it. So
+    /// a message may never be seen whole here, however long you wait: see
+    /// [`Tcp`](Self#without-a-copy). [`peek_slice`](Self::peek_slice) shows it whole.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -521,7 +525,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// Lets `read` look at the bytes that have arrived, without a copy.
     ///
     /// `read` answers how many of them it has used and a result of its own, which this call
-    /// returns. The rest stays for the next time.
+    /// returns. The rest stays for the next time. As with [`peek`](Self::peek), a message may
+    /// never be seen whole here.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -601,6 +606,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
 
     /// Copies bytes that have arrived into `out`, as [`recv`](Self::recv) does, and leaves
     /// them there. [`consume`](Self::consume) then takes as many of them as you have used.
+    /// With room in `out` it shows all that has arrived, so this is the call for a message
+    /// that you can only use whole.
     ///
     /// [The echo server](crate::guide::tcp#a-server-for-many-clients) uses it to take only
     /// what it could send back.

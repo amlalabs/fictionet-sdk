@@ -26,6 +26,7 @@ mod clock_before_zero;
 mod clone;
 mod configure;
 mod default_gateways;
+mod dns_over_tcp;
 mod dns_server_allocator;
 mod entropy;
 mod ethernet_jumbo;

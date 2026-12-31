@@ -18,10 +18,10 @@ use fictionet_net::{Net, TcpStream, UdpMetadata, UdpSocket};
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
-struct Dice(u64);
+pub struct Dice(pub u64);
 
 impl Dice {
-    fn below(&mut self, n: usize) -> usize {
+    pub fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;

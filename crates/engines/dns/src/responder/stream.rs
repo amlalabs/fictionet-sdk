@@ -44,6 +44,45 @@ pub enum Stop {
 /// is longer than `buffer` becomes a server failure, at most 282 octets long.
 /// To learn how long that reply is, ask [`Server::answer`]: its
 /// [`Outcome::NoRoom`] has the `length`.
+///
+/// # From a TCP connection
+///
+/// Read with `peek_slice`, and then `consume` what `serve` took. Don't read
+/// with `peek` or `recv_with`: the receive buffer is a ring, and they show
+/// only the part up to its end. A query that goes on at the front of the
+/// ring is never whole there. `serve` takes nothing of it, so the next look
+/// shows the same part, and the client waits for ever.
+///
+/// ```
+/// use fictionet_engine_dns::responder::stream::serve;
+/// use fictionet_engine_dns::responder::{Ask, Memory, Server};
+/// use fictionet_net::{Error, OwnedNet, TcpStream};
+///
+/// /// Answers what has come on one connection. Call it after each poll.
+/// fn answer<M: Memory>(
+///     server: &mut Server<M>,
+///     net: &mut OwnedNet,
+///     connection: &TcpStream,
+///     queries: &mut [u8], // as long as the receive buffer
+///     replies: &mut [u8], // as long as the send buffer
+///     one_reply: &mut [u8], // 65,535 octets
+/// ) -> Result<(), Error> {
+///     let mut tcp = net.tcp_mut(connection);
+///     let come = tcp.peek_slice(queries)?;
+///     let status = tcp.status()?;
+///     let room = status.send_capacity - status.send_queue;
+///     let served = serve(server, &queries[..come], &mut replies[..room], one_reply, Ask::Never);
+///     if served.written > 0 {
+///         tcp.send(&replies[..served.written])?; // `room` holds them all
+///     }
+///     tcp.consume(served.consumed)?; // the rest stays for the next time
+///     Ok(())
+/// }
+/// ```
+///
+/// The longest query takes 65,537 octets of the receive buffer, and the
+/// longest reply as many of the send buffer. In smaller buffers a longer one
+/// never has room.
 pub fn serve<M: Memory>(
     server: &mut Server<M>,
     stream: &[u8],

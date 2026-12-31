@@ -284,7 +284,8 @@ pub unsafe extern "C" fn fnet_tcp_recv(
     })
 }
 
-/// As `fnet_tcp_recv`, leaving the octets in the buffer.
+/// As `fnet_tcp_recv`, leaving the octets in the buffer. With room in `buf` it
+/// gives all that are ready, across the end of the ring too.
 ///
 /// # Safety
 ///
@@ -535,6 +536,10 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
 
 /// Writes in `*data` and `*len` the first run of ready octets, `max` at
 /// most, to read in place; `fnet_tcp_consume` takes them.
+///
+/// The buffer is a ring, and the run stops at its end. Until you consume it,
+/// each call shows the same run, so a message that goes on at the front of the
+/// ring is never seen whole here. Read such messages with `fnet_tcp_peek_slice`.
 ///
 /// Until then every other call on the network but `fnet_cancel` gives
 /// `FNET_ERR_BUSY`. `FNET_ERR_WOULD_BLOCK` when none is ready; once every

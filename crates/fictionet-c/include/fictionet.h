@@ -430,7 +430,8 @@ fnet_err_t fnet_tcp_send(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_
  * handshake was done. */
 fnet_err_t fnet_tcp_recv(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
                          size_t *received);
-/* As fnet_tcp_recv, leaving the octets. */
+/* As fnet_tcp_recv, leaving the octets. With room in buf it gives all that are
+ * ready, so it is the call for a message that you can only use whole. */
 fnet_err_t fnet_tcp_peek_slice(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf,
                                size_t cap, size_t *received);
 fnet_err_t fnet_tcp_status(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_status_t *status);
@@ -546,7 +547,9 @@ fnet_err_t fnet_tcp_reserve(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *
                             size_t *len);
 fnet_err_t fnet_tcp_commit(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);
 /* The first run of ready octets, max at most (SIZE_MAX: all of it); consume
- * n of them. FNET_ERR_WOULD_BLOCK with none ready. fnet_tcp_consume also
+ * n of them. The buffer is a ring and the run stops at its end; each call shows
+ * the same run until you consume it. So a message that goes on at the front of
+ * the ring is never seen whole here: read it with fnet_tcp_peek_slice. FNET_ERR_WOULD_BLOCK with none ready. fnet_tcp_consume also
  * works with no buffer out, after fnet_tcp_peek_slice. FNET_ERR_INVALID_COUNT past
  * the first run, unless fnet_tcp_peek_slice gave as many; any data buffer out is
  * given back either way. */
