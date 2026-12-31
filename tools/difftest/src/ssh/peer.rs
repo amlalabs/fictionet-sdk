@@ -1,20 +1,14 @@
 //! The servers a script is played to: Fictionet's in this process, and
-//! OpenSSH's as a program of its own.
+//! the others as programs of their own.
 
-use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
-use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::time::Duration;
 
 use fictionet_core::Time;
 
-use super::cipher::{CIPHERS, MACS};
-use super::folder::Folder;
-use super::keys::KEXES;
 use super::server::{Config, Server};
 
 /// How long a server may say nothing when something must come.
@@ -65,67 +59,21 @@ impl Peer for Ours {
     }
 }
 
-pub struct Sshd {
+/// A server that is a program of its own, for one connection.
+pub struct Remote {
     child: Child,
     stream: UnixStream,
 }
 
-/// Writes the configuration of a server that lets in only the keys of
-/// `authorized_keys`, and gives its path.
-pub fn configure(openssh: &Path, folder: &Folder) -> io::Result<PathBuf> {
-    let [host, keys] = ["host", "authorized_keys"].map(|name| folder.file(name));
-    let text = format!(
-        "HostKey {}\n\
-         AuthorizedKeysFile {}\n\
-         SshdSessionPath {}\n\
-         SshdAuthPath {}\n\
-         Subsystem echo /bin/cat\n\
-         KexAlgorithms {}\n\
-         Ciphers {}\n\
-         MACs {}\n\
-         Compression no\n\
-         KbdInteractiveAuthentication no\n\
-         StrictModes no\n\
-         UsePAM no\n\
-         MaxAuthTries 20\n\
-         AllowTcpForwarding no\n\
-         PermitTTY no\n\
-         PermitUserRC no\n\
-         PrintLastLog no\n\
-         PrintMotd no\n\
-         PidFile none\n\
-         LogLevel QUIET\n",
-        host.display(),
-        keys.display(),
-        openssh.join("sshd-session").display(),
-        openssh.join("sshd-auth").display(),
-        KEXES.join(","),
-        CIPHERS.join(","),
-        MACS.join(","),
-    );
-    let path = folder.file("sshd_config");
-    fs::write(&path, text)?;
-    Ok(path)
-}
-
-impl Sshd {
-    /// The server for one connection, which is the program's standard input
-    /// and output. It needs no rights and no port.
-    pub fn new(openssh: &Path, config: &Path) -> io::Result<Self> {
-        let (stream, theirs) = UnixStream::pair()?;
+impl Remote {
+    /// The server that `child` is, at the other end of `stream`.
+    pub fn new(child: Child, stream: UnixStream) -> io::Result<Self> {
         stream.set_read_timeout(Some(PATIENCE))?;
-        let child = Command::new(openssh.join("sshd"))
-            .args(["-i", "-f"])
-            .arg(config)
-            .stdin(OwnedFd::from(theirs.try_clone()?))
-            .stdout(OwnedFd::from(theirs))
-            .stderr(Stdio::null())
-            .spawn()?;
         Ok(Self { child, stream })
     }
 }
 
-impl Peer for Sshd {
+impl Peer for Remote {
     fn send(&mut self, octets: &[u8]) {
         // A server that has closed shows it when it is read.
         let _ = self.stream.write_all(octets);
@@ -150,7 +98,7 @@ impl Peer for Sshd {
     }
 }
 
-impl Drop for Sshd {
+impl Drop for Remote {
     fn drop(&mut self) {
         // It may have ended by itself; then there is nothing to kill.
         let _ = self.child.kill();

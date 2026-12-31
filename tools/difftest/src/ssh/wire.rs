@@ -8,6 +8,10 @@ use super::cipher::{Broken, Protection, TO_CLIENT, TO_SERVER};
 use super::fields::{Reader, Writer};
 use super::keys::{self, Agreed, KEXES};
 
+/// The most octets in a packet for the client: enough for the largest data that
+/// a script lets the server send at once.
+const MOST: usize = 1 << 17;
+
 /// The one algorithm of each kind that the client lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Suite {
@@ -75,6 +79,9 @@ pub struct Wire {
     pub skipped: bool,
     /// What the client sends is encrypted.
     pub keyed: bool,
+    /// The client sent a NEWKEYS out of turn. No text says whether strict key
+    /// exchange counts the packets anew then, so the client can send no more.
+    pub uncounted: bool,
 }
 
 /// Whether `name` is among the key exchange methods of the KEXINIT `offer`.
@@ -104,6 +111,7 @@ impl Wire {
             exchanging: false,
             skipped: false,
             keyed: false,
+            uncounted: false,
         }
     }
 
@@ -111,24 +119,29 @@ impl Wire {
     pub fn seal(&mut self, payload: &[u8]) -> Vec<u8> {
         let packet = self.sending.seal(self.sent, payload);
         self.sent += 1;
-        let ignored = std::mem::take(&mut self.skipped);
+        if std::mem::take(&mut self.skipped) {
+            return packet;
+        }
         match payload[0] {
-            // One that comes too early changes nothing.
+            // One that comes too early changes nothing, nor does a NEWKEYS
+            // when nothing is agreed on.
             KEXINIT if !self.exchanging => {
                 self.offers[0] = payload.to_vec();
                 self.exchanging = true;
                 let follows = payload.iter().nth_back(4) == Some(&1);
                 self.skipped = follows && !self.suite.guesses_right();
             }
-            KEXDH_INIT => self.awaits = self.exchanging && !ignored,
+            KEXDH_INIT => self.awaits = self.exchanging,
             NEWKEYS => {
-                self.exchanging = false;
                 if let Some(agreed) = self.agreed[0].take() {
+                    self.exchanging = false;
                     self.sending = self.protection(&agreed, TO_SERVER);
                     self.keyed = true;
-                }
-                if self.strict {
-                    self.sent = 0;
+                    if self.strict {
+                        self.sent = 0;
+                    }
+                } else {
+                    self.uncounted = self.strict;
                 }
             }
             _ => {}
@@ -159,7 +172,7 @@ impl Wire {
             let line: Vec<u8> = self.input.drain(..=end).collect();
             self.identifications[1] = line.trim_ascii_end().to_vec();
         }
-        let Some(payload) = self.receiving.open(self.received, &mut self.input)? else {
+        let Some(payload) = self.receiving.open(self.received, MOST, &mut self.input)? else {
             return Ok(None);
         };
         self.received += 1;

@@ -1,12 +1,15 @@
 //! What the RFCs let a server answer to a step, given what came before it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::cipher;
 use super::passages::{self as p, Passage};
-use super::step::{Fault, Kind, Method, Reply, Run, Share, Step};
+use super::step::{Ask, Fault, Kind, Method, Port, Reply, Run, Share, Step, far};
 use super::transcript::{Answer, Known};
 use super::wire::Suite;
+
+/// How many logins may fail in one connection. Every server is set to it.
+pub const ATTEMPTS: u64 = 6;
 
 /// What a server may do, and the passage that says so.
 pub struct Rule {
@@ -80,6 +83,9 @@ pub struct Channel {
     closed: bool,
     /// The client broke a rule here, so what comes out is open.
     pub unclear: bool,
+    /// The channel at the other end of the connection, when this is one to a
+    /// port that the client had forwarded.
+    pub far: Option<u32>,
 }
 
 /// The connection as the RFCs see it, from the script and the answers.
@@ -103,6 +109,12 @@ pub struct State {
     /// The user and the service of the latest login request.
     asked: Option<(bool, bool)>,
     logged_in: bool,
+    /// How many logins failed: those that every server must count, and with
+    /// them the requests that may be no attempts, `none` and the questions
+    /// whether a key would do.
+    failed: (u64, u64),
+    /// The ports that the client had forwarded.
+    forwards: BTreeSet<Port>,
     pub channels: BTreeMap<u32, Channel>,
 }
 
@@ -121,6 +133,8 @@ impl State {
             service: false,
             asked: None,
             logged_in: false,
+            failed: (0, 0),
+            forwards: BTreeSet::new(),
             channels: BTreeMap::new(),
         }
     }
@@ -141,6 +155,12 @@ impl State {
             || (self.exchange != Exchange::Over && !generic)
     }
 
+    /// Whether so many logins have failed that the server may end the
+    /// connection.
+    pub const fn may_refuse(&self) -> bool {
+        !self.logged_in && self.failed.1 >= ATTEMPTS
+    }
+
     /// The rule for `step`, which the client sends knowing `known` of its
     /// channel.
     pub fn rule(&self, step: Step, fault: Fault, known: Known) -> Rule {
@@ -148,6 +168,9 @@ impl State {
         let skip = self.exchange == Exchange::Share { skip: true };
         if self.first && self.strict && !exchange && !skip {
             return must_end(p::STRICT);
+        }
+        if self.failed.0 > ATTEMPTS {
+            return must_end(p::AUTH_ATTEMPTS);
         }
         let normal = self.well_formed(step, known);
         match fault {
@@ -282,7 +305,31 @@ impl State {
             let passage = p::AUTH_CHANGE;
             return Rule { passage, ..rule }.or_end();
         }
+        if rule.answers == [[Answer::AuthFailure]] && self.failed.1 + 1 >= ATTEMPTS {
+            let passage = p::AUTH_ATTEMPTS;
+            return Rule { passage, ..rule }.or_end();
+        }
         rule
+    }
+
+    /// RFC 4254 section 7.1.
+    fn global(&self, ask: Ask) -> Rule {
+        let good = Answer::Global(true);
+        match ask {
+            Ask::Unknown => answer(p::GLOBAL_UNKNOWN, &[Answer::Global(false)]),
+            Ask::Forward(Port::Low) => answer(p::FORWARD_LOW, &[Answer::Global(false)]),
+            Ask::Forward(Port::Picked) => answer(p::FORWARD_PICKED, &[Answer::Bound]),
+            // No text says what a request for the same again gets.
+            Ask::Forward(port) if self.forwards.contains(&port) => {
+                answer(p::GLOBAL, &[good]).or(Answer::Global(false))
+            }
+            Ask::Forward(_) => answer(p::FORWARD, &[good]),
+            Ask::Cancel(port) if self.forwards.contains(&port) => {
+                answer(p::FORWARD_CANCEL, &[good])
+            }
+            // Nor what one to cancel nothing gets.
+            Ask::Cancel(_) => answer(p::GLOBAL, &[good]).or(Answer::Global(false)),
+        }
     }
 
     /// RFC 4254, once the client has logged in.
@@ -291,17 +338,25 @@ impl State {
             Step::Global {
                 want_reply: false, ..
             } => answer(p::GLOBAL, &[]),
-            Step::Global { forward: false, .. } => {
-                answer(p::GLOBAL_UNKNOWN, &[Answer::Global(false)])
-            }
-            Step::Global { .. } => {
-                answer(p::GLOBAL, &[Answer::Global(false)]).or(Answer::Global(true))
-            }
+            Step::Global { ask, .. } => self.global(ask),
             Step::Open { kind, .. } => {
                 if kind == Kind::Unknown {
                     return answer(p::OPEN_UNKNOWN, &[Answer::NotOpened(3)]);
                 }
-                let opens = answer(p::OPEN, &[Answer::Opened]);
+                if let Kind::Forward(port) = kind
+                    && self.forwards.contains(&port)
+                {
+                    return answer(p::DIRECT, &[Answer::Opened]);
+                }
+                let opens = match kind {
+                    // Nobody listens there.
+                    Kind::Forward(_) => Rule {
+                        passage: p::DIRECT,
+                        answers: Vec::new(),
+                        may_end: false,
+                    },
+                    _ => answer(p::OPEN, &[Answer::Opened]),
+                };
                 (1..=4).fold(opens, |rule, reason| rule.or(Answer::NotOpened(reason)))
             }
             Step::Unasked(_, Reply::Global(_)) => broken(p::GLOBAL),
@@ -341,12 +396,41 @@ impl State {
                 self.first = false;
             }
             Step::Service(_) => self.service |= answers == [Answer::Service],
-            Step::Auth { user, service, .. } => {
+            Step::Auth {
+                user,
+                service,
+                method,
+            } => {
                 self.asked = Some((user, service));
+                if answers == [Answer::AuthFailure] {
+                    let sure = !matches!(method, Method::None | Method::QueryStranger);
+                    self.failed.0 += u64::from(sure);
+                    self.failed.1 += 1;
+                }
                 self.logged_in |= answers == [Answer::AuthSuccess];
             }
-            Step::Open { channel, .. } if answers == [Answer::Opened] => {
-                self.channels.insert(channel, Channel::default());
+            Step::Global { ask, want_reply } => match ask {
+                // Without the reply the client does not learn the port.
+                Ask::Forward(Port::Low) | Ask::Unknown => {}
+                Ask::Forward(Port::Picked) if !want_reply => {}
+                Ask::Forward(port) => {
+                    self.forwards.insert(port);
+                }
+                Ask::Cancel(port) => {
+                    self.forwards.remove(&port);
+                }
+            },
+            Step::Open { channel, kind, .. } if answers == [Answer::Opened] => {
+                let open = |far| Channel {
+                    far,
+                    ..Channel::default()
+                };
+                let connected = matches!(kind, Kind::Forward(_));
+                self.channels
+                    .insert(channel, open(connected.then_some(far(channel))));
+                if connected {
+                    self.channels.insert(far(channel), open(Some(channel)));
+                }
             }
             _ => {
                 let channel = step.channel();
@@ -373,6 +457,7 @@ fn refused(step: Step, rule: Rule) -> Rule {
 fn in_channel(channel: &Channel, step: Step, known: Known) -> Rule {
     let asks = |passage, good| answer(passage, &[Answer::Request(good)]);
     let rule = match step {
+        Step::Run(..) | Step::Env(_) if channel.far.is_some() => asks(p::REQUEST_UNKNOWN, false),
         Step::Run(_, Run::NoSubsystem) => asks(p::REQUEST_UNKNOWN, false),
         Step::Run(..) if channel.run.is_some() => asks(p::ONE_PROGRAM, false),
         Step::Run(..) => asks(p::REQUEST, true),

@@ -7,7 +7,7 @@ use super::passages::{self as p, Passage};
 use super::rules::{Channel, Rule, State};
 use super::script::{IDENTIFICATIONS, Script};
 use super::step::Run;
-use super::transcript::{Answer, End, Exit, Stream, Transcript};
+use super::transcript::{Answer, End, Exit, Known, Stream, Transcript};
 
 /// What a server did at one place of a script.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,7 +170,10 @@ impl Judge<'_> {
         }
         self.state.apply(step, known, mine);
         *answers = rest;
-        true
+        // The last login that a server lets fail may get its answer first.
+        let ended = self.seen.ended_at == Some(at) && self.seen.end != Some(End::Silence);
+        let last = mine == [Answer::AuthFailure] && self.state.may_refuse();
+        !(ended && answers.is_empty() && last)
     }
 
     /// Judges what the programs printed, once every channel is closed.
@@ -179,7 +182,11 @@ impl Judge<'_> {
             let Some(channel) = self.state.channels.get(&number) else {
                 continue;
             };
-            let right = channel.unclear || prints(channel, stream);
+            let far = channel.far.and_then(|far| self.state.channels.get(&far));
+            let right = match far {
+                None => channel.unclear || prints(channel, stream),
+                Some(far) => channel.unclear || far.unclear || carries(far, stream),
+            };
             let outcome = Outcome::Channel {
                 right,
                 exit: stream.exit.clone(),
@@ -187,9 +194,37 @@ impl Judge<'_> {
                 closed: stream.closed,
             };
             let fine = right && stream.closed;
-            self.give(Place::Channel(number), outcome, p::PROGRAM_STREAMS, fine);
+            let passage = if far.is_some() {
+                p::FORWARDED
+            } else {
+                p::PROGRAM_STREAMS
+            };
+            self.give(Place::Channel(number), outcome, passage, fine);
         }
     }
+}
+
+/// Whether `script` goes on after so many failed logins that every server has to
+/// have ended the connection.
+pub fn outlasts(script: &Script) -> bool {
+    if !IDENTIFICATIONS.contains(&script.identification) {
+        return false;
+    }
+    let mut state = State::new(script.suite, script.may_be_strict());
+    for &(step, fault) in &script.steps {
+        let rule = state.rule(step, fault, Known::default());
+        if rule.passage == p::AUTH_ATTEMPTS && rule.answers.is_empty() {
+            return true;
+        }
+        let Some(answers) = rule.answers.first() else {
+            return false;
+        };
+        if state.astray(step, fault) {
+            return false;
+        }
+        state.apply(step, Known::default(), answers);
+    }
+    false
 }
 
 /// How many of `answers` are the ones `rule` allows; all of them must be when
@@ -199,6 +234,11 @@ fn fits(rule: &Rule, answers: &[Answer], all: bool) -> Option<usize> {
         answers.starts_with(allowed) && (!all || allowed.len() == answers.len())
     };
     rule.answers.iter().filter(fitting).map(Vec::len).max()
+}
+
+/// Whether `stream` is what the client put into the channel at the far end.
+fn carries(far: &Channel, stream: &Stream) -> bool {
+    stream.stdout == far.input && stream.stderr.is_empty() && stream.exit.is_none()
 }
 
 /// Whether `stream` is what the channel's program prints and how it ends.

@@ -11,7 +11,6 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use chacha20::ChaCha20Legacy;
 use chacha20::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
 use fictionet_proto_ssh::packet::{self, Framing, HEADER_LEN, PacketMac};
-use fictionet_proto_ssh::ssh::MAX_PACKET;
 use hmac::{Hmac, KeyInit, Mac};
 use poly1305::Poly1305;
 use sha1::Sha1;
@@ -218,12 +217,20 @@ impl Protection {
     }
 
     /// Takes the next packet off the front of `input` and gives its payload;
-    /// `None` until all of it is there.
-    pub fn open(&mut self, sequence: u32, input: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Broken> {
+    /// `None` until all of it is there. A packet longer than `most` octets has
+    /// a wrong size.
+    pub fn open(
+        &mut self,
+        sequence: u32,
+        most: usize,
+        input: &mut Vec<u8>,
+    ) -> Result<Option<Vec<u8>>, Broken> {
         match &mut self.0 {
-            Cipher::Whole { stream, mac, start } => open_whole(stream, mac, start, sequence, input),
+            Cipher::Whole { stream, mac, start } => {
+                open_whole(stream, mac, start, sequence, most, input)
+            }
             Cipher::Etm { stream, mac } => {
-                let Some(packet) = whole(input, None, 16, mac.len())? else {
+                let Some(packet) = whole(input, most, None, 16, mac.len())? else {
                     return Ok(None);
                 };
                 let (sealed, tag) = packet.split_at(packet.len() - mac.len());
@@ -235,7 +242,7 @@ impl Protection {
                 unpadded(&body).map(Some)
             }
             Cipher::Gcm { cipher, iv } => {
-                let Some(packet) = whole(input, None, 16, TAG)? else {
+                let Some(packet) = whole(input, most, None, 16, TAG)? else {
                     return Ok(None);
                 };
                 let (aad, msg) = packet.split_at(4);
@@ -244,7 +251,8 @@ impl Protection {
                 unpadded(&body.map_err(|_| Broken::Mac)?).map(Some)
             }
             Cipher::ChaCha { body, length } => {
-                let Some(mut packet) = whole(input, Some(chacha(length, sequence)), 8, TAG)? else {
+                let Some(mut packet) = whole(input, most, Some(chacha(length, sequence)), 8, TAG)?
+                else {
                     return Ok(None);
                 };
                 let tag = packet.split_off(packet.len() - TAG);
@@ -274,6 +282,7 @@ fn open_whole(
     mac: &MacKey,
     start: &mut Vec<u8>,
     sequence: u32,
+    most: usize,
     input: &mut Vec<u8>,
 ) -> Result<Option<Vec<u8>>, Broken> {
     let framing = framing(stream.is_some(), mac);
@@ -290,7 +299,7 @@ fn open_whole(
         *start = clear(input.drain(..framing.block).collect());
     }
     let length = u32::from_be_bytes([start[0], start[1], start[2], start[3]]);
-    let total = packet::received_len(&framing, MAX_PACKET, length).ok_or(Broken::Size)?;
+    let total = packet::received_len(&framing, most, length).ok_or(Broken::Size)?;
     let rest = total.checked_sub(start.len()).ok_or(Broken::Size)?;
     if input.len() < rest + mac.len() {
         return Ok(None);
@@ -301,7 +310,7 @@ fn open_whole(
     if !mac.check(sequence, &packet, &tag) {
         return Err(Broken::Mac);
     }
-    let payload = packet::open(&framing, mac, MAX_PACKET, sequence, &packet, &tag);
+    let payload = packet::open(&framing, mac, most, sequence, &packet, &tag);
     let payload = payload.ok_or(Broken::Size)?;
     Ok(Some(packet[payload.start..payload.end].to_vec()))
 }
@@ -319,6 +328,7 @@ fn body(payload: &[u8], block: usize) -> ([u8; 4], Vec<u8>) {
 /// Takes such a packet with its tag off `input`; `length` decrypts its length.
 fn whole(
     input: &mut Vec<u8>,
+    most: usize,
     length: Option<ChaCha20Legacy>,
     block: usize,
     tag: usize,
@@ -331,7 +341,7 @@ fn whole(
         stream.apply_keystream(&mut clear);
     }
     let len = u32::from_be_bytes(clear) as usize;
-    if len == 0 || !len.is_multiple_of(block) || len > MAX_PACKET - 4 - tag {
+    if len == 0 || !len.is_multiple_of(block) || len > most - 4 - tag {
         return Err(Broken::Size);
     }
     if input.len() < 4 + len + tag {

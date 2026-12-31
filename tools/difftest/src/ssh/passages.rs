@@ -132,6 +132,20 @@ passages! {
         "All input and output from these SHOULD be redirected to the channel or to the encrypted tunnel.";
     WINDOW_CHANGE = "rfc4254", "6.7",
         "A response SHOULD NOT be sent to this message.";
+    AUTH_ATTEMPTS = "rfc4252", "4",
+        "the implementation SHOULD limit the number of failed authentication attempts a client may perform in a single session (the RECOMMENDED limit is 20 attempts). If the threshold is exceeded, the server SHOULD disconnect.";
+    FORWARD = "rfc4254", "7.1",
+        "if it wishes that connections to a port on the other side be forwarded to the local side, it must explicitly request this.";
+    FORWARD_LOW = "rfc4254", "7.1",
+        "Implementations should only allow forwarding privileged ports if the user has been authenticated as a privileged user.";
+    FORWARD_PICKED = "rfc4254", "7.1",
+        "the server allocates the next available unprivileged port number and replies with the following message; otherwise, there is no response-specific data.";
+    FORWARD_CANCEL = "rfc4254", "7.1",
+        "A port forwarding can be canceled with the following message.";
+    FORWARDED = "rfc4254", "7.2",
+        "When a connection comes to a port for which remote forwarding has been requested, a channel is opened to forward the port to the other side.";
+    DIRECT = "rfc4254", "7.2",
+        "The 'host to connect' and 'port to connect' specify the TCP/IP host and port where the recipient should connect the channel.";
     STRICT = "draft-miller-sshm-strict-kex-01", "3.2",
         "When strict KEX is enabled, implementations MUST terminate the connection if they receive a non-KEX message during the initial key exchange.";
     STRICT_FIRST = "draft-miller-sshm-strict-kex-01", "3.2",

@@ -1,8 +1,8 @@
 //! `--part ssh`: Fictionet's SSH server against other SSH programs.
 //!
 //! Real clients log in to it and use it (`cases`). Then a client that goes by
-//! a script (`script`) says the same to it and to OpenSSH's server, right and
-//! wrong, and `judge` holds each of them to the RFCs. See README.md for how to
+//! a script (`script`) says the same to it and to other servers (`rivals`), right
+//! and wrong, and `judge` holds each of them to the RFCs. See README.md for how to
 //! give the programs.
 #![allow(missing_docs, reason = "used by this part alone")]
 
@@ -24,12 +24,15 @@ mod payload;
 mod peer;
 mod play;
 mod program;
+mod rivals;
 mod rules;
 mod script;
 mod serve;
 mod server;
+mod sorts;
 mod step;
 mod transcript;
+mod wall;
 mod wire;
 mod world;
 
@@ -114,7 +117,7 @@ fn run(openssh: PathBuf, options: &Options) -> io::Result<(String, bool)> {
         (out, ok) = real_clients(openssh.clone(), &folder)?;
     }
     if wants("scripts") {
-        let setting = Setting::new(openssh, &folder)?;
+        let setting = Setting::new(openssh, given("DROPBEAR_DIR"), &folder)?;
         if options.shrink {
             for &seed in &options.seeds {
                 out += &compare::shrink(&setting, seed)?;

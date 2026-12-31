@@ -279,7 +279,8 @@ impl World<Buf> for Services {
     }
 
     fn authorize_open(&self, user: &Buf, kind: &ChanType<Buf>) -> bool {
-        self.user.known(user) && matches!(kind, ChanType::Session)
+        let refused = matches!(kind, ChanType::X11 { .. } | ChanType::Other { .. });
+        self.user.known(user) && !refused
     }
 
     fn authorize_request(&self, user: &Buf, request: &ChanReq<Buf>) -> bool {
@@ -288,7 +289,7 @@ impl World<Buf> for Services {
         }
         match request {
             ChanReq::X11Req { .. } => false,
-            ChanReq::Subsystem { label } => label.as_ref() == b"echo",
+            ChanReq::Subsystem { label } => label.as_ref() == b"sftp",
             _ => true,
         }
     }
@@ -314,16 +315,18 @@ impl World<Buf> for Services {
         true
     }
 
-    fn authorize_forward(&self, _: &Buf, _: &Buf, _: u32) -> bool {
-        false
+    fn authorize_forward(&self, user: &Buf, _: &Buf, _: u32) -> bool {
+        self.user.known(user)
     }
 
-    fn listener_matches(&self, _: &Buf, _: &Buf) -> bool {
-        false
+    fn listener_matches(&self, bound: &Buf, address: &Buf) -> bool {
+        bound.as_ref() == address.as_ref()
     }
 
-    fn port_available(&self, _: &Ordered<Forward<Buf>>, _: &Buf, _: u32) -> bool {
-        false
+    /// The machine has one address and no other listeners.
+    fn port_available(&self, granted: &Ordered<Forward<Buf>>, _: &Buf, port: u32) -> bool {
+        let mut granted = (0..granted.len()).filter_map(|at| granted.get(at));
+        granted.all(|forward| forward.port != port)
     }
 
     /// `encode` writes no other form than the RFCs' own.

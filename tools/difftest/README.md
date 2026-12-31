@@ -155,24 +155,53 @@ programs above it, which makes it a whole server.
   `ssh-client`, over Go's `golang.org/x/crypto/ssh`. They try each cipher and key
   exchange, keys and passwords, right and wrong, a shell, commands and a
   subsystem, full windows, many sessions at once, and new keys from either side.
-- A client that goes by a script says the same to it and to OpenSSH's `sshd`. A
-  seed makes the script: a whole connection, most often with one or two messages
-  missing, doubled, out of order, added or of the wrong size.
+- A client that goes by a script says the same to it, to OpenSSH's `sshd` and to
+  Dropbear's server. A seed makes the script: a whole connection, most often with
+  one or two messages missing, doubled, out of order, added or of the wrong size.
+  Some fail to log in about as often as the servers allow, and some forward ports
+  to the client itself and connect to them through the server.
 
 `src/ssh/judge.rs` holds each server by itself to RFC 4251 to 4254, RFC 8268 and
-the draft for strict key exchange. Where the two servers differ, the report names
-the passage that one of them breaks (`OursWrong`, `TheirsWrong`) or that allows
-both (`BothRight`). Once a script has sent something that no text gives a
-meaning, the rest of it is only compared, and a difference there is `NotPlaced`.
-The command fails when Fictionet's server is wrong.
+the draft for strict key exchange. Where the servers differ, the report has what
+each of them did and names the passage that one breaks (`OursWrong`, `TheirsWrong`)
+or that allows them all (`BothRight`). Once a script has sent something that no text
+gives a meaning, the rest of it is only compared, and a difference there is
+`NotPlaced`. The command fails when Fictionet's server is wrong. Its last lines count
+the scripts that were judged to the end, among them those that stopped early
+because Fictionet's server ended the connection there, as it may or must, and the
+scripts that go on after more failed logins than a server may take.
 
-Build the programs yourself. `sshd` runs without rights, for one connection at a
-time over a socket pair, with keys made for the run. It can only log in the account
-that runs the test, and no password, so logins by password are tried with the
-real clients alone.
+Fictionet's engine has no ports of its own. For a forwarded port the rules judge what
+the engine does: that it grants the request, refuses a low port and cancels, and what
+goes over the channels. The listener, the port that it picks, the connection to it and
+the copying between its two ends are the harness's (`src/ssh/server.rs`).
+
+Build the programs yourself. The other servers run for one connection at a time,
+over a socket, with keys made for the run. Each is behind a wall (`src/ssh/wall.rs`):
+Linux namespaces of its own, where it finds its program and its keys, but no home, no
+other process, no environment and no network except a loopback. The scripts need a
+system on which every user may make namespaces (`unshare --user`) and stop without
+one. The servers can log in only the account that runs the test, and no password, so
+logins by password are tried with the real clients alone.
+
+Dropbear needs the options below, so that it has the harness's algorithms and
+likes them in the same order. It has no `hmac-sha2-256-etm@openssh.com`; scripts with
+that MAC go to the others alone, and the report counts them.
 
 ```sh
 (cd openssh-10.7p1 && ./configure --without-zlib --without-pam && make)
+cat > dropbear-2026.95/localoptions.h <<'END'
+#define DROPBEAR_CURVE25519 0
+#define DROPBEAR_ECDH 0
+#define DROPBEAR_SNTRUP761 0
+#define DROPBEAR_MLKEM768 0
+#define DROPBEAR_DH_GROUP14_SHA1 1
+#define DROPBEAR_DH_GROUP1 1
+#define DROPBEAR_DH_GROUP1_CLIENTONLY 0
+#define DROPBEAR_ENABLE_GCM_MODE 1
+#define DROPBEAR_SHA1_HMAC 1
+#define SFTPSERVER_PATH "/bin/cat"
+END
 (cd dropbear-2026.95 && ./configure --disable-zlib && make)
 (cd tools/difftest/ssh-client && go build -o ../../../target/ssh-client/ .)
 export OPENSSH_DIR=$PWD/openssh-10.7p1 DROPBEAR_DIR=$PWD/dropbear-2026.95

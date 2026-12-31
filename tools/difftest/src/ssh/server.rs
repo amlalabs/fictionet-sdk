@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use fictionet_core::Time;
 use fictionet_engine_ssh::{
-    Below, Bytes, ChanReq, Command, GlobalReq, Notice, Settings, Ssh, Strict, TakeError,
+    Below, Bytes, ChanReq, ChanType, Command, GlobalReq, Notice, Settings, Ssh, Strict, TakeError,
     TransportOutput,
 };
 use fictionet_proto_ssh::ident::{IdentError, IdentMode, MAX_LINE, ident_line, recv_client_ident};
+use fictionet_proto_ssh::ssh::MAX_PACKET;
 use num_bigint::BigUint;
 
 use super::buf::Buf;
@@ -88,6 +89,14 @@ pub struct Server {
     commands: VecDeque<Command<Buf, BigUint>>,
     /// The program of each channel that asked for one.
     programs: BTreeMap<u32, Program>,
+    /// The channels of connections to a forwarded port, each with the one at
+    /// its other end while that is there. The program of such a channel is a
+    /// `cat` whose input comes in at the other end.
+    ends: BTreeMap<u32, Option<u32>>,
+    /// The channels of connections that have no other end yet, oldest first.
+    dialing: VecDeque<u32>,
+    /// The ports picked so far.
+    picked: u32,
     /// The engine has taken the client's identification.
     identified: bool,
     closed: bool,
@@ -128,6 +137,9 @@ impl Server {
             epochs: (0, 0),
             commands,
             programs: BTreeMap::new(),
+            ends: BTreeMap::new(),
+            dialing: VecDeque::new(),
+            picked: 0,
             identified: false,
             closed: false,
         };
@@ -190,6 +202,11 @@ impl Server {
     fn notice(&mut self, notice: Notice<Buf>) {
         let accepted = true;
         match notice {
+            Notice::OpenRequested {
+                id,
+                kind: ChanType::DirectTcpip { host, port, .. },
+            } => self.connect(id, host, port),
+            Notice::Opened { id } => self.connected(id),
             Notice::OpenRequested { id, .. } => self.commands.push_back(Command::AnswerOpen {
                 id,
                 accepted,
@@ -204,42 +221,19 @@ impl Server {
                     },
                 });
             }
-            Notice::Global(_) => self.commands.push_back(Command::AnswerGlobal {
-                accepted: false,
-                allocated: 0,
-            }),
-            Notice::GlobalResult { .. } => self.tally.answered = true,
-            Notice::Request { id, request } => {
-                let program = match &request {
-                    ChanReq::Shell => Program::shell(),
-                    ChanReq::Exec { command } => {
-                        Program::command(&String::from_utf8_lossy(command.as_ref()))
-                    }
-                    ChanReq::Subsystem { .. } => Program::command("cat"),
-                    ChanReq::Signal { label } => {
-                        let program = self.programs.get_mut(&id);
-                        if let Some(program) = program.filter(|_| label.as_ref() == b"TERM") {
-                            program.kill();
-                        }
-                        return;
-                    }
-                    ChanReq::PtyReq { .. }
-                    | ChanReq::Env { .. }
-                    | ChanReq::X11Req { .. }
-                    | ChanReq::Other { .. } => {
-                        let answer = Command::AnswerRequest { id, accepted };
-                        return self.commands.push_back(answer);
-                    }
-                    _ => return,
-                };
-                if !self.channel(id).is_some_and(|channel| channel.started) {
-                    self.programs.insert(id, program);
-                }
-                self.commands
-                    .push_back(Command::AnswerRequest { id, accepted });
+            Notice::Global(request) => {
+                self.picked += 1;
+                self.commands.push_back(Command::AnswerGlobal {
+                    accepted: !matches!(request, GlobalReq::Other { .. }),
+                    allocated: 40_000 + self.picked,
+                });
             }
+            Notice::GlobalResult { .. } => self.tally.answered = true,
+            Notice::Request { id, request } => self.request(id, &request),
             Notice::Data { id, code, bytes } => {
-                if let Some(program) = self.programs.get_mut(&id).filter(|_| code.is_none()) {
+                let to = self.ends.get(&id).map_or(Some(id), |&far| far);
+                let program = to.and_then(|to| self.programs.get_mut(&to));
+                if let Some(program) = program.filter(|_| code.is_none()) {
                     program.input(bytes.as_ref());
                 }
                 let bytes = bytes.as_ref().len() as u32;
@@ -247,8 +241,84 @@ impl Server {
             }
             Notice::Closed { id } => {
                 self.programs.remove(&id);
+                if let Some(Some(far)) = self.ends.remove(&id) {
+                    self.ends.insert(far, None);
+                }
             }
             _ => {}
+        }
+    }
+
+    /// Does what the client asks for in the channel `id`.
+    fn request(&mut self, id: u32, request: &ChanReq<Buf>) {
+        let accepted = true;
+        let program = match request {
+            ChanReq::Shell => Program::shell(),
+            ChanReq::Exec { command } => {
+                Program::command(&String::from_utf8_lossy(command.as_ref()))
+            }
+            ChanReq::Subsystem { .. } => Program::command("cat"),
+            ChanReq::Signal { label } => {
+                let program = self.programs.get_mut(&id);
+                if let Some(program) = program.filter(|_| label.as_ref() == b"TERM") {
+                    program.kill();
+                }
+                return;
+            }
+            ChanReq::PtyReq { .. }
+            | ChanReq::Env { .. }
+            | ChanReq::X11Req { .. }
+            | ChanReq::Other { .. } => {
+                let answer = Command::AnswerRequest { id, accepted };
+                return self.commands.push_back(answer);
+            }
+            _ => return,
+        };
+        // The engine refuses a program in the channel of a connection.
+        let connection = self.ends.contains_key(&id);
+        if !connection && !self.channel(id).is_some_and(|channel| channel.started) {
+            self.programs.insert(id, program);
+        }
+        self.commands
+            .push_back(Command::AnswerRequest { id, accepted });
+    }
+
+    /// Connects the channel `id` to `port`, where only the client's own
+    /// forwards listen.
+    fn connect(&mut self, id: u32, host: Buf, port: u32) {
+        let forwards = self.ssh.local_forwards();
+        let mut granted = (0..forwards.len()).filter_map(|at| forwards.get(at));
+        let accepted = granted.any(|forward| forward.port == port);
+        self.commands.push_back(Command::AnswerOpen {
+            id,
+            accepted,
+            reason: 2,
+        });
+        if accepted {
+            self.dialing.push_back(id);
+            self.commands
+                .push_back(Command::OpenLocal(ChanType::ForwardedTcpip {
+                    orig_addr: host.clone(),
+                    conn_addr: host,
+                    conn_port: port,
+                    orig_port: 40_000,
+                }));
+        }
+    }
+
+    /// The channel `id` is open. If it is the far end of a connection, both
+    /// ends are there now.
+    fn connected(&mut self, id: u32) {
+        let kind = self.channel(id).map(|channel| &channel.kind);
+        if !matches!(kind, Some(ChanType::ForwardedTcpip { .. })) {
+            return;
+        }
+        let Some(near) = self.dialing.pop_front() else {
+            return;
+        };
+        for (one, other) in [(id, near), (near, id)] {
+            self.ends.insert(one, Some(other));
+            self.programs.insert(one, Program::command("cat"));
         }
     }
 
@@ -277,7 +347,7 @@ impl Server {
             self.receiving = protection(self.ssh.receive_material(), TO_SERVER);
         }
         let sequence = self.ssh.receive_sequence();
-        let report = match self.receiving.open(sequence, &mut self.input) {
+        let report = match self.receiving.open(sequence, MAX_PACKET, &mut self.input) {
             Ok(None) => return false,
             Ok(Some(payload)) => self.decoded(&Buf::new(&payload)),
             Err(Broken::Size) => Below::TransportError {
@@ -386,8 +456,10 @@ impl Server {
         let Some(channel) = self.ssh.channels().get(id as usize) else {
             return Vec::new();
         };
-        let mut program = self.programs.get_mut(&id).filter(|_| channel.started);
-        let reads = program.as_ref().is_some_and(|program| program.reads());
+        let far = self.ends.get(&id);
+        let started = channel.started || far.is_some();
+        let mut program = self.programs.get_mut(&id).filter(|_| started);
+        let reads = far.is_some() || program.as_ref().is_some_and(|program| program.reads());
         if channel.received_close || reads {
             if let Some(segment) = channel.buffered.front() {
                 let bytes = segment.bytes.as_ref().len();
@@ -407,7 +479,9 @@ impl Server {
         let Some(program) = program.as_mut().filter(|_| !channel.closing) else {
             return Vec::new();
         };
-        program.run(channel.eof_delivered);
+        let far = far.map(|far| far.and_then(|far| self.ssh.channels().get(far as usize)));
+        let input = far.unwrap_or(Some(channel));
+        program.run(input.is_none_or(|channel| channel.eof_delivered));
         if let Some((code, text)) = program.output.front_mut() {
             let most = channel.send_window.min(channel.peer_max).min(MOST_DATA) as usize;
             let now = text.len().min(most);
@@ -425,6 +499,13 @@ impl Server {
         let Some(exit) = program.exit else {
             return Vec::new();
         };
+        if far.is_some() {
+            return match (channel.sent_eof, channel.eof_delivered) {
+                (false, _) => vec![Command::EndOutput { id }],
+                (true, true) => vec![Command::CloseChannel { id }],
+                (true, false) => Vec::new(),
+            };
+        }
         let exit = match exit {
             Exit::Status(status) => ChanReq::ExitStatus { status },
             Exit::Signal(name) => ChanReq::ExitSignal {

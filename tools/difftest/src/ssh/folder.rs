@@ -51,25 +51,12 @@ impl Folder {
         done(command.arg(self.file(name)))
     }
 
-    /// Lets the owner of the public key `blob` log in to OpenSSH's server.
-    pub fn authorize(&self, blob: &[u8]) -> io::Result<()> {
-        let line = format!("ssh-ed25519 {}\n", BASE64_STANDARD.encode(blob));
-        fs::write(self.file("authorized_keys"), line)
-    }
-
     /// The key `name.pub` as SSH writes it.
     pub fn public_key(&self, name: &str) -> io::Result<Vec<u8>> {
         let line = fs::read_to_string(self.file(name).with_extension("pub"))?;
         let blob = line.split(' ').nth(1).unwrap_or_default();
         BASE64_STANDARD.decode(blob).map_err(io::Error::other)
     }
-}
-
-/// The name of the account that the run has, which is the only one that a
-/// server without rights can log in.
-pub fn account() -> io::Result<String> {
-    let name = Command::new("id").arg("-un").output()?.stdout;
-    Ok(String::from_utf8_lossy(name.trim_ascii_end()).into_owned())
 }
 
 /// Runs a program that must succeed.

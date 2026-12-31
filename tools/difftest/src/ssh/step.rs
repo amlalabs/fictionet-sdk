@@ -40,7 +40,7 @@ pub enum Run {
     Exit(u8),
     Stderr,
     Kill,
-    /// The subsystem `echo`, which is `cat`.
+    /// The subsystem `sftp`, which is `cat` here.
     Subsystem,
     /// A subsystem that the server does not have.
     NoSubsystem,
@@ -54,12 +54,41 @@ pub enum Reply {
     Open(bool),
 }
 
+/// A port of the machine that the server runs on. All servers have it for
+/// themselves, so only what the client forwards listens there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Port {
+    /// One that only a privileged user may have.
+    Low,
+    First,
+    Second,
+    /// Any that is free, when it is to be forwarded. After that, the one that
+    /// the server picked last.
+    Picked,
+}
+
+/// What a global request is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Forward(Port),
+    Cancel(Port),
+    /// Nothing that anybody knows.
+    Unknown,
+}
+
+/// The number of the channel for the far end of a connection: what the
+/// client sends into its channel `n` to a port that it had forwarded comes
+/// back in the channel `far(n)`, and the other way round.
+pub const fn far(channel: u32) -> u32 {
+    channel + 1000
+}
+
 /// What a channel is opened for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Session,
-    /// A connection to somewhere else, which the server does not permit.
-    Forward,
+    /// A connection to a port of the server's machine.
+    Forward(Port),
     Unknown,
 }
 
@@ -89,7 +118,7 @@ pub enum Step {
         method: Method,
     },
     Global {
-        forward: bool,
+        ask: Ask,
         want_reply: bool,
     },
     Open {
@@ -159,7 +188,7 @@ impl Run {
             Self::Exit(status) => format!("exit {status}"),
             Self::Stderr => "echo out; echo err >&2".to_owned(),
             Self::Kill => "kill -TERM $$".to_owned(),
-            Self::Subsystem => "echo".to_owned(),
+            Self::Subsystem => "sftp".to_owned(),
             Self::NoSubsystem => "nothing".to_owned(),
         }
     }

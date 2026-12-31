@@ -17,6 +17,8 @@ pub enum Answer {
     AuthSuccess,
     KeyOk,
     Global(bool),
+    /// Success, with a port that the server picked.
+    Bound,
     Opened,
     /// The channel stays closed, for this reason.
     NotOpened(u32),

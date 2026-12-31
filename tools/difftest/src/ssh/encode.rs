@@ -1,6 +1,6 @@
 //! The payload of each message a server sends (RFC 4252 to 4254).
 
-use fictionet_engine_ssh::{ChanReq, GlobalReq, KexInit, Method, Msg, number};
+use fictionet_engine_ssh::{ChanReq, ChanType, GlobalReq, KexInit, Method, Msg, number};
 use num_bigint::BigUint;
 
 use super::buf::Buf;
@@ -58,6 +58,28 @@ pub fn message(message: &Msg<Buf, BigUint>) -> Vec<u8> {
 /// The messages of a channel (RFC 4254 sections 5 and 6.10).
 fn channel(start: Writer, message: &Msg<Buf, BigUint>) -> Writer {
     match message {
+        Msg::ChannelOpen {
+            sender,
+            window,
+            max_packet,
+            kind,
+        } => {
+            let ChanType::ForwardedTcpip {
+                conn_addr,
+                conn_port,
+                orig_addr,
+                orig_port,
+            } = &**kind
+            else {
+                unreachable!("a server opens channels for forwarded ports alone")
+            };
+            let start = start.string(b"forwarded-tcpip").uint32(*sender);
+            (start.uint32(*window).uint32(*max_packet))
+                .string(conn_addr.as_ref())
+                .uint32(*conn_port)
+                .string(orig_addr.as_ref())
+                .uint32(*orig_port)
+        }
         Msg::ChannelOpenConfirmation {
             recipient,
             sender,

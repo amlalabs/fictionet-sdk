@@ -165,7 +165,7 @@ fn uses(much: &[u8]) -> Vec<Case> {
             ..run("shell")
         },
         Case {
-            wants: Use::Subsystem("echo"),
+            wants: Use::Subsystem("sftp"),
             ..echo("subsystem", b"to and fro")
         },
         exec("killed", "kill -TERM $$", b"", Expect::Killed),

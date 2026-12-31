@@ -3,6 +3,7 @@
 use super::fields::{Reader, Writer};
 use super::passages as p;
 use super::play::{Play, Slot};
+use super::step::{Step, far};
 use super::transcript::{Answer, End, Exit, Known, Stream};
 
 impl Play<'_> {
@@ -31,6 +32,9 @@ impl Play<'_> {
                     self.probe = None;
                 } else if let Some(&step) = self.numbers.get(&sequence) {
                     self.seen.unimplemented.insert(step);
+                    // A KEXINIT that the server does not know began nothing.
+                    let kexinit = matches!(self.script.steps[step].0, Step::KexInit { .. });
+                    self.wire.exchanging &= !kexinit;
                 } else {
                     let what = format!("no packet has the number {sequence}");
                     self.wrong(p::UNIMPLEMENTED, what);
@@ -51,7 +55,10 @@ impl Play<'_> {
                 }
                 Answer::AuthFailure
             }
-            52 => Answer::AuthSuccess,
+            52 => {
+                self.logged_in = true;
+                Answer::AuthSuccess
+            }
             60 => Answer::KeyOk,
             80 => {
                 fields.string()?;
@@ -60,11 +67,60 @@ impl Play<'_> {
                 }
                 return Some(());
             }
+            81 if !fields.0.is_empty() => {
+                self.picked = fields.uint32()?;
+                if !(1024..=65_535).contains(&self.picked) {
+                    let what = format!("the port {} was picked", self.picked);
+                    self.wrong(p::FORWARD_PICKED, what);
+                }
+                Answer::Bound
+            }
             81 | 82 => Answer::Global(number == 81),
+            90 => return self.forwarded(fields),
             91..=100 => return self.channel(number, fields),
             _ => Answer::Other(number),
         };
         self.answers.push(answer);
+        Some(())
+    }
+
+    /// The server opens a channel (RFC 4254 section 7.2). It may do so only
+    /// for the connection that the client is making to a forwarded port.
+    fn forwarded(&mut self, fields: &mut Reader<'_>) -> Option<()> {
+        let kind = fields.string()?;
+        let recipient = fields.uint32()?;
+        let (room, server_most) = (fields.uint32()?, fields.uint32()?);
+        let _address = fields.string()?;
+        let port = fields.uint32()?;
+        let _originator = (fields.string()?, fields.uint32()?);
+        let near = self.dialed.iter().find(|&(&channel, dialed)| {
+            dialed.port == port && !self.slots.contains_key(&far(channel))
+        });
+        let Some((&near, _)) = near.filter(|_| kind == b"forwarded-tcpip") else {
+            let what = format!("a channel for port {port}, where nothing connected");
+            self.wrong(p::FORWARDED, what);
+            return Some(());
+        };
+        let (window, most) = self.asked[&near];
+        let known = Known {
+            room: u64::from(room),
+            most: server_most,
+            granted: u64::from(window),
+            closed: false,
+        };
+        let slot = Slot {
+            recipient,
+            known,
+            most,
+            runs: true,
+            ended: false,
+            closed: false,
+        };
+        self.slots.insert(far(near), slot);
+        self.seen.streams.insert(far(near), Stream::default());
+        let confirmation = Writer::message(91).uint32(recipient).uint32(far(near));
+        self.send(&confirmation.uint32(window).uint32(most).0);
+        self.connected();
         Some(())
     }
 
@@ -83,17 +139,19 @@ impl Play<'_> {
                     closed: false,
                 },
                 most,
-                runs: false,
+                runs: self.dialed.contains_key(&channel),
                 ended: false,
                 closed: false,
             };
             self.slots.insert(channel, slot);
             self.seen.streams.insert(channel, Stream::default());
             self.answers.push(Answer::Opened);
+            self.connected();
             return Some(());
         }
         if number == 92 {
             self.answers.push(Answer::NotOpened(fields.uint32()?));
+            self.dialed.remove(&channel);
             return Some(());
         }
         let (Some(slot), Some(stream)) = (

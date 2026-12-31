@@ -4,12 +4,34 @@ use num_bigint::BigUint;
 
 use super::fields::Writer;
 use super::keys;
-use super::step::{Kind, Login, Method, Reply, Run, Share, Step};
+use super::step::{Ask, Kind, Login, Method, Port, Reply, Run, Share, Step};
 use super::wire::{Suite, Wire};
 
+const LOOPBACK: &[u8] = b"127.0.0.1";
+
+impl Port {
+    /// The port's number, when the server picked `picked` last.
+    pub const fn number(self, picked: u32) -> u32 {
+        match self {
+            Self::Low => 9,
+            Self::First => 7001,
+            Self::Second => 7002,
+            Self::Picked => picked,
+        }
+    }
+}
+
 impl Step {
-    /// The payload; `recipient` is the server's number of the channel.
-    pub fn payload(&self, wire: &Wire, suite: Suite, login: &Login, recipient: u32) -> Vec<u8> {
+    /// The payload; `recipient` is the server's number of the channel, and
+    /// `picked` the port that the server picked.
+    pub fn payload(
+        &self,
+        wire: &Wire,
+        suite: Suite,
+        login: &Login,
+        recipient: u32,
+        picked: u32,
+    ) -> Vec<u8> {
         let written = match *self {
             Self::KexInit {
                 strict,
@@ -32,29 +54,27 @@ impl Step {
                 service,
                 method,
             } => auth(wire, login, user, service, method),
-            _ => self.connection(recipient),
+            _ => self.connection(recipient, picked),
         };
         written.0
     }
 
     /// The messages of RFC 4254.
-    fn connection(&self, recipient: u32) -> Writer {
+    fn connection(&self, recipient: u32, picked: u32) -> Writer {
         let start = |number| Writer::message(number).uint32(recipient);
         match *self {
-            Self::Global {
-                forward,
-                want_reply,
-            } => {
-                let name: &[u8] = if forward {
-                    b"tcpip-forward"
-                } else {
-                    b"nothing@fictionet.com"
-                };
-                let head = Writer::message(80).string(name).boolean(want_reply);
-                if forward {
-                    head.string(b"localhost").uint32(0)
-                } else {
-                    head
+            Self::Global { ask, want_reply } => {
+                let start = |name: &[u8]| Writer::message(80).string(name).boolean(want_reply);
+                match ask {
+                    Ask::Forward(Port::Picked) => {
+                        start(b"tcpip-forward").string(LOOPBACK).uint32(0)
+                    }
+                    Ask::Forward(port) => {
+                        (start(b"tcpip-forward").string(LOOPBACK)).uint32(port.number(picked))
+                    }
+                    Ask::Cancel(port) => (start(b"cancel-tcpip-forward").string(LOOPBACK))
+                        .uint32(port.number(picked)),
+                    Ask::Unknown => start(b"nothing@fictionet.com"),
                 }
             }
             Self::Open {
@@ -62,7 +82,7 @@ impl Step {
                 kind,
                 window,
                 most,
-            } => open(channel, kind, window, most),
+            } => open(channel, kind, window, most, picked),
             Self::Run(_, run) => {
                 let name: &[u8] = match run {
                     Run::Subsystem | Run::NoSubsystem => b"subsystem",
@@ -186,18 +206,18 @@ fn auth(wire: &Wire, login: &Login, user: bool, service: bool, method: Method) -
     }
 }
 
-/// RFC 4254 sections 5.1 and 7.2.
-fn open(channel: u32, kind: Kind, window: u32, most: u32) -> Writer {
+/// RFC 4254 sections 5.1 and 7.2; `picked` is as in [`Step::payload`].
+fn open(channel: u32, kind: Kind, window: u32, most: u32, picked: u32) -> Writer {
     let name: &[u8] = match kind {
         Kind::Session => b"session",
-        Kind::Forward => b"direct-tcpip",
+        Kind::Forward(_) => b"direct-tcpip",
         Kind::Unknown => b"nothing@fictionet.com",
     };
     let head = Writer::message(90).string(name).uint32(channel);
     let head = head.uint32(window).uint32(most);
-    if kind != Kind::Forward {
+    let Kind::Forward(port) = kind else {
         return head;
-    }
-    let to = head.string(b"localhost").uint32(9);
-    to.string(b"localhost").uint32(9)
+    };
+    let to = head.string(LOOPBACK).uint32(port.number(picked));
+    to.string(LOOPBACK).uint32(9)
 }

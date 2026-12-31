@@ -1014,6 +1014,7 @@ dependencies = [
  "libc",
  "num-bigint",
  "poly1305",
+ "rustix",
  "sha1",
  "sha2 0.11.1",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",

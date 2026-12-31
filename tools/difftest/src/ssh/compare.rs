@@ -1,71 +1,37 @@
-//! Plays scripts to Fictionet's server and to OpenSSH's, and sets what they
-//! did side by side.
+//! Plays scripts to Fictionet's server and to others, and sets what they did
+//! side by side.
 
 use std::collections::BTreeMap;
-use std::fmt::{self, Write as _};
+use std::fmt::Write as _;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::ScopedJoinHandle;
 
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
 use ed25519_dalek::SigningKey;
-use fictionet_engine_ssh::Method;
+use fictionet_engine_ssh::{Method, Settings};
 
-use super::folder::{Folder, account};
-use super::judge::{Judged, Outcome, Place, judge};
-use super::passages::Passage;
-use super::peer::{Ours, Sshd, configure};
+use super::folder::Folder;
+use super::judge::{judge, outlasts};
+use super::peer::Ours;
 use super::play::play;
+use super::rivals::Rival;
+use super::rules::ATTEMPTS;
 use super::script::Script;
 use super::server::{Config, SETTINGS};
-use super::step::{Fault, Login};
+use super::sorts::{Class, Played, Sort, sorts};
+use super::step::Login;
 use super::transcript::Transcript;
+use super::wall::{Account, Wall};
 use super::world::{Offer, Services, User};
 use super::{keys, secret};
 
-/// Who is wrong where the two servers, or a server and an RFC, differ.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Class {
-    OursWrong,
-    TheirsWrong,
-    BothWrong,
-    /// The passage lets both do what they did.
-    BothRight,
-    /// The client had left the protocol, and no passage says who is right.
-    NotPlaced,
-}
-
-/// One sort of difference: the step, and what each server did.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Sort {
-    pub class: Class,
-    pub passage: &'static Passage,
-    /// The passage for Fictionet's part, when that is another.
-    pub ours_by: Option<&'static Passage>,
-    pub step: String,
-    pub ours: Option<Outcome>,
-    pub theirs: Option<Outcome>,
-}
-
-impl fmt::Display for Sort {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let side = |outcome: &Option<Outcome>| match outcome {
-            Some(outcome) => format!("{outcome:?}"),
-            None => "nothing".to_owned(),
-        };
-        writeln!(f, "{:?}: {}", self.class, self.step)?;
-        writeln!(f, "    ours:    {}", side(&self.ours))?;
-        writeln!(f, "    openssh: {}", side(&self.theirs))?;
-        write!(f, "    {}", self.passage)?;
-        self.ours_by
-            .map_or(Ok(()), |passage| write!(f, "\n    ours by {passage}"))
-    }
-}
-
 /// What the scripts are played with.
 pub struct Setting {
-    openssh: PathBuf,
-    sshd_config: PathBuf,
+    wall: Wall,
+    rivals: Vec<Rival>,
     login: Login,
 }
 
@@ -79,8 +45,8 @@ impl Login {
     }
 }
 
-/// Fictionet's server, which lets `login` in.
-fn ours(login: &Login) -> io::Result<Ours> {
+/// Fictionet's server, which lets `login` in and `max_failures` logins fail.
+fn ours(login: &Login, max_failures: u64) -> io::Result<Ours> {
     let user = User {
         name: login.user.clone(),
         keys: vec![keys::blob(&login.key.verifying_key())],
@@ -93,122 +59,75 @@ fn ours(login: &Login) -> io::Result<Ours> {
             user,
             secret: secret()?,
         },
-        settings: SETTINGS,
+        settings: Settings {
+            max_failures,
+            channel_limit: 16,
+            ..SETTINGS
+        },
         begins: true,
         rekeys_after: None,
         asks: false,
     }))
 }
 
+/// The folder in the run's own that the other servers see.
+const FILES: &str = "servers";
+
 impl Setting {
-    pub fn new(openssh: PathBuf, folder: &Folder) -> io::Result<Self> {
-        folder.key(&openssh.join("ssh-keygen"), "host")?;
-        let login = Login::new(account()?)?;
-        folder.authorize(&keys::blob(&login.key.verifying_key()))?;
+    /// The servers that were built in the folders `openssh` and `dropbear`.
+    pub fn new(openssh: PathBuf, dropbear: Option<PathBuf>, folder: &Folder) -> io::Result<Self> {
+        let files = folder.file(FILES);
+        std::fs::create_dir(&files)?;
+        let account = Account::new()?;
+        let login = Login::new(account.name.clone())?;
+        let key = BASE64_STANDARD.encode(keys::blob(&login.key.verifying_key()));
+        std::fs::write(
+            files.join("authorized_keys"),
+            format!("ssh-ed25519 {key}\n"),
+        )?;
+        let mut rivals = vec![Rival::openssh(openssh, folder, FILES)?];
+        if let Some(dropbear) = dropbear {
+            rivals.push(Rival::dropbear(dropbear, folder, FILES)?);
+        }
         Ok(Self {
-            sshd_config: configure(&openssh, folder)?,
-            openssh,
+            wall: Wall::new(account, files)?,
+            rivals,
             login,
         })
     }
 
-    /// Everything in which the servers differ on `script`, or break a rule,
-    /// and whether the texts say what each of its steps means.
-    pub fn differences(&self, script: &Script) -> io::Result<(Vec<Sort>, bool)> {
-        let ours = play(script, &mut ours(&self.login)?, &self.login, secret()?);
-        let mut sshd = Sshd::new(&self.openssh, &self.sshd_config)?;
-        let theirs = play(script, &mut sshd, &self.login, secret()?);
-        Ok(sorts(script, &ours, &theirs))
-    }
-}
-
-fn sorts(script: &Script, ours: &Transcript, theirs: &Transcript) -> (Vec<Sort>, bool) {
-    let (left, right) = (judge(script, ours), judge(script, theirs));
-    let mut sorts = Vec::new();
-    for (place, verdict) in &left.verdicts {
-        let other = right.verdicts.get(place);
-        let class = match (verdict.fine, other.is_none_or(|other| other.fine)) {
-            (false, true) => Class::OursWrong,
-            (true, false) => Class::TheirsWrong,
-            (false, false) => Class::BothWrong,
-            (true, true) => Class::BothRight,
+    /// Plays `script` to every server that has its algorithms.
+    fn play(&self, script: &Script) -> io::Result<Difference> {
+        let played = |name, seen: Transcript| Played {
+            name,
+            judged: judge(script, &seen),
+            seen,
         };
-        let differ = other.is_some_and(|other| other.outcome != verdict.outcome);
-        if differ || class != Class::BothRight {
-            let passage = other
-                .filter(|_| verdict.fine)
-                .map_or(verdict.passage, |other| other.passage);
-            let ours_by = Some(verdict.passage).filter(|&ours| verdict.fine && ours != passage);
-            sorts.push(Sort {
-                class,
-                passage,
-                ours_by,
-                step: label(script, *place),
-                ours: Some(verdict.outcome.clone()),
-                theirs: other.map(|other| other.outcome.clone()),
-            });
+        let mut ours = ours(&self.login, ATTEMPTS)?;
+        let ours = play(script, &mut ours, &self.login, secret()?);
+        let mut all = vec![played("ours", ours)];
+        for rival in self.rivals.iter().filter(|rival| rival.has(script.suite)) {
+            let mut server = rival.start(&self.wall)?;
+            let theirs = play(script, &mut server, &self.login, secret()?);
+            all.push(played(rival.name, theirs));
         }
+        let whole = all[0].judged.lost.is_none();
+        Ok(Difference {
+            sorts: sorts(script, &all),
+            whole,
+            ended: whole && all[0].seen.ended_at.is_some(),
+        })
     }
-    for (place, verdict) in &right.verdicts {
-        if !verdict.fine && !left.verdicts.contains_key(place) {
-            sorts.push(Sort {
-                class: Class::TheirsWrong,
-                passage: verdict.passage,
-                ours_by: None,
-                step: label(script, *place),
-                ours: None,
-                theirs: Some(verdict.outcome.clone()),
-            });
-        }
-    }
-    sorts.extend(not_placed(script, [(&left, ours), (&right, theirs)]));
-    (sorts, left.lost.is_none())
 }
 
-/// The first difference after the client left the protocol.
-fn not_placed(script: &Script, sides: [(&Judged, &Transcript); 2]) -> Option<Sort> {
-    let [Some(at), Some(other)] = sides.map(|(judged, _)| judged.lost) else {
-        return None;
-    };
-    let after = |seen: &Transcript, step| {
-        let answers = seen.answers.get(&step).cloned();
-        let end = seen.end.filter(|_| seen.ended_at == Some(step));
-        (answers, end)
-    };
-    let from = at.max(other);
-    let [ours, theirs] = sides.map(|(_, seen)| seen);
-    let step = (from..script.steps.len()).find(|&step| after(ours, step) != after(theirs, step))?;
-    let outcome = |seen| match after(seen, step) {
-        (_, Some(end)) => Some(Outcome::Ends(end)),
-        (answers, None) => answers.map(Outcome::Answers),
-    };
-    let left_at = label(script, Place::Step(at));
-    Some(Sort {
-        class: Class::NotPlaced,
-        passage: sides[0].0.verdicts[&Place::Step(at)].passage,
-        ours_by: None,
-        step: format!(
-            "{}, some time after {left_at}",
-            label(script, Place::Step(step))
-        ),
-        ours: outcome(ours),
-        theirs: outcome(theirs),
-    })
-}
-
-/// The name of a place, which is the same for every seed.
-fn label(script: &Script, place: Place) -> String {
-    let (step, fault) = match place {
-        Place::Identification => return format!("identification {:?}", script.identification),
-        Place::Channel(number) => return script.runs(number),
-        Place::Anywhere => return "the connection".to_owned(),
-        Place::Step(at) => script.steps[at],
-    };
-    match fault {
-        Fault::None => format!("{:?}", step.kind()),
-        Fault::Cut(_) => format!("{:?}, cut short", step.kind()),
-        Fault::Longer(_) => format!("{:?}, too long", step.kind()),
-    }
+/// What came of one script.
+struct Difference {
+    /// Everything in which the servers differ, or break a rule.
+    sorts: Vec<Sort>,
+    /// Whether the texts say what each step means that Fictionet's server got.
+    whole: bool,
+    /// Whether it ended the connection at one of those.
+    ended: bool,
 }
 
 /// How many seeds are named with each sort.
@@ -218,13 +137,14 @@ const EXAMPLES: usize = 3;
 /// whether Fictionet did nothing wrong.
 pub fn run(setting: &Setting, seeds: &[u64], threads: usize) -> io::Result<(String, bool)> {
     let next = AtomicU64::new(0);
-    let whole = AtomicU64::new(0);
+    let (whole, ended) = (AtomicU64::new(0), AtomicU64::new(0));
     let work = || -> io::Result<Vec<(Sort, u64)>> {
         let mut sorts = Vec::new();
         while let Some(&seed) = seeds.get(next.fetch_add(1, Ordering::Relaxed) as usize) {
-            let (differences, judged) = setting.differences(&Script::new(seed))?;
-            whole.fetch_add(u64::from(judged), Ordering::Relaxed);
-            sorts.extend(differences.into_iter().map(|sort| (sort, seed)));
+            let found = setting.play(&Script::new(seed))?;
+            whole.fetch_add(u64::from(found.whole), Ordering::Relaxed);
+            ended.fetch_add(u64::from(found.ended), Ordering::Relaxed);
+            sorts.extend(found.sorts.into_iter().map(|sort| (sort, seed)));
         }
         Ok(sorts)
     };
@@ -247,11 +167,26 @@ pub fn run(setting: &Setting, seeds: &[u64], threads: usize) -> io::Result<(Stri
         seeds.truncate(EXAMPLES);
         let _ = writeln!(out, "ssh: {sort}\n    {count} times, seeds {seeds:?}");
     }
-    let (count, whole) = (seeds.len(), whole.into_inner());
     let _ = writeln!(
         out,
-        "ssh: {count} scripts played to both servers, {whole} of them judged to the end"
+        "ssh: {} scripts, {} of them judged to the end, which for {} was where Fictionet's \
+         server ended the connection",
+        seeds.len(),
+        whole.into_inner(),
+        ended.into_inner(),
     );
+    let count = seeds.iter().filter(|&&seed| outlasts(&Script::new(seed)));
+    let _ = writeln!(
+        out,
+        "ssh: {} of them go on after {} failed logins",
+        count.count(),
+        ATTEMPTS + 1,
+    );
+    for rival in &setting.rivals {
+        let played = |&&seed: &&u64| rival.has(Script::new(seed).suite);
+        let count = seeds.iter().filter(played).count();
+        let _ = writeln!(out, "ssh: {count} of them played to {} too", rival.name);
+    }
     Ok((out, ok))
 }
 
@@ -260,7 +195,7 @@ pub fn run(setting: &Setting, seeds: &[u64], threads: usize) -> io::Result<(Stri
 pub fn shrink(setting: &Setting, seed: u64) -> io::Result<String> {
     let whole = Script::new(seed);
     let mut out = String::new();
-    for sort in setting.differences(&whole)?.0 {
+    for sort in setting.play(&whole)?.sorts {
         let mut script = whole.clone();
         while let Some(less) = smaller(setting, &script, &sort)? {
             script = less;
@@ -272,7 +207,7 @@ pub fn shrink(setting: &Setting, seed: u64) -> io::Result<String> {
 
 fn smaller(setting: &Setting, script: &Script, sort: &Sort) -> io::Result<Option<Script>> {
     for less in script.smaller() {
-        if setting.differences(&less)?.0.contains(sort) {
+        if setting.play(&less)?.sorts.contains(sort) {
             return Ok(Some(less));
         }
     }
@@ -281,12 +216,14 @@ fn smaller(setting: &Setting, script: &Script, sort: &Sort) -> io::Result<Option
 
 #[cfg(test)]
 mod tests {
-    use super::super::step::Step;
+    use super::super::judge::Verdict;
+    use super::super::passages::AUTH_ATTEMPTS;
+    use super::super::step::{Fault, Step};
     use super::*;
 
     /// Plays `script` to Fictionet's server, which must break no rule.
     fn right(script: &Script, login: &Login) -> io::Result<Transcript> {
-        let seen = play(script, &mut ours(login)?, login, secret()?);
+        let seen = play(script, &mut ours(login, ATTEMPTS)?, login, secret()?);
         for (place, verdict) in judge(script, &seen).verdicts {
             let outcome = &verdict.outcome;
             assert!(
@@ -301,8 +238,24 @@ mod tests {
     #[test]
     fn fictionet_keeps_to_the_rules() -> io::Result<()> {
         let login = Login::new("someone".to_owned())?;
-        for seed in 1..=60 {
+        for seed in 1..=500 {
             right(&Script::new(seed), &login)?;
+        }
+        Ok(())
+    }
+
+    /// Every script that goes on long enough finds a server that lets any
+    /// number of logins fail.
+    #[test]
+    fn a_server_without_a_limit_is_found() -> io::Result<()> {
+        let login = Login::new("someone".to_owned())?;
+        let scripts: Vec<_> = (1..=500).map(Script::new).filter(outlasts).collect();
+        assert_ne!(scripts.len(), 0);
+        for script in scripts {
+            let seen = play(&script, &mut ours(&login, u64::MAX)?, &login, secret()?);
+            let verdicts = judge(&script, &seen).verdicts;
+            let wrong = |verdict: &Verdict| !verdict.fine && verdict.passage == AUTH_ATTEMPTS;
+            assert!(verdicts.values().any(wrong), "{script:?}");
         }
         Ok(())
     }
