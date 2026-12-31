@@ -836,6 +836,30 @@ fn a_truncated_reply_is_no_longer_than_its_query() {
     }
 }
 
+/// A query that was cut short gets a truncated reply only if that is no longer
+/// than what came. One that stops inside its OPT record has less of that record
+/// than the reply would have, and gets nothing.
+#[test]
+fn a_truncated_reply_is_no_longer_than_a_broken_query() {
+    let mut s = server();
+    example(&mut s);
+    for opcode in [0, 2] {
+        for payload in [None, Some(1232)] {
+            let mut q = query(7, "www.example.", A, payload);
+            q[2] |= opcode << 3;
+            for came in 0..q.len() {
+                match s.answer_truncated(&q[..came], &mut [0; 600], Ask::Never) {
+                    Outcome::Dropped => {}
+                    Outcome::Reply { length } => {
+                        assert!(length <= came, "{length} octets for {came}")
+                    }
+                    other => panic!("{other:?} for {came} octets"),
+                }
+            }
+        }
+    }
+}
+
 /// A buffer too small says how many octets are enough, and that many are.
 #[test]
 fn a_small_buffer_is_told_the_length_it_needs() {
