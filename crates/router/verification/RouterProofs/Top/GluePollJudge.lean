@@ -296,28 +296,12 @@ private theorem settle_host_not_tell_or_port {t : table.Table Ports Routes}
     exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq hhp => by cases heq; cases hhp)⟩
   | some wf =>
     obtain rfl := Library.ok_inj hs1
-    unfold table.Table.why_not_for_host at hwhy
-    cases isMade with
-    | true =>
-      cases hhn : t.has_net <;> simp [hhn] at hwhy
-      obtain rfl := hwhy; exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq => by cases heq)⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hwhy
-      obtain ⟨b, _, hw1⟩ := Library.bind_ok_inv hwhy
-      cases b with
-      | false =>
-        cases hhn : t.has_net <;> simp [hhn] at hw1
-        obtain rfl := hw1; exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq => by cases heq)⟩
-      | true =>
-        simp only [↓reduceIte] at hw1
-        obtain ⟨oa, _, hw2⟩ := Library.bind_ok_inv hw1
-        cases oa with
-        | some me =>
-          obtain rfl := Option.some.inj (Library.ok_inj hw2)
-          exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq => by cases heq)⟩
-        | none =>
-          cases hhn : t.has_net <;> simp [hhn] at hw2
-          obtain rfl := hw2; exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq => by cases heq)⟩
+    rcases Table.why_not_for_host_says hwhy with h | ⟨_, h⟩ | ⟨_, h, _⟩
+    · cases h
+    · obtain rfl := Option.some.inj h
+      exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq => by cases heq)⟩
+    · obtain rfl := Option.some.inj h
+      exact ⟨(fun _ _ hc => by cases hc), (fun _ _ _ heq => by cases heq)⟩
 
 private theorem glue_judge_step_aux (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {isMade : Bool} {f : table.Fate}

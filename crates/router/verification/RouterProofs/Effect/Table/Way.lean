@@ -38,70 +38,63 @@ theorem way_ok {Ports Routes D : Type}
     (hBcast : ∀ (s : Slice (interface.Port D)) p, ∃ b : Bool, interface.broadcasts s p to_ = ok b)
     (hNet : ∀ (s : Slice (interface.Port D)) p, ∃ o : Option U8, interface.network_of s p to_ = ok o) :
     ∃ out : table.Way, table.Table.way portRoom routeRoom t from_ is_made to_ = ok out := by
-  obtain ⟨bLL, hbLL⟩ := hLL to_
   unfold table.Table.way
-  rw [hbLL, bind_ok]
-  cases bLL with
-  | true =>
-    simp only [↓reduceIte]
-    obtain ⟨s, hall, _, _, _⟩ := Room.all_spec hPorts t.ports
-    obtain ⟨b1, hb1⟩ := hOwns s from_ to_
-    rw [hall, bind_ok, hb1, bind_ok]
-    cases b1 with
-    | true => exact ⟨.Hop .Host, rfl⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      cases from_ with
-      | Host => exact ⟨.Never, rfl⟩
-      | Port port =>
-        obtain ⟨b2, hb2⟩ := hV4 to_
-        dsimp only
-        rw [hb2, bind_ok]
-        by_cases hc : is_made || (¬ b2)
+  have hbind : ∀ {α β : Type} (m : Result α) (f : α → Result β),
+      (∃ a, m = ok a) → (∀ a, ∃ b, f a = ok b) → ∃ b, Std.bind m f = ok b := by
+    intro _ _ m f ⟨a, ha⟩ hf
+    rw [ha, bind_ok]
+    exact hf a
+  apply hbind
+  · cases from_ <;> cases is_made <;> exact ⟨_, rfl⟩
+  · intro here
+    obtain ⟨bGrp, hbGrp⟩ := hGrp to_
+    rw [hbGrp, bind_ok]
+    cases bGrp with
+    | true =>
+      simp only [↓reduceIte]
+      obtain ⟨ro, hro⟩ := route_for_ok portRoom hRoutes t to_ hLeads
+      rw [hro, bind_ok]
+      cases ro with
+      | none => exact ⟨here, rfl⟩
+      | some p =>
+        rcases p with ⟨port, route⟩
+        obtain ⟨b2, hb2⟩ := hGrpL to_
+        obtain ⟨b3, hb3⟩ := hGrp route.cidr.address
+        simp only [uncurry_apply_pair, hb2, bind_ok, CidrFacts.address_eq, hb3]
+        by_cases hc : (¬ b2) && b3
         · simp only [hc, ↓reduceIte]
           exact ⟨_, out_of_eq port to_⟩
-        · exact ⟨.Never, by rw [ite_eq_right hc]⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    have hbind : ∀ {α β : Type} (m : Result α) (f : α → Result β),
-        (∃ a, m = ok a) → (∀ a, ∃ b, f a = ok b) → ∃ b, Std.bind m f = ok b := by
-      intro _ _ m f ⟨a, ha⟩ hf
-      rw [ha, bind_ok]
-      exact hf a
-    apply hbind
-    · cases from_ <;> cases is_made <;> exact ⟨_, rfl⟩
-    · intro here
-      obtain ⟨bGrp, hbGrp⟩ := hGrp to_
-      rw [hbGrp, bind_ok]
-      cases bGrp with
+        · exact ⟨here, by rw [ite_eq_right hc]⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨bUni, hbUni⟩ := hUni to_
+      rw [hbUni, bind_ok]
+      cases bUni with
+      | false => exact ⟨.Never, rfl⟩
       | true =>
         simp only [↓reduceIte]
-        obtain ⟨ro, hro⟩ := route_for_ok portRoom hRoutes t to_ hLeads
-        rw [hro, bind_ok]
-        cases ro with
-        | none => exact ⟨here, rfl⟩
-        | some p =>
-          rcases p with ⟨port, route⟩
-          obtain ⟨b2, hb2⟩ := hGrpL to_
-          obtain ⟨b3, hb3⟩ := hGrp route.cidr.address
-          simp only [uncurry_apply_pair, hb2, bind_ok, CidrFacts.address_eq, hb3]
-          by_cases hc : (¬ b2) && b3
-          · simp only [hc, ↓reduceIte]
-            exact ⟨_, out_of_eq port to_⟩
-          · exact ⟨here, by rw [ite_eq_right hc]⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨bUni, hbUni⟩ := hUni to_
-        rw [hbUni, bind_ok]
-        cases bUni with
-        | false => exact ⟨.Never, rfl⟩
-        | true =>
-          simp only [↓reduceIte]
-          obtain ⟨s, hall, _, _, _⟩ := Room.all_spec hPorts t.ports
-          obtain ⟨b3, hb3⟩ := hOwns s from_ to_
-          rw [hall, bind_ok, hb3, bind_ok]
-          cases b3 with
-          | true => exact ⟨.Hop .Host, rfl⟩
+        obtain ⟨s, hall, _, _, _⟩ := Room.all_spec hPorts t.ports
+        obtain ⟨b3, hb3⟩ := hOwns s from_ to_
+        rw [hall, bind_ok, hb3, bind_ok]
+        cases b3 with
+        | true => exact ⟨.Hop .Host, rfl⟩
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          obtain ⟨bLL, hbLL⟩ := hLL to_
+          rw [hbLL, bind_ok]
+          cases bLL with
+          | true =>
+            simp only [↓reduceIte]
+            cases from_ with
+            | Host => exact ⟨.Never, rfl⟩
+            | Port port =>
+              obtain ⟨b2, hb2⟩ := hV4 to_
+              dsimp only
+              rw [hb2, bind_ok]
+              by_cases hc : is_made || (¬ b2)
+              · simp only [hc, ↓reduceIte]
+                exact ⟨_, out_of_eq port to_⟩
+              · exact ⟨.Never, by rw [ite_eq_right hc]⟩
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte]
             obtain ⟨route, hroute⟩ := route_for_ok portRoom hRoutes t to_ hLeads

@@ -453,43 +453,30 @@ theorem table_settle_poll_ok (hPorts : Keeps portRoom portsIn)
         ((∃ a, me = .V6 a) → 48 ≤ seen.octets.length) := by
     obtain ⟨o, ho⟩ := Table.why_not_for_host_ok portRoom routeRoom t from_ isMade seen
       (let ⟨b, hb, _⟩ := Library.ok_of_spec (Effect.Header.is_echo_request_spec seen hvalid); ⟨b, hb⟩)
+      (Effect.Kinds.is_unicast_ok seen.source)
+      (Table.broadcast_port_ok hPorts routeRoom t seen.source
+        (fun s p => Effect.Interface.broadcasts_ok Effect.Interface.kindsTotal s p seen.source))
       (Table.answerer_ok hPorts routeRoom t from_ seen
         (fun s a => Effect.Interface.has_unicast_ok s a)
         (fun s a => Effect.Interface.owns_ok Effect.Interface.kindsTotal s from_ a)
         Effect.Kinds.is_group_of_routers_ok
         (fun s p => Effect.Interface.source_for_ok s p seen.source))
     refine ⟨o, ho, fun me hme => ?_⟩
-    unfold table.Table.why_not_for_host at ho
-    rw [hme] at ho
-    cases isMade with
-    | true =>
-      simp only [↓reduceIte] at ho; split at ho <;> cases Library.ok_inj ho
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at ho
-      obtain ⟨b, hb, ho1⟩ := Library.bind_ok_inv ho
+    rcases Table.why_not_for_host_says (hme ▸ ho) with h | ⟨_, h⟩ | ⟨me', h, _, hb, hoa⟩
+    · cases h
+    · cases h
+    · obtain rfl := table.Fate.Answer.inj (Option.some.inj h)
       obtain ⟨b', hb', hecho⟩ := Library.ok_of_spec (Effect.Header.is_echo_request_spec seen hvalid)
-      obtain rfl := Library.ok_inj (hb.symm.trans hb')
-      cases b with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte] at ho1; split at ho1 <;> cases Library.ok_inj ho1
-      | true =>
-        simp only [↓reduceIte] at ho1
-        obtain ⟨oa, hoa, ho2⟩ := Library.bind_ok_inv ho1
-        cases oa with
-        | none => dsimp only at ho2; split at ho2 <;> cases Library.ok_inj ho2
-        | some me' =>
-          dsimp only at ho2
-          have hmeq : me' = me := by
-            have := Option.some.inj (Library.ok_inj ho2); cases this; rfl
-          subst hmeq
-          have hfam := answerer_same_family portRoom routeRoom t from_ seen me' hvalid hoa
-          obtain ⟨h4, h6⟩ := hecho rfl
-          constructor
-          · intro ⟨a, ha⟩; rcases hfam with ⟨_, y, _, hy⟩ | ⟨_, _, hc, _⟩
-            · exact h4 ⟨y, hy⟩
-            · rw [ha] at hc; cases hc
-          · intro ⟨a, ha⟩; rcases hfam with ⟨_, _, hc, _⟩ | ⟨_, y, _, hy⟩
-            · rw [ha] at hc; cases hc
-            · exact h6 ⟨y, hy⟩
+      have hb't : b' = true := Library.ok_inj (hb'.symm.trans hb)
+      have hfam := answerer_same_family portRoom routeRoom t from_ seen me hvalid hoa
+      obtain ⟨h4, h6⟩ := hecho hb't
+      constructor
+      · intro ⟨a, ha⟩; rcases hfam with ⟨_, y, _, hy⟩ | ⟨_, _, hc, _⟩
+        · exact h4 ⟨y, hy⟩
+        · rw [ha] at hc; cases hc
+      · intro ⟨a, ha⟩; rcases hfam with ⟨_, _, hc, _⟩ | ⟨_, y, _, hy⟩
+        · rw [ha] at hc; cases hc
+        · exact h6 ⟨y, hy⟩
   have links (port : Nat) (used : Used (Recorded D)) (h : (portsIn t.ports)[port]?.bind (·.used) = some used) :
       PlacesLinkInv used.link := by
     obtain ⟨p, there, isUsed⟩ := Option.bind_eq_some_iff.mp h
@@ -505,16 +492,7 @@ theorem table_settle_poll_ok (hPorts : Keeps portRoom portsIn)
     | some fate =>
       refine ⟨fate, rfl, ⟨fun h heq => ?_, fun me hme => hwhyAns me (by rw [hme])⟩⟩
       subst heq; exfalso
-      unfold table.Table.why_not_for_host at hwhy
-      cases isMade <;> simp only [↓reduceIte, Bool.false_eq_true] at hwhy
-      · obtain ⟨b, _, h1⟩ := Library.bind_ok_inv hwhy
-        cases b <;> simp only [↓reduceIte, Bool.false_eq_true] at h1
-        · split at h1 <;> cases Library.ok_inj h1
-        · obtain ⟨oa, _, h2⟩ := Library.bind_ok_inv h1
-          cases oa with
-          | none => dsimp only at h2; split at h2 <;> cases Library.ok_inj h2
-          | some _ => dsimp only at h2; cases Library.ok_inj h2
-      · split at hwhy <;> cases Library.ok_inj hwhy
+      rcases Table.why_not_for_host_says hwhy with h | ⟨_, h⟩ | ⟨_, h, _⟩ <;> cases h
   | Port port a =>
     have hbranch : ∀ arr, ∃ fate,
         (do

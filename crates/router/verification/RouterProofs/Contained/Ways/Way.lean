@@ -313,123 +313,113 @@ theorem table_way_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeR
     ∃ w, table.Table.way portRoom routeRoom t from_ is_made to_ = ok w ∧
       (∀ hop, w = .Hop hop → v.Way from_ is_made (addrOctets to_) hop) ∧
       (w = .NoRoute → ∀ hop, ¬ v.Way from_ is_made (addrOctets to_) hop) := by
-  obtain ⟨bLL, hbLL, hbLLiff⟩ := kindsSpec.is_link_local to_
-  unfold table.Table.way; rw [hbLL, bind_ok]
-  cases bLL with
-  | true =>
-    have hLL : LinkLocal (addrOctets to_) := hbLLiff.mp rfl
-    simp only [↓reduceIte]
-    obtain ⟨s, hall, hs, _, _⟩ := Room.all_spec hPorts t.ports
-    have hrel' : PortsAddrsRel s.val v := hs.symm ▸ hrel
-    obtain ⟨b1, hb1, hb1iff⟩ := interface_owns_spec kindsSpec hrel' from_ to_
-    rw [hall, bind_ok, hb1, bind_ok]
-    cases b1 with
+  unfold table.Table.way
+  have hbind : ∀ (m : Result table.Way) (f : table.Way → Result table.Way)
+      (P : table.Way → Prop),
+      (∃ here, m = ok here ∧
+        (∀ hop, here = .Hop hop → hop = .Host ∧ ∃ port, from_ = .Port port ∧ is_made = false) ∧
+        here ≠ .NoRoute) →
+      (∀ here,
+        (∀ hop, here = .Hop hop → hop = .Host ∧ ∃ port, from_ = .Port port ∧ is_made = false) →
+        here ≠ .NoRoute →
+        ∃ w, f here = ok w ∧ P w) →
+      ∃ w, Std.bind m f = ok w ∧ P w := by
+    intro m f P ⟨here, hmeq, hhop, hnr⟩ hcont
+    obtain ⟨w, hw, hp⟩ := hcont here hhop hnr
+    exact ⟨w, by rw [hmeq, bind_ok]; exact hw, hp⟩
+  apply hbind
+  · cases from_ with
+    | Host => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
+    | Port p => cases is_made with
+      | true => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
+      | false => exact ⟨.Hop .Host, rfl, fun hop h => ⟨(table.Way.Hop.inj h).symm, p, rfl, rfl⟩, fun h => (by cases h)⟩
+  · intro here hhere_hop hhere_nr
+    obtain ⟨bGrp, hbGrp, hbGrpiff⟩ := kindsSpec.is_group to_
+    rw [hbGrp, bind_ok]
+    cases bGrp with
     | true =>
-      exact ⟨.Hop .Host, rfl, fun hop hh => (by
-        obtain rfl := table.Way.Hop.inj hh; exact .mine (hb1iff.mp rfl)), fun h => (by cases h)⟩
-    | false =>
-      have hnmine : ¬ v.Mine from_ (addrOctets to_) := fun h => by have ht := hb1iff.mpr h; cases ht
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      cases from_ with
-      | Host => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
-      | Port port =>
-        obtain ⟨b2, hb2, hb2iff⟩ := kindsSpec.is_v4 to_
-        dsimp only; rw [hb2, bind_ok]
-        by_cases hc : is_made || (¬ b2)
-        · obtain ⟨hip, hout⟩ := Way.table_out_of_spec port to_
-          refine ⟨.Hop (.Port port to_), (by simp only [hc, ↓reduceIte, hip]), fun hop hh => ?_, fun h => (by cases h)⟩
+      have hGrp : Group (addrOctets to_) := hbGrpiff.mp rfl
+      simp only [↓reduceIte]
+      obtain ⟨ro, hro, _, hro_some⟩ := table_route_for_spec hPorts hRoutes t hrel hroutes htime to_
+      rw [hro, bind_ok]
+      cases ro with
+      | none =>
+        exact ⟨here, rfl, fun hop hh => (by
+          obtain ⟨rfl, p, hf, hm⟩ := hhere_hop hop hh; exact .group ⟨hf, hm⟩ (Or.inl hGrp)),
+          fun h => (hhere_nr h).elim⟩
+      | some r =>
+        rcases r with ⟨rport, rroute⟩
+        obtain ⟨b2, hb2, hb2iff⟩ := Packets.is_group_of_link_spec to_
+        have hao : addrOctets rroute.cidr.address = octetsOf rroute.cidr.address := by
+          cases rroute.cidr.address <;> rfl
+        obtain ⟨b3, hb3, hb3iff⟩ := kindsSpec.is_group rroute.cidr.address
+        simp only [uncurry_apply_pair, hb2, bind_ok, CidrFacts.address_eq, hb3]
+        by_cases hc : (¬ b2) && b3
+        · obtain ⟨hip, hout⟩ := Way.table_out_of_spec rport to_
+          refine ⟨.Hop (.Port rport to_), (by simp only [hc, ↓reduceIte, hip]), fun hop hh => ?_, fun h => (by cases h)⟩
           obtain rfl := table.Way.Hop.inj hh
-          have hmay : is_made = true ∨ (addrOctets to_).length = 16 := by
-            cases is_made with
-            | true => exact Or.inl rfl
-            | false =>
-              cases b2 with
-              | true => simp at hc
-              | false =>
-                right
-                have hne4 : (addrOctets to_).length ≠ 4 := fun h => by have ht := hb2iff.mpr h; cases ht
-                have hl := addrOctets_len to_
-                cases hto : to_ with
-                | V4 _ => rw [hto] at hl hne4; exact (hne4 hl).elim
-                | V6 _ => rw [hto] at hl; exact hl
-          exact .back rfl hLL hnmine hmay hout
-        · exact ⟨.Never, (by rw [ite_eq_right hc]), fun _ h => (by cases h), fun h => (by cases h)⟩
-  | false =>
-    have hnLL : ¬ LinkLocal (addrOctets to_) := fun h => by have ht := hbLLiff.mpr h; cases ht
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    have hbind : ∀ (m : Result table.Way) (f : table.Way → Result table.Way)
-        (P : table.Way → Prop),
-        (∃ here, m = ok here ∧
-          (∀ hop, here = .Hop hop → hop = .Host ∧ ∃ port, from_ = .Port port ∧ is_made = false) ∧
-          here ≠ .NoRoute) →
-        (∀ here,
-          (∀ hop, here = .Hop hop → hop = .Host ∧ ∃ port, from_ = .Port port ∧ is_made = false) →
-          here ≠ .NoRoute →
-          ∃ w, f here = ok w ∧ P w) →
-        ∃ w, Std.bind m f = ok w ∧ P w := by
-      intro m f P ⟨here, hmeq, hhop, hnr⟩ hcont
-      obtain ⟨w, hw, hp⟩ := hcont here hhop hnr
-      exact ⟨w, by rw [hmeq, bind_ok]; exact hw, hp⟩
-    apply hbind
-    · cases from_ with
-      | Host => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
-      | Port p => cases is_made with
-        | true => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
-        | false => exact ⟨.Hop .Host, rfl, fun hop h => ⟨(table.Way.Hop.inj h).symm, p, rfl, rfl⟩, fun h => (by cases h)⟩
-    · intro here hhere_hop hhere_nr
-      obtain ⟨bGrp, hbGrp, hbGrpiff⟩ := kindsSpec.is_group to_
-      rw [hbGrp, bind_ok]
-      cases bGrp with
-      | true =>
-        have hGrp : Group (addrOctets to_) := hbGrpiff.mp rfl
-        simp only [↓reduceIte]
-        obtain ⟨ro, hro, _, hro_some⟩ := table_route_for_spec hPorts hRoutes t hrel hroutes htime to_
-        rw [hro, bind_ok]
-        cases ro with
-        | none =>
-          exact ⟨here, rfl, fun hop hh => (by
+          have hnb2 : b2 = false := by cases b2 with | false => rfl | true => simp at hc
+          have hb3t : b3 = true := by cases b3 with | true => rfl | false => simp at hc
+          have hnGL : ¬ GroupOfLink (addrOctets to_) := fun h => by
+            have ht := hb2iff.mpr ((addrOctets_eq to_).symm ▸ h); rw [hnb2] at ht; cases ht
+          have hGrc : Group (octetsOf rroute.cidr.address) :=
+            hao ▸ hb3iff.mp hb3t
+          exact .groupRoute ⟨hGrp, hnGL⟩ (hro_some _ rfl) hGrc hout
+        · exact ⟨here, (by rw [ite_eq_right hc]), fun hop hh => (by
             obtain ⟨rfl, p, hf, hm⟩ := hhere_hop hop hh; exact .group ⟨hf, hm⟩ (Or.inl hGrp)),
             fun h => (hhere_nr h).elim⟩
-        | some r =>
-          rcases r with ⟨rport, rroute⟩
-          obtain ⟨b2, hb2, hb2iff⟩ := Packets.is_group_of_link_spec to_
-          have hao : addrOctets rroute.cidr.address = octetsOf rroute.cidr.address := by
-            cases rroute.cidr.address <;> rfl
-          obtain ⟨b3, hb3, hb3iff⟩ := kindsSpec.is_group rroute.cidr.address
-          simp only [uncurry_apply_pair, hb2, bind_ok, CidrFacts.address_eq, hb3]
-          by_cases hc : (¬ b2) && b3
-          · obtain ⟨hip, hout⟩ := Way.table_out_of_spec rport to_
-            refine ⟨.Hop (.Port rport to_), (by simp only [hc, ↓reduceIte, hip]), fun hop hh => ?_, fun h => (by cases h)⟩
-            obtain rfl := table.Way.Hop.inj hh
-            have hnb2 : b2 = false := by cases b2 with | false => rfl | true => simp at hc
-            have hb3t : b3 = true := by cases b3 with | true => rfl | false => simp at hc
-            have hnGL : ¬ GroupOfLink (addrOctets to_) := fun h => by
-              have ht := hb2iff.mpr ((addrOctets_eq to_).symm ▸ h); rw [hnb2] at ht; cases ht
-            have hGrc : Group (octetsOf rroute.cidr.address) :=
-              hao ▸ hb3iff.mp hb3t
-            exact .groupRoute ⟨hGrp, hnGL⟩ (hro_some _ rfl) hGrc hout
-          · exact ⟨here, (by rw [ite_eq_right hc]), fun hop hh => (by
-              obtain ⟨rfl, p, hf, hm⟩ := hhere_hop hop hh; exact .group ⟨hf, hm⟩ (Or.inl hGrp)),
-              fun h => (hhere_nr h).elim⟩
-      | false =>
-        have hnGrp : ¬ Group (addrOctets to_) := fun h => by have ht := hbGrpiff.mpr h; cases ht
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨bUni, hbUni, _⟩ := Packets.is_unicast_spec to_
-        rw [hbUni, bind_ok]
-        cases bUni with
-        | false => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
+    | false =>
+      have hnGrp : ¬ Group (addrOctets to_) := fun h => by have ht := hbGrpiff.mpr h; cases ht
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨bUni, hbUni, _⟩ := Packets.is_unicast_spec to_
+      rw [hbUni, bind_ok]
+      cases bUni with
+      | false => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
+      | true =>
+        simp only [↓reduceIte]
+        obtain ⟨s, hall, hs, _, _⟩ := Room.all_spec hPorts t.ports
+        have hrel' : PortsAddrsRel s.val v := hs.symm ▸ hrel
+        obtain ⟨b3, hb3, hb3iff⟩ := interface_owns_spec kindsSpec hrel' from_ to_
+        rw [hall, bind_ok, hb3, bind_ok]
+        cases b3 with
         | true =>
-          simp only [↓reduceIte]
-          obtain ⟨s, hall, hs, _, _⟩ := Room.all_spec hPorts t.ports
-          have hrel' : PortsAddrsRel s.val v := hs.symm ▸ hrel
-          obtain ⟨b3, hb3, hb3iff⟩ := interface_owns_spec kindsSpec hrel' from_ to_
-          rw [hall, bind_ok, hb3, bind_ok]
-          cases b3 with
+          exact ⟨.Hop .Host, rfl, fun hop hh => (by
+            obtain rfl := table.Way.Hop.inj hh; exact .mine (hb3iff.mp rfl)), fun h => (by cases h)⟩
+        | false =>
+          have hnmine : ¬ v.Mine from_ (addrOctets to_) := fun h => by have ht := hb3iff.mpr h; cases ht
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          obtain ⟨bLL, hbLL, hbLLiff⟩ := kindsSpec.is_link_local to_
+          rw [hbLL, bind_ok]
+          cases bLL with
           | true =>
-            exact ⟨.Hop .Host, rfl, fun hop hh => (by
-              obtain rfl := table.Way.Hop.inj hh; exact .mine (hb3iff.mp rfl)), fun h => (by cases h)⟩
+            have hLL : LinkLocal (addrOctets to_) := hbLLiff.mp rfl
+            simp only [↓reduceIte]
+            cases from_ with
+            | Host => exact ⟨.Never, rfl, fun _ h => (by cases h), fun h => (by cases h)⟩
+            | Port port =>
+              obtain ⟨b2, hb2, hb2iff⟩ := kindsSpec.is_v4 to_
+              dsimp only; rw [hb2, bind_ok]
+              by_cases hc : is_made || (¬ b2)
+              · obtain ⟨hip, hout⟩ := Way.table_out_of_spec port to_
+                refine ⟨.Hop (.Port port to_), (by simp only [hc, ↓reduceIte, hip]), fun hop hh => ?_, fun h => (by cases h)⟩
+                obtain rfl := table.Way.Hop.inj hh
+                have hmay : is_made = true ∨ (addrOctets to_).length = 16 := by
+                  cases is_made with
+                  | true => exact Or.inl rfl
+                  | false =>
+                    cases b2 with
+                    | true => simp at hc
+                    | false =>
+                      right
+                      have hne4 : (addrOctets to_).length ≠ 4 := fun h => by have ht := hb2iff.mpr h; cases ht
+                      have hl := addrOctets_len to_
+                      cases hto : to_ with
+                      | V4 _ => rw [hto] at hl hne4; exact (hne4 hl).elim
+                      | V6 _ => rw [hto] at hl; exact hl
+                exact .back rfl hLL hnmine hmay hout
+              · exact ⟨.Never, (by rw [ite_eq_right hc]), fun _ h => (by cases h), fun h => (by cases h)⟩
           | false =>
-            have hnmine : ¬ v.Mine from_ (addrOctets to_) := fun h => by have ht := hb3iff.mpr h; cases ht
+            have hnLL : ¬ LinkLocal (addrOctets to_) := fun h => by have ht := hbLLiff.mpr h; cases ht
             have hFar : v.Far from_ (addrOctets to_) := ⟨hnLL, hnGrp, hnmine⟩
             simp only [Bool.false_eq_true, ↓reduceIte]
             obtain ⟨ro, hro, hro_none, hro_some⟩ := table_route_for_spec hPorts hRoutes t hrel hroutes htime to_

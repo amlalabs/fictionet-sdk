@@ -141,68 +141,62 @@ theorem table_way_bounded {Ports Routes D : Type}
   obtain ⟨ports, hall, _, hlen, _⟩ := Room.all_spec hPorts t.ports
   unfold Counted.table.Table.way
   refine Bounded.bind_tick_sub ?_ (by omega)
-  refine Bounded.bind_sub (Counted.kinds.is_link_local.bounded to_) (fun bLL _ _ => ?_) (by omega)
-  cases bLL with
+  have hhere : Bounded (match from_ with
+      | .Host => _root_.Counted.C.pure table.Way.Never
+      | .Port _ => if is_made then _root_.Counted.C.pure table.Way.Never
+          else _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)) 0 := by
+    cases from_ with
+    | Host => exact Bounded.pure_le _ _
+    | Port _ => cases is_made <;> exact Bounded.pure_le _ _
+  refine Bounded.bind_sub hhere (fun _ _ _ => ?_) (by omega)
+  refine Bounded.bind_sub (Counted.kinds.is_group.bounded to_) (fun b1 _ _ => ?_) (by omega)
+  cases b1 with
   | true =>
     simp only [↓reduceIte]
-    refine Bounded.storage_known_sub hall ?_ (by omega)
-    refine Bounded.bind_sub (hOwns ports hlen from_ to_) (fun b1 _ _ => ?_) (by omega)
-    cases b1 with
-    | true => exact Bounded.pure_le _ _
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      cases from_ with
-      | Host => exact Bounded.pure_le _ _
-      | Port port =>
-        refine Bounded.bind_sub (Counted.kinds.is_v4.bounded to_) (fun b2 _ _ => ?_) (by omega)
-        by_cases hc : is_made || (¬ b2)
-        · simp only [hc, ↓reduceIte]
-          exact (Counted.table.out_of.bounded port to_).mono (by omega)
-        · simp only [hc]
-          exact Bounded.pure_le _ _
+    refine Bounded.bind_sub (table_route_for_bounded portRoom hRoutes t to_)
+      (fun o _ _ => ?_) (by omega)
+    cases o with
+    | none => exact Bounded.pure_le _ _
+    | some p =>
+      rcases p with ⟨port, route⟩
+      dsimp only
+      refine Bounded.bind_sub (Counted.kinds.is_group_of_link.bounded to_)
+        (fun b2 _ _ => ?_) (by omega)
+      refine Bounded.bind_sub (fictionet_core.Counted.addresses.Cidr.impl.address.bounded route.cidr)
+        (fun a _ _ => ?_) (by omega)
+      refine Bounded.bind_sub (Counted.kinds.is_group.bounded a)
+        (fun b3 _ _ => ?_) (by omega)
+      by_cases hc : (¬ b2) && b3
+      · simp only [hc, ↓reduceIte]
+        exact (Counted.table.out_of.bounded port to_).mono (by omega)
+      · simp only [hc]
+        exact Bounded.pure_le _ _
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
-    have hhere : Bounded (match from_ with
-        | .Host => _root_.Counted.C.pure table.Way.Never
-        | .Port _ => if is_made then _root_.Counted.C.pure table.Way.Never
-            else _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)) 0 := by
-      cases from_ with
-      | Host => exact Bounded.pure_le _ _
-      | Port _ => cases is_made <;> exact Bounded.pure_le _ _
-    refine Bounded.bind_sub hhere (fun _ _ _ => ?_) (by omega)
-    refine Bounded.bind_sub (Counted.kinds.is_group.bounded to_) (fun b1 _ _ => ?_) (by omega)
-    cases b1 with
+    refine Bounded.bind_sub (hUni to_) (fun b2 _ _ => ?_) (by omega)
+    cases b2 with
+    | false => exact Bounded.pure_le _ _
     | true =>
       simp only [↓reduceIte]
-      refine Bounded.bind_sub (table_route_for_bounded portRoom hRoutes t to_)
-        (fun o _ _ => ?_) (by omega)
-      cases o with
-      | none => exact Bounded.pure_le _ _
-      | some p =>
-        rcases p with ⟨port, route⟩
-        dsimp only
-        refine Bounded.bind_sub (Counted.kinds.is_group_of_link.bounded to_)
-          (fun b2 _ _ => ?_) (by omega)
-        refine Bounded.bind_sub (fictionet_core.Counted.addresses.Cidr.impl.address.bounded route.cidr)
-          (fun a _ _ => ?_) (by omega)
-        refine Bounded.bind_sub (Counted.kinds.is_group.bounded a)
-          (fun b3 _ _ => ?_) (by omega)
-        by_cases hc : (¬ b2) && b3
-        · simp only [hc, ↓reduceIte]
-          exact (Counted.table.out_of.bounded port to_).mono (by omega)
-        · simp only [hc]
-          exact Bounded.pure_le _ _
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      refine Bounded.bind_sub (hUni to_) (fun b2 _ _ => ?_) (by omega)
-      cases b2 with
-      | false => exact Bounded.pure_le _ _
-      | true =>
-        simp only [↓reduceIte]
-        refine Bounded.storage_known_sub hall ?_ (by omega)
-        refine Bounded.bind_sub (hOwns ports hlen from_ to_) (fun b3 _ _ => ?_) (by omega)
-        cases b3 with
-        | true => exact Bounded.pure_le _ _
+      refine Bounded.storage_known_sub hall ?_ (by omega)
+      refine Bounded.bind_sub (hOwns ports hlen from_ to_) (fun b3 _ _ => ?_) (by omega)
+      cases b3 with
+      | true => exact Bounded.pure_le _ _
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        refine Bounded.bind_sub (Counted.kinds.is_link_local.bounded to_) (fun bLL _ _ => ?_) (by omega)
+        cases bLL with
+        | true =>
+          simp only [↓reduceIte]
+          cases from_ with
+          | Host => exact Bounded.pure_le _ _
+          | Port port =>
+            refine Bounded.bind_sub (Counted.kinds.is_v4.bounded to_) (fun b4 _ _ => ?_) (by omega)
+            by_cases hc : is_made || (¬ b4)
+            · simp only [hc, ↓reduceIte]
+              exact (Counted.table.out_of.bounded port to_).mono (by omega)
+            · simp only [hc]
+              exact Bounded.pure_le _ _
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte]
           refine Bounded.bind_sub (table_route_for_bounded portRoom hRoutes t to_)
@@ -395,14 +389,18 @@ theorem table_answerer_bounded {Ports Routes D : Type}
 
 /-- `Table::why_not_for_host` step bound. -/
 theorem table_why_not_for_host_bounded {Ports Routes D : Type}
-    (portRoom : room.Room Ports (interface.Port D))
+    {portRoom : room.Room Ports (interface.Port D)}
+    {portsIn : Ports → List (interface.Port D)}
+    (hPorts : Keeps portRoom portsIn)
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (t : table.Table Ports Routes) (from_ : rules.Origin) (is_made : Bool)
-    (seen : header.Seen) {E A : Nat}
+    (seen : header.Seen) {E U B A : Nat}
     (hEcho : Bounded (Counted.header.is_echo_request seen) E)
+    (hUni : Bounded (Counted.kinds.is_unicast seen.source) U)
+    (hBcast : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.broadcasts s p seen.source) B)
     (hAns : Bounded (Counted.table.Table.answerer portRoom routeRoom t from_ seen) A) :
     Bounded (Counted.table.Table.why_not_for_host portRoom routeRoom t from_ is_made seen)
-      (1 + E + A) := by
+      (3 + E + U + (portsIn t.ports).length * (1 + B) + A) := by
   unfold Counted.table.Table.why_not_for_host
   refine Bounded.bind_tick_sub ?_ (by omega)
   cases is_made with
@@ -414,10 +412,18 @@ theorem table_why_not_for_host_bounded {Ports Routes D : Type}
     | false => cases t.has_net <;> exact Bounded.pure_le _ _
     | true =>
       simp only [↓reduceIte]
-      refine Bounded.bind_sub hAns (fun o _ _ => ?_) (by omega)
-      cases o with
-      | some _ => exact Bounded.pure_le _ _
-      | none => cases t.has_net <;> exact Bounded.pure_le _ _
+      refine Bounded.bind_sub hUni (fun b1 _ _ => ?_) (by omega)
+      cases b1 with
+      | false => exact Bounded.pure_le _ _
+      | true =>
+        simp only [↓reduceIte]
+        refine Bounded.bind_sub (table_broadcast_port_bounded hPorts routeRoom t seen.source hBcast)
+          (fun _ _ _ => ?_) (by omega)
+        refine Bounded.ite_same (fun _ => Bounded.pure_le _ _) (fun _ => ?_)
+        refine Bounded.bind_sub hAns (fun o _ _ => ?_) (by omega)
+        cases o with
+        | some _ => exact Bounded.pure_le _ _
+        | none => cases t.has_net <;> exact Bounded.pure_le _ _
 
 /-- `Table::why_not_out` step bound. -/
 theorem table_why_not_out_bounded {Ports Routes D : Type}

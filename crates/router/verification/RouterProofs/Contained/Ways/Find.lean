@@ -206,7 +206,7 @@ theorem table_why_not_for_host_spec (hPorts : Keeps portRoom portsIn)
     ∃ o, table.Table.why_not_for_host portRoom routeRoom t from_ is_made seen = ok o ∧
       (o = none → t.has_net = true) ∧
       (∀ fate, o = some fate →
-        fate = .Drop .NoPort ∨
+        (∃ e, fate = .Drop e) ∨
         ∃ me, fate = .Answer me ∧ is_made = false ∧ header.is_echo_request seen = ok true ∧
           v.AnswersEcho k (addrOctets me) ∧ (addrOctets me).length = (source k.octets).length) := by
   unfold table.Table.why_not_for_host
@@ -214,7 +214,7 @@ theorem table_why_not_for_host_spec (hPorts : Keeps portRoom portsIn)
   | true =>
     cases hnet : t.has_net with
     | true => exact ⟨none, rfl, fun _ => rfl, fun _ h => (by cases h)⟩
-    | false => exact ⟨some (.Drop .NoPort), rfl, fun h => (by cases h), fun _ h => Or.inl (Option.some.inj h).symm⟩
+    | false => exact ⟨some (.Drop .NoPort), rfl, fun h => (by cases h), fun _ h => Or.inl ⟨.NoPort, (Option.some.inj h).symm⟩⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨be, hbe, _⟩ := Library.ok_of_spec (Messages.is_echo_request_semantic hs)
@@ -223,20 +223,33 @@ theorem table_why_not_for_host_spec (hPorts : Keeps portRoom portsIn)
     | false =>
       cases hnet : t.has_net with
       | true => exact ⟨none, rfl, fun _ => rfl, fun _ h => (by cases h)⟩
-      | false => exact ⟨some (.Drop .NoPort), rfl, fun h => (by cases h), fun _ h => Or.inl (Option.some.inj h).symm⟩
+      | false => exact ⟨some (.Drop .NoPort), rfl, fun h => (by cases h), fun _ h => Or.inl ⟨.NoPort, (Option.some.inj h).symm⟩⟩
     | true =>
       simp only [↓reduceIte]
-      obtain ⟨o, ho, hsp⟩ := table_answerer_spec hPorts t hrel hs hsrc hoct
-      rw [ho, bind_ok]
-      cases o with
-      | some me =>
-        obtain ⟨hans, hlen⟩ := hsp me rfl
-        exact ⟨some (.Answer me), rfl, fun h => (by cases h),
-          fun _ h => Or.inr ⟨me, (Option.some.inj h).symm, trivial, trivial, hans, hlen⟩⟩
-      | none =>
-        cases hnet : t.has_net with
-        | true => exact ⟨none, rfl, fun _ => rfl, fun _ h => (by cases h)⟩
-        | false => exact ⟨some (.Drop .NoPort), rfl, fun h => (by cases h), fun _ h => Or.inl (Option.some.inj h).symm⟩
+      obtain ⟨bu, hbu, _⟩ := Packets.is_unicast_spec seen.source
+      rw [hbu, bind_ok]
+      cases bu with
+      | false =>
+        exact ⟨some (.Drop .Unrouted), rfl, fun h => (by cases h),
+          fun _ h => Or.inl ⟨.Unrouted, (Option.some.inj h).symm⟩⟩
+      | true =>
+        simp only [↓reduceIte]
+        obtain ⟨ob, hob, _, _⟩ := table_broadcast_port_spec kindsSpec hPorts routeRoom t hrel seen.source
+        rw [hob, bind_ok]
+        split
+        · exact ⟨some (.Drop .Unrouted), rfl, fun h => (by cases h),
+            fun _ h => Or.inl ⟨.Unrouted, (Option.some.inj h).symm⟩⟩
+        · obtain ⟨o, ho, hsp⟩ := table_answerer_spec hPorts t hrel hs hsrc hoct
+          rw [ho, bind_ok]
+          cases o with
+          | some me =>
+            obtain ⟨hans, hlen⟩ := hsp me rfl
+            exact ⟨some (.Answer me), rfl, fun h => (by cases h),
+              fun _ h => Or.inr ⟨me, (Option.some.inj h).symm, trivial, trivial, hans, hlen⟩⟩
+          | none =>
+            cases hnet : t.has_net with
+            | true => exact ⟨none, rfl, fun _ => rfl, fun _ h => (by cases h)⟩
+            | false => exact ⟨some (.Drop .NoPort), rfl, fun h => (by cases h), fun _ h => Or.inl ⟨.NoPort, (Option.some.inj h).symm⟩⟩
 
 /-! ## 3. `Table::why_not_out` and `Table::settle` -/
 
@@ -477,8 +490,8 @@ theorem table_settle_spec (hPorts : Keeps portRoom portsIn)
     | none =>
       exact ⟨_, rfl, rfl, fun _ => hnone rfl, fun _ _ h => (by cases h)⟩
     | some fate =>
-      rcases hsome fate rfl with rfl | ⟨me, rfl, hm, hec, hans, hlen⟩
-      · exact ⟨.Drop .NoPort, rfl, trivial⟩
+      rcases hsome fate rfl with ⟨e, rfl⟩ | ⟨me, rfl, hm, hec, hans, hlen⟩
+      · exact ⟨.Drop e, rfl, trivial⟩
       · exact ⟨.Answer me, rfl, rfl, hm, hec, hans, hlen⟩
   | Port port ip =>
     have hout : Out (.Port port ip) port.val (addrOctets ip) :=

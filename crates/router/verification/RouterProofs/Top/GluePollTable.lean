@@ -78,8 +78,10 @@ theorem glue_table_settle_v4_work (hPorts : Keeps portRoom portsIn)
     Bounded (Counted.table.Table.settle portRoom routeRoom t from_ false seen found hop)
       (450 + seen.octets.length + 260 * (portsIn t.ports).length) := by
   obtain ⟨ports, hall, _, hplen, _⟩ := Room.all_spec hPorts t.ports
+  have hb := glue_broadcasts_le
   have hcA : 4 + 1 + 90 + 64 + Counted.kinds.is_group_of_routers.cost +
-      fictionet_proto_ip.Counted.icmp.read.cost + 180 + 2 ≤ 450 := by cost_norm; omega
+      fictionet_proto_ip.Counted.icmp.read.cost + 180 + Work.Kinds.isUnicastCost + 4 ≤ 450 := by
+    unfold Work.Kinds.isUnicastCost; cost_norm; omega
   have hans : Bounded (Counted.table.Table.answerer portRoom routeRoom t from_ seen)
       (4 + (1 + 29 * (portsIn t.ports).length) + (90 + 89 * (portsIn t.ports).length) +
         64 + Counted.kinds.is_group_of_routers.cost + (portsIn t.ports).length * 65) := by
@@ -111,8 +113,9 @@ theorem glue_table_settle_v4_work (hPorts : Keeps portRoom portsIn)
           cases from_ with
           | Host => exact (Work.table_source_towards_bounded hPorts routeRoom t .Host seen.source hsrc4).mono (by omega)
           | Port p => exact (hsrc4 ports p).mono (by omega)
-  have hhost := Work.table_why_not_for_host_bounded portRoom routeRoom t from_ false seen
-    (Work.Header.is_echo_request_work seen) hans
+  have hhost := Work.table_why_not_for_host_bounded hPorts routeRoom t from_ false seen
+    (Work.Header.is_echo_request_work seen) (Work.Kinds.is_unicast_work seen.source)
+    (fun s p => (Work.Interface.broadcasts_work s p seen.source).mono hb) hans
   exact (Work.table_settle_bounded portRoom routeRoom t from_ false seen found hop hhost
     (fun arr p a => glue_why_not_out_work portRoom routeRoom portsIn hPorts t arr seen p a)).mono (by omega)
 
@@ -122,8 +125,10 @@ theorem glue_table_settle_any_work (hPorts : Keeps portRoom portsIn)
     Bounded (Counted.table.Table.settle portRoom routeRoom t from_ false seen found hop)
       (2600 + seen.octets.length + 2374 * (portsIn t.ports).length) := by
   obtain ⟨ports, hall, _, hplen, _⟩ := Room.all_spec hPorts t.ports
+  have hb := glue_broadcasts_le
   have hcA : 4 + 1 + 90 + 2180 + Counted.kinds.is_group_of_routers.cost +
-      fictionet_proto_ip.Counted.icmp.read.cost + 180 + 2 ≤ 2600 := by cost_norm; omega
+      fictionet_proto_ip.Counted.icmp.read.cost + 180 + Work.Kinds.isUnicastCost + 4 ≤ 2600 := by
+    unfold Work.Kinds.isUnicastCost; cost_norm; omega
   have hans : Bounded (Counted.table.Table.answerer portRoom routeRoom t from_ seen)
       (4 + (1 + 29 * (portsIn t.ports).length) + (90 + 89 * (portsIn t.ports).length) +
         2180 + Counted.kinds.is_group_of_routers.cost + (portsIn t.ports).length * 2181) := by
@@ -155,8 +160,9 @@ theorem glue_table_settle_any_work (hPorts : Keeps portRoom portsIn)
           cases from_ with
           | Host => exact (Work.table_source_towards_bounded hPorts routeRoom t .Host seen.source hsrcA).mono (by omega)
           | Port p => exact (hsrcA ports p).mono (by omega)
-  have hhost := Work.table_why_not_for_host_bounded portRoom routeRoom t from_ false seen
-    (Work.Header.is_echo_request_work seen) hans
+  have hhost := Work.table_why_not_for_host_bounded hPorts routeRoom t from_ false seen
+    (Work.Header.is_echo_request_work seen) (Work.Kinds.is_unicast_work seen.source)
+    (fun s p => (Work.Interface.broadcasts_work s p seen.source).mono hb) hans
   exact (Work.table_settle_bounded portRoom routeRoom t from_ false seen found hop hhost
     (fun arr p a => glue_why_not_out_work portRoom routeRoom portsIn hPorts t arr seen p a)).mono (by omega)
 
@@ -689,23 +695,11 @@ theorem glue_settle_answer_family {t : table.Table Ports Routes}
     | none => cases Library.ok_inj w1
     | some wf =>
       obtain rfl := Library.ok_inj w1
-      unfold table.Table.why_not_for_host at hwh
-      cases isMade with
-      | true => cases hhn : t.has_net <;> simp [hhn] at hwh
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hwh
-        obtain ⟨b, _, wh1⟩ := Library.bind_ok_inv hwh
-        cases b with
-        | false => cases hhn : t.has_net <;> simp [hhn] at wh1
-        | true =>
-          simp only [↓reduceIte] at wh1
-          obtain ⟨oa, hoa, wh2⟩ := Library.bind_ok_inv wh1
-          cases oa with
-          | none => cases hhn : t.has_net <;> simp [hhn] at wh2
-          | some me' =>
-            have hEq := Option.some.inj (Library.ok_inj wh2)
-            cases hEq
-            exact answerer_same_family portRoom routeRoom t from_ seen me hvs hoa
+      rcases Table.why_not_for_host_says hwh with h | ⟨_, h⟩ | ⟨me', h, _, _, hoa⟩
+      · cases h
+      · cases h
+      · obtain rfl := table.Fate.Answer.inj (Option.some.inj h)
+        exact answerer_same_family portRoom routeRoom t from_ seen me hvs hoa
 
 end GlueTableBounds
 
