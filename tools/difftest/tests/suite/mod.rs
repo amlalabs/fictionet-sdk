@@ -2,6 +2,7 @@ mod cookie_timestamps;
 mod determinism;
 mod full_send_buffer_busy_poll;
 mod harness;
+mod last_line;
 #[cfg(feature = "packetdrill")]
 mod packetdrill;
 mod syn_flood_arp_busy_poll;
