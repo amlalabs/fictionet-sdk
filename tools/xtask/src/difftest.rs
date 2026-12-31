@@ -80,7 +80,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         Ok(())
     } else {
         Err(Error::other(
-            "difftest: failures (the table above lists them)",
+            "difftest: Fictionet did not pass (listed above)",
         ))
     }
 }

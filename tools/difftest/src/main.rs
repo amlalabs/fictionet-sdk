@@ -368,13 +368,18 @@ fn main() -> ExitCode {
     {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
-    if !(dst_ok && long_ok && router_ok && http_ok && ssh_ok)
-        || cells
-            .iter()
-            .any(|c| c.pairing.subject_is_ours() && !c.passed())
-    {
-        ExitCode::FAILURE
-    } else {
+    let parts = [
+        ("dst", dst_ok),
+        ("router", router_ok),
+        ("long", long_ok),
+        ("http", http_ok),
+        ("ssh", ssh_ok),
+    ];
+    let (line, is_passed) = suite::closing(&cells, &parts);
+    println!("{line}");
+    if is_passed {
         ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }

@@ -1162,13 +1162,34 @@ fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
             );
         }
     }
-    let failed = cells.iter().filter(|c| !c.passed()).count();
-    let _ = writeln!(
-        out,
-        "\n{} runs, {failed} failed, {:.1} s",
-        cells.len(),
-        started.elapsed().as_secs_f64()
-    );
+    let (ours, others): (Vec<&Cell>, Vec<&Cell>) =
+        cells.iter().partition(|c| c.pairing.subject_is_ours());
+    let _ = writeln!(out, "\n{:.1} s", started.elapsed().as_secs_f64());
+    for (who, runs) in [
+        ("other stacks under test", others),
+        ("Fictionet under test", ours),
+    ] {
+        let failed = runs.iter().filter(|c| !c.passed()).count();
+        let _ = writeln!(out, "{who}: {} runs, {failed} failed", runs.len());
+    }
+}
+
+/// The last line of the command, and whether Fictionet passed: in `cells`,
+/// whatever other stacks did there, and in the parts that ran on their own,
+/// each with whether it passed.
+#[must_use]
+pub fn closing(cells: &[Cell], parts: &[(&str, bool)]) -> (String, bool) {
+    let has_failed = |c: &Cell| c.pairing.subject_is_ours() && !c.passed();
+    let mut failed = Vec::new();
+    if cells.iter().any(has_failed) {
+        failed.push("scenarios");
+    }
+    failed.extend(parts.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name));
+    if failed.is_empty() {
+        return ("Fictionet passed".into(), true);
+    }
+    let line = format!("Fictionet did not pass: {}", failed.join(", "));
+    (line, false)
 }
 
 /// The table, then every failure and note with its details.
