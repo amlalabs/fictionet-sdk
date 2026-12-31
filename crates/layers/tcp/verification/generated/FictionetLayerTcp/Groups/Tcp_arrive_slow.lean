@@ -18,7 +18,7 @@ public import FictionetLayerTcp.Groups.destination_group
 public import FictionetLayerTcp.Groups.transport_network
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_report
-public import FictionetLayerTcp.Groups.Tcp_take_with_mtu
+public import FictionetLayerTcp.Groups.Tcp_take
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -76,13 +76,12 @@ def Tcp.arrive_slow
         else
           let network ← transport_network d.endpoints
           let syns ← source_syns d.source_class
-          let i ← lift (d.traffic_class &&& 3#u8)
           let s ←
             fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
               { d with delivery := dd }
           let (_, self1) ←
-            Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8)
-              now mtu
+            Tcp.take memoryMemoryInst self network s syns d.traffic_class now
+              mtu
           ok (fictionet_core.layer.Arrival.Done, self1)
       else
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now

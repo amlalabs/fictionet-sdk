@@ -48,11 +48,8 @@ def cookie.Tcp.confirm_cookie
     let i2 ← lift (seg.flags &&& i1)
     if i2 = arrive.ACK
     then
-      let cookie_mtu ← if mtu = 0#u32
-                         then ok self.cookie_ack_mtu
-                         else ok mtu
       cookie.Tcp.open_cookie_listener memoryMemoryInst self «at» network
-        decoded seg syns now cookie_mtu
+        decoded seg syns now mtu
     else ok self
   else ok self
 

@@ -16,7 +16,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.source_syns
-public import FictionetLayerTcp.Groups.Tcp_take_with_mtu
+public import FictionetLayerTcp.Groups.Tcp_take
 public import FictionetLayerTcp.Groups.Tcp_arrive_slow
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,9 +85,9 @@ def Tcp.arrive_ready
                   fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
                     { d with delivery := dd }
                 let (_, self1) ←
-                  Tcp.take_with_mtu memoryMemoryInst self
+                  Tcp.take memoryMemoryInst self
                     (fictionet_proto_tcp.segment.Network.V4 source destination)
-                    s syns false now self.device_mtu
+                    s syns d.traffic_class now self.device_mtu
                 ok (fictionet_core.layer.Arrival.Done, self1)
               else
                 Tcp.arrive_slow memoryMemoryInst self now

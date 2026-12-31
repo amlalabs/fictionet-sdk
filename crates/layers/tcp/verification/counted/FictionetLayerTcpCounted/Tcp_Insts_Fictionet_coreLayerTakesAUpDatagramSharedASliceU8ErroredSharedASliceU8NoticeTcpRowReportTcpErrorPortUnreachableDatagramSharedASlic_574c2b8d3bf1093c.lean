@@ -4,8 +4,8 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpData
 import all FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
 public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram
 public import FictionetLayerTcpCounted.Tcp_arrive_ready
+public import FictionetLayerTcpCounted.Tcp_may_open
 public import FictionetLayerTcpCounted.Tcp_resets_before_answer
-public import FictionetLayerTcpCounted.asks_to_open
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,7 +41,7 @@ def Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
     | fictionet_interface_datagrams.Upward.Transport _ d =>
       let segment ←
         fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram d
-      let b ← asks_to_open segment
+      let b ← Tcp.may_open memoryMemoryInst self segment
       if b
       then
         let (b1, self1) ←
@@ -67,7 +67,7 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   (fictionet_interface_datagrams.Errored (Slice Std.U8)))  :
     Up (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below) (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below) := by
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.up
-  have := @fictionet_layer_tcp.Counted.asks_to_open.up
+  have := @fictionet_layer_tcp.Counted.Tcp.may_open.up
   have := @fictionet_layer_tcp.Counted.Tcp.resets_before_answer.up
   have := @fictionet_layer_tcp.Counted.Tcp.arrive_ready.up
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
@@ -84,7 +84,7 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   (fictionet_interface_datagrams.Errored (Slice Std.U8)))  :
     Down (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below) (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self now below) := by
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.down
-  have := @fictionet_layer_tcp.Counted.asks_to_open.down
+  have := @fictionet_layer_tcp.Counted.Tcp.may_open.down
   have := @fictionet_layer_tcp.Counted.Tcp.resets_before_answer.down
   have := @fictionet_layer_tcp.Counted.Tcp.arrive_ready.down
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive

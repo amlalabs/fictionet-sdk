@@ -562,6 +562,8 @@ public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.mapped_source
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_overflow
+public import FictionetLayerTcp.Groups.be32
+public import FictionetLayerTcp.Groups.cookie_Tcp_confirms_cookie
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
@@ -644,10 +646,10 @@ public import FictionetLayerTcp.Groups.Prepared_Insts_CoreCmpEq_assert_fields_ar
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.Tcp_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.same_addresses
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.place_after
 public import FictionetLayerTcp.Groups.bring_to_front_loop
-public import FictionetLayerTcp.Groups.same_remote_address
 public import FictionetLayerTcp.Groups.ISN_TICK_MICROS
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.destination_group
@@ -660,7 +662,6 @@ public import FictionetLayerTcp.Groups.FLOW_BUCKETS
 public import FictionetLayerTcp.Groups.FLOW_WAYS
 public import FictionetLayerTcp.Groups.FLOW_NONE
 public import FictionetLayerTcp.Groups.flow_of
-public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
@@ -712,11 +713,6 @@ public import FictionetLayerTcp.Groups.Tcp_take_predicted_state_ack
 public import FictionetLayerTcp.Groups.Tcp_take_predicted
 public import FictionetLayerTcp.Groups.Tcp_take_unfiled
 public import FictionetLayerTcp.Groups.Tcp_take
-public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
-public import FictionetLayerTcp.Groups.Tcp_take_general
-public import FictionetLayerTcp.Groups.Tcp_take_with_ce
-public import FictionetLayerTcp.Groups.Tcp_take_cookie_ack
-public import FictionetLayerTcp.Groups.Tcp_take_with_mtu
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
@@ -777,7 +773,7 @@ public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_at
-public import FictionetLayerTcp.Groups.Tcp_follows_same_host_loop
+public import FictionetLayerTcp.Groups.Tcp_follows_same_path_loop
 public import FictionetLayerTcp.Groups.Tcp_chosen_owed
 public import FictionetLayerTcp.Groups.Tcp_next_owed_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
@@ -829,6 +825,7 @@ public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_reset_first
 public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_may_open
 public import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 public import FictionetLayerTcp.Groups.Tcp_held_text_waits_loop
 public import FictionetLayerTcp.Groups.Tcp_host_set

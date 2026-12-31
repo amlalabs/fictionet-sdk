@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_Conn_unblocked
@@ -33,11 +34,32 @@ def conn.Conn.set_tos
   Result (conn.Conn B E)
   := do
   let i ← lift (tos &&& 252#u8)
+  let (s, b) ←
+    match self.incarnation.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, true)
+    | conn.State.SynSent => ok (conn.State.SynSent, true)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let i1 ← if b
+             then ok (tos &&& 252#u8)
+             else ok self.settings.listener_tos
   let self1 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      { self with settings := { self.settings with tos := i } }
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := s },
+          settings := { self.settings with tos := i, listener_tos := i1 }
+      }
   conn.Conn.unblocked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self1
 

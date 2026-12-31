@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.Tcp_next_owed_loop
 import all FictionetLayerTcp.Groups.Tcp_next_owed_loop
 public import FictionetLayerTcpCounted.Owed_wire_len
 public import FictionetLayerTcpCounted.Tcp_chosen_owed
-public import FictionetLayerTcpCounted.Tcp_follows_same_host_loop
+public import FictionetLayerTcpCounted.Tcp_follows_same_path_loop
 public import FictionetLayerTcpCounted.Tcp_owed_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -25,8 +25,8 @@ def Tcp.next_owed_loop
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
   C ((Option Std.Usize) × Clause0_Rows × Clause0_Owed × Std.Usize ×
     Std.Usize × Std.Usize × (Array Std.U8 32#usize) × (Option
-    cookie.CookieCodec) × (Option Std.U64) × Std.U32 × Std.U64 × Std.Usize
-    × Prepared × output.Built × Bool × Bool × (Option
+    cookie.CookieCodec) × (Option Std.U64) × Std.U64 × Std.Usize × Prepared
+    × output.Built × Bool × Bool × (Option
     fictionet_interface_datagrams.TooBig) × Std.U32 × Std.U64 × Std.U8 ×
     Std.U64 × Bool × Std.U64 × (Array (Array Std.U16 4#usize) 256#usize))
   := counted_do
@@ -35,7 +35,7 @@ def Tcp.next_owed_loop
   then
     _root_.Counted.tick.{0}
     let nth ← Tcp.chosen_owed memoryMemoryInst self
-    let b ← Tcp.follows_same_host memoryMemoryInst self nth
+    let b ← Tcp.follows_same_path memoryMemoryInst self nth
     if b
     then Tcp.next_owed_loop memoryMemoryInst { self with owed_behind := nth }
     else
@@ -45,17 +45,17 @@ def Tcp.next_owed_loop
       let i1 ← Owed.wire_len o
       _root_.Counted.C.pure (some i1, self.rows, self.owed, self.owed_start, self.owed_len,
         self.owed_behind, self.key, self.cookies, self.cookie_sent_at,
-        self.cookie_ack_mtu, self.generation, self.turn, Prepared.Reset,
-        self.built, self.reports_owed, self.advice_owed, self.too_big,
-        self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
-        self.text_untimed, self.clock, self.flows)
+        self.generation, self.turn, Prepared.Reset, self.built,
+        self.reports_owed, self.advice_owed, self.too_big, self.device_mtu,
+        self.micros, self.deferred_mask, self.deferred_at, self.text_untimed,
+        self.clock, self.flows)
   else
     _root_.Counted.C.pure (none, self.rows, self.owed, self.owed_start, self.owed_len,
       self.owed_behind, self.key, self.cookies, self.cookie_sent_at,
-      self.cookie_ack_mtu, self.generation, self.turn, Prepared.Nothing,
-      self.built, self.reports_owed, self.advice_owed, self.too_big,
-      self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
-      self.text_untimed, self.clock, self.flows)
+      self.generation, self.turn, Prepared.Nothing, self.built,
+      self.reports_owed, self.advice_owed, self.too_big, self.device_mtu,
+      self.micros, self.deferred_mask, self.deferred_at, self.text_untimed,
+      self.clock, self.flows)
 partial_fixpoint
 
 def Tcp.next_owed
@@ -67,8 +67,8 @@ def Tcp.next_owed
     Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
-  let (o, t, t1, i, i1, i2, a, o1, o2, i3, i4, i5, p, b, b1, b2, o3, i6, i7,
-    i8, i9, b3, i10, a1) ←
+  let (o, t, t1, i, i1, i2, a, o1, o2, i3, i4, p, b, b1, b2, o3, i5, i6, i7,
+    i8, b3, i9, a1) ←
     Tcp.next_owed_loop memoryMemoryInst self
   _root_.Counted.C.pure (o,
     {
@@ -80,20 +80,19 @@ def Tcp.next_owed
       key := a,
       cookies := o1,
       cookie_sent_at := o2,
-      cookie_ack_mtu := i3,
-      generation := i4,
-      turn := i5,
+      generation := i3,
+      turn := i4,
       prepared := p,
       built := b,
       reports_owed := b1,
       advice_owed := b2,
       too_big := o3,
-      device_mtu := i6,
-      micros := i7,
-      deferred_mask := i8,
-      deferred_at := i9,
+      device_mtu := i5,
+      micros := i6,
+      deferred_mask := i7,
+      deferred_at := i8,
       text_untimed := b3,
-      clock := i10,
+      clock := i9,
       flows := a1
     })
 
@@ -104,7 +103,7 @@ theorem Tcp.next_owed_loop.up
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)  :
     Up (fictionet_layer_tcp.Tcp.next_owed_loop memoryMemoryInst self) (Tcp.next_owed_loop memoryMemoryInst self) := by
   have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.up
-  have := @fictionet_layer_tcp.Counted.Tcp.follows_same_host.up
+  have := @fictionet_layer_tcp.Counted.Tcp.follows_same_path.up
   have := @fictionet_layer_tcp.Counted.Tcp.owed_at.up
   have := @fictionet_layer_tcp.Counted.Owed.wire_len.up
   apply (up_iff_okThen _ _).mpr
@@ -128,7 +127,7 @@ theorem Tcp.next_owed_loop.down
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)  :
     Down (fictionet_layer_tcp.Tcp.next_owed_loop memoryMemoryInst self) (Tcp.next_owed_loop memoryMemoryInst self) := by
   have := @fictionet_layer_tcp.Counted.Tcp.chosen_owed.down
-  have := @fictionet_layer_tcp.Counted.Tcp.follows_same_host.down
+  have := @fictionet_layer_tcp.Counted.Tcp.follows_same_path.down
   have := @fictionet_layer_tcp.Counted.Tcp.owed_at.down
   have := @fictionet_layer_tcp.Counted.Owed.wire_len.down
   apply (down_iff_okThen _ _).mpr

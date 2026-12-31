@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.same_ends
 import all FictionetLayerTcp.Groups.same_ends
+public import FictionetLayerTcpCounted.same_addresses
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,26 +21,17 @@ def same_ends (a : conn.Ends) (b : conn.Ends) :
   _root_.Counted.tick.{0}
   if (a.local_port != b.local_port) || (a.remote_port != b.remote_port)
   then _root_.Counted.C.pure false
-  else
-    match a.network with
-    | fictionet_proto_tcp.segment.Network.V4 s1 d1 =>
-      match b.network with
-      | fictionet_proto_tcp.segment.Network.V4 s2 d2 =>
-        _root_.Counted.C.pure ((s1 = s2) && (d1 = d2))
-      | fictionet_proto_tcp.segment.Network.V6 _ _ => _root_.Counted.C.pure false
-    | fictionet_proto_tcp.segment.Network.V6 s1 d1 =>
-      match b.network with
-      | fictionet_proto_tcp.segment.Network.V4 _ _ => _root_.Counted.C.pure false
-      | fictionet_proto_tcp.segment.Network.V6 s2 d2 =>
-        _root_.Counted.C.pure ((s1 = s2) && (d1 = d2))
+  else same_addresses a.network b.network
 
 theorem same_ends.up (a : conn.Ends) (b : conn.Ends)  :
     Up (fictionet_layer_tcp.same_ends a b) (same_ends a b) := by
+  have := @fictionet_layer_tcp.Counted.same_addresses.up
   unfold fictionet_layer_tcp.same_ends same_ends
   count_walk
 
 theorem same_ends.down (a : conn.Ends) (b : conn.Ends)  :
     Down (fictionet_layer_tcp.same_ends a b) (same_ends a b) := by
+  have := @fictionet_layer_tcp.Counted.same_addresses.down
   unfold fictionet_layer_tcp.same_ends same_ends
   count_walk
 

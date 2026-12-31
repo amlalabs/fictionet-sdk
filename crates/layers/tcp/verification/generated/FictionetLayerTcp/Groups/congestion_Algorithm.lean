@@ -42,6 +42,7 @@ structure conn.Settings where
   fin_timeout_ms : Std.U64
   reports : conn.ReportSwitch
   tos : Std.U8
+  listener_tos : Std.U8
   hop_limit : Option Std.U8
   offer_timestamps : Bool
   offer_ecn : conn.Ecn

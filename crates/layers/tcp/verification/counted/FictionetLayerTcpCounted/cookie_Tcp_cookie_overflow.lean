@@ -39,10 +39,9 @@ def cookie.Tcp.cookie_overflow
     let o ←
       Tcp.persistent_listener_slot memoryMemoryInst self network
         decoded.fields.destination_port
-    let b := core.option.Option.is_none o
-    if b
-    then _root_.Counted.C.pure (none, self)
-    else
+    match o with
+    | none => _root_.Counted.C.pure (none, self)
+    | some «at» =>
       let ends ←
         ends_of network decoded.fields.source_port
           decoded.fields.destination_port
@@ -53,13 +52,13 @@ def cookie.Tcp.cookie_overflow
       if i3 != arrive.SYN
       then
         let o1 ← cookie.Tcp.cookie_of memoryMemoryInst self ends seg now
-        let b1 := core.option.Option.is_some o1
-        if b1
+        let b := core.option.Option.is_some o1
+        if b
         then _root_.Counted.C.pure (some Arrived.Dropped, self)
         else _root_.Counted.C.pure (none, self)
       else
-        let b1 ← mapped_source network
-        if b1
+        let b ← mapped_source network
+        if b
         then _root_.Counted.C.pure (some Arrived.Dropped, self)
         else
           let route_mss ← conn.device_mss network mtu
@@ -85,20 +84,27 @@ def cookie.Tcp.cookie_overflow
               match reply.options.mss with
               | none => _root_.Counted.C.pure (none, self)
               | some syn_mss =>
-                let (b2, self1) ←
-                  Tcp.queue_owed memoryMemoryInst self
-                    {
-                      NO_RESET
-                        with
-                        ends,
-                        seq := reply.sequence,
-                        ack := reply.acknowledgment,
-                        flags := reply.flags,
-                        syn_mss
-                    }
-                if b2
-                then _root_.Counted.C.pure (some Arrived.Cookie, self1)
-                else _root_.Counted.C.pure (some Arrived.Untaken, self1)
+                let o2 ←
+                  _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+                    self.rows «at»)
+                match o2 with
+                | none => _root_.Counted.C.pure (none, self)
+                | some listener =>
+                  let (b1, self1) ←
+                    Tcp.queue_owed memoryMemoryInst self
+                      {
+                        NO_RESET
+                          with
+                          ends,
+                          seq := reply.sequence,
+                          ack := reply.acknowledgment,
+                          flags := reply.flags,
+                          syn_mss,
+                          tos := listener.settings.listener_tos
+                      }
+                  if b1
+                  then _root_.Counted.C.pure (some Arrived.Cookie, self1)
+                  else _root_.Counted.C.pure (some Arrived.Untaken, self1)
 
 theorem cookie.Tcp.cookie_overflow.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

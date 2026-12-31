@@ -2,11 +2,14 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 import all FictionetLayerTcp.Groups.Tcp_resets_before_answer
+public import FictionetLayerTcpCounted.Tcp_find_filed
 public import FictionetLayerTcpCounted.Tcp_find_for
 public import FictionetLayerTcpCounted.Tcp_flush_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.Tcp_tick_row_for_take
+public import FictionetLayerTcpCounted.asks_to_open
+public import FictionetLayerTcpCounted.cookie_Tcp_confirms_cookie
 public import FictionetLayerTcpCounted.ends_of
 public import FictionetLayerTcpCounted.transport_network
 public import CoreProofs.Lemmas.CountedBound
@@ -43,29 +46,63 @@ def Tcp.resets_before_answer
   let network ← transport_network endpoints
   let ends ← ends_of network source_port destination_port
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  let o ←
-    Tcp.find_for memoryMemoryInst self1 network source_port destination_port
-  let self2 ←
-    match o with
-    | none => _root_.Counted.C.pure self1
+  let filed ←
+    Tcp.find_filed memoryMemoryInst self1 network source_port destination_port
+  let found ←
+    match filed with
+    | none =>
+      Tcp.find_for memoryMemoryInst self1 network source_port destination_port
+    | some _ => _root_.Counted.C.pure filed
+  let (self2, ended) ←
+    match found with
+    | none => _root_.Counted.C.pure (self1, false)
     | some «at» =>
       counted_do
-      let (_, self3) ←
+      let (ended1, self3) ←
         Tcp.tick_row_for_take memoryMemoryInst self1 «at» now1
-      _root_.Counted.C.pure self3
-  let no_row ←
-    _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self2.rows)
-  let i4 ← Tcp.resets_first memoryMemoryInst self2 no_row ends
-  let s ←
-    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed)
-  let i5 := Slice.len s
-  let i6 ← _root_.Counted.lift (i5 - self2.owed_len)
-  if i4 > i6
-  then _root_.Counted.C.pure (false, self2)
+      _root_.Counted.C.pure (self3, ended1)
+  let found1 ←
+    if ended
+    then
+      Tcp.find_for memoryMemoryInst self2 network source_port destination_port
+    else _root_.Counted.C.pure found
+  let b ← asks_to_open segment
+  if b
+  then
+    let no_row ←
+      _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        self2.rows)
+    let i4 ← Tcp.resets_first memoryMemoryInst self2 no_row ends
+    let s ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed)
+    let i5 := Slice.len s
+    let i6 ← _root_.Counted.lift (i5 - self2.owed_len)
+    if i4 > i6
+    then _root_.Counted.C.pure (false, self2)
+    else
+      let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+      _root_.Counted.C.pure (true, self3)
   else
-    let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
-    _root_.Counted.C.pure (true, self3)
+    let b1 ←
+      cookie.Tcp.confirms_cookie memoryMemoryInst self2 found1 ends segment
+        now1
+    if b1
+    then
+      let no_row ←
+        _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+          self2.rows)
+      let i4 ← Tcp.resets_first memoryMemoryInst self2 no_row ends
+      let s ←
+        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+          self2.owed)
+      let i5 := Slice.len s
+      let i6 ← _root_.Counted.lift (i5 - self2.owed_len)
+      if i4 > i6
+      then _root_.Counted.C.pure (false, self2)
+      else
+        let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+        _root_.Counted.C.pure (true, self3)
+    else _root_.Counted.C.pure (true, self2)
 
 theorem Tcp.resets_before_answer.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -78,10 +115,13 @@ theorem Tcp.resets_before_answer.up
   have := @fictionet_layer_tcp.Counted.transport_network.up
   have := @fictionet_layer_tcp.Counted.ends_of.up
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
+  have := @fictionet_layer_tcp.Counted.Tcp.find_filed.up
   have := @fictionet_layer_tcp.Counted.Tcp.find_for.up
   have := @fictionet_layer_tcp.Counted.Tcp.tick_row_for_take.up
+  have := @fictionet_layer_tcp.Counted.asks_to_open.up
   have := @fictionet_layer_tcp.Counted.Tcp.resets_first.up
   have := @fictionet_layer_tcp.Counted.Tcp.flush_resets_first.up
+  have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirms_cookie.up
   unfold fictionet_layer_tcp.Tcp.resets_before_answer Tcp.resets_before_answer
   count_walk
 
@@ -96,10 +136,13 @@ theorem Tcp.resets_before_answer.down
   have := @fictionet_layer_tcp.Counted.transport_network.down
   have := @fictionet_layer_tcp.Counted.ends_of.down
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
+  have := @fictionet_layer_tcp.Counted.Tcp.find_filed.down
   have := @fictionet_layer_tcp.Counted.Tcp.find_for.down
   have := @fictionet_layer_tcp.Counted.Tcp.tick_row_for_take.down
+  have := @fictionet_layer_tcp.Counted.asks_to_open.down
   have := @fictionet_layer_tcp.Counted.Tcp.resets_first.down
   have := @fictionet_layer_tcp.Counted.Tcp.flush_resets_first.down
+  have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirms_cookie.down
   unfold fictionet_layer_tcp.Tcp.resets_before_answer Tcp.resets_before_answer
   count_walk
 

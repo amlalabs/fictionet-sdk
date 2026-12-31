@@ -16,7 +16,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpRowReport
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.asks_to_open
+public import FictionetLayerTcp.Groups.Tcp_may_open
 public import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 public import FictionetLayerTcp.Groups.Tcp_arrive_ready
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
@@ -68,7 +68,7 @@ def
     | fictionet_interface_datagrams.Upward.Transport _ d =>
       let segment ←
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
-      let b ← asks_to_open segment
+      let b ← Tcp.may_open memoryMemoryInst self segment
       if b
       then
         let (b1, self1) ←

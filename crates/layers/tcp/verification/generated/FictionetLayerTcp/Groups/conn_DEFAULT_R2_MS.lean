@@ -47,6 +47,7 @@ def conn.Settings.DEFAULT : conn.Settings :=
     fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
     reports := conn.ReportSwitch.On,
     tos := 0#u8,
+    listener_tos := 0#u8,
     hop_limit := none,
     offer_timestamps := false,
     offer_ecn := conn.Ecn.Off,

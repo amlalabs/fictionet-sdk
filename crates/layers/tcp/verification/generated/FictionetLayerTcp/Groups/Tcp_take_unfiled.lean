@@ -5,10 +5,10 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Arrived
+public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.flow_of
-public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.Tcp_find_for
 public import FictionetLayerTcp.Groups.Tcp_file_loop
 public import FictionetLayerTcp.Groups.Tcp_take_general_looked
@@ -38,7 +38,7 @@ def Tcp.take_unfiled
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32) :
   Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
@@ -63,16 +63,16 @@ def Tcp.take_unfiled
     Tcp.find_for memoryMemoryInst self network source_port destination_port
   match o with
   | none =>
-    Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
-      0#u32 Lookup.Missing
+    Tcp.take_general_looked memoryMemoryInst self network bytes syns
+      traffic_class now mtu Lookup.Missing
   | some «at» =>
     let (o1, self1) ←
       Tcp.take_predicted memoryMemoryInst self «at» bytes seq_wire ack_wire
         w3 w4 data_offset header_len flags window now
     match o1 with
     | none =>
-      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-        now 0#u32 (Lookup.Found «at»)
+      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns
+        traffic_class now mtu (Lookup.Found «at»)
     | some taken =>
       let b ←
         match taken with

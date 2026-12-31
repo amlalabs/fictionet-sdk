@@ -26,11 +26,32 @@ def conn.Conn.set_tos
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (tos &&& 252#u8))
+  let (s, b) ←
+    match self.incarnation.state with
+    | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
+    | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, true)
+    | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, true)
+    | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, true)
+    | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
+    | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
+    | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
+    | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+    | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+    | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
+  let i1 ← if b
+             then _root_.Counted.C.pure (tos &&& 252#u8)
+             else _root_.Counted.C.pure self.settings.listener_tos
   let self1 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      { self with settings := { self.settings with tos := i } }
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := s },
+          settings := { self.settings with tos := i, listener_tos := i1 }
+      }
   conn.Conn.unblocked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self1
 

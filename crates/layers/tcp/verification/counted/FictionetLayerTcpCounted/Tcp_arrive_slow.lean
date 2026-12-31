@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.Tcp_arrive_slow
 public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram
 public import FictionetLayerTcpCounted.Tcp_report
 public import FictionetLayerTcpCounted.Tcp_step_clock
-public import FictionetLayerTcpCounted.Tcp_take_with_mtu
+public import FictionetLayerTcpCounted.Tcp_take
 public import FictionetLayerTcpCounted.destination_group
 public import FictionetLayerTcpCounted.source_syns
 public import FictionetLayerTcpCounted.transport_network
@@ -60,13 +60,12 @@ def Tcp.arrive_slow
         else
           let network ← transport_network d.endpoints
           let syns ← source_syns d.source_class
-          let i ← _root_.Counted.lift (lift (d.traffic_class &&& 3#u8))
           let s ←
             fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram
               { d with delivery := dd }
           let (_, self1) ←
-            Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8)
-              now mtu
+            Tcp.take memoryMemoryInst self network s syns d.traffic_class now
+              mtu
           _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
       else
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
@@ -94,7 +93,7 @@ theorem Tcp.arrive_slow.up
   have := @fictionet_layer_tcp.Counted.transport_network.up
   have := @fictionet_layer_tcp.Counted.source_syns.up
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.up
-  have := @fictionet_layer_tcp.Counted.Tcp.take_with_mtu.up
+  have := @fictionet_layer_tcp.Counted.Tcp.take.up
   have := @fictionet_layer_tcp.Counted.Tcp.report.up
   unfold fictionet_layer_tcp.Tcp.arrive_slow Tcp.arrive_slow
   count_walk
@@ -114,7 +113,7 @@ theorem Tcp.arrive_slow.down
   have := @fictionet_layer_tcp.Counted.transport_network.down
   have := @fictionet_layer_tcp.Counted.source_syns.down
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.down
-  have := @fictionet_layer_tcp.Counted.Tcp.take_with_mtu.down
+  have := @fictionet_layer_tcp.Counted.Tcp.take.down
   have := @fictionet_layer_tcp.Counted.Tcp.report.down
   unfold fictionet_layer_tcp.Tcp.arrive_slow Tcp.arrive_slow
   count_walk

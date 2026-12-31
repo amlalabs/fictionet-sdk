@@ -40,7 +40,8 @@ def Tcp.take_general_looked
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) (looked : Lookup) :
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)
+  (looked : Lookup) :
   C (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := counted_do
@@ -84,8 +85,9 @@ def Tcp.take_general_looked
               ends_of network decoded.fields.source_port
                 decoded.fields.destination_port
             let r ← arrive.reset_for { seg with stamps := o }
+            let i2 ← _root_.Counted.lift (lift (traffic_class &&& 252#u8))
             let self2 ←
-              Tcp.owe_with_ts memoryMemoryInst self1 ends r 0#u8 none
+              Tcp.owe_with_ts memoryMemoryInst self1 ends r i2 none
                 seg_ts_present 0#u32 seg_ts_ecr
             _root_.Counted.C.pure (Arrived.Closed, self2)
         | some reply => _root_.Counted.C.pure (reply, self1)
@@ -116,8 +118,9 @@ def Tcp.take_general_looked
                   ends_of network decoded.fields.source_port
                     decoded.fields.destination_port
                 let r ← arrive.reset_for { seg with stamps := o }
+                let i2 ← _root_.Counted.lift (lift (traffic_class &&& 252#u8))
                 let self3 ←
-                  Tcp.owe_with_ts memoryMemoryInst self2 ends r 0#u8 none
+                  Tcp.owe_with_ts memoryMemoryInst self2 ends r i2 none
                     seg_ts_present 0#u32 seg_ts_ecr
                 _root_.Counted.C.pure (Arrived.Closed, self3)
             | some reply => _root_.Counted.C.pure (reply, self2)
@@ -187,6 +190,7 @@ def Tcp.take_general_looked
                         if mtu = 0#u32
                         then
                           counted_do
+                          let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                           let (r1, row2) ←
                             arrive_row_with
                               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -196,10 +200,12 @@ def Tcp.take_general_looked
                               row self2.key self2.micros decoded
                               { seg with stamps := o } bytes network
                               decoded.fields.source_port
-                              decoded.fields.destination_port ce tw_offers now
+                              decoded.fields.destination_port (i2 = 3#u8)
+                              tw_offers now
                           _root_.Counted.C.pure (row2, r1)
                         else
                           counted_do
+                          let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                           let (r1, row2) ←
                             arrive_row_with_mtu
                               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -209,8 +215,8 @@ def Tcp.take_general_looked
                               row self2.key self2.micros decoded
                               { seg with stamps := o } bytes network
                               decoded.fields.source_port
-                              decoded.fields.destination_port ce tw_offers now
-                              mtu
+                              decoded.fields.destination_port (i2 = 3#u8)
+                              tw_offers now mtu
                           _root_.Counted.C.pure (row2, r1)
                       let row2 ←
                         settle_taken_syn
@@ -227,7 +233,7 @@ def Tcp.take_general_looked
                         | arrive.Reply.Reset _ => _root_.Counted.C.pure false
                         | arrive.Reply.ResetAck _ => _root_.Counted.C.pure false
                       let b6 ←
-                        match row2.incarnation.state with
+                        match row.incarnation.state with
                         | conn.State.Closed => _root_.Counted.C.pure true
                         | conn.State.Listen => _root_.Counted.C.pure true
                         | conn.State.SynSent => _root_.Counted.C.pure false
@@ -242,8 +248,10 @@ def Tcp.take_general_looked
                       let (t2, i2, o3, i3) ←
                         if b5 || b6
                         then
+                          counted_do
+                          let tos ← _root_.Counted.lift (lift (traffic_class &&& 252#u8))
                           let t3 := row_mut_back (some row2)
-                          _root_.Counted.C.pure (t3, 0#u8, none, 0#u32)
+                          _root_.Counted.C.pure (t3, tos, none, 0#u32)
                         else
                           counted_do
                           let tos ←
@@ -323,6 +331,7 @@ def Tcp.take_general_looked
                     if mtu = 0#u32
                     then
                       counted_do
+                      let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                       let (r1, row2) ←
                         arrive_row_with
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -332,10 +341,12 @@ def Tcp.take_general_looked
                           row self2.key self2.micros decoded
                           { seg with stamps := o } bytes network
                           decoded.fields.source_port
-                          decoded.fields.destination_port ce tw_offers now
+                          decoded.fields.destination_port (i2 = 3#u8) tw_offers
+                          now
                       _root_.Counted.C.pure (row2, r1)
                     else
                       counted_do
+                      let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                       let (r1, row2) ←
                         arrive_row_with_mtu
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -345,7 +356,8 @@ def Tcp.take_general_looked
                           row self2.key self2.micros decoded
                           { seg with stamps := o } bytes network
                           decoded.fields.source_port
-                          decoded.fields.destination_port ce tw_offers now mtu
+                          decoded.fields.destination_port (i2 = 3#u8) tw_offers
+                          now mtu
                       _root_.Counted.C.pure (row2, r1)
                   let row2 ←
                     settle_taken_syn
@@ -362,7 +374,7 @@ def Tcp.take_general_looked
                     | arrive.Reply.Reset _ => _root_.Counted.C.pure false
                     | arrive.Reply.ResetAck _ => _root_.Counted.C.pure false
                   let b4 ←
-                    match row2.incarnation.state with
+                    match row.incarnation.state with
                     | conn.State.Closed => _root_.Counted.C.pure true
                     | conn.State.Listen => _root_.Counted.C.pure true
                     | conn.State.SynSent => _root_.Counted.C.pure false
@@ -377,8 +389,10 @@ def Tcp.take_general_looked
                   let (t2, i2, o3, i3) ←
                     if b3 || b4
                     then
+                      counted_do
+                      let tos ← _root_.Counted.lift (lift (traffic_class &&& 252#u8))
                       let t3 := row_mut_back (some row2)
-                      _root_.Counted.C.pure (t3, 0#u8, none, 0#u32)
+                      _root_.Counted.C.pure (t3, tos, none, 0#u32)
                     else
                       counted_do
                       let tos ←
@@ -486,6 +500,7 @@ def Tcp.take_general_looked
                       if mtu = 0#u32
                       then
                         counted_do
+                        let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                         let (r1, row2) ←
                           arrive_row_with
                             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -495,10 +510,12 @@ def Tcp.take_general_looked
                             row self2.key self2.micros decoded
                             { seg with stamps := o } bytes network
                             decoded.fields.source_port
-                            decoded.fields.destination_port ce tw_offers now
+                            decoded.fields.destination_port (i2 = 3#u8)
+                            tw_offers now
                         _root_.Counted.C.pure (row2, r1)
                       else
                         counted_do
+                        let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                         let (r1, row2) ←
                           arrive_row_with_mtu
                             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -508,8 +525,8 @@ def Tcp.take_general_looked
                             row self2.key self2.micros decoded
                             { seg with stamps := o } bytes network
                             decoded.fields.source_port
-                            decoded.fields.destination_port ce tw_offers now
-                            mtu
+                            decoded.fields.destination_port (i2 = 3#u8)
+                            tw_offers now mtu
                         _root_.Counted.C.pure (row2, r1)
                     let row2 ←
                       settle_taken_syn
@@ -526,7 +543,7 @@ def Tcp.take_general_looked
                       | arrive.Reply.Reset _ => _root_.Counted.C.pure false
                       | arrive.Reply.ResetAck _ => _root_.Counted.C.pure false
                     let b6 ←
-                      match row2.incarnation.state with
+                      match row.incarnation.state with
                       | conn.State.Closed => _root_.Counted.C.pure true
                       | conn.State.Listen => _root_.Counted.C.pure true
                       | conn.State.SynSent => _root_.Counted.C.pure false
@@ -541,8 +558,10 @@ def Tcp.take_general_looked
                     let (t2, i2, o2, i3) ←
                       if b5 || b6
                       then
+                        counted_do
+                        let tos ← _root_.Counted.lift (lift (traffic_class &&& 252#u8))
                         let t3 := row_mut_back (some row2)
-                        _root_.Counted.C.pure (t3, 0#u8, none, 0#u32)
+                        _root_.Counted.C.pure (t3, tos, none, 0#u32)
                       else
                         counted_do
                         let tos ←
@@ -621,6 +640,7 @@ def Tcp.take_general_looked
                   if mtu = 0#u32
                   then
                     counted_do
+                    let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                     let (r1, row2) ←
                       arrive_row_with
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -630,10 +650,12 @@ def Tcp.take_general_looked
                         row self2.key self2.micros decoded
                         { seg with stamps := o } bytes network
                         decoded.fields.source_port
-                        decoded.fields.destination_port ce tw_offers now
+                        decoded.fields.destination_port (i2 = 3#u8) tw_offers
+                        now
                     _root_.Counted.C.pure (row2, r1)
                   else
                     counted_do
+                    let i2 ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
                     let (r1, row2) ←
                       arrive_row_with_mtu
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -643,7 +665,8 @@ def Tcp.take_general_looked
                         row self2.key self2.micros decoded
                         { seg with stamps := o } bytes network
                         decoded.fields.source_port
-                        decoded.fields.destination_port ce tw_offers now mtu
+                        decoded.fields.destination_port (i2 = 3#u8) tw_offers
+                        now mtu
                     _root_.Counted.C.pure (row2, r1)
                 let row2 ←
                   settle_taken_syn
@@ -659,7 +682,7 @@ def Tcp.take_general_looked
                   | arrive.Reply.Reset _ => _root_.Counted.C.pure false
                   | arrive.Reply.ResetAck _ => _root_.Counted.C.pure false
                 let b4 ←
-                  match row2.incarnation.state with
+                  match row.incarnation.state with
                   | conn.State.Closed => _root_.Counted.C.pure true
                   | conn.State.Listen => _root_.Counted.C.pure true
                   | conn.State.SynSent => _root_.Counted.C.pure false
@@ -674,8 +697,10 @@ def Tcp.take_general_looked
                 let (t2, i2, o2, i3) ←
                   if b3 || b4
                   then
+                    counted_do
+                    let tos ← _root_.Counted.lift (lift (traffic_class &&& 252#u8))
                     let t3 := row_mut_back (some row2)
-                    _root_.Counted.C.pure (t3, 0#u8, none, 0#u32)
+                    _root_.Counted.C.pure (t3, tos, none, 0#u32)
                   else
                     counted_do
                     let tos ←
@@ -725,8 +750,9 @@ theorem Tcp.take_general_looked.up
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) (looked : Lookup)  :
-    Up (fictionet_layer_tcp.Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked) (Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked) := by
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)
+  (looked : Lookup)  :
+    Up (fictionet_layer_tcp.Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic_class now mtu looked) (Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic_class now mtu looked) := by
   have := @fictionet_proto_tcp.Counted.segment.decode_received.up
   have := @fictionet_layer_tcp.Counted.arrive.seg_of.up
   have := @fictionet_layer_tcp.Counted.syn_ignored.up
@@ -756,8 +782,9 @@ theorem Tcp.take_general_looked.down
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) (looked : Lookup)  :
-    Down (fictionet_layer_tcp.Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked) (Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked) := by
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)
+  (looked : Lookup)  :
+    Down (fictionet_layer_tcp.Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic_class now mtu looked) (Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic_class now mtu looked) := by
   have := @fictionet_proto_tcp.Counted.segment.decode_received.down
   have := @fictionet_layer_tcp.Counted.arrive.seg_of.down
   have := @fictionet_layer_tcp.Counted.syn_ignored.down
@@ -787,8 +814,9 @@ theorem Tcp.take_general_looked.erase
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) (looked : Lookup)  :
-    Erases (fictionet_layer_tcp.Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked) (Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked) :=
-  Erases.of (Tcp.take_general_looked.up memoryMemoryInst self network bytes syns ce now mtu looked) (Tcp.take_general_looked.down memoryMemoryInst self network bytes syns ce now mtu looked)
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)
+  (looked : Lookup)  :
+    Erases (fictionet_layer_tcp.Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic_class now mtu looked) (Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic_class now mtu looked) :=
+  Erases.of (Tcp.take_general_looked.up memoryMemoryInst self network bytes syns traffic_class now mtu looked) (Tcp.take_general_looked.down memoryMemoryInst self network bytes syns traffic_class now mtu looked)
 
 end fictionet_layer_tcp.Counted

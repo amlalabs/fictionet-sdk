@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.conn_Ends
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,17 +19,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::same_remote_address]:
+/-- [fictionet_layer_tcp::same_addresses]:
     Source: 'crates/layers/tcp/src/lib.rs' -/
-def same_remote_address (a : conn.Ends) (b : conn.Ends) : Result Bool := do
-  match a.network with
-  | fictionet_proto_tcp.segment.Network.V4 _ a1 =>
-    match b.network with
-    | fictionet_proto_tcp.segment.Network.V4 _ b1 => ok (a1 = b1)
+def same_addresses
+  (a : fictionet_proto_tcp.segment.Network)
+  (b : fictionet_proto_tcp.segment.Network) :
+  Result Bool
+  := do
+  match a with
+  | fictionet_proto_tcp.segment.Network.V4 s1 d1 =>
+    match b with
+    | fictionet_proto_tcp.segment.Network.V4 s2 d2 =>
+      ok ((s1 = s2) && (d1 = d2))
     | fictionet_proto_tcp.segment.Network.V6 _ _ => ok false
-  | fictionet_proto_tcp.segment.Network.V6 _ a1 =>
-    match b.network with
+  | fictionet_proto_tcp.segment.Network.V6 s1 d1 =>
+    match b with
     | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
-    | fictionet_proto_tcp.segment.Network.V6 _ b1 => ok (a1 = b1)
+    | fictionet_proto_tcp.segment.Network.V6 s2 d2 =>
+      ok ((s1 = s2) && (d1 = d2))
 
 end fictionet_layer_tcp

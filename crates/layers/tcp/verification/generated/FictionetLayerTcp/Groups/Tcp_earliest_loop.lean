@@ -39,10 +39,10 @@ def Tcp.earliest_loop
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (t1 : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
   (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec)
-  (o1 : Option Std.U64) (i3 : Std.U32) (i4 : Std.U64) (i5 : Std.Usize)
-  (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
-  (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
-  (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
+  (o1 : Option Std.U64) (i3 : Std.U64) (i4 : Std.Usize) (p : Prepared)
+  (b : output.Built) (b1 : Bool) (b2 : Bool)
+  (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U32)
+  (i6 : Std.U64) (i7 : Std.U8) (i8 : Std.U64) (b3 : Bool) (i9 : Std.U64)
   (a1 : Array (Array Std.U16 4#usize) 256#usize) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
@@ -55,8 +55,8 @@ def Tcp.earliest_loop
     match o3 with
     | none =>
       let at1 ← «at» + 1#usize
-      Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2
-        o2 i6 i7 i8 i9 b3 i10 a1 count wake at1
+      Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 p b b1 b2 o2
+        i5 i6 i7 i8 b3 i9 a1 count wake at1
     | some row =>
       if row.owes
       then
@@ -84,19 +84,19 @@ def Tcp.earliest_loop
             then ok row.incarnation.timers.wake
             else ok wake
           let at1 ← «at» + 1#usize
-          Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b
-            b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake1 at1
+          Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 p b b1
+            b2 o2 i5 i6 i7 i8 b3 i9 a1 count wake1 at1
       else
         let wake1 ←
           if row.incarnation.timers.wake < wake
           then ok row.incarnation.timers.wake
           else ok wake
         let at1 ← «at» + 1#usize
-        Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1
-          b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake1 at1
+        Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 p b b1 b2
+          o2 i5 i6 i7 i8 b3 i9 a1 count wake1 at1
   else
-    let i11 ← seq.FAR / 2#u64
-    if (wake = seq.FAR) && (i10 >= i11)
+    let i10 ← seq.FAR / 2#u64
+    if (wake = seq.FAR) && (i9 >= i10)
     then
       Tcp.earliest_near_max memoryMemoryInst
         {
@@ -108,20 +108,19 @@ def Tcp.earliest_loop
           key := a,
           cookies := o,
           cookie_sent_at := o1,
-          cookie_ack_mtu := i3,
-          generation := i4,
-          turn := i5,
+          generation := i3,
+          turn := i4,
           prepared := p,
           built := b,
           reports_owed := b1,
           advice_owed := b2,
           too_big := o2,
-          device_mtu := i6,
-          micros := i7,
-          deferred_mask := i8,
-          deferred_at := i9,
+          device_mtu := i5,
+          micros := i6,
+          deferred_mask := i7,
+          deferred_at := i8,
           text_untimed := b3,
-          clock := i10,
+          clock := i9,
           flows := a1
         }
     else ok wake
@@ -148,10 +147,9 @@ def Tcp.earliest
           self.rows
       Tcp.earliest_loop memoryMemoryInst self.rows self.owed self.owed_start
         self.owed_len self.owed_behind self.key self.cookies
-        self.cookie_sent_at self.cookie_ack_mtu self.generation self.turn
-        self.prepared self.built self.reports_owed self.advice_owed
-        self.too_big self.device_mtu self.micros self.deferred_mask
-        self.deferred_at self.text_untimed self.clock self.flows count 
-        seq.FAR 0#usize
+        self.cookie_sent_at self.generation self.turn self.prepared self.built
+        self.reports_owed self.advice_owed self.too_big self.device_mtu
+        self.micros self.deferred_mask self.deferred_at self.text_untimed
+        self.clock self.flows count seq.FAR 0#usize
 
 end fictionet_layer_tcp

@@ -26,48 +26,51 @@ def Tcp.take
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32) :
   C (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  let i := Slice.len bytes
-  if i >= 20#usize
+  let i ← _root_.Counted.lift (lift (traffic_class &&& 3#u8))
+  let i1 := Slice.len bytes
+  if (i != 3#u8) && (i1 >= 20#usize)
   then
     let w0 ← be32 bytes 0#usize
-    let i1 ← _root_.Counted.lift (w0 >>> 16#i32)
-    let source_port ← _root_.Counted.lift (lift (UScalar.cast .U16 i1))
-    let i2 ← _root_.Counted.lift (lift (w0 &&& 65535#u32))
-    let destination_port ← _root_.Counted.lift (lift (UScalar.cast .U16 i2))
+    let i2 ← _root_.Counted.lift (w0 >>> 16#i32)
+    let source_port ← _root_.Counted.lift (lift (UScalar.cast .U16 i2))
+    let i3 ← _root_.Counted.lift (lift (w0 &&& 65535#u32))
+    let destination_port ← _root_.Counted.lift (lift (UScalar.cast .U16 i3))
     let seq_wire ← be32 bytes 4#usize
     let ack_wire ← be32 bytes 8#usize
     let w3 ← be32 bytes 12#usize
-    let i3 ← _root_.Counted.lift (w3 >>> 28#i32)
-    let data_offset ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
-    let i4 ← _root_.Counted.lift (w3 >>> 16#i32)
-    let i5 ← _root_.Counted.lift (lift (i4 &&& 255#u32))
-    let flags ← _root_.Counted.lift (lift (UScalar.cast .U8 i5))
-    let i6 ← _root_.Counted.lift (lift (w3 &&& 65535#u32))
-    let window ← _root_.Counted.lift (lift (UScalar.cast .U16 i6))
+    let i4 ← _root_.Counted.lift (w3 >>> 28#i32)
+    let data_offset ← _root_.Counted.lift (lift (UScalar.cast .Usize i4))
+    let i5 ← _root_.Counted.lift (w3 >>> 16#i32)
+    let i6 ← _root_.Counted.lift (lift (i5 &&& 255#u32))
+    let flags ← _root_.Counted.lift (lift (UScalar.cast .U8 i6))
+    let i7 ← _root_.Counted.lift (lift (w3 &&& 65535#u32))
+    let window ← _root_.Counted.lift (lift (UScalar.cast .U16 i7))
     let w4 ← be32 bytes 16#usize
     let header_len ← _root_.Counted.lift (data_offset * 4#usize)
-    let i7 := Slice.len bytes
-    let i8 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.RST))
-    let i9 ← _root_.Counted.lift (lift (i8 ||| arrive.FIN))
-    let i10 ← _root_.Counted.lift (lift (i9 ||| arrive.URG))
-    let i11 ← _root_.Counted.lift (lift (i10 ||| arrive.ECE))
-    let i12 ← _root_.Counted.lift (lift (i11 ||| arrive.CWR))
-    let i13 ← _root_.Counted.lift (lift (i12 ||| arrive.ACK))
-    let i14 ← _root_.Counted.lift (lift (flags &&& i13))
+    let i8 := Slice.len bytes
+    let i9 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.RST))
+    let i10 ← _root_.Counted.lift (lift (i9 ||| arrive.FIN))
+    let i11 ← _root_.Counted.lift (lift (i10 ||| arrive.URG))
+    let i12 ← _root_.Counted.lift (lift (i11 ||| arrive.ECE))
+    let i13 ← _root_.Counted.lift (lift (i12 ||| arrive.CWR))
+    let i14 ← _root_.Counted.lift (lift (i13 ||| arrive.ACK))
+    let i15 ← _root_.Counted.lift (lift (flags &&& i14))
     if (((data_offset = 5#usize) || (data_offset = 8#usize)) && (header_len <=
-      i7)) && (i14 = arrive.ACK)
+      i8)) && (i15 = arrive.ACK)
     then
       let o ←
         Tcp.find_filed memoryMemoryInst self1 network source_port
           destination_port
       match o with
-      | none => Tcp.take_unfiled memoryMemoryInst self1 network bytes syns now1
+      | none =>
+        Tcp.take_unfiled memoryMemoryInst self1 network bytes syns
+          traffic_class now1 mtu
       | some «at» =>
         let (o1, self2) ←
           Tcp.take_predicted memoryMemoryInst self1 «at» bytes seq_wire
@@ -75,14 +78,14 @@ def Tcp.take
         match o1 with
         | none =>
           Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
-            false now1 0#u32 (Lookup.Found «at»)
+            traffic_class now1 mtu (Lookup.Found «at»)
         | some taken => _root_.Counted.C.pure (taken, self2)
     else
-      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-        now1 0#u32 Lookup.Unlooked
+      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns
+        traffic_class now1 mtu Lookup.Unlooked
   else
-    Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-      now1 0#u32 Lookup.Unlooked
+    Tcp.take_general_looked memoryMemoryInst self1 network bytes syns
+      traffic_class now1 mtu Lookup.Unlooked
 
 theorem Tcp.take.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -90,8 +93,8 @@ theorem Tcp.take.up
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64)  :
-    Up (fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now) (Tcp.take memoryMemoryInst self network bytes syns now) := by
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)  :
+    Up (fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take memoryMemoryInst self network bytes syns traffic_class now mtu) := by
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.be32.up
   have := @fictionet_layer_tcp.Counted.Tcp.find_filed.up
@@ -107,8 +110,8 @@ theorem Tcp.take.down
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64)  :
-    Down (fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now) (Tcp.take memoryMemoryInst self network bytes syns now) := by
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)  :
+    Down (fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take memoryMemoryInst self network bytes syns traffic_class now mtu) := by
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.be32.down
   have := @fictionet_layer_tcp.Counted.Tcp.find_filed.down
@@ -124,8 +127,8 @@ theorem Tcp.take.erase
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now) (Tcp.take memoryMemoryInst self network bytes syns now) :=
-  Erases.of (Tcp.take.up memoryMemoryInst self network bytes syns now) (Tcp.take.down memoryMemoryInst self network bytes syns now)
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)  :
+    Erases (fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take memoryMemoryInst self network bytes syns traffic_class now mtu) :=
+  Erases.of (Tcp.take.up memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take.down memoryMemoryInst self network bytes syns traffic_class now mtu)
 
 end fictionet_layer_tcp.Counted

@@ -26,7 +26,7 @@ def Tcp.take_unfiled
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32) :
   C (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := counted_do
@@ -52,16 +52,16 @@ def Tcp.take_unfiled
     Tcp.find_for memoryMemoryInst self network source_port destination_port
   match o with
   | none =>
-    Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
-      0#u32 Lookup.Missing
+    Tcp.take_general_looked memoryMemoryInst self network bytes syns
+      traffic_class now mtu Lookup.Missing
   | some «at» =>
     let (o1, self1) ←
       Tcp.take_predicted memoryMemoryInst self «at» bytes seq_wire ack_wire
         w3 w4 data_offset header_len flags window now
     match o1 with
     | none =>
-      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-        now 0#u32 (Lookup.Found «at»)
+      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns
+        traffic_class now mtu (Lookup.Found «at»)
     | some taken =>
       let b ←
         match taken with
@@ -84,8 +84,8 @@ theorem Tcp.take_unfiled.up
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64)  :
-    Up (fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns now) (Tcp.take_unfiled memoryMemoryInst self network bytes syns now) := by
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)  :
+    Up (fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic_class now mtu) := by
   have := @fictionet_layer_tcp.Counted.be32.up
   have := @fictionet_layer_tcp.Counted.Tcp.find_for.up
   have := @fictionet_layer_tcp.Counted.Tcp.take_general_looked.up
@@ -101,8 +101,8 @@ theorem Tcp.take_unfiled.down
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64)  :
-    Down (fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns now) (Tcp.take_unfiled memoryMemoryInst self network bytes syns now) := by
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)  :
+    Down (fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic_class now mtu) := by
   have := @fictionet_layer_tcp.Counted.be32.down
   have := @fictionet_layer_tcp.Counted.Tcp.find_for.down
   have := @fictionet_layer_tcp.Counted.Tcp.take_general_looked.down
@@ -118,8 +118,8 @@ theorem Tcp.take_unfiled.erase
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns now) (Tcp.take_unfiled memoryMemoryInst self network bytes syns now) :=
-  Erases.of (Tcp.take_unfiled.up memoryMemoryInst self network bytes syns now) (Tcp.take_unfiled.down memoryMemoryInst self network bytes syns now)
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32)  :
+    Erases (fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic_class now mtu) :=
+  Erases.of (Tcp.take_unfiled.up memoryMemoryInst self network bytes syns traffic_class now mtu) (Tcp.take_unfiled.down memoryMemoryInst self network bytes syns traffic_class now mtu)
 
 end fictionet_layer_tcp.Counted

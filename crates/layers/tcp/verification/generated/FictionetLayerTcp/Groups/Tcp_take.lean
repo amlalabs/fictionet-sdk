@@ -12,9 +12,9 @@ public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Arrived
+public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.Lookup
-public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_find_filed
 public import FictionetLayerTcp.Groups.Tcp_take_general_looked
@@ -45,47 +45,50 @@ def Tcp.take
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
+  (syns : Syns) (traffic_class : Std.U8) (now : Std.U64) (mtu : Std.U32) :
   Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  let i := Slice.len bytes
-  if i >= 20#usize
+  let i ← lift (traffic_class &&& 3#u8)
+  let i1 := Slice.len bytes
+  if (i != 3#u8) && (i1 >= 20#usize)
   then
     let w0 ← be32 bytes 0#usize
-    let i1 ← w0 >>> 16#i32
-    let source_port ← lift (UScalar.cast .U16 i1)
-    let i2 ← lift (w0 &&& 65535#u32)
-    let destination_port ← lift (UScalar.cast .U16 i2)
+    let i2 ← w0 >>> 16#i32
+    let source_port ← lift (UScalar.cast .U16 i2)
+    let i3 ← lift (w0 &&& 65535#u32)
+    let destination_port ← lift (UScalar.cast .U16 i3)
     let seq_wire ← be32 bytes 4#usize
     let ack_wire ← be32 bytes 8#usize
     let w3 ← be32 bytes 12#usize
-    let i3 ← w3 >>> 28#i32
-    let data_offset ← lift (UScalar.cast .Usize i3)
-    let i4 ← w3 >>> 16#i32
-    let i5 ← lift (i4 &&& 255#u32)
-    let flags ← lift (UScalar.cast .U8 i5)
-    let i6 ← lift (w3 &&& 65535#u32)
-    let window ← lift (UScalar.cast .U16 i6)
+    let i4 ← w3 >>> 28#i32
+    let data_offset ← lift (UScalar.cast .Usize i4)
+    let i5 ← w3 >>> 16#i32
+    let i6 ← lift (i5 &&& 255#u32)
+    let flags ← lift (UScalar.cast .U8 i6)
+    let i7 ← lift (w3 &&& 65535#u32)
+    let window ← lift (UScalar.cast .U16 i7)
     let w4 ← be32 bytes 16#usize
     let header_len ← data_offset * 4#usize
-    let i7 := Slice.len bytes
-    let i8 ← lift (arrive.SYN ||| arrive.RST)
-    let i9 ← lift (i8 ||| arrive.FIN)
-    let i10 ← lift (i9 ||| arrive.URG)
-    let i11 ← lift (i10 ||| arrive.ECE)
-    let i12 ← lift (i11 ||| arrive.CWR)
-    let i13 ← lift (i12 ||| arrive.ACK)
-    let i14 ← lift (flags &&& i13)
+    let i8 := Slice.len bytes
+    let i9 ← lift (arrive.SYN ||| arrive.RST)
+    let i10 ← lift (i9 ||| arrive.FIN)
+    let i11 ← lift (i10 ||| arrive.URG)
+    let i12 ← lift (i11 ||| arrive.ECE)
+    let i13 ← lift (i12 ||| arrive.CWR)
+    let i14 ← lift (i13 ||| arrive.ACK)
+    let i15 ← lift (flags &&& i14)
     if (((data_offset = 5#usize) || (data_offset = 8#usize)) && (header_len <=
-      i7)) && (i14 = arrive.ACK)
+      i8)) && (i15 = arrive.ACK)
     then
       let o ←
         Tcp.find_filed memoryMemoryInst self1 network source_port
           destination_port
       match o with
-      | none => Tcp.take_unfiled memoryMemoryInst self1 network bytes syns now1
+      | none =>
+        Tcp.take_unfiled memoryMemoryInst self1 network bytes syns
+          traffic_class now1 mtu
       | some «at» =>
         let (o1, self2) ←
           Tcp.take_predicted memoryMemoryInst self1 «at» bytes seq_wire
@@ -93,13 +96,13 @@ def Tcp.take
         match o1 with
         | none =>
           Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
-            false now1 0#u32 (Lookup.Found «at»)
+            traffic_class now1 mtu (Lookup.Found «at»)
         | some taken => ok (taken, self2)
     else
-      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-        now1 0#u32 Lookup.Unlooked
+      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns
+        traffic_class now1 mtu Lookup.Unlooked
   else
-    Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-      now1 0#u32 Lookup.Unlooked
+    Tcp.take_general_looked memoryMemoryInst self1 network bytes syns
+      traffic_class now1 mtu Lookup.Unlooked
 
 end fictionet_layer_tcp

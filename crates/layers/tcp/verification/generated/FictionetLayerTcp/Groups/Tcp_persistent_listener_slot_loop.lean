@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.bound_to_peer
@@ -29,39 +30,35 @@ namespace fictionet_layer_tcp
 def Tcp.persistent_listener_slot_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (network : fictionet_proto_tcp.segment.Network) (destination_port : Std.U16)
-  («at» : Std.Usize) :
+  (count : Std.Usize) (unbound : Std.Usize) («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
-  let i ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self.rows
-  if «at» < i
+  if «at» < count
   then
     let o ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        self.rows «at»
+        t «at»
     match o with
     | none =>
       let at1 ← «at» + 1#usize
-      Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-        destination_port at1
+      Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+        destination_port count unbound at1
     | some row =>
       match row.listener_port with
       | none =>
         let at1 ← «at» + 1#usize
-        Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-          destination_port at1
+        Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+          destination_port count unbound at1
       | some port =>
         if port = destination_port
         then
           if row.orphaned
           then
             let at1 ← «at» + 1#usize
-            Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-              destination_port at1
+            Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+              destination_port count unbound at1
           else
             let b ←
               match row.incarnation.state with
@@ -79,26 +76,42 @@ def Tcp.persistent_listener_slot_loop
             if b
             then
               let at1 ← «at» + 1#usize
-              Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-                destination_port at1
+              Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+                destination_port count unbound at1
             else
               let b1 ← bound_to_peer row.bound network
               if b1
-              then ok (some «at»)
+              then
+                let b2 ←
+                  match row.bound with
+                  | conn.Bound.Any => ok true
+                  | conn.Bound.V4 _ => ok false
+                  | conn.Bound.V6 _ => ok false
+                if b2
+                then
+                  let unbound1 ←
+                    if unbound = count
+                    then ok «at»
+                    else ok unbound
+                  let at1 ← «at» + 1#usize
+                  Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+                    destination_port count unbound1 at1
+                else ok (some «at»)
               else
                 let at1 ← «at» + 1#usize
-                Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-                  destination_port at1
+                Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+                  destination_port count unbound at1
         else
           let at1 ← «at» + 1#usize
-          Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-            destination_port at1
-  else ok none
+          Tcp.persistent_listener_slot_loop memoryMemoryInst t network
+            destination_port count unbound at1
+  else if unbound < count
+       then ok (some unbound)
+       else ok none
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::persistent_listener_slot]:
     Source: 'crates/layers/tcp/src/lib.rs' -/
-@[expose, reducible]
 def Tcp.persistent_listener_slot
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
@@ -108,7 +121,10 @@ def Tcp.persistent_listener_slot
   :
   Result (Option Std.Usize)
   := do
-  Tcp.persistent_listener_slot_loop memoryMemoryInst self network
-    destination_port 0#usize
+  let count ←
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
+  Tcp.persistent_listener_slot_loop memoryMemoryInst self.rows network
+    destination_port count count 0#usize
 
 end fictionet_layer_tcp

@@ -5,9 +5,12 @@ public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.ends_of
+public import FictionetLayerTcp.Groups.cookie_Tcp_confirms_cookie
+public import FictionetLayerTcp.Groups.asks_to_open
 public import FictionetLayerTcp.Groups.transport_network
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_find_for
+public import FictionetLayerTcp.Groups.Tcp_find_filed
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
@@ -51,28 +54,62 @@ def Tcp.resets_before_answer
   let network ← transport_network endpoints
   let ends ← ends_of network source_port destination_port
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  let o ←
-    Tcp.find_for memoryMemoryInst self1 network source_port destination_port
-  let self2 ←
-    match o with
-    | none => ok self1
+  let filed ←
+    Tcp.find_filed memoryMemoryInst self1 network source_port destination_port
+  let found ←
+    match filed with
+    | none =>
+      Tcp.find_for memoryMemoryInst self1 network source_port destination_port
+    | some _ => ok filed
+  let (self2, ended) ←
+    match found with
+    | none => ok (self1, false)
     | some «at» =>
       do
-      let (_, self3) ←
+      let (ended1, self3) ←
         Tcp.tick_row_for_take memoryMemoryInst self1 «at» now1
-      ok self3
-  let no_row ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self2.rows
-  let i4 ← Tcp.resets_first memoryMemoryInst self2 no_row ends
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
-  let i5 := Slice.len s
-  let i6 ← i5 - self2.owed_len
-  if i4 > i6
-  then ok (false, self2)
+      ok (self3, ended1)
+  let found1 ←
+    if ended
+    then
+      Tcp.find_for memoryMemoryInst self2 network source_port destination_port
+    else ok found
+  let b ← asks_to_open segment
+  if b
+  then
+    let no_row ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        self2.rows
+    let i4 ← Tcp.resets_first memoryMemoryInst self2 no_row ends
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
+    let i5 := Slice.len s
+    let i6 ← i5 - self2.owed_len
+    if i4 > i6
+    then ok (false, self2)
+    else
+      let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+      ok (true, self3)
   else
-    let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
-    ok (true, self3)
+    let b1 ←
+      cookie.Tcp.confirms_cookie memoryMemoryInst self2 found1 ends segment
+        now1
+    if b1
+    then
+      let no_row ←
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+          self2.rows
+      let i4 ← Tcp.resets_first memoryMemoryInst self2 no_row ends
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+          self2.owed
+      let i5 := Slice.len s
+      let i6 ← i5 - self2.owed_len
+      if i4 > i6
+      then ok (false, self2)
+      else
+        let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+        ok (true, self3)
+    else ok (true, self2)
 
 end fictionet_layer_tcp
