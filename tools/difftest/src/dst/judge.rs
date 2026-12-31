@@ -7990,6 +7990,53 @@ mod tests {
     }
 
     #[test]
+    fn an_ack_number_out_of_range_without_its_ack_is_found() {
+        const SECOND: i64 = 1_000_000;
+        const AT: i64 = 2 * SECOND;
+        let s = plain();
+        let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+        // The stack under test sent up to 100; the handshake ends at 2 us.
+        let run =
+            |ack: u32, at: i64, answer: Option<i64>, ts: (bool, bool), closed: Option<i64>| {
+                let event = |at, d, sent, seq, ack, flags, with: bool| {
+                    if with {
+                        ev_ts(&s, at, d, sent, seq, ack, flags, 0, (5, 5))
+                    } else {
+                        ev(&s, at, d, sent, seq, ack, flags, 0, &[])
+                    }
+                };
+                let mut events = vec![
+                    event(0, o, true, 99, 0, flag::SYN, ts.0),
+                    event(1, i, false, 1000, 100, flag::SYN | a, ts.0),
+                    event(2, o, true, 100, 1001, a, ts.0),
+                    event(at, i, false, 1001, ack, a, ts.1),
+                ];
+                events.extend(answer.map(|t| event(t, o, true, 100, 1001, a, ts.0)));
+                let mut out = outcome(&s, events, EdgeLog::default());
+                out.elapsed = 10 * SECOND;
+                let states = &mut out.subject[0].states;
+                states.extend(closed.map(|t| (t, TcpState::Closed)));
+                rules(&s, &out).contains(&"ack-out-of-range-unanswered")
+            };
+        let (none, unsent, old) = ((false, false), 100_100, 100_u32.wrapping_sub(1 << 30));
+        for ack in [unsent, old] {
+            assert!(run(ack, AT, None, none, None));
+            assert!(run(ack, AT, Some(AT + SECOND), none, None), "late");
+            assert!(!run(ack, AT, Some(AT), none, None));
+            // RFC 5961 7: an ACK went 0.9 s before.
+            assert!(!run(ack, SECOND * 9 / 10, None, none, None));
+            // The connection ended meanwhile, or the run did.
+            assert!(!run(ack, AT, None, none, Some(AT + 1)));
+            assert!(!run(ack, SECOND * 99 / 10, None, none, None));
+            // RFC 7323 3.2: a segment without its TSopt may be dropped.
+            assert!(!run(ack, AT, None, (true, false), None));
+            assert!(run(ack, AT, None, (true, true), None));
+        }
+        assert!(!run(100, AT, None, none, None), "in range");
+        assert!(!run(90, AT, None, none, None), "not too old for any window");
+    }
+
+    #[test]
     fn data_taken_without_its_tsopt_or_from_overlapping_ipv6_fragments_is_found() {
         // Round 13: the peer's 100 octets at 1001 reach the stack under
         // test without TSopt (the link took it off); the stack
