@@ -27,6 +27,20 @@ def revalidate_frame6 (gateway : U128) (addresses : Addresses6) (begun : Bool)
     else none
   else none
 
+theorem revalidate_frame6_bytes {gateway : U128} {addresses : Addresses6} (begun : Bool) (f f' : StackBoundary.Frame)
+    (kept : revalidate_frame6 gateway addresses begun f = some f') : f'.bytes = f.bytes := by
+  unfold revalidate_frame6 at kept
+  split at kept
+  · cases kept; rfl
+  split at kept
+  · dsimp only at kept
+    split at kept
+    · split at kept
+      · cases kept; rfl
+      · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp kept; rfl
+    · cases kept
+  · cases kept
+
 /-- The rest of a datagram that has begun to leave stays as it is, if it stays. -/
 theorem revalidate_frame6_begun {gateway : U128} {addresses : Addresses6} {f left : StackBoundary.Frame}
     (stays : revalidate_frame6 gateway addresses true f = some left) : left = f := by

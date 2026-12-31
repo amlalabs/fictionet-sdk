@@ -172,7 +172,10 @@ theorem IpNativeEvolvedInv.commit
     routes6Take := rfl
     agedLe := by rw [now]; exact inv.agedLe
     slotsFrozen := by rw [aux.stable.reasm]; exact inv.slotsFrozen
-    ringFrozen := by rw [aux.icmpCountEq]; exact inv.ringFrozen
+    ringFrozen := by rw [aux.icmpMostEq]; exact inv.ringFrozen
+    placesFrozen := by rw [aux.icmpCountEq]; exact inv.placesFrozen
+    waits := (IpLayerQueue.taken_kept
+      (by exact IpLayerTop.recheckAll_bytes fun _ _ _ kept => (IpAdmissionView.recheckBoth_keeps kept).1)).trans inv.waits
     dataRoom := by rw [aux.stable.reasm]; exact inv.dataRoom
     reassemblyData4 := by rw [aux.stable.reasm]; exact inv.reassemblyData4
     pmtu := by

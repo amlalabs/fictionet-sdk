@@ -1,4 +1,3 @@
-import IpLayer.Top.Routed.ReportPrefixRun
 import IpLayer.Lemmas.Expire
 import IpLayer.Top.Routed.ReasonedRun
 
@@ -27,13 +26,12 @@ structure Ended (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Co
   none is owed. -/
   run : ReasonedRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   at_ : RoutedAt mem c₀ h s' st'
-  /-- Each event drops a head before a report or frees a reassembly whose deadline has come. -/
-  ends : ∀ e ∈ es, (∃ f, e = .evolved (.normal (.outTooBig clock.val f))) ∨
-    ∃ k r, e.reasmEnd = some (clock.val, k) ∧ (k, r) ∈ st.q.reasm ∧ r.deadline ≤ clock.val
+  /-- Each step ends one reassembly, whose deadline has come. -/
+  ends : ∀ e ∈ es, ∃ k r, e.reasmEnd = some (clock.val, k) ∧ (k, r) ∈ st.q.reasm ∧ r.deadline ≤ clock.val
   /-- Every other reassembly stays. -/
   left : st'.q.reasm = st.q.reasm.filter fun p => decide (∀ e ∈ es, e.reasmEnd ≠ some (clock.val, p.1))
-  /-- New reports follow the frames left after any drops. -/
-  owed : ∃ more, st'.q.owed <:+ st.q.owed ++ more ∧ ∀ f ∈ more, f.bytes.length ≤ 1280
+  /-- New messages come after those owed before. -/
+  owed : ∃ more, st'.q.owed = st.q.owed ++ more ∧ ∀ f ∈ more, f.bytes.length ≤ 1280
   /-- Each end frees its slot, for one new message at most. -/
   work : 2 * activeSlots mem s' + st'.q.owed.length ≤ 2 * activeSlots mem s + st.q.owed.length
   /-- Nothing else changes in the rules, and in IP only the clock and what the host owes. -/
@@ -69,7 +67,7 @@ theorem Ended.refl (at_ : RoutedAt mem c₀ h s st) : Ended mem c₀ h clock s s
   at_ := at_
   ends := fun _ none_ => by cases none_
   left := by simp
-  owed := ⟨[], by simp, fun _ none_ => by cases none_⟩
+  owed := ⟨[], (List.append_nil _).symm, fun _ none_ => by cases none_⟩
   work := le_rfl
   rest := rfl
   host := rfl
@@ -112,10 +110,9 @@ theorem Ended.between (ended : Ended mem c₀ h clock s st es s1 st1) : ∀ e �
     intro e inside
     rcases List.mem_append.mp inside with old | new
     · exact ih (fun e old => ends e (List.mem_append_left _ old)) e old
-    · rcases ends e inside with ⟨_, rfl⟩ | ⟨_, _, named, _, _⟩
-      · rfl
-      · cases List.mem_singleton.mp new
-        exact between_of_end step.1 named
+    · obtain ⟨_, _, named, -⟩ := ends e inside
+      cases List.mem_singleton.mp new
+      exact between_of_end step.1 named
 
 theorem Ended.redirect (ended : Ended mem c₀ h clock s st es s1 st1) : redirOf s1.host = redirOf s.host := by
   rw [ended.host]; rfl
@@ -125,17 +122,16 @@ theorem Ended.trans (first : Ended mem c₀ h clock s st es s1 st1) (second : En
   run := first.run.append second.run
   at_ := second.at_
   ends := fun e member => (List.mem_append.mp member).elim (first.ends e) fun member =>
-    (second.ends e member).imp_right fun ⟨k, r, named, entry, due⟩ =>
-      ⟨k, r, named, first.kept _ entry, due⟩
+    have ⟨k, r, named, entry, due⟩ := second.ends e member
+    ⟨k, r, named, first.kept _ entry, due⟩
   left := by
     rw [second.left, first.left, List.filter_filter]
     exact List.filter_congr fun p _ => by simp [or_imp, forall_and, Bool.and_comm]
   owed := by
-    obtain ⟨more, ⟨d1, one⟩, small⟩ := first.owed
-    obtain ⟨more1, ⟨d2, two⟩, small1⟩ := second.owed
-    refine ⟨more ++ more1, ⟨d1 ++ d2, ?_⟩, fun f member =>
+    obtain ⟨more, one, small⟩ := first.owed
+    obtain ⟨more1, two, small1⟩ := second.owed
+    exact ⟨more ++ more1, by rw [two, one, List.append_assoc], fun f member =>
       (List.mem_append.mp member).elim (small f) (small1 f)⟩
-    rw [List.append_assoc d1, two, ← List.append_assoc d1, one, List.append_assoc]
   work := second.work.trans first.work
   rest := by have two := second.rest; rw [first.rest] at two; exact two
   host := by have two := second.host; rw [first.host] at two; exact two
@@ -151,23 +147,19 @@ theorem Ended.trans (first : Ended mem c₀ h clock s st es s1 st1) (second : En
     · exact .inr ⟨fun none_ => some_ (List.append_eq_nil_iff.mp none_).2, now⟩
 
 /-- One step that ends the reassembly of the slot `i`, when only what is owed changes in the host. -/
-private theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice reasm.Slot} {inside : i.val < slots.val.length}
+theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice reasm.Slot} {inside : i.val < slots.val.length}
     {cfg : HostConfig} {table : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (freed : FreedSlot mem cfg s.reasm st.q.reasm i slots inside table) (below : i.val < s.reasm.count.val)
     (read : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok slots)
     (active : (slots.val[i.val]'inside).phase.isActive = true)
     {r : Reassembly} (entry : (keyOf (slots.val[i.val]'inside).key, r) ∈ st.q.reasm) (due : r.deadline ≤ clock.val)
     {e : IpNativeRoutedEv} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    {more drops : List StackBoundary.Frame} {errors6 : List Nat} {left : Whole.State}
-    (prefix_ : ReasonedRun c₀ st (hostIds s.host)
-      (drops.map fun f => .evolved (.normal (.outTooBig clock.val f))) { st with q := left } (hostIds s.host))
-    (retained : left = { st.q with owed := left.owed })
-    (went : WholeDrops (outgrown (st.q.cfg6 h.host) st.q.paths ·) st.q.owed drops left.owed)
-    (after : q = { left with
-      reasm := left.reasm.filter fun p => decide (p.1 ≠ keyOf (slots.val[i.val]'inside).key)
-      owed := left.owed ++ more, errors6 })
-    (step : ReasonedStep c₀ { st with q := left } e { st with q })
-    (ids : RoutedIds c₀ { st with q := left } (hostIds s.host) e { st with q } (hostIds host))
+    {more : List StackBoundary.Frame} {errors6 : List Nat}
+    (after : q = { st.q with
+      reasm := st.q.reasm.filter fun p => decide (p.1 ≠ keyOf (slots.val[i.val]'inside).key)
+      owed := st.q.owed ++ more, errors6 })
+    (step : ReasonedStep c₀ st e { st with q })
+    (ids : RoutedIds c₀ st (hostIds s.host) e { st with q } (hostIds host))
     (named : e.reasmEnd = some (clock.val, keyOf (slots.val[i.val]'inside).key))
     (inv : RoutedInv mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
       { s with host, reasm := table } q)
@@ -175,59 +167,32 @@ private theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : 
     (kept : host = withOwed { s.host with now := clock } (hostOwed host))
     (limit : (∀ source destination id, keyOf (slots.val[i.val]'inside).key ≠ .v6 source destination id) →
       host.limit = s.host.limit) :
-    Ended mem c₀ h clock s st (((drops : List StackBoundary.Frame).map fun f => .evolved (.normal (.outTooBig clock.val f))) ++ [e])
-      { s with host, reasm := table } { st with q } := by
+    Ended mem c₀ h clock s st [e] { s with host, reasm := table } { st with q } := by
   subst after
-  have reassemblies := congrArg Whole.State.reasm retained
-  change left.reasm = st.q.reasm at reassemblies
   have redirect : redirOf host = redirOf s.host := by rw [kept]; rfl
   obtain ⟨_, before⟩ := at_.inv.reasm
   have fewer := activeSlots_freed (s1 := { s with host, reasm := table }) read before.wf below active freed.count
     freed.table.wf freed.slots_freed
-  have shorter := went.length
-  obtain ⟨earlier, parts⟩ := went.suffix
   exact {
-    run := prefix_.snoc step ids
-    at_ := by
-      rw [retained] at inv ⊢
-      exact { at_ with
-        inv
-        stored := reasmV6Inv_filter at_.stored _
-        unfinished := fun e member => at_.unfinished e (List.mem_filter.mp member).1
-        entries4 := by rw [redirect]; exact at_.entries4 }
-    ends := fun _ member => by
-      rcases List.mem_append.mp member with drop | last
-      · obtain ⟨f, _, rfl⟩ := List.mem_map.mp drop
-        exact .inl ⟨f, rfl⟩
-      · obtain rfl := List.mem_singleton.mp last
-        exact .inr ⟨_, r, named, entry, due⟩
-    left := by
-      change left.reasm.filter _ = _
-      rw [reassemblies]
-      apply List.filter_congr
-      intro p _
-      rw [Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq]
-      constructor
-      · intro other ev member same
-        rcases List.mem_append.mp member with drop | final
-        · obtain ⟨_, _, rfl⟩ := List.mem_map.mp drop
-          cases same
-        · rw [List.mem_singleton.mp final, named, Option.some.injEq] at same
-          exact other (congrArg Prod.snd same.symm)
-      · intro remains same
-        exact remains e (List.mem_append_right _ (List.mem_singleton.mpr rfl)) (by rw [named, same])
-    owed := ⟨more, ⟨earlier, by change earlier ++ (left.owed ++ more) = _; rw [← parts, List.append_assoc]⟩, small⟩
+    run := .one step ids
+    at_ := { at_ with
+      inv
+      stored := reasmV6Inv_filter at_.stored _
+      unfinished := fun e member => at_.unfinished e (List.mem_filter.mp member).1
+      entries4 := by rw [redirect]; exact at_.entries4 }
+    ends := fun _ member => by rw [List.mem_singleton.mp member]; exact ⟨_, r, named, entry, due⟩
+    left := List.filter_congr fun p _ => by simp [named, eq_comm]
+    owed := ⟨more, rfl, small⟩
     work := by simp only [List.length_append]; omega
-    rest := by rw [retained]
+    rest := rfl
     host := by show host = _; rw [kept]
     count := freed.count
     data_max := freed.data_max
     holding := freed.holding
     deferral := ⟨rfl, rfl⟩
     limit := fun four => limit fun source destination id same =>
-      four e (List.mem_append_right _ (List.mem_singleton_self e)) source destination id (by rw [named, same])
-    idle := .inr ⟨by simp, by show host.now = _; rw [kept]⟩ }
+      four e (List.mem_singleton_self e) source destination id (by rw [named, same])
+    idle := .inr ⟨List.cons_ne_nil _ _, by show host.now = _; rw [kept]⟩ }
 
 /-- `Ip::end_slot` on a slot that is due. -/
 theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.val ≤ clock.val)
@@ -235,8 +200,7 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
     (table : ReasmInv mem cfg s.reasm st.q.reasm) {slots : Slice reasm.Slot} {octets : Slice U8}
     {inside : i.val < slots.val.length}
     (found : ExpiredPost mem cfg s.reasm st.q.reasm i clock slots octets true (slots.val[i.val]'inside)) :
-    ∃ s' drops e st', Ip.end_slot mem s i clock = ok s' ∧
-      Ended mem c₀ h clock s st (((drops : List StackBoundary.Frame).map fun f => .evolved (.normal (.outTooBig clock.val f))) ++ [e]) s' st' ∧
+    ∃ s' e st', Ip.end_slot mem s i clock = ok s' ∧ Ended mem c₀ h clock s st [e] s' st' ∧
       e.reasmEnd = some (clock.val, keyOf (slots.val[i.val]'inside).key) ∧
       ∀ slots1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s'.reasm.slots = ok slots1 →
         slots1.val = slots.val.set i.val { slots.val[i.val]'inside with phase := .Free } := by
@@ -246,30 +210,22 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
   cases version : (slots.val[i.val]'inside).key.version with
   | V4 =>
     have fresh := Classical.or_iff_not_imp_left.mpr at_.entries4
-    obtain ⟨host, r1, owe, left, drops, ended⟩ := end_slot4_routed at_.inv fresh table later small below found.slots_ref
+    obtain ⟨host, r1, owe, ended⟩ := end_slot4_routed at_.inv fresh table later small below found.slots_ref
       found.memory_ref inside active version entry.slot_matches
-    obtain ⟨_, prefix_⟩ := ended.prefix_
-    have logged := at_.report_prefix prefix_
     obtain ⟨e, step, named, ids⟩ := ended.routed_step at_.inv later small fresh version entry.mem unfinished
-      entry.past_timeout (st := { st with q := left }) rfl (by rw [prefix_.state]; exact at_.host)
-      at_.anyIp at_.addresses4 at_.routes4 at_.idKey
-    exact ⟨_, _, e, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem entry.past_timeout logged
-      prefix_.state prefix_.went rfl step (ids _) named (ended.routed_inv at_.inv later small)
-      (fun f member => Nat.le_trans (ended.frame member).1 (by decide))
+      entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4 at_.idKey
+    exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem
+      entry.past_timeout rfl step (ids _) named
+      (ended.routed_inv at_.inv later small) (fun f member => Nat.le_trans (ended.frame member).1 (by decide))
       (by rcases ended.outcome with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ <;> simp)
       (by rw [ended.kept]) (fun _ => by rw [ended.kept]), named, ended.slots_freed⟩
   | V6 =>
-    obtain ⟨host, r1, owe, left, drops, ended⟩ := end_slot6_routed mem _ _ _ _ _ _ _ s st.q at_.inv at_.entries6 table
+    obtain ⟨host, r1, owe, ended⟩ := end_slot6_routed mem _ _ _ _ _ _ _ s st.q at_.inv at_.entries6 table
       (reasmV6Inv_stored at_.stored) i clock later small below slots octets found.slots_ref found.memory_ref inside
       active version r entry.mem entry.slot_matches unfinished entry.past_timeout
-    obtain ⟨_, prefix_⟩ := ended.prefix_
-    have logged := at_.report_prefix prefix_
-    have noneHeld : left.held = none := by rw [prefix_.state]; exact at_.inv.heldNone
-    exact ⟨_, _, _, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem entry.past_timeout
-      (more := owe.toList) (errors6 := left.errors6 ++ (owe.map (fun _ => clock.val)).toList)
-      logged prefix_.state prefix_.went (by cases owe <;> simp [Whole.State.owe, noneHeld])
-      (ended.routed_step at_.inv at_.entries6 entry.mem (st := { st with q := left }) rfl
-        (by rw [prefix_.state]; exact at_.host) at_.routes4 at_.routes6)
+    exact ⟨_, _, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem
+      entry.past_timeout rfl
+      (ended.routed_step at_.inv at_.entries6 entry.mem at_.host at_.routes4 at_.routes6)
       (IdsStep.six ended.step trivial (hostIds_idle ended.core.ident4 (later.trans_eq (congrArg _ ended.core.now.symm)))) rfl
       (ended.routed_inv at_.inv later small) (fun f member => (ended.sent f (by simpa using member)).1)
       (by cases owe <;> simp) ended.kept
@@ -290,8 +246,8 @@ theorem RoutedAt.expire_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.no
     exact ⟨s, [], st, rfl, .refl at_, fun none_ => none_.next found.slots_ref inside fun due =>
       by cases found.expired_iff.mpr due⟩
   | true =>
-    obtain ⟨s', drops, e, st', run, ended, _, freed⟩ := at_.end_slot later small below table found
-    exact ⟨s', drops.map (fun f => .evolved (.normal (.outTooBig clock.val f))) ++ [e], st', run, ended, fun none_ => none_.freed found.slots_ref inside freed⟩
+    obtain ⟨s', e, st', run, ended, _, freed⟩ := at_.end_slot later small below table found
+    exact ⟨s', [e], st', run, ended, fun none_ => none_.freed found.slots_ref inside freed⟩
 
 end Steps
 

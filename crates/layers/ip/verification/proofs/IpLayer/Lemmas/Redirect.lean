@@ -423,6 +423,7 @@ structure RedirectApplyPost
   /-- The second stage reroutes the frames of this redirect. -/
   reroute_run : icmp.Icmp.reroute4 mem i21 qsrc qdst qtos gw = ok i22
   count_eq : i22.count = s.host.icmp.count
+  most_eq : i22.most = s.host.icmp.most
   size_eq : i22.size = s.host.icmp.size
   owes : Owes mem i22 (moveOwed
     (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) q.owed)
@@ -445,10 +446,10 @@ theorem redirect_apply
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hadd : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max := hinv.icmpCountHalf
   -- stage 1
-  obtain ⟨i21, back, hi21, hc21, hsz21, howes21, hnone, hsome⟩ : ∃ (i21 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+  obtain ⟨i21, back, hi21, hc21, hm21, hsz21, howes21, hnone, hsome⟩ : ∃ (i21 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (back : Option (PathKey × U32)),
       redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧
-      i21.count = s.host.icmp.count ∧ i21.size = s.host.icmp.size ∧
+      i21.count = s.host.icmp.count ∧ i21.most = s.host.icmp.most ∧ i21.size = s.host.icmp.size ∧
       Owes mem i21 (moveOwed (redir1 back) q.owed) ∧
       (back = none → ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
         (rs = qsrc ∧ rd = qdst ∧ rt = qtos)) ∧
@@ -489,10 +490,10 @@ theorem redirect_apply
       obtain ⟨b, hb⟩ := hsome_o1
       obtain ⟨i21, hreroutePost⟩ := reroute4_spec mem hinv.memLaws s.host.icmp q.owed
         s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos b hinv.owed hadd
-      have hi21 := hreroutePost.run; have hc21 := hreroutePost.count_eq
+      have hi21 := hreroutePost.run; have hc21 := hreroutePost.count_eq; have hm21 := hreroutePost.most_eq
       have hsz21 := hreroutePost.size_eq; have howes21 := hreroutePost.owes
       refine ⟨i21, some (⟨false, natBytes 4 s.host.redirect4_src.val, natBytes 4 s.host.redirect4_dst.val,
-        s.host.redirect4_tos.val⟩, b), ?_, hc21, hsz21, ?_, (fun h => by cases h), ?_⟩
+        s.host.redirect4_tos.val⟩, b), ?_, hc21, hm21, hsz21, ?_, (fun h => by cases h), ?_⟩
       · unfold redirStage1
         rw [ite_eq_left_iff.mpr (fun h => absurd hrep h), ho1, bind_ok, hb]
         exact hi21
@@ -503,7 +504,7 @@ theorem redirect_apply
         obtain ⟨hK1, hb'⟩ := hK
         refine ⟨_, _, _, _, hR, hne, hK1.symm, ?_⟩
         rw [← ho1', hb, hb']
-    · refine ⟨s.host.icmp, none, by unfold redirStage1; rw [ite_eq_right_iff.mpr (fun h => absurd h hrep)], rfl, rfl, ?_, ?_,
+    · refine ⟨s.host.icmp, none, by unfold redirStage1; rw [ite_eq_right_iff.mpr (fun h => absurd h hrep)], rfl, rfl, rfl, ?_, ?_,
         (fun K b h => by cases h)⟩
       · exact (moveOwed_id (owed := q.owed)).symm ▸ hinv.owed
       · intro _ rs rd rt rg hR
@@ -518,11 +519,11 @@ theorem redirect_apply
   -- stage 2
   obtain ⟨i22, hreroutePost⟩ := reroute4_spec mem hinv.memLaws i21 (moveOwed (redir1 back) q.owed)
     qsrc qdst qtos gw howes21 (by rw [hc21]; exact hadd)
-  have hi22 := hreroutePost.run; have hc22 := hreroutePost.count_eq
+  have hi22 := hreroutePost.run; have hc22 := hreroutePost.count_eq; have hm22 := hreroutePost.most_eq
   have hsz22 := hreroutePost.size_eq; have howes22 := hreroutePost.owes
   refine ⟨i21, i22, back,
       { stage1_run := hi21, reroute_run := hi22, count_eq := by rw [hc22, hc21],
-        size_eq := by rw [hsz22, hsz21], owes := ?_, owed_ok := ?_ }⟩
+        most_eq := by rw [hm22, hm21], size_eq := by rw [hsz22, hsz21], owes := ?_, owed_ok := ?_ }⟩
   · rw [moveOwed_then (redir1_bytes back)] at howes22
     exact howes22
   · intro f hf

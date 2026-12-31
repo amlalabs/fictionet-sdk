@@ -26,13 +26,14 @@ theorem arrive_settings {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (l
       ip'.host.address_limits = ip.host.address_limits ∧
       ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups4_len = ip.host.groups4_len ∧
       ip'.host.groups6 = ip.host.groups6 ∧ ip'.host.groups6_len = ip.host.groups6_len ∧
+      ip'.host.reports = ip.host.reports ∧
       ip'.host.six.addresses = ip.host.six.addresses ∧ ip'.host.six.len = ip.host.six.len := by
   have link := (IpLayerMoves.ip_arrive_moves laws run).1
   have same := link.moves.host.settings
   simp only [IpLayerMoves.hostSettings, Prod.mk.injEq] at same
   obtain ⟨config, ⟨v4, v4_len⟩, ⟨r4, r4_len, -⟩, ⟨r6, r6_len, -⟩, ⟨routes, addresses⟩, ⟨g4, g4_len⟩,
-    ⟨g6, g6_len⟩, -, -, -⟩ := same
-  exact ⟨config, v4, v4_len, r4, r4_len, r6, r6_len, routes, addresses, g4, g4_len, g6, g6_len,
+    ⟨g6, g6_len, reports⟩, -, -, -⟩ := same
+  exact ⟨config, v4, v4_len, r4, r4_len, r6, r6_len, routes, addresses, g4, g4_len, g6, g6_len, reports,
     link.places.1, link.places.2⟩
 
 end IpLayerTop

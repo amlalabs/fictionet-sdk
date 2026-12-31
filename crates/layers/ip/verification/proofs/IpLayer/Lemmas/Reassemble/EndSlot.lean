@@ -30,6 +30,7 @@ structure FreedSlot (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg :
     (at_ : Usize) (slots : Slice reasm.Slot) (inside : at_.val < slots.val.length)
     (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   table : ReasmInv mem cfg r1 (entries.filter fun p => decide (p.1 ≠ keyOf (slots.val[at_.val]'inside).key))
+  fewer : (entries.filter fun p => decide (p.1 ≠ keyOf (slots.val[at_.val]'inside).key)).length < entries.length
   count : r1.count = r.count
   data_max : r1.data_max = r.data_max
   holding : r1.holding = r.holding
@@ -49,7 +50,7 @@ theorem end_slot_frees {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     ∃ r1, FreedSlot mem cfg s.reasm entries at_ slots inside r1 ∧
       ∀ h1, (if slot.phase = .Gathering ∧ 0 < slot.head.val then
           match slot.key.version with
-          | .V4 => v4.timed_out mem host s.reasm at_ now
+          | .V4 => v4.timed_out mem host s.reasm at_
           | .V6 => v6.timed_out mem host s.reasm at_ now
         else ok host) = ok h1 →
         Ip.end_slot mem s at_ now = ok { s with host := h1, reasm := r1 } := by
@@ -63,7 +64,8 @@ theorem end_slot_frees {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
   obtain ⟨_, r1, freed⟩ := reasm_free_spec mem cfg s.reasm entries at_ table below notHeld slots read
   have kept := freed.inv
   simp only [active, ↓reduceIte] at kept
-  refine ⟨r1, ⟨kept, freed.count_eq, freed.data_max_eq, freed.holding_eq, fun slots1 read1 => ?_⟩, fun h1 ran => ?_⟩
+  obtain ⟨_, held, _⟩ := (table.matchSlices slots octets read slices.memory_ref).2.1 at_.val below inside active
+  refine ⟨r1, ⟨kept, List.length_filter_lt_length_iff_exists.mpr ⟨_, held, by simp⟩, freed.count_eq, freed.data_max_eq, freed.holding_eq, fun slots1 read1 => ?_⟩, fun h1 ran => ?_⟩
   · obtain ⟨r1', again⟩ := reasm_free_wf_spec mem s.reasm at_ table.wf.laws table.wf.dataMaxBound
       table.wf.dataMaxAligned table.wf.holdingBound below notHeld
       ⟨slots, octets, read, slices.memory_ref, slices.count_le, slices.memory_fit, slices.slot_wf,

@@ -21,7 +21,7 @@ variable {p : PublicProfile}
 
 theorem sourceReadTrue (o : Offsets) {s : Settings} {r : Records} {before after : p.State} {m : PublicModel p}
     (call : PublicCall p before after) (reached : PublicReached p after m) (valid : AddressesHeld after.ifaceState.cx)
-    (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog) {step : Step} (shown : StepOf call step) (g : Program)
+    (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog) {step : Step} (shown : StepOf call step) (g : Program)
     {remote : addresses.Address} {answer : Option addresses.Address}
     (said : step.call = .reads (.source remote answer)) : ReadsTrue o s r g step (.source remote answer) := by
   rw [shown.said] at said
@@ -34,8 +34,8 @@ theorem sourceReadTrue (o : Offsets) {s : Settings} {r : Records} {before after 
     rw [same]
     have picked := source_for_iff.mp ran
     cases given with
-    | some _ => exact sourceFor_of_picked reached valid ip log picked
-    | none => exact noSource_of_none reached valid ip log picked
+    | some _ => exact sourceFor_of_picked reached valid holds log picked
+    | none => exact noSource_of_none reached valid holds log picked
 
 #print axioms sourceReadTrue
 

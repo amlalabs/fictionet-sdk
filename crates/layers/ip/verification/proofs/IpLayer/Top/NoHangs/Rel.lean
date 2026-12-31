@@ -11,12 +11,12 @@ import CoreProofs.Lemmas.NoHangs
 `ip_rel_no_hangs`: on the states `IpRelCore` relates with runs from a start
 whose reassembly slots are `K` and whose ICMP places are `N`
 (`Whole.Step` keeps both, `IpInv` ties them to the native counts), IP
-meets `Machines.Calls.NoHangs` with `K + 8192 * N + 1` silent moves: a
+meets `Machines.Calls.NoHangs` with `K + 8192 * (N + K) + 1` silent moves: a
 message leaves in at most 8192 frames, and each is refused by itself.
 
 * silent moves: `silentMeasure now s`, the reassemblies in use, the
   frames owed and `[not deferred at the call's clock]`, is at most
-  `K + 8192 * N + 1`, and `unsent` and `deferred` lower it
+  `K + 8192 * (N + K) + 1`, and `unsent` and `deferred` lower it
   (`Step/NoHangs/Silent.lean`);
 * `work now s = 2 * ipBurst s + [not deferred at the call's clock]`: `emit`
   and `unsent` lower `ipBurst` (`Step/NoHangs/Burst.lean`); a deferral
@@ -46,11 +46,6 @@ theorem activeSlots_le (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   · exact (List.countP_le_length).trans (List.length_take_le _ _)
   · exact Nat.zero_le _
 
-theorem ipRank_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    ipRank mem s = ipBurst mem s + wantWeight s.host.want_wake := by
-  unfold ipRank ipBurst; omega
-
 /-- **IP does not hang** on the states related with runs from arena counts
 `K` and `N`. -/
 theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
@@ -60,7 +55,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
-      (K + 8192 * N + 1) := by
+      (K + 8192 * (N + K) + 1) := by
   classical
   have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hH
   -- The prepare post of a related state.
@@ -95,19 +90,18 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
-      (2 * (2 * K + 8192 * N) + 1) := by
+      (2 * (2 * K + 8192 * (N + K)) + 1) := by
     refine NoHangs.of_meetsRfc hm
       (fun now s => 2 * ipBurst mem s + (if DeferralUsed s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
     · -- bounded
       intro now s _ ⟨l, h, _, _, _, q, hrq⟩
       obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
       have h1 := hrq.inv.slotsFrozen
-      have h2 := hrq.inv.ringFrozen
+      have h2 := hrq.inv.placesFrozen
       have h3 := activeSlots_le mem s
       have h4 := hrq.inv.owed.len_le
       have h5 := hrq.inv.owed.frames_le
-      unfold ipBurst
-      rw [hrq.inv.owed.framesOwed]
+      rw [ipBurst_eq hrq.inv]
       split_ifs <;> omega
     · -- every step lowers `work`
       intro now s s' sent early ⟨l, h, rel⟩ st
@@ -147,7 +141,8 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
         have hlt := unsent_burst_lt mem (why := f) hrq e u
         have hwe := unsent_want_eq mem (now := now) (why := f) u
         have hwt := P.want_weight
-        rw [ipRank_eq, ipRank_eq, hwe]
+        unfold ipRank ipBurst at *
+        rw [hwe]
         omega
       | @deferred s₁ _ hd e d =>
         obtain ⟨_, _, q', q1, ag, ds, es, P⟩ := post rel e
@@ -198,7 +193,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   obtain ⟨l, h, _, _, _, q, hrq⟩ := p
   obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
   have h1 := hrq.inv.slotsFrozen
-  have h2 := hrq.inv.ringFrozen
+  have h2 := hrq.inv.placesFrozen
   have h3 := activeSlots_le mem s
   have h4 := hrq.inv.owed.len_le
   have h5 := hrq.inv.owed.frames_le

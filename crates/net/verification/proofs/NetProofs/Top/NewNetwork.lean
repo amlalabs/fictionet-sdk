@@ -97,13 +97,13 @@ theorem new_network_is_as_asked : NewNetworkIsAsAsked where
       exact ⟨(congrArg _ same).mpr (builds keeps (noHeap_grows _) capable b b.memory h ((), ()) now), fun h' dev' refused =>
         never_refused keeps lends capable b b.memory h now sizes.2.2 (by scalar_tac) h' dev' (same.symm.trans refused)⟩
 
-/-- **A network the builder makes has the places `PublicNetStart` asks for** (`waiting`): one for each ICMP message
-the limits ask for, and the builder refuses limits that ask for fewer than four. -/
+/-- **A network the builder makes has the places `PublicNetStart` asks for** (`waiting`): those for ICMP
+messages that the limits ask for, of which the builder refuses fewer than four, and four for Time Exceeded. -/
 theorem Builds.waiting {b : Builder A acquire} {limits : NetLimits} {h h' : H} {g : G × G} {grows : Grows later} {now : time.Instant} {net dev'}
     (made : Builds driver grows log b limits caps h g dev now (ok (.Ok net, h', dev'))) :
     ∃ start : PublicNetStart (heapOf acquire driver grows) (stateOf (p := heapOf acquire driver grows) net dev'),
       (_root_.Link.Calls.placesOf (heapOf acquire driver grows).ip.messagesRef start.ipArenas.messages).length =
-        limits.icmp_messages.val ∧ 4 ≤ limits.icmp_messages.val := by
+        messagesFor limits ∧ 4 ≤ limits.icmp_messages.val := by
   obtain ⟨_, _, _, run, _, answers, network⟩ := made
   cases Library.ok_inj run
   obtain ⟨_, ⟨_, _, _, _, _, four⟩, _⟩ := answers

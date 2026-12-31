@@ -86,7 +86,7 @@ theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : tim
     (dev : BareIpLoopbackState) (changed : Bool)
     (hOwed : st.link.owed_len = 0#usize) (hLinkDue : st.link_due = core.num.U64.MAX)
     (hLastLe : st.last_now ≤ facade.MAX_INSTANT_MS)
-    (hIcmp : st.ip.host.icmp.len = 0#usize)
+    (hIcmp : IpEffect.OwesNone st.ip.host)
     (hR4 : st.ip.host.routes4_len = 0#usize) (hR6 : st.ip.host.routes6_len = 0#usize)
     (hReasm : st.ip.reasm.earliest = core.num.U64.MAX)
     (hWant : st.ip.host.want_wake = core.num.U64.MAX)
@@ -115,7 +115,7 @@ theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : tim
     have hOr0 : ((0#usize : Usize) ||| 0#usize) = 0#usize := by
       apply UScalar.eq_of_val_eq; simp [UScalar.val_or]
     simp only [bne_self_eq_false, Std.bind_ok,
-      hIcmp, hR4, hR6, hReasm, hWant, hOr0, lift, hNotMax]
+      hIcmp.1, hIcmp.2, hR4, hR6, hReasm, hWant, hOr0, lift, hNotMax]
     rfl
   have hPmtu : fictionet_layer_ip.Host.path_mtu_clock (ipMem im) st.ip.host st.last_now =
       ok st.ip.host := by
@@ -133,7 +133,7 @@ theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : tim
       ok (.Nothing, { st with link := link' }, dev) := by
     unfold iface.egress.InterfaceOf.lower_step
     exact thenOk hPrepLower rfl
-  exact ⟨link', hAdv, hLinkShape, .idle hStep⟩
+  exact ⟨link', hAdv, hLinkShape, .idle hStep (.inr (IpEffect.not_ready_empty hIcmp))⟩
 
 /-- `tx.Stack.tx_ip_header` on `192.0.2.1 -> 192.0.2.1` returns `Sending.Now`
 with a 20-byte IPv4 header. -/

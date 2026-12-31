@@ -64,6 +64,7 @@ structure V6SendPost
   limit : h'.limit = host.limit
   owes : Owes mem h'.icmp (owed ++ owe.toList.flatMap OwedMessage.frames)
   icmp_count : h'.icmp.count = host.icmp.count
+  icmp_most : h'.icmp.most = host.icmp.most
   icmp_size : h'.icmp.size = host.icmp.size
   /-- What is owed has room in its place, and Payload Length can say how long it is. -/
   fits : ∀ m, owe = some m → 48 + d0.length + d1.length + d2.length ≤ min host.icmp.size.val 65575
@@ -200,6 +201,7 @@ theorem v6_send_spec_3
         limit := rfl
         owes := by simpa using howes
         icmp_count := rfl
+        icmp_most := rfl
         icmp_size := rfl
         fits := nofun
         outcome := ⟨rfl, .inr (.inl rfl)⟩ }⟩
@@ -216,6 +218,7 @@ theorem v6_send_spec_3
           limit := rfl
           owes := by simpa using howes
           icmp_count := rfl
+          icmp_most := rfl
           icmp_size := rfl
           fits := nofun
           outcome := ⟨rfl, .inr (.inr hfull)⟩ }⟩
@@ -233,10 +236,11 @@ theorem v6_send_spec_3
               unfold v6.send
               exact v6_step_bind h48_add (v6_step_bind hi0 (v6_step_bind hat0 (v6_step_bind hi1 (v6_step_bind hat1
                 (v6_step_bind hi2 (v6_step_bind hlenU (v6_step_bind hnh6 (v6_step_bind hslot (v6_if_t hlong)))))))))
-            core := hostSameCore_with_icmp host _ hback.count_eq
+            core := hostSameCore_with_icmp host _ hback.count_eq hback.most_eq
             limit := rfl
             owes := by simpa using hback.owes
             icmp_count := hback.count_eq
+            icmp_most := hback.most_eq
             icmp_size := hback.size_eq
             fits := nofun
             outcome := ⟨rfl, .inl (by omega)⟩ }⟩
@@ -411,10 +415,11 @@ theorem v6_send_spec_3
         have hback := hback_all (back0 out5) (hplaced out5)
         exact ⟨{ host with icmp := sback (some (back0 out5)) }, none,
           { send_ok := (hsend_if false out5 (by rw [hcfg]; exact refused)).trans (v6_if_f Bool.false_ne_true)
-            core := hostSameCore_with_icmp host _ hback.count_eq
+            core := hostSameCore_with_icmp host _ hback.count_eq hback.most_eq
             limit := rfl
             owes := by simpa using hback.owes
             icmp_count := hback.count_eq
+            icmp_most := hback.most_eq
             icmp_size := hback.size_eq
             fits := nofun
             outcome := ⟨rfl, .inl (by omega)⟩ }⟩
@@ -473,10 +478,11 @@ theorem v6_send_spec_3
         rw [hwhole] at howes'
         exact ⟨{ host with icmp := icmp' }, some { f with piece := 0, gone := 0, identification := 0 },
           { send_ok := (hsend_eq.trans (v6_if_f (by show ¬ pathU.val < pay.val; omega))).trans (v6_step_bind hpushed.run rfl)
-            core := hostSameCore_with_icmp host icmp' hpushed.count_eq
+            core := hostSameCore_with_icmp host icmp' hpushed.count_eq hpushed.most_eq
             limit := rfl
             owes := by simpa [OwedMessage.frames_whole] using howes'
             icmp_count := hpushed.count_eq
+            icmp_most := hpushed.most_eq
             icmp_size := hpushed.size_eq
             fits := fun _ _ => hfits_place
             outcome := ⟨hframe, ⟨⟨hends, rfl⟩, rfl, hown⟩, rfl, .inl ⟨by omega, rfl, rfl⟩⟩ }⟩
@@ -516,10 +522,11 @@ theorem v6_send_spec_3
         exact ⟨{ host with icmp := icmp', ident6 }, some m,
           { send_ok := (hsend_eq.trans (v6_if_t (by show pathU.val < pay.val; omega))).trans (v6_step_bind hless
               (v6_step_bind hblocks (v6_step_bind hpiece (v6_step_bind took.run (v6_step_bind hpushed.run rfl)))))
-            core := hostSameCore_with_icmp { host with ident6 } icmp' hpushed.count_eq
+            core := hostSameCore_with_icmp { host with ident6 } icmp' hpushed.count_eq hpushed.most_eq
             limit := rfl
             owes := by have := hpushed.owes; rw [hwritten] at this; simpa using this
             icmp_count := hpushed.count_eq
+            icmp_most := hpushed.most_eq
             icmp_size := hpushed.size_eq
             fits := fun _ _ => hfits_place
             outcome := ⟨hframe, hsound, rfl, .inr ⟨by omega, hpiece_val, identification, rfl, took⟩⟩ }⟩

@@ -225,7 +225,7 @@ theorem bare_ip_loopback_three_tcp_poll1
 /-- Construct the native three-slot interface and socket set, open both
 endpoints, then execute the first public poll and return its exact output. -/
 theorem bare_ip_loopback_three_tcp_construct_poll1 (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16) :

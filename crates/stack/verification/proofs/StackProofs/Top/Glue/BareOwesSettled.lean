@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.PollPublicPollJoinInsideSendIp
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollReturnsInsideSearch
+import StackProofs.Top.Glue.NoneDueKept
 import StackProofs.Top.Glue.SixKept
 
 /-! # What the host takes in from itself leaves the messages that go to its neighbours
@@ -30,7 +31,8 @@ variable {p : PublicProfile} {s settled : p.State} {m : PublicModel p} {rest : L
 /-- A state that public calls reach on bare IP owes the messages `rest` when IP does. -/
 theorem BareOwes.of_reached (reached : PublicPollAt p s m) (bare : s.ifaceState.stack.link.medium = .Ip)
     (silent : s.ifaceState.stack.link.owed_up_len = 0#usize) (gathers : GathersSix s.ifaceState.stack.ip)
-    (waits : NoWait s.ifaceState.stack.ip) (owes : OwesThenSix (ipMem p.ip) s.ifaceState.stack.ip.host.icmp rest)
+    (waits : NoWait s.ifaceState.stack.ip) (quiet : NoneDue s.ifaceState.stack.ip)
+    (owes : OwesThenSix (ipMem p.ip) s.ifaceState.stack.ip.host.icmp rest)
     (icmp : ∀ f ∈ rest, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4) :
     BareOwes rest s.ifaceState.stack := by
   obtain ⟨c, _, _, _, _, _, ip⟩ := reached.ipRel.1
@@ -46,7 +48,7 @@ theorem BareOwes.of_reached (reached : PublicPollAt p s m) (bare : s.ifaceState.
     have most := inv.cfgOk.mtu_le
     omega
   have least : 68 ≤ c.mtu.val := by have := inv.cfgOk.mtu_ge; split at this <;> omega
-  refine ⟨link.quiet, silent, ⟨owes, gathers, waits, inv.nowBelowMax, payload,
+  refine ⟨link.quiet, silent, ⟨quiet, owes, gathers, waits, inv.nowBelowMax, payload,
       .of_limits inv.pmtu inv.pmax least⟩, fun f here => ?_⟩
   obtain ⟨version, protocol, hop⟩ := icmp f here
   exact ⟨version, protocol, hop, mtu ▸ (inv.owedWire f (owed.unique inv.owed ▸ List.mem_append_left _ here)).1⟩
@@ -110,7 +112,7 @@ theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack)
   have first : IpOwesFirst rest aged := by
     cases is with
     | same => exact owes.ip
-    | ended clock ends => exact (owes.ip.with_host (set_now_preserves_frame clock)).expire (fun f here => by rw [(owes.fits f here).four]; decide) ends
+    | ended clock ends => exact (owes.ip.with_host (set_now_preserves_frame clock)).expire ends
   obtain ⟨more, had, six⟩ := first.owes
   cases was.unique had
   obtain ⟨left, fewer, same⟩ := rest_stays (more := more) fun f here => leave f ((goes f here).leaves at_ is)
@@ -120,7 +122,8 @@ theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack)
   exact .of_reached there (link ▸ owes.link.medium) (link ▸ owes.silent)
     (settles.keeps_ip sixKeeper.inside (fun ran six => have ⟨count, four⟩ := expire_slots4 StackDriven.ipMem_laws ran; six.fewer
         count four) owes.ip.gathers)
-    (noWaitKeeper.toIpQuietKeeper.settles settles owes.ip.waits) ⟨left, same ▸ owed, fun f here => six f (fewer here)⟩
+    (noWaitKeeper.toIpQuietKeeper.settles settles owes.ip.waits)
+    (settles.keeps_ip noneDueKeeper.inside (fun ran none_ => none_.same (expire_groups ran)) owes.ip.quiet) ⟨left, same ▸ owed, fun f here => six f (fewer here)⟩
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
 /-- **A step of a transport** leaves the messages owed as they are, once nothing owed is for the host itself. -/
@@ -134,7 +137,7 @@ theorem BareOwes.turned {after : p.State} {next : PublicModel p} {turn : layer.T
   obtain ⟨more, had, six⟩ := owes.ip.owes
   cases (still inside).unique had
   exact .of_reached there (link ▸ owes.link.medium) (link ▸ owes.silent) (kept sixKeeper owes.ip.gathers)
-    (kept noWaitKeeper.toIpSendKeeper owes.ip.waits) ⟨more, owed, six⟩
+    (kept noWaitKeeper.toIpSendKeeper owes.ip.waits) (kept noneDueKeeper owes.ip.quiet) ⟨more, owed, six⟩
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
 #print axioms BareOwes.settles

@@ -6,6 +6,7 @@ import IpWork.SettlementCapacityFrame
 import IpWork.QueueRerouteCalls
 import IpWork.QueueFrontCalls
 import CodecWork.Blocks
+import IpWork.ReportRoomWork
 import IpWork.V4TimeoutCapacity
 import FictionetLayerIpCounted.v4_icmp
 import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
@@ -61,27 +62,18 @@ theorem v4.icmp.work
   have htSize : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
     result.2.icmp.size = st.icmp.size :=
     fun st t result c eq => (Host.tick_capacity_sizes memoryMemoryInst st t eq).1
-  have hsSize : ∀ st t result c, (Host.settle_owed memoryMemoryInst st t).run = ok (result, c) →
-    result.icmp.size = st.icmp.size :=
-    fun st t result c eq => (Host.settle_owed_capacity_sizes memoryMemoryInst st t eq).1
   have hnSize : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
     result.icmp.size = st.icmp.size :=
     fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).2.1
   have htV : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
     result.2.v4_len = st.v4_len :=
     fun st t result c eq => (Host.tick_capacity_sizes memoryMemoryInst st t eq).2.1
-  have hsV : ∀ st t result c, (Host.settle_owed memoryMemoryInst st t).run = ok (result, c) →
-    result.v4_len = st.v4_len :=
-    fun st t result c eq => (Host.settle_owed_capacity_sizes memoryMemoryInst st t eq).2.1
   have hnV : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
     result.v4_len = st.v4_len :=
     fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).2.2.1
   have htR : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
     result.2.routes4_len = st.routes4_len :=
     fun st t result c eq => (Host.tick_capacity_sizes memoryMemoryInst st t eq).2.2.1
-  have hsR : ∀ st t result c, (Host.settle_owed memoryMemoryInst st t).run = ok (result, c) →
-    result.routes4_len = st.routes4_len :=
-    fun st t result c eq => (Host.settle_owed_capacity_sizes memoryMemoryInst st t eq).2.2.1
   have hnR : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
     result.routes4_len = st.routes4_len :=
     fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).2.2.2.1
@@ -91,11 +83,15 @@ theorem v4.icmp.work
   have hnLen : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
     result.icmp.len = st.icmp.len :=
     fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).1
-  have hsLen : ∀ st t result c, (Host.settle_owed memoryMemoryInst st t).run = ok (result, c) →
-    result.icmp.len.val ≤ st.icmp.len.val :=
-    fun st t result c eq => Host.settle_owed_queue_len_le memoryMemoryInst st t eq
+  have hSizes := Host.room_for_answer_sizes memoryMemoryInst host now
+  have hLen := fun room settled cost => Host.room_for_answer_queue_len_le (mem := memoryMemoryInst) (host := host)
+    (now := now) (room := room) (settled := settled) (cost := cost)
   unfold v4.icmp
-  bound_done_split
+  bound_walk_split
+  bound_prep
+  all_goals
+    try simp only [roomForAnswerBound]
+    scalar_tac
 
 theorem v4.deliver.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

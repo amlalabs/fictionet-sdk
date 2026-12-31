@@ -146,7 +146,7 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
       let six₀ := publicInitialSix
-      let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
@@ -158,11 +158,11 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     ip_native_evolved_inv_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
   let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
   let six₀ := publicInitialSix
-  let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+  let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
     s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
     (some s.stack.ip.reasm.data_max.val) six₀.table with
     loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], cfg.reassembly_timeout_ms, cfg.gateway4, [], [], 0, [], 0, six₀.places, q₀⟩
+  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], [], cfg.reassembly_timeout_ms, cfg.gateway4, [], [], 0, [], 0, six₀.places, q₀⟩
   have hInitQ : Whole.State.Initial q₀ :=
     initialWholeState_initial (pmtu4 := s.stack.ip.host.path_mtu_entries.1.val)
       (pmtu6 := s.stack.ip.host.path_mtu_entries.2.val) (arenaData4 := some s.stack.ip.reasm.data_max.val)
@@ -170,7 +170,7 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
   have slots : s.stack.ip.reasm.count.val = 4 := congrArg UScalar.val
     (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew).ip_slots
   have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl, slots⟩, rfl⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl, slots⟩, rfl⟩
   have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] ⟨[], []⟩ [] []
       s.stack.ip [] [] st₀ := {
     cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := ⟨iface_new_table_limits hNew, rfl⟩

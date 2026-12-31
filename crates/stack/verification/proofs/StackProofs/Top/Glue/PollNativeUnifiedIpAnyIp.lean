@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
+import StackProofs.Top.Glue.PollEntryIpSettingNative
 
 /-! `Stack::set_any_ip` on the unified native IP relation: the one event `.anyIp`. The
 configuration of the host changes to the new value. -/
@@ -27,8 +28,10 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addr
     (kept : out = { s with
       host := { s.host with config := { s.host.config with any_ip := on }, icmp := out.host.icmp }
       deferred_at := core.num.U64.MAX, retry := none })
-    (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
+    (count : out.host.icmp.count = s.host.icmp.count) (most : out.host.icmp.most = s.host.icmp.most)
+    (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem im) out.host.icmp owed)
+    (fewer : (owed.map (·.bytes)).Sublist (q.owed.map (·.bytes)))
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes) :
     IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
@@ -47,7 +50,9 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addr
     owedWire := wire
     redirGateway := fun set => { inv.redirGateway set with }
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
-    ringFrozen := by rw [count]; exact inv.ringFrozen
+    ringFrozen := by rw [most]; exact inv.ringFrozen
+    placesFrozen := by rw [count]; exact inv.placesFrozen
+    waits := (IpLayerQueue.taken_kept fewer).trans inv.waits
     pmtu4 := by
       obtain ⟨entries, view, estimates, floor, times⟩ := inv.pmtu4
       exact ⟨entries, view, estimates, floor, times⟩
@@ -78,7 +83,8 @@ theorem IpNativeUnifiedAt.any_ip_step
   have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept.ip]; rfl
   have inv : IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
       (reading.state c₀ st on).q :=
-    whole.with_any_ip kept.ip kept.count kept.size owes (fun f inside => by
+    whole.with_any_ip kept.ip kept.count kept.most kept.size owes
+      (recheckAll_bytes fun _ _ _ left => (IpAdmissionView.recheckBoth_keeps left).1) (fun f inside => by
       obtain ⟨_, old, inside, -, left⟩ := recheckAll_mem inside
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps left
       rw [bytes, tos]
@@ -100,6 +106,7 @@ theorem IpNativeUnifiedAt.any_ip_step
       have old := (List.forall_mem_append.mp plain).1
       (atSt.hops old).again (view := reading.view c₀ st on) rfl (atSt.time_le (later := before.last_now)) rfl rfl rfl
         (atSt.redirects.none_ old) rfl
+    reports := atSt.reports.kept (by rw [kept.ip]; rfl)
     errors := atSt.errors_after (by rw [kept.ip])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

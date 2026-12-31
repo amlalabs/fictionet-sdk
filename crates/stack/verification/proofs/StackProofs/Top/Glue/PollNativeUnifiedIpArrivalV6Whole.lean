@@ -54,7 +54,7 @@ theorem IpNativeUnifiedAt.arrives_took
   obtain ⟨extra, q, here, table, tail, at_, onTime, -⟩ := atSt.close_v6 quiet run (took.run.mono And.left)
       (fun e inside => ⟨_, took.events e inside⟩) (.inr shows.came6) shows
     took.left took.same.2.2
-    fit.settled fit.limit4_eq took.redirect took.same.2.1
+    (arrive_held actual) fit.limit4_eq took.redirect took.same.2.1
     admitted (at_callTime took.timed)
     (atSt.in_time (took.clock.imp_left fun ⟨_, same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
   replace at_ := ipOwnClock_at at_
@@ -87,7 +87,7 @@ theorem IpNativeUnifiedAt.arrives_unanswered
   obtain ⟨extra, q, here, table, tail, at_, onTime, dated⟩ := atSt.close_v6 (xs := []) quiet run (first.mono And.left)
     (fun e member => ⟨_, .inl (between e member)⟩) (.inl fun e member => handsNone_of_silent (shown.above e member))
     (.of_shows (steps_of_judged run) shown (fun e member => ipEvQuiet_of_between c₀ (between e member)) rfl rfl rfl rfl) waits.left
-    waits.same.2.2.1 fit.settled fit.limit4_eq waits.redirect waits.same.2.1 admitted (at_callTime shown.timed)
+    waits.same.2.2.1 (arrive_held actual) fit.limit4_eq waits.redirect waits.same.2.1 admitted (at_callTime shown.timed)
     (atSt.in_time (still.elim (fun none_ => waits.clock.imp_left fun ⟨_, same⟩ =>
       ⟨same, by subst none_; exact congrArg IpEvolvedState.q (runs_nil_eq (init := (· = st)) first.runs), none_ ▸ List.forall_mem_nil _⟩) .inr))
   have last (atNow : s'.host.now = callNow now) (rise : TimesRise (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) (l ++ (before ++ extra))) :

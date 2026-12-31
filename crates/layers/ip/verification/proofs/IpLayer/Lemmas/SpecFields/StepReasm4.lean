@@ -36,7 +36,7 @@ structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     let k := Host.key4 p
     let g := piece4 p
     let z := zeroIf4 cfg p link g
-    (((∀ r, (k, r) ∉ q.reasm) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) ∧
+    (((∀ r, (k, r) ∉ q.reasm) ∧ ((q.waiting = 0 ∨ q.taken < q.slots) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline)) ∧
       r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
              zero := z, abandoned := false }) ∨
      (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
@@ -323,7 +323,7 @@ structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : 
   key_v4 : (∃ s d p i, k = .v4 s d p i)
   timed_out : r.deadline ≤ now
   unfinished : (¬ ∃ n z, Finished r n z)
-  reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.messages ∨
+  reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨
               ∃ z, r.zero = some z ∧
                 expireReasm4QuoteSilent cfg q.paths z)) ∨
            (owe ≠ [] ∧ ∃ z full out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧

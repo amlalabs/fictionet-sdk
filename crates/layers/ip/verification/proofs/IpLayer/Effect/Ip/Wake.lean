@@ -1,12 +1,13 @@
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 import CallTime
+import IpLayer.Effect.Host.Front
 import IpLayer.Effect.Host.RouteEnd
 import Library
 
 /-! # `Ip::wake` (with `Ip::wake_deferred`), the one place proofs read it
 
-An owed ICMP message uses a retry that still names its next hop. Without such a retry, timing
+A report or an ICMP message owed uses a retry that still names its next hop. Without such a retry, timing
 follows the deferral clock. The reassembly and send clocks remain available
 while the message is waiting. With static routes, the first end of one is a
 wake too. -/
@@ -24,12 +25,12 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 def RetryArmed (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (eff : Nat) : Prop :=
   h.want_wake = 0#u64 ∨ (h.want_wake ≠ core.num.U64.MAX ∧ eff < h.want_wake.val)
 
-theorem want_later_armed_with_queue (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+theorem want_later_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (later : Host.header_for mem s.host rq = ok .Later)
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s') :
-    RetryArmed s'.host (max (Machines.callNow now).val s.host.now.val) ∧ s'.host.icmp = s.host.icmp := by
+    RetryArmed s'.host (max (Machines.callNow now).val s.host.now.val) := by
   let eff : U64 := if Machines.callNow now > s.host.now then Machines.callNow now else s.host.now
   have effRun : (if Machines.callNow now > s.host.now then ok (Machines.callNow now)
       else ok s.host.now : Result U64) = ok eff := by dsimp only [eff]; split_ifs <;> rfl
@@ -46,8 +47,8 @@ theorem want_later_armed_with_queue (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
             let wake ← eff + 1000#u64
             ok { s with host := { h with want_wake := wake } }
           else ok { s with host := { h with want_wake := 0#u64 } }) = ok s' →
-      h.icmp = s.host.icmp → RetryArmed s'.host eff.val ∧ s'.host.icmp = s.host.icmp := by
-    intro h run queue
+      RetryArmed s'.host eff.val := by
+    intro h run
     rw [cut, bind_ok] at run
     split at run
     · rename_i early
@@ -60,7 +61,7 @@ theorem want_later_armed_with_queue (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
       rw [exactWake, bind_ok, Result.ok.injEq] at run
       have woke : wake.val = eff.val + 1000 := by rw [after]; rfl
       rw [← run]
-      refine ⟨Or.inr ⟨?_, by dsimp; omega⟩, queue⟩
+      refine Or.inr ⟨?_, by dsimp; omega⟩
       intro eq
       change wake = core.num.U64.MAX at eq
       rw [eq, maxVal] at woke
@@ -68,21 +69,13 @@ theorem want_later_armed_with_queue (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
       omega
     · rw [Result.ok.injEq] at run
       rw [← run]
-      exact ⟨Or.inl rfl, queue⟩
+      exact Or.inl rfl
   rw [← effVal]
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at ran
   rw [Machines.call_time_eq, bind_ok, later, bind_ok] at ran
   simp only [bind_ok, ↓reduceIte] at ran
   rw [effRun, bind_ok] at ran
-  exact fallback s.host ran rfl
-
-theorem want_later_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
-    (later : Host.header_for mem s.host rq = ok .Later)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s') :
-    RetryArmed s'.host (max (Machines.callNow now).val s.host.now.val) :=
-  (want_later_armed_with_queue mem s s' now rq later ran).1
+  exact fallback s.host ran
 
 /-- The layer below deferred the front message at a clock IP's time has not
 passed: `deferred_at` is set and not before `host.now`. -/
@@ -125,7 +118,7 @@ theorem wake_deferred_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- IP's own timers (`Ip::wake_timers`), including failure from reading a queued message. -/
 def ipWake (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Result U64 := do
-  if s.host.icmp.len = 0#usize then
+  if OwesNone s.host then
     ok (earlier s.host.want_wake s.reasm.earliest)
   else
     match s.retry with
@@ -133,7 +126,7 @@ def ipWake (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       if s.deferred_at = core.num.U64.MAX ∨ s.deferred_at < s.host.now then ok 0#u64
       else WakeAt s (wakeRetryAt s.deferred_at none)
     | some (hop, retry) =>
-      let front ← icmp.Icmp.front mem s.host.icmp
+      let front ← Host.front mem s.host
       match front with
       | none => ok 0#u64
       | some message =>
@@ -142,16 +135,11 @@ def ipWake (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 private theorem wake_timers_exact (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Ip.wake_timers mem s = ipWake mem s := by
-  have priority : (0#usize : Usize) < s.host.icmp.len ↔ s.host.icmp.len ≠ 0#usize := by
-    constructor <;> intro bound
-    · intro zero; rw [zero] at bound; exact (lt_irrefl _) bound
-    · have nonzero : s.host.icmp.len.val ≠ 0 := fun zero => bound (UScalar.eq_of_val_eq zero)
-      scalar_tac
   unfold Ip.wake_timers ipWake
-  by_cases empty : s.host.icmp.len = 0#usize
-  · simp [empty, reasm.Reassembly.wake, bind_ok, run_earlier]
-  · have hp : s.host.icmp.len > 0#usize := priority.mpr empty
-    simp only [hp, empty, ↓reduceIte, Bool.or_eq_true, decide_eq_true_eq]
+  by_cases empty : OwesNone s.host
+  · simp [empty, (owes_none_iff s.host).mpr empty, lift, reasm.Reassembly.wake, bind_ok, run_earlier]
+  · have owed : (s.host.reports.len ||| s.host.icmp.len != 0#usize) = true := bne_iff_ne.mpr (mt (owes_none_iff s.host).mp empty)
+    simp only [lift, bind_ok, owed, empty, ↓reduceIte, Bool.or_eq_true, decide_eq_true_eq]
     cases hr : s.retry with
     | none => simp only [wake_deferred_eq]
     | some p =>
@@ -192,21 +180,20 @@ theorem wake_at_value
   rw [← run]
   simp only [earlier_val]
 
-/-- When the ICMP queue is empty, IP's own timers are its two clocks. -/
+/-- With nothing owed, IP's own timers are its two clocks. -/
 theorem timers_quiet (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (quiet : s.host.icmp.len.val = 0) :
+    (quiet : OwesNone s.host) :
     ∃ w, ipWake mem s = ok w ∧
       w.val = min s.host.want_wake.val s.reasm.earliest.val := by
   unfold ipWake
-  have noIcmp : s.host.icmp.len = 0#usize := UScalar.eq_of_val_eq quiet
-  simp only [noIcmp, ↓reduceIte]
+  simp only [quiet, ↓reduceIte]
   refine ⟨_, rfl, ?_⟩
   rw [earlier_val]
 
 private theorem timers_readable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (readable : ∃ front, icmp.Icmp.front mem s.host.icmp = ok front) :
+    (readable : ∃ front, Host.front mem s.host = ok front) :
     ∃ w, ipWake mem s = ok w ∧
       w.val ≤ min s.host.want_wake.val s.reasm.earliest.val := by
   have waiting (at_ : U64) : ∃ w, WakeAt s at_ = ok w ∧ w.val ≤
@@ -252,15 +239,16 @@ private theorem timers_of_none (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (none : s.retry = none) :
     ∃ w, ipWake mem s = ok w ∧
-      (s.host.icmp.len.val ≠ 0 → ¬ DeferredLive s → w.val = 0) ∧
-      (s.host.icmp.len.val ≠ 0 → DeferredLive s →
+      (¬ OwesNone s.host → ¬ DeferredLive s → w.val = 0) ∧
+      (¬ OwesNone s.host → DeferredLive s →
         w.val = min (min (deferredNext s) s.reasm.earliest.val) s.host.want_wake.val) := by
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   unfold ipWake
-  by_cases hgt : s.host.icmp.len ≠ 0#usize
-  · have hne : s.host.icmp.len.val ≠ 0 := by scalar_tac
-    simp only [hgt, ↓reduceIte, none]
+  by_cases owed : OwesNone s.host
+  · simp only [owed, ↓reduceIte]
+    exact ⟨_, rfl, fun h => (h trivial).elim, fun h => (h trivial).elim⟩
+  · simp only [owed, ↓reduceIte, none]
     by_cases hlive : DeferredLive s
     · have hd1 : ¬ s.deferred_at = core.num.U64.MAX := by
         intro h; apply hlive.1; rw [h, hmax64]
@@ -287,10 +275,6 @@ private theorem timers_of_none (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
         scalar_tac
       simp only [hd, ↓reduceIte]
       exact ⟨0#u64, rfl, fun _ _ => rfl, fun _ h => absurd h hlive⟩
-  · have hzero : s.host.icmp.len = 0#usize := not_not.mp hgt
-    have hz : s.host.icmp.len.val = 0 := by rw [hzero]; rfl
-    simp only [hzero, ↓reduceIte]
-    exact ⟨_, rfl, fun h => (h (by simp)).elim, fun h => (h (by simp)).elim⟩
 
 /-- `wake` is the earlier of IP's own timers and the first end of a static route. -/
 private theorem wake_of_timers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -343,11 +327,11 @@ theorem ip_wake_le_routeEnd (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   rw [value routes]
   exact Nat.min_le_right _ _
 
-/-- When the ICMP queue is empty, wake is the earliest of the clocks and the first end of a static
+/-- With nothing owed, wake is the earliest of the clocks and the first end of a static
 route. -/
 theorem ip_wake_empty (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host)
-    (quiet : s.host.icmp.len.val = 0) :
+    (quiet : OwesNone s.host) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
       w.val = min (routeEnd mem s.host)
         (min s.host.want_wake.val s.reasm.earliest.val) := by
@@ -355,10 +339,10 @@ theorem ip_wake_empty (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   obtain ⟨w, ran, least⟩ := wake_of_timers mem s routes run
   exact ⟨w, ran, by omega⟩
 
-/-- With no static route and an empty ICMP queue, wake is the earliest of the clocks. -/
+/-- With no static route and nothing owed, wake is the earliest of the clocks. -/
 theorem ip_wake_quiet (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (noRoutes : NoRoutes s.host)
-    (quiet : s.host.icmp.len.val = 0) :
+    (quiet : OwesNone s.host) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
       w.val = min s.host.want_wake.val s.reasm.earliest.val := by
   rw [ip_wake_exact mem s noRoutes]
@@ -367,7 +351,7 @@ theorem ip_wake_quiet (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- A readable front queue supplies the wake calculation even for a retained retry. -/
 theorem ip_wake_readable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host)
-    (readable : ∃ front, icmp.Icmp.front mem s.host.icmp = ok front) :
+    (readable : ∃ front, Host.front mem s.host = ok front) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
       w.val ≤ min s.host.want_wake.val s.reasm.earliest.val := by
   obtain ⟨timers, run, bound⟩ := timers_readable mem s readable
@@ -377,7 +361,7 @@ theorem ip_wake_readable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 theorem ip_wake_finite_when_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (routes : RoutesReadable mem s.host)
-    (readable : ∃ front, icmp.Icmp.front mem s.host.icmp = ok front)
+    (readable : ∃ front, Host.front mem s.host = ok front)
     {eff : Nat} (armed : RetryArmed s.host eff) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
       w.val ≠ U64.max := by
@@ -404,21 +388,21 @@ clock IP's time has not passed, and then the earliest of the first end of a stat
 the time after the deferral and the clocks; and never after the clocks. -/
 structure IpWakeRun (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (w : U64) : Prop where
-  quiet : s.host.icmp.len.val = 0 →
+  quiet : OwesNone s.host →
     w.val = min (routeEnd mem s.host) (min s.host.want_wake.val s.reasm.earliest.val)
-  owed : s.host.icmp.len.val ≠ 0 → s.retry = none → ¬ DeferredLive s → w.val = 0
-  deferred : s.host.icmp.len.val ≠ 0 → s.retry = none → DeferredLive s →
+  owed : ¬ OwesNone s.host → s.retry = none → ¬ DeferredLive s → w.val = 0
+  deferred : ¬ OwesNone s.host → s.retry = none → DeferredLive s →
     w.val = min (routeEnd mem s.host) (min (min (deferredNext s) s.reasm.earliest.val) s.host.want_wake.val)
   bounded : w.val ≤
     min s.host.want_wake.val s.reasm.earliest.val
 
-/-- `wake` of a state whose owed queue can be read (as `IpInv` says it can):
+/-- `wake` of a state whose messages owed are known (as `IpInv` says they are):
 it answers, as `IpWakeRun` says, for any retry. -/
 theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host)
-    (readable : ∃ front, icmp.Icmp.front mem s.host.icmp = ok front) :
+    {owed : List StackBoundary.Frame} (owes : IpLayerQueue.Owes mem s.host.icmp owed) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ IpWakeRun mem s w := by
-  obtain ⟨timers, run, bound⟩ := timers_readable mem s readable
+  obtain ⟨timers, run, bound⟩ := timers_readable mem s owes.readable
   obtain ⟨w, ran, value⟩ := wake_of_timers mem s routes run
   refine ⟨w, ran, fun empty => ?_, fun owed none => ?_, fun owed none => ?_, by omega⟩
   · obtain ⟨_, run', exact_⟩ := timers_quiet mem s empty
@@ -452,7 +436,7 @@ theorem IpWakeRun.le_reassembly_wake {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms
 /-- While a message is deferred with no retry, `wake` is never after the next
 time and never `u64::MAX`. -/
 theorem IpWakeRun.deferred_le {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (r : IpWakeRun mem s w) (hz : s.host.icmp.len.val ≠ 0) (none : s.retry = none)
+    (r : IpWakeRun mem s w) (hz : ¬ OwesNone s.host) (none : s.retry = none)
     (hl : DeferredLive s) :
     w.val ≤ deferredNext s ∧ w.val < U64.max := by
   have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]

@@ -16,7 +16,7 @@ noncomputable def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 slots
   200000 + 10000 * bytes + 3 * fictionet_proto_ip.Counted.decodeInputBound bytes +
     3 * len * icmp.Icmp.dropRound +
     v6 * (40 + 2 * g6 + 4 * r6 + 2 * v6) + (40 + 2 * g6 + 4 * r6 + 2 * v6) +
-    3 * fictionet_layer_ip.Counted.v6.reportBound size v6 r6 + roomForErrorBound slots +
+    3 * fictionet_layer_ip.Counted.v6.reportBound size v6 r6 + roomForAnswerBound slots +
     fictionet_layer_ip.Counted.v6.gatherBound n bytes count size len v4 r4 g4 v6 r6 slots
 
 theorem v6.arrive_actual_work
@@ -45,8 +45,9 @@ theorem v6.arrive_actual_work
   have hGather := fun t cast bytes h atF => v6.gather_capacity_work laws ip t cast bytes h atF N hRead hMut fits
   have hDeliver := v6.deliver_capacity_work memoryMemoryInst
   have hParameter := v6.parameter_capacity_work memoryMemoryInst
-  have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst
-  have hSettleLen := Host.settle_owed_queue_len_le memoryMemoryInst
+  have hRoom := Host.room_for_answer_sizes memoryMemoryInst
+  have hRoomLen := fun host now room settled cost => Host.room_for_answer_queue_len_le (mem := memoryMemoryInst)
+    (host := host) (now := now) (room := room) (settled := settled) (cost := cost)
   have hTick := Host.tick_capacity_sizes memoryMemoryInst
   have hTickLen := Host.tick_queue_len memoryMemoryInst
   have hMonoRange : ∀ r q, core.slice.index.Slice.index
@@ -61,7 +62,7 @@ theorem v6.arrive_actual_work
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [v6.arriveBound, v6.reportBound, roomForErrorBound, icmp.Icmp.dropRound, Nat.mul_add]
+    try simp only [v6.arriveBound, v6.reportBound, roomForAnswerBound, icmp.Icmp.dropRound, Nat.mul_add]
     try cost_norm
     try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
     try simp only [Nat.sub_sub]

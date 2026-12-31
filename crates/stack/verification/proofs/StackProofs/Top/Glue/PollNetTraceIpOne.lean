@@ -105,14 +105,29 @@ theorem LowerSteps.one {now : time.Instant} {s : p.State} {a b : List (IpStepMad
     | last ran' _ made' =>
       cases Library.ok_inj (ran.symm.trans ran')
       rw [Library.ok_inj (made.symm.trans made')]
-    | sent ran' => exact (ends (Library.ok_pair_inj (ran.symm.trans ran')).1).elim
-  | sent ran made _ ih =>
+    | next ran' goes => cases Library.ok_inj (ran.symm.trans ran'); exact (ends goes).elim
+  | next ran goes made _ ih =>
     cases y with
-    | last ran' ends => exact (ends (Library.ok_pair_inj (ran'.symm.trans ran)).1).elim
-    | sent ran' made' then_ =>
-      obtain ⟨_, same⟩ := Library.ok_pair_inj (ran.symm.trans ran')
-      cases same
+    | last ran' ends => cases Library.ok_inj (ran.symm.trans ran'); exact (ends goes).elim
+    | next ran' _ made' then_ =>
+      cases Library.ok_inj (ran.symm.trans ran')
       rw [Library.ok_inj (made.symm.trans made'), ih then_]
+
+theorem RetrySteps.one {now : time.Instant} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+    (x : RetrySteps p now s a) (y : RetrySteps p now s b) : a = b := by
+  cases x with
+  | last ran ends made =>
+    cases y with
+    | last ran' _ made' =>
+      cases Library.ok_inj (ran.symm.trans ran')
+      rw [Library.ok_inj (made.symm.trans made')]
+    | drain ran' => cases Library.ok_inj (ran.symm.trans ran'); exact (ends rfl).elim
+  | drain ran made then_ =>
+    cases y with
+    | last ran' ends => cases Library.ok_inj (ran.symm.trans ran'); exact (ends rfl).elim
+    | drain ran' made' then_' =>
+      cases Library.ok_inj (ran.symm.trans ran')
+      rw [Library.ok_inj (made.symm.trans made'), then_.one then_']
 
 variable {isIp : Bool}
 

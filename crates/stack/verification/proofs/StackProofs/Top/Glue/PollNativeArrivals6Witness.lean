@@ -119,7 +119,7 @@ theorem silent6_full_table_refused :
   · exact not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel) (.inr ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel) dropped
   · exact no_stop (tail := .fragmentData 48) (by decide +kernel) (by decide +kernel) (by decide +kernel) e stops
   · rw [walk] at other; cases other
-    rcases drop with drop | drop | ⟨drop, _⟩ <;> exact absurd drop (by decide +kernel)
+    rcases drop with drop | drop | ⟨drop, _⟩ | ⟨⟨drop, _⟩, _⟩ <;> exact absurd drop (by decide +kernel)
 
 /-- Keeping it is allowed even when the table is full. -/
 theorem told6_full_table_kept (hop : Prop) :
@@ -127,7 +127,7 @@ theorem told6_full_table_kept (hop : Prop) :
   have walk : walked host (fragment [1, 2, 3, 4, 5, 6, 7, 8]) = .fragment 40 6 := by decide +kernel
   refine ⟨not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel)
     (.inr ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel), ?_⟩
-  rintro (drop | drop | ⟨drop, _⟩) <;> exact absurd drop (by decide +kernel)
+  rintro (drop | drop | ⟨drop, _⟩ | ⟨⟨drop, _⟩, _⟩) <;> exact absurd drop (by decide +kernel)
 
 /-- ff02::1, all nodes on the link. -/
 private def allNodes : U128 := 0xff020000000000000000000000000001#u128

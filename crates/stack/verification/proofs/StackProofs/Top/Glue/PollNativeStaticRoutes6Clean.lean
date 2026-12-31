@@ -1,3 +1,8 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
+import StackProofs.Top.Glue.PollNativeOwedHop6
+import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Lemmas.V6.Reasm.V6Held
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
 import StackProofs.Top.Glue.PollNativeRoute4OperativeRefusal
@@ -41,7 +46,6 @@ import StackProofs.Top.Glue.PollReassemblyDrop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Cut
 import IpLayer.Top.Error4.Whole
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
 import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
@@ -489,6 +493,12 @@ theorem ipEvolvedStep_preserves_routes6Clean
     exact clean
   | configuredOutUnsent _ _ =>
     obtain ⟨_, _, _, _, rfl⟩ := step
+    exact clean
+  | groupOut =>
+    obtain ⟨_, _, _, rfl⟩ := step
+    exact clean
+  | groupOutUnsent =>
+    obtain ⟨_, _, rfl⟩ := step
     exact clean
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step

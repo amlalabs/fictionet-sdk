@@ -1,4 +1,5 @@
 import IpLayer.Effect.Settled.Host
+import IpLayer.Effect.Ip.Emit
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Lemmas.NativeApply6Owed
@@ -40,10 +41,10 @@ theorem apply6_fit {mem : Mem} {ip next : IpState} {now : U64} (run : Ip.apply6 
 theorem arrive_fit {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
     (run : (Takes mem).arrive ip now below = ok (taken, next)) : SameFit ip.host next.host := by
-  obtain ⟨config, -, -, table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, -,
+  obtain ⟨config, -, -, table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, reports, -,
     configured⟩ := IpLayerTop.arrive_settings laws run
   unfold SameFit fitted settled
-  rw [table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, configured,
+  rw [table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, reports, configured,
     IpLayerTop.arrive_limit4 laws run, show next.host.config.mtu = ip.host.config.mtu from congrArg (·.mtu) config,
     show next.host.config.any_ip = ip.host.config.any_ip from congrArg (·.any_ip) config]
 
@@ -129,23 +130,19 @@ theorem set_acquiring4_fit {mem : Mem} {ip next : IpState} {enabled : Bool}
   unfold Ip.set_acquiring4 at run
   cases enabled <;> (cases Library.ok_inj run; exact .refl _)
 
+/-- The report that goes first is due no longer. -/
 theorem emit_fit {mem : Mem} {ip next : IpState} {now : U64} {out out' : Slice U8}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      mem ip now out = ok (next, out')) : SameFit ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
-  obtain ⟨⟨_, _⟩, tick, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  iterate 2 pop run
-  pop2 run
-  cases (Library.ok_pair_inj run).1
-  have ticked := tick_fit tick
-  exact Eq.trans ticked rfl
+      mem ip now out = ok (next, out')) : SameFit { ip.host with reports := next.host.reports } next.host := by
+  obtain ⟨_, _, _, _, _, tick, rfl⟩ := emit_writes run
+  cases Library.ok_inj ((IpLayerHost.host_tick_spec mem ip.host now).symm.trans tick)
+  rfl
 
 theorem unsent_fit {mem : Mem} {ip next : IpState} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-      mem ip now why = ok next) : SameFit ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at run
-  pop run; cases Library.ok_inj run; exact .refl _
+      mem ip now why = ok next) : SameFit { ip.host with reports := next.host.reports } next.host := by
+  obtain ⟨_, _, rfl⟩ := unsent_writes run
+  exact .refl _
 
 theorem wrap_fit {mem : Mem} {ip next : IpState} {now : U64} {send : fictionet_interface_datagrams.IpSend U32 Unit}
     {out out' : Slice U8}

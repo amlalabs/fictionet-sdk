@@ -33,9 +33,9 @@ private theorem settle_preserves_frame {aged settled : StackHost im} {clock : U6
   · obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     have frame := tick_preserves_frame tick
-    exact ⟨rfl, frame.len4, frame.len6, frame.config, frame.sizes, frame.clock⟩
+    exact ⟨rfl, frame.reports, frame.len4, frame.len6, frame.config, frame.sizes, frame.clock⟩
   · cases Library.ok_inj ran
-    exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, id⟩
 
 /-- Settling drops only IPv6 packets at the head of the queue. -/
 theorem native_prepare_settle_queue {aged settled : StackHost im} {clock : U64}

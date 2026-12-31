@@ -40,6 +40,7 @@ structure SameAnswers (before after : p.State) : Prop where
   silent : after.ifaceState.stack.link.owed_up_len = before.ifaceState.stack.link.owed_up_len
   settings : held4 after.ifaceState.stack.ip.host = held4 before.ifaceState.stack.ip.host
   icmp : after.ifaceState.stack.ip.host.icmp = before.ifaceState.stack.ip.host.icmp
+  reports : after.ifaceState.stack.ip.host.reports = before.ifaceState.stack.ip.host.reports
   errors : after.ifaceState.stack.ip.host.limit4 = before.ifaceState.stack.ip.host.limit4
   rows : UdpTableAged p.udp before.sockets.udp after.sockets.udp
 
@@ -59,6 +60,7 @@ theorem AnsweringAt.still {after : p.State} {made} (at_ : AnsweringAt g clock he
       routes := by rw [same.clock]; exact was.routes.kept same.settings
       nets := nets.trans was.nets
       owes := by rw [same.icmp]; exact was.owes
+      quiet := by rw [same.reports]; exact was.quiet
       errors := by rw [same.errors]; exact was.errors
       ports := fun port none_ => (was.ports port none_).aged p.storage.udpLayer.rows same.rows.rows },
     same.silent.trans at_.silent⟩
@@ -73,7 +75,7 @@ theorem AnsweringAt.sockets {set : p.Sockets} {made} (at_ : AnsweringAt g clock 
     (ran : PublicQuiet p state (state.withSockets set) m made (PublicSynced p (state.withSockets set)))
     (rows : UdpTableAged p.udp state.sockets.udp set.udp) :
     ∃ next, AnsweringAt g clock held most past owed (state.withSockets set) next :=
-  at_.still ran ⟨rfl, rfl, rfl, rfl, rfl, rows⟩
+  at_.still ran ⟨rfl, rfl, rfl, rfl, rfl, rfl, rows⟩
 
 theorem AnsweringAt.pull {quiet : Bool} {next : p.Iface} {set : p.Sockets}
     (at_ : AnsweringAt g clock held most past owed state m)
@@ -82,6 +84,7 @@ theorem AnsweringAt.pull {quiet : Bool} {next : p.Iface} {set : p.Sockets}
   obtain ⟨ip, now, -, silent⟩ := pull_phase_silent (PublicLowerReached.bare_link at_.reached.lower at_.medium).quiet at_.silent ran
   exact at_.still (public_pull_phase_ran (public_poll_step_laws p) ran at_.reached at_.synced)
     ⟨now, silent.trans at_.silent.symm, congrArg (fun ip => held4 ip.host) ip, congrArg (fun ip => ip.host.icmp) ip,
+      congrArg (fun ip => ip.host.reports) ip,
       congrArg (fun ip => ip.host.limit4) ip, udpPullPhase_aged p.storage.udpLayer p.storage.udpEntries ran⟩
 
 theorem AnsweringAt.acquiring {active : Bool} {next : stackOn! p.link p.ip} (at_ : AnsweringAt g clock held most past owed state m)
@@ -92,8 +95,8 @@ theorem AnsweringAt.acquiring {active : Bool} {next : stackOn! p.link p.ip} (at_
   rw [at_.medium] at ran
   obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
-  obtain ⟨settings, -, icmp, errors⟩ := IpLayerTop.set_acquiring4_kept set
-  exact ⟨rfl, rfl, settings, icmp, errors, .refl _⟩
+  obtain ⟨settings, -, icmp, errors, reports⟩ := IpLayerTop.set_acquiring4_kept set
+  exact ⟨rfl, rfl, settings, icmp, reports, errors, .refl _⟩
 
 /-- The steps around the first pull while a socket waits for its IPv4 address. -/
 theorem AnsweringAt.bootstrap {some_ quiet active : Bool} {next : p.Iface} {first pulled last : p.Sockets}

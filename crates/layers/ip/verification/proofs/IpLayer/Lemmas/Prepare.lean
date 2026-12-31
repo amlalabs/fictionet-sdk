@@ -79,6 +79,17 @@ theorem PrepareWantWakePost.late {ww now hnow ww1 : U64} (P : PrepareWantWakePos
     subst hrun
     rw [hmx, hmax64]; omega
 
+/-- A wake that is still to come stays. -/
+theorem PrepareWantWakePost.ahead {ww now hnow ww1 : U64} (post : PrepareWantWakePost ww now hnow ww1)
+    (later : ww = core.num.U64.MAX ∨ max now.val hnow.val < ww.val) : ww1 = ww := by
+  have run := post.run
+  by_cases never : ww = core.num.U64.MAX
+  · simpa [never] using run.symm
+  · have later := later.resolve_left never
+    have some_ : ww ≠ 0#u64 := by rintro rfl; simp at later
+    have early : ¬ ww.val ≤ now.val ∧ ¬ ww.val ≤ hnow.val := by omega
+    by_cases moved : now > hnow <;> simpa [never, some_, moved, early] using run.symm
+
 theorem prepare_want_wake_spec (ww now hnow : U64) :
     ∃ ww1 : U64, PrepareWantWakePost ww now hnow ww1 := by
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -178,6 +189,7 @@ structure PrepareSettlePost
   want_wake_eq : h1.want_wake = h0.want_wake
   ident4_eq : h1.ident4 = h0.ident4
   icmp_count_eq : h1.icmp.count = h0.icmp.count
+  icmp_most_eq : h1.icmp.most = h0.icmp.most
   /-- Each drop takes at least one frame off the queue. -/
   owed_len : q1.owed.length + ds.length ≤ q.owed.length
   /-- With nothing expired, the clock is kept. -/
@@ -214,7 +226,7 @@ theorem prepare_settle_part
     exact ⟨{ h0 with icmp := settled.ring, now := settled.clock }, settled.state, settled.drops,
         { run := by simp only [hz, ↓reduceIte]; exact hsettle, inv := hinv1, runs := hft.runs,
           state_eq := hft.stateEq, want_wake_eq := rfl, ident4_eq := rfl,
-          icmp_count_eq := hft.count,
+          icmp_count_eq := hft.count, icmp_most_eq := hft.most,
               owed_len := hft.went.length, now_kept := hnnil, now_eq := hncons,
           fits := hfr, left := fun hl => settled.ring_pos hl }⟩
   · have hz0 : h0.icmp.len.val = 0 := by
@@ -224,7 +236,7 @@ theorem prepare_settle_part
     have hq : q.owed = [] := hinv0.owed.nil_iff.mpr hz0
     exact ⟨h0, q, [],
         { run := by simp only [hz, Bool.false_eq_true, ↓reduceIte], inv := hinv0, runs := .nil rfl,
-          state_eq := rfl, want_wake_eq := rfl, ident4_eq := rfl, icmp_count_eq := rfl,
+          state_eq := rfl, want_wake_eq := rfl, ident4_eq := rfl, icmp_count_eq := rfl, icmp_most_eq := rfl,
           owed_len := by simp, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           fits := fun f rest h => (by rw [hq] at h; cases h),
           left := fun hl => by
@@ -254,6 +266,7 @@ structure PrepareExpirePost
   deferred_eq : s2.deferred_at = s1.deferred_at
   retry_eq : s2.retry = s1.retry
   icmp_count_eq : s2.host.icmp.count = s1.host.icmp.count
+  icmp_most_eq : s2.host.icmp.most = s1.host.icmp.most
   /-- With nothing expired, the clock is kept. -/
   now_kept : es = [] → s2.host.now = s1.host.now
   /-- When anything expired, the clock is at the expiry time. -/
@@ -280,8 +293,8 @@ structure PrepareExpirePost
   io : ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e (max now.val s1.host.now.val)
   /-- Every reassembly that remains is not yet due. -/
   not_due : ∀ kr ∈ q2.reasm, max now.val s1.host.now.val < kr.2.deadline
-  /-- After settlement, expiry can append reports without dropping the fitting head. -/
-  queue : (∃ more, q2.owed = q1.owed ++ more ∧ ∀ f ∈ more, f.bytes.length ≤ 1280) ∧ q2.paths = q1.paths
+  /-- The records only grow (what is owed, sent and recorded). -/
+  grows : Grows q1 q2
 
 /-- The expiry part of `Ip.prepare` from `s1` and the records `q1`: when the
 queue has room and a reassembly deadline is due at `max now s1.host.now`,
@@ -293,7 +306,6 @@ theorem prepare_expire_part
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm)
     (hunfq : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (fits : ExpiryHeadFits (hostOf c e4 e6 g4 g6) q1)
     (hlt : max now.val s1.host.now.val < U64.max) :
     ∃ s2 q2, ∃ es : List Whole.Ev, PrepareExpirePost mem c e4 e6 g4 g6 s1 q1 now s2 q2 es := by
   by_cases hne : (s1.reasm.earliest != core.num.U64.MAX) = true
@@ -312,15 +324,14 @@ theorem prepare_expire_part
       have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.owed_len_le
       have hsub2 := hexpPost.reasm_sub; have hearl2 := hexpPost.earliest_after
       have hprog2 := hexpPost.progress; have hio2 := hexpPost.io
-      have hndue2 := hexpPost.not_due
-      have fitted := hexpPost.fitting fits
+      have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.grows
       exact ⟨s2, q2, es,
           { run := by
               simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]
               simp only [hdue, ↓reduceIte]; exact hexp, inv := hinv2, inv6 := hinv6_2, want_wake_eq := hww2,
             deferred_eq := hexpPost.deferred_eq,
-            retry_eq := hexpPost.retry_eq, icmp_count_eq := hcnt2, now_kept := fun h => by rw [hnil2 h],
-            now_eq := fun h => by rw [hcons2 h, heff_val], active_slots := fitted.ends ▸ hact2,
+            retry_eq := hexpPost.retry_eq, icmp_count_eq := hcnt2, icmp_most_eq := hexpPost.icmp_most_eq, now_kept := fun h => by rw [hnil2 h],
+            now_eq := fun h => by rw [hcons2 h, heff_val], active_slots := hact2,
             owed_len_le := hlen2, reasm_sub := hsub2,
             earliest_after := fun hlt => by rw [← heff_val] at hlt ⊢; exact hearl2 hlt,
             earliest_late := fun hle => by rw [← heff_val] at hle; exact hexpPost.earliest_late hle,
@@ -329,13 +340,13 @@ theorem prepare_expire_part
             io := (fun e he => by
               have hq := hio2 e he
               exact { hq with time := by rw [← heff_val]; exact hq.time }),
-            not_due := (fun kr hkr => by rw [← heff_val]; exact hndue2 kr hkr), queue := ⟨fitted.append, hexpPost.grows.2⟩ }⟩
+            not_due := (fun kr hkr => by rw [← heff_val]; exact hndue2 kr hkr), grows := hgrow2 }⟩
     · have hlt_e : eff.val < s1.reasm.earliest.val := by
         have : ¬ s1.reasm.earliest.val ≤ eff.val := fun h => hdue (by scalar_tac)
         omega
       exact ⟨s1, q1, [],
           { run := by
-              simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]; simp [hdue], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
+              simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]; simp [hdue], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, icmp_most_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
             active_slots := by simp, owed_len_le := by omega, reasm_sub := fun _ hm => hm,
             earliest_after := fun _ => by rw [← heff_val]; exact hlt_e,
             earliest_late := fun hle => by rw [← heff_val] at hle; have := hlt_e; omega,
@@ -344,14 +355,14 @@ theorem prepare_expire_part
             not_due := (fun kr hkr => by
               obtain ⟨hle, _⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s1 q1 hinv1 kr hkr
               rw [← heff_val]; omega),
-            queue := ⟨⟨[], by simp, nofun⟩, rfl⟩ }⟩
+            grows := grows_refl q1 }⟩
   · have hemax : s1.reasm.earliest = core.num.U64.MAX := by
       have h1 : (s1.reasm.earliest != core.num.U64.MAX) = false := Bool.eq_false_iff.mpr hne
       exact of_decide_eq_true (by simpa [bne] using h1)
     have hemax_v : s1.reasm.earliest.val = U64.max := by
       rw [hemax]; simp [U64.max, U64.numBits]; rfl
     exact ⟨s1, q1, [],
-        { run := by simp [hne], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
+        { run := by simp [hne], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, icmp_most_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           active_slots := by simp, owed_len_le := by omega, reasm_sub := fun _ hm => hm,
           earliest_after := fun hlt => by rw [hemax_v]; omega,
           earliest_late := fun _ => by rw [hemax_v]; omega,
@@ -359,6 +370,6 @@ theorem prepare_expire_part
           not_due := (fun kr hkr => by
             obtain ⟨_, hlt⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s1 q1 hinv1 kr hkr
             omega),
-          queue := ⟨⟨[], by simp, nofun⟩, rfl⟩ }⟩
+          grows := grows_refl q1 }⟩
 
 end IpLayerExpire

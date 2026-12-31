@@ -75,6 +75,12 @@ theorem HostSizes.settle_owed (h : (Host.settle_owed mem host now).run = ok (aft
   have ⟨size, v4, r4, g4, v6, r6, g6⟩ := Host.settle_owed_capacity_sizes mem host now h
   ⟨fun fits => Host.settle_owed_keeps_capacity fits h, size, v4, r4, g4, v6, r6, g6⟩
 
+theorem HostSizes.room_for_answer {out} (h : (Host.room_for_answer mem host now).run = ok (out, cost)) :
+    HostSizes host out.2 := by
+  obtain same | ⟨_, ran⟩ := Host.room_for_answer_ran (room := out.1) (settled := out.2) h
+  · rw [same]; exact .refl
+  · exact .settle_owed ran
+
 /-- `Host::set_now` where the host has routes, as the calls that take a packet begin. -/
 theorem HostSizes.clocked {routes : Bool}
     (h : (if routes then Host.set_now mem host now else Counted.C.pure host).run = ok (after, cost)) : HostSizes host after := by
@@ -122,13 +128,12 @@ private theorem v4.icmp_sizes {arrived p answer}
     first
     | exact .refl
     | exact (HostSizes.tick (by assumption)).trans .refl
-    | exact (HostSizes.settle_owed (by assumption)).trans .refl
+    | exact (HostSizes.room_for_answer (by assumption)).trans .refl
     | exact (HostSizes.tick (by assumption)).trans ((HostSizes.set_now (by assumption)).trans .refl)
     | exact (HostSizes.tick (by assumption)).trans ((HostSizes.clocked (by assumption)).trans .refl)
-    | exact (HostSizes.tick (by assumption)).trans ((HostSizes.clocked (by assumption)).trans (v4.echo_sizes (by assumption)))
     | exact (HostSizes.tick (by assumption)).trans
         ((HostSizes.clocked (by assumption)).trans ((v4.handle_redirect_sizes (by assumption)).trans .refl))
-    | exact (HostSizes.settle_owed (by assumption)).trans
+    | exact (HostSizes.room_for_answer (by assumption)).trans
         ((HostSizes.tick (by assumption)).trans ((HostSizes.clocked (by assumption)).trans (v4.echo_sizes (by assumption))))
 
 private theorem v4.deliver_sizes {header arrived p answer}
@@ -171,9 +176,9 @@ private theorem v6.deliver_sizes {header link fragments p answer}
   run_walk h
   all_goals first
     | cases (Counted.run_pure_value_ok h).1; exact .refl
-    | cases (Counted.run_pure_value_ok h).1; exact (HostSizes.settle_owed (by assumption)).trans .refl
+    | cases (Counted.run_pure_value_ok h).1; exact (HostSizes.room_for_answer (by assumption)).trans .refl
     | exact (HostSizes.tick (by assumption)).trans (v6.icmp_sizes h)
-    | exact (HostSizes.settle_owed (by assumption)).trans ((HostSizes.tick (by assumption)).trans (v6.icmp_sizes h))
+    | exact (HostSizes.room_for_answer (by assumption)).trans ((HostSizes.tick (by assumption)).trans (v6.icmp_sizes h))
 
 private theorem v6.arrive_local_sizes {p answer}
     (h : (v6.arrive_local mem host now p).run = ok ((answer, after), cost)) : HostSizes host after := by

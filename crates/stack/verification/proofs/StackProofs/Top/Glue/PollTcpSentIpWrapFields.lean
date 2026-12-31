@@ -96,6 +96,7 @@ structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState im) (tick : U64) :
   limit : ip'.host.limit = ip.host.limit := by rfl
   limit4 : ip'.host.limit4 = ip.host.limit4 := by rfl
   icmp : ip'.host.icmp = ip.host.icmp := by rfl
+  reports : ip'.host.reports = ip.host.reports := by rfl
   payload_max : ip'.host.payload_max = ip.host.payload_max := by rfl
   routes4_len : ip'.host.routes4_len = ip.host.routes4_len := by rfl
   routes6_len : ip'.host.routes6_len = ip.host.routes6_len := by rfl

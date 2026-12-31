@@ -17,7 +17,7 @@ namespace fictionet_layer_ip.Counted
 
 noncomputable def v6.reassembledBound (n count size len v4 r4 g4 v r slots : Nat) : Nat :=
   200000 + 5000 * n + 10 * count + v6.nestedBound n count size v4 r4 g4 v r slots + 10 * fictionet_proto_ip.Counted.decodeInputBound n +
-    10 * v6.reportBound size v r + roomForErrorBound slots +
+    10 * v6.reportBound size v r + roomForAnswerBound slots +
     len * icmp.Icmp.dropRound
 
 theorem v6.reassembledBound_len_mono {n c size l l' v4 r4 g4 v r slots : Nat} (h : l ≤ l') :
@@ -56,7 +56,7 @@ theorem v6.reassembled_capacity_work
     v6.nested.work memoryMemoryInst { ip with reasm := r } t j cast hd at_f N hRead hMut fits
   have hEcho := v6.echo_whole_capacity_work memoryMemoryInst
   have hParameter := v6.parameter_capacity_work memoryMemoryInst
-  have room := roomForErrorBound_mono fits
+  have room := roomForAnswerBound_mono fits
   unfold v6.reassembled
   bound_walk_split
   bound_prep

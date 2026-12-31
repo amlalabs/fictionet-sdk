@@ -53,7 +53,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   rcases post.arrival with ⟨rfl, left⟩ | ⟨rfl, held, e, inside, stamped⟩
   · obtain ⟨extra, q, here, _, tail, at_, onTime, -⟩ := atSt.close_v6 htail run
       (post.run.mono And.left) (fun e inside => ⟨_, post.events e inside⟩) (.inr shows.came6) shows left table
-      fit.settled fit.limit4_eq redirect routes admitted timed
+      (arrive_held actual) fit.limit4_eq redirect routes admitted timed
       (atSt.in_time (clock.imp_left fun ⟨same, untimed⟩ => ⟨same, congrArg (·.q) (post.still untimed), untimed⟩))
     exact ⟨es ++ extra, fun _ => ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, by rw [clocked]; exact ipOwnClock_at at_,
       by rw [clocked]; exact onTime, (fun no => by cases no), (fun _ no => by cases no)⟩
@@ -61,7 +61,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
       cases (untimed e inside).symm.trans stamped
     obtain ⟨onTime, holds⟩ := atSt.held_v6_fragment htail now run
       (post.run.mono And.left) (fun e inside => ⟨_, post.events e inside⟩) shows shows.came6 held table
-      fit.settled fit.limit4_eq redirect routes admitted atNow timed
+      (arrive_held actual) fit.limit4_eq redirect routes admitted atNow timed
     exact ⟨es, fun no => absurd rfl no, by rw [clocked]; exact ipOwnClock_at timed, by rw [clocked]; exact onTime, fun _ => holds,
       (fun _ no => by cases no)⟩
 

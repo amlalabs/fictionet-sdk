@@ -81,6 +81,7 @@ theorem IpNativeUnifiedAt.timeout_step
       kept := history, control := control, passed := atSt.passed.append (by simp [timeoutCalls])
       redirects := atSt.redirects_after
       hops := atSt.hops_step ⟨IpSettingStep.timeout_iff.mpr ⟨taken.symm, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      reports := atSt.reports.kept rfl
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq
       aged := atSt.aged }

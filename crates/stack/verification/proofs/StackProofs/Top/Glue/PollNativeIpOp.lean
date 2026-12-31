@@ -88,7 +88,7 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp im → StackEffect
   | prepare {now ip after found} (run : (ipTakes im).LayerInst.prepare ip now = ok (found, after)) :
       IpNativeCall (.prepare found) now ip after
   | emit {now ip after found room written}
-      (front : icmp.Icmp.front (StackEffect.Tx.ipMem im) ip.host.icmp = ok (some found))
+      (front : Host.front (StackEffect.Tx.ipMem im) ip.host = ok (some found))
       (size : room.length = found.len.val)
       (run : (ipTakes im).LayerInst.emit ip now room = ok (after, written)) :
       IpNativeCall (.emit room written) now ip after

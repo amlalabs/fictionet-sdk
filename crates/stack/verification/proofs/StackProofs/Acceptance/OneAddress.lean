@@ -64,6 +64,8 @@ theorem step_settings {c₀ : fictionet_layer_ip.Config} {e : IpNativeRoutedEv} 
       | timeout => obtain ⟨_, -, rfl⟩ := moved; exact ⟨rfl, rfl⟩
     | configuredOut => obtain ⟨_, -, -, -, -, -, rfl⟩ := moved; exact ⟨rfl, rfl⟩
     | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := moved; exact ⟨rfl, rfl⟩
+    | groupOut => obtain ⟨_, -, -, rfl⟩ := moved; exact ⟨rfl, rfl⟩
+    | groupOutUnsent => obtain ⟨_, -, rfl⟩ := moved; exact ⟨rfl, rfl⟩
     | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := moved; exact ⟨rfl, rfl⟩
     | configuredReconfig6 => obtain ⟨-, -, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := moved <;> exact ⟨rfl, rfl⟩
   | inHost => obtain ⟨_, _, -, rfl⟩ := step.inside; exact ⟨rfl, rfl⟩
@@ -171,7 +173,7 @@ theorem Replay.inside_step (replay : Replay o s steps g r) (off : s.ip.any_ip = 
   | next _ _ _ _ _ hold =>
     obtain ⟨_, run, -⟩ := hold.control
     obtain ⟨before, after, split⟩ := List.append_of_mem inside
-    have runs := run.runs
+    have runs := runs_any_start run.runs
     rw [split, List.append_cons] at runs
     obtain ⟨_, runs⟩ := runs_prefix runs
     obtain ⟨st, early, step⟩ := ipNativeRoutedRuns_snoc_inv runs

@@ -37,27 +37,28 @@ theorem RoutedAt.table6 (at_ : RoutedAt mem c₀ h s st) :
 theorem _root_.IpLayerV6.Next6.routed {tables : HostConfig} {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {entries : List (Key × Reassembly)} (next : Next6 mem tables s.reasm st.q.reasm r' entries)
     (native : protocolConfig6 tables = protocolConfig6 h.host) (at_ : RoutedAt mem c₀ h s st)
-    (unfinished : ∀ e ∈ entries, ¬ ∃ n z, Finished e.2 n z) :
+    (unfinished : ∀ e ∈ entries, ¬ ∃ n z, Finished e.2 n z)
+    (places : State.taken { st.q with reasm := entries } ≤ st.q.slots) :
     RoutedAt mem c₀ h { s with reasm := r' } { st with q := { st.q with reasm := entries } } :=
   { at_ with
     inv := at_.inv.with_table next.inv next.sound next.added next.count next.data_max
-      (next.none_held.trans (next.count.trans at_.inv.holdNone.symm))
+      (next.none_held.trans (next.count.trans at_.inv.holdNone.symm)) places
     stored := by have := next.stored; rw [ReasmV6Inv, native] at this; exact this
     unfinished }
 
 /-- **Before the fragment of the datagram `key`** the reassemblies end that must, and the learned path MTUs age, so that
 the state of the rules has the time of the call. -/
 theorem RoutedAt.expires6 (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.val ≤ now.val) (again : callNow now = now)
-    {key : reasm.Key} (canonical : KeyCanonical key) :
-    ∃ s1 before st1 tables, Ip.expire_key mem s key now = ok s1 ∧
-      ReasonedRun c₀ st (hostIds s.host) before st1 (hostIds { s1.host with now }) ∧
-      (∀ e ∈ before, Between now.val e) ∧ RoutedAt mem c₀ h { s1 with host := { s1.host with now } } st1 ∧
-      st1.q.aged = now.val ∧ protocolConfig6 tables = protocolConfig6 h.host ∧
-      Ready6 mem tables st1.q now.val s1.reasm (keyOf key) ∧ s1.reasm.data_max = s.reasm.data_max ∧
-      st1.q.reasm.length ≤ st.q.reasm.length ∧ st1 = { st with q := st1.q } ∧
-      st1.q.paths.routes = st.q.paths.routes ∧ st1.q.six = st.q.six ∧ redirOf s1.host = redirOf s.host := by
+    {key : reasm.Key} {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {es : List IpNativeRoutedEv} {st1 : IpEvolvedState}
+    (ended : ExpiredKey mem c₀ h now (keyOf key) s st es s1 st1) (placed : ¬ Whole.Unplaced st1.q (keyOf key)) :
+    ∃ before st2 tables,
+      ReasonedRun c₀ st (hostIds s.host) before st2 (hostIds { s1.host with now }) ∧
+      (∀ e ∈ before, Between now.val e) ∧ RoutedAt mem c₀ h { s1 with host := { s1.host with now } } st2 ∧
+      st2.q.aged = now.val ∧ protocolConfig6 tables = protocolConfig6 h.host ∧
+      Ready6 mem tables st2.q now.val s1.reasm (keyOf key) ∧ s1.reasm.data_max = s.reasm.data_max ∧
+      st2.q.reasm.length ≤ st.q.reasm.length ∧ st2 = { st with q := st2.q } ∧
+      st2.q.paths.routes = st.q.paths.routes ∧ st2.q.six = st.q.six ∧ redirOf s1.host = redirOf s.host := by
   have small : now.val < U64.max := by have := congrArg UScalar.val again; rw [callNow_val] at this; scalar_tac
-  obtain ⟨s1, es, st1, run, ended⟩ := expire_key_routed at_ canonical later small
   have reached : s1.host.now.val ≤ now.val := by
     rcases ended.idle with ⟨-, rfl⟩ | ⟨-, clocked⟩
     · exact later
@@ -68,7 +69,7 @@ theorem RoutedAt.expires6 (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
   obtain ⟨tables, native, table⟩ := clocked.table6
   have entries : q.reasm = st1.q.reasm := by rw [same]
   have slots : st1.q.slots = s1.reasm.count.val := clocked.inv.slotsFrozen
-  refine ⟨s1, _, _, tables, run, (ended.run.idle (hostIds_idle (host' := { s1.host with now }) rfl reached)).snoc ages (still _),
+  refine ⟨_, _, tables, (ended.run.idle (hostIds_idle (host' := { s1.host with now }) rfl reached)).snoc ages (still _),
     fun e inside => ?_, at1, by rw [same], native, ?_, ended.data_max, ?_, ?_, ?_, ?_, ?_⟩
   · rcases List.mem_append.mp inside with inside | inside
     · exact ended.between e inside
@@ -76,7 +77,7 @@ theorem RoutedAt.expires6 (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
   · dsimp only
     exact
       { table := by rw [entries]; exact table
-        free := at1.inv.heldNone, unfinished := at1.unfinished, slots := at1.inv.slotsFrozen
+        free := at1.inv.heldNone, unfinished := at1.unfinished, placed := by rw [same]; exact placed, slots := at1.inv.slotsFrozen
         unexpired := by rw [entries]; exact ended.unexpired
         none_due := by
           rw [entries, show q.slots = st1.q.slots by rw [same]]
@@ -111,11 +112,14 @@ theorem frag6_told {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {t : N
     (loopback : q.loopback = cfg.loopback) (some_ : (piece6 p (limit6 p) position).bytes ≠ []) (near : position ≤ 128)
     (fits : (piece6 p (limit6 p) position).finish ≤ room6 cfg q) :
     ¬ Dropped6 cfg q.loopback p ∧ ¬ IpLayerAcceptance.Runs.FragDrop6 cfg q p position := by
-  obtain ⟨-, well, addressed, walk, -⟩ := step
+  obtain ⟨-, well, addressed, walk, -, _, opened, -⟩ := step
   refine ⟨not_dropped6 well addressed (.inr ⟨_, _, walk⟩) loopback ((fragment_short walk).trans_lt (by decide)), ?_⟩
-  rintro (none_ | far | ⟨long, -⟩)
+  rintro (none_ | far | ⟨long, -⟩ | full)
   · exact some_ none_
   · omega
   · omega
+  · rcases opened with ⟨-, ⟨room, -⟩, -⟩ | ⟨r, here, -⟩
+    · have := full.1; omega
+    · exact full.2 r here
 
 end IpLayerTop

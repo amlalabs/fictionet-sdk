@@ -230,7 +230,7 @@ theorem lower_step_produced {s s' : stackOn! lm im} {dev dev' : D} {went : iface
       | Ip plan =>
         cases Library.ok_inj length
         obtain ⟨entry, planned, _, _⟩ := native_prepare_lower_owed_plan_with_entry prepared
-        obtain ⟨_, linkHeader, _, _, headed, _, linkLen, _⟩ := planned.headers
+        obtain ⟨_, linkHeader, _, headed, _, linkLen, _⟩ := planned.headers
         have offset := native_link_header_payload_offset headed
         rw [← linkLen] at offset
         obtain ⟨body, packet, framed, wire, used, wrote, packetLen, behind, wrapped, whole, _⟩ :=

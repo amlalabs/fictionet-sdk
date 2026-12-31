@@ -69,11 +69,10 @@ private theorem entry_link {entry : stackOn! lm im} (called : LinkCalled .DEFAUL
 /-- What holds of the message `f` that IP writes next, if it is of IPv4, when `last` was the last one it wrote. -/
 structure Front (e4 : List Cidr4) (last : Option StackBoundary.Frame) (f : StackBoundary.Frame) : Prop where
   long : 20 ≤ f.bytes.length
-  own : v4Protocol f.bytes = 1 ∨ v4Protocol f.bytes = 2
   legal : ∀ hop : U32, f.nextHop = natBytes 4 hop.val → bcastHop4 e4 hop = true → hop.val = v4Dst f.bytes
-  /-- A later fragment has the hop of the fragment before it. -/
-  follows : v4FragmentOffset f.bytes ≠ 0 → ∃ g, last = some g ∧ Host.key4 f.bytes = Host.key4 g.bytes ∧ v4MF g.bytes = true ∧
-    g.nextHop = f.nextHop
+  /-- A later fragment is of ICMP and has the hop of the fragment before it. -/
+  follows : v4FragmentOffset f.bytes ≠ 0 → v4Protocol f.bytes = 1 ∧ ∃ g, last = some g ∧ Host.key4 f.bytes = Host.key4 g.bytes ∧
+    v4MF g.bytes = true ∧ g.nextHop = f.nextHop
 
 /-- The IPv4 message `f` of IP's own has the hop the routes gave, if it is from an address of the interface and no later fragment.
 -/
@@ -82,7 +81,7 @@ def HopRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoundary.Fr
 
 /-- The call that writes the message at the front of the ring sends that message. -/
 private theorem sent_emit {room written : Slice U8} {now : U64} {ip after : StackEffect.StackIp im} {head}
-    (front : icmp.Icmp.front (ipMem im) ip.host.icmp = ok (some head)) {f : StackBoundary.Frame}
+    (front : Host.front (ipMem im) ip.host = ok (some head)) {f : StackBoundary.Frame}
     (hop : addrOf head.requested.next_hop = f.nextHop) (bytes : wire written.val = f.bytes) (tos : head.requested.tos.val = f.tos) :
     ipCallsSent [⟨.emit room written, now, ip, after⟩] = [(after.host.now.val, f)] := by
   obtain ⟨_, _, _⟩ := f
@@ -115,7 +114,7 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
     obtain ⟨entry, planned, -, -, -, link⟩ := native_prepare_lower_owed_plan_with_entry prepared
     obtain ⟨called, medium, ⟨same, count⟩, rows⟩ := entry_link called (link.imp (·.2) (·.2))
     rw [ethernet] at medium
-    obtain ⟨_, linkHeader, -, front, headed, request, linkLen, size⟩ := planned.headers
+    obtain ⟨_, linkHeader, ipRan, headed, request, linkLen, size⟩ := planned.headers
     have linkFits : plan.link_len.val ≤ plan.total.val := planned.linkFits
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
@@ -123,7 +122,7 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
       have same : written.val.length = _ := (IpLayerTop.emit_length ran).trans asked
       rw [Slice.length, behind, List.length_append, same, List.length_take, Nat.min_eq_left (linkFits.trans fits)]
       omega
-    obtain ⟨f, holds, hop, bytes, tos⟩ := owes prepared front (asked.trans size) ran
+    obtain ⟨f, holds, hop, bytes, tos⟩ := owes prepared (.of_prepare ipRan) (asked.trans size) ran
     have offset : plan.link_len.val = 14 := by
       rw [linkLen, native_link_header_payload_offset headed, (StationLater.header headed).medium, medium]
     have headerFits : 14 ≤ wire_.val.length := by
@@ -132,7 +131,7 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
     have typed : word write.emitted.val 12 = word wire_.val 12 := by
       rw [is, word, word, octet_append _ (by omega), octet_append _ (by omega)]
     refine .inr ⟨s'.ip.host.now.val, f, ?_, holds, fun ipv4 => ?_, fun four long => ?_⟩
-    · rw [one]; exact sent_emit front hop bytes tos
+    · rw [one]; exact sent_emit ((IpLayerTop.Offered.of_prepare ipRan).front StackDriven.ipMem_laws) hop bytes tos
     · obtain ⟨to_, isV4⟩ := wrap_ipv4 called medium headed wrapped (typed.symm.trans ipv4)
       rw [← hop, ← request, isV4]
       simp [addrOf]
@@ -194,10 +193,10 @@ theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.I
       (right.timely.imp_right fun ⟨long, came, there, _, came_, replies, since, before⟩ =>
         ⟨(octet_carried (i := 9) octets (by omega)).trans replies.1.1, came, there,
           repliesTo_of_answers came_ octets front.long long first replies, since, before⟩) single
-  · obtain ⟨e, rfl, datagram, more, hops⟩ := front.follows first
+  · obtain ⟨own, e, rfl, datagram, more, hops⟩ := front.follows first
     unfold RightStation
     simp only [offset, ne_eq, first, not_false_eq_true, ↓reduceIte, settings.held]
-    exact left.goesAlong datagram more hops has front.own same station fun all =>
+    exact left.goesAlong datagram more hops has own same station fun all =>
       (front.legal hop same ((bcastHop4_iff _ _).mpr all)).trans destination.symm
 
 #print axioms LowerProduced.sent

@@ -87,16 +87,14 @@ theorem _root_.IpLayerTop.Ended.swept (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 
     obtain ⟨_, table⟩ := inv.reasm
     rw [ended.left]
     refine List.mem_filter.mpr ⟨member, decide_eq_true fun e inside same => ?_⟩
-    rcases ended.ends e inside with ⟨_, rfl⟩ | ⟨k, r, named, held, due⟩
-    · cases same
+    obtain ⟨k, r, named, held, due⟩ := ended.ends e inside
     cases named.symm.trans same
     rw [IpLayerReassemble.pairwise_unique_val table.pairwise held member] at due
     omega
   ended := fun x member => by
     obtain ⟨e, inside, shown⟩ := List.mem_filterMap.mp member
-    rcases ended.ends e inside with ⟨_, rfl⟩ | ⟨k, r, named, held, due⟩
-    · cases shown
-    · exact ⟨k, r, Option.some.inj (shown.symm.trans named), held, due⟩
+    obtain ⟨k, r, named, held, due⟩ := ended.ends e inside
+    exact ⟨k, r, Option.some.inj (shown.symm.trans named), held, due⟩
   limit_last := fun four => congrArg (·.last) (ended.limit fun e inside source destination id named =>
     four _ (List.mem_filterMap.mpr ⟨e, inside, named⟩) source destination id rfl)
 

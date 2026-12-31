@@ -27,7 +27,7 @@ theorem ipNativeUnifiedRel_ticked {im : IpMemory} {c₀ : Config} {e4₀ : List 
   have forward : s.host.now.val ≤ (callNow now).val := by rwa [callNow_val]
   cases Library.ok_inj ((set_now_route_cache_eq_of_le (ipMem im) s.host now forward).symm.trans run)
   obtain ⟨es, last, reached, quiet, -, -, timed, -⟩ :=
-    atSt.timed_tail clock (.of (set_now_reads StackDriven.ipMem_laws run))
+    atSt.timed_tail clock (.of (set_now_reads StackDriven.ipMem_laws run)) (local_groups (.ticks run))
       (.still (atSt.routedAt.set_now run) (IpLayerId4.hostIds_idle rfl forward) rfl (.inr rfl))
   exact ⟨es, ⟨_, _, _, _, _, last, reached⟩, quiet, timed⟩
 

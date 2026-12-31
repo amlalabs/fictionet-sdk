@@ -1,4 +1,5 @@
 import IpLayer.Top.Join.Retries
+import IpLayer.Top.SendKeeps
 import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
 import StackProofs.Top.Glue.PollRankLowerIp
@@ -123,9 +124,7 @@ theorem lower_step_nothing_last6_fresh {D : Type}
     (P := fun ip => (HasRoutes ip → ip.host.now.val = callTime s.last_now) ∧ IpSendLast6Fresh (triedRoutes6 ip) ip)
     (hClock.trans (Nat.min_le_left _ _)) (lower_step_nothing_prepared run)
     (fun prepared => (ipNative_prepare_last6Fresh hClock prepared).2) fun {_ _ _} kept unsent => by
-      unfold StackEffect.Tx.ipUnsent Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at unsent
-      obtain ⟨_, _, unsent⟩ := Library.bind_ok_inv unsent
-      cases Library.ok_inj unsent
+      rw [IpLayerTop.unsent_keeps unsent]
       exact kept
   refine ⟨now, ?_⟩
   unfold IpLast6FreshAtPollClock HasRoutes IpSendLast6Fresh triedRoutes6 liveRoutes6 at *

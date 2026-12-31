@@ -137,13 +137,26 @@ one that did not. -/
 inductive LowerSteps (now : time.Instant) : p.State → Steps → Prop
   | last {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)}
       (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
-      (ends : went ≠ .Sent) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
+      (ends : ¬ GoesOn went after) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
       LowerSteps now s [lowerStep p s after calls]
-  | sent {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {calls : List (IpCallAt p.ip)} {rest : Steps}
-      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (.Sent, after, dev'))
+  | next {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)} {rest : Steps}
+      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
+      (goes : GoesOn went after)
       (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls)
       (then_ : LowerSteps now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) :
       LowerSteps now s (lowerStep p s after calls :: rest)
+
+/-- The lower step after a turn whose unit had to wait, and the whole drain that follows it if it sent. -/
+inductive RetrySteps (now : time.Instant) (s : p.State) : Steps → Prop
+  | last {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)}
+      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
+      (ends : went ≠ .Sent) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
+      RetrySteps now s [lowerStep p s after calls]
+  | drain {after : stackOn! p.link p.ip} {dev' : p.D} {calls : List (IpCallAt p.ip)} {rest : Steps}
+      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (.Sent, after, dev'))
+      (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls)
+      (then_ : LowerSteps p now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) :
+      RetrySteps now s (lowerStep p s after calls :: rest)
 
 variable (isIp : Bool)
 

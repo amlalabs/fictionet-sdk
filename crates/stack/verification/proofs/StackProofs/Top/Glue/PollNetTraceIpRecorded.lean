@@ -129,9 +129,20 @@ theorem LowerSteps.recorded {s : p.State} {steps : List (IpStepMade p.ip p.Trans
   | last ran ends made =>
     obtain ⟨_, again⟩ := (lower_step_run ran).from l
     exact .last (s := PublicProfile.withEntries _ l) again ends (lowerStepCalls_recorded made l)
-  | sent ran made _ ih =>
+  | next ran goes made _ ih =>
     obtain ⟨after, again⟩ := (lower_step_run ran).from l
-    exact .sent (s := PublicProfile.withEntries _ l) again (lowerStepCalls_recorded made l) (ih after)
+    exact .next (s := PublicProfile.withEntries _ l) again goes (lowerStepCalls_recorded made l) (ih after)
+
+theorem RetrySteps.recorded {s : p.State} {steps : List (IpStepMade p.ip p.TransportTurn)}
+    (made : RetrySteps p now s steps) (l : Entries) :
+    RetrySteps p.recording now (PublicProfile.withEntries s l) steps := by
+  cases made with
+  | last ran ends made =>
+    obtain ⟨_, again⟩ := (lower_step_run ran).from l
+    exact .last (s := PublicProfile.withEntries _ l) again ends (lowerStepCalls_recorded made l)
+  | drain ran made then_ =>
+    obtain ⟨after, again⟩ := (lower_step_run ran).from l
+    exact .drain (s := PublicProfile.withEntries _ l) again (lowerStepCalls_recorded made l) (then_.recorded after)
 
 theorem TcpTurnSteps.recorded {may : Bool} {s : p.State} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : TcpTurnSteps p isIp now may s steps) (l : Entries) :

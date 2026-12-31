@@ -106,7 +106,8 @@ private theorem takenStep_notTcp (step : TakenStep wide cfg ipChoices q ev q') (
     exact .inl ⟨⟨packet.long, packet.version⟩, packet.next⟩
   · exact .icmp4 (takenStep_makes4 six step member) (takenStep_icmp4 six step member)
 
-private theorem frameFrom_notTcp (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
+/-- No report of a group is one of TCP. -/
+theorem MulticastCall.frameFrom_notTcp (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
     NotTcp (call.frameFrom addrs4 addrs6).bytes := by
   cases call with
   | join4 | leave4 =>
@@ -124,7 +125,7 @@ theorem ipNativeRoutedStep_notTcp (step : IpNativeRoutedStep c₀ st e st') (mem
     NotTcp f.bytes := by
   cases e with
   | orderedExpire4 =>
-    obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
+    obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
     · cases member
     · exact .icmp4 (carries4Reply_packet carries f member) (error4_icmp error cut carries member)
   | routedRedirect4 => cases member
@@ -144,18 +145,10 @@ theorem ipNativeRoutedStep_notTcp (step : IpNativeRoutedStep c₀ st e st') (mem
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member
     | configuredExpire4 =>
-      obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
+      obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
       · cases member
       · exact .icmp4 (carries4Reply_packet carries f member) (error4_icmp error cut carries member)
-    | setting ev =>
-      cases ev with
-      | group change =>
-        obtain ⟨_, _, born, _⟩ := step
-        replace member := Option.mem_toList.mp member
-        rw [born, IpGroupCall.bornIn] at member
-        split at member <;> cases member
-        exact frameFrom_notTcp ..
-      | _ => cases member
+    | setting ev => cases ev <;> cases member
     | _ => cases member
 
 /-- **No message that IP owes is one of TCP.** -/

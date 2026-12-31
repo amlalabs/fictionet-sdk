@@ -104,7 +104,7 @@ theorem ipNativeRoutedRuns_settings {l : List IpNativeRoutedEv} {st : IpEvolvedS
       st.timeout4 = l.foldl IpNativeRoutedEv.timeout4After c₀.reassembly_timeout_ms := by
   induction h with
   | nil hi =>
-    obtain ⟨_, a, b, c, d, _⟩ := hi.1
+    obtain ⟨_, a, b, c, _, d, _⟩ := hi.1
     exact ⟨a, b, c, d⟩
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d⟩ := ipNativeRoutedStep_settings hs

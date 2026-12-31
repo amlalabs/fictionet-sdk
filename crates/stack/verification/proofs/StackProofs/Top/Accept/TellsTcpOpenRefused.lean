@@ -53,10 +53,10 @@ theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p bef
   refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
   rw [shown, clock, ← StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead]
   refine connectRefused_of_active_ends (settings.mtu.trans reached.lower.deviceMtu.symm) (fun found picked => ?_)
-    (fun _ family => no_way_of_reaches reached settings.ip log family) none_
+    (fun _ family => no_way_of_reaches reached settings log family) none_
   cases found with
-  | none => exact noSource_of_none reached held settings.ip log (source_for_iff.mp picked)
-  | some _ => exact sourceFor_of_picked reached held settings.ip log (source_for_iff.mp picked)
+  | none => exact noSource_of_none reached held settings log (source_for_iff.mp picked)
+  | some _ => exact sourceFor_of_picked reached held settings log (source_for_iff.mp picked)
 
 theorem tellsTcp_close_unknown (program : ProgramOf o s before g r)
     (refused : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)

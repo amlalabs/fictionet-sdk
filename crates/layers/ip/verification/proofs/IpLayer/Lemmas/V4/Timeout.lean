@@ -1,4 +1,3 @@
-import IpLayer.Lemmas.NativeReportRoom
 import IpLayer.Effect.Constants
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
@@ -74,17 +73,14 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     (same : SlotMatches cfg r.data_max.val octets at_.val (slots.val[at_.val]'inside) k entry) :
     ∃ z source destination datagram, entry.zero = some z ∧ FirstPart4 z source destination ∧
       wire datagram.val = z.invoking ∧
-      ∀ (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (cast : v4.Cast4),
+      ∀ (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cast : v4.Cast4),
         v4.Host.addressed4 mem host source destination .Unicast = ok cast →
-        v4.timed_out mem host r at_ now =
+        v4.timed_out mem host r at_ =
           if z.linkGroup = false ∧ cast = .Ours ∧ source.val / 2 ^ 24 ≠ 0 ∧ source.val / 2 ^ 28 ≠ 15 ∧
               ¬ zeroNoErrorAbout4 z then do
-            let (room, settled) ← Host.room_for_error mem host now
-            if room then do
-              let from_ ← v4.source_for_error4 mem settled destination source
-              let cut ← v4.cut_to_fit mem settled source datagram
-              v4.send mem settled (from_, source) (.V4TimeExceeded 1#u8) cut
-            else ok settled
+            let from_ ← v4.source_for_error4 mem host destination source
+            let cut ← v4.cut_to_fit mem host source datagram
+            v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
           else ok host := by
   obtain ⟨_, slotRun⟩ := reasm_slot_spec mem r at_ wf below slots hss
   set sl := slots.val[at_.val]'inside with slIs
@@ -152,7 +148,7 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     remote := by
       unfold destined4 at destined
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at destined
-      exact destined.1 }, octetsIs, fun host now cast class_ => ?_⟩
+      exact destined.1 }, octetsIs, fun host cast class_ => ?_⟩
   -- the run
   cases castIs : sl.cast with
   | Multicast | Broadcast =>
@@ -178,7 +174,7 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     have fits : ((sl.head < v4.HEADER) || (sl.head > 60#usize)) = false := by
       rw [IpEffect.v4_HEADER_eq]; simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
     have enough : ¬ (Slice.len unit < total) := by change ¬ (unit.length < total.val); omega
-    have opened : v4.timed_out mem host r at_ now =
+    have opened : v4.timed_out mem host r at_ =
         if (decide (cast = .Ours) && (s24 != 0#u32) && (s28 != 15#u32)) then
           if sl.key.protocol = v4.ICMP then do
             let message ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) datagram
@@ -186,19 +182,13 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
             let error ← v4.is_icmp_error message
             if error then ok host
             else do
-              let (room, settled) ← Host.room_for_error mem host now
-              if room then do
-                let from_ ← v4.source_for_error4 mem settled destination source
-                let cut ← v4.cut_to_fit mem settled source datagram
-                v4.send mem settled (from_, source) (.V4TimeExceeded 1#u8) cut
-              else ok settled
+              let from_ ← v4.source_for_error4 mem host destination source
+              let cut ← v4.cut_to_fit mem host source datagram
+              v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
           else do
-            let (room, settled) ← Host.room_for_error mem host now
-            if room then do
-              let from_ ← v4.source_for_error4 mem settled destination source
-              let cut ← v4.cut_to_fit mem settled source datagram
-              v4.send mem settled (from_, source) (.V4TimeExceeded 1#u8) cut
-            else ok settled
+            let from_ ← v4.source_for_error4 mem host destination source
+            let cut ← v4.cut_to_fit mem host source datagram
+            v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
         else ok host := by
       unfold v4.timed_out
       refine step_bind slotRun ?_
@@ -248,10 +238,9 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem v4_timed_out_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) :
-    v4.timed_out mem h gathered at_ now =
-      Std.bind (v4.timed_out mem h gathered at_ now) (fun r => ok (withOwedSameLimit4 { h with now := r.now } r)) := by
+    v4.timed_out mem h gathered at_ =
+      Std.bind (v4.timed_out mem h gathered at_) (fun r => ok (withOwedSameLimit4 h r)) := by
   unfold v4.timed_out
-  rw [room_for_error_readback (mem := mem) h now]
-  frame_steps closing (owed_frame_after_clock (v4_send_same_limit4 _ _ _ _ _) (fun _ => rfl))
+  frame_steps closing (v4_send_same_limit4 _ _ _ _ _)
 
 end IpLayerMoves

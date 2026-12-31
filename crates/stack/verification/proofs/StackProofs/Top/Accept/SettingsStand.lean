@@ -8,7 +8,7 @@ import StackProofs.Top.Accept.AddressesShown
 /-! # The settings stand between two calls
 
 `SettingsStand s state g` is what the clauses on settings read of the state before a call: the ledger
-`g` has what the native state holds (`AddressesHeld`, `GroupsSound`, `AddrsHeld`), and
+`g` has what the native state holds (`AddressesHeld`, `AddrsHeld`) and names no group twice, and
 IP has the MTU of the settings. It holds of a made network (`SettingsStand.start`), one call keeps it
 (`SettingsStand.step`), and it does not read the device (`SettingsStand.on`, `SettingsStand.back`).
 
@@ -27,32 +27,27 @@ variable {p : PublicProfile} {s : Settings}
 /-- The settings, as the native state and the ledger hold them. -/
 structure SettingsStand (s : Settings) (state : p.State) (g : Program) : Prop where
   addresses : AddressesHeld state.ifaceState.cx
-  groups : GroupsSound state.ifaceState.stack.ip g.groups
+  groups : g.groups.Nodup
   addrs : AddrsHeld state.ifaceState.cx g
   ipMtu : s.ip.mtu.val = s.mtu.val
 
 /-- They stand in a made network, at the ledger of `Replay.nil`. -/
 theorem SettingsStand.start {initial : p.State} (start : PublicNetStart p initial)
-    (run : MadeAsRun codeOffsets start s) {m : PublicModel p} (made : p.InitialModel start m)
-    (reached : PublicReached p initial m) :
+    (run : MadeAsRun codeOffsets start s) :
     SettingsStand s initial { limit := s.receiveLimit, now := s.started } where
   addresses := AddressesHeld.start start
-  groups := GroupsSound.start made reached
+  groups := List.nodup_nil
   addrs := AddrsHeld.start start rfl
   ipMtu := run.asked.ipMtu
 
 /-- One call keeps them. -/
-theorem SettingsStand.step {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
+theorem SettingsStand.step {before after : p.State} {call : PublicCall p before after}
     {o : Offsets} {r more : Records} {g told : Program} {step : Step}
-    {tcpNow : Nat} (stand : SettingsStand s before g) (reached : PublicReached p before m)
-    (held : SettingsHeld before g) (shown : StepOf call step) (tells : TellsOne o s r more g told step) :
+    {tcpNow : Nat} (stand : SettingsStand s before g) (shown : StepOf call step) (tells : TellsOne o s r more g told step) :
     SettingsStand s after (told.after o s step (r.and more) more tcpNow) :=
   { stand with
     addresses := stand.addresses.step call
-    groups := by
-      show GroupsSound _ (groupsAfter told.groups step.call)
-      rw [tells.groups, shown.said]
-      exact GroupsSound.step reached held.groups stand.groups
+    groups := groups_once (tells.groups ▸ stand.groups) _
     addrs := .step shown }
 
 variable {state : p.State} {g : Program}

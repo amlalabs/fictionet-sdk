@@ -32,7 +32,7 @@ inductive NativeOwedTimeoutWriter (before after : StackIp im) (at_ : Usize)
   | v4
       (gathering : slot.phase = .Gathering)
       (head : 0#usize < slot.head) (family : slot.key.version = .V4)
-      (run : v4.timed_out (ipMem im) { before.host with now := moved } before.reasm at_ clock =
+      (run : v4.timed_out (ipMem im) { before.host with now := moved } before.reasm at_ =
         ok after.host)
   | v6
       (gathering : slot.phase = .Gathering)

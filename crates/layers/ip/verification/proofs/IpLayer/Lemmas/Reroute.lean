@@ -11,7 +11,8 @@ import FictionetLayerIp.Groups.icmp_Icmp_reroute4_loop
 A Redirect changes the first hop of one IPv4 path (RFC 1122 3.2.2.2: "A host receiving a Redirect
 message MUST update its routing information accordingly."). `Icmp::reroute4 source destination tos
 gateway` sets the next hop of every owed message that is an IPv4 datagram from `source` to
-`destination` with TOS `tos` and has not begun to leave, and touches nothing else. -/
+`destination` with TOS `tos` and has not begun to leave, and touches nothing else. This file follows its loop;
+`reroute4_spec` (`IpLayer/Top/Reroute4.lean`) says what the call does. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
@@ -261,7 +262,7 @@ theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (j : Usize) (before : j.val ≤ q.len.val) (holds : Holds mem q held)
     (twice : q.count.val + q.count.val ≤ Usize.max) :
     let move := rerouteMessage ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)
-    ∃ queue, icmp.Icmp.reroute4_loop mem q src dst tos gw j = ok (queue, q.bytes, q.count, q.size, q.start, q.len) ∧
+    ∃ queue, icmp.Icmp.reroute4_loop mem q src dst tos gw j = ok (queue, q.bytes, q.count, q.most, q.size, q.start, q.len) ∧
       Holds mem { q with queue := queue }
         (held.take j.val ++ (held.drop j.val).map move) := by
   intro move
@@ -293,7 +294,7 @@ theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     rw [List.getElem?_eq_getElem (room.trans_le slices.message_room), Option.some.injEq, ← value'] at stored'
     subst stored'
     have passes (stays : move held[j.val] = held[j.val]) : ∃ queue,
-        icmp.Icmp.reroute4_loop mem q src dst tos gw j' = ok (queue, q.bytes, q.count, q.size, q.start, q.len) ∧
+        icmp.Icmp.reroute4_loop mem q src dst tos gw j' = ok (queue, q.bytes, q.count, q.most, q.size, q.start, q.len) ∧
           Holds mem { q with queue := queue } (held.take j.val ++ (held.drop j.val).map move) := by
       rw [stays, List.set_getElem_self, ← value] at same
       rw [← same]

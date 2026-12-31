@@ -27,7 +27,7 @@ variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
 /-- IP answers a plain Echo Request at once while its ring of owed messages has room. -/
 theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (room : s.host.icmp.len.val < s.host.icmp.count.val) (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
+    (room : s.host.icmp.len.val < s.host.icmp.most.val) (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
     ∃ host owed, (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Done, { s with host := host }) ∧
       Owes (ipMem im) host.icmp owed ∧ host.now.val = max (callTime now) s.host.now.val ∧
       Leaves host p.val (AnswersEcho p.val) st.q.owed owed := by

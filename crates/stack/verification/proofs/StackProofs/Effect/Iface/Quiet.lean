@@ -36,9 +36,9 @@ theorem of_owes_nothing {s : stackOn! lm im} (nothing : owesNow s = ok false) :
   obtain ⟨rfl, up⟩ := Bool.or_eq_false_iff.mp (Library.ok_inj none_)
   exact ⟨ran, UScalar.eq_of_val_eq (by simpa using up)⟩
 
-theorem owesNow_empty {s : stackOn! lm im} (empty : s.ip.host.icmp.len = 0#usize) (up : s.link.owed_up_len = 0#usize) :
+theorem owesNow_empty {s : stackOn! lm im} (none_ : IpEffect.OwesNone s.ip.host) (up : s.link.owed_up_len = 0#usize) :
     owesNow s = ok false := by
-  simp [owesNow, IpEffect.not_ready_empty empty, up]
+  simp [owesNow, IpEffect.not_ready_empty none_, up]
 
 variable {UM UE U P Rows Addr : Type}
 

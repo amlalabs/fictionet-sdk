@@ -41,6 +41,7 @@ structure Left (s s' : StackDriven.IpState im) (now : U64) (p : List U8) (owed o
     Prop where
   kept : RoutingKept s s' now
   owes : Owes (ipMem im) s'.host.icmp owed'
+  reports : s'.host.reports = s.host.reports
   leaves : Leaves s'.host p (Answers4 p) owed owed'
 
 /-- A plain packet is no Redirect. -/
@@ -61,7 +62,7 @@ variable (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s 
 include atSt
 
 private theorem at_base : RoutedV4Base c₀ c e4 r4 r6 st :=
-  ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
+  ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq, atSt.dueFits⟩
 
 private theorem at_ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q :=
   ⟨atSt.inv, atSt.v6_entries, atSt.noStale4, atSt.clean6, atSt.aged⟩
@@ -70,13 +71,14 @@ private theorem at_owed (owes : Owes (ipMem im) s.host.icmp owed) : st.q.owed = 
   atSt.inv.owed.unique owes
 
 /-- An Echo Request ends in IP. -/
-theorem echo_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+theorem echo_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.most.val)
     (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
     ∃ s' owed', (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Done, s') ∧
       Left s s' now p.val owed owed' := by
   obtain ⟨host, owed', run, owes', clock, leaves⟩ := echo_call (at_base atSt) (at_ready atSt) room echo now
   have answers : Answers4 p.val = AnswersEcho p.val := by funext f; exact ite_eq_left echo.2.1
-  exact ⟨_, owed', run, ⟨clock, arrive_still echo.1 (fun _ => echo.2.2.2.1) run⟩, owes', by
+  exact ⟨_, owed', run, ⟨clock, arrive_still echo.1 (fun _ => echo.2.2.2.1) run⟩, owes',
+    IpLayerTop.reports_of_groupsRead (arrive_held run).groups, by
     rw [answers, ← at_owed atSt owes]; exact leaves⟩
 
 /-- Every other packet that IP takes goes up, and leaves what IP owes as it was. -/
@@ -88,7 +90,7 @@ theorem upper_left (plain : TakenPacket (netsOf e4) p.val) (other : octet p.val 
   exact ⟨proto, dg, _, run, carries, up, q, entered, rfl⟩
 
 /-- A plain packet that goes up and that no transport takes is answered with an error. -/
-theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.most.val)
     {n : Nat} (within : ErrorsWithin s.host.limit4 n) (few : n ≤ 9) (plain : PlainPacket (netsOf e4) most p.val)
     (other : octet p.val 9 ≠ 1) (now : U64) :
     ∃ proto dg up, (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Up (.Upward (.Transport proto dg)), up) ∧
@@ -109,6 +111,7 @@ theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.ic
     by_cases udp : octet p.val 9 = 17 <;> simp [udp, unreachableCode]
   rw [packet, answers, show q.owed = owed from entered.owed.trans (at_owed atSt owes)] at leaves
   exact ⟨_, owed', run, ⟨clock.trans entered.clock,
-    (refused_held4 run).trans (arrive_still plain (fun icmp => absurd icmp other) ran)⟩, owes', leaves⟩
+    (refused_held4 run).trans (arrive_still plain (fun icmp => absurd icmp other) ran)⟩, owes',
+    IpLayerTop.reports_of_groupsRead ((arrive_held ran).trans (refused_held run)).groups, leaves⟩
 
 end StackAccept

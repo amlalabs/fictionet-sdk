@@ -140,7 +140,11 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   agedLe : q.aged ≤ s.host.now.val
   slotsFrozen : q.slots = s.reasm.count.val
-  ringFrozen : q.ring = s.host.icmp.count.val
+  ringFrozen : q.ring = s.host.icmp.most.val
+  placesFrozen : s.host.icmp.count.val = q.ring + q.slots
+  /-- The ring has a place, so a full one owes a message. -/
+  ringPos : 0 < q.ring
+  waits : q.taken ≤ q.slots
   dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
     (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
@@ -168,6 +172,20 @@ theorem RoutedInv.messages {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
     q.messages = s.host.icmp.len.val :=
   inv.owed.messages
+
+/-- A reply has a place while fewer messages wait than the ring holds. -/
+theorem RoutedInv.room_iff {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
+    q.messages < q.ring ↔ s.host.icmp.len < s.host.icmp.most := by
+  rw [inv.messages, inv.ringFrozen]; rfl
+
+/-- The ring for replies is a part of the places. -/
+theorem RoutedInv.most_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
+    s.host.icmp.most.val ≤ s.host.icmp.count.val := by
+  rw [inv.placesFrozen, inv.ringFrozen]; exact Nat.le_add_right _ _
 
 /-- `IpInv` gives every field, for a host without routes. -/
 theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

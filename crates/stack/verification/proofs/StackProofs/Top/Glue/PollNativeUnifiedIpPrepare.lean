@@ -91,7 +91,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨o, s3, E, st2, ran, sp⟩ := atSt.routedAt.prepares (now := now) (by rw [callNow_val]; exact hClk)
   obtain ⟨es, st_fin, hAtFin, hQuiet_es, hTimer, -, hAt_es, hFinOwed, hFinReasm⟩ :=
-    atSt.timed_tail hClk (.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran)) sp.toReadied
+    atSt.timed_tail hClk (.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran)) (IpLayerTop.prepare_groups ran) sp.toReadied
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     atSt.onTime hAtFin (ipOwnClock_at_outside (fun e inside => (hQuiet_es e inside).2.1) hAt_es)
   refine ⟨o, s3, es, st_fin, ran, hAtFin, hQuiet_es, hTimer, hAt_es,
@@ -101,7 +101,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     · obtain ⟨_, _, _, finished⟩ := ipOwnClock_recoverable.1 (hOnTime0 hrec)
       refine ipOwnClock_recoverable.2 <| ipNativeRouted_recoverable_of_not_overdue hAtFin.floor hAtFin.runs (.of_finishes finished)
           hAtFin.inv.heldNone
-        (hAtFin.inv.owedFits hMtu) (r.clock l now + 1) ?_
+        (hAtFin.inv.owedFits hMtu) hAtFin.reportsGo (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.none_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; change r0.deadline < _ at hlt0; rw [hclk] at hlt0; omega
@@ -110,22 +110,23 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         hwk.wake_eq
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
       show QuietEnd true m s3 (r.Finished (l ++ es))
-      by_cases hnil_q : st_fin.q.owed = []
+      by_cases quiet : IpEffect.OwesNone s3.host
       · obtain ⟨_, _, _, finished⟩ := ipOwnClock_recoverable.1 hrec
-        exact Or.inl (hAtFin.runs.finished (.of_finishes finished) hnil_q (hwk.max_idle hnil_q hw_max).1
+        have owed := hAtFin.inv.owed.nil_iff.mpr (IpEffect.owes_none_val.mp quiet).2
+        exact Or.inl (hAtFin.runs.finished (.of_finishes finished) owed (hAtFin.reports.none_due quiet.1) (hwk.max_idle owed hw_max).1
           hAtFin.inv.heldNone)
       · have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
         cases hret3 : s3.retry with
         | none =>
           exfalso
           by_cases hl : IpEffect.DeferredLive s3
-          · have := (hwk.owed_deferred hnil_q hret3 hl).2; omega
-          · have := hwk.owed_zero hnil_q hret3 hl; omega
+          · have := (hwk.owed_deferred quiet hret3 hl).2; omega
+          · have := hwk.owed_zero quiet hret3 hl; omega
         | some _ =>
           let cleared := { s3 with deferred_at := core.num.U64.MAX, retry := none }
           have invCleared := hAtFin.inv.with_retry core.num.U64.MAX none
           obtain ⟨w1, hwk1⟩ := ipNativeRoutedInv_wake_native invCleared
-          have hz := hwk1.owed_zero hnil_q rfl (fun hl => hl.1 hmax64)
+          have hz := hwk1.owed_zero quiet rfl (fun hl => hl.1 hmax64)
           have clearedWake : m.LayerInst.wake cleared = ok w1 :=
             hwk1.wake_eq
           exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect (ipMem im) s3, clearedWake, by omega⟩

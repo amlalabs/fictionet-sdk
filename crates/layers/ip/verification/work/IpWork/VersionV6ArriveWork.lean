@@ -1,7 +1,7 @@
 import IpWork.VersionOtherReads
 import IpWork.NestedAddressCalls
 import IpWork.DecodeProgress
-import IpWork.SettlementFrame
+import IpWork.ReportRoomWork
 import FictionetLayerIpCounted.v6_solicited_node
 import FictionetLayerIpCounted.v6_arrive
 
@@ -38,17 +38,11 @@ theorem v6.arrive_work_from_branches
        ip.host.v6_len.val * (40 + 2 * ip.host.groups6_len.val + 4 * ip.host.routes6_len.val + 2 * ip.host.v6_len.val) +
        (40 + 2 * ip.host.groups6_len.val + 4 * ip.host.routes6_len.val + 2 * ip.host.v6_len.val) + D + F + G) := by
   have hDecode := fictionet_proto_ip.Counted.ipv6.decode.work p
-  have hs₁ : ∀ h t out c, (Host.settle_owed memoryMemoryInst h t).run = ok (out, c) → out.v6_len = h.v6_len :=
-    fun h t out c eq => (Host.settle_owed_sizes memoryMemoryInst h t eq).1
-  have hs₂ : ∀ h t out c, (Host.settle_owed memoryMemoryInst h t).run = ok (out, c) → out.routes6_len = h.routes6_len :=
-    fun h t out c eq => (Host.settle_owed_sizes memoryMemoryInst h t eq).2.1
-  have hs₃ : ∀ h t out c, (Host.settle_owed memoryMemoryInst h t).run = ok (out, c) → out.groups6_len = h.groups6_len :=
-    fun h t out c eq => (Host.settle_owed_sizes memoryMemoryInst h t eq).2.2
   unfold v6.arrive
   bound_walk_split
   all_goals
     bound_prep
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [roomForAnswerBound, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted

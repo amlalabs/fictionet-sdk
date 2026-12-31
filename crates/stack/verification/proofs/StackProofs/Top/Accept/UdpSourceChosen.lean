@@ -86,10 +86,10 @@ private theorem unicast_of_host {held : List fictionet_layer_ip.Cidr4} {c : fict
 
 /-- **It is one the host may choose for the destination.** -/
 theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
-    (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
+    (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
     (picked : UdpSourceFor state.ifaceState.stack remote (some source)) :
     SourceFor s r state.ifaceState.cx.addressing remote (some source) := by
-  obtain ⟨shown, tested⟩ := (ipHas_iff reached ip log source).mp (ipHas_of_picked reached picked)
+  obtain ⟨shown, tested⟩ := (ipHas_iff reached holds log source).mp (ipHas_of_picked reached picked)
   refine ⟨family_of_picked picked, shown, tested, ?_⟩
   cases remote with
   | V6 => exact nofun
@@ -125,7 +125,7 @@ theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : Address
       exact ⟨d, held, same, ((IpLayerTop.same_network4_iff _ _ _ fits').mp on).symm⟩
 
 theorem noSource_of_none (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
-    (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog) (none_ : UdpSourceFor state.ifaceState.stack remote none) :
+    (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog) (none_ : UdpSourceFor state.ifaceState.stack remote none) :
     ∀ c ∈ heldBy state.ifaceState.cx.addressing (isV6 remote),
       isV6 remote = true ∧ NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1) := by
   cases remote with
@@ -151,11 +151,11 @@ theorem noSource_of_none (reached : PublicReached p state m) (valid : AddressesH
     have may := valid.valid6 c among
     unfold IpLayerTop.NotForHosts6 at may
     have reads := UdpLayerRfc.from_to_u128 c.address
-    have holds : HoldsNow state.ifaceState.cx.addressing (.V6 (core.num.U128.to_be_bytes c.address)) :=
+    have shows : HoldsNow state.ifaceState.cx.addressing (.V6 (core.num.U128.to_be_bytes c.address)) :=
       ⟨_, shown, by simp only [valueOf, reads]⟩
     by_contra not_
-    have held := (ipHas_iff reached ip log (.V6 (core.num.U128.to_be_bytes c.address))).mpr
-      ⟨holds, fun ⟨_, _, away⟩ => not_ ⟨rfl, by
+    have held := (ipHas_iff reached holds log (.V6 (core.num.U128.to_be_bytes c.address))).mpr
+      ⟨shows, fun ⟨_, _, away⟩ => not_ ⟨rfl, by
         rwa [show RfcFormIpReading.ipAddrOf (.V6 _) = wire _ from rfl, ← u128_from_be_bytes_wire, reads] at away⟩⟩
     have group := no rfl _ held
     rw [reads] at group

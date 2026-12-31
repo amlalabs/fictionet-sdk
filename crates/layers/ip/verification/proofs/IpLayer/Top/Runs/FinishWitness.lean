@@ -44,6 +44,7 @@ def start : IpEvolvedState where
   routes6 := []
   default6 := 0
   places6 := 4
+  due := []
   q := { initState with timeout4 := 60000 }
 
 /-- The first fragment came at 0, so the reassembly is due at 60000. -/
@@ -77,7 +78,7 @@ theorem waiting_sound : IpLayerRuns.Sound waiting where
 def counters : Ids4 := ⟨fun _ => (0, 0), 0, 0⟩
 
 theorem start_reached : RoutedDrawsRun settings addresses [] [] noAddress6 (fun _ => True) counters [] start :=
-  .start ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl,
+  .start ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl,
     ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩,
     ⟨rfl, rfl, rfl, rfl, rfl⟩, trivial⟩ fun _ => rfl
 
@@ -85,7 +86,7 @@ theorem half_reached : RoutedDrawsRun settings addresses [] [] noAddress6 (fun _
   refine .snoc start_reached ⟨IpEvolvedStep.normal id _ (by intro h; cases h) ?_, IpEvolvedEv.noEnd4 rfl⟩ (.still rfl)
   have input := frag4a_input
   refine ⟨rfl, input.1, ⟨?_, ?_⟩, ?_, input.2.2.2, ⟨frag4a_aligned, frag4a_data⟩, waiting,
-    .inl ⟨fun r inside => (List.not_mem_nil inside).elim, nofun, ?_⟩, .inl ⟨waiting_open, rfl⟩⟩
+    .inl ⟨fun r inside => (List.not_mem_nil inside).elim, ⟨.inl rfl, fun _ _ inside => (List.not_mem_nil inside).elim⟩, ?_⟩, .inl ⟨waiting_open, rfl⟩⟩
   · unfold Clean4 optionsFault4 routeOpen4 frag4a frag4aHdr udp16Payload; decide +kernel
   · trivial
   · unfold Addressed4 frag4a frag4aHdr udp16Payload; decide +kernel
@@ -100,7 +101,7 @@ theorem half_finishes : ∃ ext,
     (∀ e ∈ ext, (ipNativeRoutedRfc settings addresses [] [] noAddress6).Own e ∧ e.finishes = true) ∧
       (ipNativeRoutedRfc settings addresses [] [] noAddress6).From 60000 ext ∧
       (ipNativeRoutedRfc settings addresses [] [] noAddress6).Finished ([arrival] ++ ext) :=
-  ipNativeRouted_finishes_of_not_overdue (by decide) half_reached half_onTime rfl .nil
+  ipNativeRouted_finishes_of_not_overdue (by decide) half_reached half_onTime rfl .nil ⟨[], rfl, fun _ inside => by cases inside⟩
     60000 fun ⟨_, _, inside, _, late⟩ => by
       cases List.mem_singleton.mp inside
       exact absurd late (by decide)
@@ -108,7 +109,7 @@ theorem half_finishes : ∃ ext,
 /-- Wrong: that it has nothing left to do. -/
 theorem half_unfinished :
     ¬ (ipNativeRoutedRfc settings addresses [] [] noAddress6).Finished [arrival] := by
-  rintro ⟨⟨st, run, _, none_, _⟩, _⟩
+  rintro ⟨⟨st, run, _, _, none_, _⟩, _⟩
   have same := (ipNativeRoutedRuns_det (ipNativeRoutedRfcIds4_allowed run) half_reached.runsAny).2.2.2.2.1
   rw [none_] at same
   cases same

@@ -3,16 +3,15 @@ import StackProofs.Acceptance.Inside
 import StackProofs.Effect.Stack.IsIpMedium
 import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Control.PublicRecord
+import StackProofs.Top.Glue.PutOffWaits
 import StackProofs.Top.Glue.InsideSettled
 import StackProofs.Top.Glue.OwedFresh
 
 /-! # IP at rest
 
-`PublicReached.ip_put_off`: in one run of IP's rules, the first message IP owes goes to no address that stays inside the host, and
-waits for its own next hop at every time at which the stack is at rest, but for the last one that a `U64` holds, which stands for
-never.
-
-NOT PROVED here: that no public call leaves IP `PutOffUnnamed`. -/
+`PublicReached.ip_put_off`: in one run of IP's rules, no report of a group is due, and the first message IP owes goes to no address
+that stays inside the host and waits for its own next hop, at every time at which the stack is at rest, but for the last one that a
+`U64` holds, which stands for never. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerQueue IpLayerTop IpLayerWire StackGlue.Poll
@@ -48,17 +47,19 @@ private theorem LowerAtRest.first_leaves (rest : LowerAtRest state t) (reached :
       (by rw [owed]; simp [fresh])
   exact rest.leaves reached at_ now early leaves (is ▸ keeps)
 
-/-- One run of IP's rules explains its record, and at every time of rest before the last, the first message this run owes goes to no
-address that stays inside the host, and IP waits for that message's next hop, or was told to wait and not for which hop. -/
-theorem _root_.StackGlue.Poll.PublicReached.ip_put_off (reached : PublicReached p state m) :
+/-- One run of IP's rules explains its record, and at every time of rest before the last, this run has no report due, the first
+message it owes goes to no address that stays inside the host, and IP waits for that message's next hop. -/
+theorem _root_.StackGlue.Poll.PublicReached.ip_put_off (reached : PublicReached p state m)
+    (held : PutOffWaits m.base.medium state.ifaceState.stack.link state.ifaceState.stack.ip) :
     ∃ st, AccountedLog m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
-      ∀ f more, st.q.owed = f :: more → ∀ t : U64, LowerAtRest state t.val → t.val < U64.max →
+      ∀ t : U64, LowerAtRest state t.val → t.val < U64.max → st.due = [] ∧ ∀ f more, st.q.owed = f :: more →
         (∀ address ∈ frameDestinations f, ¬ st.Keeps m.base.ipCfg (state.ifaceState.stack.link.medium = .Ip) t.val address) ∧
-          (PutOff state.ifaceState.stack.ip t f.nextHop ∨ PutOffUnnamed state.ifaceState.stack.ip) := by
+          PutOff state.ifaceState.stack.ip t f.nextHop := by
   have ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
-  refine ⟨st, at_.control.reasons reached.covered, fun f more owed t rest early =>
-      ⟨rest.first_leaves reached at_.routedAt rfl early owed, ?_⟩⟩
+  refine ⟨st, at_.control.reasons reached.covered, fun t rest early => ?_⟩
   obtain ⟨_, ip, -, -, wake, past⟩ := rest.layers reached
-  exact wake_put_off (owed ▸ at_.inv.owed) wake (show t.val < ip.val by omega)
+  obtain ⟨none_, put⟩ :=
+    held.message at_.reports (wake_put_off at_.reports at_.inv.owed held.named wake (show t.val < ip.val by omega))
+  exact ⟨at_.reports.none_due none_, fun f more owed => ⟨rest.first_leaves reached at_.routedAt rfl early owed, put f more owed⟩⟩
 
 end StackAccept

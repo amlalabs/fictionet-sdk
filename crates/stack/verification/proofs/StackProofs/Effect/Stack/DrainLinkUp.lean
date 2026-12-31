@@ -45,14 +45,14 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') :
     ∀ (n : Nat) (l : lm.State) (ip : StackIp im) (upper : U) (now : U64),
-      ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < l.owed_up.val.length →
+      IpEffect.OwesNone ip.host → pendingLinkDrain l = n → l.owed_up_start.val < l.owed_up.val.length →
       l.now.val < l.due.val → now.val < l.due.val →
       ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val → l.upward_notices.val ≤ l.owed_up.val.length → l.nd.router_next.val < 2 →
       ∃ l' ip' upper', Stack.drain_link_up_loop lm.mem im.mem UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
         l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
-        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.reasm = ip.reasm ∧ IpEffect.OwesNone ip'.host ∧ ip'.host.want_wake = ip.host.want_wake ∧
         l'.now.val < l'.due.val := by
   intro n l ip upper now empty count hstart hlnow hnow six _ notices next
   obtain ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, clock, -, -⟩ :=
@@ -112,7 +112,7 @@ theorem drain_link_up_quiescent_rfc {m : LinkMemory} {U : Type} (UpperInst : Upp
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val)) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper hfailed (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl hstart hlnow hnow hsix harp hnotices hnext
+      owes rfl hstart hlnow hnow hsix harp hnotices hnext
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
   let s' : stackOn! m im := { s with link := l', ip := ip', link_due := ld }
   have hsync : Stack.sync_link_due m.mem im.mem { s with link := l', ip := ip' } = ok s' := by
@@ -141,7 +141,7 @@ theorem drain_link_up_quiescent_rfc {m : LinkMemory} {U : Type} (UpperInst : Upp
     dsimp only [lower]
     split <;> scalar_tac
   have hlower : Stack.lower_wake m.mem im.mem s' = ok lower := by
-    exact StackEffect.lower_wake_idle hlw iwRun ipQuiet
+    exact StackEffect.lower_wake_idle hlw iwRun ipQuiet.2
   have lowerMinMax : (if lower < core.num.U64.MAX then ok lower else ok core.num.U64.MAX) =
       (ok lower : Result U64) := by
     by_cases hlt : lower < core.num.U64.MAX
@@ -219,7 +219,7 @@ theorem drain_link_up_quiescent_of_rel {m : LinkMemory} {U : Type} (UpperInst : 
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧
           ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val)) :=
-  drain_link_up_quiescent_rfc UpperInst upper hupper hfailed s hstart hlnow hnow harp howed hicmp hreasm hwant
+  drain_link_up_quiescent_rfc UpperInst upper hupper hfailed s hstart hlnow hnow harp howed owes hreasm hwant
     (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink)
     (router_next_lt_of_inv hlink)
 end StackDifftest

@@ -80,6 +80,7 @@ structure Apply6StaticTruncPost
     s'.host.v6_len.val = (installedAssigned6 s s.host.six).length ∧
     s6'.val.take s'.host.v6_len.val = installedAssigned6 s s.host.six
   count : s'.host.icmp.count = s.host.icmp.count
+  most : s'.host.icmp.most = s.host.icmp.most
   size : s'.host.icmp.size = s.host.icmp.size
   owes : Owes (ipMem im) s'.host.icmp
     (recheckAll ((ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now)) fs)
@@ -139,7 +140,7 @@ theorem apply6_static_trunc_spec
     shape := by rw [show s'.host.six.changes = _ from changes]; exact post.frame
     addresses := ⟨held, read, fits, by
       rw [← addresses, List.length_take]; exact (Nat.min_eq_left fits).symm, addresses⟩
-    count := post.count, size := post.size, owes := owes, routes := hr6 }⟩
+    count := post.count, most := post.most, size := post.size, owes := owes, routes := hr6 }⟩
 
 /-- Postcondition of `Ip.apply6` when every assigned address has a place. -/
 structure Apply6StaticPost

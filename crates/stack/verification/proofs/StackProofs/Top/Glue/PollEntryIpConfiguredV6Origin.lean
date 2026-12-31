@@ -63,6 +63,12 @@ theorem ipEvolvedStep_reasm_entry
   | configuredOutUnsent f why =>
     obtain ⟨_, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl held
+  | groupOut =>
+    obtain ⟨_, _, _, rfl⟩ := step
+    exact fun _ held => Or.inl held
+  | groupOutUnsent =>
+    obtain ⟨_, _, rfl⟩ := step
+    exact fun _ held => Or.inl held
   | configuredExpire4 now k owe =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl (List.mem_filter.mp held).1

@@ -85,6 +85,17 @@ structure Ipv4IdDrawn (counter : BitVec 32 → BitVec 32 → Nat → Nat) (now l
   keeps : ∀ b, (before b).1 ≤ (after b).1
   other : ¬ Ipv4Atomic d → ∀ b, b ≠ ipv4IdCounterOf counter d → after b = before b
 
+/-- An atomic datagram draws from no counter. -/
+theorem Ipv4IdDrawn.of_atomic {counter : BitVec 32 → BitVec 32 → Nat → Nat} {now left : Nat} {waits : Prop}
+    {counters : Nat → Nat × Nat} {d : Ipv4Datagram} (atomic : Ipv4Atomic d) :
+    Ipv4IdDrawn counter now left waits counters counters d where
+  atomic _ := rfl
+  given drawn := absurd atomic drawn
+  written drawn := absurd atomic drawn
+  used drawn := absurd atomic drawn
+  keeps _ := le_rfl
+  other drawn := absurd atomic drawn
+
 /-- The test `ipv4IdDraws` makes of a datagram is that it is not atomic. -/
 theorem not_ipv4Atomic_iff (d : Ipv4Datagram) :
     (!(d.header.df && !d.header.mf && d.header.fragmentOffset.toNat == 0)) = true ↔

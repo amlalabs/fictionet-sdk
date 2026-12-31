@@ -83,8 +83,8 @@ theorem v6_echo_whole_spec
   have hdisp : v6.echo_whole mem s.host now h at_ d =
       match om with
       | some (.V6EchoRequest _ req) => do
-        let host1 ← if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host
-        v6.echo mem host1 h at_ req d
+        let (room, host1) ← Host.room_for_answer mem s.host now
+        if room then v6.echo mem host1 h at_ req d else ok host1
       | _ => ok s.host := by
     conv_lhs => unfold v6.echo_whole; rw [hom_ok, bind_ok]
     cases om with | none => rfl | some m0 => cases m0 <;> rfl
@@ -172,33 +172,34 @@ theorem v6_echo_whole_spec
       dsimp only at hmean hdisp
       obtain ⟨ring, drops, rest, room⟩ :=
         IpLayerFrontFitting.echo_room_spec mem c e4 e6 g4 g6 s q now hinv clock
+      rw [room.run, bind_ok] at hdisp
+      by_cases free : ring.len < ring.most
+      swap
+      · have still : q.ring ≤ ({ q with owed := rest } : Whole.State).messages :=
+          Nat.le_of_not_lt (mt room.inv.room_iff.mp free)
+        exact ⟨{ s.host with icmp := ring }, q.paths, drops, rest,
+          { echo_whole_ok := by rw [hdisp, decide_eq_false free]; rfl
+            core := hostSameCore_with_icmp s.host ring room.count room.most
+            limit := rfl
+            stale := room.stale.frame fun no => no.elim
+            outcome := .inr ⟨still, rfl, room.stale.frame fun _ => still, room.inv⟩ }⟩
+      rw [decide_eq_true free] at hdisp
       obtain ⟨h', hecho⟩ :=
         v6_echo_spec mem c e4 e6 g4 g6 { s with host := { s.host with icmp := ring } } { q with owed := rest }
-          now room.inv aged clock h at_ req d h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr hno_err hmean true
-      have hcore' : HostSameCore { s.host with ident6 := h'.ident6 } h' :=
-          { hecho.core with icmp_count := hecho.core.icmp_count.trans room.count }
-      have hlim' : h'.limit = s.host.limit := hecho.limit
-      have hew_ok : v6.echo_whole mem s.host now h at_ d = ok h' := by
-        rw [hdisp, room.run, bind_ok]; exact hecho.echo_ok
-      rcases hecho.outcome with ⟨act, owe, fragmented, hanswered⟩ | ⟨hinv', hfull⟩
-      · refine ⟨h', q.paths, drops, rest,
-          { echo_whole_ok := hew_ok
-            core := hcore'
-            limit := hlim'
-            stale := room.stale.frame fun no => no.elim
-            outcome := Or.inl ⟨act, owe, fragmented, { answer := hanswered.answer, upward := ?_, inv := hanswered.inv }⟩ }⟩
-        cases act with
-        | toUpperLayer pr0 x0 => exact absurd rfl (hanswered.alone pr0 x0)
-        | _ => trivial
-      · have still : q.ring ≤ ({ q with owed := rest } : Whole.State).messages := by
-          have h1 := room.inv.ringFrozen; have h2 := room.inv.messages
-          dsimp only at h1 h2 hfull; omega
-        exact ⟨h', q.paths, drops, rest,
-          { echo_whole_ok := hew_ok
-            core := hcore'
-            limit := hlim'
-            stale := room.stale.frame fun no => no.elim
-            outcome := Or.inr ⟨still, rfl, room.stale.frame fun _ => still, hinv'⟩ }⟩
+          now room.inv (room.inv.room_iff.mpr free) aged clock h at_ req d h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr
+          hno_err hmean true
+      obtain ⟨act, owe, fragmented, hanswered⟩ := hecho.answered
+      refine ⟨h', q.paths, drops, rest,
+        { echo_whole_ok := hdisp.trans hecho.echo_ok
+          core := { hecho.core with
+            icmp_count := hecho.core.icmp_count.trans room.count
+            icmp_most := hecho.core.icmp_most.trans room.most }
+          limit := hecho.limit
+          stale := room.stale.frame fun no => no.elim
+          outcome := .inl ⟨act, owe, fragmented, { answer := hanswered.answer, upward := ?_, inv := hanswered.inv }⟩ }⟩
+      cases act with
+      | toUpperLayer pr0 x0 => exact absurd rfl (hanswered.alone pr0 x0)
+      | _ => trivial
     | V6DestinationUnreachable code =>
       dsimp only at hmean hdisp
       exact herr_close _ s.host q.paths hmean (fun _ _ hc => by cases hc) (fun _ _ hc => by cases hc)
@@ -339,6 +340,7 @@ theorem v6_echo_whole_moves {hd : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} 
   answer_steps
   all_goals first
     | exact .refl _
+    | exact echo_room_moves (by assumption)
     | exact fun _ ran => .trans (echo_room_moves (by assumption)) (.of_owed (v6_echo_owed ..) ran)
 
 end IpLayerMoves

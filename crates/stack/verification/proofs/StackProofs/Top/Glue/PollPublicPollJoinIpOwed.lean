@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinIpLogRead
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
-import StackProofs.Top.Glue.PollEgressIpClockLeaves
+import IpLayer.Top.SendKeeps
 import StackProofs.Lemmas.IpLessons
 
 /-! Which owed messages the events of one call of IP send, read from its log. -/
@@ -47,29 +47,10 @@ theorem ipOnTurn {first last : StackDriven.IpState im} (here : Base first l h)
 theorem ip_emit_clock (here : Base ip l h) {out written : Slice U8}
     (run : (ipTakes im).LayerInst.emit ip now out = ok (after, written)) : after.host.now.val = (Rfc).clock l now := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := here
-  have same := atSt.now_eq
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem im) ip now out = _ at run
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
-  obtain ⟨⟨_, moved⟩, ticked, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  rw [← (Library.ok_pair_inj run).1]
-  change moved.now.val = max (callTime now) ((Rfc).latest l)
-  rw [← same]
-  unfold Host.tick at ticked
-  rw [Machines.call_time_eq, Std.bind_ok] at ticked
-  have cut : (Machines.callNow now).val = callTime now := Machines.callNow_val now
-  split at ticked
-  · rename_i later
-    rw [← (Library.ok_pair_inj ticked).2]
-    have later : ip.host.now.val < (Machines.callNow now).val := later
-    change (Machines.callNow now).val = _
-    omega
-  · rename_i early
-    rw [← (Library.ok_pair_inj ticked).2]
-    have early : ¬ ip.host.now.val < (Machines.callNow now).val := early
-    omega
+  refine (emit_keeps run).1.trans ?_
+  change _ = max (callTime now) ((Rfc).latest l)
+  rw [← atSt.now_eq]
+  exact max_comm _ _
 
 end Rel
 

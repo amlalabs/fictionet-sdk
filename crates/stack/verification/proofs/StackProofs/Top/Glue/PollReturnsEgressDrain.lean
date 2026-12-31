@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicPollJoinStackDrain
-import StackProofs.Top.Glue.PollRankLower
+import StackProofs.Top.Glue.PollRankLowerReady
 import StackProofs.Top.Glue.PollReturnsLinkCounted
 import StackProofs.Top.Glue.PollReturnsLowerStep
 
@@ -99,10 +99,8 @@ theorem AtLower.drain (sends : DeviceSends p.driver Holds b.frameMost) (now : ti
       AtLower b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ ∧
       (continues = true → ∀ set m, PublicReached p ⟨{ s.ifaceState with stack }, dev, set⟩ m →
         PublicTurnReady p ⟨{ s.ifaceState with stack }, dev, set⟩ m) := by
-  obtain ⟨stack, dev, continues, changed, run, kept⟩ := lower_drain_of_step_progress p.driver now
-    (live := fun stack dev => AtLower b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩)
-    (fun _ _ live => live.1.ready)
-    (fun _ _ live => live.lower_step sends now) before (s := s.ifaceState.stack) (dev := s.dev) live
+  obtain ⟨stack, dev, continues, changed, run, kept⟩ := (AtLower.steps sends now s.ifaceState s.sockets).drains
+    (fun live => (live.lower_step sends now).imp fun _ => .imp fun _ => .imp fun _ => And.left) _ _ before live
   refine ⟨stack, dev, continues, changed, run, kept, ?_⟩
   rintro rfl set m reached
   obtain ⟨⟨_, stands⟩, settled⟩ := live

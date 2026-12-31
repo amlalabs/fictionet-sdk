@@ -1,3 +1,8 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
+import StackProofs.Top.Glue.PollNativeOwedHop6
+import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Lemmas.V6.Reasm.V6Held
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Lemmas.V4.Refused
@@ -22,7 +27,6 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Cut
 import IpLayer.Top.Error4.Whole
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
@@ -56,7 +60,6 @@ import StackProofs.Top.Glue.PollNativeKeyEndsLog
 import IpLayer.Lemmas.Expire
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
 import StackProofs.Top.Glue.PollReassemblyDrop
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
 import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
@@ -457,6 +460,7 @@ theorem v4_reassembled_routed
         inv := hinv.with_reasm_eq r1 qrRest table count dataMax (by rw [hh1, count, ← hinv.holdNone])
           (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
           (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)
+          ((IpLayerQueue.taken_fewer hpw_rest fun _ inside => (List.mem_filter.mp inside).1).trans hinv.waits)
         ids := .still rfl, no_stale := id, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with reasm := r1 } q t k
                 (.dropReasm4 k) {} none { q with reasm := qrRest })
         (.nil fun refused : RingRefuses _ _ (.dropReasm4 k) => refused ⟨_, StepDropReasm4Facts.step_of hmem hk_v4 (reason _ rfl) rfl⟩)) }⟩
@@ -594,7 +598,8 @@ theorem v4_reassembled_routed
             (hd'.trans (hhold_post.data_max_eq.trans hdm_m))
             (by rw [hh', hc_eq, ← hinv.holdNone])
             (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
-            (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1) }⟩, rfl, rfl⟩ }⟩
+            (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)
+            ((IpLayerQueue.taken_fewer hpw_rest fun _ inside => (List.mem_filter.mp inside).1).trans hinv.waits) }⟩, rfl, rfl⟩ }⟩
   | none =>
     obtain ⟨ss', bs'0, hsl'⟩ := hwf_m.memSlices
     have hss'_eq : ss' = ss := Result.ok_injective (hsl'.slots_ref.symm.trans (by rw [hslots_m]; exact hss))
@@ -616,6 +621,7 @@ theorem v4_reassembled_routed
         (by rw [hh1, hc1, ← hinv.holdNone])
         (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
         (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)
+        ((IpLayerQueue.taken_fewer hpw_rest fun _ inside => same ▸ (List.mem_filter.mp inside).1).trans inv.waits)
     have hinv_drop := dropped hinv rfl
     have hfree := hfree_post.ok_eq
     have hcomp4_none : ¬ Accepted4 (hostOf cM e4M e6 g4 g6) (wire unit1.val) (castOf sl.cast) →
@@ -746,44 +752,23 @@ theorem v4_reassembled_routed
               have agedTo : AgedTo t q qa := .inr ⟨keep4, keep6, atTime ▸ ages⟩
               obtain ⟨ring, drops, left, roomRun, kept, room⟩ :=
                 (dropped hinvA rfl).routed.echo_room (UScalar.eq_of_val_eq clock)
-              have asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 s.host (wire unit1.val))) e4
-                  (wire unit1.val) (castOf sl.cast) h1 { identifier := idU, sequence := sqU } := by
-                rw [hostM] at haddr1
-                have own : (hostView c e4 e6 r4 r6 s.host).holds4 h1.destination = true ∨
-                    ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 h1.source h1.destination).v4 = some h1.destination := by
-                  rw [← hinv.takenFor4_eq hsrc1 hdst1]
-                  cases judged with
-                  | configured _ =>
-                    obtain ⟨cidr, inside, value⟩ := hloc_d
-                    exact .inl (List.any_eq_true.mpr ⟨cidr, inside, decide_eq_true (UScalar.eq_of_val_eq value)⟩)
-                  | taken d named =>
-                    obtain rfl : d = h1.destination := (takenFor4_named.2.2 d named).1.trans (word4_of hdst1)
-                    exact .inr named
-                refine ⟨hwf1, hrejoin.whole, hclean1, haddr1, hsr_ok, hp1v, hhl1, htl1, hsrc1, hdst1, ⟨d_m, hdm, hdm_pay⟩,
-                  h8, hcv, ht8, ⟨_, hmean_echo⟩, ?_, hinv.routed.single4 own⟩
-                rw [hinv.takenFor4_eq hsrc1 hdst1]
-                exact (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mpr own
-              obtain ⟨h', hecho_run, hecho_kept, hecho_outcome⟩ := kept.echo4 hns rfl
-                (hinv.takenFor4_eq hsrc1 hdst1) asked t
-              have hecho_limit : h'.limit.last = s.host.limit.last := by rw [hecho_kept]
-              have hecho_now : h'.now = s.host.now := by rw [hecho_kept]
-              have hred_h' : redirOf h' = redirOf s.host := by rw [hecho_kept]; rfl
-              have hlimits : h'.address_limits = s.host.address_limits := by rw [hecho_kept]
-              have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
-                have hec : v4.echo mem { s.host with icmp := ring } h1 { identifier := idU, sequence := sqU } unit1 = ok h' := hecho_run
+              have hrun_echo {h' : StackHost im} (answered : (if decide (({ qa with owed := left } : Whole.State).messages < qa.ring)
+                    then v4.echo mem { s.host with icmp := ring } h1 { identifier := idU, sequence := sqU } unit1
+                    else ok { s.host with icmp := ring }) = ok h') :
+                  v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t, hkind_op, hac_ours,
                   IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
                   hi7, hi8, hi10, hi11, lift, r_mut, hfree]
                 change (do let h ← (do
-                             let h2 ← _
-                             v4.echo mem h2 h1 { identifier := idU, sequence := sqU } unit1)
+                             let (room, h2) ← Host.room_for_answer mem s.host now
+                             if room then v4.echo mem h2 h1 { identifier := idU, sequence := sqU } unit1 else ok h2)
                            ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := r1 })) = _
-                rw [roomRun, bind_tc_ok, hec, bind_tc_ok]
-              rcases hecho_outcome with ⟨hpos, hids, hinv'⟩ | ⟨act, owe, hans, hids, hinv', hops⟩
-              · have hq_ne : qa.ring ≤ ({ qa with owed := left } : Whole.State).messages :=
-                  (kept.ringFrozen.trans hpos.symm).trans_le kept.messages.ge
-                have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { qa with owed := left } r sl.total.val z :=
+                rw [roomRun, bind_tc_ok]
+                exact (congrArg (Std.bind · fun h => ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := r1 })) answered).trans
+                  (bind_tc_ok _ _)
+              by_cases hq_ne : qa.ring ≤ ({ qa with owed := left } : Whole.State).messages
+              · have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { qa with owed := left } r sl.total.val z :=
                   { body := body, code := ecn.val, queue_full := hq_ne, fits := hfit_lim,
                     reassembles := hreasm_body, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v }
                 have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := left } (.dropReasm4 k)
@@ -791,19 +776,43 @@ theorem v4_reassembled_routed
                   StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
                     (reason := ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inr ⟨hqueue⟩ }⟩)
                     (state_eq := by simp [qrRest, qa, hinv.heldNone])
-                exact ⟨.Done, { s with host := h', reasm := r1 }, {
-                  run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
+                exact ⟨.Done, { s with host := { s.host with icmp := ring }, reasm := r1 }, {
+                  run := hrun_echo (by rw [ite_eq_right (by simpa using hq_ne)]), limit_last := rfl, now_kept := rfl
                   outcome := Or.inr (agedOf agedTo hinvA ({
                     not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
                     address_ok := .inl rfl, quiet := rfl, other := rfl
                     step := by rw [hostConfigTaking_none, takenStep_self]; exact IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b
                     below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
-                    ids := hids
-                    inv := .of_routed hinv' (by rw [hlimits]; exact hinv.six.held_assigned), no_stale := fun h => by rw [hred_h']; exact h
-                    sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host := h', reasm := r1 }
+                    ids := .still rfl
+                    inv := .of_routed kept hinv.six.held_assigned, no_stale := id
+                    sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host := { s.host with icmp := ring }, reasm := r1 }
                   { qa with owed := left } t k
                   (.dropReasm4 k) {} none { qa with reasm := qrRest, owed := left }) (room.frame fun _ => hq_ne)) }⟩
-              · let sg4 := selectRoute4 r4 h1.source s.host.now
+              · have space := not_le.mp hq_ne
+                have asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 s.host (wire unit1.val))) e4
+                    (wire unit1.val) (castOf sl.cast) h1 { identifier := idU, sequence := sqU } := by
+                  rw [hostM] at haddr1
+                  have own : (hostView c e4 e6 r4 r6 s.host).holds4 h1.destination = true ∨
+                      ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 h1.source h1.destination).v4 = some h1.destination := by
+                    rw [← hinv.takenFor4_eq hsrc1 hdst1]
+                    cases judged with
+                    | configured _ =>
+                      obtain ⟨cidr, inside, value⟩ := hloc_d
+                      exact .inl (List.any_eq_true.mpr ⟨cidr, inside, decide_eq_true (UScalar.eq_of_val_eq value)⟩)
+                    | taken d named =>
+                      obtain rfl : d = h1.destination := (takenFor4_named.2.2 d named).1.trans (word4_of hdst1)
+                      exact .inr named
+                  refine ⟨hwf1, hrejoin.whole, hclean1, haddr1, hsr_ok, hp1v, hhl1, htl1, hsrc1, hdst1, ⟨d_m, hdm, hdm_pay⟩,
+                    h8, hcv, ht8, ⟨_, hmean_echo⟩, ?_, hinv.routed.single4 own⟩
+                  rw [hinv.takenFor4_eq hsrc1 hdst1]
+                  exact (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mpr own
+                obtain ⟨h', hecho_run, hecho_kept, act, owe, hans, hids, hinv', hops⟩ := kept.echo4 space hns rfl
+                  (hinv.takenFor4_eq hsrc1 hdst1) asked t
+                have hecho_limit : h'.limit.last = s.host.limit.last := by rw [hecho_kept]
+                have hecho_now : h'.now = s.host.now := by rw [hecho_kept]
+                have hred_h' : redirOf h' = redirOf s.host := by rw [hecho_kept]; rfl
+                have hlimits : h'.address_limits = s.host.address_limits := by rw [hecho_kept]
+                let sg4 := selectRoute4 r4 h1.source s.host.now
                 let wide := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
                   (takenFor4 s.host (wire unit1.val))
                 have hrok : ∀ gw, sg4 = some gw → ∃ dst4,
@@ -828,7 +837,7 @@ theorem v4_reassembled_routed
                     paths := qa.paths, owed' := left, answer := hans, rerouted := IpLayerRedirect.rerouted_refl _ _ _
                     state_eq := by simp [qrRest, qa, hinv.heldNone, RfcFormIpReading.ipHostChoices] }
                 exact ⟨.Done, { s with host := h', reasm := r1 }, {
-                  run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
+                  run := hrun_echo ((ite_eq_left (decide_eq_true space)).trans hecho_run), limit_last := hecho_limit, now_kept := hecho_now
                   outcome := Or.inr (agedOf agedTo hinvA ({
                       not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := hrok
                       address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl, routed := hops

@@ -89,9 +89,22 @@ end Away
 variable {p : PublicProfile} {m : PublicModel p} {T : U64} {tcp : List TcpLayerTopJoin.LayerEvSettle} {udp : PublicSourceHistory}
   {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)}
 
+/-- A call inside the host leaves IP with no more messages than it had, or than there are places for replies. -/
+private theorem OnRecordAt.few {c e4 e6 r4 r6 l₀ l l' h h' st st' q was but but'} {ip next : StackDriven.IpState p.ip}
+    (on : OnRecordAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 l₀ l' st' T next h' q .none but)
+    (atSt : IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 ip l h st was but')
+    (took : OwedInside m.base.ipCfg st { st' with q } T.val) :
+    next.host.icmp.len.val ≤ max m.base.ring ip.host.icmp.len.val := by
+  obtain ⟨_, record, -⟩ := on.on
+  have now := record.inv.owed.messages
+  rcases took.free with same | few
+  · exact le_max_of_le_right (by rw [← now, same, atSt.inv.owed.messages])
+  · exact le_max_of_le_left (now.symm.le.trans (few.trans_eq (record.inv.ringFrozen.trans record.ring)))
+
 /-- **IP writes a packet for the host itself and takes it in**, and takes it back when a transport hands it back. All of it is on
 the record of the model that has the unit, and the clock is that of the step. When nothing that IP owed was for the host itself and
-the packet is UDP's, IP owes the host only errors about UDP datagrams; what it owes that is not for the host itself stays. -/
+the packet is UDP's, IP owes the host only errors about UDP datagrams; what it owes that is not for the host itself stays, and
+with an error at most the places for replies are taken. -/
 theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.ip} (ready : IpTurnReadyAt T s.ip) {rq hd}
     (header : Host.header_local (ipMem p.ip) s.ip.host rq = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true) (not4 : rq.protocol.val ≠ 1)
@@ -106,11 +119,13 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
       IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
       taken.now = T ∧ PublicIpInside (m.gave unit log tcp udp accepted ends) T errsOnly (OwesStill s)
         { s.ip with host := taken, reasm := { s.ip.reasm with memory } } (answer a) ∧
+      taken.icmp.len.val ≤ max m.base.ring s.ip.host.icmp.len.val ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told, Host.refused_local (ipMem p.ip) taken T why = ok told ∧ told.now = T ∧
           PublicIpInside (m.gave unit log tcp udp accepted ends) T errsOnly (OwesStill s) { s.ip with host := told, reasm :=
               { s.ip.reasm with memory } }
-            [.up (.record x), .above (.refusal why)] := by
+            [.up (.record x), .above (.refusal why)] ∧
+          told.icmp.len.val ≤ max m.base.ring s.ip.host.icmp.len.val := by
   obtain ⟨l, ⟨⟨⟨_, _, _, _, _, st, atSt⟩, quiet⟩, sent⟩, stamped⟩ := since
   rw [List.append_nil] at atSt
   have self := turns_back_self atSt.routedAt home
@@ -134,8 +149,10 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
   have aims {b} := (atSt.same_self record table (t := T.val) (address := aimOf b)).mpr
   have split := List.append_assoc m.ipLog l es
   rw [split] at record on
+  have few := on.few atSt keep.2
   refine ⟨l ++ es, _, packet, a, taken, wraps, ⟨went.mono (List.subset_append_right ..), ?_, ?_, ?_⟩, ran, routed, goes, on.1,
-    (on.scratch written).starts within here record (fun _ => aims) ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2 ▸ stays⟩, fun is holds => ?_⟩
+    (on.scratch written).starts within here record (fun _ => aims) ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2.away ▸ stays⟩, few,
+    fun is holds => ?_⟩
   · exact EventTailFrom.extract (l₀ := m.ipLog) (split ▸ came.tail)
   · rw [← split, ipOffTurn_append, sent, came.silent, List.append_nil]
   · rw [← split]
@@ -143,8 +160,9 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
       (ipOwnClock_onTime.1 (by rw [time]; exact came.onTime))
   · obtain ⟨told, _, refused, on, keep⟩ := back is holds
     rw [split] at on
+    have few := on.few atSt keep.2
     exact ⟨told, refused, on.1, (on.scratch written).starts within here record (fun _ => aims)
-        ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2 ▸ stays⟩⟩
+        ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2.away ▸ stays⟩, few⟩
 
 #print axioms publicIp_crosses_inside
 

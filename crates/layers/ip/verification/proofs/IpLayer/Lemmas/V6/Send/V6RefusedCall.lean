@@ -28,7 +28,7 @@ theorem v6_refused_call (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         why = .Port ∧ error = .V6DestinationUnreachable 4#u8) ∧
       v6.refused mem host now cast p why = v6.report mem host now cast
         (Array.make 3#usize [quoted, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)])
-        { error, group := false }) := by
+        { error, group := false, timeout := false }) := by
   have icmp6 : v6.ICMP6 = 58#u8 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl
   unfold v6.refused
   simp only [decode, bind_ok, tail, icmp6, core.slice.index.Slice.index]

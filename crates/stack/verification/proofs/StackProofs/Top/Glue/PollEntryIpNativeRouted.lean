@@ -43,20 +43,4 @@ theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem im) c e4 e6 r4 r6 g
     routes6Take := by simpa [triedRoutes6, liveRoutes6] using take6
     six := { inv.six with held_assigned := held } }
 
-/-- The first message is gone from the ring. -/
-theorem IpNativeEvolvedInv.popped {frame : StackBoundary.Frame} {rest left : List StackBoundary.Frame}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (queue : q.owed = frame :: rest) (fewer : left.Sublist rest) {ring}
-    (owes : IpLayerQueue.Owes (ipMem im) ring left) (count : ring.count = s.host.icmp.count)
-    (size : ring.size = s.host.icmp.size) {ident4 : id4.Identifications} (key : ident4.key = s.host.ident4.key)
-    (sent6 : List (List UInt8 × List UInt8)) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, ident4 } }
-      { q with owed := left, sent6 } :=
-  .of_routed (routedInv_frame inv.routed [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed, .sent6]
-    (by ip_frame_same [count, size]) (by ip_frame_same) (by
-      routed_frame_rest
-      case owed => exact owes
-      case ident4Key => exact key.trans inv.ident4Key
-      case owedWire => exact fun f member => inv.owedWire f (queue ▸ List.mem_cons_of_mem _ (fewer.subset member))))
-    inv.six.held_assigned
-
 end StackGlue.Poll

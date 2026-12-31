@@ -37,12 +37,12 @@ private def QuietEv (t : Nat) (ev : Whole.Ev) : Prop :=
 
 private theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) :
     ¬ ev.Reconfig ∧ sendsError6 ev = false ∧ ev.readsIds4 = false := by
-  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | (⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩) <;> exact ⟨id, rfl, rfl⟩
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact ⟨id, rfl, rfl⟩
 
 /-- Such an event moves no default route. -/
 private theorem QuietEv.after {ev : Whole.Ev} (quiet : QuietEv t ev) {st : IpEvolvedState} {q : Whole.State} :
     st.after ev q = { st with q } := by
-  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | (⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩) <;> rfl
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> rfl
 
 private theorem Between.quietEv {ev : Whole.Ev} (between : Between t (.evolved (.normal ev)) ∨
     ∃ at_ address four six, Between t (.evolved (.taken ev at_ address four six))) : QuietEv t ev := by
@@ -50,8 +50,8 @@ private theorem Between.quietEv {ev : Whole.Ev} (between : Between t (.evolved (
     | exact between.elim
     | exact .inl ⟨_, _, _, rfl⟩
     | exact .inr (.inl ⟨_, _, rfl⟩)
-    | exact .inr (.inr (by obtain rfl := between; exact .inl ⟨_, .inl ⟨_, rfl⟩⟩))
-    | exact .inr (.inr (by obtain rfl := between; exact .inl ⟨_, .inr ⟨_, rfl⟩⟩))
+    | exact .inr (.inr (by obtain rfl := between; exact ⟨_, .inl ⟨_, rfl⟩⟩))
+    | exact .inr (.inr (by obtain rfl := between; exact ⟨_, .inr ⟨_, rfl⟩⟩))
 
 /-- What a step of the rules between two fragments does without `r`, it does with `r` held. -/
 private theorem _root_.IpLayerV6.WithHeld.quiet {cfg : HostConfig} {ch : Choices} {qx qy qy' : Whole.State}
@@ -170,9 +170,9 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [same]; exact six_
       · rw [same, state] at lifted ⊢
         refine .of_taken ?_
-        rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | (⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩) <;> exact lifted
+        rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact lifted
       · rw [quiet.after, same]
-      · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | (⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩) <;> try trivial
+      · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> try trivial
         obtain ⟨time, r', z, inside, about⟩ := named
         refine ⟨time, r', z, there inside, ?_⟩
         rw [same, state]; exact about

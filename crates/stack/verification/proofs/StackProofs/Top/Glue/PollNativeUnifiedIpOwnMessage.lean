@@ -1,8 +1,8 @@
-import IpLayer.Lemmas.Queue.Front
-import IpLayer.Top.Offered
+import IpLayer.Top.Routed.Sends
 import IpLayer.Top.Runs.OwnMessage
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepare
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 
 /-! # A long message that IP offers comes from a packet
 
@@ -45,17 +45,12 @@ theorem ipNativeUnifiedRel_long_offer {im : IpMemory} {c₀ : fictionet_layer_ip
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   obtain ⟨_, _, _, st', ran, next, _⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) now atSt clock
   cases Library.ok_inj (ran.symm.trans run)
-  have front := IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws run
-  obtain ⟨_, read, none_, some_⟩ := front_spec (ipMem im) s'.host.icmp st'.q.owed next.inv.owed
-  cases Library.ok_inj (read.symm.trans front)
-  cases owed : st'.q.owed with
-  | nil => cases none_ owed
-  | cons f rest =>
-    obtain ⟨_, same, length, _⟩ := some_ f rest owed
-    cases same
-    obtain ⟨_, came⟩ | own := next.control.own
-    · exact tookBelow_packet (next.kept.below ▸ came)
-    · have := ((own.owed f (owed ▸ List.mem_cons_self)).resolve_left id).short
+  obtain ⟨f, asked, -, owed⟩ := next.routedAt.offered_frame next.reports (.of_prepare run)
+  obtain ⟨_, came⟩ | own := next.control.own
+  · exact tookBelow_packet (next.kept.below ▸ came)
+  · obtain inside | short := owed
+    · exact (own.owed f inside).elim
+    · have := asked.len
       omega
 
 end StackGlue.Poll

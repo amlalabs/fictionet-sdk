@@ -185,7 +185,11 @@ structure IpConfiguredSendInv
   expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   agedLe : q.aged ≤ s.host.now.val
   slotsFrozen : q.slots = s.reasm.count.val
-  ringFrozen : q.ring = s.host.icmp.count.val
+  ringFrozen : q.ring = s.host.icmp.most.val
+  placesFrozen : s.host.icmp.count.val = q.ring + q.slots
+  /-- The ring has a place, so a full one owes a message. -/
+  ringPos : 0 < q.ring
+  waits : q.taken ≤ q.slots
   dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
     (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val

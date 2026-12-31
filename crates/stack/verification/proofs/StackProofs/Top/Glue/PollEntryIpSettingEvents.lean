@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpEvolvedState
-import StackProofs.Top.Glue.PollPublicMulticastApplicationState
 import IpLayer.Top.Form.Settings
 
 /-! The calls that change a setting of a running IP host: `any_ip`, the multicast groups it
@@ -22,7 +21,7 @@ theorem _root_.IpLayerTop.IpSettingStep.timeout_kept {c₀ : Config} {st st' : I
     st'.timeout4 = st.timeout4 ∧ st'.q.timeout4 = st.q.timeout4 := by
   cases ev with
   | anyIp => obtain ⟨_, rfl⟩ := step; exact ⟨rfl, rfl⟩
-  | group => obtain ⟨_, _, _, rfl⟩ := step; exact ⟨rfl, rfl⟩
+  | group => obtain ⟨_, rfl⟩ := step; exact ⟨rfl, rfl⟩
   | timeout ms ok => exact absurd rfl (other ms ok)
 
 #print axioms IpSettingStep.timeout_kept

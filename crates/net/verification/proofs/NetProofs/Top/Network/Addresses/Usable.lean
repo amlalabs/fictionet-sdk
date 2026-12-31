@@ -55,7 +55,7 @@ private theorem local_bind (standing : Standing n) (has : IpHas n.iface.core.sta
     cases why with
     | notLocal _ named no =>
       cases (forStack_port asks).1.symm.trans named
-      have := (ipHas_iff stood.with_.reached stood.with_.holds.ip stood.with_.records.ipLog _).mp has
+      have := (ipHas_iff stood.with_.reached stood.with_.holds stood.with_.records.ipLog _).mp has
       exact no.elim (absurd this.1) this.2
 
 theorem usable_of_ipHas (standing : Standing n) (has : IpHas n.iface.core.stack.ip address) : Usable n address where

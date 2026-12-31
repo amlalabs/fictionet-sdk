@@ -66,7 +66,7 @@ private theorem forNone_told {next : p.Sockets} {held : List (Nat × Nat)} {b : 
 theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
     (on : PublicUdpOn m set.udp.udp told) (bare : s.link.medium = .Ip)
     (fits : frame.length ≤ s.link.receive_limit.val) (owes : Owes (ipMem p.ip) s.ip.host.icmp owed)
-    (room : s.ip.host.icmp.len.val < s.ip.host.icmp.count.val)
+    (room : s.ip.host.icmp.len.val < s.ip.host.icmp.most.val)
     (is : PlainEcho (netsOf e4) most frame.val ∨
       ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val ∧
         ErrorsWithin s.ip.host.limit4 9)

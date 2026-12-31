@@ -49,6 +49,10 @@ theorem v4_fragment_moves (laws : MemLaws mem) {link : fictionet_interface_packe
       exact (fragment_kept laws pick expire).2 (reasm_free_slots laws free).1
     · cases Library.ok_inj ran
       exact (fragment_kept laws pick expire).1
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
+  · cases Library.ok_inj ran
+    exact (fragment_kept laws pick expire).1
   obtain ⟨⟨i, r⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨later, count, within, used, moved⟩ := fragment_slot laws pick expire rfl slot fun _ => trivial

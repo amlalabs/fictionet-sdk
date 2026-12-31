@@ -21,9 +21,17 @@ theorem LowerSteps.clocked {s : p.State} {steps : Steps} (made : LowerSteps p no
     (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   induction made with
   | last _ _ made => exact .step (lowerStepCalls_clocked made) .noSteps
-  | sent ran made _ ih =>
+  | next ran _ made _ ih =>
     obtain ⟨ready', same⟩ := lower_step_keeps_ready ran ready
     exact .step (lowerStepCalls_clocked made) (by rw [← same]; exact ih ready')
+
+theorem RetrySteps.clocked {s : p.State} {steps : Steps} (made : RetrySteps p now s steps)
+    (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
+  cases made with
+  | last _ _ made => exact .step (lowerStepCalls_clocked made) .noSteps
+  | drain ran made then_ =>
+    obtain ⟨ready', same⟩ := lower_step_keeps_ready ran ready
+    exact .step (lowerStepCalls_clocked made) (by rw [← same]; exact then_.clocked ready')
 
 theorem TcpTurnSteps.clocked {may : Bool} {s : p.State} {steps : Steps} (made : TcpTurnSteps p isIp now may s steps)
     (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by

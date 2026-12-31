@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeIpAdmissionReading
 import StackProofs.Top.Glue.PollNativeIpAdmissionStages
-import IpLayer.Lemmas.Reroute
+import IpLayer.Top.Reroute4
 
 /-! What a reading of the host's settings says of an owed message: whether its source is
 allowed, and its next hop. -/

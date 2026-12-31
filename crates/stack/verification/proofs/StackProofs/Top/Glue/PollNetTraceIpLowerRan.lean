@@ -1,10 +1,10 @@
 import IpLayer.Top.Offered
-import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollNetTraceIpLower
 import StackProofs.Top.Glue.PollNetTraceIpFollow
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollNativeLowerFrame
 import StackProofs.Effect.Tx.PrepareIp
+import StackProofs.Lemmas.Driven.IpMemory
 
 /-! # A lower step that returned made the calls listed for it
 
@@ -39,7 +39,7 @@ theorem stack_prepare_link_keeps {a b : stackOn! lm im} {plan : Option tx.LinkPl
 
 /-- The plan of a packet of IP's own is for the message its ring offers. -/
 def LowerPlanOffered (plan : Option tx.LowerStep) (ready : stackOn! lm im) : Prop :=
-  ∀ own, plan = some (.Ip own) → ∃ found, icmp.Icmp.front (ipMem im) ready.ip.host.icmp = ok (some found) ∧
+  ∀ own, plan = some (.Ip own) → ∃ found, Host.front (ipMem im) ready.ip.host = ok (some found) ∧
     own.total.val = own.link_len.val + found.len.val
 
 /-- `prepare_lower_ip` made the calls of `lowerIpCalls`. -/
@@ -79,7 +79,7 @@ theorem lowerIpCalls_ran {s ready : stackOn! lm im} {plan : Option tx.LowerStep}
       cases Library.ok_inj run
       refine ⟨_, rfl, by rw [ip]; exact .one (.prepare first), ?_⟩
       rintro _ ⟨⟩
-      refine ⟨unit, by rw [ip]; exact IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws first, ?_⟩
+      refine ⟨unit, by rw [ip]; exact (IpLayerTop.Offered.of_prepare first).front StackDriven.ipMem_laws, ?_⟩
       exact (UScalar.add_equiv found.len unit.len |> fun h => by rw [sum] at h; exact h.2.1)
     | Never why =>
       obtain ⟨after, dropped, branch⟩ := Library.bind_ok_inv branch

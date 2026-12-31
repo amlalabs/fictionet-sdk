@@ -149,6 +149,7 @@ structure BuildAdd4Post
   icmp_eq : ip'.host.icmp = ip.host.icmp
   routes4_len_eq : ip'.host.routes4_len = ip.host.routes4_len
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
+  reports_eq : ip'.host.reports = ip.host.reports
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
   path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
@@ -179,7 +180,7 @@ theorem build_add4_post
     intro acc4 haddr4
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
              limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, routes4_len_eq := rfl,
-             routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
+             routes6_len_eq := rfl, reports_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
              ident4_eq := rfl, ident6_eq := rfl, acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
     have hnot : ¬ (i < Slice.len addrs4) := fun hlt => by simp [hlt, hok] at past
@@ -205,7 +206,7 @@ theorem build_add4_post
         exact { reasm_eq := rfl, config_mtu := hostPost.config_mtu, v6_eq := hostPost.v6_eq,
                 v6_len_eq := hostPost.v6_len_eq, limit_eq := hostPost.limit_eq,
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
-                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
+                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq, reports_eq := hostPost.reports_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups6_len_eq := hostPost.groups6_len_eq, groups4_eq := hostPost.groups4_eq,
@@ -224,7 +225,7 @@ theorem build_add4_post
                limit4_eq := post.limit4_eq.trans hostPost.limit4_eq,
                icmp_eq := post.icmp_eq.trans hostPost.icmp_eq,
                routes4_len_eq := post.routes4_len_eq.trans hostPost.routes4_len_eq,
-               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
+               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq, reports_eq := post.reports_eq.trans hostPost.reports_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
                path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
@@ -262,6 +263,7 @@ structure BuildAdd6Post
   icmp_eq : ip'.host.icmp = ip.host.icmp
   routes4_len_eq : ip'.host.routes4_len = ip.host.routes4_len
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
+  reports_eq : ip'.host.reports = ip.host.reports
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
   path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
@@ -292,7 +294,7 @@ theorem build_add6_post
     intro acc6 haddr6
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl,
              limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, routes4_len_eq := rfl,
-             routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
+             routes6_len_eq := rfl, reports_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
              ident4_eq := rfl, ident6_eq := rfl, acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
     have hnot : ¬ (i < Slice.len addrs6) := fun hlt => by simp [hlt, hok] at past
@@ -318,7 +320,7 @@ theorem build_add6_post
         exact { reasm_eq := rfl, config_mtu := hostPost.config_mtu, v4_eq := hostPost.v4_eq,
                 v4_len_eq := hostPost.v4_len_eq, limit_eq := hostPost.limit_eq,
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
-                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
+                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq, reports_eq := hostPost.reports_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups6_len_eq := hostPost.groups6_len_eq, groups4_eq := hostPost.groups4_eq,
@@ -337,7 +339,7 @@ theorem build_add6_post
                limit4_eq := post.limit4_eq.trans hostPost.limit4_eq,
                icmp_eq := post.icmp_eq.trans hostPost.icmp_eq,
                routes4_len_eq := post.routes4_len_eq.trans hostPost.routes4_len_eq,
-               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
+               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq, reports_eq := post.reports_eq.trans hostPost.reports_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
                path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
@@ -377,6 +379,7 @@ structure BuildGroup4Post
   icmp_eq : ip'.host.icmp = ip.host.icmp
   routes4_len_eq : ip'.host.routes4_len = ip.host.routes4_len
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
+  reports_eq : ip'.host.reports = ip.host.reports
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
   path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
@@ -408,7 +411,7 @@ theorem build_group4_post
     intro acc4 hg4le hmem
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl,
              v6_eq := rfl, v6_len_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
-             routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
+             routes4_len_eq := rfl, routes6_len_eq := rfl, reports_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
              path_mtu_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hg4le,
              ident4_eq := rfl, ident6_eq := rfl, acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
     all_goals
@@ -425,11 +428,7 @@ theorem build_group4_post
     obtain ⟨grp, hgrp_ok, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups4 i hlt)
     have hg : g = grp := by rw [index, ok.injEq] at hgrp_ok; exact hgrp_ok
     subst hg
-    obtain ⟨b, h', hostPost⟩ := host_join_group4_spec mem ip.host acc4 g hg4le hmem
-    have hsame := join.symm.trans hostPost.run
-    simp only [ok.injEq, Prod.mk.injEq] at hsame
-    obtain ⟨hb, hh⟩ := hsame
-    subst hb hh
+    have hostPost := host_join_group4_spec mem ip.host acc4 g hg4le hmem join
     cases joined with
     | false =>
       cases rest with
@@ -438,7 +437,7 @@ theorem build_group4_post
                 v4_len_eq := hostPost.v4_len_eq, v6_eq := hostPost.v6_eq,
                 v6_len_eq := hostPost.v6_len_eq, limit_eq := hostPost.limit_eq,
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
-                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
+                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq, reports_eq := hostPost.reports_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups6_len_eq := hostPost.groups6_len_eq,
                 groups6_eq := hostPost.groups6_eq, groups4_len_le := hostPost.groups4_len_le,
@@ -458,7 +457,7 @@ theorem build_group4_post
                limit4_eq := post.limit4_eq.trans hostPost.limit4_eq,
                icmp_eq := post.icmp_eq.trans hostPost.icmp_eq,
                routes4_len_eq := post.routes4_len_eq.trans hostPost.routes4_len_eq,
-               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
+               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq, reports_eq := post.reports_eq.trans hostPost.reports_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
                path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,
@@ -499,6 +498,7 @@ structure BuildGroup6Post
   icmp_eq : ip'.host.icmp = ip.host.icmp
   routes4_len_eq : ip'.host.routes4_len = ip.host.routes4_len
   routes6_len_eq : ip'.host.routes6_len = ip.host.routes6_len
+  reports_eq : ip'.host.reports = ip.host.reports
   now_eq : ip'.host.now = ip.host.now
   want_wake_eq : ip'.host.want_wake = ip.host.want_wake
   path_mtu_eq : pathMtuState ip'.host = pathMtuState ip.host
@@ -531,7 +531,7 @@ theorem build_group6_post
     intro acc6 hg6le hmem
     refine { reasm_eq := rfl, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl,
              v6_eq := rfl, v6_len_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
-             routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
+             routes4_len_eq := rfl, routes6_len_eq := rfl, reports_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
              path_mtu_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hg6le,
              ident4_eq := rfl, ident6_eq := rfl, acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
     all_goals
@@ -548,11 +548,7 @@ theorem build_group6_post
     obtain ⟨grp, hgrp_ok, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups6 i hlt)
     have hg : g = grp := by rw [index, ok.injEq] at hgrp_ok; exact hgrp_ok
     subst hg
-    obtain ⟨b, h', hostPost⟩ := host_join_group6_spec mem ip.host acc6 g hg6le hmem
-    have hsame := join.symm.trans hostPost.run
-    simp only [ok.injEq, Prod.mk.injEq] at hsame
-    obtain ⟨hb, hh⟩ := hsame
-    subst hb hh
+    have hostPost := host_join_group6_spec mem ip.host acc6 g hg6le hmem join
     cases joined with
     | false =>
       cases rest with
@@ -561,7 +557,7 @@ theorem build_group6_post
                 v4_len_eq := hostPost.v4_len_eq, v6_eq := hostPost.v6_eq,
                 v6_len_eq := hostPost.v6_len_eq, limit_eq := hostPost.limit_eq,
                 limit4_eq := hostPost.limit4_eq, icmp_eq := hostPost.icmp_eq,
-                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq,
+                routes4_len_eq := hostPost.routes4_len_eq, routes6_len_eq := hostPost.routes6_len_eq, reports_eq := hostPost.reports_eq,
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups4_eq := hostPost.groups4_eq, groups6_len_le := hostPost.groups6_len_le,
@@ -581,7 +577,7 @@ theorem build_group6_post
                limit4_eq := post.limit4_eq.trans hostPost.limit4_eq,
                icmp_eq := post.icmp_eq.trans hostPost.icmp_eq,
                routes4_len_eq := post.routes4_len_eq.trans hostPost.routes4_len_eq,
-               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq,
+               routes6_len_eq := post.routes6_len_eq.trans hostPost.routes6_len_eq, reports_eq := post.reports_eq.trans hostPost.reports_eq,
                now_eq := post.now_eq.trans hostPost.now_eq,
                want_wake_eq := post.want_wake_eq.trans hostPost.want_wake_eq,
                path_mtu_eq := post.path_mtu_eq.trans hostPost.path_mtu_eq,

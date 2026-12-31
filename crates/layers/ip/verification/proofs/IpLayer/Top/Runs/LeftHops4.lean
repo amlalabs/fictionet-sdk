@@ -26,8 +26,8 @@ def touchesHops4 : Whole.Ev → Bool
 def IpNativeRoutedEv.touchesHops4 : IpNativeRoutedEv → Bool
   | .evolved (.normal ev) | .evolved (.routed ev ..) | .evolved (.taken ev ..) | .evolved (.routedWrap4 ev ..)
   | .evolved (.routedWrap6 ev ..) | .inHost _ ev _ => IpLayerTop.touchesHops4 ev
-  | .evolved (.setting (.timeout ..)) | .evolved (.configuredOut ..) | .evolved (.configuredOutUnsent ..)
-  | .evolved (.configuredReconfig6 ..) => false
+  | .evolved (.setting (.timeout ..)) | .evolved (.setting (.group ..)) | .evolved (.configuredOut ..)
+  | .evolved (.configuredOutUnsent ..) | .evolved (.groupOut ..) | .evolved (.groupOutUnsent ..) | .evolved (.configuredReconfig6 ..) => false
   | _ => true
 
 /-- An event that reads a request of the transport's makes no message. -/
@@ -230,6 +230,7 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
       | timeout _ ok =>
         obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
         cases ok <;> exact ⟨⟨rfl, rfl, rfl⟩, fun _ inside _ => inside⟩
+      | group => obtain ⟨_, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, fun _ inside _ => inside⟩
       | _ => cases leaves
     | configuredOut =>
       obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
@@ -237,6 +238,8 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
     | configuredOutUnsent =>
       obtain ⟨_, queue, _, _, rfl⟩ := step
       exact ⟨.of_q, queue ▸ .without [] ((List.dropWhile_suffix _).trans (List.suffix_cons ..))⟩
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, fun _ inside _ => inside⟩
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, fun _ inside _ => inside⟩
     | configuredReconfig6 =>
       obtain ⟨_, _, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, recheck_six_left4 _⟩
     | _ => cases leaves

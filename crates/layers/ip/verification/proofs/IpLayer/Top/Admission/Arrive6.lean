@@ -199,18 +199,13 @@ theorem v6_arrive_wrong {decoded : core.result.Result fictionet_proto_ip.ipv6.Pa
     (ours : v6.Host.for_us6 mem ip.host to_ = ok true) (posed : v6.problem_of decoded = ok answer) :
     v6.arrive mem ip now link p = match answer with
       | none => ok (.Done, ip)
-      | some problem =>
-        if True ∧ ip.host.icmp.count.val ≤ ip.host.icmp.len.val then (do
-          let host1 ← Host.settle_owed mem ip.host now
-          if host1.icmp.count.val ≤ host1.icmp.len.val then ok (.Done, { ip with host := host1 })
-          else do
+      | some problem => (do
+          let (room, host1) ← Host.room_for_answer mem ip.host now
+          if room then do
             let (now1, host2) ← Host.tick mem host1 now
             let host3 ← v6.parameter mem host2 now1 link p problem
-            ok (.Done, { ip with host := host3 }))
-        else (do
-          let (now1, host1) ← Host.tick mem ip.host now
-          let host2 ← v6.parameter mem host1 now1 link p problem
-          ok (.Done, { ip with host := host2 })) := by
+            ok (.Done, { ip with host := host3 })
+          else ok (.Done, { ip with host := host1 })) := by
   unfold v6.arrive
   refine arrivalBind decode (arrivalBind ends ?_)
   dsimp only
@@ -220,7 +215,7 @@ theorem v6_arrive_wrong {decoded : core.result.Result fictionet_proto_ip.ipv6.Pa
   rw [ite_eq_left rfl]
   refine arrivalBind posed ?_
   cases answer with
-  | some problem => simp only [ge_iff_le, UScalar.le_equiv, true_and]
+  | some problem => rfl
   | none =>
     cases decoded with
     | Err refusal => rfl

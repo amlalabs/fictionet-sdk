@@ -129,7 +129,6 @@ theorem IpNativeUnifiedAt.owed_inside
       atSt.routedAt.owed_inside StackDriven.ipMem_laws (by rw [here, within]) message before self length
   rw [within] at clock
   replace clock : host.now = now := UScalar.eq_of_val_eq (Nat.le_antisymm clock.2 clock.1)
-  replace settled : SameSettled s { s with host } := .of (keeps_settled StackDriven.ipMem_laws settled)
   have judged : Rfc.Runs (· = st) (JudgedStep c₀) _ _ := .snoc (log := [_])
     (.snoc (log := []) (.nil rfl) (judgedStep_plain goes fun _ is_ => by cases is_; rfl)) arrives.judged
   have untold : ipEvolvedAbove c₀ (.normal ev) = [] := by
@@ -145,7 +144,7 @@ theorem IpNativeUnifiedAt.owed_inside
   have crossed := (atSt.control.crossed.next (e := .inHost (callNow now).val (.out (callNow now).val _) taken)
     (.sent (f := { f with nextHop := (frameKey f).destination }) (rest := []) nofun rfl)
         (by rintro - ⟨_, _, no⟩; cases no)
-      (sends := by rintro _ _ _ _ ⟨⟩ ⟨⟩; exact ⟨atSt.routedAt.self_plain (f := f) without self,
+      (sends := by rintro _ _ _ _ ⟨⟩ ⟨⟩; exact ⟨without.plain (st.hostConfig c₀),
         without.unreachable (ipNativeRoutedRuns_unreachable atSt.runsInit)⟩)).next
     (.arrives (taken := address) arrives.below) (fun _ took => by
       cases six : (frameKey f).ipv6 with
@@ -169,7 +168,7 @@ theorem IpNativeUnifiedAt.owed_inside
       quiet := by simpa [IpEvQuiet] using moves
       quiet4 := rfl
       crosses := crosses_answer arrives.named }
-    arrives.left rfl settled limit4 (redirOf_of_routing routed) rfl
+    arrives.left rfl ⟨.of (keeps_settled StackDriven.ipMem_laws settled), settled.groupsRead⟩ limit4 (redirOf_of_routing routed) rfl
     (by rw [here]) timed (by rw [clock])
     fun plain _ => by
       have old := atSt.defaultHops fun ev inside => plain ev (List.mem_append_left _ inside)
@@ -202,7 +201,7 @@ private theorem IpNativeUnifiedAt.record_back
     (inside : RefusedInside (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st now ev taken host st.q.owed drops
       { st with q := { st.q with owed, errors6 } })
     (judged : JudgedStep c₀ st (.inHost now.val ev taken) { st with q := { st.q with owed, errors6 } })
-    (kept : SameSettled s { s with host } ∧ host.limit4 = s.host.limit4) (ruled : ¬ sendsOrRoutes ev)
+    (kept : SameHeld s { s with host } ∧ host.limit4 = s.host.limit4) (ruled : ¬ sendsOrRoutes ev)
     (front : st.q.owed.takeWhile laterFragment = [] → owed.takeWhile laterFragment = [])
     (moves : (IpNativeRoutedEv.inHost now.val ev taken).refusedInside = false) (exempt : Exempt but (.inHost now.val ev taken))
     (tells : Tells c₀ h [.above (.refusal why)] [.inHost now.val ev taken])
@@ -232,7 +231,7 @@ theorem IpNativeUnifiedAt.back_inside
     ∃ host q, Host.refused_local (ipMem im) s.host now why = ok host ∧
       OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ [.above (.refusal why)]) q .none but ∧
       ((∀ {protocol d}, record = .Transport protocol d → PlainUdp (wire d.packet.val)) →
-        OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q } now.val) ∧ owedAway c₀ { st with q } now.val = owedAway c₀ st now.val ∧
+        OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q } now.val) ∧ OwedInside c₀ st { st with q } now.val ∧
       ((∃ protocol e, record = .Error protocol e) → host = s.host ∧ q = st.q) := by
   have datagram {protocol d which} (is_ : record = .Transport protocol d) (names : refusal_of why = ok (some (d, which)))
       (tells : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
@@ -240,15 +239,15 @@ theorem IpNativeUnifiedAt.back_inside
       ∃ host q, Host.refused_local (ipMem im) s.host now why = ok host ∧
         OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ [.above (.refusal why)]) q .none but ∧
         ((∀ {protocol d}, record = .Transport protocol d → PlainUdp (wire d.packet.val)) →
-          OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q } now.val) ∧ owedAway c₀ { st with q } now.val = owedAway c₀ st now.val ∧
+          OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q } now.val) ∧ OwedInside c₀ st { st with q } now.val ∧
         ((∃ protocol e, record = .Error protocol e) → host = s.host ∧ q = st.q) := by
     obtain ⟨rfl, fits, came, handed⟩ := handed is_
     have fits : RoomOrFits (ipMem im) { s.host with now } st.q.owed := by subst here; exact fits
     have forward : s.host.now.val ≤ (callNow now).val := by rw [here, within]
     rw [handed.alone] at tells
     have untrue : ∀ {P : Prop}, (∃ protocol e, record = .Error protocol e) → P := by rintro _ ⟨_, _, no⟩; cases is_.symm.trans no
-    have limits {host} (run : Host.refused_local (ipMem im) s.host now why = ok host) : SameSettled s { s with host } :=
-      .of (local_reads StackDriven.ipMem_laws (.refuses run))
+    have limits {host} (run : Host.refused_local (ipMem im) s.host now why = ok host) : SameHeld s { s with host } :=
+      ⟨.of (local_reads StackDriven.ipMem_laws (.refuses run)), local_groups (.refuses run)⟩
     cases handed with
     | four alone cut answers self from_ =>
       obtain ⟨host, owe, left, drops, run, inside, alone_, message, errors⟩ :=
@@ -264,7 +263,7 @@ theorem IpNativeUnifiedAt.back_inside
         (fun _ _ made => aims _ (returns made)) ⟨rfl, tells.symm, .nil, .nil⟩
         (atSt.control.crossed.next (.handedBack rfl) (by rintro - ⟨_, _, no⟩; cases no)),
         fun udp errs => errs.owe .rfl rfl (errors (udp is_)),
-        owedAway_grows .rfl inside.step.back4.2 inside.step.back4.1 fun _ => returns, untrue⟩
+        ⟨owedAway_grows .rfl inside.step.back4.2 inside.step.back4.1 fun _ => returns, inside.free⟩, untrue⟩
       · rw [atSt.hostConfig_eq, atSt.routes4Eq, atSt.routes6Eq]; exact message
       · rw [atSt.hostConfig_eq]; exact answers
       · rw [← atSt.now_eq, here]
@@ -279,7 +278,8 @@ theorem IpNativeUnifiedAt.back_inside
           rw [aimOf_returned6 inside.step made]; exact from_)) ⟨rfl, tells.symm, .nil, .nil⟩
         (atSt.control.crossed.next (.handedBack rfl) (by rintro - ⟨_, _, no⟩; cases no)),
         fun udp errs => errs.owe .rfl rfl (errors (udp is_)),
-        owedAway_grows .rfl inside.step.back6.2 inside.step.back6.1 fun f made => by rw [aimOf_returned6 inside.step made]; exact from_, untrue⟩
+        ⟨owedAway_grows .rfl inside.step.back6.2 inside.step.back6.1 fun f made => by rw [aimOf_returned6 inside.step made]; exact from_,
+          inside.free⟩, untrue⟩
       · rw [atSt.hostConfig_eq, atSt.routes4Eq, atSt.routes6Eq]; exact goes
       · rw [atSt.hostConfig_eq, atSt.routes4Eq, atSt.routes6Eq]; exact silent
   rcases back with rfl | ⟨protocol, d, is_, rfl⟩
@@ -308,7 +308,7 @@ theorem IpNativeUnifiedAt.back_inside
       (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]; exact atSt.now_eq) atSt.aged timed
       (atSt.hops_ruled judged (.inl ⟨_, rfl, id⟩) fun no => by cases no)
     exact ⟨s.host, st.q, by simp only [Host.refused_local, refusal_of, bind_ok], ⟨here, rfl, _, record, tail, timed, onTime, rfl⟩,
-      fun _ => id, rfl, fun _ => ⟨rfl, rfl⟩⟩
+      fun _ => id, ⟨rfl, .inl rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
 
 /-- What is written where a packet inside the host has its place is no part of a reassembly. -/
 theorem IpNativeUnifiedAt.scratch (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)

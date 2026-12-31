@@ -41,13 +41,13 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
             (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val
               self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
               self.host.v6_len.val self.host.routes6_len.val +
-              roomForErrorBound self.host.icmp.count.val)))) := by
+              roomForAnswerBound self.host.icmp.count.val)))) := by
   let Q := self.host.icmp.len.val * icmp.Icmp.dropRound
   let E := 1 + fictionet_core.Counted.layer.call_time.cost +
     self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
       (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val
         self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
-        self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val))
+        self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val))
   change Bounded _ (1000 + Q + E)
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   apply Bounded.bind_tick_sub

@@ -47,8 +47,20 @@ theorem v6_report_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     v6.report mem h now cast invoking report =
       Std.bind (v6.report mem h now cast invoking report) (fun r => ok (withOwedSameLimit4 { h with now := r.now } r)) := by
   unfold v6.report
-  rw [IpLayerMoves.room_for_error_readback (mem := mem) h now]
+  rw [IpLayerMoves.room_for_answer_readback (mem := mem) h now]
   frame_steps closing (IpLayerMoves.owed_frame_after_clock (v6_send_same_limit4 _ _ _ _ _) (fun _ => rfl))
+
+/-- A Time Exceeded asks for no room, so the clock stays. -/
+theorem v6_report_timeout_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (cast : fictionet_interface_packets.LinkCast) (invoking : Array (Slice U8) 3#usize)
+    (error : fictionet_proto_ip.icmp.Message) (group : Bool) :
+    v6.report mem h now cast invoking { error, group, timeout := true } =
+      Std.bind (v6.report mem h now cast invoking { error, group, timeout := true })
+        (fun r => ok (withOwedSameLimit4 h r)) := by
+  unfold v6.report
+  simp only [↓reduceIte]
+  frame_steps closing (v6_send_same_limit4 _ _ _ _ _)
 
 theorem v6_refused_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)

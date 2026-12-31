@@ -157,6 +157,7 @@ theorem v4_reassembled_spec
           ip_frame_rest
           case reasm => exact hr1
           case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
+          case waits => exact Nat.le_trans (taken_kept (q := q) (.refl _) (List.length_filter_le _ _)) hinv.waits
           case sound => exact fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1
           case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
   have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
@@ -578,26 +579,20 @@ StepCompleteReasmIcmp4Facts.step {
                 IpLayerFrontFitting.echo_room_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { qa with reasm := qrRest } now
                   inv hnow_eq
               have heldA : ({ qa with owed := rest } : Whole.State).held = none := hinv.heldNone
-              have hroom_run : (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) =
-                  ok { s.host with icmp := ring } := room.run
-              obtain ⟨h', hecho_post⟩ :=
-                v4_echo_spec room.inv hnow_eq
-                  (req := { identifier := core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8])
-                            sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]) })
-                  ⟨hwf1, hwhole1, hclean1, haddr1, allowed, hp1v, hhl1, htl1, hsrc1, hdst1, ⟨d_m, hdm, hdm_pay⟩, h8, hcv, ht8, ⟨_, hmean_echo⟩, (local4_hostOf_iff c e4 e6 g4 g6 _).mpr hloc_d,
-                  .of_local hinv.cfgOk hloc_d⟩ t
-              have hecho := hecho_post.run
-              have hlim' := hecho_post.limit_last
-              have hnow' := hecho_post.now_kept
-              have hres := hecho_post.outcome
-              have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
+              have hrun (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+                  (goes : (if ring.len < ring.most then v4.echo mem { s.host with icmp := ring } h1
+                    { identifier := core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8])
+                      sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]) } unit1
+                    else ok { s.host with icmp := ring }) = ok h') :
+                  v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
                   hkind_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
-                  hroom_run, hi7, hi8, hi10, hi11, lift, hecho, r_mut, hfree]
-              rcases hres with ⟨hpos, hids, hinv'⟩ | ⟨act, owe, hans, hids, hinv'⟩
+                  room.run, Std.uncurry_apply_pair, decide_eq_true_eq, hi7, hi8, hi10, hi11, lift, goes, r_mut, hfree]
+              by_cases free : ring.len < ring.most
+              swap
               · have full : qa.ring ≤ ({ qa with owed := rest } : Whole.State).messages :=
-                  (room.inv.ringFrozen.trans hpos.symm).trans_le room.inv.messages.ge
+                  Nat.le_of_not_lt (mt room.inv.room_iff.mp free)
                 have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := rest } (.dropReasm4 k)
                     { qa with owed := rest, reasm := qrRest } :=
                   StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
@@ -605,10 +600,10 @@ StepCompleteReasmIcmp4Facts.step {
                       body := body, code := ecn.val, queue_full := full, fits := hfit_lim,
                       reassembles := hreasm, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v }⟩ }⟩)
                     (state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qa, qrRest, hhn])
-                exact ⟨.Done, { s with host := h', reasm := r1 }, {
-                  run := hrun_echo,
-                  limit_last := hlim',
-                  now_kept := hnow',
+                exact ⟨.Done, { s with host := { s.host with icmp := ring }, reasm := r1 }, {
+                  run := hrun _ (ite_eq_right free),
+                  limit_last := rfl,
+                  now_kept := rfl,
                   outcome := Or.inr ⟨rfl, _, _, .dropReasm4 k, { qa with owed := rest, reasm := qrRest },
                     aged.with_room (room.stale.frame id) fun _ => full, {
                     step := IpLayerRuns.step_dropReasm4_held heldA hstep_b
@@ -617,11 +612,22 @@ StepCompleteReasmIcmp4Facts.step {
                     up_nil := rfl
                     down_nil := rfl
                     time_ok := Or.inl rfl
-                    ids := hids
-                    inv := hinv'
+                    ids := Whole.Ids4.Step.silent rfl (.refl _)
+                    inv := room.inv
                     sent4_eq := rfl
                     errors6_eq := rfl }⟩ }⟩
-              · have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none := by
+              obtain ⟨h', hecho_post⟩ :=
+                v4_echo_spec room.inv (room.inv.room_iff.mpr free) hnow_eq
+                  (req := { identifier := core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8])
+                            sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]) })
+                  ⟨hwf1, hwhole1, hclean1, haddr1, allowed, hp1v, hhl1, htl1, hsrc1, hdst1, ⟨d_m, hdm, hdm_pay⟩, h8, hcv, ht8, ⟨_, hmean_echo⟩, (local4_hostOf_iff c e4 e6 g4 g6 _).mpr hloc_d,
+                  .of_local hinv.cfgOk hloc_d⟩ t
+              have hecho := hecho_post.run
+              have hlim' := hecho_post.limit_last
+              have hnow' := hecho_post.now_kept
+              obtain ⟨act, owe, hans, hids, hinv'⟩ := hecho_post.answered
+              · have hrun_echo := hrun h' ((ite_eq_left free).trans hecho)
+                have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none := by
                   refine RecvIcmp4QuotedFields.none_of fun hquoted => ?_
                   have heq4 := hquoted.error_quote
                   rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4

@@ -49,7 +49,7 @@ theorem IpNativeUnifiedAt.refused6
   rw [show r.clock l now = callTime now from Nat.max_eq_left (atSt.now_eq ▸ admitted)]
   obtain ⟨extra, _, here, -, tail, at_, onTime, -⟩ := atSt.close_v6 quiet took.run took.ids
     (fun e inside => ⟨_, took.events e inside⟩) (.inr came.grow) shows took.left took.same.2.2
-    (.of (IpLayerTop.refused_reads StackDriven.ipMem_laws run)) limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
+    (refused_held run) limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
     (atSt.in_time (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
   exact ⟨s'', es' ++ extra, run, ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, ipOwnClock_at at_, onTime⟩
 
@@ -62,7 +62,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     (held : Holds6 (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
       { st with q := q' })
     (table : q'.six = st.q.six)
-    (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
+    (same : SameHeld s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ callTime now) (clock : s'.host.now = callNow now)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) es) :
@@ -79,7 +79,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
   let done := routedEv ev (callNow now) address none
   have nowT : free.host.now.val = callTime now := by rw [host, clock, callNow_val]; rfl
   have before := runs_append_list atSt.runsInit (steps_of_judged run)
-  have inv := atSt.native left table (settled.trans (SameFitted.of_host host).settled)
+  have inv := atSt.native left table (same.trans (.of_host host)).settled
   -- Steps after the ones of the arrival, on the record
   have goes {fs : List IpNativeRoutedEv} {ys : List IpEv}
       (judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) (es ++ fs) { st with q := released q' k })
@@ -88,7 +88,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) fs) :=
     atSt.close_v6 quiet judged (by rw [host]; exact more) (List.forall_mem_append.mpr ⟨events, new⟩)
       (.inr (by rw [← List.append_assoc]; exact came.grow)) (shows.append obs) left table
-      (settled.trans (SameFitted.of_host host).settled) (by rw [host]; exact limit4) (by rw [host]; exact redirect) routes admitted
+      (same.trans (.of_host host)) (by rw [host]; exact limit4) (by rw [host]; exact redirect) routes admitted
       (at_append timed at_) (.inr nowT)
   have clocked : r.clock (l ++ es) now = callTime now := by
     refine Nat.max_eq_left ?_
@@ -100,7 +100,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     obtain ⟨⟨_, _, _, _, _, _, final⟩, _⟩ := rel
     refine ipNativeRouted_onTime_of_runs atSt.floor before (fun k' r' inside open_ => ?_) final.runs
       final.inv.heldNone
-      (final.inv.owedFits final.mtu_eq_base) at_
+      (final.inv.owedFits final.mtu_eq_base) final.reportsGo at_
     by_cases same : k' = k
     · exact absurd (finishes _ inside same) open_
     · exact inv.sound k' r' (List.mem_filter.mpr ⟨inside, decide_eq_true same⟩)
@@ -133,7 +133,8 @@ theorem IpNativeUnifiedAt.held_v6_fragment
   · have whole := ipNativeRouted_onTime_of_runs atSt.floor atSt.runsInit
       (fun k entry member _ => atSt.inv.sound k entry member)
       (atSt.runs.append doneIds) inv.heldNone
-      (inv.owedFits atSt.mtu_eq_base) (at_append timed doneAt)
+      (inv.owedFits atSt.mtu_eq_base) ⟨_, inv.six.held, fun call inside => atSt.dueFits call inside _⟩
+      (at_append timed doneAt)
     intro recoverable
     obtain ⟨ext, own, from_, ends⟩ := whole recoverable
     refine ⟨done :: ext, fun e inside => ?_, fun e inside stamp when => ?_, by

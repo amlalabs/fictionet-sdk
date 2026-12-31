@@ -91,20 +91,6 @@ private theorem revalidated_group {begun : Bool} {owed owed' : List StackBoundar
     exact List.forall_mem_cons.mpr ⟨(groups f (.head _) :), ih fun f inside => groups f (.tail _ inside)⟩
   | drop6 _ _ _ ih => exact ih fun f inside => groups f (.tail _ inside)
 
-private theorem frameFrom_group (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
-    ToGroup6 (call.frameFrom addrs4 addrs6) := by
-  rcases frameFrom_own call addrs4 addrs6 with four | ⟨-, sixteen, -⟩
-  · exact .of_four ⟨four.long, four.version⟩
-  cases call with
-  | join4 | leave4 => simp [MulticastCall.frameFrom, MulticastCall.hop, addrOf, Whole.key6, addressOctets] at sixteen
-  | join6 | leave6 =>
-    have to_ (kind source group) :
-        destination6 (mldPacket kind source group) = natBytes 16 mldAllMldv2Routers.toNat := by
-      simp [destination6, slice, mldPacket]
-    refine fun _ _ => ?_
-    simp only [MulticastCall.frameFrom, MulticastCall.octetsFrom]
-    rw [to_]; decide
-
 /-- The step makes no IPv6 message for a host that has no address to send one from. -/
 private theorem taken_group (step : TakenStep wide cfg ipChoices q ev q') (none_ : ∀ a, wide.own6 a = false)
     (none' : ∀ a, cfg.own6 a = false) (groups : ∀ f ∈ q.owed, ToGroup6 f) : ∀ f ∈ q'.owed, ToGroup6 f :=
@@ -138,7 +124,7 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, made, rfl⟩ := step
     refine List.forall_mem_append.mpr ⟨groups none_, fun f member => .of_four ?_⟩
-    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, _, _, _, -, -, carries, -⟩
+    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, _, _, _, -, -, carries, -⟩
     · cases member
     · exact carries4Reply_packet carries f member
   | inHost _ ev =>
@@ -202,12 +188,7 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
       | anyIp =>
         obtain ⟨fits, rfl⟩ := step
         exact recheckBoth_group (List.map_eq_nil_iff.mp (fits.held.symm.trans none_)) _
-      | group =>
-        obtain ⟨_, _, _, rfl⟩ := step
-        refine List.forall_mem_append.mpr ⟨groups none_, ?_⟩
-        split
-        · exact List.forall_mem_singleton.mpr (frameFrom_group _ _ _)
-        · nofun
+      | group => obtain ⟨_, rfl⟩ := step; exact groups none_
       | timeout _ ok => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact groups none_
     | configuredOut =>
       obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
@@ -215,6 +196,8 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
     | configuredOutUnsent =>
       obtain ⟨_, queue, _, _, rfl⟩ := step
       exact fun f inside => groups none_ f (queue ▸ .tail _ ((List.dropWhile_sublist _).subset inside))
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact groups none_
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact groups none_
     | configuredExpire4 => cases ends
     | configuredReconfig6 =>
       obtain ⟨-, held, -, -, cases_⟩ := step

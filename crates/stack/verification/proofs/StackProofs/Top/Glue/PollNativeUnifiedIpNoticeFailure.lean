@@ -120,6 +120,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     v6_entries := here.stored
     kept := kept_native_routed_append runs atSt.kept below above (up ▸ .nil) (down ▸ .nil)
     now_eq
+    reports := atSt.reports.kept (arrive_held actual).groups
     errors := atSt.errors_after fitted.limit4_eq noError
     aged
     control := atSt.control.after run unjudged_ outside

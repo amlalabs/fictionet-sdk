@@ -1,3 +1,4 @@
+import IpWork.Loops.GroupReports
 import FictionetLayerIpCounted.Ip_set_acquiring4
 import FictionetLayerIpCounted.Ip_max_sizes4
 import FictionetLayerIpCounted.Ip_max_sizes6
@@ -73,8 +74,10 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsen
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (_now : Std.U64)
   (_why : fictionet_interface_datagrams.SendRefusal) :
-    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent memoryMemoryInst self _now _why) Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.cost :=
-  Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.bounded memoryMemoryInst self _now _why
+    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent memoryMemoryInst self _now _why)
+      (41 + icmp.Icmp.pop.cost) := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+  bound_done_split
 
 theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

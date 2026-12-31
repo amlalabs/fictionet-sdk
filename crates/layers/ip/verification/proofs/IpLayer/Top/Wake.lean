@@ -10,14 +10,14 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- No ICMP message to send, and the reassembly and resolution
+/-- No report and no ICMP message to send, and the reassembly and resolution
 timers after 0: the wake is after 0. -/
 theorem wake_later (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (routes : IpEffect.RoutesReadable mem s.host)
-    (icmp : s.host.icmp.len = 0#usize) (want : 0 < s.host.want_wake.val)
+    (none : IpEffect.OwesNone s.host) (want : 0 < s.host.want_wake.val)
     (reasm : 0 < s.reasm.earliest.val) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ 0 < w.val := by
-  obtain ⟨w, run, value⟩ := IpEffect.ip_wake_empty mem s routes (congrArg UScalar.val icmp)
+  obtain ⟨w, run, value⟩ := IpEffect.ip_wake_empty mem s routes none
   have some_ : 0 < U64.max := by scalar_tac
   have later := IpEffect.routeEnd_later mem s.host
   exact ⟨w, run, by rw [value]; omega⟩
@@ -38,14 +38,14 @@ theorem wake_before_route_end (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
   · exact List.mem_append_left _ (List.mem_map_of_mem listed)
   · exact List.mem_append_right _ (List.mem_map_of_mem listed)
 
-/-- No ICMP message to send, and the reassembly and resolution timers off: a time is before the wake
+/-- No report and no ICMP message to send, and the reassembly and resolution timers off: a time is before the wake
 exactly when it is before `U64.max` and before the end of each static route that has not ended at IP's
 clock. -/
 theorem before_wake_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {table4 : Slice routes.Route4} {table6 : Slice routes.Route6}
     (read4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok table4)
     (read6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok table6)
-    (icmp : s.host.icmp.len = 0#usize) (want : s.host.want_wake = core.num.U64.MAX)
+    (none : IpEffect.OwesNone s.host) (want : s.host.want_wake = core.num.U64.MAX)
     (reasm : s.reasm.earliest = core.num.U64.MAX) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ ∀ t : Nat, t < w.val ↔
       t < U64.max ∧
@@ -53,7 +53,7 @@ theorem before_wake_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         s.host.now.val < route.expires_at.val → t < route.expires_at.val) ∧
       ∀ route ∈ table6.val.take s.host.routes6_len.val,
         s.host.now.val < route.expires_at.val → t < route.expires_at.val := by
-  obtain ⟨w, run, value⟩ := IpEffect.ip_wake_empty mem s (Or.inr ⟨⟨_, read4⟩, _, read6⟩) (congrArg UScalar.val icmp)
+  obtain ⟨w, run, value⟩ := IpEffect.ip_wake_empty mem s (Or.inr ⟨⟨_, read4⟩, _, read6⟩) none
   refine ⟨w, run, fun t => ?_⟩
   have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   rw [value, want, reasm, top, IpEffect.routeEnd_read read4 read6, Nat.min_self, Nat.lt_min, IpEffect.lt_firstEnd]

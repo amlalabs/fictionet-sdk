@@ -89,8 +89,8 @@ theorem RoutedInv.arrive_local6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (n
     obtain rfl := tick.host_eq
     have late : time.val = t := by rw [value]; show _ = max _ _; rw [callNow_val, max_comm]
     rw [late] at step
-    rw [delivers, ite_eq_right (by omega), silent, ite_eq_right (by simp), tick.run, bind_ok]
-    refine ⟨a, _, _, out, told, inv.withNow (now := time) (by omega) (by omega), rfl, rfl, step, .inr ⟨late, act, rfl⟩, ?_,
+    rw [delivers, ite_eq_right (by omega), silent, ite_eq_right (by simp)]
+    refine ⟨a, _, _, out, by simpa [tick.run] using told, inv.withNow (now := time) (by omega) (by omega), rfl, rfl, step, .inr ⟨late, act, rfl⟩, ?_,
       .inr ⟨nofun, kept, within.not_echo (quiet rfl)⟩⟩
     cases a with
     | Done => exact .inl ⟨rfl, up⟩

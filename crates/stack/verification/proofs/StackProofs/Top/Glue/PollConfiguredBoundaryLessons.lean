@@ -84,17 +84,8 @@ theorem ip_deferred_for_of_owes {u u' : StackDriven.IpState im} {now : U64}
     ∃ rOpt : Option (fictionet_core.addresses.Address × layer.Retry),
       (ipTakes im).LayerInst.deferred_for u now retry =
         ok { u' with deferred_at := u'.deferred_at, retry := rOpt } ∧
-      (rOpt = u'.retry ∨ ∃ hop, rOpt = some (hop, retry)) := by
-  obtain ⟨o, hFront, -⟩ := IpLayerQueue.front_spec _ _ _ owes
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (ipMem im) u now = ok u' at hDef
-  change ∃ rOpt, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    (ipMem im) u now retry = ok { u' with deferred_at := u'.deferred_at, retry := rOpt } ∧ _
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-  rw [hDef, bind_ok, hFront, bind_ok]
-  cases o with
-  | none => exact ⟨u'.retry, rfl, Or.inl rfl⟩
-  | some unit => exact ⟨some (unit.requested.next_hop, retry), rfl, Or.inr ⟨unit.requested.next_hop, rfl⟩⟩
+      (rOpt = u'.retry ∨ ∃ hop, rOpt = some (hop, retry)) :=
+  IpLayerTop.deferred_for_returns hDef owes retry
 
 end IpRingDeferral
 

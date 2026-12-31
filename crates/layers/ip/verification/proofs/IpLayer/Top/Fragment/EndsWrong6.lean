@@ -63,17 +63,13 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     refine ⟨_, run, held.dropped at_ quiet clock at_now to_ key
       (.inr ⟨_, _, done, addressed, ?_, .inr ⟨err, stops⟩⟩)⟩
     rw [quiet.left.inv.ringFrozen, quiet.left.inv.messages]
-    exact full.ge
+    exact full
   obtain ⟨ring, prefix_⟩ := told.prefix_
   have quiet := reportQuiet at_ clock prefix_
   have at_now : left.aged = now.val := by rw [prefix_.state]; exact aged
   have redirect := hostSameCore_redirOf told.core
   have ids : hostIds host = hostIds s.host := hostIds_same told.core.ident4 told.core.now_eq
-  have owing : Owing6 mem h.config h.addresses6 h.routes6
-      { s with host := { s.host with icmp := ring } } left now host owe := {
-    told.toOwing6 with
-    core := { told.core with icmp_count := told.core.icmp_count.trans prefix_.count.symm }
-    size := told.size.trans prefix_.size.symm }
+  have owing := told.toOwing6.settled prefix_
   have related := owing.at_ (s := s) (host := { s.host with icmp := ring }) told.wrote quiet.left clock
   by_cases over : OverPadded6 (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val)
   · obtain rfl : owe = none := reject6_unowed told.step.1

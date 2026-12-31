@@ -1,5 +1,6 @@
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Ip.Deferred
+import IpLayer.Effect.Ip.Emit
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Expire
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
@@ -95,14 +96,12 @@ theorem wrap_reasm {send out out'}
 
 theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by
-  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨_, _, _, _, _, -, rfl⟩ := IpEffect.emit_writes ran
   rfl
 
 theorem unsent_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     ip'.reasm = ip.reasm := by
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨_, _, rfl⟩ := IpEffect.unsent_writes ran
   rfl
 
 #print axioms arrive_slots4

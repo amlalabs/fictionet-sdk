@@ -111,7 +111,7 @@ theorem drain (keep : EgressStepsKeep Q isIp driver now tcp udp) {s : ifaceOn! l
   generalize from_ : s.stack = start at run
   induction run generalizing s with
   | idle step | retry step | blocked step => subst from_; exact keep.lower_step step holds
-  | @sent _ mid _ _ _ _ _ _ _ step _ ih => subst from_; exact ih (s := { s with stack := mid }) (keep.lower_step step holds) rfl
+  | @sent _ mid _ _ _ _ _ _ _ step _ ih | @dropped _ mid _ _ _ _ _ _ _ step _ _ ih => subst from_; exact ih (s := { s with stack := mid }) (keep.lower_step step holds) rfl
 
 abbrev reached : EgressAdvance State → State
   | .next state _ | .stop state _ _ => state

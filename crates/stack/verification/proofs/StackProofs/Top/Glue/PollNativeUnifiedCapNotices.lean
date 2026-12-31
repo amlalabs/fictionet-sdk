@@ -167,6 +167,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
       passed := atSt.passed.append (by simp [answer])
       redirects := atSt.redirects_after fun _ => hRedir3.symm.trans
       hops := atSt.hops_step hStep
+      reports := atSt.reports.kept (arrive_held (run s3 hlower)).groups
       errors := atSt.errors_after (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (run s3 hlower))).limit4_eq
         (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
       now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]

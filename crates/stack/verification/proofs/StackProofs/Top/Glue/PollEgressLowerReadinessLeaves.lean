@@ -258,7 +258,7 @@ theorem lower_drain_keeps_ready {driver : device.Device D} {now : time.Instant}
     LowerStackReady out ∧ out.last_now = s.last_now := by
   induction run with
   | idle step | blocked step | retry step => exact lower_step_keeps_ready step hr
-  | sent step _ ih =>
+  | sent step _ ih | dropped step _ _ ih =>
     obtain ⟨hr1, hn1⟩ := lower_step_keeps_ready step hr
     obtain ⟨hr2, hn2⟩ := ih hr1
     exact ⟨hr2, hn2.trans hn1⟩

@@ -45,6 +45,8 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | setting _ => rw [(IpSettingStep.kept hs).reasm]; exact hmem
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact hmem
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact hmem
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; exact hmem
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact hmem
   | configuredExpire4 _ _ _ => cases untimed
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hc⟩ := hs

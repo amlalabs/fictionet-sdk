@@ -34,7 +34,7 @@ theorem lower_drain_keeps_medium {s out : stackOn! lm im} {dev outDev : D} {befo
     (run : LowerDrain driver now s dev before out outDev continues marked) : out.link.medium = s.link.medium := by
   induction run with
   | idle step | blocked step | retry step => exact lower_step_keeps_medium step
-  | sent step _ ih => exact ih.trans (lower_step_keeps_medium step)
+  | sent step _ ih | dropped step _ _ ih => exact ih.trans (lower_step_keeps_medium step)
 
 theorem tcp_step_keeps_medium {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}

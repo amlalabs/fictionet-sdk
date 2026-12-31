@@ -87,10 +87,11 @@ theorem lower_drain_answering {s s' : stackOn! lm im} {dev dev' : D} {before con
     (run : LowerDrain driver now s dev before s' dev' continues changed) :
     LowerDrain (answering driver) now s dev before s' dev' continues changed := by
   induction run with
-  | idle step => exact .idle (lower_step_answering step)
+  | idle step eased => exact .idle (lower_step_answering step) eased
   | retry step => exact .retry (lower_step_answering step)
   | blocked step => exact .blocked (lower_step_answering step)
   | sent step _ ih => exact .sent (lower_step_answering step) ih
+  | dropped step fewer _ ih => exact .dropped (lower_step_answering step) fewer ih
 
 section Transport
 

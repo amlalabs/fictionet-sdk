@@ -140,6 +140,6 @@ theorem v4_fragment_no_data {cfg tables : HostConfig} {q : Whole.State} {link : 
     exact .inl ⟨by rw [run]; simp only [below, ↓reduceIte],
       .inl ⟨allowed,
         ⟨fun whole => part whole.left.right.left, fun whole => part (acceptedAcquiring4_whole whole.left)⟩,
-        fun whole => part whole.right.right.left, fun _ => .inr (.inr ⟨empty, gone⟩)⟩, rfl⟩
+        fun whole => part whole.right.right.left, fun _ => .inr (.inr (.inr ⟨empty, gone⟩))⟩, rfl⟩
 
 end IpLayerV4

@@ -37,11 +37,11 @@ theorem mem_keep {q : State} {k : Key} {r' : Reassembly} {e : Key × Reassembly}
     · exact Or.inr (List.mem_singleton.mp h)
 
 /-- What the slot table says of the fragment's datagram after `v4.slot_for`: its
-reassembly kept or newly opened (evicting the oldest entry when full). -/
+reassembly kept, or newly opened in a place that no waiting message has (evicting the oldest entry when full). -/
 def SlotTable4 (cfg : HostConfig) (q : State) (k : Key) (t : Nat) (qr0 : List (Key × Reassembly)) : Prop :=
   (qr0 = q.reasm ∧ ∃ qx, (k, qx) ∈ q.reasm ∧ qx.abandoned = false) ∨
   ((∀ qx, (k, qx) ∉ q.reasm) ∧
-    (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, t < e.2.deadline) ∧
+    ((q.waiting = 0 ∨ q.taken < q.slots) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, t < e.2.deadline)) ∧
     qr0 = (if q.slots ≤ q.reasm.length then q.reasm.tail else q.reasm) ++
       [(k, { first := t, deadline := t + timeout cfg k, fragments := [], last := none, zero := none, abandoned := false })])
 

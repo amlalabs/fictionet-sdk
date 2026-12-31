@@ -25,6 +25,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
     (closed : ∀ k r, (k, r) ∈ st.q.reasm → ¬ ∃ s d pr i, k = .v4 s d pr i)
     (waits : NoWait mid.ifaceState.stack.ip) (silent : mid.ifaceState.stack.link.owed_up_len = 0#usize)
     (owes : IpLayerQueue.Owes (StackEffect.Tx.ipMem p.ip) mid.ifaceState.stack.ip.host.icmp owed)
+    (quiet : mid.ifaceState.stack.ip.host.reports.len = 0#usize)
     (icmp : ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4)
     (goes : ∀ f ∈ owed, ToNeighbour mid.ifaceState.stack.ip.host f) :
     ∃ entries calls, PublicDeviceOrder p.driver mid.dev entries calls out.dev ∧
@@ -44,7 +45,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
       | _ => rfl
     obtain ⟨_, held, -⟩ := (reasm.matchSlices _ _ read rows.memory_ref).2.1 j inside long active
     exact (closed _ _ held ⟨_, _, _, _, by unfold IpLayerReassemble.keyOf; rw [version]⟩).elim
-  have start : BareOwes owed mid.ifaceState.stack := .of_reached reached bare silent gathers waits (.same owes) icmp
+  have start : BareOwes owed mid.ifaceState.stack := .of_reached reached bare silent gathers waits quiet (.same owes) icmp
   obtain ⟨entries, calls, order, again, left, ⟨sent, rfl, wrote⟩, refused⟩ := owed_loop run reached synced start goes
   refine ⟨entries, calls, order, again, sent.length, by simp, by simpa using wrote, ?_⟩
   rcases refused with rfl | ⟨f, first, here⟩

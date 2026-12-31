@@ -137,6 +137,7 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
     (fun _ => ⟨.inl ⟨received, fun ⟨_, icmp⟩ => other (UScalar.eq_of_val_eq (Walk.upper.inj (accepted.2.2.symm.trans icmp.2.2)).1),
       fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim⟩, rfl⟩)
     fun q loopback _ => by
+      dsimp only [Reason6]
       rw [loopback, at_.inv.loopback]
       refine accepted.not_dropped ?_
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]

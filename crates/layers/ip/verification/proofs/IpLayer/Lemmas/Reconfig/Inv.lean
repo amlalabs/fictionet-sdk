@@ -105,13 +105,13 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       { q with six := { v with held := v.assigned }, paths := strip6 q.paths,
                owed := IpLayerTop.recheckAll (revalidate_frame6 (gatewayOf six1)
                    ⟨assignedFrom six1 0, configuredCidrs six1⟩) q.owed } := by
-  obtain ⟨-, shape, addrs, hcount, hsize, howes⟩ := post
+  obtain ⟨-, shape, addrs, hcount, hmost, hsize, howes⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
-  generalize hI : s'.host.icmp = I at shape hcount hsize howes
+  generalize hI : s'.host.icmp = I at shape hcount hmost hsize howes
   generalize hC : s'.host.six.changes = C at shape
   subst shape
-  dsimp only at addrs hcount hsize howes ⊢
+  dsimp only at addrs hcount hmost hsize howes ⊢
   have paths := pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
   refine (IpInvFrame.inv_iff mem _ e4 _ g4 g6 _ _).2 fun f => ?_
   rcases f with f | _
@@ -180,11 +180,15 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case anyIp => exact hinv.anyIp
     case routes4Empty => exact hinv.routes4Empty
     case routes6Empty => exact hinv.routes6Empty
+    case noReports => exact hinv.noReports
     case expiry6Min => exact hinv.expiry6Min
     case expiry4Min => exact hinv.expiry4Min
     case agedLe => exact hinv.agedLe
     case slotsFrozen => exact hinv.slotsFrozen
-    case ringFrozen => show _ = I.count.val; rw [hcount]; exact hinv.ringFrozen
+    case ringFrozen => show _ = I.most.val; rw [hmost]; exact hinv.ringFrozen
+    case placesFrozen => show I.count.val = _; rw [hcount]; exact hinv.placesFrozen
+    case ringPos => exact hinv.ringPos
+    case waits => exact (taken_kept (IpLayerTop.recheckAll_bytes revalidate_frame6_bytes)).trans hinv.waits
     case dataRoom => exact hinv.dataRoom
     case reassemblyData4 => exact hinv.reassemblyData4
     case sound => exact hinv.sound

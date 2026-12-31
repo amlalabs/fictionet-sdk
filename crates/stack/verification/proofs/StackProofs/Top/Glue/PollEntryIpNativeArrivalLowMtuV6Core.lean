@@ -120,7 +120,7 @@ theorem v6_timed_out_eq_host_of_v6_len_zero
   obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah tail sl.next 0#usize (tail.length + 1) (by omega))
   have hrep := v6_report_eq_host_of_v6_len_zero mem host s6 now sl.cast
     (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail])
-    { error := .V6TimeExceeded 1#u8, group := false } has6 hZero
+    { error := .V6TimeExceeded 1#u8, group := false, timeout := true } has6 hZero
   unfold v6.timed_out
   refine v6_low_bind hslot_ok (v6_low_bind hunit_ok (v6_low_bind hinv_ok (v6_low_bind hiSum_ok
     (v6_low_bind htail_ok (v6_low_bind hou_ok ?_)))))
@@ -158,14 +158,16 @@ theorem IpNativeEvolvedInv.with_reasm_eq
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
-    (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false) :
+    (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false)
+    (waits : State.taken { q with reasm := qr1 } ≤ q.slots) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } :=
   .of_routed (routedInv_frame hinv.routed [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
     (by ip_frame_same [hcnt, hdm, hhold]) (by ip_frame_same) (by
       routed_frame_rest
       case reasm => exact ⟨rCfg, hrinv⟩
       case sound => exact hsound
-      case v4Live => exact hv4)) hinv.six.held_assigned
+      case v4Live => exact hv4
+      case base.waits => exact waits)) hinv.six.held_assigned
 
 /-- Preserve `LeftOwed` backward across a monotone `Host.set_now`. -/
 theorem native_leftOwed_of_set_now

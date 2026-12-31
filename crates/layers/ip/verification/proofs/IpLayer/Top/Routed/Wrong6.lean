@@ -247,7 +247,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     have read := inv.messages
     have count := inv.ringFrozen
     dsimp only at read count
-    exact ((Nat.not_le_of_lt (room trivial)) (count.trans_le (full.ge.trans_eq read.symm))).elim
+    exact ((Nat.not_le_of_lt (room trivial)) (count.trans_le (full.trans_eq read.symm))).elim
   obtain ⟨ring, prefix_⟩ := made.prefix_
   obtain ⟨sameLeft, noDrops⟩ := retained prefix_
   subst left

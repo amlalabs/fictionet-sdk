@@ -226,6 +226,7 @@ structure Settled
     (drops.map (Whole.Ev.outTooBig t)) q'
   inv : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := i' } } q'
   count : i'.count = s.host.icmp.count
+  most : i'.most = s.host.icmp.most
   same : drops = [] → i' = s.host.icmp
 
 /-- The first frame owed in `q`, if there is one, fits its path. -/
@@ -244,7 +245,7 @@ structure FrontFittingLoopPost
   state : Whole.State
   drops : List StackBoundary.Frame
   run : icmp.Icmp.drop_unfitting_loop mem s.host.icmp active s.host.payload_max.2 nowArg expiryArg false =
-    ok (!drops.isEmpty, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
+    ok (!drops.isEmpty, ring.queue, ring.bytes, ring.count, ring.most, ring.size, ring.start, ring.len)
   settled : Settled mem c e4 e6 g4 g6 s q t ring state drops
   fitted : exact → FirstFits (hostOf c e4 e6 g4 g6) state
 
@@ -286,11 +287,13 @@ theorem drop_unfitting_loop_spec
         runs := drops.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun _ big _ =>
           outTooBig_step (q := { q with owed := _ }) rfl big t
         inv := IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-          (by ip_frame_same [fitted.count, fitted.size]) (by ip_frame_same) (by
+          (by ip_frame_same [fitted.count, fitted.most, fitted.size]) (by ip_frame_same) (by
             ip_frame_rest
             case owed => exact fitted.owes
+            case waits => exact (taken_kept (drops.suffix.sublist.map _)).trans hinv.waits
             case owedOk => exact hinv.owedOk.left drops.suffix.sublist)
         count := fitted.count
+        most := fitted.most
         same := fitted.same }
     fitted := fun here f rest same six => by
       obtain ⟨whole, version⟩ := of_decide_eq_true six
@@ -360,6 +363,15 @@ theorem SettleOwedPost.leftOwed
     LeftOwed mem s.host now := by
   obtain ⟨entries, active, o, h1, h2, h3⟩ := P.ring_eq
   exact ⟨entries, active, o, P.ring, h1, h2, h3, pos⟩
+
+/-- A ring still full after `Host.settle_owed` owes a message. -/
+theorem SettleOwedPost.full_owes
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64} {t : Nat} {exact : Prop}
+    (P : SettleOwedPost mem c e4 e6 g4 g6 s q now t exact) (still : P.ring.len >= P.ring.most) :
+    LeftOwed mem s.host now :=
+  P.leftOwed ((P.inv.ringFrozen ▸ P.inv.ringPos).trans_le still)
 
 /-- The drops are what an arrival at `t` logs ahead of its own event. -/
 theorem SettleOwedPost.settlePre

@@ -34,7 +34,7 @@ inductive RoundSteps (start : p.State) (before : Bool) : Steps → Prop
           before = ok (went, after.ifaceState, after.dev, after.sockets, marked))
       (made : TurnSteps p isIp now due waits before
         (start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }) turn)
-      (waited : StepsWhen (went = .Retry) (LowerSteps p now after) lower) :
+      (waited : StepsWhen (went = .Retry) (RetrySteps p now after) lower) :
       RoundSteps start before (turn ++ lower)
 
 /-- The rounds, up to the one that stopped. -/

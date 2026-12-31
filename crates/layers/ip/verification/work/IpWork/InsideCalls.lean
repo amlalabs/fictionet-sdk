@@ -92,7 +92,7 @@ either version at most, and the room made for it. -/
 noncomputable def Host.refusedLocalBound (n owed : Nat) : Nat :=
   20000 + 1000 * n + v4.reportBound n host.icmp.size.val host.v4_len.val host.routes4_len.val host.groups4_len.val +
     fictionet_proto_ip.Counted.decodeInputBound n +
-    v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val + roomForErrorBound owed
+    v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val + roomForAnswerBound owed
 
 theorem Host.refused_local_work (why) {n owed : Nat} (fits : refusalInputLength why ≤ n) (owes : host.icmp.len.val ≤ owed) :
     Bounded (Host.refused_local mem host now why) (Host.refusedLocalBound host n owed) := by
@@ -112,7 +112,7 @@ theorem Host.refused_local_work (why) {n owed : Nat} (fits : refusalInputLength 
       try simp only [v4.reportBound, v6.reportBound, Nat.mul_add] at *
       scalar_tac
   have decode := fictionet_proto_ip.Counted.decodeInputBound_mono fits
-  have room := roomForErrorBound_mono owes
+  have room := roomForAnswerBound_mono owes
   apply own.mono
   unfold Host.refusedLocalBound v4.reportBound
   gcongr

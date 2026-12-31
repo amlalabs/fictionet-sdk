@@ -88,10 +88,10 @@ theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize
 
 /-- IP has the IPv6 addresses that the host of the rules holds after the record. -/
 theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) {st : IpLayerTop.IpEvolvedState}
-    (run : ControlRun s.ip (ipStart s) m.ipLog st) (a : Std.Array U8 16#usize) :
+    (runs : IpLayerTop.IpNativeRoutedRuns s.ip [] [] [] noSix m.ipLog st) (a : Std.Array U8 16#usize) :
     IpHas state.ifaceState.stack.ip (.V6 a) ↔ (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
-  obtain ⟨-, -, -, -, -, -, six⟩ := IpLayerTop.ipNativeRoutedRuns_det (ip ▸ ControlRun.runs run) at_.runsInit
+  obtain ⟨-, -, -, -, -, -, six⟩ := IpLayerTop.ipNativeRoutedRuns_det (ip ▸ runs) at_.runsInit
   obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
   obtain ⟨_, has, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits (core.num.U128.from_be_bytes a))
@@ -138,7 +138,7 @@ theorem holdsNow_of_ipHas (reached : PublicReached p state m) {a : addresses.Add
   | V6 a => exact ipHas_shown reached has
 
 /-- **IP has the addresses the interface shows**, but for an IPv6 one that is under test. -/
-theorem ipHas_iff (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
+theorem ipHas_iff (reached : PublicReached p state m) (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
     (a : addresses.Address) : IpHas state.ifaceState.stack.ip a ↔
       HoldsNow state.ifaceState.cx.addressing a ∧ ¬ Tentative s r state.ifaceState.cx.addressing a := by
   cases a with
@@ -150,20 +150,20 @@ theorem ipHas_iff (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg)
           (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) :=
       ite_eq_left (by simp [RfcFormIpReading.ipAddrOf, RfcFormIpReading.ipWire])
     refine ⟨fun has => ⟨ipHas_shown reached has, fun ⟨_, _, st, run, none_⟩ => ?_⟩, fun ⟨here, held⟩ => ?_⟩
-    · exact Bool.false_ne_true ((none_.symm.trans (reads st)).trans ((ipHas_six reached ip (log ▸ run) a).mp has))
+    · exact Bool.false_ne_true ((none_.symm.trans (reads st)).trans ((ipHas_six reached holds.ip (log ▸ IpLayerTop.runs_any_start run.runs) a).mp has))
     · by_contra no
-      obtain ⟨st, run, -⟩ := reached.controlled
-      have run : ControlRun s.ip (ipStart s) m.ipLog st := by unfold ipStart; rw [ip]; exact run.control.any_start
+      obtain ⟨st, run⟩ := reached.controlled
+      have run := holds.control run.control
       refine held ⟨rfl, here, st, log ▸ run, ?_⟩
-      exact (reads st).trans <| Bool.eq_false_iff.mpr fun own => no ((ipHas_six reached ip run a).mpr own)
+      exact (reads st).trans <| Bool.eq_false_iff.mpr fun own => no ((ipHas_six reached holds.ip (IpLayerTop.runs_any_start run.runs) a).mpr own)
 
 /-- An IPv6 address of the host in one run of IP's record is shown by the interface, and is not under test. -/
-theorem own6_now (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
+theorem own6_now (reached : PublicReached p state m) (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
     {a : Std.Array U8 16#usize}
     (own : IpNow s r fun st => (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true) :
     HoldsNow state.ifaceState.cx.addressing (.V6 a) ∧ ¬ Tentative s r state.ifaceState.cx.addressing (.V6 a) := by
   obtain ⟨_, run, own⟩ := own
-  exact (ipHas_iff reached ip log _).mp ((ipHas_six reached ip (log ▸ run) a).mpr own)
+  exact (ipHas_iff reached holds log _).mp ((ipHas_six reached holds.ip (log ▸ IpLayerTop.runs_any_start run.runs) a).mpr own)
 
 #print axioms holdsSource_reads
 #print axioms ipHas_iff

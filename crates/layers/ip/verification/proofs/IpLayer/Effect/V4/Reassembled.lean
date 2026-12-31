@@ -82,14 +82,14 @@ theorem reassembled_eq
                   let kind ← Slice.index_usize message 0#usize
                   let b3 ← castOurs cast
                   if (kind = 8#u8) && b3 then do
-                    let h2 ← if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host
                     let i7 ← Slice.index_usize message 4#usize
                     let i8 ← Slice.index_usize message 5#usize
                     let i9 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8]))
                     let i10 ← Slice.index_usize message 6#usize
                     let i11 ← Slice.index_usize message 7#usize
                     let i12 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]))
-                    v4.echo mem h2 h1 { identifier := i9, sequence := i12 } unit1
+                    let (room, h2) ← Host.room_for_answer mem s.host now
+                    if room then v4.echo mem h2 h1 { identifier := i9, sequence := i12 } unit1 else ok h2
                   else if kind = 5#u8 then v4.handle_redirect mem s.host h1.source message
                   else ok s.host
                 else ok s.host
@@ -170,6 +170,7 @@ theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {version : reasm.V
       all_goals first
         | exact .refl _
         | exact fun _ ran => .trans (echo_room_moves (by assumption)) (.of_owed (v4_echo_owed ..) ran)
+        | exact (echo_room_moves (by assumption)).imp fun _ => trivial
         | exact fun _ ran => (v4_handle_redirect_moves ran).imp fun _ => trivial
   · obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran

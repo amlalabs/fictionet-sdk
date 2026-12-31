@@ -29,7 +29,7 @@ abbrev nativeRevalidateLoop (mem : Mem) (host : HostState) (ring : Ring) (family
     host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now host.last4_until
     host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
     host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw host.redirect4_router
-    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6
+    host.groups4_len host.groups6_len host.groups4 host.groups6 host.reports host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6
     host.ident4 host.ident6 host.link_mtu6 host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits family now kept index
 
 /-- Where a frame goes now. -/
@@ -54,7 +54,7 @@ theorem native_revalidate_loop_spec (mem : Mem) (laws : MemLaws mem) (host : Hos
     (part : Part mem ring index.val pre unread) (twice : ring.count.val + ring.count.val ≤ Usize.max) :
     ((∀ m ∈ unread, NativeDecided mem host family (m.gone ≠ 0) now m.toFrame) ∧ ∃ queue bytes len,
       nativeRevalidateLoop mem host ring family now kept index =
-          ok (queue, bytes, ring.count, ring.size, ring.start, len) ∧
+          ok (queue, bytes, ring.count, ring.most, ring.size, ring.start, len) ∧
       Holds mem { ring with queue := queue, bytes := bytes, len := len }
         (pre ++ unread.filterMap fun m => m.rehop (nativeWay mem host family (m.gone ≠ 0) now))) ∨
     ((¬ ∀ m ∈ unread, NativeDecided mem host family (m.gone ≠ 0) now m.toFrame) ∧
@@ -123,6 +123,7 @@ structure NativeRevalidated (mem : Mem) (host : HostState) (family : reasm.Versi
     (frames : List StackBoundary.Frame) (after : HostState) : Prop where
   frame : after = { host with icmp := after.icmp }
   count_eq : after.icmp.count = host.icmp.count
+  most_eq : after.icmp.most = host.icmp.most
   size_eq : after.icmp.size = host.icmp.size
   start_eq : after.icmp.start = host.icmp.start
   owes : Owes mem after.icmp (IpLayerTop.recheckAll (fun begun packet =>
@@ -155,7 +156,7 @@ theorem native_revalidate_owed_decides (mem : Mem) (laws : MemLaws mem) (host : 
     refine ⟨fun _ => ⟨_, rfl⟩, ?_⟩
     intro after run
     obtain rfl := Library.ok_inj run
-    exact ⟨rfl, rfl, rfl, rfl, _, kept, .trans (by simp only [Option.map_map, Function.comp_def])
+    exact ⟨rfl, rfl, rfl, rfl, rfl, _, kept, .trans (by simp only [Option.map_map, Function.comp_def])
       (OwedMessage.rehop_owed (fun begun => nativeObservedHop_oneWay mem host family begun clock) holds.sound holds.begun)⟩
   · exact ⟨fun decided => absurd (each decided) stuck, fun after run => absurd run (not_ok loop after)⟩
 

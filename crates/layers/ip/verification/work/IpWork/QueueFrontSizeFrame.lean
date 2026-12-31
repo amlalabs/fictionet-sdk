@@ -23,9 +23,9 @@ private theorem icmp.Icmp.drop_unfitting_loop_frame
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (pmtu6 : Slice Pmtu6) (link : U32) (now expiry : U64) (dropped : Bool)
-    (out : Bool × Ms × Mb × Usize × Usize × Usize × Usize) (cost : Nat)
+    (out : Bool × Ms × Mb × Usize × Usize × Usize × Usize × Usize) (cost : Nat)
     (run : (icmp.Icmp.drop_unfitting_loop mem self pmtu6 link now expiry dropped).run = ok (out, cost)) :
-    out.2.2.2.2.2.2.val ≤ self.len.val ∧ out.2.2.2.2.1 = self.size ∧
+    out.2.2.2.2.2.2.2.val ≤ self.len.val ∧ out.2.2.2.2.2.1 = self.size ∧
       out.2.2.2.1 = self.count := by
   generalize hk : self.len.val = k
   induction k using Nat.strong_induction_on generalizing self dropped cost with

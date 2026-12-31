@@ -1,4 +1,3 @@
-import IpLayer.Lemmas.NativeReportRoom
 import IpLayer.Lemmas.SettleDrops
 import FictionetLayerIp.Groups.v6_timed_out
 import IpLayer.Lemmas.Build
@@ -9,8 +8,7 @@ import IpLayer.Top.HeaderSizes
 
 /-! # An ended IPv6 reassembly leaves only IPv6 messages owed
 
-`v6::timed_out` (`crates/layers/ip/src/v6.rs`) may discard oversized IPv6 heads and append an ICMPv6 message. It preserves
-a prefix of non-IPv6 messages and leaves only IPv6 messages behind it.
+`v6::timed_out` (`crates/layers/ip/src/v6.rs`) owes at most an ICMPv6 message, behind those it owed.
 This holds of any run that returned, so a caller
 needs no more of the host than its queue and that its paths carry something. -/
 
@@ -108,29 +106,6 @@ private theorem Leaves.pair {α β : Type} {x : α × β} {next : α → β → 
 private theorem Leaves.of {run : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
     (each : ∀ after, run = ok after → OwesThenSix mem after.icmp frames) : Leaves mem frames run := each
 
-private theorem Leaves.room {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {now : U64} {next : Bool × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
-    (carries : Carries6 mem host) (owes : OwesThenSix mem host.icmp frames)
-    (four : ∀ f ∈ frames, byteAt f.bytes 0 / 16 ≠ 6) (payload : host.payload_max.2.val ≤ 65535)
-    (small : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
-    (each : ∀ room settled, Carries6 mem settled → OwesThenSix mem settled.icmp frames →
-      settled.icmp.count.val + settled.icmp.count.val ≤ Usize.max → Leaves mem frames (next (room, settled))) :
-    Leaves mem frames (Std.bind (Host.room_for_error mem host now) next) := by
-  intro after ran
-  obtain ⟨⟨room, settled⟩, checked, ran⟩ := Library.bind_ok_inv ran
-  have carries : Carries6 mem settled :=
-    carries.kept ((congrArg sizes6 (IpLayerMoves.room_for_error_frame checked).1).trans rfl)
-  unfold Host.room_for_error at checked
-  obtain ⟨host', settledRun, checked⟩ := Library.bind_ok_inv checked
-  cases (Library.ok_pair_inj checked).2
-  split at settledRun
-  · obtain ⟨more, oldOwes, six⟩ := owes
-    obtain ⟨gone, left, went, newOwes, count⟩ :=
-      IpLayerFrontFitting.settle_owed_drops_six payload oldOwes settledRun
-    exact each room settled carries (.after_drop went four six newOwes) (count.symm ▸ small) after ran
-  · cases Library.ok_inj settledRun
-    exact each room host carries owes small after ran
-
 private theorem v6_send_owes_first (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {to_ from_ : U128} {code : U8} {data : Array (Slice U8) 3#usize} (known : code.val ≤ 1) (carries : Carries6 mem host)
     (owes : OwesThenSix mem host.icmp frames) (small : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -152,34 +127,26 @@ local macro "each_leaves" step:tacticSeq "closing" done:term : tactic =>
 
 theorem v6_report_owes (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {cast : fictionet_interface_packets.LinkCast} {invoking : Array (Slice U8) 3#usize}
-    (carries : Carries6 mem host) (owes : OwesThenSix mem host.icmp frames) (four : ∀ f ∈ frames, byteAt f.bytes 0 / 16 ≠ 6)
-    (payload : host.payload_max.2.val ≤ 65535) (small : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
-    (ran : v6.report mem host now cast invoking ⟨.V6TimeExceeded 1#u8, false⟩ = ok after) : OwesThenSix mem after.icmp frames := by
-  suffices all : Leaves mem frames (v6.report mem host now cast invoking ⟨.V6TimeExceeded 1#u8, false⟩) from all _ ran
+    (carries : Carries6 mem host) (owes : OwesThenSix mem host.icmp frames) (small : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
+    (ran : v6.report mem host now cast invoking ⟨.V6TimeExceeded 1#u8, false, true⟩ = ok after) : OwesThenSix mem after.icmp frames := by
+  suffices all : Leaves mem frames (v6.report mem host now cast invoking ⟨.V6TimeExceeded 1#u8, false, true⟩) from all _ ran
   clear ran
   unfold v6.report
-  dsimp only
-  each_leaves
-    (first
-     | (with_reducible apply Leaves.room carries owes four payload small
-        intro _ _ carries _ _
-        simp only [Std.uncurry_apply_pair])
-     | (with_reducible apply Leaves.step; intro _))
-    closing (.of fun _ => v6_send_owes_first laws (by decide) (carries.kept rfl) (by assumption) (by assumption))
+  simp only [↓reduceIte]
+  each_leaves (with_reducible apply Leaves.step; intro _)
+    closing (.of fun _ => v6_send_owes_first laws (by decide) (carries.kept rfl) owes small)
 
 /-- **An ended IPv6 reassembly.** -/
 theorem v6_timed_out_owes (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : Usize} {now : U64}
-    (carries : Carries6 mem host) (owes : OwesThenSix mem host.icmp frames) (four : ∀ f ∈ frames, byteAt f.bytes 0 / 16 ≠ 6)
-    (payload : host.payload_max.2.val ≤ 65535)
+    (carries : Carries6 mem host) (owes : OwesThenSix mem host.icmp frames)
     (ran : v6.timed_out mem host gathered at_ now = ok after) : OwesThenSix mem after.icmp frames := by
   obtain ⟨_, held, _⟩ := id owes
   suffices all : Leaves mem frames (v6.timed_out mem host gathered at_ now) from all _ ran
   clear ran
   unfold v6.timed_out
   dsimp only
-  each_leaves (with_reducible apply Leaves.step; intro _) closing (.of fun _ => v6_report_owes laws carries owes four payload
-      held.count_twice)
+  each_leaves (with_reducible apply Leaves.step; intro _) closing (.of fun _ => v6_report_owes laws carries owes held.count_twice)
 
 #print axioms v6_timed_out_owes
 

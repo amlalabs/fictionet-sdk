@@ -11,7 +11,8 @@ import StackProofs.Top.SocketLayout
 The one place its body, and those of the sums it takes, are opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open NetAccept (NetLimits dataFor eachOf messageBytesFor mostDatagrams neighboursFor noticesFor reassemblyFor sizesOf)
+open NetAccept (NetLimits dataFor eachOf messageBytesFor messagesFor mostDatagrams neighboursFor noticesFor reassemblyFor
+  sizesOf)
 open SameVec (thenOk)
 open SliceWalk (at_end at_next)
 open StackTop (message_arena_answers reassembly_arena_answers)
@@ -52,7 +53,7 @@ theorem fits_iff (limits : NetLimits) :
 def Lengths (limits : NetLimits) (need : fictionet_net.net.limits.Layout) : Prop :=
   need.sockets.tcp.val = (eachOf limits.tcp).length ∧ need.sockets.udp.val = (eachOf limits.udp).length ∧
     need.neighbors.val = neighboursFor limits ∧ need.link_notices.val = noticesFor limits ∧
-    need.reassembly.val = reassemblyFor limits ∧ need.messages = limits.icmp_messages ∧
+    need.reassembly.val = reassemblyFor limits ∧ need.messages.val = messagesFor limits ∧
     need.message_bytes.val = messageBytesFor limits
 
 /-- What `layout` answers for `limits`. -/
@@ -122,17 +123,17 @@ private theorem neighbour_places_answers (limits : NetLimits) {laid : sockets.la
 
 /-- The octets of IP's memory: they are `usize::MAX` exactly when a `usize` does not hold them, as neither of the
 numbers here can be that one: divided by nine, and by two, they leave another remainder. -/
-private theorem ip_octets_answers (limits : NetLimits) :
+private theorem ip_octets_answers (limits : NetLimits) {messages : Usize} (places : messages.val = messagesFor limits) :
     ∃ reassembly bytes, reassembly_arena limits.packet_bytes = ok reassembly ∧
-      message_arena limits.packet_bytes limits.icmp_messages = ok bytes ∧
+      message_arena limits.packet_bytes messages = ok bytes ∧
       if reassembly = core.num.Usize.MAX ∨ bytes = core.num.Usize.MAX then
         Usize.max < reassemblyFor limits ∨ Usize.max < messageBytesFor limits
       else reassembly.val = reassemblyFor limits ∧ bytes.val = messageBytesFor limits := by
   obtain ⟨reassembly, run, value⟩ := reassembly_arena_answers limits.packet_bytes
-  obtain ⟨bytes, run', value'⟩ := message_arena_answers limits.packet_bytes limits.icmp_messages
+  obtain ⟨bytes, run', value'⟩ := message_arena_answers limits.packet_bytes messages
   refine ⟨reassembly, bytes, run, run', ?_⟩
   rw [← data_for_eq, ← reassembly_for_eq] at value
-  rw [← data_for_eq, ← messageBytesFor] at value'
+  rw [← data_for_eq, places, ← messageBytesFor] at value'
   have most (x : Usize) : x = core.num.Usize.MAX ↔ x.val = Usize.max := by scalar_tac
   have odd : Usize.max % 2 = 1 ∧ Usize.max % 9 ≠ 1 := by
     rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.max, Usize.numBits, bits]
@@ -151,10 +152,11 @@ theorem limits_layout_answers (limits : NetLimits) :
     ∃ answer, fictionet_net.net.limits.Limits.layout limits = ok answer ∧ Laid limits answer := by
   obtain ⟨few, fewRun, enough⟩ := too_few_neighbours_answers limits
   obtain ⟨laid, socketRun, meaning⟩ := socket_layout_spec (sizesOf limits)
-  obtain ⟨reassembly, bytes, reassemblyRun, bytesRun, octets⟩ := ip_octets_answers limits
+  obtain ⟨more, moreRun, summed⟩ := add_spec limits.icmp_messages 4#usize
+  obtain ⟨reassembly, reassemblyRun, -⟩ := reassembly_arena_answers limits.packet_bytes
   unfold fictionet_net.net.limits.Limits.layout fictionet_net.net.limits.FEWEST_PACKET_BYTES
     fictionet_net.net.limits.FEWEST_MESSAGES
-  simp only [fewRun, sizes_run, socketRun, reassemblyRun, bytesRun, IpLayerTop.reasm_slots_eq, bind_ok]
+  simp only [fewRun, sizes_run, socketRun, reassemblyRun, moreRun, IpLayerTop.reasm_slots_eq, bind_ok]
   cases few with
   | true => exact ⟨_, rfl, fun taken => by simpa using enough.mpr ((taken_iff limits).mp taken).2.1⟩
   | false =>
@@ -201,7 +203,16 @@ theorem limits_layout_answers (limits : NetLimits) :
   | some notices =>
   simp only [SumIs] at noticed
   have count : notices.val = noticesFor limits := by unfold noticesFor; scalar_tac
-  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  simp only [SumIs] at summed
+  cases more with
+  | none =>
+    have := Nat.le_mul_of_pos_right (messagesFor limits) (show 0 < dataFor limits + 40 by omega)
+    exact ⟨_, rfl, fun fits => absurd (this.trans ((fits_iff limits).mp fits).2.2.2)
+      (by unfold messagesFor; scalar_tac)⟩
+  | some messages =>
+  obtain ⟨_, bytes, again, bytesRun, octets⟩ := ip_octets_answers limits (messages := messages) summed
+  cases Library.ok_inj (reassemblyRun.symm.trans again)
+  simp only [bytesRun, bind_ok, Bool.or_eq_true, decide_eq_true_eq]
   split at octets
   · next most =>
     refine ⟨_, ite_eq_left most, fun fits => ?_⟩
@@ -211,6 +222,6 @@ theorem limits_layout_answers (limits : NetLimits) :
     exact ⟨_, ite_eq_right most, taken,
       ⟨by rw [← tcp]; scalar_tac, by rw [← udp]; scalar_tac, by rw [← count]; scalar_tac, by rw [← octets.1]; scalar_tac,
         by rw [← octets.2]; scalar_tac⟩,
-      tcp, udp, by simpa using placed, count, octets.1, rfl, octets.2⟩
+      tcp, udp, by simpa using placed, count, octets.1, summed, octets.2⟩
 
 end NetCalls

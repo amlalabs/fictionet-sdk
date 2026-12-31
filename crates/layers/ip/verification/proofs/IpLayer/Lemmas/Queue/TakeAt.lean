@@ -24,6 +24,7 @@ structure TakenOut (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   out_wire : wire out'.val = m.bytes
   holds : Holds mem q' rest
   count_eq : q'.count = q.count
+  most_eq : q'.most = q.most
   size_eq : q'.size = q.size
 
 /-- The place of a message in the ring, and what is stored there. -/
@@ -72,7 +73,7 @@ theorem take_into_loop_spec (laws : MemLaws mem) (left : Usize) (post : List Owe
       next.val = pre.length + 1 → Part mem q next.val pre post → q.count.val + q.count.val ≤ Usize.max →
       left.val + 1 = q.len.val →
       ∃ metadata bytes,
-        icmp.Icmp.take_into_loop mem q next = ok (metadata, bytes, q.count, q.size, q.start, q.len) ∧
+        icmp.Icmp.take_into_loop mem q next = ok (metadata, bytes, q.count, q.most, q.size, q.start, q.len) ∧
         Holds mem { q with queue := metadata, bytes := bytes, len := left } (pre ++ post) := by
   induction post with
   | nil =>
@@ -139,7 +140,7 @@ theorem take_into_spec (laws : MemLaws mem) (at_ : i.val = older.length) (holds 
           rw [List.getElem_append_right (by omega)]
           simp [show next.val + k - older.length = k + 1 by omega] }⟩ }
   obtain ⟨metadata, written, run, holds⟩ := take_into_loop_spec laws left newer q older next (by omega) part places leftIs
-  refine ⟨_, _, ?_, octets, holds, rfl, rfl⟩
+  refine ⟨_, _, ?_, octets, holds, rfl, rfl, rfl⟩
   unfold icmp.Icmp.take_into
   rw [ite_eq_right (fun past => by have := (UScalar.le_equiv _ _).mp past; omega), read, bind_ok]
   dsimp only

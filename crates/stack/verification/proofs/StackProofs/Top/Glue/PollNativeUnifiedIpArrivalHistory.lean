@@ -84,10 +84,10 @@ theorem IpNativeUnifiedArrivesOn.imp
 
 /-- Append a local routed run to the unified history. The post-step route readbacks carry freshness. -/
 theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs was next but} {s' : StackDriven.IpState im}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' due es xs was next but} {s' : StackDriven.IpState im}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
-    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' } but)
+    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q', due := due } (IpLayerId4.hostIds s'.host))
+    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q', due := due } but)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
@@ -102,10 +102,11 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
     (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
     (quiet4 : errorTimes4 es = [])
-    (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q' } next but)
-    (crosses : ∀ e ∈ xs, IpCrosses e := by simp) :
+    (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q', due := due } next but)
+    (crosses : ∀ e ∈ xs, IpCrosses e := by simp)
+    (reports : ReportsAt s'.host due := by keeps_reports) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
-      { st with q := q' } next but := by
+      { st with q := q', due := due } next but := by
   have runs := atSt.runs.append ids
   exact {
     cfgBase := atSt.cfgBase
@@ -125,18 +126,19 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     now_eq := now
     errors := atSt.errors_after limit4 quiet4
     aged
+    reports
     control
     passed := atSt.passed.append crosses
   }
 
 /-- Append a local routed run to the unified history. The route and Redirect readbacks carry freshness. -/
 theorem IpNativeUnifiedAt.of_routed_suffix
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs was next but} {s' : StackDriven.IpState im}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' due es xs was next but} {s' : StackDriven.IpState im}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
         (crossed : Crossed c₀ (l ++ es) next)
     (own : OwnUntilCame c₀ (l ++ es) q' but)
-    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' } but)
+    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q', due := due } (IpLayerId4.hostIds s'.host))
+    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q', due := due } but)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
@@ -151,24 +153,25 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
     (quiet4 : errorTimes4 es = [] := by rfl)
     (about : es.all unjudged = true ∨
-      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } := by exact .inl rfl)
-    (crosses : ∀ e ∈ xs, IpCrosses e := by simp) :
+      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q', due := due } := by exact .inl rfl)
+    (crosses : ∀ e ∈ xs, IpCrosses e := by simp)
+    (reports : ReportsAt s'.host due := by keeps_reports) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
-      { st with q := q' } next but :=
+      { st with q := q', due := due } next but :=
   atSt.of_routed_suffix_with_paths ids hops inv settled limit4
     (fun _ => redirect.symm.trans)
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
     (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4
-    (atSt.control.covered crossed own (about.elim (runs_judged ids.runs) id)) crosses
+    (atSt.control.covered crossed own (about.elim (runs_judged ids.runs) id)) crosses reports
 
 /-- The same for events outside the host that bring no packet to be judged. -/
 theorem IpNativeUnifiedAt.of_unjudged_suffix
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState im}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' due es xs} {s' : StackDriven.IpState im}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
+    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q', due := due } (IpLayerId4.hostIds s'.host))
+    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q', due := due })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
@@ -184,18 +187,19 @@ theorem IpNativeUnifiedAt.of_unjudged_suffix
     (quiet4 : errorTimes4 es = [] := by rfl)
     (about : es.all unjudged = true := by rfl)
     (crosses : ∀ e ∈ xs, IpCrosses e := by simp)
+    (reports : ReportsAt s'.host due := by keeps_reports)
     (outside : es.any StackAccept.insideOnly = false := by rfl) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
-      { st with q := q' } :=
+      { st with q := q', due := due } :=
   atSt.of_routed_suffix (atSt.control.crossed.outside outside) (atSt.control.after ids.runs about outside).own ids hops inv
-    settled limit4 redirect routes reasm now aged below above up down quiet4 (.inl about) crosses
+    settled limit4 redirect routes reasm now aged below above up down quiet4 (.inl about) crosses reports
 
 /-- IP leaves an IPv6 packet alone while its ring of owed messages is full: the packet is an Echo Request, or has an
 error that ends its processing. -/
 theorem IpNativeUnifiedAt.leave6 {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {p : Slice U8} {mc : Bool}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (control : (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).controlOnly l (.input (.ipv6 (wire p.val) mc)))
-    (full : s.host.icmp.count ≤ s.host.icmp.len)
+    (full : s.host.icmp.most ≤ s.host.icmp.len)
     (asks : EchoRequest6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) ∨
       ∃ e, Stops6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) e) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l (h ++ [.offered (.Packet (.Ipv6 p mc))]) st :=

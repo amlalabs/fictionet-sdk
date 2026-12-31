@@ -240,7 +240,7 @@ theorem stack_configure_admission {before out : stackOn! lm im}
     have projected := congrArg (fun host : StackDifftest.StackHost im => host.v4_len) rechecked4
     exact projected
   have reads4 := ipAdmissionView_reads stages.gw.kept fits4 (by rw [len6]; exact fits6)
-  obtain ⟨host4, run4, _, places4, _, _, owes4, _⟩ :=
+  obtain ⟨host4, run4, _, places4, _, _, _, owes4, _⟩ :=
     reads4.recheck_run laws before.last_now .V4 (by rw [precheck]; exact owed)
       (by rw [precheck]; exact countBound)
   obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckKept)
@@ -270,7 +270,7 @@ theorem stack_configure_admission {before out : stackOn! lm im}
         rw [there.count4, show stages.gatewaySet.host.v4_len = _ from count4]
         exact fits4
       have reads6 := ipAdmissionView_reads routed6 four6 there.fits
-      obtain ⟨host6, run6, _, _, _, _, owes6, _⟩ :=
+      obtain ⟨host6, run6, _, _, _, _, _, owes6, _⟩ :=
         reads6.recheck_run laws before.last_now .V6 (by rw [there.ring]; exact owes4)
           (by rw [there.ring, show stages.gatewaySet.host.icmp.count = _ from places4, precheck]; exact countBound)
       obtain rfl := Library.ok_inj (run6.symm.trans recheck)

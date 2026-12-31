@@ -119,6 +119,14 @@ theorem coldWildcardStaged_lower_drain_of_run {laws : LinkStagedClockLaws lm im 
     refine ⟨_, _, _, _, _, .sent crossed steps, returned.trans after, ?_, fresh⟩
     rw [marked]
     cases crossed <;> simp
+  | dropped step _ rest =>
+    obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardStaged_lower_step_of_run staged ready step
+    obtain ⟨le', lhe', ie', ihe', frames', steps, after, marked, fresh⟩ :=
+      coldWildcardMany_lower_drain_of_run returned.lower returned.ready rest
+    refine ⟨_, _, _, _, _, .dropped crossed steps, returned.trans after, ?_, fresh⟩
+    rw [marked]
+    cases crossed
+    simp
 
 #print axioms coldWildcardStaged_lower_step_of_run
 #print axioms coldWildcardStaged_lower_drain_of_run

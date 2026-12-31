@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.Room
 import IpLayer.Lemmas.ReportPrefixInv
 import IpLayer.Top.Routed.OwedSettled
 
@@ -21,7 +22,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (clock : (callNow now).val ≤ s.host.now.val) (t : Nat) :
     ReportRoomAtClock mem (hostOf c e4 e6 g4 g6) s.host q now t := by
-  by_cases full : s.host.icmp.len ≥ s.host.icmp.count
+  by_cases full : s.host.icmp.len ≥ s.host.icmp.most
   · obtain ⟨host, drops, left, settled⟩ := inv.settles now
     have same : host.now = s.host.now := settled.clock.elim
       (fun ⟨_, eq⟩ => congrArg (fun r => r.now) eq)
@@ -29,15 +30,14 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
     have frame : host = { s.host with icmp := host.icmp } :=
       settled.rest.trans (by rw [same])
     let after : Whole.State := { q with owed := left }
-    have run : Host.room_for_error mem s.host now =
-        ok (decide (host.icmp.len < host.icmp.count), host) := by
-      unfold Host.room_for_error
-      rw [ite_eq_left full, settled.run, bind_ok]
+    have run : Host.room_for_answer mem s.host now =
+        ok (decide (host.icmp.len < host.icmp.most), host) := by
+      rw [IpEffect.room_for_answer_eq, ite_eq_left full, settled.run, bind_ok]
     have events : Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (drops.map (Whole.Ev.outTooBig t)) after :=
       settled.went.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun f long rest =>
         outTooBig_step (q := { q with owed := f :: rest }) rfl long t
-    have read : decide (host.icmp.len < host.icmp.count) = decide (after.messages < after.ring) := by
+    have read : decide (host.icmp.len < host.icmp.most) = decide (after.messages < after.ring) := by
       have counts := settled.inv.ringFrozen
       have length := settled.inv.messages
       dsimp only at counts length
@@ -45,9 +45,9 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       rfl
     have size : host.icmp.size = s.host.icmp.size :=
       UScalar.eq_of_val_eq (settled.inv.icmpSizeData.trans inv.icmpSizeData.symm)
-    refine ⟨host.icmp, after, drops, decide (host.icmp.len < host.icmp.count), ?_⟩
+    refine ⟨host.icmp, after, drops, decide (host.icmp.len < host.icmp.most), ?_⟩
     rw [← frame]
-    refine ⟨run, settled.rest, ?_, rfl, settled.went, read, settled.count, size, settled.inv.owed, events, ?_⟩
+    refine ⟨run, settled.rest, ?_, rfl, settled.went, read, settled.count, settled.most, size, settled.inv.owed, events, ?_⟩
     · rw [same]
       split
       · rfl
@@ -56,11 +56,10 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       rcases settled.clock with ⟨_, eq⟩ | ⟨some_, _⟩
       · exact congrArg (fun r => r.icmp) eq
       · exact (some_ none_).elim
-  · have run : Host.room_for_error mem s.host now =
-        ok (decide (s.host.icmp.len < s.host.icmp.count), s.host) := by
-      unfold Host.room_for_error
-      rw [ite_eq_right full, bind_ok]
-    refine ⟨s.host.icmp, q, [], _, run, rfl, rfl, by cases q; rfl, .nil, ?_, rfl, rfl, inv.owed,
+  · have run : Host.room_for_answer mem s.host now =
+        ok (decide (s.host.icmp.len < s.host.icmp.most), s.host) := by
+      rw [IpEffect.room_for_answer_eq, ite_eq_right full, bind_ok]
+    refine ⟨s.host.icmp, q, [], _, run, rfl, rfl, by cases q; rfl, .nil, ?_, rfl, rfl, rfl, inv.owed,
       .nil rfl, fun _ => rfl⟩
     rw [inv.ringFrozen, inv.messages]
     rfl
@@ -77,11 +76,7 @@ theorem _root_.IpLayerFrontFitting.ReportPrefix.room_made
   | unneeded => exact RoomMade.nil
   | @checked ring left drops room read =>
     obtain ⟨ring', gone, rest, ran, kept, fit⟩ := inv.echo_room clock
-    have run : Host.room_for_error mem s.host now =
-        ok (decide (ring'.len < ring'.count), { s.host with icmp := ring' }) := by
-      unfold Host.room_for_error
-      rw [ran, bind_ok]
-    have same := congrArg (fun r => r.icmp) (Library.ok_pair_inj (run.symm.trans read.run)).2
+    have same := congrArg (fun r => r.icmp) (Library.ok_pair_inj (ran.symm.trans read.run)).2
     change ring' = ring at same
     have suffix := kept.owed.unique (same.symm ▸ read.owes)
     change rest = left.owed at suffix

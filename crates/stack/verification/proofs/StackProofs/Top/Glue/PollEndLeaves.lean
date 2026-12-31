@@ -26,7 +26,7 @@ private theorem blocked_leaves {s : p.Iface} {stack stack' : stackOn! p.link p.i
   induction run with
   | idle | retry => cases blocked
   | blocked step => exact refused (s := { s with stack := _ }) here step
-  | sent step _ ih => exact ih blocked (here.lower_step laws (s := { s with stack := _ }) step)
+  | sent step _ ih | dropped step _ _ ih => exact ih blocked (here.lower_step laws (s := { s with stack := _ }) step)
 
 include laws kept rests refused
 

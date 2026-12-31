@@ -55,42 +55,35 @@ theorem publicIp_settled {s : stackOn! p.link p.ip} {h : List PollIpEv} (at_ : P
   have ⟨settled, none_⟩ := rel.settled medium (atSt.loopback_eq ▸ apart) none_
   exact ⟨⟨l, ⟨⟨settled, quiet.mono (·.mono fun _ => takes)⟩, sent⟩, stamped⟩, none_⟩
 
-/-- The queue for the messages IP owes has the places it started with. -/
+/-- The queue for the messages IP owes has the places for replies it started with. -/
 theorem IpNativeUnifiedAt.ring {ip : StackDriven.IpState p.ip} {c e4 e6 r4 r6 l h st was but}
     (atSt : IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 ip l h st was but) :
-    ip.host.icmp.count.val = m.base.ring := by
+    ip.host.icmp.most.val = m.base.ring := by
   obtain ⟨_, start, same⟩ := routedRuns_ring atSt.runs.runs
   rw [← atSt.inv.ringFrozen, same, m.base.ipRing _ start.2.2.2.2.2.2.2.2]
 
-theorem publicIp_ring {ip : StackDriven.IpState p.ip} {h : List PollIpEv} (at_ : PublicIpInside m T errsOnly older ip h) :
-    ip.host.icmp.count.val = m.base.ring :=
-  have ⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, _⟩, _⟩, _⟩, _⟩ := at_
-  atSt.ring
-
 /-- IP owes no more messages than its queue has places. -/
 theorem publicIp_count {ip : StackDriven.IpState p.ip} {h : List PollIpEv} (at_ : PublicIpInside m T errsOnly older ip h) :
-    ip.host.icmp.len.val ≤ m.base.ring := by
-  rw [← publicIp_ring at_]
+    ip.host.icmp.len.val ≤ ip.host.icmp.count.val := by
   obtain ⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, -⟩, -⟩, -⟩, -⟩ := at_
   exact atSt.inv.owed.len_le
 
-/-- IP while the host takes in what it sent itself, and at most `left` messages are still owed. Of the frames owed at first,
-`frames` if that is given, each message taken in was one or more. -/
+/-- IP while the host takes in what it sent itself, and at most `left` messages are still owed. They have `frames` more frames than
+messages at most, if that is given. -/
 abbrev PublicIpLeft (m : PublicModel p) (T : U64) (errsOnly : Prop) (older : List StackBoundary.Frame → Prop) (frames : Option Nat)
     (left : Nat) (ip : StackDriven.IpState p.ip)
     (h : List PollIpEv) : Prop :=
   PublicIpInside m T errsOnly older ip h ∧ PublicAtMost p T ip h ∧ ip.host.icmp.len.val ≤ left ∧
-    ∀ n ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp + m.base.ring ≤ n + left
+    ∀ n ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp ≤ n + left
 
 theorem publicIp_opens {ip : StackDriven.IpState p.ip} {h : List PollIpEv}
     (start : ∀ {c e4 e6 r4 r6 l h st}, IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 ip l h
         st →
       older (owedAway m.base.ipCfg st T.val)) :
-    PublicIpSince m T ip h → PublicIpLeft m T False older (some (IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp)) m.base.ring ip
-        h :=
+    PublicIpSince m T ip h → PublicIpLeft m T False older
+        (some (IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp - ip.host.icmp.len.val)) ip.host.icmp.len.val ip h :=
   fun ⟨since, most⟩ =>
-    have inside := publicIp_inside start since
-    ⟨inside, most, publicIp_count inside, fun _ is => by cases is; exact le_rfl⟩
+    ⟨publicIp_inside start since, most, le_rfl, fun _ is => by cases is; exact le_tsub_add⟩
 
 theorem publicIp_left_reads {frames : Option Nat} {left : Nat} : PublicIpReads m (PublicIpLeft m T errsOnly older frames left) :=
   fun ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, _⟩, _⟩, _⟩, _⟩, _⟩ => ⟨_, atSt.kept, _, atSt.control.crossed⟩

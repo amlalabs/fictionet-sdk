@@ -54,13 +54,8 @@ theorem v6_refused_spec
   have step := back.step
   rw [hostConfigTaking_none] at step
   obtain ⟨ring, prefix_⟩ := back.prefix_
-  let settled := { s with host := { s.host with icmp := ring } }
-  have owing : Owing6 mem c e6 [] settled left now h' owe := {
-    back.toOwing6 with
-    core := { back.core with icmp_count := back.core.icmp_count.trans prefix_.count.symm }
-    size := back.size.trans prefix_.size.symm }
   refine ⟨h', owe, left, _, drops, back.run, prefix_.runs, takenStep_self.mp step, ?_,
-    owing.ipInv (prefix_.ip_inv hinv) hnow_eq, back.core, ?_⟩
+    (back.toOwing6.settled prefix_).ipInv (prefix_.ip_inv hinv) hnow_eq, back.core, ?_⟩
   · rw [prefix_.state]
     cases owe <;> rfl
   · change left.sent4 = q.sent4

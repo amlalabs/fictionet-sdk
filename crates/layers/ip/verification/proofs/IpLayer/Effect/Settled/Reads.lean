@@ -19,7 +19,7 @@ theorem HostReads.settled {mem : Mem} {host next : HostState} {view after : IpHo
     (before : HostReads mem host view) (later : HostReads mem next after) (same : SameSettled host next) :
     view.Settled after := by
   simp only [SameSettled, IpEffect.settled, Prod.mk.injEq] at same
-  obtain ⟨table4, count4, table6, count6, routes, addresses, six, mtu, anyIp, groups4, joined4, groups6, joined6⟩ :=
+  obtain ⟨table4, count4, table6, count6, routes, addresses, six, mtu, anyIp, groups4, joined4, groups6, joined6, -⟩ :=
     same
   obtain ⟨r4, read4, is4⟩ := before.routes4
   obtain ⟨q4, read4', is4'⟩ := later.routes4

@@ -44,6 +44,8 @@ structure RefusedInside (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c
     { st with q := { st.q with owed := left } } (hostIds s.host)
   went : WholeDrops (outgrown (st.q.cfg6 h.host) st.q.paths ·) st.q.owed drops left
   none_ : RoomOrFits mem { s.host with now } st.q.owed → drops = []
+  /-- What is owed then has a place in the ring, or no error came. -/
+  free : st'.q.owed = left ∨ st'.q.messages ≤ st'.q.ring
   step : IpNativeRoutedStep c₀ { st with q := { st.q with owed := left } } (.inHost now.val ev taken) st'
   ids : RoutedIds c₀ { st with q := { st.q with owed := left } } (hostIds s.host) (.inHost now.val ev taken) st' (hostIds host)
 
@@ -113,6 +115,7 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
     before := at_.drops_run (refused.room.run _) _
     went := refused.room.went
     none_ := refused.has_room
+    free := IpLayerQueue.messages_sent (q := { st.q with owed := left }) ((List.length_filter_le _ _).trans message.one) refused.free
     step := inHost_step at1.inv.agedLe (fun _ same => (Option.some.inj same).symm) ⟨takes.v4, takes.v6, takes.source⟩ self rfl
         (.inl (to_ ▸ named)) ?_
     ids := (refused.ids.of_key at_.idKey).after (hostIds_idle rfl forward) },
@@ -179,6 +182,8 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
     before := at_.report_prefix prefix_
     went := prefix_.went
     none_ := prefix_.none_went at1.inv rfl
+    free := IpLayerQueue.messages_sent (q := { st.q with owed := left }) (IpLayerQueue.ends_option owe)
+      (owing.room.imp_left fun none_ => by rw [none_]; rfl)
     step := inHost_step at1.inv.agedLe (fun _ same => (Option.some.inj same).symm) ⟨takes.v4, takes.v6, takes.source⟩ self rfl
         (.inr own) ?_
     ids := (IdsOwe.undrawn (c := c₀) (owed := left) (owe := owe.toList)
@@ -200,9 +205,9 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
   · have quiet := back.quiet none_ _ _ accepted other
     rw [alone] at quiet
     obtain ⟨source, isFrom⟩ := word 8 (by omega)
-    exact quiet.imp id (.imp id (.imp id (.imp
+    exact quiet.imp (.imp id (.imp id (.imp
       (fun no => (no (by rw [show source6 (wire d.packet.val) = _ from isFrom] at from_ ⊢; exact at1.hop_to_self6 from_ _)).elim)
-      id)))
+      id))) id
   · obtain rfl : owe = some f := by simpa using inside
     obtain ⟨plain, -⟩ | plain := whole
     · have := plain.formed.2.1; omega

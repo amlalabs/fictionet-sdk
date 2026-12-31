@@ -68,7 +68,7 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : stackOn! lm im) : Pro
   turn : s.turn = .First
   lookups : s.lookups = .Last
   clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
-  icmpEmpty : s.ip.host.icmp.len = 0#usize
+  owesNone : IpEffect.OwesNone s.ip.host
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -151,7 +151,7 @@ structure RoutedConfigureInput (s : stackOn! lm im) (link0 : lm.State) : Prop wh
   config : ({ s.ip.host.config with gateway4 := routedDefault4 } : Config) =
     { initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key with gateway4 := routedDefault4 }
   linkMtu6 : s.ip.host.link_mtu6 = 0#u32
-  icmpEmpty : s.ip.host.icmp.len = 0#usize
+  owesNone : IpEffect.OwesNone s.ip.host
   sixEmpty : s.ip.host.six.len = 0#usize
   sixGateway : s.ip.host.six.gateway = 0#u128
   sixRouter : s.ip.host.six.router = 0#u128

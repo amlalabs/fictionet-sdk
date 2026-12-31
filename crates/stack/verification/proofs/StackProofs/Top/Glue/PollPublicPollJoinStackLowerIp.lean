@@ -69,29 +69,32 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
     refine ⟨.quiet (es := es) rel (by rwa [List.append_nil]) stamped rfl gets, rfl, ?_⟩
     rintro _ ⟨⟩ body packet ip length emitted
     obtain ⟨_, _, es', native, wrote, at_, onTime, first⟩ := ipNativeUnifiedRel_prepared_emit_quiet s.last_now body kept
-      (IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws ready) (some_ unit rfl).2 (by dsimp only at length; omega)
+      (.of_prepare ready) (some_ unit rfl).2 (by dsimp only at length; omega)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans emitted)
     obtain ⟨_, fewer, now_⟩ := owes.prepare ready
-    obtain ⟨f, among, _, _, _, rfl⟩ := first now_.owes
+    obtain ⟨f, ev, _, _, _, rfl, sent⟩ := first now_.owes
     refine ⟨es ++ _, by rw [← List.append_assoc]; exact wrote, by rw [← List.append_assoc]; exact stamped.grow at_ onTime, ?_,
-      gets.append ⟨by simp [movesHost], fun ev here address named => ?_⟩⟩
+      gets.append ⟨by rcases sent with ⟨rfl, _⟩ | ⟨_, rfl, _⟩ <;> simp [movesHost], fun ev here address named => ?_⟩⟩
     · rw [ipOwedOutputs_append, ipOwed_quiet (more := []) rel.1 (by rw [List.append_nil]; exact kept.1) rfl, List.nil_append,
         (IpLogShows.of_kept kept.1.kept wrote.1.kept).no_send at_ (by simp), ip_emit_clock kept.1 native]
     · rcases List.mem_cons.mp here with is | here
-      · cases is; exact ⟨f, fewer.subset among, named⟩
+      · cases is
+        rcases sent with ⟨rfl, among⟩ | ⟨call, rfl, report⟩
+        exacts [.inl ⟨f, fewer.subset among, named⟩, .inr ⟨call, f, report, named⟩]
       · cases List.mem_singleton.mp here; cases named
   | @refused _ _ _ unit why _ _ ready _ dropped _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
     obtain ⟨_, es', native, left_, at_, onTime, first⟩ :=
-      ipNativeUnifiedRel_prepared_unsent_quiet s.last_now why kept (IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws ready)
+      ipNativeUnifiedRel_prepared_unsent_quiet s.last_now why kept (.of_prepare ready)
     cases Library.ok_inj (native.symm.trans dropped)
     refine ⟨.quiet (es := es ++ es') rel (by rw [← List.append_assoc]; exact left_)
       (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl ?_, rfl, fun _ none_ => (link _ _ none_).elim⟩
     obtain ⟨_, fewer, now_⟩ := owes.prepare ready
-    obtain ⟨f, among, _, rfl⟩ := first now_.owes
-    refine gets.append ⟨by simp [movesHost], fun ev here address named => ?_⟩
-    cases List.mem_singleton.mp here
-    exact ⟨f, fewer.subset among, named⟩
+    obtain ⟨f, ev, rfl, given⟩ := first now_.owes
+    rcases given with ⟨_, rfl, among⟩ | ⟨call, _, rfl, report⟩ <;>
+      refine gets.append ⟨by simp [movesHost], fun ev here address named => ?_⟩ <;>
+      cases List.mem_singleton.mp here
+    exacts [.inl ⟨f, fewer.subset among, named⟩, .inr ⟨call, f, report, named⟩]
   | @deferred _ _ _ _ unit _ retry _ _ ready _ _ _ kept' _ _ =>
     obtain ⟨_, _, es, ran, kept, at_, some_, -⟩ := (spec m).prepareAt s.last_now rel clock
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)

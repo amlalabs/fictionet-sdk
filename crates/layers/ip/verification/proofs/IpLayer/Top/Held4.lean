@@ -1,6 +1,7 @@
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Host.CacheHop4
 import IpLayer.Effect.Ip.Deferred
+import IpLayer.Effect.Ip.Emit
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Expire
@@ -148,16 +149,13 @@ theorem want_held4 {request}
 theorem emit_held4 {out out'}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     held4 ip'.host = held4 ip.host := by
-  obtain ⟨_, tick, ran⟩ := Library.bind_ok_inv ran
-  iterate 3 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨_, _, _, _, _, tick, rfl⟩ := IpEffect.emit_writes ran
   exact (ticked tick :)
 
 theorem unsent_held4 {why}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     held4 ip'.host = held4 ip.host := by
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
+  obtain ⟨_, _, rfl⟩ := IpEffect.unsent_writes ran
   rfl
 
 theorem path_too_big_held4 {lesson} (ran : Ip.path_too_big mem ip now lesson = ok ip') :

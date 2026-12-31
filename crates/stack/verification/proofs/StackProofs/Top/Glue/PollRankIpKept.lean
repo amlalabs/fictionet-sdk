@@ -26,7 +26,8 @@ private theorem ipBurstKeeper (n : Nat) : IpAskKeeper (im := im) fun ip => IpLay
   want ran held := by obtain ⟨_, rfl⟩ := ip_want_wake_fields ran; exact held
   wrap ran held := by
     obtain ⟨_, rfl, wrote⟩ := IpLayerTop.wrap_iff.mp ran
-    rw [IpLayerExpire.ipBurst, (IpLayerTop.host_wrap_keeps wrote).2.1]; exact held
+    obtain ⟨-, owes, reports, -⟩ := IpLayerTop.host_wrap_keeps wrote
+    rw [IpLayerExpire.ipBurst, owes, reports]; exact held
 
 /-- What a lower step prepares leaves IP no more to do. -/
 private theorem ColdWildcardLowerPrepared.ip_left {s mid : stackOn! lm im} {plan linkCrossed ipCrossed}
@@ -55,7 +56,7 @@ theorem EveryLowerStep.drain_ip_left (steps : EveryLowerStep driver now live) (s
     (drain : LowerDrain driver now s dev before next dev' continues changed) : ipLeft next ≤ ipLeft s := by
   induction drain with
   | idle step | retry step | blocked step => exact steps.ip_left start step
-  | sent step _ ih => exact (ih (steps.keeps step start)).trans (steps.ip_left start step)
+  | sent step _ ih | dropped step _ _ ih => exact (ih (steps.keeps step start)).trans (steps.ip_left start step)
 
 variable {isIp : Bool} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {i i' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}

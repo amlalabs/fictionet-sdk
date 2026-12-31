@@ -178,7 +178,8 @@ into the slot, and the slot's record joined. -/
 theorem v6_keep_run {now eff : U64} (reads : GatherReads p h at_f f start from_ data)
     (some_ : 0 < data.length) (near : at_f.val ≤ 128) (room : start.val + data.length ≤ s.reasm.data_max.val)
     (clock : (if now > s.host.now then now else s.host.now) = eff)
-    (expired : Ip.expire_key mem s (gatherKey h f) eff = ok s1) {slot : Usize}
+    (expired : Ip.expire_key mem s (gatherKey h f) eff = ok s1)
+    (placed : Ip.unplaced mem s1 (gatherKey h f) = ok false) {slot : Usize}
     {r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (found : v4.slot_for mem s1.reasm (gatherKey h f) eff v6.REASSEMBLY_MS = ok (slot, r0))
     {head : Slice U8} (heads : HeadReads p h at_f from_ data head) :
@@ -189,8 +190,19 @@ theorem v6_keep_run {now eff : U64} (reads : GatherReads p h at_f f start from_ 
         if b then ok (some slot, { s1 with host := { s1.host with now := eff }, reasm := r2 })
         else ok (none, { s1 with host := { s1.host with now := eff }, reasm := r2 })) := by
   unfold v6.keep
-  simp only [fragment_of_some reads some_ near room, bind_ok, Std.uncurry_apply_pair, clock_run clock, expired, found,
-    lift, reads.start, reads.data_at, reads.data, heads.run]
+  simp only [fragment_of_some reads some_ near room, bind_ok, Std.uncurry_apply_pair, clock_run clock, expired, placed,
+    found, Bool.false_eq_true, ↓reduceIte, lift, reads.start, reads.data_at, reads.data, heads.run]
+
+/-- A fragment that finds no place changes nothing after the expiry. -/
+theorem v6_keep_unplaced {now eff : U64} (reads : GatherReads p h at_f f start from_ data)
+    (some_ : 0 < data.length) (near : at_f.val ≤ 128) (room : start.val + data.length ≤ s.reasm.data_max.val)
+    (clock : (if now > s.host.now then now else s.host.now) = eff)
+    (expired : Ip.expire_key mem s (gatherKey h f) eff = ok s1)
+    (unplaced : Ip.unplaced mem s1 (gatherKey h f) = ok true) :
+    v6.keep mem s now cast p h at_f = ok (none, s1) := by
+  unfold v6.keep
+  simp only [fragment_of_some reads some_ near room, bind_ok, Std.uncurry_apply_pair, clock_run clock, expired, unplaced,
+    ↓reduceIte]
 
 section Join
 

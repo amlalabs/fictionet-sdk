@@ -29,7 +29,7 @@ private theorem drop_to_empty {owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 private theorem unreachable (idle : Idle s) {hop : fictionet_core.addresses.Address}
     (run : Ip.unreachable mem s hop = ok out) : Idle out := by
   obtain ⟨_, dropped, rfl⟩ := IpLayerDropTo.unreachable_ran run
-  cases Library.ok_inj ((drop_to_empty idle.icmp hop).symm.trans dropped)
+  cases Library.ok_inj ((drop_to_empty idle.owes.2 hop).symm.trans dropped)
   exact { idle with }
 
 private theorem silence (idle : Idle s) {silent : Bool} {hop : fictionet_core.addresses.Address}

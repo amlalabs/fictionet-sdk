@@ -85,7 +85,7 @@ theorem _root_.IpLayerTop.DefaultHops4.next (before : DefaultHops4 c₀ log st b
         cases ev <;> first | rfl | exact absurd trivial asks | exact absurd trivial silent
       unfold wholeEvent at is_
       split at is_ <;> cases is_ <;> first | exact still | rfl
-  · obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, -, -, _, _, _, -, -, -, each⟩, rfl⟩ := step
+  · obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, -, -, _, _, _, -, -, -, each⟩, rfl⟩ := step
     · exact hops.left same fun f inside _ => by simpa using inside
     · refine hops.made same rfl fun f inside four => .inr (.inr ⟨fun _ _ _ no => (by cases no), ⟨now, fits now rfl⟩, rfl, ?_⟩)
       exact .of_first (address := {}) routes four.long (fun _ _ => rfl) (fun to_ => by cases to_) (by

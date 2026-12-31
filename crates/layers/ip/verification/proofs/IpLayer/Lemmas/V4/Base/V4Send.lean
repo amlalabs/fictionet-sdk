@@ -30,9 +30,9 @@ structure V4SendPost
   run : v4.send mem s.host (from_, to_) msg data = ok h'
   kept : h' = { s.host with icmp := h'.icmp, ident4 := h'.ident4 }
   count : h'.icmp.count = s.host.icmp.count
+  most : h'.icmp.most = s.host.icmp.most
   outcome :
-    ((hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∨
-        s.host.icmp.len.val = s.host.icmp.count.val) ∧
+    (hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∧
       IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
     ∃ nh f out, hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = some nh ∧
@@ -72,12 +72,13 @@ theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re 
     {q : Whole.State} {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : List StackBoundary.Frame} {from_ to_ : U32}
     {x : Icmp4Message} {whole data : Slice U8} {most : Nat}
     (sent : Sent4 mem c s.host q.owed from_ to_ x whole data most (hop4For c e4 (redirOf s.host) from_ to_ 0#u8) h' owe)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : owe = [] ∨ q.messages < q.ring) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
   rw [sent.kept]
   exact IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed]
-    (by ip_frame_same [sent.count, sent.size]) (by ip_frame_same) (by
+    (by ip_frame_same [sent.count, sent.most, sent.size]) (by ip_frame_same) (by
       ip_frame_rest
+      case waits => exact (taken_sent sent.ends_le room).trans hinv.waits
       case owed => exact sent.owes
       case ident4Key => exact sent.key.trans hinv.ident4Key
       case owedOk =>
@@ -85,12 +86,13 @@ theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re 
         obtain ⟨_, hop, part⟩ := sent.part f member
         exact part.owed_ok sent.within hop e6 g4 g6)
 
-/-- `v4.send` queues an ICMPv4 message that fits its path for the next hop, or nothing, and keeps the invariant. -/
+/-- `v4.send` with room in the ring queues an ICMPv4 message that fits its path for the next hop, or nothing where there
+is none, and keeps the invariant. -/
 theorem v4_send_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : q.messages < q.ring)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (x : Icmp4Message)
     (hmsg_ok : Says4 msg data x) (hquote_ok : Quotes4 msg data)
@@ -101,11 +103,13 @@ theorem v4_send_spec
   obtain ⟨h', owe, went, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) hinv.owed
     hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok (by have := hinv.cfgOk.mtu_le; omega) path (by omega) within
     (next_hop4_of_inv hinv from_ to_)
-  have inv := sent.ip_inv hinv
+  have inv := sent.ip_inv hinv (.inr room)
   have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax
-  refine ⟨h', { run := went, kept := sent.kept, count := sent.count, outcome := ?_ }⟩
+  refine ⟨h', { run := went, kept := sent.kept, count := sent.count, most := sent.most, outcome := ?_ }⟩
   rcases sent.one fits (by have := hinv.icmpSizeMtu; omega) with ⟨rfl, why⟩ | ⟨nh, f, out, rfl, hop_, frame⟩
-  · exact .inl ⟨why, ids, by simpa using inv⟩
+  · have free : s.host.icmp.len.val < s.host.icmp.count.val := by
+      rw [hinv.placesFrozen, ← hinv.messages]; omega
+    exact .inl ⟨why.resolve_right free.ne, ids, by simpa using inv⟩
   · exact .inr ⟨nh, f, out, hop_, frame, ids, inv⟩
 
 end IpLayerV4

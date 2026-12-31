@@ -18,8 +18,12 @@ namespace StackAccept
 variable {held : List (Nat × Nat)} {claimed more : List (Nat × List U8)} {sent : List (List U8)} {frame : List U8}
   {f : StackBoundary.Frame} {last : Option StackBoundary.Frame}
 
-/-- The frame has no IPv4 message of ICMP or of IGMP, the two that IP writes for itself. -/
-def NotOfIp (frame : List U8) : Prop := word frame 12 = 0x0800 → octet frame 23 ≠ 1 ∧ octet frame 23 ≠ 2
+/-- `f` is an ICMP message for an IPv4 station. Of what IP sends for itself only these can go in fragments: a report of a group
+is short. -/
+def ownIcmp4 (f : StackBoundary.Frame) : Bool := f.nextHop.length == 4 && v4Protocol f.bytes == 1
+
+/-- The frame has no IPv4 message of ICMP. -/
+def NotOfIp (frame : List U8) : Prop := word frame 12 = 0x0800 → octet frame 23 ≠ 1
 
 /-- `frame` is of IPv4 and has the message `f`, as long as a header at least. -/
 structure Has (f : StackBoundary.Frame) (frame : List U8) : Prop where
@@ -47,6 +51,10 @@ theorem Has.carried (has : Has f frame) {hop : U32} (same : f.nextHop = natBytes
     · exact .inl ⟨station, legal all⟩
     · exact .inr station
 
+theorem Has.protocol (has : Has f frame) : octet frame 23 = v4Protocol f.bytes := by
+  obtain ⟨_, octets⟩ := has.octets
+  exact octet_carried (i := 9) octets (by have := has.long; omega)
+
 /-- The frames of two fragments of one datagram say so. -/
 theorem Has.ofOneDatagram {g : StackBoundary.Frame} {frame' : List U8} (has : Has f frame) (has' : Has g frame')
     (same : Host.key4 g.bytes = Host.key4 f.bytes) : OfOneDatagram frame frame' := by
@@ -62,51 +70,45 @@ theorem Has.ofOneDatagram {g : StackBoundary.Frame} {frame' : List U8} (has : Ha
   · rw [long_carried (i := 16) octets (by omega), long_carried (i := 16) octets' (by omega)]
     simp only [be32_slice]; exact congrArg (beNat · 0 4) destination.symm
 
-/-- When `last`, the last message that IP sent of its own, is of IPv4, one of the frames `sent` carried it, and none after that has
-a message of IP's own. -/
+/-- One of the frames `sent` carried `last`, the last ICMP message that IP sent for itself to an IPv4 station, and none after that
+has one. -/
 def LastLeft (claimed : List (Nat × List U8)) (sent : List (List U8)) (last : Option StackBoundary.Frame) : Prop :=
-  ∀ f ∈ last, f.nextHop.length = 4 →
-    ∃ before frame after, sent = before ++ frame :: after ∧ Carried claimed f frame ∧ ∀ x ∈ after, NotOfIp x
+  ∀ f ∈ last, ∃ before frame after, sent = before ++ frame :: after ∧ Carried claimed f frame ∧ ∀ x ∈ after, NotOfIp x
 
 theorem LastLeft.mono (left : LastLeft claimed sent last) (grows : claimed ⊆ more) : LastLeft more sent last := by
-  intro f is four
-  obtain ⟨before, frame, after, split, carried, rest⟩ := left f is four
+  intro f is
+  obtain ⟨before, frame, after, split, carried, rest⟩ := left f is
   obtain ⟨hop, same, station⟩ := carried.station
   refine ⟨before, frame, after, split, { carried with station := ⟨hop, same, ?_⟩ }, rest⟩
   split_ifs at station ⊢
   · exact station
   · exact station.imp_right fun there => grows there
 
-/-- A frame of Link or of a transport went. -/
+/-- A frame of Link or of a transport went, or a report of a group. -/
 theorem LastLeft.other (left : LastLeft claimed sent last) (other : NotOfIp frame) : LastLeft claimed (sent ++ [frame]) last := by
-  intro f is four
-  obtain ⟨before, w, after, rfl, carried, rest⟩ := left f is four
+  intro f is
+  obtain ⟨before, w, after, rfl, carried, rest⟩ := left f is
   refine ⟨before, w, after ++ [frame], by simp, carried, fun x inside => ?_⟩
   rcases List.mem_append.mp inside with old | new
   · exact rest x old
   · rwa [List.mem_singleton.mp new]
 
 /-- A message of IP's own went. -/
-theorem LastLeft.own (carried : f.nextHop.length = 4 → Carried claimed f frame) : LastLeft claimed (sent ++ [frame]) (some f) := by
-  rintro _ ⟨⟩ four
-  exact ⟨sent, frame, [], rfl, carried four, nofun⟩
+theorem LastLeft.own (carried : Carried claimed f frame) : LastLeft claimed (sent ++ [frame]) (some f) := by
+  rintro _ ⟨⟩
+  exact ⟨sent, frame, [], rfl, carried, nofun⟩
 
 /-- **The frame of a later fragment `g` goes along with that of `f`, the one before it.** It goes to the station that the hop of
 both has now (`station`), and this hop is the destination if it is a broadcast address now (`legal`). -/
 theorem LastLeft.goesAlong {g : StackBoundary.Frame} (left : LastLeft claimed sent (some f))
-    (datagram : Host.key4 g.bytes = Host.key4 f.bytes)
-    (more : v4MF f.bytes = true)
-    (hops : f.nextHop = g.nextHop) (has : Has g frame) (own : v4Protocol g.bytes = 1 ∨ v4Protocol g.bytes = 2) {hop : U32}
+    (datagram : Host.key4 g.bytes = Host.key4 f.bytes) (more : v4MF f.bytes = true)
+    (hops : f.nextHop = g.nextHop) (has : Has g frame) (own : v4Protocol g.bytes = 1) {hop : U32}
     (same : g.nextHop = natBytes 4 hop.val) (station : GoesToStation held claimed hop.val frame)
     (legal : ToAll held hop.val → hop.val = StackAccept.long frame 30) : GoesAlong held claimed sent frame := by
-  obtain ⟨before, earlier, after, rfl, carried, rest⟩ := left f rfl (by rw [hops, same]; simp)
+  obtain ⟨before, earlier, after, rfl, carried, rest⟩ := left f rfl
   have one := carried.toHas.ofOneDatagram has datagram
   refine ⟨before, earlier, after, rfl, fun x inside is => ?_, one, ?_, ?_⟩
-  · obtain ⟨not1, not2⟩ := rest x inside is.1
-    obtain ⟨_, octets⟩ := has.octets
-    have protocol : octet frame 23 = v4Protocol g.bytes := octet_carried (i := 9) octets (by have := has.long; omega)
-    rw [is.2.2.2.1, protocol] at not1 not2
-    exact own.elim not1 not2
+  · exact rest x inside is.1 (is.2.2.2.1.trans (has.protocol.trans own))
   · obtain ⟨_, octets⟩ := carried.octets
     have flags : octet earlier 20 = byteAt f.bytes 6 := octet_carried (i := 6) octets (by have := carried.long; omega)
     rw [v4MF, decide_eq_true_iff, ← flags] at more

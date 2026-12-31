@@ -109,17 +109,17 @@ theorem ipNativeRoutedStep_reports4 {c₀ : fictionet_layer_ip.Config} {st st' :
 /-- Each IPv4 message that an event of a run makes answers a packet that came, or is the error about the datagram
 that the transport handed back in this event: it goes to that packet's sender, an Echo Reply with the identifier and
 the sequence number of the request, an error with the header it is about. A message put together has its first
-octets from one packet by `block`, which also says what else the rules leave open. Not said: a group call's own reports, which answer nothing. -/
+octets from one packet by `block`, which also says what else the rules leave open. -/
 theorem ipNativeRoutedStep_answers4 {c₀ : fictionet_layer_ip.Config} {came : List Whole.Below} {st st' : IpEvolvedState}
     {e : IpNativeRoutedEv} {f : StackBoundary.Frame} (began : Began4 came st.q)
     (step : IpNativeRoutedStep c₀ st e st') (block : e.PlainAnswer4 st) (mtu : 34 ≤ c₀.mtu.val) (member : f ∈ owedMade e)
-    (called : ∀ change, e ≠ .evolved (.setting (.group change))) (version : byteAt f.bytes 0 / 16 ≠ 6) :
+    (version : byteAt f.bytes 0 / 16 ≠ 6) :
     (∃ p, Came4 (came ++ ipNativeRoutedTakes c₀ e) p ∧ Answers4 p f.bytes) ∨
       ∃ now p link why owe address,
         e.rule = some (.handBack4 now p link why owe, address) ∧ f ∈ owe ∧ Reports4 p f.bytes := by
   cases e with
   | orderedExpire4 now k owe =>
-    obtain ⟨r, held, v4, _, _, ⟨rfl, _⟩ | ⟨z, zero, _, _, _, _, _, full, out, x, error, cut, carries, _⟩, _⟩ := step
+    obtain ⟨r, held, v4, _, _, ⟨rfl, _⟩ | ⟨z, zero, _, _, _, _, full, out, x, error, cut, carries, _⟩, _⟩ := step
     · cases member
     · obtain ⟨_, p, link, input, _, rfl, _⟩ := (began k r held v4).1 z zero
       exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩,
@@ -151,10 +151,7 @@ theorem ipNativeRoutedStep_answers4 {c₀ : fictionet_layer_ip.Config} {came : L
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member
     | configuredExpire4 => cases timed
-    | setting ev =>
-      cases ev with
-      | group change => exact absurd rfl (called change)
-      | _ => cases member
+    | setting ev => cases ev <;> cases member
     | _ => cases member
 
 end IpLayerTop

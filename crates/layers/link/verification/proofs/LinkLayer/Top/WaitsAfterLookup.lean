@@ -149,6 +149,20 @@ private theorem want_looks_up (eth : EthernetAt a) (same : now.val ≤ a.now.val
       have warm : cold = false := Bool.eq_false_iff.mpr fun is => Bool.false_ne_true (cools.mpr (coolsAt.mp is))
       exact ⟨⟨single, warm ▸ readAt, addressed, unheld⟩, ran⟩
 
+/-- Link answers `Later` for no IPv4 group. -/
+theorem later_no_group4 (eth : EthernetAt a) {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize}
+    (to_ : request.next_hop = .V4 hop) {headed : lm.State} (later : lm.layer.header a request = ok (.Later, headed)) :
+    (hop.val[0]'(by simp)).val / 16 ≠ 14 := by
+  cases (header_effect lm.mem a request _).mp (header_answer_of_ok lm.mem a headed request _ later) with
+  | v6 _ _ _ hop6 => rw [to_] at hop6; cases hop6
+  | v4 _ _ hop4 send =>
+    obtain rfl := fictionet_core.addresses.Address.V4.inj (hop4.symm.trans to_)
+    cases send with
+    | waiting destination =>
+      obtain ⟨_, _, _, _, inv⟩ := eth.compared
+      obtain ⟨-, single, -⟩ := destination_v4_none_group_spec a _ inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid destination
+      simpa [_root_.Link.byteAt, _root_.Link.ofWire] using single
+
 /-- With nothing queued, Link wakes for the timers alone. -/
 theorem plainWake_val (frames : b.owed_len = 0#usize) (notices : b.owed_up_len.val = 0) :
     (plainWake b).val = min b.arp_due.val b.due.val := by

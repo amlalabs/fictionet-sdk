@@ -114,7 +114,7 @@ theorem bare_ip_loopback_egress_sends_one {im : IpMemory} (s next : ifaceOn! lm 
       vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ ss false =
       ok ((true, false), next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
     have owes : StackEffect.owesNow next.stack = ok false :=
-      (udp_step_sent_stays_or_owes_nothing send lower.icmpEmpty lower.noNotices).resolve_left fun stays => nomatch stays.2
+      (udp_step_sent_stays_or_owes_nothing send lower.owesNone lower.noNotices).resolve_left fun stays => nomatch stays.2
     have readTime : Stack.impl.last_now lm.mem im.mem s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
     have exactTurn : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =

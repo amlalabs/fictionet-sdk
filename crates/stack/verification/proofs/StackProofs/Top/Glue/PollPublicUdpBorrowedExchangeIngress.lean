@@ -63,7 +63,7 @@ private theorem borrow_poll2_finish_cycle
     (hLastLe : iface2.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface2.stack.turn = .First)
     (lookups : iface2.stack.lookups = .Last)
-    (hIcmp : iface2.stack.ip.host.icmp.len = 0#usize)
+    (hIcmp : IpEffect.OwesNone iface2.stack.ip.host)
     (hR4 : iface2.stack.ip.host.routes4_len = 0#usize)
     (hR6 : iface2.stack.ip.host.routes6_len = 0#usize)
     (hPmtu4 : iface2.stack.ip.host.has_pmtu4 = false)
@@ -162,7 +162,7 @@ private theorem borrow_poll2_finish_cycle
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := true) (tcpIdle := false)
     (start := ⟨{ iface2 with local_turns := 0#u8 }, ⟨[], none⟩, sPull⟩) (before := true)
-    ⟨_, _, _, _, .idle hIcmp (StackEffect.Tx.instant_lt_never hLastLe hReasm), .ready hLowerDrain (.stop hRound),
+    ⟨_, _, _, _, .idle hIcmp.2 (StackEffect.Tx.instant_lt_never hLastLe hReasm), .ready hLowerDrain (.stop hRound),
       thenOk (StackEffect.quiet_unasked (s := iface3) lookups owes _) rfl⟩
   let s₇ : AppBorrowSockets :=
     { sAfterTcp with
@@ -381,7 +381,7 @@ theorem borrowed_udp_loopback_poll2_ingress
       p1.generationEq p1.tcpRepOwed p1.tcpDefMask rfl p1.udpSendErr hQEmptyLen rfl
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
     borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
-      p1.turnFirst p1.lookups p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
+      p1.turnFirst p1.lookups p1.ipOwesNone p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
       p1.ipWantWake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
       p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRepOwed p1.tcpRoomGiven
       p1.udpLeaving

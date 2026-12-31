@@ -119,7 +119,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   have answers {host : StackHost im} {es : List IpNativeRoutedEv} {q : Whole.State}
       (suffix : RoutedV4Suffix c₀ st (hostIds s.host) (max (callTime now) s.host.now.val) es (hostIds host) q)
       (obs : RoutedV4Obs c₀ es [] [] []) (ready' : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host } q)
-      (room : host.icmp.len.val < host.icmp.count.val) :
+      (room : host.icmp.len.val < host.icmp.most.val) :
       ∃ host', v4.deliver (ipMem im) host (callNow now) header { cast := .Ours, link } p = ok (.Done, host') ∧
         RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link .Done
           { s with host := host' } := by
@@ -189,17 +189,17 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
             (.icmp4 (by rw [kind]; decide)))))
         (obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl) (reads.2.2.2.1.trans rfl)))
         ⟨inv, v6, fresh, clean6, clock⟩
-  by_cases full : s.host.icmp.count.val ≤ s.host.icmp.len.val
+  by_cases full : s.host.icmp.most.val ≤ s.host.icmp.len.val
   · obtain ⟨host, drops, left, settled⟩ := ready.inv.routed.settles (callNow now)
     obtain ⟨_, _, suffix, obs, ready', dated⟩ := settle_suffix base ready (t := max (callTime now) s.host.now.val)
       (by rw [callNow_callNow, atCall]) settled
     have run := deliver_echo4_full taken protocol valid length kind link full settled.run
-    by_cases still : host.icmp.count.val ≤ host.icmp.len.val
+    by_cases still : host.icmp.most.val ≤ host.icmp.len.val
     · have clock (late : (callNow now).val ≤ s.host.now.val) : host.now = s.host.now :=
         settled.clock.elim (congrArg (·.now) ·.2) fun moved => UScalar.eq_of_val_eq
             (by rw [moved.2, callNow_callNow, Nat.max_eq_right late])
       refine goes (s' := { s with host }) (by rw [run, ite_eq_left still]) rfl (.waiting (fun T is => ?_)
-        (settled.owes.mp (settled.inv.owed.count_pos.trans_le still)) still suffix
+        (settled.owes.mp ((settled.inv.ringFrozen ▸ settled.inv.ringPos).trans_le still)) still suffix
         (entered.imp_right fun late =>
           have here := (congrArg UScalar.val (clock late)).trans ((Nat.max_eq_right late).symm.trans atCall)
           ⟨here, dated here⟩) obs ready')

@@ -22,8 +22,8 @@ theorem v6_echo_whole_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
     v6.echo_whole mem host now header at_ p =
       match read with
       | some (.V6EchoRequest _ request) => do
-        let host1 ← if host.icmp.len >= host.icmp.count then Host.settle_owed mem host now else ok host
-        v6.echo mem host1 header at_ request p
+        let (room, host1) ← Host.room_for_answer mem host now
+        if room then v6.echo mem host1 header at_ request p else ok host1
       | _ => ok host := by
   conv_lhs => unfold v6.echo_whole; rw [reads, bind_ok]
   cases read with

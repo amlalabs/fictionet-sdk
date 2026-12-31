@@ -340,7 +340,7 @@ private theorem v4_report_counts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb 
   cases own <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.uncurry_apply_pair] <;> answer_steps
   all_goals first
     | exact .inl within
-    | have checked := room_for_error_frame (mem := mem) (host := host) (now := now) (by assumption)
+    | have checked := room_for_answer_frame (mem := mem) (host := host) (now := now) (by assumption)
       have stays := congrArg (fun r => r.limit4) checked.1
       dsimp only at stays
       first

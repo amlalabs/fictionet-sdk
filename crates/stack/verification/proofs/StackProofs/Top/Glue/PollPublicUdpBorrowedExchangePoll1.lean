@@ -72,7 +72,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     (hRedir : iface1.stack.ip.host.redirect4_set = false)
     (hR4 : iface1.stack.ip.host.routes4_len = 0#usize)
     (hR6 : iface1.stack.ip.host.routes6_len = 0#usize)
-    (hIcmp : iface1.stack.ip.host.icmp.len = 0#usize)
+    (hIcmp : IpEffect.OwesNone iface1.stack.ip.host)
     (hPmtu4 : iface1.stack.ip.host.has_pmtu4 = false)
     (hPmtu6 : iface1.stack.ip.host.has_pmtu6 = false)
     (hPayMax4 : iface1.stack.ip.host.payload_max.1 = 1480#u32)
@@ -383,7 +383,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
     (start := ⟨{ iface1 with local_turns := 0#u8 }, ⟨[], none⟩, sPull⟩) (before := false)
-    ⟨_, _, _, _, .idle hIcmp (StackEffect.Tx.instant_lt_never hLastLe hReasm), .ready hLowerDrain (.stop hRound1),
+    ⟨_, _, _, _, .idle hIcmp.2 (StackEffect.Tx.instant_lt_never hLastLe hReasm), .ready hLowerDrain (.stop hRound1),
       thenOk (StackEffect.quiet_last (s := iface2) lookups (StackEffect.goesOn_later owes noWake (by decide)) _) rfl⟩
   let s₆ : AppBorrowSockets := { sAfterUdp with
     tcp := { sAfterUdp.tcp with
@@ -461,7 +461,7 @@ structure Poll1EgressOut {im : IpMemory} (iface1 iface2 : ifaceOn! lm im)
   ipV4Len : iface2.stack.ip.host.v4_len = 1#usize
   ipV4Head : iface2.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr
   ipV6Len : iface2.stack.ip.host.v6_len = 0#usize
-  ipIcmpLen : iface2.stack.ip.host.icmp.len = 0#usize
+  ipOwesNone : IpEffect.OwesNone iface2.stack.ip.host
   ipRoutes4Len : iface2.stack.ip.host.routes4_len = 0#usize
   ipRoutes6Len : iface2.stack.ip.host.routes6_len = 0#usize
   ipHasPmtu4 : iface2.stack.ip.host.has_pmtu4 = false

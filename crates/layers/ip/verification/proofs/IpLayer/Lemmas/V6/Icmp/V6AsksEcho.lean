@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.Room
 import IpLayer.Lemmas.V6.Icmp.V6MessageOf
 
 /-! # Whether an ICMPv6 message is an Echo Request (`v6.asks_echo`) -/
@@ -67,13 +68,32 @@ theorem v6_asks_echo_true {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {d 
   obtain ⟨asks, run, reads⟩ := v6_asks_echo_spec h at_ d h40 hle hend hsrc hdst hlim
   rw [run, reads.2 ⟨kind, whole⟩]
 
-/-- The message goes on at once unless it asks for a place and none is free. -/
-theorem v6_goes_on {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {d : Slice U8} {asks : Bool} {len count : Usize}
-    (run : v6.asks_echo h at_ d = ok asks) (free : ¬ (asks = true ∧ len ≥ count)) :
-    (if len ≥ count then v6.asks_echo h at_ d else ok false) = ok false := by
-  split
-  · rename_i full
-    rw [run, Bool.eq_false_iff.mpr fun yes => free ⟨yes, full⟩]
-  · rfl
+section Deliver
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+/-- Only an Echo Request waits for a place. Any other ICMPv6 message is read at once. -/
+theorem v6_deliver_icmp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (link : fictionet_interface_packets.LinkCast)
+    {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {d : Slice U8} {asks : Bool} (tail : h.tail = .Upper 58#u8 at_)
+    (short : ¬ h.end > UScalar.cast .Usize core.num.U32.MAX) (asked : v6.asks_echo h at_ d = ok asks) :
+    v6.deliver mem host now h link false d =
+      let reads := fun host => do
+        let (now1, host1) ← Host.tick mem host now
+        v6.icmp mem host1 now1 false d
+      if asks then do
+        let (room, host1) ← Host.room_for_answer mem host now
+        if room then reads host1 else ok (.Done, host1)
+      else reads host := by
+  unfold v6.deliver
+  rw [tail]
+  simp only [lift, bind_ok, short, ↓reduceIte, show (58#u8 : U8) = v6.ICMP6 by
+    unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl, IpEffect.is_full_eq, asked]
+  by_cases full : host.icmp.len >= host.icmp.most
+  · simp only [full, decide_true, ↓reduceIte]
+  · rw [IpEffect.room_for_answer_free (not_le.mp full)]
+    simp only [full, decide_false, Bool.false_eq_true, bind_ok, Std.uncurry_apply_pair, ↓reduceIte, ite_self]
+
+end Deliver
 
 end IpLayerV6

@@ -78,22 +78,30 @@ theorem lower_drain_walked {i : p.Iface} {set : p.Sockets} {s s' : stackOn! p.li
     ProducedRun p now steps dev dev' fun a b =>
       LowerDrain (recordingDevice p.driver) now s (dev, a) before s' (dev', b) continues changed := by
   have last {s after : stackOn! p.link p.ip} {dev dev' : p.D} {went : iface.Went} {steps : Steps}
-      (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s now dev = ok (went, after, dev')) (ends : went ≠ .Sent)
+      (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s now dev = ok (went, after, dev'))
+      (ends : ¬ GoesOn went after)
       (made : LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps) : ProducedRun p now steps dev dev' fun a b =>
         iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem (recordingDevice p.driver) s now (dev, a) = ok (went, after, dev', b) := by
     cases made with
     | last ran _ made => cases Library.ok_inj (step.symm.trans ran); exact lower_step_walked ran made
-    | sent ran => exact (ends (Library.ok_pair_inj (step.symm.trans ran)).1).elim
+    | next ran goes => cases Library.ok_inj (step.symm.trans ran); exact (ends goes).elim
   induction run generalizing steps with
-  | idle step => exact (last step nofun made).imp fun _ _ => .idle
-  | retry step => exact (last step nofun made).imp fun _ _ => .retry
-  | blocked step => exact (last step nofun made).imp fun _ _ => .blocked
+  | idle step eased =>
+    exact (last step (by simp [GoesOn, eased.not_pressed]) made).imp fun _ _ again => .idle again eased
+  | retry step => exact (last step (by simp [GoesOn]) made).imp fun _ _ => .retry
+  | blocked step => exact (last step (by simp [GoesOn]) made).imp fun _ _ => .blocked
   | sent step _ ih =>
     cases made with
-    | last ran ends => exact (ends (Library.ok_pair_inj (ran.symm.trans step)).1).elim
-    | sent ran made then_ =>
+    | last ran ends => cases Library.ok_inj (step.symm.trans ran); exact (ends (.inl rfl)).elim
+    | next ran _ made then_ =>
       cases Library.ok_inj (step.symm.trans ran)
       exact (lower_step_walked ran made).then (ih then_) fun _ _ _ => .sent
+  | dropped step fewer _ ih =>
+    cases made with
+    | last ran ends => cases Library.ok_inj (step.symm.trans ran); exact (ends (.inr ⟨rfl, fewer⟩)).elim
+    | next ran _ made then_ =>
+      cases Library.ok_inj (step.symm.trans ran)
+      exact (lower_step_walked ran made).then (ih then_) fun _ _ _ again => .dropped again fewer
 
 variable {isIp : Bool}
 

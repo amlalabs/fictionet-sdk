@@ -62,7 +62,7 @@ theorem OneAddress.away {st : IpEvolvedState} (one : OneAddress st) (run : Contr
     obtain rfl := List.mem_singleton.mp there
     exact absurd (beq_iff_eq.mp is) (by decide)
   · obtain ⟨_, inside, is⟩ := List.any_eq_true.mp own
-    have long := held_sixteen run.runs ⟨rfl, rfl⟩ _ inside
+    have long := held_sixteen (runs_any_start run.runs) ⟨rfl, rfl⟩ _ inside
     rw [← beq_iff_eq.mp is] at long
     cases long
   · cases (one.takes_none _ _).symm.trans takes

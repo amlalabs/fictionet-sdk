@@ -64,8 +64,7 @@ private theorem CallRan.left_row (c : CallRan o s n call m next seen entries cal
     {row : PublicStepRow p} (inside : row ∈ rows) {sent : List (List U8)}
     (left : LastLeft (toldBy g step) sent (lastOwn row.before.ipLog)) {by_ : IpCallAt p.ip}
     (one : ipCallsWriting row.step.calls = [by_]) {frame : List U8} (wrote : WroteFrame p (row.step.kind, by_) frame) :
-    LastLeft (toldBy g step) (sent ++ [frame]) (((ipOwedOutputs row.before.ipLog ++ ipCallsSent row.step.calls).map
-        Prod.snd).getLast?) := by
+    LastLeft (toldBy g step) (sent ++ [frame]) (lastIcmp4 (ipOwedOutputs row.before.ipLog ++ ipCallsSent row.step.calls)) := by
   obtain ⟨stands, part, _, within, follows, -⟩ := rows_stand steps row inside
   have first := (List.prefix_append ..).trans within
   have medium : row.before.base.medium = .Ethernet := by rw [follows.base]; exact ethernet
@@ -76,15 +75,22 @@ private theorem CallRan.left_row (c : CallRan o s n call m next seen entries cal
     have starts := listed.turn_starts (List.mem_map_of_mem inside) states
     obtain ⟨_, at_⟩ := stands.starts turn states
     have alone : ipCallsWriting [by_] = [by_] := ipCallsFraming_alone by_wrote.1
-    obtain ⟨other, none_⟩ | ⟨_, f, sends, front, -, carries⟩ := LowerProduced.sent made (by rw [alone]; simp) at_.lower.called
+    obtain ⟨other, none_⟩ | ⟨_, f, sends, front, four, carries⟩ := LowerProduced.sent made (by rw [alone]; simp) at_.lower.called
       (at_.lower.medium.trans medium) (at_.lower.hasSettings ((congrArg (·.2.1) starts.apart).trans starts.settled)).broadcasts
       (fun _ member live => c.heard listed inside first follows states (at_.row_named medium member live)) at_.front
     · rw [alone] at none_
       rw [none_, List.append_nil]
       exact left.other fun ipv4 => absurd ipv4 other
     · rw [alone] at sends
-      rw [sends, List.map_append, List.map_singleton, List.getLast?_concat]
-      refine .own fun four => ?_
+      rw [sends, lastIcmp4_concat]
+      split
+      case isFalse other =>
+        refine left.other fun ipv4 is => other ?_
+        have hop := four ipv4
+        simp [ownIcmp4, hop, (carries hop (front hop).long).1.protocol.symm.trans is]
+      rename_i icmp
+      have four : f.nextHop.length = 4 := by simp only [ownIcmp4, Bool.and_eq_true, beq_iff_eq] at icmp; exact icmp.1
+      refine .own ?_
       obtain ⟨has, hop, same, station⟩ := carries four (front four).long
       obtain ⟨-, -, _, octets⟩ := id has
       exact has.carried same station fun all => ((front four).legal hop same ((bcastHop4_iff _ _).mpr all)).trans
@@ -122,7 +128,7 @@ theorem CallRan.left_after (c : CallRan o s n call m next seen entries calls ite
     {a b : List (PublicStepRow p)} (split_ : rows = a ++ b) {wrote : List (List U8)}
     (made : List.Forall₂ (WroteFrame p) (stepsWriting (a.map (·.step))) wrote) :
     LastLeft (toldBy g step) (g.sent.map Prod.snd ++ wrote)
-      (((ipOwedOutputs m.ipLog ++ ipCallsSent (ipCallsOf (a.map (·.step)))).map Prod.snd).getLast?) := by
+      (lastIcmp4 (ipOwedOutputs m.ipLog ++ ipCallsSent (ipCallsOf (a.map (·.step))))) := by
   induction a using List.reverseRecOn generalizing b wrote with
   | nil =>
     cases made

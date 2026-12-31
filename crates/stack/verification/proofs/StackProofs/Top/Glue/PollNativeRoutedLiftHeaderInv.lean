@@ -125,7 +125,7 @@ structure IpNativeRoutedHeaderPost
         (ipLayer im).wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
         s'.host.now.val = max (Machines.callTime now) s.host.now.val ∧
-        s'.host.icmp.count = s.host.icmp.count ∧
+        s'.host.icmp.count = s.host.icmp.count ∧ s'.host.icmp.most = s.host.icmp.most ∧
         s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧ q'.owed = q.owed ∧
         (IpNativeStaticRoutes6Clean r6 q.paths → IpNativeStaticRoutes6Clean r6 q'.paths) ∧
         (match rq.destination with
@@ -314,7 +314,7 @@ theorem ipNativeRoutedInv_header_v4
                     henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                   exact ⟨{ s with host := host_new }, out',
                     { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
-                    hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
+                    hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], by simp [hicmp_n], rfl, rfl, rfl,
                     id,
                     by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, rfl⟩,
                     hmkInv q.paths hinv.paths rfl⟩

@@ -52,15 +52,23 @@ private theorem v6.transport_length {header protocol at_ link}
     rw [(Counted.run_pure_value_ok h).1]
     exact Counted.len_le_index_range_to (by assumption)
 
+private theorem v6.icmp_length {fragments}
+    (h : (v6.icmp mem host now fragments p).run = ok ((.Up up, after), cost)) :
+    refusalInputLength (.Neither up) ≤ p.length := by
+  unfold v6.icmp at h
+  run_walk h
+  all_goals cases (Counted.run_pure_value_ok h).1
+  all_goals exact v6.quoted_length (by assumption)
+
 private theorem v6.deliver_length {header link fragments}
     (h : (v6.deliver mem host now header link fragments p).run = ok ((.Up up, after), cost)) :
     refusalInputLength (.Neither up) ≤ p.length := by
-  unfold v6.deliver v6.icmp at h
+  unfold v6.deliver at h
   run_walk h
-  all_goals cases (Counted.run_pure_value_ok h).1
   all_goals first
-    | exact v6.quoted_length (by assumption)
-    | exact v6.transport_length (by assumption)
+    | exact v6.icmp_length h
+    | cases (Counted.run_pure_value_ok h).1; done
+    | cases (Counted.run_pure_value_ok h).1; exact v6.transport_length (by assumption)
 
 theorem Host.arrive_local_length (h : (Host.arrive_local mem host now p).run = ok ((.Up up, after), cost)) :
     refusalInputLength (.Neither up) ≤ p.length := by

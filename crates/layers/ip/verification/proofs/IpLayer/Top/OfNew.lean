@@ -16,19 +16,26 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem ring_of_new (new : Ip.new mem config limits arenas = ok (some s)) (run : Ip.configured mem s = ok out) :
-    out.host.icmp.count = limits.messages := by
-  obtain ⟨_, run⟩ := IpEffect.configured_to_run mem s out run
-  rw [run.outEq]
+/-- The places for the ordinary messages are those asked for but one for each reassembly. -/
+theorem places_of_new (new : Ip.new mem config limits arenas = ok (some s)) :
+    limits.messages.val = s.host.icmp.most.val + limits.slots.val := by
   cases (IpEffect.ip_new_effect mem _ _ _ _).mp new with
   | created _ layoutCall _ icmpNew hostNew _ hostEq _ =>
-    change s.host.icmp.count = _
     obtain ⟨_, host⟩ := (IpEffect.host_new_effect mem _ _ _ _ _ _ _ _).mp hostNew
-    unfold icmp.Icmp.new at icmpNew
-    obtain ⟨_, _, icmpNew⟩ := Library.bind_ok_inv icmpNew
-    obtain ⟨_, _, icmpNew⟩ := Library.bind_ok_inv icmpNew
-    rw [hostEq, host.outEq, ← (layout_of layoutCall).messages, ← Result.ok_injective icmpNew]
-    rfl
+    obtain ⟨_, ring⟩ := IpEffect.icmp_new_to_run mem _ _ _ _ icmpNew
+    have asked := layout_of layoutCall
+    rw [hostEq, host.outEq, ← asked.messages, ← asked.slots]
+    have := Library.sub_ok_val ring.mostEq
+    simp only [IpEffect.hostNewState]
+    omega
+
+/-- A configuration leaves them. -/
+theorem ring_of_new (new : Ip.new mem config limits arenas = ok (some s)) (run : Ip.configured mem s = ok out) :
+    limits.messages.val = out.host.icmp.most.val + limits.slots.val := by
+  obtain ⟨_, run⟩ := IpEffect.configured_to_run mem s out run
+  rw [run.outEq]
+  change _ = s.host.icmp.most.val + _
+  exact places_of_new new
 
 theorem no_redirect_of_configured (run : Ip.configured mem s = ok out) : redirOf out.host = none := by
   obtain ⟨_, run⟩ := IpEffect.configured_to_run mem s out run

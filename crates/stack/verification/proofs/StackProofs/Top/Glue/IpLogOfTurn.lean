@@ -121,7 +121,7 @@ private theorem aimed_of_link (on : ipOffTurn es = []) {ev : IpEvolvedEv} (here 
     exact ⟨asked, taken, by cases asked <;> exact is⟩
   · cases ev with
     | normal ev | routed ev | taken ev => cases ev <;> first | exact (off rfl).elim | cases own
-    | configuredOut | configuredOutUnsent => exact (off rfl).elim
+    | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent => exact (off rfl).elim
     | _ => cases own
 
 /-- **In a turn each datagram for the link is one that a transport asked for.** -/

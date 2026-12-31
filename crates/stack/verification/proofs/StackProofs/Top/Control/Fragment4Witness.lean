@@ -69,7 +69,7 @@ private theorem newcomer_step : IpNativeRoutedStep settings (hostWith full) newc
   have more : (piece4 icmp4Frag0).more = true := by decide +kernel
   refine normal (by simp [Whole.Ev.Reconfig]) (by not_sets_host) rfl
     ⟨rfl, ?_, ⟨?_, by unfold SourceRouteAllowed4; decide +kernel⟩, ?_, ?_, ?_, opened,
-      .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩, .inl ⟨not_finished_of_last_none opened rfl, ?_⟩⟩
+      .inl ⟨fun r there => ?_, ⟨.inl rfl, fun _ e there => ?_⟩, ?_⟩, .inl ⟨not_finished_of_last_none opened rfl, ?_⟩⟩
   · unfold WellFormed4 ChecksumVerifies; decide +kernel
   · unfold Clean4 optionsFault4 routeOpen4; decide +kernel
   · unfold Addressed4; decide +kernel

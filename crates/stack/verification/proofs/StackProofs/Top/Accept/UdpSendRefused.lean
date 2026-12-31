@@ -45,12 +45,12 @@ private theorem refused_of_ends (stands : StandsWith o s n before m g r) (valid 
   rcases why with away | ⟨holds, none_⟩
   case inr =>
     exact .noRoute source (asks_of_ends stands valid minted log selected read found (.inr holds))
-      ((hop_iff_reaches stands.reached stands.holds.ip log (sameFamily_iff.mp family)).imp fun _ is => is.imp_right fun same has =>
+      ((hop_iff_reaches stands.reached stands.holds log (sameFamily_iff.mp family)).imp fun _ is => is.imp_right fun same has =>
         Bool.false_ne_true (Library.ok_inj (none_.symm.trans ((stands.reached.reaches_eq _ _).trans (congrArg ok (same.mp has))))))
   have named (at_ : to_.local = some source ∨ g.bound handle = some source) :
       DatagramRefused s r' g before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val handle len.val to_ .Unaddressable := by
     refine .source source at_ (.inr (away.imp unspecified_iff.mpr fun missing => ?_))
-    rw [ipHas_iff stands.reached stands.holds.ip log, not_and_not_right] at missing
+    rw [ipHas_iff stands.reached stands.holds log, not_and_not_right] at missing
     exact (Classical.em _).elim (fun held => .inr (missing held)) .inl
   cases sourced with
   | named own =>
@@ -58,7 +58,7 @@ private theorem refused_of_ends (stands : StandsWith o s n before m g r) (valid 
     | inCall asked => exact named (.inl (udpNamed_some asked))
     | bound _ at_ => exact named (.inr (address.symm.trans at_))
     | wildcard asked at_ => simp [udpSourceLeft, show udpNamed to_ = none from asked, at_] at own
-  | nothing _ picked => exact .noSource (noSource_of_none stands.reached valid stands.holds.ip log picked)
+  | nothing _ picked => exact .noSource (noSource_of_none stands.reached valid stands.holds log picked)
   | chosen _ picked =>
     cases from_ with
     | bound asked | wildcard asked => cases asked

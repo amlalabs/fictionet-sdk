@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Accept.RunSettingsOne
+import StackProofs.Top.Control.AnyStart
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
 import UdpLayer.Top.RowsMade
@@ -28,6 +29,7 @@ structure HoldsSettings (s : Settings) (m : PublicModel p) : Prop where
   medium : s.medium = m.base.medium
   link : s.link = m.base.linkCfg
   ip : s.ip = m.base.ipCfg
+  messages : ∀ q, m.base.ipStart q → q.ring = s.messages
   tcp : s.tcp = m.base.tcpCfg
   tcpKey : s.tcpKey = m.base.tcpKey
   cookieKey : s.cookieKey = m.base.cookieKey
@@ -41,6 +43,20 @@ theorem HoldsSettings.udpRows {s : Settings} {state : p.State} {m : PublicModel 
   obtain ⟨_, _, there, _⟩ := reached.udp.aligned
   rw [← there.body.all, sockets_of_run there.run, holds.udpPlaces]
 
+/-- The start of the model's record of IP is one the settings allow. -/
+theorem HoldsSettings.ipStart {s : Settings} {m : PublicModel p} (holds : HoldsSettings s m) {st : IpLayerTop.IpEvolvedState}
+    (made : IpLayerTop.ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart st) : StackAccept.ipStart s st := by
+  unfold StackAccept.ipStart
+  rw [holds.ip]
+  exact IpLayerTop.ipEvolvedStart_imp holds.messages made
+
+/-- A run of the model's record of IP is one from a start the settings allow. -/
+theorem HoldsSettings.control {s : Settings} {m : PublicModel p} (holds : HoldsSettings s m)
+    {log : List IpLayerTop.IpNativeRoutedEv} {st : IpLayerTop.IpEvolvedState}
+    (run : ControlRun m.base.ipCfg (IpLayerTop.ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) log st) :
+    ControlRun s.ip (StackAccept.ipStart s) log st :=
+  holds.ip ▸ run.start_imp fun _ => holds.ipStart
+
 /-- `HoldsSettings` at every state of the trace, from the model `m`: each call has a model step to a
 reached state, and it goes on so for every such step. -/
 def SettingsKept (s : Settings) : {before after : p.State} → PublicTrace p before after → PublicModel p → Prop
@@ -51,7 +67,7 @@ def SettingsKept (s : Settings) : {before after : p.State} → PublicTrace p bef
 
 theorem HoldsSettings.follows {s : Settings} {m next : PublicModel p} {seen : List (PublicObservation p)}
     (holds : HoldsSettings s m) (step : m.Follows seen next) : HoldsSettings s next := by
-  obtain ⟨mtu, medium, link, ip, tcp, tcpKey, cookieKey, udpStart, udpFacts, udpPlaces⟩ := holds
+  obtain ⟨mtu, medium, link, ip, messages, tcp, tcpKey, cookieKey, udpStart, udpFacts, udpPlaces⟩ := holds
   constructor <;> (rw [step.base]; assumption)
 
 theorem settings_kept_from (s : Settings) {before after : p.State} (calls : PublicTrace p before after) :
@@ -70,7 +86,7 @@ theorem HoldsSettings.of_start {initial : p.State} {start : PublicNetStart p ini
   obtain ⟨_, _, _, here⟩ := startSettings_made start made
   have one := run.one here
   exact ⟨congrArg Settings.mtu one, congrArg Settings.medium one, congrArg Settings.link one, congrArg Settings.ip one,
-    congrArg Settings.tcp one, congrArg Settings.tcpKey one, congrArg Settings.cookieKey one,
+    fun q is => by have := made.ring q is; have := run.asked.messages; omega, congrArg Settings.tcp one, congrArg Settings.tcpKey one, congrArg Settings.cookieKey one,
     congrArg Settings.udpStart one, congrArg Settings.udpFacts one, by
       rw [(start_udpFacts made).sockets, UdpLayerTop.socketsMade_length counted, places]⟩
 

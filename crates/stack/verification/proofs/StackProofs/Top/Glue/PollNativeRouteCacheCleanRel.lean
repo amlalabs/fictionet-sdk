@@ -131,6 +131,8 @@ theorem ipEvolvedStep_routes6_eq {c₀ : Config}
   | commit _ => obtain ⟨_, rfl⟩ := step; rfl
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; rfl
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := step; rfl
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := step; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hbr⟩ := step
@@ -254,6 +256,11 @@ theorem ipEvolvedEvNoLegacyCacheWrite_of_above_down {c₀ : Config} {e : IpEvolv
 cannot record a transport send or a downward wire frame. -/
 def IpEvDeltaNoUnit (δh : List IpEv) : Prop :=
   ∀ ev ∈ δh, (¬ ∃ rq bs, ev = .above (.unit rq bs)) ∧ (¬ ∃ rd bs, ev = .down (.unit rd bs))
+
+theorem IpEvDeltaNoUnit.append {first next : List IpEv}
+    (a : IpEvDeltaNoUnit first) (b : IpEvDeltaNoUnit next) : IpEvDeltaNoUnit (first ++ next) := by
+  intro event found
+  exact (List.mem_append.mp found).elim (a event) (b event)
 
 theorem ipReading_above_no_send_of_delta {done δh : List IpEv}
     (noUnit : IpEvDeltaNoUnit δh) :
@@ -468,7 +475,7 @@ theorem ipNativeCleanRel_start_of_iface_new {D : Type}
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
       let six₀ := publicInitialSix
-      let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }

@@ -35,7 +35,7 @@ theorem IpNativeUnifiedRel.waiting_deadline (rel : IpNativeUnifiedRel c₀ e4₀
   constructor
   · rw [latest]
     refine ipNativeRouted_recoverable_of_not_overdue atSt.floor atSt.runs (fun pre e post q t split _ timed => ?_) inv.heldNone
-      (inv.owedFits atSt.mtu_eq_base) 0 (never _)
+      (inv.owedFits atSt.mtu_eq_base) atSt.reportsGo 0 (never _)
     have early := IpLayerTop.le_latest_of_mem (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) t l ⟨e, by rw [split]; simp, timed⟩
     obtain rfl : t = 0 := by omega
     exact never _
@@ -72,7 +72,8 @@ theorem IpNativeUnifiedRel.takes_fragment (rel : IpNativeUnifiedRel c₀ e4₀ g
   rw [← show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms from by
     have := inv.cfgEq; exact congrArg Config.reassembly_timeout_ms this] at half
   rw [empty] at reasm
-  exact IpLayerTop.takes_fragment (s := s) reasm inv.holdNone free half fragment (fits.trans room) now link
+  exact IpLayerTop.takes_fragment (s := s) reasm inv.holdNone
+    (by rw [(IpEffect.owes_none_val.mp idle.owes).2]; exact Nat.zero_le _) free half fragment (fits.trans room) now link
 
 section Reached
 

@@ -131,7 +131,7 @@ theorem goesTo_at_rest_iff (stood : Stood o s n state m g r)
   obtain ⟨_, _, _, _, _, _, at_⟩ := stood.with_.reached.ipRel.1
   have sameRoutes {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
       st.tried4 = view.tried4 ∧ st.tried6 = view.tried6 := by
-    have runs := ControlRun.runs run
+    have runs := IpLayerTop.runs_any_start run.runs
     rw [stood.with_.holds.ip, stood.with_.records.ipLog] at runs
     obtain ⟨r4Eq, r6Eq⟩ := ipNativeRoutedRuns_tried_det runs at_.runsInit
     exact ⟨r4Eq.trans (at_.routes4Eq.trans (at_.inv.routed.reads4 reads).2.2.symm),

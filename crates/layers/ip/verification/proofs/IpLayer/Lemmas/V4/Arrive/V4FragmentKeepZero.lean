@@ -114,6 +114,7 @@ theorem v4_fragment_finish_spec
     (hmem_new : (k, r_new) ∈ q1.reasm)
     (hq1_other : ∀ e ∈ q1.reasm, e ∈ q.reasm ∨ e = (k, r_new))
     (hq1_eq : q1 = { q with reasm := q1.reasm })
+    (hq1_places : Whole.State.taken { q with reasm := q1.reasm } ≤ q.slots)
     (hrinv_c : ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm)
     (hslot_c : ∀ ssc bsc,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
@@ -141,6 +142,7 @@ theorem v4_fragment_finish_spec
         (by
           ip_frame_rest
           case reasm => exact hrinv_c
+          case waits => exact hq1_places
           case reasmV4Ok =>
             intro k0 r0' hm0 hv40 redir st hp hru
             rcases hq1_other _ hm0 with hm_r | hpair

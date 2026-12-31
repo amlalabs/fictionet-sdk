@@ -1,4 +1,5 @@
 import StackProofs.Effect.Tx.InsideIdle
+import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import IpLayer.Effect.PathMtuClock
 import LinkLayer.Effect.Advance
@@ -20,7 +21,7 @@ structure BareIpLoopbackLowerIdle {im : IpMemory} (s : stackOn! lm im) : Prop wh
   linkOwed : s.link.owed_len = 0#usize
   linkLater : s.last_now < s.link_due
   linkClock : Machines.callNow s.last_now ≤ s.link.now
-  icmpEmpty : s.ip.host.icmp.len = 0#usize
+  owesNone : IpEffect.OwesNone s.ip.host
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
   reassemblyLater : s.last_now < s.ip.reasm.earliest
@@ -46,7 +47,7 @@ theorem BareIpLoopbackLowerIdle.prepare {im : IpMemory} {s : stackOn! lm im}
   have ipRead : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false := by
     unfold tx.Stack.needs_ip_drain
     have combine : ((0#usize : Usize) ||| 0#usize) = 0#usize := by decide
-    simpa [wake, idle.icmpEmpty, idle.routes4Empty, idle.routes6Empty, combine, lift,
+    simpa [wake, idle.owesNone.1, idle.owesNone.2, idle.routes4Empty, idle.routes6Empty, combine, lift,
       not_le_of_gt idle.resolutionLater] using idle.reassemblyLater
   have mtuClock := IpLayerPmtu.path_mtu_clock_idle (ipMem im) s.ip.host s.last_now idle.noPmtu4 idle.noPmtu6
   unfold tx.Stack.prepare_lower
@@ -54,7 +55,7 @@ theorem BareIpLoopbackLowerIdle.prepare {im : IpMemory} {s : stackOn! lm im}
 
 theorem BareIpLoopbackLowerIdle.inside {im : IpMemory} {s : stackOn! lm im} (idle : BareIpLoopbackLowerIdle s) :
     tx.Stack.inside_due lm.mem im.mem s = ok false :=
-  StackEffect.Tx.inside_due_idle idle.icmpEmpty idle.reassemblyLater
+  StackEffect.Tx.inside_due_idle idle.owesNone.2 idle.reassemblyLater
 
 /-- The scheduler's initial link and IP drain leaves the device and interface unchanged. -/
 theorem BareIpLoopbackLowerIdle.drain {D : Type} {im : IpMemory} (driver : device.Device D)
@@ -64,8 +65,6 @@ theorem BareIpLoopbackLowerIdle.drain {D : Type} {im : IpMemory} (driver : devic
   have step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.stack stamp dev =
       ok (.Nothing, s.stack, dev) := by
     simp only [iface.egress.InterfaceOf.lower_step, idle.prepare, Std.bind_ok, Std.uncurry_apply_pair]
-  unfold iface.egress.InterfaceOf.lower_drain
-  rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
-  simp only [step, Std.bind_ok, Std.uncurry_apply_pair]
+  exact lower_drain_of_run (.idle step (.inr (IpEffect.not_ready_empty idle.owesNone)))
 
 end StackGlue.Poll

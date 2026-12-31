@@ -38,17 +38,19 @@ theorem ip_quiet_end (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   · -- Owed after a `none`: the layer below deferred it. With no retry the wake
     -- is then not never; with a retry kept for the layer below, the release
     -- of the deferral (`unblocked`) leaves the message due at once.
+    have owes : ¬ IpEffect.OwesNone s.host := fun none_ =>
+      hq1_nil (hinv.owed.nil_iff.mpr (IpEffect.owes_none_val.mp none_).2)
     have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
     cases hretry : s.retry with
     | none =>
       exfalso
       by_cases hl : IpEffect.DeferredLive s
-      · have := (hwk.owed_deferred hq1_nil hretry hl).2; omega
-      · have := hwk.owed_zero hq1_nil hretry hl; omega
+      · have := (hwk.owed_deferred owes hretry hl).2; omega
+      · have := hwk.owed_zero owes hretry hl; omega
     | some _ =>
       obtain ⟨w1, hwk1⟩ := wake_spec mem c e4 e6 g4 g6 _ q
         (ipInv_with_retry hinv core.num.U64.MAX none)
-      have hz := hwk1.owed_zero hq1_nil rfl (fun hl => hl.1 hmax64)
+      have hz := hwk1.owed_zero owes rfl (fun hl => hl.1 hmax64)
       exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect mem s, hwk1.wake_eq, by omega⟩
 
 end IpLayerTop

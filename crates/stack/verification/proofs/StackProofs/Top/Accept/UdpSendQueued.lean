@@ -62,14 +62,14 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     · exact .inr (.inl (unspecified_check ends zero).2)
     · rcases holdsSource_reads (source_held holds).2 with any_ | has
       · exact .inl (stands.settings.anyIp.trans any_)
-      · exact .inr (.inr ((ipHas_iff stands.reached stands.holds.ip log _).mp has))
+      · exact .inr (.inr ((ipHas_iff stands.reached stands.holds log _).mp has))
   · exact remoteGiven_iff.mp (udpSplitEnds_remote found)
   · have same := sameFamily_iff.mp family
     have reaches : reachesOf before loc to_.remote.address = true := by
       rcases udpMayGo_way goes with zero | ⟨holds, way⟩
       · exact reaches_everyone (udpMayGo_boots goes zero)
       · exact reaches_of_way stands.reached same holds way
-    exact (hop_iff_reaches stands.reached stands.holds.ip log same).imp fun _ is => is.imp_right (·.mpr reaches)
+    exact (hop_iff_reaches stands.reached stands.holds log same).imp fun _ is => is.imp_right (·.mpr reaches)
   · change _ + octets.length ≤ _
     rw [length]
     exact fits_of_interface stands.reached stands.holds

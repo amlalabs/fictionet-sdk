@@ -28,8 +28,8 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeData | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | ident4Key | counts6 | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
-  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
+  | ident4Key | counts6 | heldNone | anyIp | routes4Empty | routes6Empty | noReports | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen | placesFrozen | ringPos
+  | waits | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -51,7 +51,7 @@ def Fld.reads : Fld → List Part
   | .last6 => [.last6]
   | .reasm => [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding, .reasmEarliest]
   | .reasmV4Ok => []
-  | .owed => [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen]
+  | .owed => [.icmpQueue, .icmpBytes, .icmpCount, .icmpMost, .icmpSize, .icmpStart, .icmpLen]
   | .icmpCountHalf => [.icmpCount]
   | .icmpSizeData => [.icmpSize, .reasmDataMax]
   | .owedOk => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
@@ -66,11 +66,15 @@ def Fld.reads : Fld → List Part
   | .anyIp => []
   | .routes4Empty => [.routes4Len]
   | .routes6Empty => [.routes6Len]
+  | .noReports => [.reports]
   | .expiry6Min => []
   | .expiry4Min => []
   | .agedLe => [.now]
   | .slotsFrozen => [.reasmCount]
-  | .ringFrozen => [.icmpCount]
+  | .ringFrozen => [.icmpMost]
+  | .placesFrozen => [.icmpCount]
+  | .ringPos => []
+  | .waits => []
   | .dataRoom => [.reasmDataMax]
   | .reassemblyData4 => [.reasmDataMax]
   | .sound => []
@@ -120,11 +124,15 @@ def Fld.specReads : Fld → List SpecPart
   | .anyIp => [.anyIp]
   | .routes4Empty => []
   | .routes6Empty => []
+  | .noReports => []
   | .expiry6Min => []
   | .expiry4Min => []
   | .agedLe => [.aged]
   | .slotsFrozen => [.slots]
   | .ringFrozen => [.ring]
+  | .placesFrozen => [.ring, .slots]
+  | .ringPos => [.ring]
+  | .waits => [.owed, .ring, .reasm, .slots]
   | .dataRoom => []
   | .reassemblyData4 => [.reassemblyData4]
   | .sound => [.reasm]
@@ -193,11 +201,15 @@ def Fld.holds (f : Fld)
   | .anyIp => q.anyIp = c.any_ip
   | .routes4Empty => s.host.routes4_len = 0#usize
   | .routes6Empty => s.host.routes6_len = 0#usize
+  | .noReports => s.host.reports.len = 0#usize
   | .expiry6Min => 300000 ≤ c.path_mtu_expiry_ms.2.val
   | .expiry4Min => 600000 ≤ c.path_mtu_expiry_ms.1.val
   | .agedLe => q.aged ≤ s.host.now.val
   | .slotsFrozen => q.slots = s.reasm.count.val
-  | .ringFrozen => q.ring = s.host.icmp.count.val
+  | .ringFrozen => q.ring = s.host.icmp.most.val
+  | .placesFrozen => s.host.icmp.count.val = q.ring + q.slots
+  | .ringPos => 0 < q.ring
+  | .waits => q.taken ≤ q.slots
   | .dataRoom => FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
     (1280 ≤ c.mtu.val → 1460 ≤ s.reasm.data_max.val)
   | .reassemblyData4 => q.reassembly_data4 = some s.reasm.data_max.val
@@ -254,11 +266,15 @@ theorem Fld.ofInv
   | anyIp => exact h.anyIp
   | routes4Empty => exact h.routes4Empty
   | routes6Empty => exact h.routes6Empty
+  | noReports => exact h.noReports
   | expiry6Min => exact h.expiry6Min
   | expiry4Min => exact h.expiry4Min
   | agedLe => exact h.agedLe
   | slotsFrozen => exact h.slotsFrozen
   | ringFrozen => exact h.ringFrozen
+  | placesFrozen => exact h.placesFrozen
+  | ringPos => exact h.ringPos
+  | waits => exact h.waits
   | dataRoom => exact h.dataRoom
   | reassemblyData4 => exact h.reassemblyData4
   | sound => exact h.sound
@@ -386,11 +402,12 @@ theorem Fld.frame (f : Fld)
     have e0 : s'.host.icmp.queue = s.host.icmp.queue := ha .icmpQueue (by decide)
     have e1 : s'.host.icmp.bytes = s.host.icmp.bytes := ha .icmpBytes (by decide)
     have e2 : s'.host.icmp.count = s.host.icmp.count := ha .icmpCount (by decide)
-    have e3 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
-    have e4 : s'.host.icmp.start = s.host.icmp.start := ha .icmpStart (by decide)
-    have e5 : s'.host.icmp.len = s.host.icmp.len := ha .icmpLen (by decide)
+    have e3 : s'.host.icmp.most = s.host.icmp.most := ha .icmpMost (by decide)
+    have e4 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
+    have e5 : s'.host.icmp.start = s.host.icmp.start := ha .icmpStart (by decide)
+    have e6 : s'.host.icmp.len = s.host.icmp.len := ha .icmpLen (by decide)
     have g0 : q'.owed = q.owed := hq .owed (by decide)
-    have ei : s'.host.icmp = s.host.icmp := icmp_ext e0 e1 e2 e3 e4 e5
+    have ei : s'.host.icmp = s.host.icmp := icmp_ext e0 e1 e2 e3 e4 e5 e6
     simp only [Fld.holds] at h ⊢
     simp only [g0, ei]
     exact h
@@ -479,6 +496,11 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [e0]
     exact h
+  | noReports =>
+    have e0 : s'.host.reports = s.host.reports := ha .reports (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0]
+    exact h
   | expiry6Min =>
     exact h
   | expiry4Min =>
@@ -496,10 +518,30 @@ theorem Fld.frame (f : Fld)
     simp only [e0, g0]
     exact h
   | ringFrozen =>
-    have e0 : s'.host.icmp.count = s.host.icmp.count := ha .icmpCount (by decide)
+    have e0 : s'.host.icmp.most = s.host.icmp.most := ha .icmpMost (by decide)
     have g0 : q'.ring = q.ring := hq .ring (by decide)
     simp only [Fld.holds] at h ⊢
     simp only [e0, g0]
+    exact h
+  | placesFrozen =>
+    have e0 : s'.host.icmp.count = s.host.icmp.count := ha .icmpCount (by decide)
+    have g0 : q'.ring = q.ring := hq .ring (by decide)
+    have g1 : q'.slots = q.slots := hq .slots (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0, g0, g1]
+    exact h
+  | ringPos =>
+    have g0 : q'.ring = q.ring := hq .ring (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | waits =>
+    have g0 : q'.owed = q.owed := hq .owed (by decide)
+    have g1 : q'.ring = q.ring := hq .ring (by decide)
+    have g2 : q'.reasm = q.reasm := hq .reasm (by decide)
+    have g3 : q'.slots = q.slots := hq .slots (by decide)
+    simp only [Fld.holds, Whole.State.taken, Whole.State.waiting, Whole.State.messages] at h ⊢
+    simp only [g0, g1, g2, g3]
     exact h
   | dataRoom =>
     have e0 : s'.reasm.data_max = s.reasm.data_max := ha .reasmDataMax (by decide)

@@ -4,10 +4,10 @@ import IpLayer.Top.Multicast.IgmpPacketRead
 import IpLayer.Top.Multicast.WriteMldPacket
 import IpLayer.Top.Runs.Answers4
 
-/-! # The message of a group call draws no Identification
+/-! # The report of a group draws no Identification
 
 An IGMP message goes with Don't Fragment set and whole, so it is atomic (RFC 6864 section 4), and an MLD message is
-no IPv4 datagram (`IpGroupCall.bornIn_atomic`). -/
+no IPv4 datagram. -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -27,7 +27,8 @@ private theorem igmpPacket_atomic (kind : igmp.Kind) (notQuery : kind ≠ .Query
   exact ⟨(meaning4_kind read).2.2.trans ((meaning4_kind made4).2.2.symm.trans made.atomic.1),
     mf.trans (mf'.symm.trans made.atomic.2.1), offset.trans (offset'.symm.trans made.atomic.2.2)⟩
 
-private theorem frameFrom_atomic (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) {d : Ipv4Datagram}
+/-- The report of a group is atomic, if it is an IPv4 datagram. -/
+theorem MulticastCall.frameFrom_atomic (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) {d : Ipv4Datagram}
     (read : Whole.owedDatagram4 ipChoices (call.frameFrom addrs4 addrs6) = some d) : Ipv4Atomic d := by
   unfold Whole.owedDatagram4 at read
   split at read
@@ -43,14 +44,5 @@ private theorem frameFrom_atomic (call : MulticastCall) (addrs4 : List Cidr4) (a
         exact absurd (decide_eq_true ⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket_length],
           by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt]⟩) four
     · cases read
-
-/-- What a group call leaves owed draws no Identification. -/
-theorem IpGroupCall.bornIn_atomic (change : IpGroupCall) (st : IpEvolvedState) :
-    ∀ f ∈ (change.bornIn st).toList, ∀ d, Whole.owedDatagram4 ipChoices f = some d → Ipv4Atomic d := by
-  intro f born d read
-  unfold IpGroupCall.bornIn at born
-  split at born <;> cases born
-  · exact frameFrom_atomic _ _ _ read
-  · contradiction
 
 end IpLayerTop

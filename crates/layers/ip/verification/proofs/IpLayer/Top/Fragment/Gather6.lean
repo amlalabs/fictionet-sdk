@@ -1,4 +1,8 @@
+import IpLayer.Lemmas.ExpireKey
+import IpLayer.Lemmas.Reassemble.Unplaced
+import IpLayer.Lemmas.V6.Arrive.Places6
 import IpLayer.Lemmas.V6.Arrive.V6NestedGather
+import IpLayer.Lemmas.V6.Unplaced6
 import IpLayer.Top.Fragment.Kept6
 import IpLayer.Top.Fragment.Nested6
 import IpLayer.Top.Fragment.Reassembled6
@@ -80,11 +84,11 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
   | waits step next open_ =>
     exact ⟨_, _, _, _, rfl, .kept .nil (List.forall_mem_nil _) (keep step rfl)
       ⟨[], [], _, _, rfl, .nil, List.forall_mem_nil _,
-        .inl ⟨rfl, rfl, rfl, next.routed native at_ open_, .refl _⟩⟩,
+        .inl ⟨rfl, rfl, rfl, next.routed native at_ open_ (next.opened slots at_.inv.waits step), .refl _⟩⟩,
       rfl, rfl, rfl, rfl, .inr clock⟩
   | @ends _ k entry q1 rest keyed step stored unfit rest_eq sub dropped next =>
     have left : RoutedAt mem c₀ h { s with reasm := r' } { st with q := { st.q with reasm := rest } } :=
-      next.routed native at_ fun e inside => at_.unfinished e (sub e inside)
+      next.routed native at_ (fun e inside => at_.unfinished e (sub e inside)) (next.ended sub at_.inv.waits)
     obtain ⟨table, held, rfl⟩ : ∃ table held, q1 = { st.q with reasm := table, held } := by
       refine ⟨q1.reasm, q1.held, ?_⟩
       cases q1
@@ -155,21 +159,31 @@ theorem RoutedAt.gather6 {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolve
   · exact at_.gather_unread clock cast to_ addressed props reads piece why
   obtain ⟨some_, near, room⟩ : 0 < data.length ∧ at_f.val ≤ 128 ∧ start.val + data.length ≤ s.reasm.data_max.val := by
     omega
-  obtain ⟨s1, before, st1, tables, expire, first, quiet, at1, aged, native, ready, data_max, fewer, same, routes, six,
-    redirect⟩ := at_.expires6 later again (key := gatherKey header f) rfl
+  have latest : (if now > s.host.now then now else s.host.now) = now := by
+    split_ifs with after
+    · rfl
+    · exact UScalar.eq_of_val_eq (Nat.le_antisymm later (Nat.not_lt.mp after))
+  obtain ⟨s1, _, _, expire, ended⟩ := expire_key_routed at_ (key := gatherKey header f) rfl later (by
+    have := congrArg UScalar.val again; rw [callNow_val] at this; scalar_tac)
+  have inv := ended.at_.inv
+  obtain ⟨_, table⟩ := inv.reasm
+  obtain ⟨none_, asked, unplaced⟩ := unplaced_spec table inv.holdNone inv.messages inv.ringFrozen inv.slotsFrozen
+    (key := gatherKey header f) rfl
+  cases none_ with
+  | true =>
+    exact at_.gather_unplaced clock latest cast to_ props reads piece some_ near room expire ended asked (unplaced.mp rfl)
+  | false =>
+  obtain ⟨before, st1, tables, first, quiet, at1, aged, native, ready, data_max, fewer, same, routes, six, redirect⟩ :=
+    at_.expires6 later again ended fun full => Bool.false_ne_true (unplaced.mpr full)
   have taken : st1.takenFor6 c₀ now (wire p.val) = st.takenFor6 c₀ now (wire p.val) :=
     takenFor6_same (at1.host.trans at_.host.symm) (at1.anyIp.trans at_.anyIp.symm) (at1.routes6.trans at_.routes6.symm)
       six rfl now
   rw [← taken] at addressed
   have arrived := props.arrived (host := hostConfigTaking h.host (st1.takenFor6 c₀ now (wire p.val))) rfl long
     whole.2.1 addressed source destination reads some_ near
-  have latest : (if now > s.host.now then now else s.host.now) = now := by
-    split_ifs with after
-    · rfl
-    · exact UScalar.eq_of_val_eq (Nat.le_antisymm later (Nat.not_lt.mp after))
   obtain ⟨answer, r', keep, keeps⟩ := v6_keep_spec (cast := cast)
     (host := hostConfigTaking h.host (st1.takenFor6 c₀ now (wire p.val))) native.symm arrived
-    (by rw [data_max]; exact room) data_max latest rfl expire ready
+    (by rw [data_max]; exact room) data_max latest rfl expire asked ready
   obtain ⟨a, s', es, st', run, post, same', routes', six', redirect', late⟩ := at1.keeps6 again rfl aged to_ whole.1 addressed
     native (by rw [piece.bytes]; exact List.ne_nil_of_length_pos (by rw [wire_length]; exact some_)) near
     (le_min (by rw [piece.finish]; exact data_max ▸ room) ((Nat.le_add_left _ _).trans props.queueable.2.1)) keeps

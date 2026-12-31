@@ -50,7 +50,7 @@ structure BareIpLoopbackStackQuiet (s : stackOn! lm im) : Prop where
   ipHostNow : s.ip.host.now = 0#u64
   ipHasPmtu4 : s.ip.host.has_pmtu4 = false
   ipHasPmtu6 : s.ip.host.has_pmtu6 = false
-  ipIcmpLen : s.ip.host.icmp.len = 0#usize
+  ipOwesNone : IpEffect.OwesNone s.ip.host
   ipRoutes4Len : s.ip.host.routes4_len = 0#usize
   ipRoutes6Len : s.ip.host.routes6_len = 0#usize
   ipV4Len : s.ip.host.v4_len = 1#usize
@@ -269,7 +269,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       (clocked before.stack).ip.host.now = 0#u64 ∧
       (clocked before.stack).ip.host.has_pmtu4 = false ∧
       (clocked before.stack).ip.host.has_pmtu6 = false ∧
-      (clocked before.stack).ip.host.icmp.len = 0#usize ∧
+      IpEffect.OwesNone (clocked before.stack).ip.host ∧
       (clocked before.stack).ip.host.routes4_len = 0#usize ∧
       (clocked before.stack).ip.host.routes6_len = 0#usize ∧
       (clocked before.stack).ip.host.v4_len = 0#usize ∧
@@ -301,7 +301,7 @@ theorem bare_ip_loopback_configured_interface_quiet
         UScalar.eq_of_val_eq ((Machines.callNow_val _).trans (Nat.zero_min _))
       dsimp only
       rw [hLastNow0, still, ipEq, cfgWitness.outEq, hostEq, host.outEq]
-      simp [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
+      simp [IpEffect.OwesNone, reports.GroupReports.NONE, IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, lay.addresses4Eq, hLim4, hReasmEarliest]
   have firstDefaults : before.stack.ip.host.default4 = 0#usize ∧ before.stack.ip.host.default6 = 0#usize := by
     rw [ipEq, cfgWitness.outEq]
@@ -415,7 +415,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
-      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1) written)
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1.2) written)
       (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl))))))
   let cx1 := { before.cx with addressing := bareIpLoopbackAddressing }
   obtain ⟨given, hIface1Eq⟩ : ∃ given, after =
@@ -447,7 +447,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     ipHostNow := by rw [hStEq]; change out.ip.host.now = _; rw [copyIp]; change configuredIp.host.now = _; rw [applyConfig.outEq]; exact hIp0Fields.1
     ipHasPmtu4 := by rw [hStEq]; change out.ip.host.has_pmtu4 = _; rw [copyIp]; change configuredIp.host.has_pmtu4 = _; rw [applyConfig.outEq]; exact hIp0Fields.2.1
     ipHasPmtu6 := by rw [hStEq]; change out.ip.host.has_pmtu6 = _; rw [copyIp]; change configuredIp.host.has_pmtu6 = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.1
-    ipIcmpLen := by rw [hStEq]; change out.ip.host.icmp.len = _; rw [copyIp]; change configuredIp.host.icmp.len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1
+    ipOwesNone := by rw [hStEq]; change IpEffect.OwesNone out.ip.host; rw [copyIp]; change IpEffect.OwesNone configuredIp.host; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1
     ipRoutes4Len := by rw [hStEq]; change out.ip.host.routes4_len = _; rw [copyIp]; change configuredIp.host.routes4_len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1
     ipRoutes6Len := by rw [hStEq]; change out.ip.host.routes6_len = _; rw [copyIp]; change configuredIp.host.routes6_len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.1
     ipV4Len := v4Len

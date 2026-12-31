@@ -98,7 +98,7 @@ theorem ColdWildcardLowerSteps.link_device_transmit
       ops.map (fun op => op.operation.emitted.val) = frames := by
   induction steps with
   | nothing step | full step => exact step.link_device_transmit
-  | sent step _ ih =>
+  | sent step _ ih | dropped step _ ih =>
     obtain ⟨firstOps, first, firstFrames⟩ := step.link_device_transmit
     obtain ⟨restOps, rest, restFrames⟩ := ih
     exact ⟨firstOps ++ restOps, first.append rest, by rw [List.map_append, firstFrames, restFrames]⟩

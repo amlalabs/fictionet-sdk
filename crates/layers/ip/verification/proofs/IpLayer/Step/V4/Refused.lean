@@ -115,7 +115,7 @@ theorem v4_refused_spec
       hac (by rw [hinv.cfgEq]; omega) (fun icmp => absurd icmp hp1) hfirst hinv.limit4
       (ready := fun settled left => IpInv mem c e4 e6 g4 g6 { s with host := settled } left)
       (fun _ => by
-        obtain ⟨settled, left, drops, room, replay, ready⟩ := room_for_error_replay hinv s.host.now t
+        obtain ⟨settled, left, drops, room, replay, ready⟩ := room_for_answer_replay hinv s.host.now t
         exact ⟨room, settled, left, drops, replay, ready, (IpLayerTop.RoutedInv.of_ipInv ready).path_room4 h.source⟩)
     rw [← href_step] at answer
     generalize hran : v4.refused mem s.host s.host.now cast false p why = result at answer
@@ -164,7 +164,7 @@ theorem v4_refused_spec
             checksum_ok := hwf_d.fields.checksum_ok }
       have hquote : Icmp4Quote (datagram4 (wire p.val)) (wire s1.val) := hdslice_w ▸ quoted.quote
       obtain ⟨h', hsend⟩ :=
-        v4_send_spec mem c e4 e6 g4 g6 { s with host := host1 } left hinv1 h.destination h.source
+        v4_send_spec mem c e4 e6 g4 g6 { s with host := host1 } left hinv1 (of_decide_eq_true room.room_eq.symm) h.destination h.source
           (.V4DestinationUnreachable (unreachableCode why) .Unused) s1
           (.destinationUnreachable (unreachableCode why).bv none (wire s1.val))
           ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ (IpLayerTop.quote_header hquote htrust_d)

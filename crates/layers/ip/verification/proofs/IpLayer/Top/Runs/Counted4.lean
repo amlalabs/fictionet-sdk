@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Id4.DrawsRun
+import IpLayer.Top.Runs.GroupAtomic4
 import IpLayer.Top.Runs.Places4
 
 /-! # The routed host keeps the rule of its Identification counters
@@ -26,7 +27,7 @@ abbrev RoutedIds (c₀ : Config) (st : IpEvolvedState) (i : Ids4) (ev : IpNative
   | .evolved (.configuredOut now f) => i.Step clockCap (counterOf c₀) ipChoices (st.q.owed ≠ [])
       ((owedDatagram4 ipChoices f).toList.map fun d => (now, (st.hostConfig c₀).mdl, d)) (.out now f) i'
   | .evolved (.configuredExpire4 _ _ owe) | .orderedExpire4 _ _ owe => IdsOwe c₀ st.q.owed i owe i'
-  | .evolved (.setting (.group change)) => IdsOwe c₀ st.q.owed i (change.bornIn st).toList i'
+  | .evolved (.groupOut now ..) => i.Idle i' ∧ i'.now = now ∧ 0 < (st.hostConfig c₀).mdl
   | .inHost _ ev _ => IdsStep c₀ st.q i ev st'.q i'
   | _ => i.Idle i'
 
@@ -112,12 +113,16 @@ theorem RoutedIds.counted {ev : IpNativeRoutedEv} (ids : RoutedIds c₀ st i ev 
     | setting ev =>
       cases ev with
       | anyIp => exact kept ids
-      | group => exact owes ids
-      | timeout => exact idle ids
+      | group | timeout => exact idle ids
     | configuredOut now f =>
       obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
       exact h.out (waits := st.q.owed ≠ []) places queue ids
     | configuredOutUnsent => exact (idle ids).forget (List.drop_sublist _ _)
+    | groupOut =>
+      obtain ⟨_, ⟨_, _, _, rfl⟩, _, rfl⟩ := step
+      obtain ⟨same, rfl, alive⟩ := ids
+      exact (idle same).sendAtomic (fun _ => MulticastCall.frameFrom_atomic _ _ _) alive
+    | groupOutUnsent => exact idle ids
     | configuredExpire4 => exact owes ids
     | commit | configuredReconfig6 => exact kept ids
 

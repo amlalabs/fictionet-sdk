@@ -61,19 +61,19 @@ theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemor
   have value : (StackEffect.millis ⟨1000000#u64⟩).val = 1000 := by decide
   rcases StackEffect.set_reassembly_timeout_cases run with ⟨rfl, -, -⟩ | ⟨-, refused, -⟩
   · have next := ipNativeUnifiedRel_timeout rel run
-    exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
+    exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
   · simp only [value, RfcFormIpReading.reassemblyTimeoutOk, decide_eq_false_iff_not] at refused
     scalar_tac
 
 /-- A group call returns. -/
 theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config)
     (ctor : Whole.State → Prop) (answer : Bool), call.run s = ok (answer, out) ∧
-      Explains c₀ ctor [.evolved (.setting (.group (groupCallOf call s out answer)))] := by
+      Explains c₀ ctor [.evolved (.setting (.group (groupCallOf call out answer)))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
-  obtain ⟨answer, out, run⟩ := multicast_call_returns atSt.multicastReady call
+  obtain ⟨answer, out, run, -⟩ := group_call_returns atSt.reports call
   have next := ipNativeUnifiedRel_group rel run
-  exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
+  exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
 
 /-- `any_ip` is set. -/
 theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop),
@@ -97,7 +97,7 @@ theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMe
   obtain rfl := orderWitness_stack_configure_accepts run
   obtain ⟨keep4, keep6, next, -⟩ := ipNativeUnifiedRel_configure_commit rel run
   exact ⟨s, out, c₀, ctor, _, run, keep4, keep6,
-    (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
+    (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
 
 /-- An IPv4 datagram with an IPv6 source is refused, and the record reads the request and the answer. -/
 theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 4#usize)
@@ -111,7 +111,7 @@ theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 
   have refused := (IpEffect.header_for_effect (ipMem IpMemory.owned) s.ip.host rq _).mpr (.mixed destination source)
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨l, next, -⟩ := atSt.header_never_v4 destination refused now
-  exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
+  exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
 
 /-! ## Records the rules refuse -/
 
@@ -136,8 +136,8 @@ theorem zero_timeout_refused : ¬ ControlRun c₀ (· = st) [.evolved (.setting 
   obtain ⟨answer, -⟩ := IpSettingStep.timeout_iff.mp (step_of_one run).1
   exact absurd answer (by decide)
 
-private theorem joined_has {reportable : Prop} {group : U32} {room : Nat} {old : List U32} :
-    ¬ GroupJoin reportable group room old true [] := by
+private theorem joined_has {reportable : Prop} {group : U32} {room : Nat} {leaving old : List U32} :
+    ¬ GroupJoin reportable group room leaving old true [] := by
   generalize none_ : ([] : List U32) = groups
   rintro (_ | _ | ⟨-, held⟩ | _)
   · subst none_; cases held

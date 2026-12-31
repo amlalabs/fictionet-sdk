@@ -33,12 +33,12 @@ theorem v6.deliver_capacity_work
         host.icmp.len.val * icmp.Icmp.dropRound) := by
   have hIcmp := v6.icmp_capacity_work memoryMemoryInst
   have hTick := Host.tick_capacity_sizes memoryMemoryInst
-  have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst
+  have hRoom := Host.room_for_answer_sizes memoryMemoryInst
   unfold v6.deliver
   bound_walk_split
   bound_prep
   all_goals
-    simp only [v6.reportBound] at *
+    simp only [v6.reportBound, roomForAnswerBound] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted

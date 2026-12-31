@@ -36,12 +36,13 @@ structure FrontFitted (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pat
     (owed : List StackBoundary.Frame) (next : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (gone left : List StackBoundary.Frame) : Prop where
   run : icmp.Icmp.drop_unfitting_loop mem ring paths link now expiry dropped =
-    ok (dropped || !gone.isEmpty, next.queue, next.bytes, next.count, next.size, next.start, next.len)
+    ok (dropped || !gone.isEmpty, next.queue, next.bytes, next.count, next.most, next.size, next.start, next.len)
   owes : Owes mem next left
   drops : WholeDrops (TooLong6 paths link now expiry) owed gone left
   fits : ∀ f rest, left = f :: rest → 40 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 6 →
     ∃ limit, LimitOf6 paths link now expiry f limit ∧ f.bytes.length ≤ limit.val + 40
   count : next.count = ring.count
+  most : next.most = ring.most
   size : next.size = ring.size
   same : gone = [] → next = ring
 
@@ -54,7 +55,7 @@ private theorem drop_unfitting_loop_held (small : link.val ≤ 65535) :
     exact ⟨ring, [], [], {
       run := by rw [icmp.Icmp.drop_unfitting_loop]; simp [none_]
       owes := ⟨[], holds, rfl⟩
-      drops := .nil, fits := nofun, count := rfl, size := rfl, same := fun _ => rfl }⟩
+      drops := .nil, fits := nofun, count := rfl, most := rfl, size := rfl, same := fun _ => rfl }⟩
   | m :: held, ring, dropped, holds => by
     obtain ⟨ms, bs, r, slices, place⟩ := holds.head
     obtain ⟨bytes, header, head⟩ := place.path holds slices
@@ -64,7 +65,7 @@ private theorem drop_unfitting_loop_held (small : link.val ≤ 65535) :
         m.first :: (m.after.flatMap OwedMessage.frames ++ held.flatMap OwedMessage.frames) := by
       rw [List.flatMap_cons, m.frames_cons, List.cons_append]
     have keeps : icmp.Icmp.drop_unfitting_loop mem ring paths link now expiry dropped =
-          ok (dropped, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len) →
+          ok (dropped, ring.queue, ring.bytes, ring.count, ring.most, ring.size, ring.start, ring.len) →
         (40 ≤ m.first.bytes.length → byteAt m.first.bytes 0 / 16 = 6 →
           ∃ limit, LimitOf6 paths link now expiry m.first limit ∧ m.first.bytes.length ≤ limit.val + 40) →
         ∃ next gone left, FrontFitted mem paths link now expiry dropped ring ((m :: held).flatMap OwedMessage.frames)
@@ -72,7 +73,7 @@ private theorem drop_unfitting_loop_held (small : link.val ≤ 65535) :
       fun run fits => ⟨ring, [], _, {
         run := by simpa using run
         owes := ⟨_, holds, rfl⟩
-        drops := .nil, fits := by rw [frames]; rintro _ _ ⟨⟩; exact fits, count := rfl, size := rfl
+        drops := .nil, fits := by rw [frames]; rintro _ _ ⟨⟩; exact fits, count := rfl, most := rfl, size := rfl
         same := fun _ => rfl }⟩
     cases header with
     | none =>
@@ -91,7 +92,7 @@ private theorem drop_unfitting_loop_held (small : link.val ≤ 65535) :
       rw [← place.message] at length
       have body : icmp.Icmp.drop_unfitting_loop mem ring paths link now expiry dropped =
           if n <= most then
-            ok (dropped, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
+            ok (dropped, ring.queue, ring.bytes, ring.count, ring.most, ring.size, ring.start, ring.len)
           else (do
             let next ← icmp.Icmp.drop_message mem ring
             icmp.Icmp.drop_unfitting_loop mem next paths link now expiry true) := by
@@ -101,7 +102,7 @@ private theorem drop_unfitting_loop_held (small : link.val ≤ 65535) :
       · have fits : n.val ≤ most.val := long
         exact keeps (by rw [body, ite_eq_left long]) fun _ _ => ⟨limit, path, by omega⟩
       · have over : ¬ n.val ≤ most.val := long
-        obtain ⟨shorter, drop, left, count, size⟩ := holds.drop_message slices
+        obtain ⟨shorter, drop, left, count, most', size⟩ := holds.drop_message slices
         obtain ⟨next, gone, left, fitted⟩ := drop_unfitting_loop_held small held true left
         exact ⟨next, m.first :: gone, left, {
           run := by rw [body, ite_eq_right long, drop, bind_ok, fitted.run]; simp
@@ -110,7 +111,7 @@ private theorem drop_unfitting_loop_held (small : link.val ≤ 65535) :
             rw [frames]
             exact .cons ⟨whole, version, limit, path, by omega⟩
                 (by rw [OwedMessage.drop_rest holds.sound holds.begun]; exact fitted.drops)
-          fits := fitted.fits, count := fitted.count.trans count, size := fitted.size.trans size, same := nofun }⟩
+          fits := fitted.fits, count := fitted.count.trans count, most := fitted.most.trans most', size := fitted.size.trans size, same := nofun }⟩
 
 theorem drop_unfitting_loop_drops (small : link.val ≤ 65535) {owed : List StackBoundary.Frame}
     {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (dropped : Bool) (owes : Owes mem ring owed) :

@@ -88,6 +88,8 @@ private theorem SamePlaces.evolved {ev : IpEvolvedEv} (same : SamePlaces s t) (r
       exact { same with aged := by rw [hostStep_agedAfter one, hostStep_agedAfter two, same.aged] }
   | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact { same with }
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, rfl⟩ := two; exact { same with }
+  | groupOut => obtain ⟨_, _, _, rfl⟩ := one; obtain ⟨_, _, _, rfl⟩ := two; exact { same with }
+  | groupOutUnsent => obtain ⟨_, _, rfl⟩ := one; obtain ⟨_, _, rfl⟩ := two; exact { same with }
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact { same with }
   | configuredReconfig6 =>
     obtain ⟨-, _, _, _, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := one <;> obtain ⟨-, _, _, _, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := two <;>
@@ -99,7 +101,7 @@ theorem ipNativeRoutedRuns_places_det {log : List IpNativeRoutedEv} (one : IpNat
   induction one generalizing t with
   | nil made =>
     have made' := ipNativeRoutedRuns_nil_inv two
-    exact ⟨made.1.2.2.2.2.2.2.trans made'.1.2.2.2.2.2.2.symm, made.2.2.2.1.trans made'.2.2.2.1.symm,
+    exact ⟨made.1.2.2.2.2.2.2.2.trans made'.1.2.2.2.2.2.2.2.symm, made.2.2.2.1.trans made'.2.2.2.1.symm,
       made.2.2.2.2.2.1.trans made'.2.2.2.2.2.1.symm⟩
   | @snoc _ _ _ ev one last ih =>
     obtain ⟨_, two, last'⟩ := ipNativeRoutedRuns_snoc_inv two

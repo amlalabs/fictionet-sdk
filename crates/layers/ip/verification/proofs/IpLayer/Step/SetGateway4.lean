@@ -49,8 +49,9 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (g : U32) (src dst : U32) (tos : U8) (set : Bool)
     (gw router : U32) (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (count : ring.count = s.host.icmp.count) (size : ring.size = s.host.icmp.size)
+    (count : ring.count = s.host.icmp.count) (most : ring.most = s.host.icmp.most) (size : ring.size = s.host.icmp.size)
     (routes : List RouteEntry) (owed' : List StackBoundary.Frame) (owes : Owes mem ring owed')
+    (left : (owed'.map (·.bytes)).Sublist (q.owed.map (·.bytes)))
     (paths : PathsInv { c with gateway4 := g } (if set then some (src, dst, tos, gw) else none)
       { q.paths with routes := routes })
     (redirGateway : set = true → bcastHop4 e4 g = false ∧ bcastHop4 e4 gw = false)
@@ -82,11 +83,12 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   refine inv_frame_cfg hinv
     [.config, .last4, .last4Until, .redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set,
       .redirect4Gw, .redirect4Router, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.gateway4, .paths, .owed]
-    (by ip_frame_same [count, size]) (by ip_frame_same) ?_
+    (by ip_frame_same [count, most, size]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
   case base.ident4Key => exact hinv.ident4Key
   case base.owed => exact owes
+  case base.waits => exact (taken_kept left).trans hinv.waits
   case base.owedOk => exact owedOk
   case base.paths => exact paths
   case base.reasm => exact reasm1
@@ -156,7 +158,7 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       redirect4_set := set
       redirect4_gw := gwy
       redirect4_router := router }
-  obtain ⟨after, run4, frame4, count4, size4, _, owes4⟩ :=
+  obtain ⟨after, run4, frame4, count4, most4, size4, _, owes4⟩ :=
     IpLayerDropTo.native_revalidate4_answers mem hinv.memLaws kept s4 table read4 fits4 tableRead now
       q.owed hinv.owed hinv.icmpCountHalf
   have recheck := recheck4_gateway mem hinv.memLaws kept c g e4 e6 g4 g6 (redirOf s.host) q.paths
@@ -191,7 +193,8 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     rw [hnow]
     exact ⟨routes, _, chosen, recheck.1, rfl⟩
   · rw [final]
-    exact ipInv_gateway4 mem hinv g src dst tos set gwy router after.icmp count4 size4 routes _ owes4 paths
+    exact ipInv_gateway4 mem hinv g src dst tos set gwy router after.icmp count4 most4 size4 routes _ owes4
+      (IpLayerTop.recheckAll_bytes (by simp only [Option.map_eq_some_iff]; rintro _ f _ ⟨_, _, rfl⟩; rfl)) paths
       redirGateway redirStands recheck.2
 
 /-- `Ip.set_gateway4` takes the formal host's `GatewaySet4` step and keeps the invariant for the

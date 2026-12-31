@@ -52,10 +52,11 @@ theorem ReportPrefix.routed_inv {r4 : List routes.Route4} {r6 : List routes.Rout
     have suffix : left.owed <:+ q.owed := checked.went.suffix
     rw [checked.state_eq]
     refine routedInv_frame inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-      (by ip_frame_same [checked.count, checked.size]) (by ip_frame_same) ?_
+      (by ip_frame_same [checked.count, checked.most, checked.size]) (by ip_frame_same) ?_
     routed_frame_rest
-    · exact checked.owes
-    · exact fun f member => inv.owedWire f (suffix.subset member)
+    case owed => exact checked.owes
+    case owedWire => exact fun f member => inv.owedWire f (suffix.subset member)
+    case waits => exact (taken_kept (q := q) (q' := { q with owed := left.owed }) (suffix.sublist.map _)).trans inv.waits
 
 theorem ReportPrefix.ip_inv
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now t ring left drops)
@@ -67,10 +68,11 @@ theorem ReportPrefix.ip_inv
     have suffix : left.owed <:+ q.owed := checked.went.suffix
     rw [checked.state_eq]
     refine IpInvFrame.inv_frame inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-      (by ip_frame_same [checked.count, checked.size]) (by ip_frame_same) ?_
+      (by ip_frame_same [checked.count, checked.most, checked.size]) (by ip_frame_same) ?_
     ip_frame_rest
-    · exact checked.owes
-    · exact inv.owedOk.left suffix.sublist
+    case owed => exact checked.owes
+    case owedOk => exact inv.owedOk.left suffix.sublist
+    case waits => exact (taken_kept (q := q) (q' := { q with owed := left.owed }) (suffix.sublist.map _)).trans inv.waits
 
 theorem ReportPrefix.count
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops) :
@@ -78,6 +80,13 @@ theorem ReportPrefix.count
   cases prefix_ with
   | unneeded => rfl
   | checked room => exact room.count
+
+theorem ReportPrefix.most
+    (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops) :
+    ring.most = host.icmp.most := by
+  cases prefix_ with
+  | unneeded => rfl
+  | checked room => exact room.most
 
 theorem ReportPrefix.size
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops) :

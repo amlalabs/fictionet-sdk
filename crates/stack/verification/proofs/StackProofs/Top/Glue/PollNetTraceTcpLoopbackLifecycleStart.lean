@@ -104,7 +104,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     {iface0 iface1 : ifaceOn! Net.link .owned} {tcp0 tcp1 : AppVecTcpHost} {udp0 : AppVecUdpState}
     {ss0 ss1 ss2 ssListen ssConnect : AppVecSockets} {cfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas} {entries : alloc.vec.Vec sockets.TcpEntry}
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf Net.ip.messagesRef ipArenas.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf Net.ip.messagesRef ipArenas.messages).length)
     (sized : cfg.connections = rows)
     (room : ∀ i row, vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp1.rows i = ok (some row) →
       LoopbackRoom row)

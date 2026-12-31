@@ -127,7 +127,7 @@ theorem drained_rests {s : p.Iface} {stack stack' : stackOn! p.link p.ip} {dev d
   | idle step => exact kept.lower (s := { s with stack := _ }) here step
   | retry step => exact (lower_step_not_retry _ _ _ _ _ _ step).elim
   | blocked => cases on
-  | sent step _ ih => exact ih on (here.lower_step laws (s := { s with stack := _ }) step)
+  | sent step _ ih | dropped step _ _ ih => exact ih on (here.lower_step laws (s := { s with stack := _ }) step)
 
 /-- A phase of the loop: `Rest` holds where a turn of the transports starts. -/
 theorem RestKept.loop :

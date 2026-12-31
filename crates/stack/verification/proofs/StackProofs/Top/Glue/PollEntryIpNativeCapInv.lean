@@ -47,13 +47,13 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
     IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
   have howes : Owes (ipMem im) s'.host.icmp (recheckAll check q.owed) := hCheck ▸ post.owes
   clear hCheck
-  obtain ⟨-, shape, addrs, hcount, hsize, -, -⟩ := post
+  obtain ⟨-, shape, addrs, hcount, hmost, hsize, -, -⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
-  generalize hI : s'.host.icmp = I at shape hcount hsize howes
+  generalize hI : s'.host.icmp = I at shape hcount hmost hsize howes
   generalize hC : s'.host.six.changes = C at shape
   subst shape
-  dsimp only at addrs hcount hsize howes ⊢
+  dsimp only at addrs hcount hmost hsize howes ⊢
   have hInstEq : installedAssigned6 { s with host := { s.host with six := six1 } } six1 = e6'.held := rfl
   rw [hInstEq] at addrs
   have hCfgEq : s.host.config = c := inv.cfgEq
@@ -94,7 +94,9 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
       icmpSizeData := by show I.size.val = _; rw [hsize]; exact inv.icmpSizeData
       owedWire := hOwedWire'
       paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl inv.paths
-      ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact inv.ringFrozen
+      ringFrozen := by show q.ring = I.most.val; rw [hmost]; exact inv.ringFrozen
+      placesFrozen := by show I.count.val = _; rw [hcount]; exact inv.placesFrozen
+      waits := (IpLayerQueue.taken_kept (IpLayerTop.recheckAll_bytes (check := check) fun _ a f kept => (hKeeps a f kept).1)).trans inv.waits
       sixLen := by rw [hlen]; exact inv.sixLen
       sixValid := by
         show ∀ e ∈ six1.addresses.val.take six1.len.val, _

@@ -150,21 +150,22 @@ def Drew (host h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (from_ to_ : U32) (out
   ∃ (life : U64) (id : U16), 0 < life.val ∧ out.header.identification.toNat = id.val ∧
     IpLayerId4.Issue host.ident4 h'.ident4 ⟨from_, to_, 1#u8⟩ host.now life (host.icmp.len > 0#usize) id
 
-/-- What `v4.send` leaves when the next hop is `hop` and the path carries `most` octets after the header: the host `h'` and
+/-- What `v4.send` leaves when the next hop is `hop` and the path carries `path` octets after the header: the host `h'` and
 the frames `owe` it owes for the message. -/
 structure Sent4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owed : List StackBoundary.Frame) (from_ to_ : U32)
-    (meaning : Icmp4Message) (whole data : Slice U8) (most : Nat)
+    (meaning : Icmp4Message) (whole data : Slice U8) (path : Nat)
     (hop : Option U32) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : List StackBoundary.Frame) : Prop where
   kept : h' = { host with icmp := h'.icmp, ident4 := h'.ident4 }
   owes : Owes mem h'.icmp (owed ++ owe)
   count : h'.icmp.count = host.icmp.count
+  most : h'.icmp.most = host.icmp.most
   size : h'.icmp.size = host.icmp.size
-  within : 20 + most ≤ c.mtu.val
+  within : 20 + path ≤ c.mtu.val
   outcome :
     (owe = [] ∧ h'.ident4 = host.ident4 ∧
       (hop = none ∨ host.icmp.len.val = host.icmp.count.val ∨ host.icmp.size.val < 28 + data.length)) ∨
-    ∃ nh m out, owe = m.frames ∧ hop = some nh ∧ SentMessage4 c from_ to_ meaning whole data most nh m out ∧
+    ∃ nh m out, owe = m.frames ∧ hop = some nh ∧ SentMessage4 c from_ to_ meaning whole data path nh m out ∧
       Drew host h' from_ to_ out
 
 /-- `v4.reply_to` for the next hop `nh`, of an Echo Reply, a Destination Unreachable and a Time Exceeded. -/
@@ -231,6 +232,7 @@ theorem v4_reply_to_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (l
       kept := rfl
       owes := by simpa [hback_eq] using owes
       count := by simp [hback_eq]
+      most := by simp [hback_eq]
       size := by simp [hback_eq]
       within
       outcome := .inl ⟨rfl, rfl, .inr (.inl hfull)⟩ }⟩
@@ -247,6 +249,7 @@ theorem v4_reply_to_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (l
         kept := rfl
         owes := by simpa using same.owes
         count := same.count_eq
+        most := same.most_eq
         size := same.size_eq
         within
         outcome := .inl ⟨rfl, rfl, .inr (.inr hbig)⟩ }⟩
@@ -368,6 +371,7 @@ theorem v4_reply_to_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (l
         kept := rfl
         owes := hpushed.owes
         count := hpushed.count_eq
+        most := hpushed.most_eq
         size := hpushed.size_eq
         within
         outcome := .inr ⟨nh, m, full, rfl, rfl, message,
@@ -416,6 +420,7 @@ theorem v4_send_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws 
       kept := rfl
       owes := by simpa using owes
       count := rfl
+      most := rfl
       size := rfl
       within
       outcome := .inl ⟨rfl, rfl, .inl rfl⟩ }⟩
@@ -485,6 +490,13 @@ theorem Sent4.len_le (sent : Sent4 mem c host owed from_ to_ meaning whole data 
   · simp at after; omega
   · rw [message.sound.ends] at after; omega
 
+/-- `v4.send` owes at most one message. -/
+theorem Sent4.ends_le (sent : Sent4 mem c host owed from_ to_ meaning whole data most hop h' owe) :
+    (owe.filter endsMessage).length ≤ 1 := by
+  rcases sent.outcome with ⟨rfl, _⟩ | ⟨_, _, _, rfl, _, message, _⟩
+  · exact Nat.zero_le _
+  · exact message.sound.ends.le
+
 /-- What `v4.send` owes found a free place in the queue. -/
 theorem Sent4.room (sent : Sent4 mem c host owed from_ to_ meaning whole data most hop h' owe)
     (owes : Owes mem host.icmp owed) (some_ : owe ≠ []) : host.icmp.len.val < host.icmp.count.val := by
@@ -504,13 +516,15 @@ theorem RoutedInv.owing4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ident4 : id4.Identifications} {owe : List StackBoundary.Frame}
-    (owes : Owes mem icmp (q.owed ++ owe)) (count : icmp.count = s.host.icmp.count) (size : icmp.size = s.host.icmp.size)
+    (owes : Owes mem icmp (q.owed ++ owe)) (count : icmp.count = s.host.icmp.count)
+    (most : icmp.most = s.host.icmp.most) (size : icmp.size = s.host.icmp.size)
     (key : ident4.key = s.host.ident4.key)
-    (wire : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes) :
+    (wire : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes)
+    (places : State.taken { q with owed := q.owed ++ owe } ≤ q.slots) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp, ident4 } }
         { q with owed := q.owed ++ owe } := by
   simpa [withOwed] using inv.owing (o := (s.host.limit, s.host.limit4, icmp, ident4, s.host.ident6)) (more := [])
-    inv.limitLeNow owes count size key (by simpa using inv.limit) inv.limit4 inv.counts6 wire
+    inv.limitLeNow owes count most size key (by simpa using inv.limit) inv.limit4 inv.counts6 wire places
 
 /-- `v4.send` keeps the invariant of a host with static routes. -/
 theorem Sent4.routed_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
@@ -519,11 +533,12 @@ theorem Sent4.routed_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     {owe : List StackBoundary.Frame} {from_ to_ : U32}
     {meaning : Icmp4Message} {whole data : Slice U8} {most : Nat} {hop : Option U32}
     (sent : Sent4 mem c s.host q.owed from_ to_ meaning whole data most hop h' owe)
-    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
+    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : owe = [] ∨ q.messages < q.ring) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
   rw [sent.kept]
-  exact inv.owing4 sent.owes sent.count sent.size sent.key fun f member =>
-    have ⟨_, _, part⟩ := sent.part f member
-    ⟨part.length.trans sent.within, part.tos, part.header⟩
+  exact inv.owing4 sent.owes sent.count sent.most sent.size sent.key (fun f member => by
+    obtain ⟨_, _, part⟩ := sent.part f member
+    exact ⟨part.length.trans sent.within, part.tos, part.header⟩)
+    ((taken_sent sent.ends_le room).trans inv.waits)
 
 end IpLayerTop

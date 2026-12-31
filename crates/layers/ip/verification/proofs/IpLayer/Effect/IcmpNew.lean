@@ -5,7 +5,7 @@ import CodecMeaning
 
 `new` makes an empty ICMP output ring: it clears the message arena
 (`NO_MESSAGE`), keeps the byte arena, and takes its slot count and slot size
-from the layout.
+from the layout. All but one slot for each reassembly are for replies.
 
 `icmp_new_effect` states a run as `IcmpNewRun`, with the slice it fills in
 `IcmpNewWitness`. It is the only proof that unfolds `icmp.Icmp.new`. -/
@@ -36,6 +36,7 @@ structure IcmpNewRun
   queueEq : out.queue = w.queueBack w.queueFilled
   bytesEq : out.bytes = bytes
   countEq : out.count = layout.messages
+  mostEq : layout.messages - layout.slots = ok out.most
   sizeEq : out.size = layout.message_bytes
   startEq : out.start = 0#usize
   lenEq : out.len = 0#usize
@@ -48,6 +49,7 @@ theorem icmp_new_to_run
     (h : icmp.Icmp.new mem queue bytes layout = ok out) :
     ∃ w, IcmpNewRun mem queue bytes layout out w := by
   unfold icmp.Icmp.new at h
+  obtain ⟨most, hmost, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨⟨queueSlice, queueBack⟩, hmut, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨queueFilled, hfill, h⟩ := CodecMeaning.bind_eq_ok h
   obtain rfl := Result.ok_injective h
@@ -61,6 +63,7 @@ theorem icmp_new_to_run
     queueEq := rfl
     bytesEq := rfl
     countEq := rfl
+    mostEq := hmost
     sizeEq := rfl
     startEq := rfl
     lenEq := rfl
@@ -74,7 +77,7 @@ theorem icmp_new_of_run
     (r : IcmpNewRun mem queue bytes layout out w) :
     icmp.Icmp.new mem queue bytes layout = ok out := by
   unfold icmp.Icmp.new
-  simp only [r.queueMut, r.queueFill, Std.bind_ok, Std.uncurry_apply_pair, ok.injEq]
+  simp only [r.mostEq, r.queueMut, r.queueFill, Std.bind_ok, Std.uncurry_apply_pair, ok.injEq]
   cases out
   have h1 := r.queueEq; have h2 := r.bytesEq; have h3 := r.countEq
   have h4 := r.sizeEq; have h5 := r.startEq; have h6 := r.lenEq

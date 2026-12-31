@@ -15,9 +15,9 @@ theorem icmp.Icmp.reroute4_loop_frame
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (source destination : U32) (tos : U8) (gateway : U32) (j : Usize)
-    (res : Ms × Mb × Usize × Usize × Usize × Usize) (cost : Nat)
+    (res : Ms × Mb × Usize × Usize × Usize × Usize × Usize) (cost : Nat)
     (hRun : (icmp.Icmp.reroute4_loop mem self source destination tos gateway j).run =
-      ok (res, cost)) : res.2 = (self.bytes, self.count, self.size, self.start, self.len) := by
+      ok (res, cost)) : res.2 = (self.bytes, self.count, self.most, self.size, self.start, self.len) := by
   generalize hk : self.len.val - j.val = k
   induction k using Nat.strong_induction_on generalizing self j cost with
   | _ k ih =>
@@ -27,7 +27,7 @@ theorem icmp.Icmp.reroute4_loop_frame
     · rename_i h
       have recurse : ∀ q nxt c, j + 1#usize = ok nxt →
           (icmp.Icmp.reroute4_loop mem { self with queue := q } source destination tos gateway nxt).run =
-            ok (res, c) → res.2 = (self.bytes, self.count, self.size, self.start, self.len) := by
+            ok (res, c) → res.2 = (self.bytes, self.count, self.most, self.size, self.start, self.len) := by
         intro q nxt c hnxt hNext
         have hv := Counted.uscalar_add_ok hnxt
         exact ih _ (by scalar_tac) { self with queue := q } nxt c hNext rfl

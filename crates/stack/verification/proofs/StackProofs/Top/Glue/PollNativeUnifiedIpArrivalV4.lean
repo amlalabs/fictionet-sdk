@@ -107,7 +107,7 @@ variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
 /-- A local state one or more calls reached is the state of the relation, with the settings it has. -/
 theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {a : StackDriven.IpState im} {q : Whole.State} {l' : List IpNativeRoutedEv} {h' : List IpEv}
-    (settled : SameSettled s a)
+    (same : SameHeld s a)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q)
     (runs : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds a.host) l' { st with q := q })
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l' h')
@@ -119,8 +119,9 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     (heard : ∀ r, redirOf a.host = some r → RedirectIn4 (l'.flatMap (ipNativeRoutedBelow c₀)) r) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 a l' h' { st with q := q } :=
   { atSt with
-    places := atSt.places.kept settled.limits
-    tables := settled.liveTables_eq.trans atSt.tables
+    places := atSt.places.kept same.settled.limits
+    tables := same.settled.liveTables_eq.trans atSt.tables
+    reports := atSt.reports.kept same.groups
     runs := runs
     inv := ready.inv
     noStale4 := ready.noStale
@@ -135,13 +136,12 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4View apart c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
       (IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀)
-      (SameSettled s) where
-  arrive := fun settled run =>
-    settled.trans (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).settled
-  refused := fun settled run => settled.trans (.of (IpLayerTop.refused_reads StackDriven.ipMem_laws run))
-  release := fun settled run => settled.trans (.of (IpLayerTop.release_reads StackDriven.ipMem_laws run))
-  close := fun settled ready runs kept latest errors control passed redirect heard tail =>
-    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached settled ready runs kept latest (errors trivial) (control trivial)
+      (SameHeld s) where
+  arrive := fun same run => same.trans (arrive_held run)
+  refused := fun same run => same.trans (refused_held run)
+  release := fun same run => same.trans (release_held run)
+  close := fun same ready runs kept latest errors control passed redirect heard tail =>
+    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached same ready runs kept latest (errors trivial) (control trivial)
       (passed trivial) (redirect trivial) (heard trivial)⟩, tail⟩
 
 /-- The unified relation reads its own state, with the settings the call found. -/
@@ -149,7 +149,7 @@ theorem IpNativeUnifiedAt.routedV4View {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4View apart c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
       (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor)
-      (SameSettled s) :=
+      (SameHeld s) :=
   let v := atSt.routedV4View_quiet (l₀ := l₀)
   { v with close := fun reads ready runs kept latest errors control passed redirect heard tail =>
     (v.close reads ready runs kept latest errors control passed redirect heard tail).1 }
@@ -160,7 +160,7 @@ private theorem unified_local
     RoutedV4Base c₀ c e4 r4 r6 st ∧
     RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q ∧
     ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z := by
-  refine ⟨⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩,
+  refine ⟨⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq, atSt.dueFits⟩,
     ⟨atSt.inv, atSt.v6_entries, atSt.noStale4, atSt.clean6, atSt.aged⟩, ?_⟩
   rintro ⟨k, r⟩ member ⟨n, z, finished⟩
   have held := (ipNativeRoutedRuns_specInv atSt.runsInit).2 k r n z member finished
@@ -181,9 +181,8 @@ theorem ipNativeUnifiedAt_v4_receipt
   have clock : (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
   obtain ⟨a, s', run, arrival⟩ := routed_v4_arrival base ready unfinished now p link
-  have settled := (atSt.routedV4View (apart := True) (l₀ := l)).arrive (.refl s) run
   rw [clock]
-  exact ⟨a, s', run, address_limits_eq settled.limits, arrival⟩
+  exact ⟨a, s', run, address_limits_eq (arrive_held run).settled.limits, arrival⟩
 
 /-- Quiet-tail IPv4 packet arrival on the unified relation. -/
 theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}

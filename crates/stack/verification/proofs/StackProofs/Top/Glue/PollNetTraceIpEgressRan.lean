@@ -21,21 +21,22 @@ theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : stackOn! p.lin
   induction run with
   | idle step | retry step | blocked step =>
     obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
-    exact ⟨_, .last (s := ⟨{ i with stack := _ }, _, set⟩) step (by exact nofun) made, ran.step⟩
-  | sent step _ ih =>
+    exact ⟨_, .last (s := ⟨{ i with stack := _ }, _, set⟩) step (by simp [GoesOn, Eased.not_pressed, *]) made, ran.step⟩
+  | sent step _ ih | dropped step _ _ ih =>
     obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
     obtain ⟨_, then_, after⟩ := ih
-    exact ⟨_, .sent (s := ⟨{ i with stack := _ }, _, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
+    exact ⟨_, .next (s := ⟨{ i with stack := _ }, _, set⟩) step (by simp [GoesOn, *]) made then_,
+      (ran.step (kind := .lower _)).steps after⟩
 
 /-- A lower step, and the drain after it if it sent. -/
 theorem lower_step_then (set : p.Sockets) {i : p.Iface} {s' s'' : stackOn! p.link p.ip} {dev dev' dev'' : p.D}
     {continues changed : Bool}
     (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (.Sent, s', dev'))
     (drain : LowerDrain p.driver now s' dev' true s'' dev'' continues changed) :
-    ∃ steps, LowerSteps p now ⟨i, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) i.stack.ip s''.ip := by
+    ∃ steps, RetrySteps p now ⟨i, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) i.stack.ip s''.ip := by
   obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
   obtain ⟨_, then_, after⟩ := lower_drain_steps i set drain
-  exact ⟨_, .sent (s := ⟨i, dev, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
+  exact ⟨_, .drain (s := ⟨i, dev, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
 
 theorem tcp_turn_run_steps {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set sent s' dev' set' finalSent went) :

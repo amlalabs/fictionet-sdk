@@ -1,9 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.tx_Stack_needs_ip_drain
 import IpLayer.Effect.Ip.Wake
-import IpLayer.Effect.PathMtuClock
-import IpLayer.Lemmas.Prepare
-import LinkLayer.Lemmas.U64
+import IpLayer.Top.PrepareIdle
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Tx.PrepareIp
 
@@ -27,7 +25,7 @@ theorem needs_ip_drain_eq (self : stackOn! lm im) :
     fictionet_layer_ip.reasm.Reassembly.wake
       (im.mem)
       self.ip.reasm
-  let queued := (self.ip.host.icmp.len ||| self.ip.host.routes4_len) ||| self.ip.host.routes6_len
+  let queued := ((self.ip.host.reports.len ||| self.ip.host.icmp.len) ||| self.ip.host.routes4_len) ||| self.ip.host.routes6_len
   ok ((queued != 0#usize || (i <= self.last_now)) || (self.ip.host.want_wake <= self.last_now))) := by
   unfold tx.Stack.needs_ip_drain
   simp only [lift, Std.bind_ok]
@@ -71,17 +69,17 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im) :
     rw [StackEffect.Tx.needs_ip_drain_eq]
     unfold fictionet_layer_ip.reasm.Reassembly.wake
     rw [Std.bind_ok]
-    by_cases queued : ((s.ip.host.icmp.len ||| s.ip.host.routes4_len) ||| s.ip.host.routes6_len) = 0#usize
-    · have noIcmp : s.ip.host.icmp.len.val = 0 := by
+    by_cases queued : (((s.ip.host.reports.len ||| s.ip.host.icmp.len) ||| s.ip.host.routes4_len) ||| s.ip.host.routes6_len) = 0#usize
+    · have owes : IpEffect.OwesNone s.ip.host := by
         have bits := congrArg UScalar.val queued
         simp only [UScalar.val_or] at bits
-        exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
+        exact IpEffect.owes_none_val.mpr (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1)
       have noRoutes : s.ip.host.routes4_len = 0#usize ∧ s.ip.host.routes6_len = 0#usize := by
         have bits := congrArg UScalar.val queued
         simp only [UScalar.val_or] at bits
         obtain ⟨some4, none6⟩ := Nat.or_eq_zero_iff.mp bits
         exact ⟨UScalar.eq_of_val_eq (Nat.or_eq_zero_iff.mp some4).2, UScalar.eq_of_val_eq none6⟩
-      obtain ⟨w', wakeRun, atWake⟩ := IpEffect.ip_wake_quiet mem s.ip noRoutes noIcmp
+      obtain ⟨w', wakeRun, atWake⟩ := IpEffect.ip_wake_quiet mem s.ip noRoutes owes
       rw [hwake, Result.ok.injEq] at wakeRun
       subst w'
       by_cases want : s.ip.host.want_wake ≤ s.last_now
@@ -92,78 +90,12 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im) :
           omega
         simp [dueReassembly, queued]
     · simp [queued]
-  · intro hpos hle hicmp hr4 hr6 hreasm hmtu
-    have hwant_step :
-        (if s.ip.host.want_wake != core.num.U64.MAX then do
-            let eff ← if IpLayerHost.callNow s.last_now > s.ip.host.now then ok (IpLayerHost.callNow s.last_now)
-              else ok s.ip.host.now
-            if s.ip.host.want_wake = 0#u64 then
-              let i1 ← core.num.U64.MAX - 1#u64
-              if eff < i1 then eff + 1#u64 else ok i1
-            else if s.ip.host.want_wake <= eff then ok core.num.U64.MAX else ok s.ip.host.want_wake
-          else ok s.ip.host.want_wake) = ok core.num.U64.MAX := by
-      by_cases hmax : s.ip.host.want_wake = core.num.U64.MAX
-      · simp [hmax]
-      · have hne_max : (s.ip.host.want_wake != core.num.U64.MAX) = true := by
-          simp [hmax]
-        have hne0 : ¬ (s.ip.host.want_wake = 0#u64) := by
-          intro h0; rw [h0] at hpos; exact absurd hpos (by decide)
-        simp only [hne_max, ↓reduceIte]
-        have hle_c : s.ip.host.want_wake.val ≤ (IpLayerHost.callNow s.last_now).val := by
-          rw [IpLayerHost.callNow_val]
-          have hne : s.ip.host.want_wake.val ≠ U64.max := fun h =>
-            hmax (UScalar.eq_of_val_eq (by rw [h, LinkLayerState.u64_max_val]))
-          have hb : s.ip.host.want_wake.val ≤ U64.max := by scalar_tac
-          omega
-        by_cases hgt : IpLayerHost.callNow s.last_now > s.ip.host.now
-        · have hle' : s.ip.host.want_wake <= IpLayerHost.callNow s.last_now := hle_c
-          simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
-        · have hnow_ge : (IpLayerHost.callNow s.last_now).val ≤ s.ip.host.now.val := by
-            have : ¬ (s.ip.host.now.val < (IpLayerHost.callNow s.last_now).val) := hgt; omega
-          have hle' : s.ip.host.want_wake <= s.ip.host.now := by
-            show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
-          simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
-    let h0 := { s.ip.host with want_wake := core.num.U64.MAX }
-    let memInst := (im.mem)
-    have hclk : ∃ h1, fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) = ok h1 ∧
-        h1 = { h0 with now := h1.now } := by
-      rw [IpLayerPmtu.path_mtu_clock_eq]
-      by_cases hact : h0.has_pmtu4 || h0.has_pmtu6
-      · obtain ⟨eff, h1, htick⟩ := IpLayerHost.host_tick_val memInst h0 (Machines.callNow s.last_now)
-        exact ⟨h1, by simp [hact, htick.run], by rw [htick.host_eq]⟩
-      · exact ⟨h0, by simp [hact], rfl⟩
-    obtain ⟨h1, hclk_run, hclk_frame⟩ := hclk
-    have hicmp1 : h1.icmp.len = 0#usize := by rw [hclk_frame]; exact hicmp
-    have hwant1 : h1.want_wake = core.num.U64.MAX := by rw [hclk_frame]
-    let ip1 := { s.ip with host := h1 }
-    have hprep :
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-          memInst s.ip s.last_now = ok (none, ip1) := by
-      unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      rw [IpLayerHost.call_time_eq, Std.bind_ok, hwant_step]
-      have hor0 : (0#usize ||| 0#usize) = 0#usize := by
-        apply UScalar.eq_of_val_eq; simp [UScalar.val_or]
-      have hne0 : ((s.ip.host.routes4_len ||| s.ip.host.routes6_len) != 0#usize) = false := by
-        rw [hr4, hr6, hor0]; decide
-      simp only [Std.bind_ok, lift, hne0, hreasm,
-        show (core.num.U64.MAX != core.num.U64.MAX) = false by decide,
-        Bool.false_eq_true, ↓reduceIte]
-      rw [show { s.ip.host with want_wake := core.num.U64.MAX } = h0 from rfl]
-      change (fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) >>= _) = _
-      simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
-    let s' : stackOn! m im := { s with ip := ip1 }
-    have hstack_prep : tx.Stack.prepare_ip m.mem im.mem s = ok (none, s') :=
-      StackEffect.Tx.prepare_ip_empty s ip1 hprep
-    refine ⟨s', hstack_prep, by change h1.want_wake = _; exact hwant1,
-      by change _ ≤ h1.config.mtu.val; rw [hclk_frame]; exact hmtu, ?_⟩
-    have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val hicmp1
-    have noRoutes : s'.ip.host.routes4_len = 0#usize ∧ s'.ip.host.routes6_len = 0#usize := by
-      change h1.routes4_len = _ ∧ h1.routes6_len = _
-      rw [hclk_frame]
-      exact ⟨hr4, hr6⟩
-    obtain ⟨deadline, run, hw⟩ := IpEffect.ip_wake_quiet mem s'.ip noRoutes empty
-    refine ⟨deadline, run, UScalar.eq_of_val_eq ?_⟩
-    change deadline.val = min h1.want_wake.val s.ip.reasm.earliest.val at hw
-    rw [hw, hwant1, hreasm, Nat.min_self]
+  · intro hpos hle howes hr4 hr6 hreasm hmtu
+    obtain ⟨clock, _, -, prepared, -, over⟩ := IpLayerTop.prepare_idle (mem := im.mem) (now := s.last_now) howes hr4 hr6 (.inl hreasm)
+    obtain rfl := over hpos hle
+    let ip := { s.ip with host := { s.ip.host with now := clock, want_wake := core.num.U64.MAX } }
+    obtain ⟨deadline, run, hw⟩ := IpEffect.ip_wake_quiet mem ip ⟨hr4, hr6⟩ howes
+    refine ⟨_, StackEffect.Tx.prepare_ip_empty s ip prepared, rfl, hmtu, deadline, run, UScalar.eq_of_val_eq ?_⟩
+    rw [hw, show ip.reasm.earliest = core.num.U64.MAX from hreasm, Nat.min_self]
 
 end StackDifftest

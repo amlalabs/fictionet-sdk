@@ -1,8 +1,10 @@
 import IpLayer.Lemmas.Queue.SameWay
 import IpLayer.Top.Inside.Answered
 import IpLayer.Top.RoutesRest
+import IpLayer.Top.Runs.GroupHop4
+import IpLayer.Top.Runs.OwnHops
 
-/-! # What is for the host itself stays so until a route ends, and is for no loopback address -/
+/-! # What is for the host itself stays so until a route ends, and is for no loopback address and no group -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend IpLayerV4 IpLayerV6
@@ -52,8 +54,27 @@ theorem RoutedAt.self_not_loopback (at_ : RoutedAt mem c₀ h s st) {f : StackBo
     simp only [unicastSource6, Bool.and_eq_true, bne_iff_ne] at single
     simpa [loopback6_natBytes _ (u128_lt _)] using single.1.2
 
+/-- A report of a group is never for the host itself: no group address is the host's own. -/
+theorem RoutedAt.report_not_self (at_ : RoutedAt mem c₀ h s st) {call : MulticastCall} {f : StackBoundary.Frame}
+    (report : ReportOf call f) {t : Nat} : ¬ st.ToSelf c₀ t (frameKey f).destination := by
+  obtain ⟨reportable, addrs4, addrs6, rfl⟩ := report
+  intro self
+  obtain four | ⟨⟨long, version⟩, -⟩ := frameFrom_own call addrs4 addrs6
+  · rw [frameKey4 four.version, key4_words four.long] at self
+    have single := (at_.self_host4 self).low
+    have group := (call.frameFrom_hop4 reportable four.version).1
+    rw [wireDestination4_val] at single
+    omega
+  · rw [frameKey6 long version] at self
+    cases call with
+    | join4 | leave4 => simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_version] at version
+    | join6 | leave6 =>
+      simp only [Whole.key6, MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket_destination] at self
+      exact absurd (at_.self_host6 (d := ⟨FictionetSpec.Ip.mldAllMldv2Routers⟩) self) (by decide)
+
 #print axioms RoutedAt.self_rest
 #print axioms RoutedAt.self_not_loopback
+#print axioms RoutedAt.report_not_self
 
 /-- No frame owed that is for the host itself is for a loopback address. -/
 theorem RoutedAt.owed_not_loopback (at_ : RoutedAt mem c₀ h s st) {f : StackBoundary.Frame} (owed : f ∈ st.q.owed) {t : Nat}

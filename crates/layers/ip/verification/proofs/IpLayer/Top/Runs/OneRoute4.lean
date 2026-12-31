@@ -287,6 +287,8 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
   | setting ev => exact same.of_same (setting_routing one) (setting_routing two)
   | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact same
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, rfl⟩ := two; exact same
+  | groupOut => obtain ⟨_, _, _, rfl⟩ := one; obtain ⟨_, _, _, rfl⟩ := two; exact same
+  | groupOutUnsent => obtain ⟨_, _, rfl⟩ := one; obtain ⟨_, _, rfl⟩ := two; exact same
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact same
   | configuredReconfig6 =>
     obtain ⟨_, _, _, _, one⟩ := one

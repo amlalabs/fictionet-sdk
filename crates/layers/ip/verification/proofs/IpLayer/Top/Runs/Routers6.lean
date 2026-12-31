@@ -156,6 +156,8 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
       | timeout _ ok => obtain ⟨-, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact { known with }
     | configuredOut => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact { known with }
     | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; exact { known with }
+    | groupOut => obtain ⟨_, -, -, rfl⟩ := step; exact { known with }
+    | groupOutUnsent => obtain ⟨_, -, rfl⟩ := step; exact { known with }
     | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact { known with }
 
 theorem Routers6.runs {log : List IpNativeRoutedEv} (known : Routers6 R st) (names : ∀ e ∈ log, NamesRouters c R e)

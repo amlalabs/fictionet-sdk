@@ -20,17 +20,14 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- A group call writes the two group tables and the ring of owed messages, whatever it
-answers. -/
+/-- A group call writes the two group tables and the reports due, whatever it answers. -/
 theorem ipNativeUnified_group_kept {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv}
     {h : List IpEv} {before out : stackOn! lm im} {call : MulticastCall} {answer : Bool}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (ran : call.run before = ok (answer, out)) :
     MulticastKept before out := by
-  obtain ⟨_, _, _, _, _, st, at_⟩ := live
-  have whole := at_.inv
-  exact (stack_group_call_native ran at_.multicastReady (whole.live.1.trans at_.addrs4Eq.symm) whole.groups4Take
-    whole.groups6Take whole.ringFrozen).2.1
+  obtain ⟨_, _, _, _, _, _, at_⟩ := live
+  exact (group_call_ran at_.reports ran).2
 
 /-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
@@ -38,14 +35,14 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
     (native : IpNativeCall op before.stack.last_now before.stack.ip out.ip) :
     ∃ owed, IpCallsRan [⟨op, before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
-        [.evolved (.setting (.group (groupCallOf call before.stack out answer)))] owed) := by
+        [.evolved (.setting (.group (groupCallOf call out answer)))] owed) := by
   have live := at_.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.stack) live ran
   have next := ipNativeUnifiedRel_group (before := before.stack) live ran
   refine ⟨⟨out.ip⟩, by rw [at_.owed.layer]; exact .one native, ?_⟩
   unfold MulticastKept at kept
   generalize out.ip.host.groups4 = a4, out.ip.host.groups4_len = n4, out.ip.host.groups6 = a6,
-    out.ip.host.groups6_len = n6, out.ip.host.icmp = ring at kept
+    out.ip.host.groups6_len = n6, out.ip.host.reports = due at kept
   subst kept
   refine { at_ with
     lower := ?_
@@ -70,17 +67,17 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none)
     (still : (stackCall op before.ifaceState.stack out).Still := by exact nofun) :
     made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.group (groupCallOf call
-      before.ifaceState.stack out answer)))] ⟨out.ip⟩)
-        (configurationSeen [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))]) ∧
+      out answer)))] ⟨out.ip⟩)
+        (configurationSeen [] [.evolved (.setting (.group (groupCallOf call out answer)))]) ∧
       PublicReached p (before.withStack out)
-        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack
+        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.group (groupCallOf call
           out answer)))] ⟨out.ip⟩) := by
   obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.grouped ran native
   obtain rfl : layer = out.ip := lower.owed.layer
-  have silent : ipOwedOutputs [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] = [] := rfl
+  have silent : ipOwedOutputs [.evolved (.setting (.group (groupCallOf call out answer)))] = [] := rfl
   have stays := StaysInside.quiet reached.crossed.inside
-    (es := [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))]) (List.forall_mem_singleton.mpr rfl)
-  generalize ([.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] :
+    (es := [.evolved (.setting (.group (groupCallOf call out answer)))]) (List.forall_mem_singleton.mpr rfl)
+  generalize ([.evolved (.setting (.group (groupCallOf call out answer)))] :
     List IpNativeRoutedEv) = ip at lower silent stays ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked

@@ -1,3 +1,8 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
+import StackProofs.Top.Glue.PollNativeOwedHop6
+import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Lemmas.V6.Reasm.V6Held
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedApply6
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
@@ -24,7 +29,6 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Cut
 import IpLayer.Top.Error4.Whole
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse

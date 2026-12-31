@@ -34,13 +34,10 @@ structure Written6 (p : Ipv6Packet) (x : Icmp6Message) (b : List UInt8) : Prop w
   tail : p.tail = .upper nhIcmpv6 40
   message : icmp6Meaning p.body = some x
 
-/-- A message of the host's own, as it writes it. One to a single host is ICMP: no Echo Request, and it tells no MTU. -/
+/-- A message of the host's own, as it writes it: ICMP, no Echo Request, and it tells no MTU. -/
 inductive HostMessage (b : List UInt8) : Prop
   | icmp4 {d} (written : Written4 d b) (icmp : d.header.protocol.toNat = 1) (some_ : 0 < d.payload.length)
       (own : OwnMessage4 d.payload)
-  | igmp (version : byteAt b 0 / 16 = 4) (long : 20 ≤ b.length) (first : v4FragmentOffset b = 0) (group : v4Dst b / 2 ^ 28 = 14)
-      (igmp : v4Protocol b = 2)
   | icmp6 {p x} (written : Written6 p x b) (own : OwnMessage6 x)
-  | mld (version : byteAt b 0 / 16 = 6) (long : 40 ≤ b.length) (whole : v6NextHeader b ≠ 44) (group : byteAt b 24 = 255)
 
 end IpLayerTop

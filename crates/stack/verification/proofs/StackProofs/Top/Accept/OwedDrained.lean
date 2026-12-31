@@ -69,7 +69,7 @@ private theorem owed_drain {s s' : stackOn! lm im} {dev dev' : D} {continues : B
   | blocked step =>
     obtain ⟨_, calls, left, order, sends, owes, refused⟩ := owed_lower_step owes step
     exact ⟨calls, left, ⟨_, order⟩, sends, owes, refused, nofun⟩
-  | sent step _ ih =>
+  | sent step _ ih | dropped step _ _ ih =>
     obtain ⟨_, calls, left, order, sends, owes, -⟩ := owed_lower_step owes step
     obtain ⟨more, last, order', sends', owes, refused, done⟩ := ih owes
     exact ⟨_, last, .append ⟨_, order⟩ order', sends.append sends', owes, refused.after calls, done⟩

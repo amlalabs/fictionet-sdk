@@ -48,7 +48,7 @@ theorem Ip.end_slot_table_sizes
     | split at hHost
       all_goals
         first
-        | have hf := v4.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ _ hHost
+        | have hf := v4.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ hHost
           exact hf
         | have hf := v6.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ _ hHost
           exact hf

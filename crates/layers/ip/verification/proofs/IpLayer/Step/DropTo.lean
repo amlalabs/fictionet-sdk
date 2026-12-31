@@ -28,6 +28,7 @@ structure RevalidatedOwed6
   revalidate_eq : Host.revalidate_owed mem host now .V6 = ok updated
   icmp_only : updated = { host with icmp := updated.icmp }
   count_eq : updated.icmp.count = host.icmp.count
+  most_eq : updated.icmp.most = host.icmp.most
   size_eq : updated.icmp.size = host.icmp.size
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp (IpLayerTop.recheckAll (revalidate_frame6 host.config.gateway6
@@ -43,9 +44,9 @@ theorem revalidate_owed6_spec
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), RevalidatedOwed6 mem host now addresses fs updated := by
-  obtain ⟨updated, run, frame, count, size, start, owes⟩ := native_revalidate_owed_checked mem laws host now .V6 _
+  obtain ⟨updated, run, frame, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws host now .V6 _
     (revalidate_frame6_reads mem laws host addresses addressRead addressFits noStatic _) fs owed countBound
-  exact ⟨updated, run, frame, count, size, start, owes⟩
+  exact ⟨updated, run, frame, count, most, size, start, owes⟩
 
 /-- IP once the link could not resolve `hop`, but for the messages it owes: it has no Redirect through the hop and no
 wait for it, and keeps the notice of an IPv6 one. -/
@@ -86,11 +87,12 @@ theorem unreachable_spec
   refine ⟨_, unreachable_run hi, rfl, rfl, ?_⟩
   exact
     IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
-        (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])
+        (by ip_frame_same [hdropPost.count_eq, hdropPost.most_eq, hdropPost.size_eq])
         (by ip_frame_same)
         (by
           ip_frame_rest
           case owed => exact hO
+          case waits => exact (taken_kept (List.filter_sublist.map _)).trans hinv.waits
           case last4 =>
             exact fun d nh read => ⟨holdsPast_of_unset (hinv.last4 d nh read).1, (hinv.last4 d nh read).2⟩
           case last4Redir => exact fun held => hinv.last4Redir (held_of_holdsPast held)

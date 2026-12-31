@@ -62,8 +62,8 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
           self.host.routes4_len.val self.host.groups4_len.val +
         fictionet_proto_ip.Counted.decodeInputBound (refusalInputLength why) +
         v6.reportBound self.host.icmp.size.val self.host.v6_len.val self.host.routes6_len.val +
-        roomForErrorBound self.host.icmp.count.val) := by
-  have room := roomForErrorBound_mono fits
+        roomForAnswerBound self.host.icmp.count.val) := by
+  have room := roomForAnswerBound_mono fits
   have h4 := v4.refused_capacity_work memoryMemoryInst
   have h6 := v6.refused_capacity_work memoryMemoryInst
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused

@@ -233,12 +233,8 @@ theorem IpEgressClockReadyAt.of_unsent {tick : U64} {s next : StackDriven.IpStat
     {why : SendRefusal}
     (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer im).unsent s tick why = ok next) : IpEgressClockReadyAt tick next := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-    (ipMem im) s tick why = ok next at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
-  exact h.of_kept (.refl _) h.ceiling fun _ => ⟨rfl, rfl, rfl⟩
+  rw [unsent_keeps (now := tick) (why := why) ran]
+  exact ⟨h.ceiling, h.settled, h.fresh⟩
 
 theorem IpEgressClockReadyAt.of_emit {tick : U64} {s next : StackDriven.IpState im}
     {out out' : Slice U8}
@@ -246,20 +242,11 @@ theorem IpEgressClockReadyAt.of_emit {tick : U64} {s next : StackDriven.IpState 
     (ran : (ipLayer im).emit s tick out = ok (next, out')) : IpEgressClockReadyAt tick next := by
   have same := callTime_eq_val_of_lt_max bounded
   have routes := (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).settled
-  have clockCache (live : HasRoutes next) :
-      next.host.now = s.host.now ∧ next.host.last6 = s.host.last6 ∧
-        next.host.last6_until = s.host.last6_until := by
-    have atTick := h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
-    change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      (ipMem im) s tick out = ok (next, out') at ran
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
-    rw [ipNative_host_tick_at_settled_clock s.host tick atTick.ge, Std.bind_ok, Std.uncurry_apply_pair] at ran
-    iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    cases (Library.ok_pair_inj ran).1
-    exact ⟨rfl, rfl, rfl⟩
-  exact h.of_kept routes (same.symm ▸ ip_emit_clock_le ran (same ▸ h.ceiling) le_rfl) clockCache
+  refine h.of_kept routes (same.symm ▸ ip_emit_clock_le ran (same ▸ h.ceiling) le_rfl)
+    fun live => ?_
+  have atTick := h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
+  obtain ⟨clock, last6, until6⟩ := emit_keeps ran
+  exact ⟨UScalar.eq_of_val_eq (by omega), last6, until6⟩
 
 private theorem owed_only_keeps_clock_cache {host after : StackIpHost im}
     {call : Result (StackIpHost im)}

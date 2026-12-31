@@ -37,9 +37,9 @@ private theorem lower_drain_call_walked {state state' : p.Iface} {set : p.Socket
     fun one => frame ▸ one.lower (lower_drain_keeps_medium run) steps⟩
 
 /-- What a round waits for after a retry: the lower step, and the drain if it sent. -/
-private theorem lower_steps_first {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {steps : Steps}
+private theorem retry_steps_first {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {steps : Steps}
     (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
-    (made : LowerSteps p now s steps) :
+    (made : RetrySteps p now s steps) :
     ∃ one rest, steps = one ++ rest ∧ ProducedRun p now one s.dev dev' (fun a b =>
         iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem (recordingDevice p.driver) s.ifaceState.stack now (s.dev, a) =
           ok (went, after, dev', b)) ∧
@@ -49,7 +49,7 @@ private theorem lower_steps_first {s : p.State} {after : stackOn! p.link p.ip} {
   | last ran ends made =>
     cases Library.ok_inj (step.symm.trans ran)
     exact ⟨_, [], (List.append_nil _).symm, lower_step_walked step made, fun _ => rfl, fun h => (ends h).elim⟩
-  | sent ran made then_ =>
+  | drain ran made then_ =>
     cases Library.ok_inj (step.symm.trans ran)
     exact ⟨[_], _, rfl, lower_step_walked step made, fun h => (h rfl).elim, fun _ => then_⟩
 
@@ -99,7 +99,7 @@ theorem egress_round_walked {start : p.State} {prior : Bool} {result : EgressAdv
         exact ⟨turned.1.imp fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair], turned.2⟩
       | Retry =>
         obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
-        obtain ⟨one, rest, rfl, first, ends, goes⟩ := lower_steps_first step (waited.1 rfl)
+        obtain ⟨one, rest, rfl, first, ends, goes⟩ := retry_steps_first step (waited.1 rfl)
         have kept := lower_step_keeps_medium step
         have lowered := turned.1.then (whole := fun x z => ∃ y, _ ∧ _) first
           fun _ y _ first second => ⟨y, first, second⟩

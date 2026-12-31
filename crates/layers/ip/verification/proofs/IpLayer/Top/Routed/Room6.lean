@@ -37,15 +37,13 @@ for its path has gone, and the call ends. `next` is the rest of the call, `full`
 theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again : callNow now = now)
     (reached : s.host.now.val ≤ now.val) (asks : Prop) [Decidable asks]
     (full : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result β) (next : U64 → Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result β) :
-    let run := if asks ∧ s.host.icmp.count.val ≤ s.host.icmp.len.val then (do
-        let host1 ← Host.settle_owed mem s.host now
-        if host1.icmp.count.val ≤ host1.icmp.len.val then full host1
-        else do
-          let (now1, host2) ← Host.tick mem host1 now
-          next now1 host2)
-      else (do
-        let (now1, host1) ← Host.tick mem s.host now
-        next now1 host1)
+    let reads := fun host => do
+      let (now1, host1) ← Host.tick mem host now
+      next now1 host1
+    let run := if asks then (do
+        let (room, host1) ← Host.room_for_answer mem s.host now
+        if room then reads host1 else full host1)
+      else reads s.host
     (∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.messages < q.ring) ∧
         run = next now host) ∨
       ∃ host q, Quiet6 mem c₀ h now s st host q ∧ asks ∧ q.ring ≤ q.messages ∧ LeftOwed mem s.host now ∧
@@ -55,7 +53,7 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
   have goes : ∀ {host1 left before}, RoutedAt mem c₀ h { s with host := host1 } { st with q := { st.q with owed := left } } →
       ReasonedRun c₀ st (hostIds s.host) before { st with q := { st.q with owed := left } } (hostIds host1) →
       (∀ e ∈ before, Between now.val e) →
-      (asks → host1.icmp.len.val < host1.icmp.count.val) →
+      (asks → host1.icmp.len < host1.icmp.most) →
       redirOf host1 = redirOf s.host → (hostIds s.host).Idle (hostIds host1) → host1.now.val ≤ now.val →
       ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.messages < q.ring) ∧
         (do let (now1, host2) ← Host.tick mem host1 now
@@ -74,29 +72,29 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
     · rcases List.mem_append.mp member with member | member
       · exact between e member
       · cases List.mem_singleton.mp member; exact at_now
-    · have length := here.inv.messages
-      have ring := here.inv.ringFrozen
-      rw [same]
-      exact length.trans_lt ((room wanted).trans_eq ring.symm)
+    · rw [same]
+      exact here.inv.room_iff.mpr (room wanted)
+  have at_once (free : asks → s.host.icmp.len < s.host.icmp.most) :=
+    goes (left := st.q.owed) (before := []) at_ .nil (by simp) free rfl (.refl _) reached
   split
-  · rename_i full
-    obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, count, still, -, clock, -⟩ :=
+  case isFalse no => exact .inl (at_once fun wanted => absurd wanted no)
+  rename_i wanted
+  by_cases full : s.host.icmp.len >= s.host.icmp.most
+  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, still, -, clock, -⟩ :=
       at_.settles now now.val
     replace clock := clock.imp_right fun late => show host.now = now from
       UScalar.eq_of_val_eq (by rw [late, again]; exact max_eq_left reached)
-    rw [run, bind_ok]
-    split
-    · rename_i stays
-      have positive := settled.inv.owed.count_pos
+    rw [IpEffect.room_for_answer_full full run, bind_ok]
+    by_cases stays : host.icmp.len >= host.icmp.most
+    · rw [decide_eq_false (not_lt.mpr stays)]
       exact .inr ⟨host, _, ⟨settled, ⟨before, drops, between, clock.imp_left And.left⟩, redirect, idle, rfl, rfl, rfl⟩,
-        full.1, by rw [settled.inv.ringFrozen, settled.inv.messages]; exact stays, still.mp (positive.trans_le stays),
-        clock.imp_left And.right, rfl⟩
-    · rename_i room
-      exact .inl (goes settled drops between (fun _ => by omega) redirect idle
+        wanted, Nat.le_of_not_lt (mt settled.inv.room_iff.mp (not_lt.mpr stays)),
+        still.mp ((settled.inv.ringFrozen ▸ settled.inv.ringPos).trans_le stays), clock.imp_left And.right, rfl⟩
+    · rw [decide_eq_true (not_le.mp stays)]
+      exact .inl (goes settled drops between (fun _ => not_le.mp stays) redirect idle
         (clock.elim (fun same => same.2 ▸ reached) fun late => late ▸ le_rfl))
-  · rename_i room
-    exact .inl (goes (left := st.q.owed) (before := []) at_ .nil (by simp)
-      (fun wanted => by by_contra no; exact room ⟨wanted, by omega⟩) rfl (.refl _) reached)
+  · rw [IpEffect.room_for_answer_free (not_le.mp full), bind_ok]
+    exact .inl (at_once fun _ => not_le.mp full)
 
 /-- When the ring is full still, the packet stays unanswered. -/
 theorem Quiet6.waits {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}

@@ -20,7 +20,7 @@ private theorem filled {T : Type} (n : Nat) (x : T) (fits : (List.replicate n x)
   change (Slice.from (List.replicate n x) fits).val.length = n
   rw [Slice.from_val, List.length_replicate]
 
-/-- Memory of `memory::OwnedIp` for packets of 1500 octets, with places for 16 ICMP messages. -/
+/-- Memory of `memory::OwnedIp` for packets of 1500 octets, with places for 16 ICMP messages, four of them for Time Exceeded messages. -/
 def sampleIp : IpMemory.owned.Arenas where
   addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
   addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
@@ -36,7 +36,7 @@ def sampleIp : IpMemory.owned.Arenas where
 private theorem sampleIp_messages : (placesOf IpMemory.owned.messagesRef sampleIp.messages).length = 16 :=
   filled ..
 
-theorem sampleIp_waiting : 4 ≤ (placesOf IpMemory.owned.messagesRef sampleIp.messages).length := by
+theorem sampleIp_waiting : 8 ≤ (placesOf IpMemory.owned.messagesRef sampleIp.messages).length := by
   rw [sampleIp_messages]; decide
 
 theorem sampleIp_room : StackDifftest.ArenasSuit sampleIp 1500 := by

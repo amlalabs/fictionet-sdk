@@ -82,7 +82,7 @@ theorem datagram_waits_at_rest (stood : Stood codeOffsets s n state m g r) {from
       let b : U128 := ⟨FictionetSpec.Ip.Host.addr6 octets⟩
       have is_ : octets = ipAddrOf (.V6 (core.num.U128.to_be_bytes b)) :=
         (FictionetSpec.Ip.Host.natBytes_addr6 octets long).symm.trans (IpLayerWire.addrOf_v6 b).2.symm
-      obtain ⟨shown, free⟩ := own6_now stood.with_.reached stood.with_.holds.ip stood.with_.records.ipLog (is_ ▸ own)
+      obtain ⟨shown, free⟩ := own6_now stood.with_.reached stood.with_.holds stood.with_.records.ipLog (is_ ▸ own)
       have ⟨c, here, same⟩ := shown
       refine free ⟨rfl, shown, ?_⟩
       have no := none_ c here

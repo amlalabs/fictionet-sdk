@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
+import IpLayer.Effect.Host.Front
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Prepare
 import IpLayer.Inv.IpInv.FrameTactic
@@ -50,7 +51,7 @@ structure PreparePost
     (ag : List Whole.Ev) (ds : List StackBoundary.Frame) (es : List Whole.Ev) : Prop where
   prepare_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')
   inv : IpInv mem c e4 e6 g4 g6 s' q'
-  owed_before : Owes mem s.host.icmp q.owed
+  before : IpInv mem c e4 e6 g4 g6 s q
   v6_inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm
   want_ne_zero : s'.host.want_wake ≠ 0#u64
   /-- A wake-up asked for and not yet due stays asked for. -/
@@ -68,12 +69,13 @@ structure PreparePost
         s.host.want_wake.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         s'.host.want_wake = core.num.U64.MAX
   count_eq : s'.host.icmp.count = s.host.icmp.count
+  most_eq : s'.host.icmp.most = s.host.icmp.most
   /-- Preparation can clear a retained retry only when offering a header. -/
   deferral : (s'.deferred_at = s.deferred_at ∧ s'.retry = s.retry) ∨
     (s'.deferred_at = core.num.U64.MAX ∧ s'.retry = none ∧ s.retry ≠ none ∧ o ≠ none)
   /-- A retry left on a readable front still addresses that hop and is pending. -/
   retry_wait : ∀ unit hop retry,
-    icmp.Icmp.front mem s'.host.icmp = ok (some unit) → s'.retry = some (hop, retry) →
+    Host.front mem s'.host = ok (some unit) → s'.retry = some (hop, retry) →
       addrOf hop = addrOf unit.requested.next_hop ∧ RetryPending s' now retry
   /-- Deferred at the call's clock: no answer. -/
   deferred_none : DeferredNow s' now → o = none
@@ -255,7 +257,7 @@ theorem ip_prepare_out
             if i2 <= eff then Ip.expire mem { s with host := h1 } eff
             else ok { s with host := h1 }
           else ok { s with host := h1 }
-        let o ← icmp.Icmp.front mem self1.host.icmp
+        let o ← Host.front mem self1.host
         match o with
         | none => ok (none, self1)
         | some unit =>
@@ -307,23 +309,16 @@ theorem ip_prepare_out
     · rw [hnow_nil1 hd]; exact hc_max
     · rw [hnow_cons1 hd]; exact Nat.max_eq_right (Nat.le_max_left _ _)
   -- The expiry part.
-  have fitting : ExpiryHeadFits (hostOf c e4 e6 g4 g6) q1 := by
-    intro f rest first
-    unfold IpLayerFrontFitting.outgrown
-    by_cases ipv6 : decide (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) = true
-    · rw [ipv6, Bool.true_and, decide_eq_false_iff_not]
-      exact Nat.not_lt.mpr (hfits1 f rest first ipv6)
-    · rw [Bool.eq_false_iff.mpr ipv6, Bool.false_and]
   obtain ⟨s2, q2, es, hexpPost⟩ :=
     prepare_expire_part mem c e4 e6 g4 g6 { s with host := h1 } q1 (callNow now) hinv1 hinv6_1
-      (by rw [hq1reasm]; exact hunfq) fitting (by rw [ht1]; exact callClockLt)
+      (by rw [hq1reasm]; exact hunfq) (by rw [ht1]; exact callClockLt)
   have hexp := hexpPost.run; have hinv2 := hexpPost.inv; have hinv6_2 := hexpPost.inv6
   have hww2 := hexpPost.want_wake_eq; have hcnt2 := hexpPost.icmp_count_eq
   have hnow_nil2 := hexpPost.now_kept; have hnow_cons2 := hexpPost.now_eq
   have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.owed_len_le
   have hsub2 := hexpPost.reasm_sub; have hearl2 := hexpPost.earliest_after
   have hprog2 := hexpPost.progress; have hruns2 := hexpPost.ids.runs; have hio2 := hexpPost.io
-  have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.queue
+  have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.grows
   have hexp' :
       (if s.reasm.earliest != core.num.U64.MAX then do
           let eff ← if (callNow now) > h1.now then ok (callNow now) else ok h1.now
@@ -333,6 +328,7 @@ theorem ip_prepare_out
         else ok { s with host := h1 }) = ok s2 := hexp
   -- The answer.
   obtain ⟨o0, hfront, hnil_o, hcons_o⟩ := front_spec mem s2.host.icmp q2.owed hinv2.owed
+  rw [← IpEffect.host_front_message mem hinv2.noReports] at hfront
   let eff2 := core.cmp.impls.OrdU64.max (callNow now) s2.host.now
   let cleared := { s2 with deferred_at := core.num.U64.MAX, retry := none }
   have hcleared : ¬ DeferredNow cleared now := by
@@ -437,7 +433,7 @@ theorem ip_prepare_out
     · exact Or.inl ⟨hexpPost.deferred_eq, hexpPost.retry_eq⟩
     · exact Or.inr ⟨rfl, rfl, by simpa only [hexpPost.retry_eq] using hadRetry, offered⟩
   have hwaiting : ∀ unit hop retry,
-      icmp.Icmp.front mem s3.host.icmp = ok (some unit) → s3.retry = some (hop, retry) →
+      Host.front mem s3.host = ok (some unit) → s3.retry = some (hop, retry) →
         addrOf hop = addrOf unit.requested.next_hop ∧ RetryPending s3 now retry := by
     intro unit hop retry readable held
     rw [hhost, hfront, Result.ok.injEq] at readable
@@ -467,9 +463,10 @@ theorem ip_prepare_out
   refine ⟨{
     o := o, s' := s3, q' := q2, ag := ag, ds := ds, es := es,
     post := {
-      prepare_eq := hprep, inv := hinv3, owed_before := hinv.owed, v6_inv := hinv6_2, want_ne_zero := ?_, want_arm := ?_,
+      prepare_eq := hprep, inv := hinv3, before := hinv, v6_inv := hinv6_2, want_ne_zero := ?_, want_arm := ?_,
       want_weight := ?_, want_gt := ?_, want_late := ?_, want_clear := ?_,
       count_eq := by rw [hhost]; exact hcnt_s2,
+      most_eq := by rw [hhost, hexpPost.icmp_most_eq, hsettlePost.icmp_most_eq, hc_icmp],
       deferral := hdeferral, retry_wait := hwaiting, deferred_none := ho_dead, now_idle := ?_,
       now_moved := ?_, active_eq := ?_, owed_len_le := ?_, owed_kept := ?_, reasm_sub := ?_, earliest_gt := ?_, earliest_late := ?_,
       progress := ?_, ids := ?_, silent := ?_, none_left := ?_,
@@ -586,7 +583,7 @@ state, with no invariant asked. -/
 theorem ip_prepare_none {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, s')) :
-    ∃ front, icmp.Icmp.front mem s'.host.icmp = ok front ∧ ∀ unit, front = some unit → FrontWaits s' now unit := by
+    ∃ front, Host.front mem s'.host = ok front ∧ ∀ unit, front = some unit → FrontWaits s' now unit := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
   rw [call_time_eq, bind_ok] at run
   iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -624,6 +621,37 @@ theorem ip_prepare_none {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
             exact ⟨rfl, same, show max _ _ < _ from value ▸ Nat.lt_of_not_le due⟩
         | OnLowerProgress => cases Library.ok_inj run; exact ⟨rfl, same, trivial⟩
       · cases Library.ok_inj run
+
+/-- After `prepare` offers a message no wait stands. -/
+theorem ip_prepare_some {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {unit}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s')) :
+    s'.retry = none ∧ (s'.host.now.val ≤ (callNow now).val → s'.deferred_at.val ≠ max (callNow now).val s'.host.now.val) := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  rw [call_time_eq, bind_ok] at run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨aged, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨front, _, run⟩ := Library.bind_ok_inv run
+  cases front with
+  | none => cases Library.ok_inj run
+  | some =>
+    obtain ⟨eff, clock, run⟩ := Library.bind_ok_inv run
+    have value : eff.val = max (callNow now).val aged.host.now.val := by
+      rw [← Library.ok_inj clock, core.cmp.impls.OrdU64.max_val]
+    have free : (callNow now).val < core.num.U64.MAX.val := by
+      rw [callNow_val]; exact (Nat.min_le_right ..).trans_lt (by simp [U64.max, U64.numBits]; decide)
+    cases held : aged.retry with
+    | none =>
+      simp only [held] at run
+      split at run
+      · cases Library.ok_inj run
+      next off => cases Library.ok_inj run; exact ⟨held, fun _ same => off (UScalar.eq_of_val_eq (same.trans value.symm))⟩
+    | some waiting =>
+      obtain ⟨_, retry⟩ := waiting
+      simp only [held, Std.uncurry_apply_pair, IpLayerDropTo.same_hop_spec, bind_ok, IpEffect.ip_unblocked_effect] at run
+      repeat' split at run
+      all_goals cases Library.ok_inj run
+      all_goals exact ⟨rfl, fun late => by rw [max_eq_left late]; exact free.ne'⟩
 
 /-- `ip_prepare_out` read at a known answer `o` and state `s'` of `Ip.prepare`. -/
 theorem ip_prepare_spec_at

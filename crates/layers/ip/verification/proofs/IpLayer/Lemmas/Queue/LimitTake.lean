@@ -232,6 +232,8 @@ structure IcmpNewPost
   run : icmp.Icmp.new mem queue bytes layout = ok q
   owes : Owes mem q []
   count_eq : q.count = layout.messages
+  /-- One place fewer for each slot of reassembly. -/
+  most_eq : q.most.val = layout.messages.val - layout.slots.val
   size_eq : q.size = layout.message_bytes
 
 /-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
@@ -240,7 +242,7 @@ theorem icmp_new_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (hcnt_pos : 0 < layout.messages.val)
+    (hcnt_pos : 0 < layout.messages.val) (slots : layout.slots.val ≤ layout.messages.val)
     (hsize : 40 ≤ layout.message_bytes.val ∧ layout.message_bytes.val ≤ 65576)
     (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
     (hms_fit : ∀ ms, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok ms →
@@ -256,11 +258,12 @@ theorem icmp_new_spec
   obtain ⟨ms1, hfill, hms1_len, _⟩ :=
     ok_of_spec (core.slice.Slice.fill.spec icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE hclone)
   have href1 := hback ms1 hms1_len
-  refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages,
+  obtain ⟨most, hmost, most_val⟩ := ok_of_spec (Usize.sub_spec (x := layout.messages) (y := layout.slots) slots)
+  refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages, most := most
             size := layout.message_bytes, start := 0#usize, len := 0#usize },
-    { run := ?_, owes := ?_, count_eq := rfl, size_eq := rfl }⟩
+    { run := ?_, owes := ?_, count_eq := rfl, most_eq := most_val.1, size_eq := rfl }⟩
   · unfold icmp.Icmp.new
-    rw [hmut, bind_ok]
+    rw [hmost, bind_ok, hmut, bind_ok]
     show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
     rw [hfill, bind_ok]
   · exact ⟨[], { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,

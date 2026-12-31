@@ -67,19 +67,18 @@ private theorem RoutedAt.arrive_icmp6 (at_ : RoutedAt mem c₀ h s st) (forward 
     at_.arrive_inside6 forward decode upper short self (fun _ => there ▸ quiet.1) (absurd rfl ·)
   exact ⟨a, host, ev, address, run, came, came.brings_error (other rfl) nofun fun _ _ is => by cases is; exact ⟨icmp, quiet.2⟩⟩
 
-/-- A message for the host itself is a plain packet. -/
-theorem RoutedAt.self_plain (at_ : RoutedAt mem c₀ h s st) {owed left : List StackBoundary.Frame}
-    (without : OwedWithout f owed left)
-    {t : Nat} (self : st.ToSelf c₀ t (frameKey f).destination) : Simple4 f.bytes ∨ ∃ n, Simple6 f.bytes n := by
+/-- A message owed that has not begun to leave is a plain packet. -/
+theorem OwedWithout.plain {owed left : List StackBoundary.Frame} (without : OwedWithout f owed left) (cfg : HostConfig) :
+    Simple4 f.bytes ∨ ∃ n, Simple6 f.bytes n := by
   obtain ⟨_, m, _, rfl, -, sound, -⟩ := without
-  obtain ⟨d, written, -⟩ | ⟨p, x, written, -⟩ := at_.self_message (sound m (by simp)).own self
+  rcases (sound m (by simp)).own with @⟨d, written, -, -, -⟩ | @⟨p, x, written, -⟩
   · obtain ⟨⟨long, -⟩, -⟩ := encodes4_source written.encodes
     have total := written.encodes.2.1
     refine .inl (simple4_of_encodes written.encodes ?_ written.whole.2 written.whole.1).1
     rw [(meaning4_reads written.encodes.fields.meaning).2.2.2.2.2]
     simp only [payload4, slice, v4Ihl, written.first, List.length_take, List.length_drop]
     omega
-  · exact .inr ⟨_, simple6_of_encodes (written.encodes (protocolConfig6 h.host)) (by rw [written.next]; decide)⟩
+  · exact .inr ⟨_, simple6_of_encodes (written.encodes (protocolConfig6 cfg)) (by rw [written.next]; decide)⟩
 
 private theorem RoutedAt.leaves_arrives (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
     (holds : Holds mem s.host.icmp (older ++ m :: newer)) (queue : st.q.owed = (older ++ m :: newer).flatMap OwedMessage.frames)
@@ -97,7 +96,7 @@ private theorem RoutedAt.leaves_arrives (at_ : RoutedAt mem c₀ h s st) (forwar
   refine ⟨taken, sent4, sent6, step, ids, ?_⟩
   have same := leaves.taken.out_wire
   have at_time : host'.now.val ≤ (callNow now).val := by rw [leaves.host_eq]
-  rcases at_.self_message (holds.sound m (by simp)).own self with ⟨d, written, icmp, some_, own⟩ | ⟨p, x, written, own⟩
+  rcases (holds.sound m (by simp)).own with @⟨d, written, icmp, some_, own⟩ | @⟨p, x, written, own⟩
   · have key : frameKey m.toFrame = Whole.key4 m.bytes := frameKey4 (by rw [OwedMessage.toFrame, written.first])
     rw [key] at self
     rw [cameBack, key, show m.toFrame.bytes = m.bytes from rfl, ← same]

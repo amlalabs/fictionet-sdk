@@ -105,7 +105,7 @@ theorem IpConfigReady.rest {ip : StackDriven.IpState im} (ready : IpConfigReady 
   have owedKept : IpLayerQueue.Owes (StackEffect.Tx.ipMem im) kept.icmp frames := by
     rw [ring]; exact owedSized
   have v4Len : kept.v4_len = sized.host.v4_len := by rcases how with rfl | ⟨_, rfl⟩ <;> rfl
-  obtain ⟨checked, checks, alone, count, _, _, owedChecked⟩ := IpLayerDropTo.native_revalidate4_answers
+  obtain ⟨checked, checks, alone, count, _, _, _, owedChecked⟩ := IpLayerDropTo.native_revalidate4_answers
     (StackEffect.Tx.ipMem im) boundsSized.memLaws kept kept.v4.to_slice kept.routes4.to_slice rfl
     (by rw [v4Len]; simpa [Array.to_slice, Slice.length] using boundsSized.v4Len) rfl now frames owedKept
     (by rw [ring]; exact boundsSized.icmpCountHalf)

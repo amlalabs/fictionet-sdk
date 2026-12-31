@@ -62,7 +62,7 @@ theorem deliver_local_scratch_returns (udpLaws : PublicUdpLawfulSince p)
       sum same stood wraps
     written gave link since now False.elim initControl
   obtain ⟨a, taken, arrives, -, -, went, back⟩ := inside.arrives
-  obtain ⟨last, after, delivered⟩ := deliver_local_packet_returns udpLaws (ips := PublicIpLeft _ T False _ none m.base.ring)
+  obtain ⟨last, after, delivered⟩ := deliver_local_packet_returns udpLaws (ips := PublicIpLeft _ T False _ none _)
     (publicOuter_lessons udpLaws publicIp_left_told).toHeldLessons.toLessons (publicNet_hands publicIp_left_reads inside.linked
         related)
     (was := fun _ h => h = [])

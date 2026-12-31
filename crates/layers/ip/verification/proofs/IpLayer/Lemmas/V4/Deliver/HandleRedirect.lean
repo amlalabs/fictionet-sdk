@@ -77,7 +77,7 @@ theorem redirect_held_inv
             (natBytes 4 gw.val)) q.owed } :=
   IpInvFrame.inv_frame hinv [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
         .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw, .redirect4Router] [.paths, .owed]
-      (by ip_frame_same [hredirPost.count_eq, hredirPost.size_eq])
+      (by ip_frame_same [hredirPost.count_eq, hredirPost.most_eq, hredirPost.size_eq])
       (by ip_frame_same)
       (by
         ip_frame_rest
@@ -86,6 +86,8 @@ theorem redirect_held_inv
         case redirGateway => exact fun _ => ⟨hgw4, hgw_nb⟩
         case redirStands => exact fun _ => stands
         case owed => exact hredirPost.owes
+        case waits =>
+          exact (taken_kept (by rw [moveOwed_bytes (redirFrame_bytes _ _ _)])).trans hinv.waits
         case owedOk => exact hinv.owedOk.moved hp' hredirPost.owed_ok
         case paths => exact hp'
         case pmtu => exact hinv.pmtu)

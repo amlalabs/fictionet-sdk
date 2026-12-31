@@ -1,5 +1,6 @@
 import IpLayer.Top.Join.OwedSameLimit4
 import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Lemmas.V6.Reasm.V6TimedOut
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.ToldPathsOnly
 import IpLayer.Effect.PathMtuClock
@@ -8,7 +9,7 @@ import IpLayer.Effect.PathMtuClock
 
 `settled host` is the part of the host that only a configuration and the setters write: the static
 routes and how many are installed, the limits of the tables, how many IPv6 addresses the host
-configured for itself, the link MTU, `any_ip` and the groups joined. `fitted host` is that and the
+configured for itself, the link MTU, `any_ip`, the groups joined and the reports still due of them. `fitted host` is that and the
 rate limit of IPv4 error messages. The clock, the settling of owed messages, the link parameters, a
 recheck of the owed messages and the end of a reassembly keep them. -/
 
@@ -34,7 +35,7 @@ local macro "pop2" h:ident : tactic =>
 def settled (host : HostState) :=
   (host.routes4, host.routes4_len, host.routes6, host.routes6_len, host.route_limits, host.address_limits,
     host.six.len, host.config.mtu, host.config.any_ip, host.groups4, host.groups4_len, host.groups6,
-    host.groups6_len)
+    host.groups6_len, host.reports)
 
 /-- `settled`, and the rate limit of IPv4 error messages. -/
 def fitted (host : HostState) := (settled host, host.limit4)
@@ -135,22 +136,18 @@ theorem revalidate_owed_fit {mem : Mem} {host after : HostState} {now : U64} {fa
   cases Library.ok_inj run
   exact .refl host
 
-theorem v4_timed_out_fit {mem : Mem} {host after : HostState} {reassembly} {slot : Usize} {now : U64}
-    (run : v4.timed_out mem host reassembly slot now = ok after) : SameFit host after := by
-  have keeps := IpLayerMoves.v4_timed_out_owed (now := now) mem host reassembly slot
+theorem v4_timed_out_fit {mem : Mem} {host after : HostState} {reassembly} {slot : Usize}
+    (run : v4.timed_out mem host reassembly slot = ok after) : SameFit host after := by
+  have keeps := IpLayerMoves.v4_timed_out_owed mem host reassembly slot
   rw [run, bind_ok, ok.injEq] at keeps
   rw [keeps]
   rfl
 
 theorem v6_timed_out_fit {mem : Mem} {host after : HostState} {reassembly} {slot : Usize} {now : U64}
     (run : v6.timed_out mem host reassembly slot now = ok after) : SameFit host after := by
-  have frame : v6.timed_out mem host reassembly slot now =
-      Std.bind (v6.timed_out mem host reassembly slot now)
-        (fun r => ok (IpLayerTop.withOwedSameLimit4 { host with now := r.now } r)) := by
-    unfold v6.timed_out
-    frame_steps closing (IpLayerTop.v6_report_same_limit4 _ _ _ _ _ _)
-  rw [run, bind_ok, ok.injEq] at frame
-  rw [frame]
+  have keeps := IpLayerMoves.v6_timed_out_owed (now := now) mem host reassembly slot
+  rw [run, bind_ok, ok.injEq] at keeps
+  rw [keeps]
   rfl
 
 end IpEffect

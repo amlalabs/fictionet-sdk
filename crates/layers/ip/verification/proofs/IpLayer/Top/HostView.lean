@@ -276,14 +276,16 @@ theorem set_acquiring4_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState
   keeps_fitted laws (IpEffect.set_acquiring4_fit run)
 
 theorem emit_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64} {out out' : Slice U8}
-    (run : (Layer mem).emit ip now out = ok (next, out')) : Keeps IpHostView.Fitted mem ip next :=
-  keeps_fitted laws (IpEffect.emit_fit (mem := mem) run)
+    (run : (Layer mem).emit ip now out = ok (next, out')) : Keeps IpHostView.Fitted mem ip next := fun view reads =>
+  keeps_fitted (ip := { ip with host := { ip.host with reports := next.host.reports } }) laws
+    (IpEffect.emit_fit (mem := mem) run) view { reads with }
 
 theorem unsent_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
     (run : (Layer mem).unsent ip now why = ok next) :
-    Keeps IpHostView.Fitted mem ip next :=
-  keeps_fitted laws (IpEffect.unsent_fit (mem := mem) (now := now) (why := why) run)
+    Keeps IpHostView.Fitted mem ip next := fun view reads =>
+  keeps_fitted (ip := { ip with host := { ip.host with reports := next.host.reports } }) laws
+    (IpEffect.unsent_fit (mem := mem) (now := now) (why := why) run) view { reads with }
 
 theorem want_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     {send : fictionet_interface_datagrams.IpSend U32 Unit}

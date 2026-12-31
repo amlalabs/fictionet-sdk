@@ -17,7 +17,7 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-! ## `v6.icmp` (100% unconditional when `s.host.icmp.len < s.host.icmp.count`) -/
+/-! ## `v6.icmp` (100% unconditional when `s.host.icmp.len < s.host.icmp.most`) -/
 
 private theorem v6_icmp_dispatch
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -106,7 +106,7 @@ theorem v6_icmp_spec
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (aged : q.aged = s.host.now.val) (clock : now.val = s.host.now.val)
-    (hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : v6.asks_echo h at_ p = ok true → q.messages < q.ring)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
@@ -531,47 +531,44 @@ theorem v6_icmp_spec
         by_cases hlt : icmpType m < 128
         · rw [v6_if_t hlt] at hm'; cases hm'
         · rw [v6_if_f hlt] at hm'; cases hm'
+      have hb : byteAt (wire p.val) at_.val = 128 := by
+        have h := ht128
+        simp only [icmpType, byteAt, m, slice] at h
+        by_cases hz : limit6 (wire p.val) - at_.val = 0
+        · rw [hz] at h; simp at h
+        · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
+      have room := hroom (v6_asks_echo_true h40 hle hend_le hsrc hdst hlim hb hno_err)
       obtain ⟨h', hecho⟩ :=
-        v6_echo_spec mem c e4 e6 g4 g6 s q now hinv aged clock h at_ req p h40 h40_at hle hend_le hend32
+        v6_echo_spec mem c e4 e6 g4 g6 s q now hinv room aged clock h at_ req p h40 h40_at hle hend_le hend32
           hlim hsrc hdst haddr hno_err hmean (hasFragmentHeader6 (wire p.val))
       have hecho_ok := hecho.echo_ok
       have hcore' := hecho.core
       have hlim' := hecho.limit
-      have hres := hecho.outcome
-      rcases hres with ⟨act, owe, fragmented, hanswered⟩ | ⟨_, hfull⟩
-      · have hans := hanswered.answer
-        have hinv' := hanswered.inv
-        have hicmp_ok : v6.icmp mem s.host now false p = ok (.Done, h') := by
-          rw [hdisp]; exact v6_step_bind hecho_ok rfl
-        have hnot_up : (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire p.val) .none | _ => True) := by
-          cases act with | toUpperLayer pr msg => exact absurd rfl (hanswered.alone pr msg) | _ => trivial
-        have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-            (.icmp6 now.val (wire p.val) (link != .Unicast) .none act owe)
-            { q with owed := q.owed ++ owe, sent6Frag := fragmented } :=
-          ⟨by cases act with | toUpperLayer _ _ => exact hnot_up | _ => rfl,
-            at_.val, q.paths, fragmented, hacc, hans, rfl⟩
-        exact ⟨
-          { a := .Done
-            h' := h'
-            out := .none
-            act := act
-            owe := owe
-            q' := { q with owed := q.owed ++ owe, sent6Frag := fragmented }
-            icmp_ok := hicmp_ok
-            step := hstep
-            arrival_out := rfl
-            inv := hinv'
-            core := hcore'
-            limit := hlim' }⟩
-      · exfalso
-        have hb : byteAt (wire p.val) at_.val = 128 := by
-          have h := ht128
-          simp only [icmpType, byteAt, m, slice] at h
-          by_cases hz : limit6 (wire p.val) - at_.val = 0
-          · rw [hz] at h; simp at h
-          · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
-        have := hroom (v6_asks_echo_true h40 hle hend_le hsrc hdst hlim hb hno_err)
-        omega
+      obtain ⟨act, owe, fragmented, hanswered⟩ := hecho.answered
+      have hans := hanswered.answer
+      have hinv' := hanswered.inv
+      have hicmp_ok : v6.icmp mem s.host now false p = ok (.Done, h') := by
+        rw [hdisp]; exact v6_step_bind hecho_ok rfl
+      have hnot_up : (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire p.val) .none | _ => True) := by
+        cases act with | toUpperLayer pr msg => exact absurd rfl (hanswered.alone pr msg) | _ => trivial
+      have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+          (.icmp6 now.val (wire p.val) (link != .Unicast) .none act owe)
+          { q with owed := q.owed ++ owe, sent6Frag := fragmented } :=
+        ⟨by cases act with | toUpperLayer _ _ => exact hnot_up | _ => rfl,
+          at_.val, q.paths, fragmented, hacc, hans, rfl⟩
+      exact ⟨
+        { a := .Done
+          h' := h'
+          out := .none
+          act := act
+          owe := owe
+          q' := { q with owed := q.owed ++ owe, sent6Frag := fragmented }
+          icmp_ok := hicmp_ok
+          step := hstep
+          arrival_out := rfl
+          inv := hinv'
+          core := hcore'
+          limit := hlim' }⟩
     | _ =>
       dsimp only at hmean
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error src6 dst6 m hno_err)

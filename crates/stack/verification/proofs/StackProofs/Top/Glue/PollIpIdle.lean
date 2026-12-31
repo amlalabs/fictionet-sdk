@@ -60,7 +60,7 @@ theorem NativeStackConfigureStages.ip_idle {before out : stackOn! lm im}
       rw [gw.kept_frame]
       exact { configured with }
     have same := Library.ok_inj (gw.recheck.symm.trans
-      (revalidate_empty_owed { stages.configured with host := gw.kept } before.last_now .V4 kept.icmp))
+      (revalidate_empty_owed { stages.configured with host := gw.kept } before.last_now .V4 kept.owes.2))
     rw [gw.shape, same]
     exact kept
   rw [stages.returned_layers.2.1]
@@ -74,17 +74,17 @@ theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {addres
   rw [same]
   exact (IpLayerTop.slots_of_new new configured).trans limits.slots
 
-/-- A new interface's IP has places for four owed messages at least, when its memory does. -/
+/-- A new interface's IP has the places of its memory for ordinary messages, but for four. -/
 theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : ifaceOn! lm im}
-    (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev')
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length) :
-    4 ≤ s.stack.ip.host.icmp.count.val := by
+    (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev') :
+    (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length = s.stack.ip.host.icmp.most.val + 4 := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
   rw [same]
-  exact waiting.trans_eq
-    ((congrArg _ (IpLayerTop.ring_of_new new configured)).trans limits.messages).symm
+  have ring := IpLayerTop.ring_of_new new configured
+  rw [limits.messages, limits.slots] at ring
+  exact ring
 
 /-- A new interface's IP has no Redirect in force and no reassembly open. -/
 theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}

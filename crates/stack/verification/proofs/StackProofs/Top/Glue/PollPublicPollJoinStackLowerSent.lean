@@ -62,13 +62,13 @@ theorem ColdWildcardLowerPrepared.once {s mid mid' : stackOn! lm im} {plan plan'
 /-- The ring offered the plan's request. -/
 theorem ColdWildcardLowerPrepared.front {s mid : stackOn! lm im} {plan : tx.IpOnlyPlan} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid (some (.Ip plan)) lhe ihe) :
-    ∃ found, fictionet_layer_ip.icmp.Icmp.front (StackEffect.Tx.ipMem im) mid.ip.host.icmp = ok (some found) ∧
+    ∃ found, fictionet_layer_ip.Host.front (StackEffect.Tx.ipMem im) mid.ip.host = ok (some found) ∧
       found.requested = plan.request := by
   generalize is : some (tx.LowerStep.Ip plan) = planned at prepared
   cases prepared with
   | idle | link => cases is
   | @refused _ _ _ _ _ next | @deferred _ _ _ _ _ _ _ next => cases next <;> cases is
-  | ip _ ready => cases is; exact ⟨_, ip_prepare_some_front StackDriven.ipMem_laws ready, rfl⟩
+  | ip _ ready => cases is; exact ⟨_, (Offered.of_prepare ready).front StackDriven.ipMem_laws, rfl⟩
 
 theorem ColdWildcardLowerPrepared.silent {s mid : stackOn! lm im} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) :

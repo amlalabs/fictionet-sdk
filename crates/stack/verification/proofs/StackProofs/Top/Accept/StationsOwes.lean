@@ -2,6 +2,8 @@ import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.StationsCall
 import StackProofs.Top.Control.OwnHops
+import StackProofs.Top.Glue.NextOwedAt
+import IpLayer.Top.Runs.GroupHop4
 import IpLayer.Lemmas.Queue.FramesOwed
 
 /-! # An IPv4 message in IP's ring has the hop the routes gave
@@ -57,7 +59,16 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   obtain ⟨_, _, es, st, ran', atEnd, quiet, accounted, times, -⟩ :=
     ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
   cases Library.ok_inj (ran'.symm.trans ran)
-  refine IpLayerQueue.Owes.next StackDriven.ipMem_laws (ip := ready.ip) atEnd.inv.owed fun f front hop => ?_
+  refine atEnd.next_owed (fun f front hop => ?_) fun call _ reportable addrs6 hop => ?_
+  case refine_2 =>
+    have four := (frameFrom_own call st.addrs4 addrs6).owed4 hop
+    obtain ⟨group, goes⟩ := call.frameFrom_hop4 reportable four.version
+    refine ⟨.of_report reportable four, fun _ _ => ⟨_, .group group goes fun held => ?_⟩⟩
+    obtain ⟨_, inside, is⟩ := List.mem_map.mp held
+    obtain ⟨own, there, rfl⟩ := List.mem_map.mp inside
+    have := settings.valid own there
+    dsimp only at is
+    omega
   have run := accounted.extends (atSt.control.reasons reached.covered)
   refine ⟨atSt.inv.live.1 ▸ atSt.front atEnd run nofun f front hop, fun whole source => ?_⟩
   have owed := List.mem_of_mem_head? front
@@ -132,7 +143,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     split at least <;> omega
   have held := stand.came_inside clock limit c.ordered c.ran c.ipTimes first follows reached ethernet (model ▸ more)
     (model ▸ atEnd.kept.below)
-  obtain ⟨_, ⟨came, there, carries, since⟩, answers⟩ := (model ▸ held).chosen run mtu chosen four.version group
+  obtain ⟨_, ⟨came, there, carries, since⟩, answers⟩ := (model ▸ held).chosen run mtu chosen four.version
   have past : came.1 ≤ step.now := by
     rcases List.mem_append.mp there with old | new
     · exact (stand.past came old).trans clock.after

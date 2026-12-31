@@ -86,14 +86,15 @@ structure NativeOwedPrepareExpiry (before after : IpState) (now : U64)
     (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem im) aged clock else ok aged) = ok settled ∧
     nativePrepareExpireCall clock { before with host := settled } = ok afterExpiry ∧
     NativePrepareExpireScan clock { before with host := settled } afterExpiry ∧
-    icmp.Icmp.front (ipMem im) afterExpiry.host.icmp = ok front ∧
+    Host.front (ipMem im) afterExpiry.host = ok front ∧
     (offer = none ∨ offer = front) ∧
     after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm
 
-/-- What the pre-settlement work preserves: the owned ring, both address counts, the settings, sizes
+/-- What the pre-settlement work preserves: the owned ring, both address counts, the settings, the reports due, the sizes
 of its packets, and a clock short of the last instant. -/
 structure NativePrepareHostFrame (before after : StackHost im) : Prop where
   ring : after.icmp = before.icmp
+  reports : after.reports = before.reports
   len4 : after.v4_len = before.v4_len
   len6 : after.v6_len = before.v6_len
   config : after.config = before.config
@@ -104,12 +105,12 @@ theorem NativePrepareHostFrame.payload {before after : StackHost im} (frame : Na
     after.payload_max = before.payload_max := congrArg Prod.fst frame.sizes
 
 theorem NativePrepareHostFrame.refl (host : StackHost im) : NativePrepareHostFrame host host :=
-  ⟨rfl, rfl, rfl, rfl, rfl, id⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, id⟩
 
 theorem NativePrepareHostFrame.trans {first middle last : StackHost im}
     (a : NativePrepareHostFrame first middle) (b : NativePrepareHostFrame middle last) :
     NativePrepareHostFrame first last :=
-  ⟨b.ring.trans a.ring, b.len4.trans a.len4, b.len6.trans a.len6, b.config.trans a.config,
+  ⟨b.ring.trans a.ring, b.reports.trans a.reports, b.len4.trans a.len4, b.len6.trans a.len6, b.config.trans a.config,
     b.sizes.trans a.sizes, b.clock ∘ a.clock⟩
 
 theorem tick_preserves_frame {before after : StackHost im} {now eff : U64}
@@ -118,7 +119,7 @@ theorem tick_preserves_frame {before after : StackHost im} {now eff : U64}
   obtain ⟨_, _, tick⟩ := IpLayerHost.host_tick_val (ipMem im) before now
   cases (Library.ok_pair_inj (tick.run.symm.trans ran)).2
   rw [tick.host_eq]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by rw [tick.eff_val]; omega⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun short => by rw [tick.eff_val]; omega⟩
 
 theorem set_now_preserves_frame {before after : StackHost im} {now : U64}
     (ran : Host.set_now (ipMem im) before now = ok after) :
@@ -127,7 +128,7 @@ theorem set_now_preserves_frame {before after : StackHost im} {now : U64}
   rw [Machines.call_time_eq, bind_ok] at ran
   have called : (Machines.callNow now).val < U64.max := by rw [Machines.callNow_val]; scalar_tac
   split_ifs at ran <;>
-    (simp only [bind_ok] at ran; cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by first | exact called | exact short⟩)
+    (simp only [bind_ok] at ran; cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun short => by first | exact called | exact short⟩)
 
 theorem mtu_clock_preserves_frame {before after : StackHost im} {now : U64}
     (ran : Host.path_mtu_clock (ipMem im) before now = ok after) :
@@ -159,7 +160,7 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
       (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem im) aged clock else ok aged) = ok settled ∧
       nativePrepareExpireCall clock { before with host := settled } = ok afterExpiry ∧
       NativePrepareExpireScan clock { before with host := settled } afterExpiry ∧
-      icmp.Icmp.front (ipMem im) afterExpiry.host.icmp = ok front ∧
+      Host.front (ipMem im) afterExpiry.host = ok front ∧
       (offer = none ∨ offer = front) ∧
       after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm ∧
       (afterExpiry.retry = none → afterExpiry.deferred_at = core.num.U64.MAX →
@@ -175,9 +176,9 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
   have frame0 : NativePrepareHostFrame before.host host0 := by
     split at setNow
     · have same := set_now_preserves_frame setNow
-      exact ⟨same.ring, same.len4, same.len6, same.config, same.sizes, same.clock⟩
+      exact ⟨same.ring, same.reports, same.len4, same.len6, same.config, same.sizes, same.clock⟩
     · cases Library.ok_inj setNow
-      exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, id⟩
   obtain ⟨aged, agedRun, ran⟩ := Library.bind_ok_inv ran
   have frameAged : NativePrepareHostFrame before.host aged := by
     exact NativePrepareHostFrame.trans frame0 (mtu_clock_preserves_frame agedRun)

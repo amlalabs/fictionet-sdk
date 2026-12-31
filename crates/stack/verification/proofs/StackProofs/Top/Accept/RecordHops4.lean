@@ -53,7 +53,7 @@ theorem GoesTo.in_run (stood : Stood o s n state m g r) {now : Nat} {path : Path
     OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop := by
   obtain ⟨_, run', -, first⟩ := goes
   have ⟨reached, records⟩ := And.intro stood.with_.reached stood.with_.records
-  exact orderedFirstHop_tried6.mp <| same_hops (ControlRun.runs run') (ControlRun.runs run)
+  exact orderedFirstHop_tried6.mp <| same_hops (runs_any_start run'.runs) (runs_any_start run.runs)
     (fun _ logged => reached.leaves_no_route (records.ipLog ▸ logged))
     (fun _ => no_failure_told (.of_left_out reached stood.with_.holds stood.starts records))
     (orderedFirstHop_tried6.mpr first)

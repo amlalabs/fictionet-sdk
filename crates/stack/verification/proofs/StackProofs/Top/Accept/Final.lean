@@ -32,7 +32,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       { limit := s.receiveLimit, now := s.started } {} :=
   ⟨initial.dev, m,
     { with_ := standsWith_start run made reached
-      settings := .start start run made reached
+      settings := .start start run
       starts := .of_start start made reached
       tcp := .start
       texts := ⟨.start (made.tcpLog ▸ reached.tcp.1), nofun⟩

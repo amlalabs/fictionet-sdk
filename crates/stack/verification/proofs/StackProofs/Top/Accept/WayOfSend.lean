@@ -24,7 +24,7 @@ variable {p : PublicProfile} {s : Settings} {state : p.State} {m : PublicModel p
   {source remote : addresses.Address}
 
 /-- One run of IP's rules explains the record, and there a datagram has a first hop when `reaches` finds one, and else none. -/
-theorem hop_iff_reaches (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
+theorem hop_iff_reaches (reached : PublicReached p state m) (holds : StackAcceptJoin.HoldsSettings s m) (log : r.ipLog = m.ipLog)
     (family : isV6 source = isV6 remote) : IpNow s r fun st =>
       HasWay s state.ifaceState.stack.last_now.val source remote st ↔ reachesOf state source remote = true := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
@@ -33,9 +33,10 @@ theorem hop_iff_reaches (reached : PublicReached p state m) (ip : s.ip = m.base.
   generalize now_ : state.ifaceState.stack.last_now = now
   have atNow {P : U64 → Prop} : (∃ clock : U64, clock.val = now.val ∧ P clock) ↔ P now :=
     ⟨fun ⟨_, is, holds⟩ => UScalar.eq_of_val_eq is ▸ holds, fun holds => ⟨now, rfl, holds⟩⟩
-  unfold IpNow ipStart HasWay reachesOf
-  rw [ip, log, now_]
-  refine ⟨st, (at_.control.reasons reached.covered).control.any_start, ?_⟩
+  unfold IpNow HasWay reachesOf
+  rw [log, now_]
+  refine ⟨st, holds.control (at_.control.reasons reached.covered).control, ?_⟩
+  rw [holds.ip]
   simp only [atNow, firstHop_set6, at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
   cases source with
   | V4 a => cases remote with

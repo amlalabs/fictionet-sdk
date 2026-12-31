@@ -79,4 +79,15 @@ theorem owedAway_all (away : ∀ f ∈ st.q.owed.dropWhile laterFragment, ¬ st.
     owedAway c₀ st t = st.q.owed := by
   rw [owedAway, List.filter_eq_self.mpr fun f there => goesAway_iff.mpr (away f there), List.takeWhile_append_dropWhile]
 
+/-- From `st` to `st'` the host took in what it sent itself: what it owes others stays, and a message that came has its place in the
+ring. -/
+structure OwedInside (c₀ : Config) (st st' : IpEvolvedState) (t : Nat) : Prop where
+  away : owedAway c₀ st' t = owedAway c₀ st t
+  free : st'.q.owed = st.q.owed ∨ st'.q.messages ≤ st'.q.ring
+
+theorem OwedInside.after {st'' : IpEvolvedState} (then_ : OwedInside c₀ st' st'' t)
+    (same : ∀ {address}, st'.ToSelf c₀ t address ↔ st.ToSelf c₀ t address) (owed : st'.q.owed = st.q.owed) :
+    OwedInside c₀ st st'' t :=
+  ⟨then_.away.trans (owedAway_same same owed), then_.free.imp_left (·.trans owed)⟩
+
 end IpLayerTop

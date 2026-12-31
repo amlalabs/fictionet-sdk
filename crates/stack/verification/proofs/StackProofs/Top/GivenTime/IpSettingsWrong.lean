@@ -46,7 +46,7 @@ private theorem any_ip_off_at (ip : IpHeld IpMemory.owned) (now : U64) :
     ∃ after, Ip.set_any_ip (ipMem IpMemory.owned) { ip with host := owing ip.host } now false = ok after ∧
       after.host.icmp.len.val = if now.val < 3000 then 1 else 0 := by
   let host := owing ip.host
-  obtain ⟨four, run4, frame4, count4, owes4⟩ := four_looks host now (Nat.zero_le _) ring_owes (ring_half ip)
+  obtain ⟨four, run4, frame4, count4, -, owes4⟩ := four_looks host now (Nat.zero_le _) ring_owes (ring_half ip)
   obtain ⟨six, run6, left⟩ := six_looks four now (by rw [frame4]; rfl) (by rw [frame4]; rfl)
     (by rw [frame4]; exact (by decide : 1 ≤ 4))
     (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; exact Nat.zero_le _) owes4
@@ -135,7 +135,7 @@ private theorem kept_by (ip : IpHeld IpMemory.owned) {start host : IpHost IpMemo
   obtain rfl := Library.ok_inj (routes.symm.trans reads)
   obtain ⟨_, sizedRun⟩ := IpEffect.configured_to_run _ _ _ sizes
   have shape := sizedRun.outEq
-  obtain ⟨left, answers, frame4, ringCount, owes4⟩ := set_gateway4_keeps6 (ipMem IpMemory.owned) StackDriven.ipMem_laws sized
+  obtain ⟨left, answers, frame4, ringCount, -, owes4⟩ := set_gateway4_keeps6 (ipMem IpMemory.owned) StackDriven.ipMem_laws sized
     rfl (by rw [shape]; exact Nat.zero_le _) rfl (by rw [shape]; rfl) now again.gateway4
     (by rw [shape]; exact ring_owes) (by decide) (by rw [shape]; exact two_fit)
   subst shape

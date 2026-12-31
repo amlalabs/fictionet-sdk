@@ -81,7 +81,7 @@ private theorem on_cases (grows : Grows later) (capable : driver.capabilities de
   | none => exact .inl ⟨fun rows => by simpa using some_.mpr rows, thenOk setRun rfl⟩
   | some set =>
     exact .inr ⟨some_.mp rfl, _, thenOk setRun rfl, made_is_start (p := heapOf acquire driver grows) tcp udp
-      interfaced (newIp.waiting ▸ messages) setRun⟩
+      interfaced (newIp.waiting ▸ Nat.add_le_add_right messages 4) setRun⟩
 
 /-- With a number of octets it leaves when they are fewer than the limits need, and then too asks the heap nothing.
 With enough it does as without a number. -/

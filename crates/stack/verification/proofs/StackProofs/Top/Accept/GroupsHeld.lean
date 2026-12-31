@@ -34,19 +34,19 @@ structure GroupsHeld {im : IpMemory} (ip : StackDriven.IpState im) (groups : Lis
 
 section Tables
 
-variable {α : Type} {reportable : Prop} {group : α} {room : Nat} {old new : List α} {answer : Bool}
+variable {α : Type} {reportable : Prop} {group : α} {room : Nat} {leaving old new : List α} {answer : Bool}
 
-theorem _root_.IpLayerTop.GroupJoin.once (join : GroupJoin reportable group room old answer new) (once : old.Nodup) :
+theorem _root_.IpLayerTop.GroupJoin.once (join : GroupJoin reportable group room leaving old answer new) (once : old.Nodup) :
     new.Nodup := by
   cases join with
-  | added _ absent _ =>
+  | added _ absent _ _ =>
     exact List.nodup_append.mpr ⟨once, List.nodup_singleton _, by rintro a held b new rfl; simp_all⟩
   | _ => exact once
 
-theorem _root_.IpLayerTop.GroupJoin.mem (join : GroupJoin reportable group room old answer new) (other : α) :
+theorem _root_.IpLayerTop.GroupJoin.mem (join : GroupJoin reportable group room leaving old answer new) (other : α) :
     other ∈ new ↔ other ∈ old ∨ (answer = true ∧ other = group) := by
   cases join with
-  | added _ _ _ => simp
+  | added _ _ _ _ => simp
   | already _ held => simp only [true_and]; exact ⟨.inl, by rintro (h | rfl) <;> assumption⟩
   | _ => simp
 
@@ -95,37 +95,26 @@ theorem GroupsHeld.start {initial : p.State} {start : PublicNetStart p initial} 
     (made : p.InitialModel start m) (reached : PublicReached p initial m) :
     GroupsHeld initial.ifaceState.stack.ip [] := by
   obtain ⟨_, _, _, _, _, st, held⟩ := reached.lower.lower.ip
-  have ready := held.multicastReady
+  have ready := held.reports.tables
   have whole := held.inv
   have fresh := ipNativeRoutedRuns_nil_inv (made.ipLog ▸ held.runsInit)
   have none4 : liveGroups4 initial.ifaceState.stack.ip = [] := whole.groups4Take.trans fresh.1.2.2.1
   have none6 : liveGroups6 initial.ifaceState.stack.ip = [] := whole.groups6Take.trans fresh.1.2.2.2.1
-  exact ⟨ready.groups4, ready.groups6, by simp [none4], by simp [none6], by simp [none4], by simp [none6]⟩
+  exact ⟨ready.room4, ready.room6, by simp [none4], by simp [none6], by simp [none4], by simp [none6]⟩
 
 /-! ## The four group calls -/
-
-/-- What a group call does to IP's two tables at a reached state. -/
-theorem group_call_tables {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {call : MulticastCall} {answer : Bool} {out : stackOn! p.link p.ip}
-    (ran : call.run before.ifaceState.stack = ok (answer, out)) :
-    call.Tables before.ifaceState.stack.ip.host.config.mtu (liveGroups4 before.ifaceState.stack.ip)
-        (liveGroups6 before.ifaceState.stack.ip) answer (liveGroups4 out.ip) (liveGroups6 out.ip) ∧
-      out.ip.host.groups4_len.val ≤ 8 ∧ out.ip.host.groups6_len.val ≤ 8 := by
-  obtain ⟨_, _, _, _, _, st, held⟩ := reached.lower.lower.ip
-  have whole := held.inv
-  have native := stack_group_call_native ran held.multicastReady (whole.live.1.trans held.addrs4Eq.symm)
-    whole.groups4Take whole.groups6Take whole.ringFrozen
-  have before4 : liveGroups4 before.ifaceState.stack.ip = st.groups4 := whole.groups4Take
-  have before6 : liveGroups6 before.ifaceState.stack.ip = st.groups6 := whole.groups6Take
-  rw [before4, before6]
-  exact ⟨native.1, native.2.2.2.2.groups4, native.2.2.2.2.groups6⟩
 
 /-- **After a group call**, whatever it answers. -/
 theorem GroupsHeld.group {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {groups : List (Bool × Nat)} (held : GroupsHeld before.ifaceState.stack.ip groups) {call : MulticastCall}
     {answer : Bool} {out : stackOn! p.link p.ip} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
     GroupsHeld out.ip (groupsAfter groups (.group call answer)) := by
-  obtain ⟨tables, room4, room6⟩ := group_call_tables reached ran
+  obtain ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
+  have answers := (group_call_ran (s := before.ifaceState.stack) at_.reports ran).1
+  have tables : call.Tables _ _ (liveGroups4 before.ifaceState.stack.ip) (liveGroups6 before.ifaceState.stack.ip) answer
+    (liveGroups4 out.ip) (liveGroups6 out.ip) := answers.groups
+  have room4 := answers.tables.room4
+  have room6 := answers.tables.room6
   have one4 (a b : U32) : a.val = b.val ↔ a = b := ⟨UScalar.eq_of_val_eq, congrArg _⟩
   have one6 (a b : U128) : a.val = b.val ↔ a = b := ⟨UScalar.eq_of_val_eq, congrArg _⟩
   have same4 := held.same4

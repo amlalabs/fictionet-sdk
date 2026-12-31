@@ -228,7 +228,7 @@ private theorem lower_drain_kept {driver : device.Device D} {now : time.Instant}
     LowerKept before out := by
   induction run with
   | idle step | blocked step | retry step => exact lower_step_kept step
-  | sent step _ ih => exact ih.trans (lower_step_kept step)
+  | sent step _ ih | dropped step _ _ ih => exact ih.trans (lower_step_kept step)
 
 theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : time.Instant}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}

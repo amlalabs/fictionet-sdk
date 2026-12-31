@@ -34,7 +34,7 @@ private def idle : Whole.State := initialWholeState 4 4
 /-- A host that owes nothing may not be silent about the datagram. -/
 theorem quietError6_refuses_silence (now : Nat) :
     ¬ QuietError6 host [] [] idle now datagram false := by
-  rintro (forbidden | limit | ring | hop | address)
+  rintro ((forbidden | limit | hop | address) | ring)
   · have upper : chainUpperBy true (v6NextHeader datagram) 40
         (slice datagram 40 (v6ErrorInspectLength datagram - 40)) = some (17, 40) := by
       rw [chainUpperBy, ite_eq_right (by decide), ite_eq_right (by decide)]
@@ -49,13 +49,13 @@ theorem quietError6_refuses_silence (now : Nat) :
     refine (List.length_filter_le _ _).trans ?_
     show 1 ≤ 9 + 1 * w
     omega
-  · exact absurd ring (by decide)
   · exact hop ⟨_, .onLink (by decide)⟩
   · exact address ⟨here.bv, (by decide : host.own6 (natBytes 16 here.val) = true)⟩
+  · exact absurd ring (by decide)
 
 /-- With four messages owed and four places for them, the host may be silent. -/
 theorem quietError6_full_ring (now : Nat) {f : StackBoundary.Frame} (whole : endsMessage f = true) :
     QuietError6 host [] [] { idle with owed := [f, f, f, f] } now datagram false :=
-  .inr (.inr (.inl (by simp [State.messages, whole, idle, initialWholeState])))
+  .inr (by simp [State.messages, whole, idle, initialWholeState])
 
 end StackGlue.Poll

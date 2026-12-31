@@ -57,9 +57,8 @@ theorem emit_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H :
     rw [hemit, Result.ok.injEq, Prod.mk.injEq] at hemit0
     obtain ⟨rfl, _⟩ := hemit0
     have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-    unfold ipBurst
     have fewer := (List.dropWhile_sublist (l := rest) FictionetSpec.Ip.Host.Whole.laterFragment).length_le
-    rw [hinv2.owed.framesOwed, howed2, hinv.owed.framesOwed]
+    rw [ipBurst_eq hinv2, howed2, ipBurst_eq hinv]
     rw [hq1, List.length_cons] at hlen1
     omega
 
@@ -96,9 +95,8 @@ theorem unsent_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H
     have hinv2 := hun.inv
     rw [hunsent, Result.ok.injEq] at hunsent0; subst hunsent0
     have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-    unfold ipBurst
     have fewer := (List.dropWhile_sublist (l := rest) FictionetSpec.Ip.Host.Whole.laterFragment).length_le
-    rw [hinv2.owed.framesOwed, howed2, hinv.owed.framesOwed]
+    rw [ipBurst_eq hinv2, howed2, ipBurst_eq hinv]
     rw [hq1, List.length_cons] at hlen1
     omega
 
@@ -109,9 +107,9 @@ theorem unsent_want_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s') :
     s'.host.want_wake = s.host.want_wake := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at h
-  obtain ⟨i, -, h⟩ := Library.bind_ok_inv h
-  rw [ok.injEq] at h
-  subst h
-  rfl
+  split at h <;>
+    (obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+     cases Library.ok_inj h
+     rfl)
 
 end IpLayerNoHangs

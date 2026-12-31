@@ -114,7 +114,7 @@ structure V6DeliverPost
          h'.limit = s.host.limit ∧ h'.ident4 = s.host.ident4))
 
 /-- **100% unconditional specification of `v6.deliver`**:
-- Non-ICMP transport packets (`protocol ≠ 58`) NEVER check `host.icmp.len >= host.icmp.count`.
+- Non-ICMP transport packets (`protocol ≠ 58`) NEVER check `host.icmp.len >= host.icmp.most`.
 - Only accepted ICMPv6 packets (`protocol = 58`) may bail out when `0 < host.icmp.len` (`controlOnly`).
 - Packets with `h.end > U32.MAX` refine `Whole.Step.recv6 ... .none` via `jumbograms6 = false`. -/
 theorem v6_deliver_spec
@@ -213,7 +213,7 @@ theorem v6_deliver_spec
         -- From a host with room in its queue (`s.host` itself, or the settled one).
         have hicmp_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
             IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
-            (v6.asks_echo h at_ p = ok true → hx.icmp.len.val < hx.icmp.count.val) →
+            (v6.asks_echo h at_ p = ok true → hx.icmp.len < hx.icmp.most) →
             s.host.now.val ≤ hx.now.val → hx.now.val ≤ t → hx.limit = s.host.limit → hx.ident4 = s.host.ident4 →
             ∃ a h', (do
                 let (now1, host2) ← Host.tick mem hx now
@@ -264,7 +264,7 @@ theorem v6_deliver_spec
           have hqa_sent4 : qa.sent4 = qx.sent4 := by rw [hqa]
           obtain ⟨o⟩ :=
             v6_icmp_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qa eff link p h at_
-              hage.inv hage.aged_eq rfl hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
+              hage.inv hage.aged_eq rfl (fun asked => hage.inv.room_iff.mpr (hroomx asked)) hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
           have hq_fields : o.q'.reasm = qx.reasm ∧ o.q'.sent4 = qx.sent4 := by
             obtain ⟨_, _, _, _, _, _, hq'⟩ := o.step; rw [hq']; exact ⟨hqa_reasm, hqa_sent4⟩
           have hnow' : o.h'.now.val = t := by rw [o.core.now_eq]; exact heff_val
@@ -302,28 +302,28 @@ theorem v6_deliver_spec
           | Held | Refused _ => intro ha_out _; exact False.elim ha_out
         -- Only an Echo Request waits for room.
         obtain ⟨asks, hasks, _⟩ := v6_asks_echo_spec h at_ p h40 hle_at hend_le hsrc hdst hlim_eq
-        by_cases hfull_asks : asks = true ∧ s.host.icmp.len >= s.host.icmp.count
+        by_cases hfull_asks : asks = true ∧ s.host.icmp.len >= s.host.icmp.most
         · obtain ⟨hasks_t, hfull⟩ := hfull_asks
           obtain ⟨settled⟩ :=
             IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
-          have hsettle := settled.run; have hft := settled.settled
+          have hft := settled.settled
           have hnnil := settled.none_dropped; have hncons := settled.now_eq
           have hinv0 := settled.inv
           have hdel_settle : v6.deliver mem s.host now h link false p =
-              (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
-               else do
-                 let (now1, host2) ← Host.tick mem { s.host with icmp := settled.ring, now := settled.clock } now
-                 v6.icmp mem host2 now1 false p) := by
-            unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hfull, hasks, hasks_t, hsettle]
-          have hcnt_eq : settled.ring.count = s.host.icmp.count := hft.count
-          by_cases hfull1 : settled.ring.len >= settled.ring.count
+              (if settled.ring.len < settled.ring.most then do
+                let (now1, host2) ← Host.tick mem { s.host with icmp := settled.ring, now := settled.clock } now
+                v6.icmp mem host2 now1 false p
+              else ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })) := by
+            rw [v6_deliver_icmp mem s.host now link htl hgt32 hasks, hasks_t]
+            simp only [↓reduceIte, IpEffect.room_for_answer_full hfull settled.run, bind_ok, Std.uncurry_apply_pair,
+              decide_eq_true_eq]
+          by_cases hfull1 : settled.ring.len >= settled.ring.most
           · exact ⟨.Done, _,
-              { deliver_ok := by rw [hdel_settle, ite_eq_left hfull1]
+              { deliver_ok := by rw [hdel_settle, ite_eq_right (not_lt.mpr hfull1)]
                 not_held := trivial
                 outcome := ⟨_, _, _, settled.settlePre ht, Or.inl ⟨rfl, rfl,
-                  settled.leftOwed ((hcnt_eq ▸ hinv.owed.count_pos).trans_le hfull1), at_.val, hacc⟩⟩ }⟩
-          · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
-              have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
+                  settled.full_owes hfull1, at_.val, hacc⟩⟩ }⟩
+          · have hroom1 : settled.ring.len < settled.ring.most := not_le.mp hfull1
             have hn_ge : s.host.now.val ≤ settled.clock.val := by
               by_cases hd : settled.drops = []
               · rw [hnnil hd]
@@ -340,7 +340,7 @@ theorem v6_deliver_spec
                 hnow', hup, hinv', hqr', hqs', hlim', hids'⟩ :=
               hicmp_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 (fun _ => hroom1) hn_ge hn_le rfl rfl
             refine ⟨a, h',
-              { deliver_ok := by rw [hdel_settle]; simp only [hfull1, ↓reduceIte]; exact hk
+              { deliver_ok := by rw [hdel_settle, ite_eq_left hroom1]; exact hk
                 not_held := ha_ok
                 outcome := ⟨_, qa, _,
                   IpLayerFrontFitting.settlePre_aged hft.runs hq0 hst0 hio0 hqa hinva hsil0 rfl rfl heff,
@@ -348,19 +348,16 @@ theorem v6_deliver_spec
                   ev, q', hstep, hbel, habv, hdwn,
                   Or.inr ⟨htm, hnow'⟩, hup, hinv', by rw [hqr', hq0], by rw [hqs', hq0], hlim', hids'⟩⟩ }⟩
         · -- Not an Echo Request, or room in the reply ring: the message goes on to `v6.icmp`.
-          have hroom : v6.asks_echo h at_ p = ok true →
-              s.host.icmp.len.val < s.host.icmp.count.val := by
-            intro asked
-            have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := fun hc =>
-              hfull_asks ⟨by simpa [hasks] using asked, hc⟩
-            omega
+          have hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len < s.host.icmp.most := fun asked =>
+            not_le.mp fun full => hfull_asks ⟨Library.ok_inj (hasks.symm.trans asked), full⟩
           obtain ⟨a, h', hk, ha_ok, eff, ev0, qa, heff, hst0, hsil0, hio0, hqa, hinva, ev, q', hstep, hbel, habv, hdwn, htm,
               hnow', hup, hinv', hqr', hqs', hlim', hids'⟩ :=
             hicmp_from s.host q hinv hroom (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _) rfl rfl
           have hdel_ok : v6.deliver mem s.host now h link false p = ok (a, h') := by
-            unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58]
-            rw [v6_goes_on hasks hfull_asks, bind_ok, ite_eq_right Bool.false_ne_true]
-            exact hk
+            rw [v6_deliver_icmp mem s.host now link htl hgt32 hasks]
+            cases asks with
+            | false => exact hk
+            | true => simp only [↓reduceIte, IpEffect.room_for_answer_free (hroom hasks), bind_ok]; exact hk
           refine ⟨a, h',
             { deliver_ok := hdel_ok
               not_held := ha_ok
@@ -454,9 +451,9 @@ theorem v6_deliver_moves {hd : fictionet_proto_ip.ipv6.Packet}
   unfold v6.deliver
   answer_steps
   all_goals first
-    | (moves_back [(host_tick_moves (by assumption)).1, host_settle_owed_moves (by assumption)]; done)
+    | (moves_back [(host_tick_moves (by assumption)).1, echo_room_moves (by assumption)]; done)
     | (intro _ ran
        refine .trans ?_ (v6_icmp_moves ran)
-       moves_back [(host_tick_moves (by assumption)).1, host_settle_owed_moves (by assumption)])
+       moves_back [(host_tick_moves (by assumption)).1, echo_room_moves (by assumption)])
 
 end IpLayerMoves

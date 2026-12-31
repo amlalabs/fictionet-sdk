@@ -32,28 +32,26 @@ theorem deliver_icmp6
       ok (.Ok header)) (upper : header.tail = .Upper 58#u8 offset) :
     ∃ asks : Bool, (asks = true ↔ AsksEcho6 (wire p.val) offset.val) ∧
       v6.deliver mem host now header link false p =
-        if U32.max < header.end.val then ok (.Done, host)
-        else if asks = true ∧ host.icmp.count.val ≤ host.icmp.len.val then (do
-          let host1 ← Host.settle_owed mem host now
-          if host1.icmp.count.val ≤ host1.icmp.len.val then ok (.Done, host1)
-          else do
-            let (now1, host2) ← Host.tick mem host1 now
-            v6.icmp mem host2 now1 false p)
-        else (do
-          let (now1, host1) ← Host.tick mem host now
-          v6.icmp mem host1 now1 false p) := by
+        if U32.max < header.end.val then ok (fictionet_core.layer.Arrival.Done, host)
+        else
+          let reads := fun host => do
+            let (now1, host1) ← Host.tick mem host now
+            v6.icmp mem host1 now1 false p
+          if asks then do
+            let (room, host1) ← Host.room_for_answer mem host now
+            if room then reads host1 else ok (fictionet_core.layer.Arrival.Done, host1)
+          else reads host := by
   have most : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
     rw [U32.cast_Usize_val_eq]; simp [U32.max, U32.numBits]; rfl
-  obtain ⟨asks, run, means, -⟩ := asks_echo6 decode upper
+  obtain ⟨asks, run, means⟩ := asks_echo6 decode upper
   refine ⟨asks, means, ?_⟩
-  unfold v6.deliver
-  rw [upper]
-  simp only [lift, bind_ok, gt_iff_lt, ge_iff_le, UScalar.lt_equiv, UScalar.le_equiv, most]
   split
-  · rfl
-  rw [ite_eq_left (show (58#u8 : U8) = v6.ICMP6 by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl), run]
-  by_cases full : host.icmp.count.val ≤ host.icmp.len.val <;>
-    simp only [full, and_true, and_false, ↓reduceIte, bind_ok, Bool.false_eq_true]
+  · rename_i long
+    unfold v6.deliver
+    rw [upper]
+    simp only [lift, bind_ok, gt_iff_lt, UScalar.lt_equiv, most, long, ↓reduceIte]
+  · rename_i short
+    exact v6_deliver_icmp mem host now link upper (by rwa [gt_iff_lt, UScalar.lt_equiv, most]) run
 
 variable {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
 
@@ -71,7 +69,7 @@ theorem RoutedAt.deliver6 (at_ : RoutedAt mem c₀ h s st)
         v6.deliver mem s.host now header link false p = ok (.Done, host) := by
   obtain ⟨asks, means, run⟩ := deliver_icmp6 (mem := mem) (host := s.host) (now := now) (link := link) decode upper
   rw [run, ite_eq_right short, ← means]
-  exact at_.makes_room again reached _ _ _
+  exact at_.makes_room again reached (asks = true) (fun host => ok (.Done, host)) fun now host => v6.icmp mem host now false p
 
 /-- **The event of an accepted ICMPv6 message** after them. Its messages go by the static router `router`, if there is
 one. -/

@@ -24,10 +24,8 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 /-- What one run of the model's IP log ends in, the text can say of the records. -/
 theorem RecordsOf.ip_now (records : RecordsOf n m r) (holds : HoldsSettings s m) {st : IpEvolvedState}
     (run : ControlRun m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st)
-    {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := by
-  unfold IpNow ipStart
-  rw [holds.ip, records.ipLog]
-  exact ⟨st, run.any_start, here⟩
+    {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P :=
+  ⟨st, records.ipLog ▸ holds.control run, here⟩
 
 variable (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) {view : IpHostView}
   (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view)

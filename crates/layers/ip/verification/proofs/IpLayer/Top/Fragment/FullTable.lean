@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Reassemble.Unplaced
 import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.SpecFields.StepReasm6
@@ -49,15 +50,15 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The host drops a fragment without data, one whose Fragment header starts past octet 128, and one
 whose data ends past the `room` of a slot, which is 1,460 octets or more where IPv6 runs. -/
 theorem fragDrop6_of_read {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {p : List UInt8} {position room start length : Nat}
+    {q : Whole.State} {p : List UInt8} {position room start length : Nat}
     (after_header : 40 ≤ position) (holds : 1280 ≤ c.mtu.val → 1460 ≤ room)
     (starts : (piece6 p (limit6 p) position).start = start)
     (carries : (piece6 p (limit6 p) position).bytes.length = length)
     (why : length = 0 ∨ 128 < position ∨ room < start + length) :
-    FragDrop6 (hostOf c e4 e6 g4 g6) ipChoices p position := by
+    FragDrop6 (hostOf c e4 e6 g4 g6) ipChoices q p position := by
   rcases why with empty | far | long
   · exact Or.inl (List.eq_nil_of_length_eq_zero (carries.trans empty))
-  · exact Or.inr (Or.inr (Or.inr ⟨128, rfl, far⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨128, rfl, far⟩)))
   · by_cases runs : 1280 ≤ c.mtu.val
     · refine Or.inr (Or.inl ?_)
       have := holds runs

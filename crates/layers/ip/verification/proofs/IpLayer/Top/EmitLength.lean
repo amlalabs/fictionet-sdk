@@ -1,5 +1,7 @@
 import CoreProofs.Lemmas.CountedLength
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
+import IpLayer.Top.Multicast.WriteIgmpPacket
+import IpLayer.Top.Multicast.WriteMldPacket
 import Ipv4WriteFrag
 import Ipv6Write
 import Library
@@ -76,15 +78,51 @@ private theorem pop_into_length {q q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       · exact fragment_length wrote
     · exact congrArg Slice.length (Library.ok_inj wrote).symm
 
+private theorem igmp_length {source group : U32} {kind : igmp.Kind} (notQuery : kind ≠ .Query) {out after : Slice U8} {n}
+    (ran : multicast.write_igmp_packet source kind group out = ok (n, after)) : after.length = out.length := by
+  obtain ⟨_, run, post⟩ := IpLayerMulticast.write_igmp_packet_spec source kind notQuery group out
+  cases Library.ok_inj (ran.symm.trans run)
+  cases n with
+  | none => exact congrArg Slice.length post.1
+  | some => exact post.2.2.2.length_eq
+
+private theorem mld_length {source group : U128} {kind : mld.RecordType} {out after : Slice U8} {n}
+    (ran : multicast.write_mld_report_packet source group kind out = ok (n, after)) : after.length = out.length := by
+  obtain ⟨_, run, post⟩ := IpLayerMulticast.write_mld_report_packet_spec source group kind out
+  cases Library.ok_inj (ran.symm.trans run)
+  cases n with
+  | none => exact congrArg Slice.length post.1
+  | some => exact post.2.2.2.2.length_eq
+
+private theorem report_length {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {report : reports.GroupReport}
+    {out after : Slice U8} (ran : Host.write_report mem host report out = ok after) : after.length = out.length := by
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases report
+  case Join4 | Leave4 =>
+    obtain ⟨⟨_, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran; exact igmp_length (by simp) wrote
+  all_goals
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran; exact mld_length wrote
+
 theorem emit_length {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {out written : Slice U8}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (after, written)) :
     written.length = out.length := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, _⟩, popped, ran⟩ := Library.bind_ok_inv ran
-  cases (Library.ok_pair_inj ran).2
-  exact pop_into_length popped
+  obtain ⟨first, _, ran⟩ := Library.bind_ok_inv ran
+  cases first with
+  | none =>
+    iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, popped, ran⟩ := Library.bind_ok_inv ran
+    cases (Library.ok_pair_inj ran).2
+    exact pop_into_length popped
+  | some =>
+    obtain ⟨_, wrote, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    cases (Library.ok_pair_inj ran).2
+    exact report_length wrote
 
 #print axioms emit_length
 

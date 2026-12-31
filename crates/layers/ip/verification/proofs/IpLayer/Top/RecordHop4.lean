@@ -166,8 +166,8 @@ theorem reassembly_timeout_routed {ms : U64} : Keeps IpHostView.Routed mem ip
       router4 := reads.router4 }, rfl⟩
 
 /-- Nor are the groups the host is in, and what it owes for them. -/
-theorem groups_routed (laws : MemLaws mem) {groups4 groups4_len groups6 groups6_len icmp} : Keeps IpHostView.Routed mem ip
-    { ip with host := { ip.host with groups4, groups4_len, groups6, groups6_len, icmp } } := keeps_routed laws rfl
+theorem groups_routed (laws : MemLaws mem) {groups4 groups4_len groups6 groups6_len reports} : Keeps IpHostView.Routed mem ip
+    { ip with host := { ip.host with groups4, groups4_len, groups6, groups6_len, reports } } := keeps_routed laws rfl
 
 /-- Writing the headers of a transport's packet keeps every next hop. -/
 theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}

@@ -19,7 +19,7 @@ noncomputable def expiryBound (n count size v4 r4 g4 v6 r6 slots : Nat) : Nat :=
   (1 + fictionet_core.Counted.layer.call_time.cost +
     count * (1 + reasm.Reassembly.expired.cost +
       (40 + n + count + maintenanceHostBound n size v4 r4 g4 v6 r6))) +
-  (count + 1) * roomForErrorBound slots
+  (count + 1) * roomForAnswerBound slots
 
 theorem Ip.expire_key_actual_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

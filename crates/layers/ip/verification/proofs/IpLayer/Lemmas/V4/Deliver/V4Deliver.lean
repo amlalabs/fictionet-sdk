@@ -213,7 +213,7 @@ theorem v4_deliver_spec
     have answered : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State) (gone : List StackBoundary.Frame),
         Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (gone.map (Whole.Ev.outTooBig t)) qx →
         qx = { q with owed := qx.owed } → IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
-        hx.icmp.len.val < hx.icmp.count.val → s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
+        hx.icmp.len.val < hx.icmp.most.val → s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
         hx.limit.last = s.host.limit.last → hx.ident4 = s.host.ident4 →
         ∃ h' pre q0 h1, IpEffect.echoAnswered mem now h msg p hx = ok (.Done, h') ∧
           V4DeliverSettled mem c e4 e6 g4 g6 s q now t link p .Done h' pre q0 h1 := by
@@ -228,12 +228,11 @@ theorem v4_deliver_spec
       -- The reply is sized at the ticked clock: the learned estimates are aged to it first.
       obtain ⟨_, qa, aged⟩ := IpLayerAge.ip_age (ipInv_with_now inv eff upto (by omega)) eff.val
         (inv.agedLe.trans upto) le_rfl
-      obtain ⟨h', echoed⟩ := v4_echo_spec aged.inv aged.aged_eq asked t
+      obtain ⟨h', echoed⟩ := v4_echo_spec aged.inv (aged.inv.room_iff.mpr room) aged.aged_eq asked t
       have late : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by
         rw [echoed.now_kept, ← ht]; exact clock
       have same := aged.state_eq
-      rcases echoed.outcome with ⟨full, _⟩ | ⟨act, owe, answer, ids, left⟩
-      · exact absurd full (Nat.ne_of_lt room)
+      obtain ⟨act, owe, answer, ids, left⟩ := echoed.answered
       refine ⟨h', _, qa, { hx with now := eff }, ?_, {
         before := IpLayerFrontFitting.settlePre_aged runs from_ aged.step
           ⟨aged.below_nil, aged.above_nil, aged.up_nil, aged.down_nil, clock ▸ aged.time_eq⟩ (clock ▸ same) aged.inv
@@ -252,37 +251,39 @@ theorem v4_deliver_spec
           errors6 := (congrArg Whole.State.errors6 same :).trans (congrArg Whole.State.errors6 from_ :) }⟩ }⟩
       refine (htick_bindx hx eff _ ticked inv.routes4Empty).trans ?_
       simp only [bind_ok, hi2, hi3, hi5, hi6, lift, echoed.run]
-    by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.count
+    by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.most
     · obtain ⟨settled⟩ :=
         IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
       have hdeliv_settle : v4.deliver mem s.host now h { cast := .Ours, link } p =
-          (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
-           else IpEffect.echoAnswered mem now h msg p { s.host with icmp := settled.ring, now := settled.clock }) := by
+          (if settled.ring.len < settled.ring.most then
+            IpEffect.echoAnswered mem now h msg p { s.host with icmp := settled.ring, now := settled.clock }
+          else ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })) := by
         rw [hdeliv]
-        simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos, settled.run]
-      by_cases still : settled.ring.len >= settled.ring.count
+        simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, IpEffect.room_for_answer_full hicmp_pos settled.run,
+          Std.uncurry_apply_pair, decide_eq_true_eq]
+      by_cases still : settled.ring.len >= settled.ring.most
       · refine ⟨.Done, _, {
-          run := by rw [hdeliv_settle, ite_eq_left still]
+          run := by rw [hdeliv_settle, ite_eq_right (not_lt.mpr still)]
           not_refused := trivial
           settle := ⟨_, settled.state, _, {
             before := settled.settlePre ht
             now_ticked := fun some_ => settled.now_eq fun none_ => some_ (by rw [none_]; rfl)
             outcome := .inr {
               arrival_done := rfl, host_eq := rfl, control := fun _ => ⟨hwh, hp1v, h8, hcv, ht8, hloc_w⟩
-              owed_left := settled.leftOwed ?_ } }⟩ }⟩
-        exact (settled.settled.count ▸ hinv.owed.count_pos).trans_le still
+              owed_left := settled.full_owes still } }⟩ }⟩
       · have between : s.host.now.val ≤ settled.clock.val ∧ settled.clock.val ≤ t := by
           by_cases none_ : settled.drops = []
           · rw [settled.none_dropped none_]; omega
           · rw [settled.now_eq none_]; omega
         obtain ⟨h', pre, q0, h1, run, left⟩ := answered _ settled.state settled.drops settled.settled.runs
           settled.settled.stateEq settled.inv (Nat.lt_of_not_le still) between.1 between.2 rfl rfl
-        exact ⟨.Done, h', by rw [hdeliv_settle, ite_eq_right still, run], trivial, pre, q0, h1, left⟩
+        exact ⟨.Done, h', by rw [hdeliv_settle, ite_eq_left (not_le.mp still), run], trivial, pre, q0, h1, left⟩
     · obtain ⟨h', pre, q0, h1, run, left⟩ := answered s.host q [] (.nil rfl) rfl hinv (Nat.lt_of_not_le hicmp_pos) le_rfl
         (by omega) rfl rfl
       refine ⟨.Done, h', ?_, trivial, pre, q0, h1, left⟩
       rw [hdeliv]
-      simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos]
+      simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, IpEffect.room_for_answer_free (not_le.mp hicmp_pos),
+        Std.uncurry_apply_pair]
       exact run
   · -- A datagram for a transport
     obtain ⟨dg, _, run, step, read, some_, version, -⟩ := deliver_transport4 (now := now) q hot hp1 hwh hcast_ne hcast_acq
@@ -337,7 +338,7 @@ theorem v4_icmp_moves {arrived : v4.Arrived} {d : Slice U8} {out}
   all_goals moves_back [.of_owed (v4_echo_owed ..) (by assumption),
     host_tick_then (by assumption) (clocked (by assumption)),
     host_tick_then (by assumption) (host_set_now_moves (by assumption)),
-    (host_tick_moves (by assumption)).1, host_settle_owed_moves (by assumption)]
+    (host_tick_moves (by assumption)).1, echo_room_moves (by assumption)]
 
 theorem v4_deliver_moves {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {hd : fictionet_proto_ip.ipv4.Header} {arrived : v4.Arrived} {d : Slice U8} {out}

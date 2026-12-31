@@ -1,7 +1,11 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native path calls recorded on the unified routed relation. -/

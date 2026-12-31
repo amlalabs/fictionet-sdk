@@ -34,7 +34,7 @@ structure StepFrag6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     let k := Key.v6 (source6 p) (destination6 p) (fragId p position)
     let g := piece6 p (limit6 p) position
     let z := zeroIf6 cfg p (limit6 p) position field group g
-    (((∀ r, (k, r) ∉ q.reasm) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) ∧
+    (((∀ r, (k, r) ∉ q.reasm) ∧ ((q.waiting = 0 ∨ q.taken < q.slots) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline)) ∧
       r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
              zero := z, abandoned := false }) ∨
      (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
@@ -87,7 +87,8 @@ structure StepCompleteReasm6Facts (cfg : HostConfig) (ch : Choices) (q : State) 
   recv : Recv6 cfg full group out
   not_accepted_icmp : (¬ ∃ position, Accepted6 cfg full 58 position)
   /-- A packet that is a fragment itself has a reason to be dropped. -/
-  fragment : ∀ position, Frag6Input cfg full position → FragDrop6 cfg ch full position
+  fragment : ∀ position, Frag6Input cfg full position →
+    FragDrop6 cfg ch { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } full position
   state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
 

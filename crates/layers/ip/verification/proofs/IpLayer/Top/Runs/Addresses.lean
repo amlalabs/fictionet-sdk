@@ -66,6 +66,8 @@ theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRout
     | setting _ => exact .inr (same (IpSettingStep.kept hs).addrs4 (IpSettingStep.kept hs).six (IpSettingStep.kept hs).gateway4)
     | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
+    | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
+    | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredReconfig6 ev _ _ _ six' =>
       obtain ⟨⟨_, after⟩, _, _, _, moved⟩ := hs

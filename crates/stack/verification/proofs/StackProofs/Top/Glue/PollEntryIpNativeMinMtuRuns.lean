@@ -78,8 +78,9 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     | routedWrap4 _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_gateway4 hs
     | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_gateway4 hs
     | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
+    | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; rfl
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
-    | commit _ | setting _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => cases timed
+    | commit _ | setting _ | configuredOutUnsent _ _ | groupOutUnsent _ _ _ | configuredReconfig6 _ _ _ _ _ => cases timed
   have lbto : st'.q.loopback = st.q.loopback ∧ st'.q.timeout4 = st.q.timeout4 := by
     cases e with
     | normal ev =>
@@ -102,8 +103,9 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     | routedWrap4 _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_lbto hs
     | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_lbto hs
     | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl⟩
+    | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; exact ⟨rfl, rfl⟩
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl⟩
-    | commit _ | setting _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => cases timed
+    | commit _ | setting _ | configuredOutUnsent _ _ | groupOutUnsent _ _ _ | configuredReconfig6 _ _ _ _ _ => cases timed
   cases e with
   | setting ev => exact absurd rfl (ipEvolvedTime_not_setting timed ev)
   | _ => exact ⟨wrote.1, wrote.2.1, wrote.2.2.1, wrote.2.2.2, lbto.1, lbto.2, gw⟩

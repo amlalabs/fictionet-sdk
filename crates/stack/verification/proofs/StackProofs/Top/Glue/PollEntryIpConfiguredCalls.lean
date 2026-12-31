@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import IpLayer.Step.PathReport4
 import IpLayer.Step.PathReport6
 import StackProofs.Lemmas.IpLessons
-import IpLayer.Lemmas.Queue.Front
+import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import IpLayer.Top.Pads
@@ -47,18 +47,9 @@ theorem ipEvolvedRel_deferred_for
     ∃ v, (StackDriven.Prepare.ipTakes im).LayerInst.deferred_for u now retry = ok v ∧
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor v l h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨o, ho, -, -⟩ := front_spec (StackEffect.Tx.ipMem im) u'.host.icmp st.q.owed atSt.inv.owed
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (StackEffect.Tx.ipMem im) u now = ok u' at d
-  change ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    (StackEffect.Tx.ipMem im) u now retry = ok v ∧ _
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-  rw [d, bind_ok, ho, bind_ok]
-  cases o with
-  | none => exact ⟨u', rfl, c, e4, e6, r4, r6, st, atSt⟩
-  | some unit =>
-    exact ⟨_, rfl, (show IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor u' l h from
-      ⟨c, e4, e6, r4, r6, st, atSt⟩).with_retry u'.deferred_at (some (unit.requested.next_hop, retry))⟩
+  obtain ⟨_, ran, -⟩ := deferred_for_returns d atSt.inv.owed retry
+  exact ⟨_, ran, (show IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor u' l h from
+    ⟨c, e4, e6, r4, r6, st, atSt⟩).with_retry u'.deferred_at _⟩
 
 /-- `lower_progress` preserves `IpEvolvedRel` verbatim. -/
 theorem ipEvolvedRel_lower_progress

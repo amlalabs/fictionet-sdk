@@ -39,8 +39,11 @@ theorem OwnHops.gateways (hops : OwnHops st) : OwnGateways (st.hostConfig c₀) 
   | true => fun g named => hops.router6 g (Option.mem_toList.mp named)
 
 /-- A message for an IPv4 station is an IPv4 datagram. -/
+theorem OwnHop.owed4 (own : OwnHop f) (hop : f.nextHop.length = 4) : Owed4 f :=
+  own.resolve_right fun ⟨_, six⟩ => by have := six.octets; simp [Whole.key6, addressOctets] at this; omega
+
 theorem OwnHops.owed4 (hops : OwnHops st) (inside : f ∈ st.q.owed) (hop : f.nextHop.length = 4) : Owed4 f :=
-  (hops.owed f inside).resolve_right fun ⟨_, six⟩ => by have := six.octets; simp [Whole.key6, addressOctets] at this; omega
+  (hops.owed f inside).owed4 hop
 
 private theorem ipGateway4_length {a : U32} {g : List UInt8} (is_ : RfcFormIpReading.ipGateway4 a = some g) :
     g.length = 4 := by
@@ -128,6 +131,11 @@ private theorem recheck_own {view : IpAdmissionView} {now : U64} {owed : List St
   · exact Option.some.inj kept ▸ own f member
   · exact recheck6_own kept (own f member)
 
+/-- An MLDv2 report goes to all routers that know MLDv2. -/
+theorem mldPacket_destination (kind : Mld2RecordType) (source group : U128) :
+    destination6 (mldPacket kind source group) = natBytes 16 mldAllMldv2Routers.toNat := by
+  simp [destination6, slice, mldPacket]
+
 /-- The message of a group call goes to its group. -/
 theorem frameFrom_own (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
     OwnHop (call.frameFrom addrs4 addrs6) := by
@@ -141,14 +149,12 @@ theorem frameFrom_own (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : Lis
     obtain ⟨_, read⟩ := igmpPacket_read .Leave nofun ((addrs4.head?.map (·.address)).getD 0#u32) igmp.ALL_ROUTERS group
     exact .inl ⟨to_four _, (encodes4_packet read.encodes).1, (encodes4_packet read.encodes).2⟩
   | join6 | leave6 =>
-    have to_ (kind source group) : destination6 (mldPacket kind source group) = natBytes 16 mldAllMldv2Routers.toNat := by
-      simp [destination6, slice, mldPacket]
     refine .inr ⟨⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length],
       by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt]⟩,
       by simpa [MulticastCall.frameFrom, MulticastCall.hop, Whole.key6, addressOctets] using congrArg List.length (addrOf_v6 _).2,
       fun _ _ => ?_⟩
     simp only [MulticastCall.frameFrom, MulticastCall.octetsFrom, MulticastCall.hop, Whole.key6]
-    rw [to_, (addrOf_v6 _).2, IpEffect.mld_ALL_MLDV2_ROUTERS_eq]; decide
+    rw [mldPacket_destination, (addrOf_v6 _).2, IpEffect.mld_ALL_MLDV2_ROUTERS_eq]; decide
 
 private theorem revalidated6_own {paths : HostPaths} {begun : Bool} {owed owed' : List StackBoundary.Frame}
     (kept : Whole.Revalidated6 cfg paths begun owed owed') (gateways : OwnGateways cfg) (routes : OwnRoutes paths)
@@ -215,7 +221,7 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, made, rfl⟩ := step
     refine { hops with owed := List.forall_mem_append.mpr ⟨hops.owed, fun f member => .inl ?_⟩ }
-    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, _, _, _, -, -, carries, each⟩
+    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, _, _, _, -, -, carries, each⟩
     · cases member
     · have packet := carries4Reply_packet carries f member
       exact ⟨(orderedFirstHop_own (each f member).2.2 hops.gateways hops.routes (key4_own packet.1)).octets, packet.1, packet.2⟩
@@ -276,12 +282,7 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     | setting ev =>
       cases ev with
       | anyIp => obtain ⟨_, rfl⟩ := step; exact { hops with owed := recheckBoth_own hops.owed }
-      | group =>
-        obtain ⟨_, _, _, rfl⟩ := step
-        refine { hops with owed := List.forall_mem_append.mpr ⟨hops.owed, ?_⟩ }
-        split
-        · exact List.forall_mem_singleton.mpr (frameFrom_own ..)
-        · nofun
+      | group => obtain ⟨_, rfl⟩ := step; exact { hops with }
       | timeout _ ok => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact { hops with }
     | configuredOut =>
       obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
@@ -289,6 +290,8 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     | configuredOutUnsent =>
       obtain ⟨_, queue, _, _, rfl⟩ := step
       exact { hops with owed := fun f inside => hops.owed f (queue ▸ .tail _ ((List.dropWhile_sublist _).subset inside)) }
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact { hops with }
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact { hops with }
     | configuredExpire4 => cases ends
     | configuredReconfig6 =>
       obtain ⟨-, -, -, router, cases_⟩ := step

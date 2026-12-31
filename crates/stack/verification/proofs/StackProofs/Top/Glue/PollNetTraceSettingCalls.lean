@@ -97,16 +97,16 @@ def PublicCall.SettingOf {before after : p.State} :
     ipSettingStep m (.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))) next.stack.ip k given ∧
       SocketsTold next.stack before k n told ∧ seen = given ++ told
   | .joinGroup4 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.join4 group) before.ifaceState.stack next.stack answer))))
+    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.join4 group) next.stack answer))))
       next.stack.ip n seen
   | .joinGroup6 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.join6 group) before.ifaceState.stack next.stack answer))))
+    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.join6 group) next.stack answer))))
       next.stack.ip n seen
   | .leaveGroup4 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.leave4 group) before.ifaceState.stack next.stack answer))))
+    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.leave4 group) next.stack answer))))
       next.stack.ip n seen
   | .leaveGroup6 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.leave6 group) before.ifaceState.stack next.stack answer))))
+    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.leave6 group) next.stack answer))))
       next.stack.ip n seen
   | .setReassemblyTimeout timeout answer next _, m, n, seen =>
     n = m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]

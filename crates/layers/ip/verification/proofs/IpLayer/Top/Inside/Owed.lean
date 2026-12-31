@@ -56,27 +56,6 @@ theorem emit_icmp_at_leaves (laws : MemLaws mem) {i : Usize} (at_ : i.val = olde
   rw [tick_forward forward, bind_ok]
   simp only [Std.uncurry_apply_pair, lifetime, hold, run, bind_ok]
 
-/-- A message for the host itself is for no group, so it is ICMP. -/
-theorem RoutedAt.self_message (at_ : RoutedAt mem c₀ h s st) (own : HostMessage m.bytes) {t : Nat}
-    (self : st.ToSelf c₀ t (frameKey m.toFrame).destination) :
-    (∃ d, Written4 d m.bytes ∧ d.header.protocol.toNat = 1 ∧ 0 < d.payload.length ∧ OwnMessage4 d.payload) ∨
-      ∃ p x, Written6 p x m.bytes ∧ OwnMessage6 x := by
-  cases own with
-  | icmp4 written icmp some_ own => exact .inl ⟨_, written, icmp, some_, own⟩
-  | icmp6 written own => exact .inr ⟨_, _, written, own⟩
-  | igmp version long _ group =>
-    rw [frameKey4 (f := m.toFrame) version, key4_words long] at self
-    have single := at_.self_single4 self
-    rw [wireDestination4_val] at single
-    omega
-  | mld version long _ group =>
-    rw [frameKey6 (f := m.toFrame) long version, Whole.key6, IpLayerV6.destination6_eq _ long, ← wireDestination6_val] at self
-    have single := at_.self_single6 self
-    rw [wireDestination6_val, ← IpLayerV6.destination6_eq _ long] at single
-    simp only [multicast6, destination6, slice, byteAt, List.getElem?_take, List.getElem?_drop, Nat.zero_lt_succ, ↓reduceIte,
-      Nat.add_zero, beq_eq_false_iff_ne] at single
-    exact absurd group single
-
 /-- **A message owed that is for the host itself, taken from the queue before any of it left, leaves for its own destination.** -/
 theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
     (holds : Holds mem s.host.icmp (older ++ m :: newer)) (queue : st.q.owed = (older ++ m :: newer).flatMap OwedMessage.frames)
@@ -98,9 +77,13 @@ theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.
       { st with q := { st.q with owed := (older ++ newer).flatMap OwedMessage.frames, sent4, sent6 } } :=
     { at1 with
       inv := routedInv_frame at1.inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed, .sent4, .sent6]
-        (by ip_frame_same [pop.count_eq, pop.size_eq]) (by ip_frame_same) (by
+        (by ip_frame_same [pop.count_eq, pop.most_eq, pop.size_eq]) (by ip_frame_same) (by
           routed_frame_rest
           case owed => exact ⟨_, pop.holds, rfl⟩
+          case waits =>
+            refine (taken_kept (.map _ ?_)).trans at_.inv.waits
+            rw [queue]
+            exact ((List.sublist_cons_self m newer).append_left older).flatMap _
           case owedWire =>
             refine fun g member => at_.inv.owedWire g (queue ▸ ?_)
             simp only [List.mem_flatMap, List.mem_append, List.mem_cons] at member ⊢
@@ -128,7 +111,7 @@ theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.
       held.counters (held.until_.ge.trans' (Nat.le_max_left _ _)) (held.until_.ge.trans' (by
         rw [lasts, at_.inv.cfgEq, mdl]
         exact Nat.le_max_right _ _))
-  obtain ⟨d, written, -⟩ | ⟨p, x, written, own⟩ := at_.self_message sound.own self
+  rcases sound.own with @⟨d, written, -, -, -⟩ | @⟨p, x, written, own⟩
   · have version : byteAt m.bytes 0 / 16 = 4 := by rw [written.first]
     have four : decide (m.bytes.length ≥ 40 ∧ byteAt m.bytes 0 / 16 = 6) = false := by simp [version]
     have short : m.bytes.length ≤ 65535 := by

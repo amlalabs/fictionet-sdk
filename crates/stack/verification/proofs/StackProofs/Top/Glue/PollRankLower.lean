@@ -1,9 +1,7 @@
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Effect.Tx.FrameLen
 
-/-! # A drain of Link and IP comes to an end
-
-Every frame it sends lowers `lowerDrainRank`. -/
+/-! # Every frame that a drain of Link and IP sends lowers `lowerDrainRank` -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -134,43 +132,6 @@ structure EveryLowerStep {im : IpMemory} {D : Type} (driver : device.Device D) (
   keeps : ∀ {s dev went next nextDev},
     iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, nextDev) → live s dev → live next nextDev
 
-/-- Discharge `LowerDrain` from one-step `lower_step` totality and preservation
-using well-founded induction on `lowerDrainRank`. -/
-theorem lower_drain_of_step_progress
-    {im : IpMemory} {D : Type}
-    (driver : device.Device D) (now : time.Instant)
-    {live : stackOn! lm im → D → Prop}
-    (ready : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link ∧ IpReached s.ip s.last_now)
-    (stepOk : ∀ s dev, live s dev →
-      ∃ answer next nextDev,
-        iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (answer, next, nextDev) ∧
-        live next nextDev)
-    {s : stackOn! lm im} {dev : D} (before : Bool) (initial : live s dev) :
-    ∃ stack dev' continues changed,
-      LowerDrain driver now s dev before stack dev' continues changed ∧
-      live stack dev' := by
-  have hrec : ∀ (k : Nat) (s : stackOn! lm im) (dev : D) (before : Bool),
-      lowerDrainRank s = k → live s dev →
-      ∃ stack dev' continues changed,
-        LowerDrain driver now s dev before stack dev' continues changed ∧ live stack dev' := by
-    intro k
-    refine Nat.strongRecOn k ?_
-    intro k ih s dev before hrank hlive
-    obtain ⟨answer, next, nextDev, hstep, hnext⟩ := stepOk s dev hlive
-    cases answer with
-    | Nothing => exact ⟨next, nextDev, true, before, .idle hstep, hnext⟩
-    | Retry => exact (lower_step_not_retry driver now s next dev nextDev hstep).elim
-    | Full => exact ⟨next, nextDev, false, before, .blocked hstep, hnext⟩
-    | Sent =>
-      have hlt : lowerDrainRank next < k := by
-        rw [← hrank]
-        obtain ⟨called, reached⟩ := ready s dev hlive
-        exact (lower_step_sent_rank_lt driver now called reached hstep).1
-      obtain ⟨stack, dev', continues, changed, hrest, hfinal⟩ :=
-        ih (lowerDrainRank next) hlt next nextDev true rfl hnext
-      exact ⟨stack, dev', continues, changed, .sent hstep hrest, hfinal⟩
-  exact hrec (lowerDrainRank s) s dev before rfl initial
-
 /-- A drain keeps the clock of the stack. -/
 theorem lower_drain_keeps_last_now
     {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
@@ -179,6 +140,6 @@ theorem lower_drain_keeps_last_now
     out.last_now = s.last_now := by
   induction drain with
   | idle step | retry step | blocked step => exact lower_step_keeps_last_now step
-  | sent step _ ih => exact ih.trans (lower_step_keeps_last_now step)
+  | sent step _ ih | dropped step _ _ ih => exact ih.trans (lower_step_keeps_last_now step)
 
 end StackGlue.Poll

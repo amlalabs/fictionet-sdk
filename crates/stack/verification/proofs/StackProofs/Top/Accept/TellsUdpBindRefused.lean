@@ -93,7 +93,7 @@ theorem bindRefused_of_run (stands : StandsWith o s n before m g r) (valid : Add
         exact listed_of_ipHas stands.reached valid all
           (Library.ok_inj (body.config.addresses.ipv4.symm.trans table.reads.ipv4))
           (Library.ok_inj (body.config.addresses.ipv6.symm.trans table.reads.ipv6)) held
-          ((ipHas_iff stands.reached stands.holds.ip log _).mpr ⟨held, sure⟩)
+          ((ipHas_iff stands.reached stands.holds log _).mpr ⟨held, sure⟩)
       | tableFull _ taken => exact (taken (UdpLayerTop.canBind_iff.mpr
         ⟨row, there, stands.udp_unbound minted table lookup there free⟩)).elim
       | inUse _ _ _ held =>

@@ -93,7 +93,7 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
       ReasonedRun c₀ st (hostIds s.host) before { st with q := { st.q with owed := left } } (hostIds host) ∧
       (∀ e ∈ before, Between t e) ∧
       left <:+ st.q.owed ∧ RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
-      redirOf host = redirOf s.host ∧ (hostIds s.host).Idle (hostIds host) ∧ host.icmp.count = s.host.icmp.count ∧
+      redirOf host = redirOf s.host ∧ (hostIds s.host).Idle (hostIds host) ∧ host.icmp.count = s.host.icmp.count ∧ host.icmp.most = s.host.icmp.most ∧
       (0 < host.icmp.len.val ↔ LeftOwed mem s.host now) ∧
       host = { s.host with icmp := host.icmp, now := host.now } ∧
       (before = [] ∧ host.now = s.host.now ∨ host.now.val = max (callNow now).val s.host.now.val) ∧
@@ -122,7 +122,7 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
   have redirect : redirOf host = redirOf s.host := by rw [settled.rest]; rfl
   exact ⟨host, left, _, settled.run, still.idle idle,
     fun e member => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; exact rfl,
-    settled.went.suffix, at_.with_host settled.inv redirect, redirect, idle, settled.count, settled.owes,
+    settled.went.suffix, at_.with_host settled.inv redirect, redirect, idle, settled.count, settled.most, settled.owes,
       settled.rest,
     clock.imp (fun ⟨none_, same⟩ => ⟨by rw [none_]; rfl, same⟩) And.right, settled.fits⟩
 
@@ -131,7 +131,7 @@ theorem RoutedAt.settle_owed (at_ : RoutedAt mem c₀ h s st) (run : Host.settle
     ∃ left, RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
       host.want_wake = s.host.want_wake ∧
       s.host.now.val ≤ host.now.val ∧ host.now.val ≤ max (callNow now).val s.host.now.val := by
-  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, _, same, clock, _⟩ := at_.settles now 0
+  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, _, _, same, clock, _⟩ := at_.settles now 0
   cases Library.ok_inj (ran.symm.trans run)
   replace clock := clock.imp_left fun same => congrArg UScalar.val same.2
   exact ⟨left, left_, congrArg (·.want_wake) same, by omega, by omega⟩

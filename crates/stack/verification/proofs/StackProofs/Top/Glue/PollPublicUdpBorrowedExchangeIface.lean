@@ -106,7 +106,7 @@ structure BareIpLoopbackConfigured (arenas : lm.Arenas) (ipArenas : im.Arenas) (
   ipV4Len : next.stack.ip.host.v4_len = 1#usize
   ipV4Head : next.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr
   ipV6Len : next.stack.ip.host.v6_len = 0#usize
-  ipIcmpLen : next.stack.ip.host.icmp.len = 0#usize
+  ipOwesNone : IpEffect.OwesNone next.stack.ip.host
   ipRoutes4Len : next.stack.ip.host.routes4_len = 0#usize
   ipRoutes6Len : next.stack.ip.host.routes6_len = 0#usize
   ipLast4 : next.stack.ip.host.last4 = (0#u32, none)
@@ -165,7 +165,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem im) ip0 ipCfg cfgRun
   have ipFields : (clocked s0.stack).ip.host.v4_len = 0#usize ∧ (clocked s0.stack).ip.host.v6_len = 0#usize ∧
       (clocked s0.stack).ip.host.address_limits.1 = 4#usize ∧ (clocked s0.stack).ip.host.link_mtu6 = 0#u32 ∧
-      (clocked s0.stack).ip.host.icmp.len = 0#usize ∧ (clocked s0.stack).ip.host.routes4_len = 0#usize ∧
+      IpEffect.OwesNone (clocked s0.stack).ip.host ∧ (clocked s0.stack).ip.host.routes4_len = 0#usize ∧
       (clocked s0.stack).ip.host.routes6_len = 0#usize ∧ (clocked s0.stack).ip.host.six.len = 0#usize ∧
       (clocked s0.stack).ip.host.six.gateway = 0#u128 ∧ (clocked s0.stack).ip.host.six.router = 0#u128 ∧
       (clocked s0.stack).ip.host.last6 = (0#u128, 0#u128, none) ∧
@@ -189,7 +189,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
         rw [← Library.ok_inj reasmNew]
       dsimp only
       rw [ipEq, configured.outEq, hostEq, host.outEq]
-      simp [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
+      simp [IpEffect.OwesNone, reports.GroupReports.NONE, IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4]
       exact hReasmEarliest
   obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter,
@@ -327,7 +327,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp) written)
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp.2) written)
       (thenOk (empty_prefix_arr _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   let next : ifaceOn! lm im :=
     { s0 with cx := { s0.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := nextStack }
@@ -351,7 +351,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
     by change outStack.ip.host.v4_len = _; rw [copyIp]; exact one,
     by change outStack.ip.host.v4.val[0]? = _; rw [copyIp]; exact head,
     by change outStack.ip.host.v6_len = _; rw [copyIp]; exact sixEmpty,
-    by change outStack.ip.host.icmp.len = _; rw [copyIp]; change configuredIp.host.icmp.len = _; rw [applyConfig.outEq]; exact quietIcmp,
+    by change IpEffect.OwesNone outStack.ip.host; rw [copyIp]; change IpEffect.OwesNone configuredIp.host; rw [applyConfig.outEq]; exact quietIcmp,
     by change outStack.ip.host.routes4_len = _; rw [copyIp]; change configuredIp.host.routes4_len = _; rw [applyConfig.outEq]; exact r4,
     by change outStack.ip.host.routes6_len = _; rw [copyIp]; change configuredIp.host.routes6_len = _; rw [applyConfig.outEq]; exact r6,
     by change outStack.ip.host.last4 = _; rw [copyIp]; change configuredIp.host.last4 = _; rw [applyConfig.outEq]; rfl,

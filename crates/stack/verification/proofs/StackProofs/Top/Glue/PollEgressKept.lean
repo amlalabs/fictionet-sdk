@@ -69,7 +69,7 @@ private theorem drain {face : ifaceOn! lm im} {set : Socks} {a b : stackOn! lm i
     Below ⟨{ face with stack := a }, x, set⟩ → Below ⟨{ face with stack := b }, y, set⟩ := by
   induction run with
   | idle step | retry step | blocked step => exact fun at_ => kept.lower at_ step
-  | sent step _ ih => exact fun at_ => ih (kept.lower at_ step)
+  | sent step _ ih | dropped step _ _ ih => exact fun at_ => ih (kept.lower at_ step)
 
 private theorem tcp_turn {s out : State} {may before after : Bool} {went : iface.Went} (at_ : Turn s)
     (run : iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev s.sockets may before =

@@ -55,7 +55,7 @@ theorem stack_set_any_ip_returns {s : stackOn! lm im} (reads : IpTablesRead s.ip
   let host : StackDifftest.StackHost im :=
     { s.ip.host with config := { s.ip.host.config with any_ip := on } }
   have reads := ipAdmissionView_reads host bounds.v4Len bounds.v6Len
-  obtain ⟨host4, run4, _, count4, _, _, owes4, reads4⟩ :=
+  obtain ⟨host4, run4, _, count4, _, _, _, owes4, reads4⟩ :=
     reads.recheck_run bounds.memLaws s.last_now .V4 owed bounds.icmpCountHalf
   obtain ⟨host6, run6, _⟩ := reads4.recheck_run bounds.memLaws s.last_now .V6 owes4
     (by rw [count4]; exact bounds.icmpCountHalf)

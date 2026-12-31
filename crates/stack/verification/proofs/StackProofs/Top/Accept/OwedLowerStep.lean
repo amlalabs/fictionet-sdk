@@ -65,7 +65,7 @@ theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : 
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, ready⟩, prepared, step⟩ := Library.bind_ok_inv step
   simp only [uncurry_apply_pair] at step
-  obtain ⟨owes', ⟨rfl, rfl⟩ | ⟨_, rfl, plan, head, rfl, front, link, total, long⟩⟩ := owes.prepareLower prepared
+  obtain ⟨owes', ⟨rfl, rfl⟩ | ⟨_, rfl, plan, head, rfl, offered, link, total, long⟩⟩ := owes.prepareLower prepared
   · cases Library.ok_inj step
     exact ⟨[], [], [], .done _, .none _ rfl, owes', rfl⟩
   cases went with
@@ -82,10 +82,10 @@ theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : 
       cases Library.ok_inj step
   | Full =>
     obtain ⟨rfl, lack⟩ := native_lower_full_of_plan prepared rfl ran
-    obtain ⟨f, left, first, bytes, -⟩ := owes'.ip.front front
+    obtain ⟨f, left, first, asked⟩ := owes'.ip.offered offered
     have refused : RefusedNext [.noRoom (D := D) now plan.frame_len] rest := by
       rcases first with rfl | ⟨rfl, -⟩
-      · exact .inr ⟨f, rfl, by simp [refusedIn, long, bytes]⟩
+      · exact .inr ⟨f, rfl, by simp [refusedIn, long, asked.len]⟩
       · exact .inl rfl
     cases lack with
     | denied asked => exact ⟨_, _, rest, .noRoom asked (.inl rfl) (.done _), .none _ rfl, owes', refused⟩
@@ -101,7 +101,7 @@ theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : 
       cases Library.ok_inj (prepared.symm.trans prepared')
       have fits : room.length = head.len.val := by
         rw [Slice.length, used, link, List.drop_zero, List.length_take, Nat.min_eq_left enough, total]
-      obtain ⟨f, left, first, bytes, ip⟩ := owes'.ip.emit front fits emitted
+      obtain ⟨f, left, first, bytes, ip⟩ := owes'.ip.emit offered fits emitted
       obtain ⟨sameLink, rfl⟩ := owes'.link.wrap wrapped
       have octets : write.emitted.val = written.val := by
         rw [frame, behind, link, total, long]; simp

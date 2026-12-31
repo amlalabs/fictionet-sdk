@@ -164,11 +164,30 @@ theorem nested_placed (wf : ReasmWf mem r) (kept : DataKept mem r r2) (inside : 
     rw [same2 i.val (pos.val + j) (by omega) (by unfold slotBlocksOff; omega), ← held j (by omega), value,
       List.getElem?_slice from_.val h.end.val j whole.val ⟨by simpa [Slice.length] using within, by omega⟩]
 
+/-- One that finds no place is dropped after the expiry. -/
+theorem v6_nested_unplaced (freed : reasm.Reassembly.free mem r i = ok r1)
+    (unit : reasm.Reassembly.unit mem r i = ok whole) (reads : GatherReads whole h at_f f start from_ data)
+    (some_ : 0 < data.length) (near : at_f.val ≤ 128) (room : start.val + data.length ≤ r.data_max.val)
+    (expired : Ip.expire_key mem { s with reasm := r1 } (gatherKey h f) now = ok s1)
+    (unplaced : Ip.unplaced mem s1 (gatherKey h f) = ok true)
+    (at_ : ∃ pos, reasm.Reassembly.position mem r i from_ = ok pos)
+    (cast : fictionet_interface_packets.LinkCast) :
+    v6.nested mem { s with reasm := r } now i cast h at_f = ok (none, s1) := by
+  obtain ⟨head, heads⟩ := reads.head
+  obtain ⟨pos, at_⟩ := at_
+  have from_val : from_.val = at_f.val + 8 := add_val reads.data_at
+  obtain ⟨old, back, array_run, copied, again⟩ := head_copied (part := head) (last := from_)
+    (congrArg UScalar.val heads.size) (by omega)
+  unfold v6.nested
+  simp only [unit, fragment_of_some reads some_ near room, bind_ok, Std.uncurry_apply_pair, reads.data_at, array_run,
+    heads.run, copied, at_, freed, expired, unplaced, ↓reduceIte]
+
 /-- What `v6.nested` does with any other, once the expiry before it and `slot_for` have run. -/
 theorem v6_nested_run (freed : reasm.Reassembly.free mem r i = ok r1)
     (unit : reasm.Reassembly.unit mem r i = ok whole) (reads : GatherReads whole h at_f f start from_ data)
     (some_ : 0 < data.length) (near : at_f.val ≤ 128) (room : start.val + data.length ≤ r.data_max.val)
     (expired : Ip.expire_key mem { s with reasm := r1 } (gatherKey h f) now = ok s1)
+    (placed : Ip.unplaced mem s1 (gatherKey h f) = ok false)
     (found : v4.slot_for mem s1.reasm (gatherKey h f) now v6.REASSEMBLY_MS = ok (to_, r2)) {pos : Usize}
     (at_ : reasm.Reassembly.position mem r i from_ = ok pos) {head : Slice U8}
     (heads : HeadReads whole h at_f from_ data head) (cast : fictionet_interface_packets.LinkCast) :
@@ -183,7 +202,7 @@ theorem v6_nested_run (freed : reasm.Reassembly.free mem r i = ok r1)
     (congrArg UScalar.val heads.size) (by omega)
   unfold v6.nested
   simp only [unit, fragment_of_some reads some_ near room, bind_ok, Std.uncurry_apply_pair, reads.data_at, array_run,
-    heads.run, copied, at_, freed, expired, found, lift, reads.start, rest, again]
+    heads.run, copied, at_, freed, expired, placed, found, Bool.false_eq_true, ↓reduceIte, lift, reads.start, rest, again]
 
 /-- Any other is kept as the same fragment is that comes whole, with its slot freed. -/
 theorem v6_nested_kept (laws : MemLaws mem) (wf : ReasmWf mem r) (wf1 : ReasmWf mem r1) (kept : DataKept mem r r1)
@@ -192,6 +211,7 @@ theorem v6_nested_kept (laws : MemLaws mem) (wf : ReasmWf mem r) (wf1 : ReasmWf 
     (reads : GatherReads whole h at_f f start from_ data) (some_ : 0 < data.length) (near : at_f.val ≤ 128)
     (room : start.val + data.length ≤ r.data_max.val) (clock : s.host.now = now)
     (expired : Ip.expire_key mem { s with reasm := r1 } (gatherKey h f) now = ok s1)
+    (placed : Ip.unplaced mem s1 (gatherKey h f) = ok false)
     (found : v4.slot_for mem s1.reasm (gatherKey h f) now v6.REASSEMBLY_MS = ok (to_, r2))
     (cast : fictionet_interface_packets.LinkCast) :
     v6.nested mem { s with reasm := r } now i cast h at_f =
@@ -214,15 +234,15 @@ theorem v6_nested_kept (laws : MemLaws mem) (wf : ReasmWf mem r) (wf1 : ReasmWf 
         (IpLayerMoves.slotTimeout 0#u64 (gatherKey h f).version) = ok (to_, r2) := by
       simpa only [IpLayerMoves.slotTimeout, v6.REASSEMBLY_MS] using found
     exact (IpLayerMoves.v4_slot_for_slots laws found).within
-  obtain ⟨pos, at_, placed⟩ := nested_placed wf all inside used unit reads some_ room (to_ := to_)
+  obtain ⟨pos, at_, brought⟩ := nested_placed wf all inside used unit reads some_ room (to_ := to_)
   rw [v6_keep_run (cast := cast) (s := { s with reasm := r1 }) reads some_ near
-      (by dsimp only; rw [kept.data_max]; exact room) (by dsimp only; rw [clock]; exact ite_self _) expired found heads,
-    same_host, v6_nested_run freed unit reads some_ near room expired found at_ heads]
+      (by dsimp only; rw [kept.data_max]; exact room) (by dsimp only; rw [clock]; exact ite_self _) expired placed found heads,
+    same_host, v6_nested_run freed unit reads some_ near room expired placed found at_ heads]
   by_cases full : to_ = r2.count
   · rw [ite_eq_left full, ite_eq_left full]
   have apart : to_.val ≠ r2.count.val := fun same => full (UScalar.eq_of_val_eq same)
   rw [kept2.count] at apart
-  rw [ite_eq_right full, ite_eq_right full, placed (by rw [← (kept.trans kept1).count]; omega)]
+  rw [ite_eq_right full, ite_eq_right full, brought (by rw [← (kept.trans kept1).count]; omega)]
 
 /-- A packet put together that is a fragment itself is kept from its freed slot as the same fragment is that comes
 whole. -/
@@ -244,7 +264,16 @@ theorem v6_nested_of_keep (laws : MemLaws mem) (wf : ReasmWf mem r) (inside : i.
     rw [fragment_of_some reads some_ near (by rw [kept.data_max]; exact room), bind_ok] at steps
     simp only [Std.uncurry_apply_pair, clock, ite_self, bind_ok] at steps
     obtain ⟨s1, expired, steps⟩ := Library.bind_ok_inv steps
+    obtain ⟨none_, asked, steps⟩ := Library.bind_ok_inv steps
+    cases none_ with
+    | true =>
+      rw [v6_keep_unplaced reads some_ near (by dsimp only; rw [kept.data_max]; exact room)
+        (by dsimp only; rw [clock]; exact ite_self _) expired asked] at ran
+      exact (v6_nested_unplaced freed unit reads some_ near room expired asked
+        ((nested_placed wf (to_ := i) (.refl _) inside used unit reads some_ room).imp fun _ => And.left) cast).trans ran
+    | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at steps
     obtain ⟨⟨to_, r2⟩, found, _⟩ := Library.bind_ok_inv steps
-    exact (v6_nested_kept laws wf wf1 kept inside used freed unit reads some_ near room clock expired found cast).trans ran
+    exact (v6_nested_kept laws wf wf1 kept inside used freed unit reads some_ near room clock expired asked found cast).trans ran
 
 end IpLayerV6

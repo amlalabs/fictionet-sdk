@@ -1,6 +1,6 @@
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Effect.Ip.Deferred
-import IpLayer.Lemmas.Queue.Front
+import IpLayer.Top.DeferredFor
 import IpLayer.Lemmas.Queue.SlotPush
 import LayerJoin.ChainOutput
 
@@ -87,15 +87,8 @@ theorem ipRelHosts_deferred_for
     ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem u now
         retry = ok v ∧ IpRelHosts mem H c₀ e4 g4 g6 ct v l h := by
   obtain ⟨c, e6, hc, q, rq⟩ := r
-  obtain ⟨o, ho, -, -⟩ := IpLayerQueue.front_spec mem u'.host.icmp q.owed rq.inv.owed
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-  rw [d, bind_ok, ho, bind_ok]
-  cases o with
-  | none => exact ⟨u', rfl, c, e6, hc, q, rq⟩
-  | some unit =>
-    exact ⟨_, rfl,
-      (show IpRelHosts mem H c₀ e4 g4 g6 ct u' l h from ⟨c, e6, hc, q, rq⟩).with_retry
-        u'.deferred_at (some (unit.requested.next_hop, retry))⟩
+  obtain ⟨held, ran, -⟩ := deferred_for_returns d rq.inv.owed retry
+  exact ⟨_, ran, (show IpRelHosts mem H c₀ e4 g4 g6 ct u' l h from ⟨c, e6, hc, q, rq⟩).with_retry u'.deferred_at held⟩
 
 /-- Notifying IP of lower-layer progress always returns a state. -/
 theorem lower_progress_returns (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

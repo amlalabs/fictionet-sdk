@@ -1,5 +1,3 @@
-import IpLayer.Top.Offered
-import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
@@ -21,14 +19,13 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- The selected plan records the returned IP head and the successful Link header
+/-- The selected plan records the packet that IP offers and the successful Link header
 read on the actual stack that entered the IP preparation. -/
 structure NativeOwedPreparedPlan (entry staged : stackOn! lm im) (plan : tx.IpOnlyPlan) : Prop where
   headers : ∃ (ipHeader : layer.Header (fictionet_interface_packets.Frame U32))
       (linkHeader : layer.Header fictionet_interface_frames.Device),
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       (ipMem im) entry.ip entry.last_now = ok (some ipHeader, staged.ip) ∧
-    fictionet_layer_ip.icmp.Icmp.front (ipMem im) staged.ip.host.icmp = ok (some ipHeader) ∧
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       lm.mem entry.link plan.request = ok (.Now linkHeader, staged.link) ∧
     plan.request = ipHeader.requested ∧ plan.link_len = linkHeader.len ∧
@@ -93,12 +90,9 @@ private theorem nativePrepareIp_plan {entry staged : stackOn! lm im} {plan : tx.
         · rw [ite_eq_right short] at length
           cases Library.ok_inj length
           exact le_refl _
-      have front := IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws ipPrepare
-      refine ⟨⟨ipHeader, linkHdr, ?_, ?_, ?_, rfl, rfl, ?_⟩, ?_, padding, clock⟩
+      refine ⟨⟨ipHeader, linkHdr, ?_, ?_, rfl, rfl, ?_⟩, ?_, padding, clock⟩
       · rw [writtenIpEq]
         exact ipPrepare
-      · rw [writtenIpEq]
-        exact front
       · rw [writtenLinkEq]
         exact linkHeader
       · change total.val - linkHdr.len.val = ipHeader.len.val

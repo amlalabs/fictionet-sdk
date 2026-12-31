@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Runs.Finish
+import IpLayer.Top.Multicast.ReportsAt
 import IpLayer.Top.Runs.TakenStep
 import StackProofs.Top.Glue.PollEntryIpOpenedRuns
 
@@ -118,7 +119,7 @@ theorem ipNativeRouted_overdue_not_recoverable {l : List IpNativeRoutedEv} {st0 
     (over : st0.q.Overdue t) : ¬ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t := by
   intro ⟨ext0, _, hfrom0, finished⟩
   have hlogFin0 := RoutedOnTimeLog.of_finished finished
-  obtain ⟨⟨_, hfinRun0, _, hreFin0, _⟩, _⟩ := finished
+  obtain ⟨⟨_, hfinRun0, _, _, hreFin0, _⟩, _⟩ := finished
   obtain ⟨k, r, hm, hu, hlate⟩ := over
   have hkeep : ∀ ex : List IpNativeRoutedEv, (∃ rest, ext0 = ex ++ rest) →
       ∀ st', IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ ex) st' → (k, r) ∈ st'.q.reasm := by
@@ -143,7 +144,7 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st)
     (hheld : st.q.held = none)
-    (howed : OwedFits c₀ st.q.owed)
+    (howed : OwedFits c₀ st.q.owed) (reports : st.ReportsGo c₀)
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t := ipOwnClock_onTime.2 <| by
   intro hrec0
@@ -173,7 +174,7 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
         · rw [hs, Option.some.injEq] at hte; subst hte; exact hno1),
         fun hov => hno1 (ipNativeRouted_overdue_mono hs1 heAt hov)⟩
   obtain ⟨hlog, hno⟩ := hExt es st hrun.runsAny hat
-  exact ipNativeRouted_recoverable_of_not_overdue floor hrun hlog hheld howed t hno
+  exact ipNativeRouted_recoverable_of_not_overdue floor hrun hlog hheld howed reports t hno
 
 /-- The events of one call at `at_` that leave the open reassemblies as they were miss no deadline
 at `at_`, nor at any time after it: what was not overdue before them is not overdue after them. -/
@@ -182,7 +183,7 @@ theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 s
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st)
     (hheld : st.q.held = none)
-    (howed : OwedFits c₀ st.q.owed)
+    (howed : OwedFits c₀ st.q.owed) (reports : st.ReportsGo c₀)
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At at_ es)
     (kept : st.q.reasm = st0.q.reasm) {t : Nat} (later : at_ ≤ t) :
     OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t := ipOwnClock_onTime.2 <| by
@@ -191,8 +192,8 @@ theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 s
     ipNativeRouted_overdue_not_recoverable hrun0 hsound0
       (by unfold Whole.State.Overdue at over ⊢; rwa [kept] at over) finishable
   obtain ⟨ext, _, _, finished⟩ :=
-    ipOwnClock_onTime.1 (ipNativeRouted_onTime_of_runs floor hrun0 hsound0 hrun hheld howed hat) (finishable.mono later)
-  exact ipNativeRouted_recoverable_of_not_overdue floor hrun (.of_finishes finished) hheld howed t settled
+    ipOwnClock_onTime.1 (ipNativeRouted_onTime_of_runs floor hrun0 hsound0 hrun hheld howed reports hat) (finishable.mono later)
+  exact ipNativeRouted_recoverable_of_not_overdue floor hrun (.of_finishes finished) hheld howed reports t settled
 
 end RoutedRunTheory
 

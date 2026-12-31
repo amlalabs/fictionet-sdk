@@ -55,7 +55,7 @@ def Clocked4 (host : StackDifftest.StackHost im) (now : U64) (ready : StackDifft
 the reply ring has room, and the clock has moved. -/
 def Ready4 (call : IpCallAt im) (ready : StackDifftest.StackHost im) : Prop :=
   ∃ now entered settled, Entered4 call now entered ∧
-    Settled (fun host => host.icmp.len >= host.icmp.count) entered.host now settled ∧ Clocked4 settled now ready
+    Settled (fun host => host.icmp.len >= host.icmp.most) entered.host now settled ∧ Clocked4 settled now ready
 
 /-- The host at which `v4::icmp` reads a Redirect: the call entered IPv4, and the clock has moved. -/
 def ReadyRedirect4 (call : IpCallAt im) (ready : StackDifftest.StackHost im) : Prop :=

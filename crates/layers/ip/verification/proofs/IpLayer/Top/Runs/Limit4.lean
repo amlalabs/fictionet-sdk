@@ -149,10 +149,12 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
     | setting ev =>
       cases ev with
       | anyIp => obtain ⟨_, rfl⟩ := step; exact held
-      | group => obtain ⟨_, _, _, rfl⟩ := step; exact held
+      | group => obtain ⟨_, rfl⟩ := step; exact held
       | timeout => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp step; split <;> exact held
     | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact held
     | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact held
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact held
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact held
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact held
     | configuredReconfig6 =>
       obtain ⟨_, _, _, _, cases⟩ := step

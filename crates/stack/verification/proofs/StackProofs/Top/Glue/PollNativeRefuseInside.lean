@@ -144,7 +144,7 @@ theorem IpNativeUnifiedAt.refuses_inside
         (.cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil) .nil rfl
         (.inr (.snoc (log := []) (.nil rfl) (judgedStep_plain step (by rintro _ ⟨⟩; rfl))))
   exact ⟨ev, taken, record, ipOwnClock_onTime.1 (ipNativeRouted_onTime_of_runs atSt.floor atSt.runsInit
-    (fun k r member _ => atSt.inv.sound k r member) record.runs atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) at_inHost)⟩
+    (fun k r member _ => atSt.inv.sound k r member) record.runs atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) atSt.reportsGo at_inHost)⟩
 
 /-- The size that such a refusal names is less than the datagram has, and no less than the floor of a path. -/
 theorem IpNativeUnifiedAt.refused_most {most : U32}

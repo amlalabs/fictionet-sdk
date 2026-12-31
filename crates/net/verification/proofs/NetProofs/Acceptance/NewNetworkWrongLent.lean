@@ -106,14 +106,15 @@ private theorem rows_one {groups : List (Usize × TcpSizes)} {places places' : L
   | cons one _ ih => cases second with | cons one' rest' => rw [one.one one', ih rest']
 
 theorem Needs.one {limits : NetLimits} {m n : Nat} (first : Needs limits m) (second : Needs limits n) : m = n := by
-  obtain ⟨_, _, _, _, _, _, _, rows, tcp, udp, neighbours, notices, reassembly, bytes, all⟩ := first
-  obtain ⟨_, _, _, _, _, _, _, rows', tcp', udp', neighbours', notices', reassembly', bytes', all'⟩ := second
+  obtain ⟨_, _, _, _, _, _, _, _, rows, tcp, udp, neighbours, notices, reassembly, messages, bytes, all⟩ := first
+  obtain ⟨_, _, _, _, _, _, _, _, rows', tcp', udp', neighbours', notices', reassembly', messages', bytes', all'⟩ := second
   obtain rfl := rows_one rows rows'
   cases UScalar.eq_of_val_eq (tcp.trans tcp'.symm)
   cases UScalar.eq_of_val_eq (udp.trans udp'.symm)
   cases UScalar.eq_of_val_eq (neighbours.trans neighbours'.symm)
   cases UScalar.eq_of_val_eq (notices.trans notices'.symm)
   cases UScalar.eq_of_val_eq (reassembly.trans reassembly'.symm)
+  cases UScalar.eq_of_val_eq (messages.trans messages'.symm)
   cases UScalar.eq_of_val_eq (bytes.trans bytes'.symm)
   exact all.one all'
 

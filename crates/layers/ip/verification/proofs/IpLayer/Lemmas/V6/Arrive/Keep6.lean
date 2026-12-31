@@ -1,3 +1,4 @@
+import IpLayer.Top.PlacesTaken
 import IpLayer.Lemmas.SpecFields.FragEvent6
 import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Lemmas.V6.Arrive.Settled6
@@ -24,7 +25,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tables host : Ho
   {r r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {i : Usize}
 
 /-- What `v6.keep` reads of the table `r` when no reassembly of the fragment's datagram is past its deadline: the rules
-have the entries of `r`, none of them whole, and none is due when the table is full. -/
+have the entries of `r`, none of them whole, none is due when the table is full, and the datagram has a place. -/
 structure Ready6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables : HostConfig) (q : Whole.State) (t : Nat)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (k : Key) : Prop where
   table : Table6 mem tables r q.reasm
@@ -32,6 +33,7 @@ structure Ready6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables :
   unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z
   slots : q.slots = r.count.val
   unexpired : ∀ entry, (k, entry) ∈ q.reasm → t < entry.deadline
+  placed : ¬ Whole.Unplaced q k
   none_due : (∀ entry, (k, entry) ∉ q.reasm) → q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, t < e.2.deadline
 
 /-- No slot: the datagram is abandoned and nothing changes. -/
@@ -69,12 +71,13 @@ private theorem Ready6.slot (native : protocolConfig6 host = protocolConfig6 tab
   have member := gathers.mem
   have unexpired := ready.unexpired
   have none_due := ready.none_due
-  rw [key_eq] at member unexpired none_due
+  have placed := ready.placed
+  rw [key_eq] at member unexpired none_due placed
   have hcases : Whole.SlotTable4 host q
       (.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) t before := by
     rcases cases_ with h1 | ⟨hfresh, hbefore⟩
     · exact .inl h1
-    · refine .inr ⟨hfresh, none_due hfresh, ?_⟩
+    · refine .inr ⟨hfresh, ⟨Whole.room_of_placed placed hfresh, none_due hfresh⟩, ?_⟩
       rw [ready.slots]; exact hbefore
   obtain ⟨-, -, old, -, takes, whole⟩ := Whole.frag6_event (ch := ipChoices) (group := group) rfl ready.free a.well
     a.addressed a.walk a.queueable before base member waits hcases unexpired
@@ -150,6 +153,7 @@ theorem v6_keep_spec {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now eff : U64}
     (room : start.val + data.length ≤ s1.reasm.data_max.val) (kept : s1.reasm.data_max = s.reasm.data_max)
     (clock : (if now > s.host.now then now else s.host.now) = eff)
     (time : eff.val = t) (expired : Ip.expire_key mem s (gatherKey h f) eff = ok s1)
+    (placed : Ip.unplaced mem s1 (gatherKey h f) = ok false)
     (ready : Ready6 mem tables q t s1.reasm (keyOf (gatherKey h f))) :
     ∃ answer r', v6.keep mem s now cast p h at_f =
         ok (answer, { s1 with host := { s1.host with now := eff }, reasm := r' }) ∧
@@ -159,7 +163,7 @@ theorem v6_keep_spec {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now eff : U64}
   obtain ⟨i, r0, post⟩ := v4_slot_for_spec mem tables s1.reasm q.reasm (gatherKey h f) eff v6.REASSEMBLY_MS ready.table.inv
     rfl ready.table.none_held (by omega) (by
       rw [show v6.REASSEMBLY_MS.val = 60000 by unfold v6.REASSEMBLY_MS; rfl]; simp [U64.max, U64.numBits])
-  have run := v6_keep_run (cast := cast) a.reads a.some_ a.near (kept ▸ room) clock expired post.run heads
+  have run := v6_keep_run (cast := cast) a.reads a.some_ a.near (kept ▸ room) clock expired placed post.run heads
   by_cases full : i = r0.count
   · obtain ⟨rfl, none_⟩ := post.no_slot (full.trans post.count)
     exact ⟨none, s1.reasm, run.trans (ite_eq_left full), ready.no_slot a none_⟩

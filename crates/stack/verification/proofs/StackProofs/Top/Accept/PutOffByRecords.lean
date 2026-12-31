@@ -24,9 +24,6 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64}
 
-theorem put_off_named (stood : Stood o s n state m g r) : ¬ PutOffUnnamed state.ifaceState.stack.ip :=
-  stood.link.putOff.named
-
 theorem put_off_bare (stood : Stood o s n state m g r) (bare : s.medium = .Ip) :
     ∀ hop, ¬ PutOff state.ifaceState.stack.ip t hop := fun _ put => by
   cases bare.symm.trans (stood.with_.holds.medium.trans (stood.link.putOff.ethernet put))
@@ -97,7 +94,6 @@ theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : LowerAtRest sta
   · exact waits_by_record stood rest (waits.waits (stood.with_.reached.lower.ready.linkClock.trans rest.clock))
   · exact still_asked stood rest (.inr owed)
 
-#print axioms put_off_named
 #print axioms put_off_bare
 #print axioms still_asked
 #print axioms put_off_waits4

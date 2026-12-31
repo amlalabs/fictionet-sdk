@@ -21,14 +21,12 @@ variable {p : PublicProfile} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp
 theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
     (related : ∀ {link h}, links link h → ∃ s l, m.base.link.Rel₁ s l (m.linkEvents ++ h)) {s : p.Iface}
     (now : s.stack.last_now = T) (within : callNow T = T) (here : s.stack.ip.host.now = T) {set : p.Sockets} {control : Control} {H}
-    (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames m.base.ring) m host T True (joinedView s set control) H) :
+    {left : Nat} (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames left) m host T True (joinedView s set control) H) :
     ∃ r, tx.Stack.drain_local_icmp p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack set = ok r := by
-  obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨started, -⟩, -⟩, -⟩, -, -⟩ := id at_
-  rw [← publicIp_ring started] at at_
   obtain ⟨places, counted⟩ : ∃ places, s.stack.ip.host.icmp.count = places := ⟨_, rfl⟩
   suffices loop : ∀ n (steps : Usize), places.val - steps.val = n →
-      ∀ {ip set control H}, ip.host.now = T →
-      PublicJoinedAs links (PublicIpLeft m T errsOnly older frames n) m host T True
+      ∀ {left ip set control H}, ip.host.now = T →
+      PublicJoinedAs links (PublicIpLeft m T errsOnly older frames left) m host T True
           (joinedView { s with stack := { s.stack with ip } } set control) H →
       ∃ r, tx.Stack.drain_local_icmp_loop p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack.last_now s.stack.link_due
           s.stack.config_gen
@@ -40,18 +38,20 @@ theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : Li
   intro n
   induction n with
   | zero =>
-    intro steps left ip set control H _ _
+    intro steps more left ip set control H _ _
     exact ⟨_, by rw [tx.Stack.drain_local_icmp_loop.eq_def, ite_eq_right (by scalar_tac)]⟩
   | succ n ih =>
-    intro steps left ip set control H here at_
+    intro steps more left ip set control H here at_
     rw [tx.Stack.drain_local_icmp_loop.eq_def, ite_eq_left (by scalar_tac)]
-    obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨since, -⟩, -⟩, -⟩, -, -⟩ := id at_
+    obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨since, -, few, -⟩, -⟩, -⟩, -, -⟩ := id at_
     obtain ⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, -⟩, quiet⟩, -⟩, -⟩ := id since
     obtain ⟨place, first, -⟩ := first_owed_inside_returns (s := { s.stack with ip }) atSt.routedAt
     rw [first, bind_ok]
     by_cases none_ : place = ip.host.icmp.len
     · exact ⟨_, by rw [ite_eq_left none_]⟩
     rw [ite_eq_right none_]
+    obtain ⟨left, rfl⟩ : ∃ more, left = more + 1 :=
+      Nat.exists_eq_succ_of_ne_zero ((first_owed_inside_some (s := { s.stack with ip }) first none_).trans_le few).ne'
     obtain ⟨bytes, read, takes⟩ := atSt.takes_first (s := { s.stack with ip }) quiet within here first none_
     obtain ⟨start, stop, room, reach, inside⟩ := atSt.owed_finds_place (s := { s.stack with ip }) first none_ read
     rw [show fictionet_layer_ip.icmp.Icmp.bytes_at _ ip.host.icmp place = ok bytes from read, bind_ok]
@@ -66,7 +66,7 @@ theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : Li
     obtain ⟨written, readsBack, stands_⟩ := scratch_written room lends opened (IpLayerTop.emit_icmp_at_length leaves)
     obtain ⟨-, -, -, went, takesBack⟩ :=
       publicIp_owed_crosses (s := { s.stack with ip }) within here first none_ read length written leaves arrives since
-    obtain ⟨last, after, delivered⟩ := deliver_local_packet_returns udpLaws (ips := PublicIpLeft m T errsOnly older frames n)
+    obtain ⟨last, after, delivered⟩ := deliver_local_packet_returns udpLaws (ips := PublicIpLeft m T errsOnly older frames left)
       (publicOuter_lessons udpLaws publicIp_left_told).toHeldLessons.toLessons (publicNet_hands publicIp_left_reads linked related)
       (s := { s with stack := { s.stack with ip } })
           (ip := { ip with host := left_, reasm := { ip.reasm with memory := putBack (back packet) } })
@@ -74,9 +74,9 @@ theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : Li
     obtain ⟨stands, -, _, _, joined, -⟩ := publicJoined_takes udpLaws linked related now within here first none_ read length leaves
         written
       delivered (fun _ => trivial) at_
-    obtain ⟨more, count, one⟩ := Library.ok_of_spec (Usize.add_spec (x := steps) (y := 1#usize)
+    obtain ⟨next, count, one⟩ := Library.ok_of_spec (Usize.add_spec (x := steps) (y := 1#usize)
       (by scalar_tac))
-    obtain ⟨r, rest⟩ := ih more (by simp at one; omega) stands joined
+    obtain ⟨r, rest⟩ := ih next (by simp at one; omega) stands joined
     subst now
     refine ⟨r, ?_⟩
     dsimp only

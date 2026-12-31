@@ -61,12 +61,12 @@ theorem v6.echo_whole_capacity_work
       (30000 + 1000 * d.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val +
         host.icmp.len.val * icmp.Icmp.dropRound) := by
   have hEcho := v6.echo_capacity_work memoryMemoryInst
-  have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst
+  have hRoom := Host.room_for_answer_sizes memoryMemoryInst
   unfold v6.echo_whole
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [v6.reportBound] at *
+    try simp only [v6.reportBound, roomForAnswerBound] at *
     scalar_tac
 
 theorem v6.icmp_capacity_work

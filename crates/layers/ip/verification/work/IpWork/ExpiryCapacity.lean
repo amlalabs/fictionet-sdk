@@ -26,7 +26,7 @@ theorem Ip.end_slot_capacity_work
   (now : Std.U64) (N T : Nat)
     (hSize : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
       self.reasm.memory = ok (s, back) → s.length ≤ N)
-    (h4 : ∀ host r j t, Bounded (v4.timed_out memoryMemoryInst host r j t) T)
+    (h4 : ∀ host r j, Bounded (v4.timed_out memoryMemoryInst host r j) T)
     (h6 : ∀ host r j t, Bounded (v6.timed_out memoryMemoryInst host r j t) T) :
     Bounded (Ip.end_slot memoryMemoryInst self «at» now) (40 + N + self.reasm.count.val + T) := by
   unfold Ip.end_slot
@@ -46,7 +46,7 @@ theorem Ip.expire_capacity_work
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) (N T : Nat)
     (hSize : ∀ a s back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (s, back) → s.length ≤ N)
-    (h4 : ∀ host r j t, Bounded (v4.timed_out memoryMemoryInst host r j t) T)
+    (h4 : ∀ host r j, Bounded (v4.timed_out memoryMemoryInst host r j) T)
     (h6 : ∀ host r j t, Bounded (v6.timed_out memoryMemoryInst host r j t) T) :
     Bounded (Ip.expire memoryMemoryInst self now)
       (1 + fictionet_core.Counted.layer.call_time.cost +

@@ -80,6 +80,7 @@ structure SlotPushed
   run : icmp.Icmp.push mem (back (some s')) n hop = ok q'
   owes : Owes mem q' (fs ++ [⟨addrOf hop, wire (s'.val.take n.val), 0⟩])
   count_eq : q'.count = q.count
+  most_eq : q'.most = q.most
   size_eq : q'.size = q.size
 
 /-- The message in a place just written: the first `n` octets of `s'`, to `hop`, in fragments of `piece` octets, or whole
@@ -101,6 +102,7 @@ structure SlotPushedFragmented
   run : icmp.Icmp.push_fragmented mem (back (some s')) n hop piece identification = ok q'
   owes : Owes mem q' (fs ++ (written s' n hop piece identification).frames)
   count_eq : q'.count = q.count
+  most_eq : q'.most = q.most
   size_eq : q'.size = q.size
 
 /-- Writing the slot `s'` back into the ring: it still owes `fs`, and `Icmp.push` appends the
@@ -111,6 +113,7 @@ structure SlotWrittenBack
     (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s' : Slice U8) : Prop where
   owes : Owes mem (back (some s')) fs
   count_eq : (back (some s')).count = q.count
+  most_eq : (back (some s')).most = q.most
   size_eq : (back (some s')).size = q.size
   start_eq : (back (some s')).start = q.start
   len_eq : (back (some s')).len = q.len
@@ -131,7 +134,7 @@ theorem SlotWrittenBack.push {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     ⟨⟨ends, rfl⟩, rfl, own⟩
   have owes := pushed.owes
   rw [OwedMessage.frames_whole rfl] at owes
-  exact ⟨q', pushed.run, owes, pushed.count_eq, pushed.size_eq⟩
+  exact ⟨q', pushed.run, owes, pushed.count_eq, pushed.most_eq, pushed.size_eq⟩
 
 /-- What `Icmp.slot` hands out when the ring has room: the slot `sl` and its
 write-back `back`; writing back keeps what the ring owes, and `Icmp.push` then appends the
@@ -291,7 +294,7 @@ theorem slot_push
     rw [hfi]
     simp only [messageAt, frameAt, slotBack]
     rw [htake_eq _ m.len.val (Nat.mod_lt _ hc) (hslot_ne i (by omega)) hml]
-  refine { owes := ⟨held, howes_back, rfl⟩, count_eq := rfl, size_eq := rfl, start_eq := rfl, len_eq := rfl,
+  refine { owes := ⟨held, howes_back, rfl⟩, count_eq := rfl, most_eq := rfl, size_eq := rfl, start_eq := rfl, len_eq := rfl,
            push_fragmented := ?_ }
   intro n hop piece identification hn sound
   have hnext_back : icmp.Icmp.next mem (slotBack (some s')) = ok at' := by
@@ -331,7 +334,7 @@ theorem slot_push
     rw [hl1]; simp only [bind_ok]
     rfl
   refine ⟨q', { run := hpush, owes := ⟨held ++ [written s' n hop piece identification], ?_, by simp⟩,
-                 count_eq := rfl, size_eq := rfl }⟩
+                 count_eq := rfl, most_eq := rfl, size_eq := rfl }⟩
   refine { count_pos := hc, start_lt := hs, len_le := by show l1.val ≤ q.count.val; omega,
                            arena_bound := hcs, size_ge := h.size_ge, size_le := hsz_hi,
                            held_len := by show (held ++ [_]).length = l1.val; simp [hlen, hl1v'],

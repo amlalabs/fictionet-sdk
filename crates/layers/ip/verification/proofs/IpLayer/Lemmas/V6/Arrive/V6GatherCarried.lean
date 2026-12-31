@@ -1,6 +1,8 @@
 import IpLayer.Lemmas.ExpireKey
+import IpLayer.Lemmas.Reassemble.Unplaced
 import IpLayer.Lemmas.V6.Arrive.Arrived6
 import IpLayer.Lemmas.V6.Arrive.Keep6
+import IpLayer.Lemmas.V6.Arrive.Places6
 import IpLayer.Lemmas.V6.Arrive.V6GatherFinish
 
 /-! # `v6.gather`
@@ -22,7 +24,8 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 
 
 /-- The host as the rules have it, with the table that `v6.keep` leaves. -/
 theorem Next6.ipInv {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {entries : List (Key × Reassembly)}
-    (next : Next6 mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm r' entries) (inv : IpInv mem c e4 e6 g4 g6 s q) :
+    (next : Next6 mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm r' entries) (inv : IpInv mem c e4 e6 g4 g6 s q)
+    (places : Whole.State.taken { q with reasm := entries } ≤ q.slots) :
     IpInv mem c e4 e6 g4 g6 { s with reasm := r' } { q with reasm := entries } :=
   IpInvFrame.inv_frame inv [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
     (by ip_frame_same [next.count, next.data_max, next.none_held.trans (next.count.trans inv.holdNone.symm)])
@@ -30,6 +33,7 @@ theorem Next6.ipInv {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ent
     (by
       ip_frame_rest
       case reasm => exact next.inv
+      case waits => exact places
       case reasmV4Ok =>
         intro k r member four
         rcases next.added _ member with old | ⟨_, _, _, six⟩
@@ -60,20 +64,21 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
           (V6HeldCarried mem c e4 e6 g4 g6 live) q q1 (IpLayerId4.hostIds s.host) a s' := by
   cases keeps with
   | waits step next open_ =>
-    exact ⟨_, _, rfl, rfl, _, step, .waits (next.ipInv inv) ⟨next.stored, fun _ => next.stored⟩ rfl⟩
-  | ends keyed step stored unfit rest_eq _ dropped next =>
+    exact ⟨_, _, rfl, rfl, _, step, .waits (next.ipInv inv (next.opened inv.slotsFrozen inv.waits step)) ⟨next.stored, fun _ => next.stored⟩ rfl⟩
+  | ends keyed step stored unfit rest_eq sub dropped next =>
     have six : ∃ s d i, _ = Key.v6 s d i := ⟨_, _, _, keyed⟩
     exact ⟨_, _, rfl, rfl, _, step, .silent (s' := { s with reasm := r' }) ⟨[], _, .dropReasm6 _, _,
       AgedRun6.nil (IpLayerFrontFitting.not_ringRefuses_drop6 stored six (unfit.reason _ _)),
       { step := StepDropReasm6Facts.step_of (mem := stored) (key_v6 := six) (state_eq := rest_eq ▸ dropped)
           (reason := unfit.reason _ _ _)
-        below := rfl, above := rfl, up := rfl, down := rfl, time := .inl rfl, inv := next.ipInv inv
+        below := rfl, above := rfl, up := rfl, down := rfl, time := .inl rfl, inv := next.ipInv inv (next.ended sub inv.waits)
         table := ⟨next.stored, fun _ => next.stored⟩, sent4_eq := rfl }⟩⟩
   | @whole _ i k entry slots octets keyed step stored rest_eq next finished fewer =>
     obtain ⟨within, gathers, version, matches_, known, z, done, bytes⟩ := finished.slot
+    have kept := next.ipInv inv (next.opened inv.slotsFrozen inv.waits step)
     have carried : ReasmV6Carried (hostOf c e4 e6 g4 g6) live (q.keep k entry) :=
       ⟨next.stored, fun _ => next.stored⟩
-    rcases v6_reassembled_static_spec mem c e4 e6 g4 g6 { s with reasm := r' } _ (next.ipInv inv)
+    rcases v6_reassembled_static_spec mem c e4 e6 g4 g6 { s with reasm := r' } _ kept
         (protocolConfig6 (hostOf c e4 e6 g4 g6)) carried.1 s.host.now rfl i finished.inside slots octets
         finished.slices.slots_ref finished.slices.memory_ref within gathers version k entry z stored matches_ known done
         bytes (wire p.val) addressed fun _ _ _ same => (Key.v6.inj (keyed.symm.trans same)).2.1 with
@@ -88,7 +93,7 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
         exact .silent ⟨ag, qa, ev, q2, aged, { silent with
           table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step no_fragment silent.not_kept
             (by rw [aged.reasm_eq]; exact carried.2 input)⟩ }⟩
-    · obtain ⟨a, s', ran, clock, settled⟩ := nested.settles smaller stored (next.ipInv inv)
+    · obtain ⟨a, s', ran, clock, settled⟩ := nested.settles smaller stored kept
         (by dsimp only; rw [rest_eq]; omega) (reasmV6Carried_filter carried _)
         (by dsimp only; rw [rest_eq]; exact fun e inside => unfinished e (List.mem_filter.mp inside).1) rfl now_lt
         (before := q) rfl
@@ -132,13 +137,33 @@ private theorem gather_of_smaller {live : Prop} (inv : IpInv mem c e4 e6 g4 g6 s
   have inv1 := expired.inv
   have open_ : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z := fun e member =>
     unfinished e (expired.arrival_pre.reasm_sub e member)
+  obtain ⟨none_, asked, unplaced⟩ := unplaced_spec inv1.reasm inv1.holdNone inv1.messages inv1.ringFrozen inv1.slotsFrozen
+    (key := gatherKey h f) rfl
+  rw [arrived.piece.key_eq] at unplaced
+  cases none_ with
+  | true =>
+    refine ⟨.Done, s1,
+      { gather_ok := ?_
+        arrival := ⟨s1, q1, pre,
+          { pre_ok := expired.arrival_pre, inv := inv1, table := ⟨expired.inv6, fun _ => expired.inv6⟩
+            sent4_eq := expired.sent4
+            body := .inl ⟨rfl, rfl, recv6_silent
+              (fun _ _ accepted => by have := accepted.2.2; rw [props.walk_eq] at this; cases this)
+              fun position fragment => by
+                obtain ⟨_, walk⟩ := fragment.2.2.1
+                obtain rfl : at_f.val = position := by rw [props.walk_eq] at walk; injection walk
+                exact .inr (.inr (.inr (.inr (unplaced.mp rfl))))⟩ }⟩ }⟩
+    unfold v6.gather
+    rw [v6_keep_unplaced reads some_ near room clock expired.run asked, bind_ok]; rfl
+  | false =>
   have ready : Ready6 mem (hostOf c e4 e6 g4 g6) q1 eff.val s1.reasm (keyOf (gatherKey h f)) :=
     { table := ⟨inv1.reasm, inv1.holdNone, expired.inv6, fun e member => inv1.sound e.1 e.2 member⟩
       free := inv1.heldNone, unfinished := open_, slots := inv1.slotsFrozen, unexpired := expired.unexpired
+      placed := by rw [arrived.piece.key_eq]; exact fun full => Bool.false_ne_true (unplaced.mpr full)
       none_due := fun absent full => IpLayerExpire.full_none_due inv.reasm expired.arrival_pre.reasm_sub inv1.reasm.pairwise
         expired.none_due absent (by rw [← expired.count, ← inv1.slotsFrozen]; exact full) }
   obtain ⟨answer, r', keep, keeps⟩ := v6_keep_spec (cast := cast) rfl arrived (by rw [expired.data_max]; exact room)
-    expired.data_max clock rfl expired.run ready
+    expired.data_max clock rfl expired.run asked ready
   have inv2 := ipInv_with_now inv1 eff expired.now_le now_lt
   obtain ⟨a, s', ran, becomes⟩ := keeps.settles (s := { s1 with host := { s1.host with now := eff } }) inv2 now_lt open_
     addressed smaller (List.Subperm.length_le (List.subperm_of_subset

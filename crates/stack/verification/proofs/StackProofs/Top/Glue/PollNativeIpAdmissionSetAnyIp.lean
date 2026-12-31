@@ -36,9 +36,9 @@ theorem stack_set_any_ip_admission {before out : stackOn! lm im} {anyIp : Bool}
   let host : StackDifftest.StackHost im :=
     { before.ip.host with config := { before.ip.host.config with any_ip := anyIp } }
   have reads := ipAdmissionView_reads host fits4 fits6
-  obtain ⟨host4, run4, frame4, count4, _, _, owes4, reads4⟩ :=
+  obtain ⟨host4, run4, frame4, count4, _, _, _, owes4, reads4⟩ :=
     reads.recheck_run laws before.last_now .V4 owed countBound
-  obtain ⟨host6, run6, frame6, _, _, _, owes6, _⟩ :=
+  obtain ⟨host6, run6, frame6, _, _, _, _, owes6, _⟩ :=
     reads4.recheck_run laws before.last_now .V6 owes4 (by rw [count4]; exact countBound)
   rw [StackEffect.set_any_ip_eq] at run
   unfold fictionet_layer_ip.Ip.set_any_ip at run

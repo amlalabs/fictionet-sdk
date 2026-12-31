@@ -33,7 +33,7 @@ structure MessagesStand (state : p.State) (m : PublicModel p) (g : Program) : Pr
 
 theorem MessagesStand.start {state : p.State} (start : PublicNetStart p state) (made : p.InitialModel start m)
     (settled : g.settledAt = none) (idle : g.idle = false) (got : g.got = []) : MessagesStand state m g :=
-  ⟨made.ring, .start start settled idle, .start start got⟩
+  ⟨fun q is => by have := made.ring q is; have := start.waiting; omega, .start start settled idle, .start start got⟩
 
 theorem MessagesStand.step {before after : p.State} {next : PublicModel p} {call : PublicCall p before after}
     {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
@@ -68,10 +68,10 @@ theorem MessagesStand.rested {o : Offsets} {s : Settings} {state : p.State} {r :
   have frames := stand.frames link
   have settledAt := stand.changed.idle idle
   obtain ⟨polled, settled⟩ := Option.ne_none_iff_exists'.mp settledAt
-  obtain ⟨silent, owes⟩ := nothing_waits reached link table (program.settled polled settled).2
+  obtain ⟨silent, quiet, owes⟩ := nothing_waits reached link table (program.settled polled settled).2
     (frames (List.forall_mem_map.mpr whole)).2
   exact ⟨reached, medium, stand.ring, stand.changed.settled settledAt, given, named.came, frames, whole,
-    by rw [← program.limit]; exact Nat.min_le_left _ _, fun _ => names.port_free, silent, owes⟩
+    by rw [← program.limit]; exact Nat.min_le_left _ _, fun _ => names.port_free, silent, owes, quiet⟩
 
 #print axioms MessagesStand.start
 #print axioms MessagesStand.step

@@ -36,7 +36,6 @@ def owedSentBy : Whole.Ev → List StackBoundary.Frame
 def owedMade : IpNativeRoutedEv → List StackBoundary.Frame
   | .evolved (.normal ev) | .evolved (.routed ev _ _ _) | .evolved (.routedWrap4 ev _ _ _ _)
   | .evolved (.routedWrap6 ev _ _ _) | .evolved (.taken ev _ _ _ _) | .inHost _ ev _ => owedMadeBy ev
-  | .evolved (.setting (.group change)) => change.born.toList
   | .evolved (.configuredExpire4 _ _ owe) | .orderedExpire4 _ _ owe => owe
   | _ => []
 
@@ -114,11 +113,6 @@ theorem recheckAll_owedWire {check : Bool → StackBoundary.Frame → Option Sta
     (filterMap_owedWire (same false) (owed.dropWhile laterFragment))
   rw [← List.map_append, ← List.map_append, List.takeWhile_append_dropWhile] at all
   exact all
-
-theorem IpGroupCall.state_owed (change : IpGroupCall) (st : IpEvolvedState) :
-    (change.state st).q.owed = st.q.owed ++ (change.bornIn st).toList := by
-  simp only [IpGroupCall.state, IpGroupCall.bornIn]
-  split <;> rfl
 
 theorem wholeStep_owed {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (step : Whole.Step cfg ch q ev q') :
@@ -218,10 +212,9 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       obtain ⟨_, rfl⟩ := step
       simpa [owedSent, owedMade, IpAnyIpReading.state] using
         recheckAll_owedWire (fun _ _ _ => recheckBoth_owedWire) st.q.owed
-    | group change =>
-      obtain ⟨_, _, born, rfl⟩ := step
-      rw [IpGroupCall.state_owed, ← born]
-      exact .refl _
+    | group =>
+      obtain ⟨_, rfl⟩ := step
+      simp [owedSent, owedMade, IpGroupCall.state]
     | timeout ms ok =>
       obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
       cases ok <;> simp [owedSent, owedMade]
@@ -242,6 +235,12 @@ theorem ipEvolvedStep_owed {c₀ : Config}
     obtain ⟨rest, queue, _, _, rfl⟩ := step
     simp only [owedSent, owedMade, queue, List.nil_append, List.append_nil]
     exact ((List.dropWhile_sublist _).cons _).map _
+  | groupOut =>
+    obtain ⟨_, _, _, rfl⟩ := step
+    simp [owedSent, owedMade]
+  | groupOutUnsent =>
+    obtain ⟨_, _, rfl⟩ := step
+    simp [owedSent, owedMade]
   | configuredExpire4 =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     simp [owedSent, owedMade]

@@ -32,7 +32,7 @@ private theorem source_unassigned6 (stood : Stood codeOffsets s n state m g r) (
   rw [records.ipLog] at run
   rw [ite_eq_left (by simp [RfcFormIpReading.ipAddrOf, RfcFormIpReading.ipWire]), holds.ip,
     show RfcFormIpReading.ipAddrOf (.V6 a) = _ from (IpLayerWire.u128_from_be_bytes_wire a).symm] at own
-  have assigned := (stood.assigned medium).of_own6 reached (holds.ip ▸ ControlRun.runs run) own
+  have assigned := (stood.assigned medium).of_own6 reached (holds.ip ▸ IpLayerTop.runs_any_start run.runs) own
   obtain ⟨cs, runs, _, reads⟩ := reached.link_reads (reached.lower.medium.trans medium)
   obtain ⟨_, runs, has⟩ := reached.linkNow holds stood.starts records (P := fun q => ∃ b, q.nd.assigned b = true)
     ⟨cs, runs, _, (reads.assigned6 _).mpr assigned⟩ fun _ _ => id

@@ -1,3 +1,7 @@
+import IpWork.Loops.GroupReports
+import FictionetLayerIpCounted.Host_has_group4
+import IpWork.FixedWrites
+import FictionetLayerIpCounted.Host_has_group6
 import IpWork.Loops.ChainScans
 import FictionetLayerIpCounted.multicast_is_reportable_group4
 import CoreProofs.Lemmas.Loop.For
@@ -63,8 +67,10 @@ theorem Host.join_group4_storage_le
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (group : Std.U32) :
-    Bounded (Host.join_group4 memoryMemoryInst self group) (13 + multicast.is_reportable_group4.cost) := by
+    Bounded (Host.join_group4 memoryMemoryInst self group) (100 + multicast.is_reportable_group4.cost) := by
   have hJoin := multicast.join_group4_storage_le
+  have hHas := multicast.has_group4_storage_le
+  have hRead := @fictionet_proto_ip.Counted.lifted_array_slice_length U32
   have hLength : ∀ (a : Array U32 8#usize) s back,
       (Aeneas.Std.lift (Array.to_slice_mut a)) = ok (s, back) → s.length = 8 := by
     intro a s back hs
@@ -74,7 +80,7 @@ theorem Host.join_group4_storage_le
     change Array.to_slice a = s at hslice
     rw [← hslice]
     exact Array.length_to_slice a
-  unfold Host.join_group4
+  unfold Host.join_group4 Host.has_group4
   bound_done_split
 
 theorem multicast.has_group6_loop_storage_le (groups : Slice U128) (n : Usize)
@@ -122,8 +128,10 @@ theorem Host.join_group6_storage_le
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (group : Std.U128) :
-    Bounded (Host.join_group6 memoryMemoryInst self group) (13 + multicast.is_reportable_group6.cost) := by
+    Bounded (Host.join_group6 memoryMemoryInst self group) (100 + multicast.is_reportable_group6.cost) := by
   have hJoin := multicast.join_group6_storage_le
+  have hHas := multicast.has_group6_storage_le
+  have hRead := @fictionet_proto_ip.Counted.lifted_array_slice_length U128
   have hLength : ∀ (a : Array U128 8#usize) s back,
       (Aeneas.Std.lift (Array.to_slice_mut a)) = ok (s, back) → s.length = 8 := by
     intro a s back hs
@@ -133,7 +141,7 @@ theorem Host.join_group6_storage_le
     change Array.to_slice a = s at hslice
     rw [← hslice]
     exact Array.length_to_slice a
-  unfold Host.join_group6
+  unfold Host.join_group6 Host.has_group6
   bound_done_split
 
 end fictionet_layer_ip.Counted

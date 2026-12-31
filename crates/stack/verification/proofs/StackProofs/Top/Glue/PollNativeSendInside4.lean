@@ -153,7 +153,7 @@ theorem IpNativeUnifiedAt.sends_inside4
       up := .nil, down := .nil, quiet := by simp [IpEvQuiet, IpNativeRoutedEv.refusedInside], quiet4 := rfl, crosses := by simp }
     (IpNativeRoutedInv.at_ inv at_.stored at_.unfinished at_.host at_.anyIp at_.addresses4 at_.routes4 at_.routes6
       (by rw [wrote.redirect]; exact atSt.noStale4) atSt.clean6 at_.idKey)
-    rfl fitted.settled fitted.limit4_eq wrote.redirect rfl
+    rfl ⟨fitted.settled, wrap_groups run⟩ fitted.limit4_eq wrote.redirect rfl
     (by rw [IpLayerTop.latest_append, ← atSt.now_eq, here, clock, latest_singleton_some _ _ _ rfl, Nat.max_self])
     (by rw [clock, ← here]; exact atSt.aged)
     at_inHost fun plain _ =>
@@ -228,8 +228,6 @@ theorem IpNativeUnifiedAt.crosses_inside4
   rw [within] at arrives
   have still (errs : OnlyErrors c₀ st now.val) : OnlyErrors c₀ { st with q := { q with sent4 } } now.val :=
     errs.still (atSt.same_self record table) owed
-  have stays : owedAway c₀ { st with q := { q with sent4 } } now.val = owedAway c₀ st now.val :=
-    owedAway_same (atSt.same_self record table) owed
   obtain ⟨routed, arrived, back⟩ := record.arrives_inside .refl within clock head run
     (by simpa only [StackAccept.arrivalOf, four, Bool.false_eq_true, ↓reduceIte] using arrives)
         (fun six => by cases four.symm.trans six) fun is => by
@@ -240,10 +238,10 @@ theorem IpNativeUnifiedAt.crosses_inside4
   rw [List.append_assoc l es sent] at record arrived back
   refine ⟨host, out', wraps, same, body, es ++ sent, { q with sent4 }, _, table, went.mono (List.subset_append_right ..),
     came.append came', clock, record, a, taken,
-    run, routed, ⟨d, goes⟩, arrived.imp fun _ => .imp_right fun keep => ⟨fun _ errs => keep.1 (still errs), keep.2.trans stays⟩,
+    run, routed, ⟨d, goes⟩, arrived.imp fun _ => .imp_right fun keep => ⟨fun _ errs => keep.1 (still errs), keep.2.after (atSt.same_self record table) owed⟩,
         fun is holds =>
       (back is holds).imp fun _ => .imp fun _ => .imp_right (.imp_right fun keep =>
-        ⟨fun udp errs => keep.1 (fun same => ?_) (still errs), keep.2.trans stays⟩)⟩
+        ⟨fun udp errs => keep.1 (fun same => ?_) (still errs), keep.2.after (atSt.same_self record table) owed⟩)⟩
   · rw [up (is.trans (congrArg _ same))]; exact .inl ⟨plain, protocol.trans udp⟩
 
 #print axioms IpNativeUnifiedAt.crosses_inside4

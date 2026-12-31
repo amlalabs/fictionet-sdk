@@ -24,6 +24,8 @@ structure Owing6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
   last : h'.limit.last.val ≤ now.val
   owes : Owes mem h'.icmp (q.owed ++ owe.toList)
   size : h'.icmp.size = s.host.icmp.size
+  /-- A message goes only while the ring has room for it. -/
+  room : owe = none ∨ q.messages < q.ring
   limit : LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList)
   sent : ∀ f, owe = some f → f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧
     ∃ dst, Goes6 (hop6Of (router6 c r6 dst now) e6 dst) dst f
@@ -42,5 +44,6 @@ theorem Owing6.ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
       refine inv.owedOk.append inv.paths fun f new => ?_
       obtain ⟨_, fits, dst, goes⟩ := owing.sent f (by simpa using new)
       exact goes.owed_ok e4 g4 g6 _ fits) owing.limit (by rw [owing.core.now_eq, ← clock]; exact owing.last)
+    ((taken_sent (ends_option owe) (owing.room.imp (fun none_ => by rw [none_]; rfl) id)).trans inv.waits)
 
 end IpLayerV6

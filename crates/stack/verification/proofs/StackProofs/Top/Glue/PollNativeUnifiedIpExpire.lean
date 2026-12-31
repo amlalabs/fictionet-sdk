@@ -38,7 +38,7 @@ theorem ipNativeUnifiedAt_expire
       (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).At ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
   obtain ⟨post, _, _, ran, ended⟩ := expire_routed atSt.routedAt now (by rw [callNow_val]; exact hClk)
   obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ :=
-    atSt.timed_tail hClk (.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)) ended.readied
+    atSt.timed_tail hClk (.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)) (IpLayerTop.expire_groups ran) ended.readied
   exact ⟨post, es, final, ran, reached, quiet, timed⟩
 
 /-- `Ip.expire` keeps the relation, and every event it logs is quiet. -/

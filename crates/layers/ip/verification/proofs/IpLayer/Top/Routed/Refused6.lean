@@ -29,7 +29,9 @@ theorem _root_.IpLayerV6.HandedBack6.owing {c : Config} {e4 : List Cidr4} {e6 : 
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now t ring left drops) :
     Owing6 mem c e6 r6 { s with host := { s.host with icmp := ring } } left now host owe := {
   back.toOwing6 with
-  core := { back.core with icmp_count := back.core.icmp_count.trans prefix_.count.symm }
+  core := { back.core with
+    icmp_count := back.core.icmp_count.trans prefix_.count.symm
+    icmp_most := back.core.icmp_most.trans prefix_.most.symm }
   size := back.size.trans prefix_.size.symm }
 
 /-- **The layer above hands back the datagram `d`**, for a protocol or a port it does not have. `t` is the time of the
@@ -84,8 +86,6 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
   have taken : ({ st with q := left } : IpEvolvedState).takenFor6 c₀ t (wire d.packet.val) =
       st.takenFor6 c₀ t (wire d.packet.val) :=
     takenFor6_same (settled.host.trans at_.host.symm) rfl rfl sameSix rfl t
-  have owing : Owing6 mem h.config h.addresses6 h.routes6
-      { s with host := { s.host with now := t, icmp := ring } } left t host' owe := back.owing prefix_
   have to_ : destination6 (wire d.packet.val) =
       natBytes 16 (⟨BitVec.ofNat 128 (v6Dst (wire d.packet.val))⟩ : U128).val := by
     rw [destination6_eq _ long]
@@ -94,7 +94,7 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
     (match (generalizing := false) which with | .Protocol => .noTransport | .Port => .noPort) owe
   have step := back.step
   rw [← taken] at step
-  obtain ⟨st', answered⟩ := owing.answered (s := s) (ev := ev) (host := { s.host with now := t, icmp := ring })
+  obtain ⟨st', answered⟩ := (back.toOwing6.settled prefix_).answered (s := s) (ev := ev) (host := { s.host with now := t, icmp := ring })
     wrote settled rfl rfl (hostIds_idle rfl (clock ▸ le_max_right _ _)) to_
     (by dsimp only [ev]; not_sets_host) id rfl rfl step
     (by unfold Reasoned6; rw [routedEv_rule]; exact trivial)

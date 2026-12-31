@@ -45,7 +45,7 @@ structure RoutedFreshStack (s : stackOn! lm im) : Prop where
   routeLimit : s.ip.host.route_limits.1 = 8#usize
   config : s.ip.host.config = initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key
   linkMtu6 : s.ip.host.link_mtu6 = 0#u32
-  icmpEmpty : s.ip.host.icmp.len = 0#usize
+  owesNone : IpEffect.OwesNone s.ip.host
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
   last4 : s.ip.host.last4 = (0#u32, none)

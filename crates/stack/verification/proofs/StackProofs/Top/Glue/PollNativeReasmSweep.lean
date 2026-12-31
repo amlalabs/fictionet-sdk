@@ -97,7 +97,7 @@ structure KeyEnds {im : IpMemory} {Ev : Type} (step : IpEvolvedState → Ev → 
   ended : ∀ x ∈ pre.filterMap named, ∃ k' r, x = (t, k') ∧ (k', r) ∈ st.q.reasm ∧ r.deadline ≤ t
   /-- Every other reassembly stays, unless `k` has none and that one is past its deadline. -/
   kept : ∀ e ∈ st.q.reasm, e.1 ≠ k → (∃ r, (k, r) ∈ st.q.reasm) ∨ t < e.2.deadline → e ∈ q0.reasm
-  own : (∃ r, (k, r) ∈ st.q.reasm) → pre = [] ∨ ∃ early ev, pre = early ++ [ev] ∧ (∀ e ∈ early, named e = none) ∧ named ev = some (t, k)
+  own : (∃ r, (k, r) ∈ st.q.reasm) → pre = [] ∨ ∃ ev, pre = [ev] ∧ named ev = some (t, k)
   /-- No reassembly of `k` is left past its deadline. -/
   unexpired : ∀ r, (k, r) ∈ q0.reasm → t < r.deadline
   /-- When `k` had no reassembly, every one past its deadline ended. -/
@@ -133,7 +133,7 @@ theorem KeyEnds.one {ev : Ev} {r : Reassembly} (made : step st ev { st with q :=
   ⟨⟨by simpa using (Machines.Rfc.Runs.nil rfl : Machines.Rfc.Runs (· = st) step [] st).snoc made,
       fun _ h => List.mem_singleton.mp h ▸ silent, fun no => (by cases no), fun _ => now_eq⟩,
     fun x h => by rw [List.filterMap_cons, called, List.filterMap_nil] at h; exact ⟨k, r, List.mem_singleton.mp h, member, due⟩,
-    fun _ h other _ => table ▸ List.mem_filter.mpr ⟨h, decide_eq_true other⟩, fun _ => .inr ⟨[], ev, rfl, List.forall_mem_nil _, called⟩,
+    fun _ h other _ => table ▸ List.mem_filter.mpr ⟨h, decide_eq_true other⟩, fun _ => .inr ⟨ev, rfl, called⟩,
     fun _ h => by rw [table] at h; exact absurd rfl (of_decide_eq_true (List.mem_filter.mp h).2),
     fun absent => absurd member (absent r)⟩
 

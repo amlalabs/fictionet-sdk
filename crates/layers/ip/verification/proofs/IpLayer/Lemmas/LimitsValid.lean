@@ -25,7 +25,7 @@ structure LimitsOk (limits : memory.Limits) (mtu : Usize) (halfUsize : Usize)
     (layout : memory.Layout) (dataPlusHdr : Usize) : Prop where
   mtuHi : mtu ≤ LENGTH_MAX
   halfUsizeCall : core.num.Usize.MAX / 2#usize = ok halfUsize
-  messagesPos : limits.messages ≠ 0#usize
+  messagesPast : limits.slots < limits.messages
   messagesBound : limits.messages ≤ halfUsize
   reassemblesCall : memory.reassembles limits mtu = ok true
   layoutCall : memory.layout limits = ok layout
@@ -45,11 +45,11 @@ theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
     · simp [h1] at h
     · simp only [h1, ↓reduceIte] at h
       obtain ⟨halfU, hhalf, h⟩ := Library.bind_ok_inv h
-      by_cases h2 : (limits.messages = 0#usize) ∨ (limits.messages > halfU)
-      · have : ((decide (limits.messages = 0#usize)) || (decide (limits.messages > halfU))) = true := by
+      by_cases h2 : (limits.messages ≤ limits.slots) ∨ (limits.messages > halfU)
+      · have : ((decide (limits.messages ≤ limits.slots)) || (decide (limits.messages > halfU))) = true := by
           simpa using h2
         simp only [this, ↓reduceIte, ok.injEq, Bool.false_eq_true] at h
-      · have hm : ((decide (limits.messages = 0#usize)) || (decide (limits.messages > halfU))) = false := by
+      · have hm : ((decide (limits.messages ≤ limits.slots)) || (decide (limits.messages > halfU))) = false := by
           simpa using h2
         simp only [hm, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨layout, dp, e, d6, hl, hdp, he, hd6, hbool⟩ := IpLayerReassembles.reassembles_inv h
@@ -64,7 +64,7 @@ theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
         exact
           { mtuHi := by scalar_tac
             halfUsizeCall := hhalf
-            messagesPos := h2a
+            messagesPast := by scalar_tac
             messagesBound := by scalar_tac
             reassemblesCall := h
             layoutCall := hl
@@ -76,7 +76,8 @@ theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
     unfold memory.limits_valid
     have h1 : ¬ (mtu > LENGTH_MAX) := by have := ok.mtuHi; scalar_tac
     have h2 : ¬ (limits.messages > halfU) := by have := ok.messagesBound; scalar_tac
-    simp only [h1, ↓reduceIte, ok.halfUsizeCall, Std.bind_ok, ok.messagesPos, h2,
+    have h3 : ¬ (limits.messages ≤ limits.slots) := by have := ok.messagesPast; scalar_tac
+    simp only [h1, ↓reduceIte, ok.halfUsizeCall, Std.bind_ok, h3, h2,
       decide_false, Bool.or_false, Bool.false_eq_true]
     exact ok.reassemblesCall
 

@@ -27,7 +27,7 @@ def lowerEmitSent (s : stackOn! lm im) (plan : tx.IpOnlyPlan) (out : Slice U8) :
     let (part, _) ← core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
       { start := plan.link_len, «end» := plan.total }
     let (after, written) ← (ipTakes im).LayerInst.emit s.ip s.last_now part
-    ok (match (fictionet_layer_ip.icmp.Icmp.front (ipMem im) s.ip.host.icmp).match with
+    ok (match (fictionet_layer_ip.Host.front (ipMem im) s.ip.host).match with
       | .ok (some found) => [(after.host.now.val, ⟨RfcFormIpReading.ipAddrOf found.requested.next_hop,
           RfcFormIpReading.ipWire written.val, found.requested.tos.val⟩)]
       | _ => [])

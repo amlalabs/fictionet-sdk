@@ -40,11 +40,8 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
   have asked := (waitingHop.resolve_right (stood.link.over ▸ nofun)).later reached.lower.ready.linkClock timer
   have duty := still_asked stood (stood.lower rested) asked
   obtain ⟨_, _, _, _, _, st, recorded⟩ := reached.ipRel.1
-  have now_ {P : IpEvolvedState → Prop} (holds : P st) : IpNow s r P := by
-    refine ⟨st, ?_, holds⟩
-    unfold ipStart
-    rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact (recorded.control.reasons reached.covered).control.any_start
+  have now_ {P : IpEvolvedState → Prop} (holds : P st) : IpNow s r P :=
+    ⟨st, stood.with_.records.ipLog ▸ stood.with_.holds.control (recorded.control.reasons reached.covered).control, holds⟩
   let atClock := { view.toIpAdmissionView with stored := t }
   obtain ⟨anyIp, addresses, routes4⟩ := recorded.reads_state reads
   have taken : st.takes4 t source = true :=

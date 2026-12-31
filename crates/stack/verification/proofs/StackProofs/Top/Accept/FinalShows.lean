@@ -57,7 +57,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
     SettingsAsked s g r step (recordsSeen seen items) where
   groups := (onlyAsked c.low c.ran.shown items).groups
   joined :=
-    joined c.stood.with_.reached
+    joined c.stood.with_.reached c.stood.with_.records c.stood.with_.holds
       (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.with_.holds.ip]; exact c.stood.settings.ipMtu)
       c.stood.with_.settings.groups c.stood.settings.groups c.low c.ran.shown items
   commits := commits_asked c.stood.with_.reached c.saw c.ran.shown
@@ -109,7 +109,7 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
   | hardware answer => exact stored.hardware answer said hold g
   | reassemblyTimeout wait => exact stored.timeout wait said hold g
   | source remote answer =>
-    exact sourceReadTrue codeOffsets call c.there (c.stood.settings.addresses.step call) c.holds.ip c.records.ipLog
+    exact sourceReadTrue codeOffsets call c.there (c.stood.settings.addresses.step call) c.holds c.records.ipLog
       c.ran.shown g said
   | _ => exact c.readsRest said rfl
 

@@ -68,10 +68,11 @@ theorem lower_drain_recorded {s s' : stackOn! lm im} {dev dev' : D} {before cont
     PublicRecordedRun driver now dev dev' fun a b =>
       LowerDrain (recordingDevice driver) now s (dev, a) before s' (dev', b) continues changed := by
   induction run with
-  | idle step => exact (lower_step_run step).imp fun _ _ => .idle
+  | idle step eased => exact (lower_step_run step).imp fun _ _ again => .idle again eased
   | retry step => exact (lower_step_run step).imp fun _ _ => .retry
   | blocked step => exact (lower_step_run step).imp fun _ _ => .blocked
   | sent step _ ih => exact (lower_step_run step).then ih fun _ _ _ => .sent
+  | dropped step fewer _ ih => exact (lower_step_run step).then ih fun _ _ _ again => .dropped again fewer
 
 section Transport
 

@@ -88,7 +88,7 @@ theorem PublicLowerState.lower_drain {s : p.Iface} {stack stack' : stackOn! p.li
     PublicLowerState p isIp ⟨{ s with stack := stack' }, dev', set⟩ := by
   induction run with
   | idle step | retry step | blocked step => exact here.lower_step laws (s := { s with stack := _ }) step
-  | sent step _ ih => exact ih (here.lower_step laws (s := { s with stack := _ }) step)
+  | sent step _ ih | dropped step _ _ ih => exact ih (here.lower_step laws (s := { s with stack := _ }) step)
 
 /-- What IP owes the host itself is settled. -/
 theorem PublicLoopState.inside {s settled : p.State} (here : PublicLoopState p isIp s)
@@ -234,7 +234,7 @@ theorem LowerDrain.keeps {Between : p.State → Prop}
   induction run with
   | @idle stack _ _ _ _ step | @retry stack _ _ _ _ step | @blocked stack _ _ _ _ step =>
     exact lower (s := { s with stack }) here carried step
-  | @sent stack _ _ _ _ _ _ _ _ step _ ih =>
+  | @sent stack _ _ _ _ _ _ _ _ step _ ih | @dropped stack _ _ _ _ _ _ _ _ step _ _ ih =>
     exact ih (here.lower_step laws (s := { s with stack }) step) (lower (s := { s with stack }) here carried step)
 
 omit laws in

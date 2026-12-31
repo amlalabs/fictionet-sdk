@@ -58,7 +58,7 @@ theorem CameBy.grow (held : CameBy c₀ log got) (sub : got ⊆ got') {T : Nat}
 theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {st : IpEvolvedState} (held : CameBy c₀ log got)
     (run : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log st) (mtu : 34 ≤ c₀.mtu.val)
-    (chosen : ChosenAt c₀ log f t) (version : byteAt f.bytes 0 / 16 = 4) (station : v4Dst f.bytes / 2 ^ 28 ≠ 14) :
+    (chosen : ChosenAt c₀ log f t) (version : byteAt f.bytes 0 / 16 = 4) :
     ∃ p, FrameBy got t.val p ∧ Answers4 p f.bytes := by
   obtain ⟨before, e, after, done, late, rest, is_, outside, ⟨g, made, same⟩, split, at_⟩ := chosen
   have bytes : g.bytes = f.bytes := congrArg Prod.fst same
@@ -66,8 +66,8 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
     cases e with
     | inHost => exact absurd rfl (outside _ _ _)
     | _ => rfl
-  rw [← bytes] at version station ⊢
-  obtain ⟨⟨te, time⟩, p, came, answers⟩ := run.answers mtu is_ link made version station
+  rw [← bytes] at version ⊢
+  obtain ⟨⟨te, time⟩, p, came, answers⟩ := run.answers mtu is_ link made version
   refine ⟨p, ?_, answers⟩
   have inside : e ∈ done ++ [late] := by
     cases done with

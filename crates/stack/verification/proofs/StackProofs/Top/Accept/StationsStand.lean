@@ -43,7 +43,7 @@ theorem StationsStand.start {state : p.State} {start : PublicNetStart p state} (
   past := by simp [got]
   came _ := by simp [CameBy, made.ipLog]
   clocks := by simp [made.ipLog]
-  left _ := by simp [made.ipLog, LastLeft, lastOwn, ipOwedOutputs]
+  left _ := by simp [made.ipLog, LastLeft, lastOwn, lastIcmp4, ipOwedOutputs]
 
 variable {before after : p.State} {call : PublicCall p before after} {seen part : List (PublicObservation p)}
   {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {made : Step}

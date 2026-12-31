@@ -38,7 +38,7 @@ theorem native_v4_deliver_echo_routed
     (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 before (wire p.val)) (wire p.val) (castOf link))
     (own : (hostTaking4 c e4 e6 g4 g6 before (wire p.val)).local4 (destination4 (wire p.val)) = true)
     (checks : ChecksumVerifies (payload4 (wire p.val))) (long : 8 ≤ (payload4 (wire p.val)).length)
-    (kind : byteAt (payload4 (wire p.val)) 0 = 8) (room : s.host.icmp.len.val < s.host.icmp.count.val) :
+    (kind : byteAt (payload4 (wire p.val)) 0 = 8) (room : s.host.icmp.len.val < s.host.icmp.most.val) :
     let t := max (callNow now).val s.host.now.val
     ∃ host1 host' keep4 keep6 qa, v4.deliver (ipMem im) s.host now h { cast := .Ours, link } p = ok (.Done, host') ∧
       host1.now.val = t ∧ host1.ident4 = s.host.ident4 ∧ host'.now = host1.now ∧ redirOf host' = redirOf s.host ∧

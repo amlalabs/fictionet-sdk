@@ -22,8 +22,7 @@ theorem max_wake_reasm_empty
     (inv : IpInv mem c e4 e6 g4 g6 s q)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)
     (never : w.val = U64.max) : q.reasm = [] := by
-  obtain ⟨front, read, _, _⟩ := front_spec mem s.host.icmp q.owed inv.owed
-  obtain ⟨wake, woke, bound⟩ := IpEffect.ip_wake_readable mem s (Or.inl ⟨inv.routes4Empty, inv.routes6Empty⟩) ⟨front, read⟩
+  obtain ⟨wake, woke, bound⟩ := IpEffect.ip_wake_readable mem s (Or.inl ⟨inv.routes4Empty, inv.routes6Empty⟩) inv.owed.readable
   have same := Library.ok_inj (woke.symm.trans run)
   subst wake
   cases entries : q.reasm with
@@ -47,7 +46,7 @@ theorem unblocked_wake_for_owed
   rw [IpEffect.ip_wake_exact mem { s with deferred_at := core.num.U64.MAX, retry := none } noRoutes]
   change IpEffect.ipWake mem { s with deferred_at := core.num.U64.MAX, retry := none } = _
   unfold IpEffect.ipWake
-  simp [nonempty]
+  simp [IpEffect.OwesNone, nonempty]
 
 end IpLayerTop
 

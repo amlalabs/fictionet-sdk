@@ -132,12 +132,14 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
   | setting ev =>
     cases ev with
     | anyIp => obtain ⟨_, rfl⟩ := step; exact fun _ member _ => member
-    | group => obtain ⟨_, _, _, rfl⟩ := step; exact fun _ member _ => member
+    | group => obtain ⟨_, rfl⟩ := step; exact fun _ member _ => member
     | timeout _ ok =>
       obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
       cases ok <;> exact fun _ member _ => member
   | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact fun _ member _ => member
+  | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact fun _ member _ => member
+  | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredReconfig6 =>
     obtain ⟨_, _, _, _, cases⟩ := step

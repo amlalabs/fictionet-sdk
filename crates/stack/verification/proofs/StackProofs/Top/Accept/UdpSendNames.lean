@@ -136,7 +136,7 @@ theorem asks_of_ends (stands : StandsWith o s n before m g r) (valid : Addresses
     cases from_ with
     | inCall names =>
       obtain rfl := Option.some.inj names
-      exact .inr ⟨by simp [left], sourceFor_of_picked stands.reached valid stands.holds.ip log picked⟩
+      exact .inr ⟨by simp [left], sourceFor_of_picked stands.reached valid stands.holds log picked⟩
     | bound none_ | wildcard none_ => cases none_
   | nothing left =>
     -- The source is then unspecified, and one that goes is not, but by the permission.

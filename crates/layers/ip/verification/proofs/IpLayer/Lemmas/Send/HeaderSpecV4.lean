@@ -512,7 +512,7 @@ theorem header_spec_v4
                       (by ip_frame_same [hw4.config, hw4.v4, hw4.v4_len, hw4.v6, hw4.v6_len,
                             hw4.last6, hw4.limit, hw4.limit4, hw4.icmp, hw4.payload_max,
                             hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
-                            hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.path_mtu_entries,
+                            hw4.groups4, hw4.groups6, hw4.reports, hw4.pmtu6, hw4.path_mtu_entries,
                             hw4.has_pmtu4, hw4.has_pmtu6, hw4.link_mtu6, hw4.acquiring4,
                             hw4.pmtu4, hw4.six, hw4.ident6, hw4.address_limits])
                       (by ip_frame_same)
@@ -555,7 +555,7 @@ theorem header_spec_v4
                             hw4.path_mtu_entries, hw4.has_pmtu6, hw4.config]
                           exact hinv.pmtu.withPaths hcache'.2.2.1)
                 exact ⟨s', out', .send4 host_new.now.val 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
-                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv', saved.2⟩
+                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], by simp [s', hw4.icmp], rfl, rfl, hinv', saved.2⟩
               · have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
                   simp [hd, addrOf, u32_to_be_bytes_wire]
                 intro t why

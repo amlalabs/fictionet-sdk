@@ -33,8 +33,8 @@ private theorem _root_.StackGlue.Poll.StoppedAt.first_message {begun mid : p.Sta
   have small := at_.lower.2.small
   refine ⟨st, (recorded.control.reasons at_.reached.covered).control, fun f more first is => ?_⟩
   have put : PutOff mid.ifaceState.stack.ip 0#u64 f.nextHop :=
-    put_off_of_not_ready (first ▸ recorded.inv.owed) (StackEffect.of_owes_nothing at_.owes).1 at_.message.named
-      (by rw [Machines.callNow_val]; omega) (Nat.zero_le _)
+    (at_.message.message recorded.reports (put_off_of_not_ready recorded.reports recorded.inv.owed
+      (StackEffect.of_owes_nothing at_.owes).1 at_.message.named (by rw [Machines.callNow_val]; omega) (Nat.zero_le _))).2 f more first
   rw [is, ← sixteen_octets, ← (IpLayerWire.addrOf_v6 hop).2] at put
   exact at_.nonePutOff _ _ put (by rwa [AddressOctets.u128_from_to])
 
@@ -50,9 +50,8 @@ theorem CallRan.answeredMessage (c : CallRan codeOffsets s n call m next seen en
   refine ⟨PublicObservation.ipSteps (received ++ quiet), ⟨PublicObservation.ipSteps rest, ?_⟩, st, ?_, is ▸ waits⟩
   · rw [← PublicObservation.ipSteps_append, List.append_assoc, ← at_.parts]
     rfl
-  · unfold ipStart
-    rw [c.stood.with_.holds.ip, c.stood.with_.records.ipLog, PublicObservation.ipSteps_append, ← List.append_assoc,
-      ← at_.received.ipLog, ← at_.quiet.ipLog, ← base]
-    exact run.any_start
+  · rw [c.stood.with_.records.ipLog, PublicObservation.ipSteps_append, ← List.append_assoc,
+      ← at_.received.ipLog, ← at_.quiet.ipLog]
+    exact c.stood.with_.holds.control (base ▸ run)
 
 end StackAccept

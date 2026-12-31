@@ -30,10 +30,8 @@ theorem GoesTo.any_source6 (stood : Stood codeOffsets s n state m g r) {source o
     {tos : Nat} (goes : GoesTo s r now ⟨true, source, destination, tos⟩ hop) :
     GoesTo s r now ⟨true, other, destination, tos⟩ hop := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := stood.with_.reached.ipRel.1
-  have run : ControlRun s.ip (ipStart s) r.ipLog st := by
-    unfold ipStart
-    rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact (at_.control.reasons stood.with_.reached.covered).control.any_start
+  have run : ControlRun s.ip (ipStart s) r.ipLog st :=
+    stood.with_.records.ipLog ▸ stood.with_.holds.control (at_.control.reasons stood.with_.reached.covered).control
   have leaves := goes.leaves
   have first := firstHop_set6.mp (goes.in_run stood run)
   refine ⟨st, run, fun keeps => leaves ⟨st, run, keeps⟩, firstHop_set6.mpr ?_⟩

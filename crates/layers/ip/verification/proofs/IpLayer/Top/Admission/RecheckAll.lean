@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.AdmissionView
+import IpLayer.Top.PlacesTaken
 
 /-! # The owed messages after a check of each (`recheckAll`) -/
 
@@ -18,6 +19,13 @@ theorem recheckAll_mem {f' : StackBoundary.Frame} (left : f' ∈ recheckAll chec
     exact ⟨true, f, (List.takeWhile_sublist _).subset there, fun _ => List.all_eq_true.mp List.all_takeWhile _ there, made⟩
   · obtain ⟨f, there, made⟩ := List.mem_filterMap.mp back
     exact ⟨false, f, (List.dropWhile_sublist _).subset there, nofun, made⟩
+
+/-- A check that keeps the octets of each frame it leaves only takes frames away. -/
+theorem recheckAll_bytes (same : ∀ begun f f', check begun f = some f' → f'.bytes = f.bytes) :
+    ((recheckAll check owed).map (·.bytes)).Sublist (owed.map (·.bytes)) := by
+  have both := (IpLayerQueue.bytes_checked (same true) (owed.takeWhile laterFragment)).append
+    (IpLayerQueue.bytes_checked (same false) (owed.dropWhile laterFragment))
+  rwa [← List.map_append, ← List.map_append, List.takeWhile_append_dropWhile] at both
 
 /-- Behind the later fragments at the front stands nothing but what was put behind them. -/
 theorem behind_front {rest others : List StackBoundary.Frame} (front : ∀ f ∈ rest, laterFragment f = true) :

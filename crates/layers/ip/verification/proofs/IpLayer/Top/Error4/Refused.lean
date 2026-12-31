@@ -69,6 +69,8 @@ structure Refused4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Co
   run : v4.refused mem s.host now cast own p why = ok host
   room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left False
   has_room : RoomOrFits mem s.host q.owed → drops = []
+  /-- An error goes only while the ring has room for it. -/
+  free : owe = [] ∨ ({ q with owed := left } : Whole.State).messages < q.ring
   inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } { q with owed := left ++ owe }
   kept : host = { s.host with limit4 := host.limit4, icmp := host.icmp, ident4 := host.ident4 }
   ids : IpLayerId4.IdsOwe c left (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds host)
@@ -98,7 +100,8 @@ theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : 
       (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } left) (bounded : after.tokens.val ≤ 10) :
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { host with limit4 := after } } left := by
     simpa [withOwed] using inv.owing (o := (host.limit, after, host.icmp, host.ident4, host.ident6)) (frames := [])
-      (more := []) inv.limitLeNow (by simpa using inv.owed) rfl rfl rfl (by simpa using inv.limit) bounded inv.counts6 (by simp)
+      (more := []) inv.limitLeNow (by simpa using inv.owed) rfl rfl rfl rfl (by simpa using inv.limit) bounded inv.counts6 (by simp)
+      (by simpa using inv.waits)
   have nothing {ring limit4} {left drops : List StackBoundary.Frame}
       (room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left False)
       (has_room : RoomOrFits mem s.host q.owed → drops = [])
@@ -109,7 +112,7 @@ theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : 
       (reason : _ → [] = [] → Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _) :
       ∃ host owe left drops, Refused4 mem c e4 e6 r4 r6 g4 g6 s q cfg now cast own p why host owe left drops :=
     ⟨_, [], left, drops, {
-              run, room, has_room, inv := by simpa using kept, kept := rfl
+              run, room, has_room, free := .inl rfl, inv := by simpa using kept, kept := rfl
               ids := .undrawn (.refl _) nofun, back := .inl rfl, carries := fun _ => nofun
               message := fun hops => { silent := reason hops, counted := counts, still, routed := nofun, from_ := nofun, one := Nat.zero_le _, long := absurd rfl } }⟩
   have answer := v4_refused_runs mem s.host now cast own p why
@@ -181,15 +184,19 @@ theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : 
     ⟨by cases why <;> simp, rfl⟩ (quote_header quoted.quote trusted) (by omega) path (by omega) within next
   have ids := sent.ids kept.owed inv.ident4Key inv.nowBelowMax
   have limited : host.limit4 = limit4 := by rw [sent.kept]
-  have after := sent.routed_inv (s := { s with host := { s.host with icmp := ring, limit4 } }) counting
+  have room := of_decide_eq_true post.room_eq.symm
+  have after := sent.routed_inv (s := { s with host := { s.host with icmp := ring, limit4 } }) counting (.inr room)
   obtain ⟨-, none_ | full⟩ | ⟨_, f, out, rfl, is, frame⟩ := sent.one fits
       (by have := counting.icmpSizeMtu; dsimp only at this ⊢; omega)
   · cases none_
-  · exact (Nat.ne_of_lt (of_decide_eq_true post.room_eq.symm) (kept.messages.trans (full.trans kept.ringFrozen.symm))).elim
+  · have := kept.messages
+    have := kept.placesFrozen
+    dsimp only at *
+    omega
   cases is
   obtain ⟨_, _, part⟩ := sent.part f (List.mem_singleton_self f)
   refine ⟨host, [f], left, drops, {
-    run := ran.trans went, room := made, has_room, inv := after, kept := by rw [sent.kept]
+    run := ran.trans went, room := made, has_room, free := .inr room, inv := after, kept := by rw [sent.kept]
     ids
     back := by
       cases why <;> exact handBack4_reply read other leaves.first_fragment leaves.source_not_zero

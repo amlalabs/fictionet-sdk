@@ -59,7 +59,7 @@ theorem IpNativeUnifiedAt.timed_tail
     {now : U64} {s3 : StackDriven.IpState im} {st2 : IpEvolvedState} {E : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClk : s.host.now.val ≤ callTime now)
-    (fitted : SameFitted s s3)
+    (fitted : SameFitted s s3) (groups : IpLayerTop.groupsRead s3.host = IpLayerTop.groupsRead s.host)
     (ready : Readied (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st E s3 st2) :
     let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ es st_fin,
@@ -107,6 +107,7 @@ theorem IpNativeUnifiedAt.timed_tail
       passed := atSt.passed.append_log
       redirects := atSt.redirects_after fun _ => ready.redirect.symm.trans
       hops := atSt.hops_after (hE_nil ▸ accounted.steps)
+      reports := by rw [rest (·.due)]; exact atSt.reports.kept groups
       errors := atSt.errors_after fitted.limit4_eq
       now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
       aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ accounted, rest (·.q.paths.routes), (fun _ hm => nomatch hm), rfl, rfl⟩
@@ -178,6 +179,7 @@ theorem IpNativeUnifiedAt.timed_tail
         (AccountedRun.hops4 explained (fun e he => .of_between (between e he))
           (exempt_of_outside (outside_of_each fun e he => outside_of_between (between e he))) new
           (fitsClock_of_latest hnow_fin fun e he => taken_of_outside (outside_of_between (between e he))) (atSt.defaultHops old)).hops
+      reports := by rw [rest (·.due)]; exact atSt.reports.kept groups
       errors := atSt.errors_after fitted.limit4_eq (errorTimes4_silent hrun_fin.runs (List.subset_append_right _ _)
         (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
       now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },

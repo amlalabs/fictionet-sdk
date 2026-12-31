@@ -3,6 +3,7 @@ import IpLayer.Top.HeaderMost
 import IpLayer.Top.HeaderSizes
 import IpLayer.Top.PathFloor
 import StackProofs.Top.Accept.ReadsStored
+import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Control.PublicRecord
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
@@ -40,16 +41,16 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings
 
 /-- `Stack::path_mtu` answers what the path takes, up to the longest IPv6 packet without a jumbo option. Of an IPv6 path
 that is no less than every IPv6 link must take (RFC 8200 5), if the interface takes as much. -/
-theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (to_ : addresses.Address) :
+theorem pathMtu_reads (reached : PublicReached p state m) (holds : HoldsSettings s m) (to_ : addresses.Address) :
     ∃ st mtu, Machines.Rfc.Runs (ipStart s) (IpLayerTop.IpNativeRoutedStep s.ip) m.ipLog st ∧
       Stack.path_mtu p.link.mem p.ip.mem state.ifaceState.stack to_ = ok mtu ∧ (∀ from_, mtu.val = min 65575 (pathTakes s.ip st from_ to_)) ∧
       (isV6 to_ = true → min state.ifaceState.stack.ip.host.config.mtu.val 1280 ≤ mtu.val) := by
   obtain ⟨c, _, _, _, _, st, at_⟩ := reached_ip reached
-  have run_ : ControlRun s.ip (ipStart s) m.ipLog st := by
-    unfold ipStart; rw [ip]; exact (at_.control.reasons reached.covered).control.any_start
+  have run_ : ControlRun s.ip (ipStart s) m.ipLog st :=
+    holds.control (at_.control.reasons reached.covered).control
   have inv := at_.inv
   have config := at_.hostConfig_eq
-  rw [← ip] at config
+  rw [← holds.ip] at config
   have most := inv.cfgOk.mtu_le
   have sum4 := header4
   have sum6 := header6
@@ -61,7 +62,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
     have less := IpLayerPmtu.payload_max4_le read
     obtain ⟨mtu, added, is_⟩ := Library.ok_of_spec (U32.add_spec (x := payload)
       (y := UScalar.cast .U32 fictionet_layer_ip.v4.HEADER) (by scalar_tac))
-    refine ⟨st, mtu, ControlRun.runs run_, ?_, fun from_ => ?_, ?_⟩
+    refine ⟨st, mtu, run_.runs, ?_, fun from_ => ?_, ?_⟩
     · simp only [lift, Std.bind_ok]
       erw [read, Std.bind_ok]
       exact added
@@ -77,7 +78,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
     obtain ⟨payload, read, value⟩ := reads [] 0
     obtain ⟨mtu, added, is_⟩ := Library.ok_of_spec (U32.add_spec (x := payload)
       (y := UScalar.cast .U32 fictionet_layer_ip.v6.HEADER) (by scalar_tac))
-    refine ⟨st, mtu, ControlRun.runs run_, ?_, fun from_ => ?_, ?_⟩
+    refine ⟨st, mtu, run_.runs, ?_, fun from_ => ?_, ?_⟩
     · simp only [lift, Std.bind_ok]
       erw [read, Std.bind_ok]
       exact added

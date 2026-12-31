@@ -162,7 +162,7 @@ theorem routedPlaces4_step {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c�
     | setting ev =>
       cases ev with
       | anyIp => obtain ⟨_, rfl⟩ := step; exact both
-      | group change => obtain ⟨_, _, _, rfl⟩ := step; exact places4_owe (change.state_owed st) inv
+      | group => obtain ⟨_, rfl⟩ := step; exact inv
       | timeout => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp step; split <;> exact inv
     | configuredOut =>
       obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
@@ -170,6 +170,10 @@ theorem routedPlaces4_step {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c�
     | configuredOutUnsent =>
       obtain ⟨_, queue, _, _, rfl⟩ := step
       exact places4_drop (a := a) ⟨_, queue, rfl⟩ inv
+    | groupOut =>
+      obtain ⟨_, _, _, rfl⟩ := step
+      exact places4_grow rfl (draws4_send_prefix _ _).1 (draws4_send_waiting _ _) inv
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact inv
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact places4_owe rfl inv
     | configuredReconfig6 =>
       obtain ⟨_, _, _, _, report⟩ := step

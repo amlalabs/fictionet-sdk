@@ -110,13 +110,13 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
 /-- The table changes to `free`, which has the reassemblies `kept` of before. -/
 theorem RoutedAt.freed (at_ : RoutedAt mem c₀ h s st) {free : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {kept : List (Key × Reassembly)} {tables : HostConfig} (inv : ReasmInv mem tables free kept)
-    (part : ∀ e ∈ kept, e ∈ st.q.reasm) (count : free.count = s.reasm.count)
+    (part : kept.Sublist st.q.reasm) (count : free.count = s.reasm.count)
     (data_max : free.data_max = s.reasm.data_max) (holding : free.holding = s.reasm.holding) :
     RoutedAt mem c₀ h { s with reasm := free } { st with q := { st.q with reasm := kept } } :=
   { at_ with
     inv := at_.inv.ending inv part count data_max holding
-    stored := fun k entry member => at_.stored k entry (part _ member)
-    unfinished := fun e member => at_.unfinished e (part e member) }
+    stored := fun k entry member => at_.stored k entry (part.subset member)
+    unfinished := fun e member => at_.unfinished e (part.subset member) }
 
 open scoped Classical in
 /-- **IP holds the packet `made`** that the reassembly `entry` of `k` makes, in the slot `i` of the table `table`. `s`
@@ -163,7 +163,7 @@ theorem RoutedAt.holds6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = now
   · obtain ⟨rfl, rfl⟩ := packet protocol d same
     exact ⟨rfl, by unfold IpLayerV4.castOf; cases d.link <;> simp [bne, BEq.beq]⟩
   · rw [left]
-    exact at_.freed frees.inv (fun _ inside => (List.mem_filter.mp inside).1) (frees.count_eq.trans count)
+    exact at_.freed frees.inv List.filter_sublist (frees.count_eq.trans count)
       (frees.data_max_eq.trans data_max) (by rw [frees.holding_count, frees.count_eq, count, at_.inv.holdNone])
 
 end IpLayerTop

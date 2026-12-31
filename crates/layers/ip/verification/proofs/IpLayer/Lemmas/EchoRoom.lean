@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.Room
 import IpLayer.Top.Join.RoomMade
 import IpLayer.Lemmas.Age
 import IpLayer.Lemmas.Queue.FramesOwed
@@ -5,7 +6,7 @@ import IpLayer.Lemmas.Queue.FramesOwed
 /-! # Room for the Echo Reply to a reassembled request
 
 An Echo Request that came in fragments makes room in a full ring of owed messages as one that came
-whole does: `Host.settle_owed` drops the messages at the head that no longer fit their path. -/
+whole does (`Host.room_for_answer`): the messages at the head that no longer fit their path go. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
@@ -24,11 +25,11 @@ structure EchoRoom
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (drops rest : List StackBoundary.Frame) : Prop where
-  run : (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) =
-    ok { s.host with icmp := ring }
+  run : Host.room_for_answer mem s.host now = ok (decide (ring.len < ring.most), { s.host with icmp := ring })
   stale : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest
     (q.ring ≤ ({ q with owed := rest } : Whole.State).messages)
   count : ring.count = s.host.icmp.count
+  most : ring.most = s.host.icmp.most
   inv : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := ring } } { q with owed := rest }
 
 /-- Room is made at the host's own clock, so the clock stays. -/
@@ -38,7 +39,7 @@ theorem echo_room_spec
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (inv : IpInv mem c e4 e6 g4 g6 s q) (clock : now.val = s.host.now.val) :
     ∃ ring drops rest, EchoRoom mem c e4 e6 g4 g6 s q now ring drops rest := by
-  by_cases full : s.host.icmp.len >= s.host.icmp.count
+  by_cases full : s.host.icmp.len >= s.host.icmp.most
   · obtain ⟨settled⟩ := settle_owed_drops_spec mem c e4 e6 g4 g6 s q now now.val inv
     have kept : settled.clock = s.host.now := by
       by_cases none_ : settled.drops = []
@@ -66,22 +67,24 @@ theorem echo_room_spec
     have paths_eq : ({ q.paths with paths := pp } : HostPaths) =
         (countingAt now.val c.path_mtu_expiry_ms.2 q).paths := by rw [show pp = _ from counts]; rfl
     refine ⟨settled.ring, settled.drops, settled.state.owed,
-      { run := by rw [ite_eq_left full, settled.run, kept]
+      { run := by rw [IpEffect.room_for_answer_eq, ite_eq_left full, settled.run, kept, bind_ok]
         stale :=
           { went := settled.settled.went
             stops := fun _ => left_eq ▸ (at_now.settled.stateEq ▸ at_now.fitted trivial).counting paths_eq rfl
             full := fun _ => by
-              have least : s.host.icmp.count.val ≤ s.host.icmp.len.val := full
+              have least : s.host.icmp.most.val ≤ s.host.icmp.len.val := full
               omega }
         count := settled.settled.count
+        most := settled.settled.most
         inv := ?_ }⟩
     have after := settled.inv
     rw [kept, settled.settled.stateEq] at after
     exact after
   · exact ⟨s.host.icmp, [], q.owed,
-      { run := by rw [ite_eq_right full]
+      { run := by rw [IpEffect.room_for_answer_eq, ite_eq_right full, bind_ok]
         stale := .nil fun still => full (inv.ringFrozen.symm.trans_le (still.trans inv.messages.le))
         count := rfl
+        most := rfl
         inv := inv }⟩
 
 end IpLayerFrontFitting
@@ -92,9 +95,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-theorem echo_room_moves
-    (ran : (if h.icmp.len >= h.icmp.count then Host.settle_owed mem h now else ok h) = ok h') :
+theorem echo_room_moves {room : Bool} (ran : Host.room_for_answer mem h now = ok (room, h')) :
     HostMoves now h h' := by
+  rw [IpEffect.room_for_answer_eq] at ran
+  obtain ⟨settled, ran, done⟩ := Library.bind_ok_inv ran
+  cases (Library.ok_pair_inj done).2
   split at ran
   · exact host_settle_owed_moves ran
   · cases Library.ok_inj ran; exact .refl _

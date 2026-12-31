@@ -1,8 +1,8 @@
-import FictionetLayerIp.Groups.Host_room_for_error
+import IpLayer.Effect.Host.Room
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Top.Join.HostParts
 
-/-! # Native room check before an ICMP error -/
+/-! # Native room check before a reply or an ICMP error -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerHost IpLayerTop Machines
@@ -49,11 +49,11 @@ private theorem settle_room_frame (run : Host.settle_owed mem host now = ok afte
 
 /-- Making room changes only the ring and may advance the clock. Dropping
 fragments of the head can advance it while the message count stays equal. -/
-theorem room_for_error_frame {room : Bool}
-    (run : Host.room_for_error mem host now = ok (room, after)) :
+theorem room_for_answer_frame {room : Bool}
+    (run : Host.room_for_answer mem host now = ok (room, after)) :
     after = { host with icmp := after.icmp, now := after.now } ∧
     host.now.val ≤ after.now.val ∧ after.now.val ≤ max (callNow now).val host.now.val := by
-  unfold Host.room_for_error at run
+  rw [IpEffect.room_for_answer_eq] at run
   simp only [IpLayerTop.ite_bind] at run
   split at run
   · obtain ⟨settled, settles, run⟩ := Library.bind_ok_inv run
@@ -63,15 +63,15 @@ theorem room_for_error_frame {room : Bool}
     cases (Library.ok_pair_inj run).2
     exact ⟨rfl, le_rfl, Nat.le_max_right _ _⟩
 
-theorem room_for_error_readback (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
-    Host.room_for_error mem host now =
-      Std.bind (Host.room_for_error mem host now) (fun (room, after) =>
+theorem room_for_answer_readback (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
+    Host.room_for_answer mem host now =
+      Std.bind (Host.room_for_answer mem host now) (fun (room, after) =>
         ok (room, { host with icmp := after.icmp, now := after.now })) := by
-  cases ran : Host.room_for_error mem host now with
+  cases ran : Host.room_for_answer mem host now with
   | ret pair =>
     obtain ⟨room, after⟩ := pair
     rw [bind_ok]
-    exact congrArg (fun r => ok (room, r)) (room_for_error_frame ran).1
+    exact congrArg (fun r => ok (room, r)) (room_for_answer_frame ran).1
   | vis eff next =>
     rw [Std.bind_vis]
     congr
@@ -80,16 +80,16 @@ theorem room_for_error_readback (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (n
     cases impossible
   | div => exact (Std.bind_div _).symm
 
-theorem room_for_error_readback_at_clock
+theorem room_for_answer_readback_at_clock
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (clock : (callNow now).val ≤ host.now.val) :
-    Host.room_for_error mem host now =
-      Std.bind (Host.room_for_error mem host now) (fun (room, after) =>
+    Host.room_for_answer mem host now =
+      Std.bind (Host.room_for_answer mem host now) (fun (room, after) =>
         ok (room, { host with icmp := after.icmp })) := by
-  cases ran : Host.room_for_error mem host now with
+  cases ran : Host.room_for_answer mem host now with
   | ret pair =>
     obtain ⟨room, after⟩ := pair
-    obtain ⟨frame, earlier, later⟩ := room_for_error_frame ran
+    obtain ⟨frame, earlier, later⟩ := room_for_answer_frame ran
     have same : after.now = host.now := UScalar.eq_of_val_eq (by omega)
     rw [bind_ok]
     have fixed : after = { host with icmp := after.icmp } := by simpa only [same] using frame

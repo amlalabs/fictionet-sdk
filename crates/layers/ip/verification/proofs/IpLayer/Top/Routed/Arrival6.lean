@@ -52,39 +52,45 @@ theorem RoutedAt.arrive6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.
       exact front
     · rw [ite_eq_left (by simpa using none_), run, bind_ok]
 
+/-- `q` is `q0` but for the learned path MTUs and the clock. -/
+abbrev OnlyAged (q0 q : Whole.State) : Prop :=
+  q = { q0 with pmtu4 := q.pmtu4, paths := { q0.paths with paths := q.paths.paths }, aged := q.aged }
+
+/-- Why the packet `p` is dropped, or that nothing drops it, when `out` goes up. -/
+def Reason6 (cfg : HostConfig) (q : Whole.State) (p : List UInt8) : Host.Upward → Prop
+  | .none => Silent6 cfg q p ∨ SmallSlot6 cfg q p
+  | _ => ¬ Dropped6 cfg q.loopback p
+
 /-- **The packet is received**: it is dropped, for a reason that the state has whatever its learned path MTUs and its clock
 are, or it goes up. When the host takes its destination in, the learned path MTUs age first, so that the state of the
 rules has the time at which the routes gave it. -/
 theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] ∨ s.host.now = now)
     {p : List UInt8} {destination : U128} (group : Bool) (to_ : destination6 p = natBytes 16 destination.val)
     {out : Host.Upward}
-    (step : ∀ q, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group out) q)
-    (reason : ∀ q : Whole.State, q.loopback = st.q.loopback → q.reassembly_data4 = st.q.reassembly_data4 →
-      match out with
-      | .none => Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p ∨
-          SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p
-      | _ => ¬ Dropped6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q.loopback p) :
+    (step : ∀ q, OnlyAged st.q q →
+      Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group out) q)
+    (reason : ∀ q, OnlyAged st.q q →
+      Reason6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p out) :
     ∃ before st0, ReasonedRun c₀ st (hostIds s.host) before st0 (hostIds s.host) ∧ (∀ e ∈ before, Between now.val e) ∧
       (before = [] ∧ st0 = st ∨ s.host.now = now) ∧
       ReasonedStep c₀ st0 (routedEv (.recv6 p group out) now (st.takenFor6 c₀ now p) none) st0 ∧
       RoutedAt mem c₀ h s st0 ∧
       st0 = { st with q := st0.q } ∧ st0.q.paths.routes = st.q.paths.routes ∧ st0.q.six = st.q.six ∧
       st0.q.reasm = st.q.reasm := by
-  have last : ∀ {q}, RoutedAt mem c₀ h s { st with q } → q.six = st.q.six → q.loopback = st.q.loopback →
-      q.reassembly_data4 = st.q.reassembly_data4 → ((st.takenFor6 c₀ now p).v6.isSome = true → now.val = q.aged) →
+  have last : ∀ {q}, RoutedAt mem c₀ h s { st with q } → OnlyAged st.q q → ((st.takenFor6 c₀ now p).v6.isSome = true → now.val = q.aged) →
       ReasonedStep c₀ { st with q } (routedEv (.recv6 p group out) now (st.takenFor6 c₀ now p) none) { st with q } := by
-    intro q here six loopback room aged
+    intro q here later aged
     have same : ({ st with q } : IpEvolvedState).takenFor6 c₀ now p = st.takenFor6 c₀ now p :=
-      takenFor6_same (here.host.trans at_.host.symm) rfl rfl six rfl now
+      takenFor6_same (here.host.trans at_.host.symm) rfl rfl (by rw [later]) rfl now
     have moved := routedEv_step (c₀ := c₀) (st := { st with q }) (router := none) (ev := .recv6 p group out) to_
       (by not_sets_host) id rfl (by rw [same]; rintro (taken | no); exacts [.inl (aged taken), by cases no]) nofun
-      (q := q) (by rw [same, here.host]; exact step q)
+      (q := q) (by rw [same, here.host]; exact step q later)
     rw [same] at moved
     refine ⟨moved, ?_, owedByRoute_none rfl⟩
     unfold Reasoned6
     rw [← same, routedEv_rule, same, here.host]
     simp only [routedEv_seen]
-    have reason := reason q loopback room
+    have reason := reason q later
     cases out <;> exact reason
   by_cases taken : (st.takenFor6 c₀ now p).v6.isSome = true
   · have routes : h.routes6 ≠ [] := by
@@ -96,9 +102,9 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
     have clocked := clock.resolve_left routes
     obtain ⟨e, q, ages, still, between, here, same⟩ := at_.ages
     refine ⟨[e], { st with q }, .one ages (still _), by simpa [clocked] using between, .inr clocked,
-      last here (by rw [same]) (by rw [same]) (by rw [same]) fun _ => by rw [same, clocked], here, rfl, ?_, ?_, ?_⟩ <;>
+      last here (by rw [same]) fun _ => by rw [same, clocked], here, rfl, ?_, ?_, ?_⟩ <;>
       rw [same]
-  · exact ⟨[], st, .nil, List.forall_mem_nil _, .inl ⟨rfl, rfl⟩, last (q := st.q) at_ rfl rfl rfl fun some_ =>
+  · exact ⟨[], st, .nil, List.forall_mem_nil _, .inl ⟨rfl, rfl⟩, last (q := st.q) at_ rfl fun some_ =>
       absurd some_ taken, at_, rfl, rfl, rfl, rfl⟩
 
 /-- What the call leaves is `Answered6`. -/
@@ -108,12 +114,11 @@ theorem RoutedAt.answers_recv6 (at_ : RoutedAt mem c₀ h s' st)
     {destination : U128} (group : Bool) (to_ : destination6 p = natBytes 16 destination.val) {out : Host.Upward}
     (step : ∀ q, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group out) q)
     (reason : ∀ q : Whole.State, q.loopback = st.q.loopback → q.reassembly_data4 = st.q.reassembly_data4 →
-      match out with
-      | .none => Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p ∨
-          SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p
-      | _ => ¬ Dropped6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q.loopback p) :
+      Reason6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p out) :
     ∃ st0, Answered6 mem c₀ h now s st (.recv6 p group out) (st.takenFor6 c₀ now p) none st0 s' st0 := by
-  obtain ⟨before, st0, first, quiet, still, last, left, same⟩ := at_.recv6 (clock.imp_left And.left) group to_ step reason
+  obtain ⟨before, st0, first, quiet, still, last, left, same⟩ := at_.recv6 (clock.imp_left And.left) group to_
+    (fun q _ => step q) fun q later =>
+      reason q (by rw [later]) (by rw [later])
   refine ⟨st0, ⟨before, first.after idle, quiet, ?_⟩, last, left, same, redirect⟩
   rcases still with ⟨rfl, rfl⟩ | late
   · exact clock.imp_left fun stays => ⟨stays.1, stays.2, rfl, rfl, (routedEv_shows _ _ _ _).2.2.2.2⟩

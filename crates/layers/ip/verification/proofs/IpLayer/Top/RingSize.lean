@@ -37,10 +37,12 @@ private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e
   | setting ev =>
     cases ev with
     | anyIp => obtain ⟨_, rfl⟩ := hs; rfl
-    | group => obtain ⟨_, _, _, rfl⟩ := hs; rfl
+    | group => obtain ⟨_, rfl⟩ := hs; rfl
     | timeout _ _ => obtain ⟨_, step, rfl⟩ := hs; exact (hostStep_counts step).2
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; rfl
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; rfl
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hc⟩ := hs

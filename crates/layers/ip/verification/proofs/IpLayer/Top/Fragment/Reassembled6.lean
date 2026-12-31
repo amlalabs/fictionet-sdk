@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.V6.Arrive.Keeps6
 import IpLayer.Lemmas.V6.Reasm.Made6
 import IpLayer.Lemmas.V6.Reasm.MadeFragment6
@@ -55,7 +56,7 @@ theorem RoutedAt.reassembled6 (at_ : RoutedAt mem c₀ h s st) (again : callNow 
       exact this.trans at_.inv.slotsFrozen.ge }
   have freed : ∀ {free r1}, r1.count = r'.count → r1.data_max = r'.data_max → r1.holding = r'.holding →
       FreeOtherPost mem tables r1 others i free → RoutedAt mem c₀ h { s with reasm := free } sty :=
-    fun count data_max holding frees => at_.freed frees.inv (fun _ member => (List.mem_filter.mp member).1)
+    fun count data_max holding frees => at_.freed frees.inv List.filter_sublist
       (frees.count_eq.trans (count.trans next.count)) (frees.data_max_eq.trans (data_max.trans next.data_max))
       (frees.holding_eq.trans (by rw [holding, next.none_held, next.count, at_.inv.holdNone]))
   obtain ⟨six, slot, made, r1, ⟨long_, n, z, whole, over⟩ | ⟨into, packet⟩⟩ := next.toTable6.made stored finished

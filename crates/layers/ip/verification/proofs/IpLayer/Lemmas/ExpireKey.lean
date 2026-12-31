@@ -5,7 +5,7 @@ import IpLayer.Lemmas.Expire
 `Ip::expire_key` runs before a fragment is taken. When the fragment's key has a reassembly, that one ends if
 its deadline has come. When it has none, every reassembly whose deadline has come ends, as at a pull
 (`Ip::expire`), so none is given up without the Time Exceeded it owes (RFC 792, RFC 8200 section 4.5).
-An ending logs a silent `expireReasm4` or `expireReasm6` after any drops that make room. -/
+Every ending is one silent `expireReasm4` or `expireReasm6`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble IpLayerSend IpLayerV4 IpLayerV6
@@ -22,8 +22,9 @@ structure ArrivalPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop where
+  /-- The events run, and draw the Identifications of what they owe. -/
   ids : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host)
-  /-- Every event frees one reassembly or makes room for a report. -/
+  /-- Every event is the end of one reassembly, with what it owes. -/
   expiries : ∀ e ∈ pre, ExpiryAt e t
   /-- With nothing logged, nothing changes. -/
   none_expired : pre = [] → s1 = s
@@ -79,10 +80,8 @@ theorem expiries_slots {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole
   | nil start => rw [start]
   | snoc _ step ih =>
     rw [← ih fun e inside => expiries e (List.mem_append_left _ inside)]
-    rcases expiries _ (List.mem_append_right _ List.mem_cons_self) with ⟨k, ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ | ⟨f, rfl⟩
-    · obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
-    · obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
-    · obtain ⟨_, _, _, _, rfl⟩ := step; rfl
+    obtain ⟨k, ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ := expiries _ (List.mem_append_right _ List.mem_cons_self) <;>
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := step <;> rfl
 
 /-- A run of ends of reassemblies at `t` from `q` to `q0`: `q0` holds some of the reassemblies of `q`, each
 one that is gone has its own event, and each event is of one that was there, past its deadline and not
@@ -97,16 +96,7 @@ theorem expiries_reasm {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole
   | nil h => subst h; exact ⟨fun _ h => h, fun _ h => Or.inl h, fun _ h => nomatch h⟩
   | @snoc log q1 q2 ev _ hs ih =>
     obtain ⟨sub1, gone1, due1⟩ := ih fun e he => hx e (List.mem_append_left _ he)
-    rcases hx ev (List.mem_append_right _ (List.mem_singleton.mpr rfl)) with ⟨k, hk⟩ | ⟨f, rfl⟩
-    swap
-    · obtain ⟨rest, head, ipv6, large, rfl⟩ := hs
-      refine ⟨sub1, fun kr member => ?_, fun e member k ended => ?_⟩
-      · exact (gone1 kr member).imp id fun ⟨e, inside, ended⟩ => ⟨e, List.mem_append_left _ inside, ended⟩
-      · rcases List.mem_append.mp member with earlier | last
-        · exact due1 e earlier k ended
-        · have same := List.mem_singleton.mp last
-          rw [same] at ended
-          rcases ended with ⟨_, impossible⟩ | ⟨_, impossible⟩ <;> cases impossible
+    obtain ⟨k, hk⟩ := hx ev (List.mem_append_right _ (List.mem_singleton.mpr rfl))
     obtain ⟨⟨r, hm, hd, hf⟩, hq⟩ := hk.step hs
     refine ⟨fun kr h => ?_, fun kr h => ?_, fun e he k' hk' => ?_⟩
     · rw [hq] at h
@@ -187,8 +177,7 @@ structure ExpireKeyPost
   now_le : s1.host.now.val ≤ eff.val
   sent4 : q0.sent4 = q.sent4
   /-- When `key` has a reassembly, that one alone can end. -/
-  own : (∃ r, (keyOf key, r) ∈ q.reasm) → pre = [] ∨
-    ∃ (drops : List StackBoundary.Frame) (ev : Whole.Ev), pre = drops.map (Whole.Ev.outTooBig eff.val) ++ [ev] ∧ ExpiryOf ev eff.val (keyOf key)
+  own : (∃ r, (keyOf key, r) ∈ q.reasm) → pre = [] ∨ ∃ ev, pre = [ev] ∧ ExpiryOf ev eff.val (keyOf key)
   /-- Every other reassembly stays, unless `key` has none and that one is past its deadline. -/
   kept : ∀ e ∈ q.reasm, e.1 ≠ keyOf key → (∃ r, (keyOf key, r) ∈ q.reasm) ∨ eff.val < e.2.deadline → e ∈ q0.reasm
   /-- No reassembly of `key` is left past its deadline. -/
@@ -233,8 +222,7 @@ theorem expire_key_spec
   · obtain ⟨r_ent, hfound⟩ := hfind.found_at hlt
     obtain ⟨s1, q1, es, P⟩ :=
       ip_expire_step mem c e4 e6 g4 g6 s q eff idx hinv hinv6 hunf heff_ge heff_lt hlt
-    have own : es = [] ∨
-        ∃ (drops : List StackBoundary.Frame) (ev : Whole.Ev), es = drops.map (Whole.Ev.outTooBig eff.val) ++ [ev] ∧ ExpiryOf ev eff.val (keyOf key) := by
+    have own : es = [] ∨ ∃ ev, es = [ev] ∧ ExpiryOf ev eff.val (keyOf key) := by
       have h := P.own ss hfind.slots_ref hfound.idx_lt
       rwa [hfound.key_eq] at h
     refine ⟨s1, q1, es, {
@@ -250,14 +238,10 @@ theorem expire_key_spec
       exact P.run
     · rcases (expiries_reasm P.ids.runs P.expiries).2.1 e he with stays | ⟨ev, hev, ends⟩
       · exact stays
-      · rcases own with none_ | ⟨drops, ev', logged, ends'⟩
+      · rcases own with none_ | ⟨ev', single, ends'⟩
         · rw [none_] at hev; cases hev
-        · rw [logged] at hev
-          rcases List.mem_append.mp hev with drop | last
-          · obtain ⟨_, _, rfl⟩ := List.mem_map.mp drop
-            rcases ends with ⟨_, impossible⟩ | ⟨_, impossible⟩ <;> cases impossible
-          · obtain rfl := List.mem_singleton.mp last
-            exact absurd (ends.key_unique ends') other
+        · rw [single, List.mem_singleton] at hev; subst hev
+          exact absurd (ends.key_unique ends') other
     · have h := P.slot_unexpired ss hfind.slots_ref hfound.idx_lt hfound.active
       rw [hfound.key_eq] at h
       exact h
@@ -278,7 +262,7 @@ theorem expire_key_spec
       · rw [P.none_expired hes]; exact heff_ge
       · exact le_of_eq (P.now_eq hes)
     · have later := stays.resolve_left fun ⟨r, held⟩ => hfind.missing hidx r held
-      have spec := expiries_reasm P.ids.runs P.expiries
+      have spec := expiries_reasm P.runs P.expiries
       rcases spec.2.1 e he with stays | ⟨ev, hev, ends⟩
       · exact stays
       · obtain ⟨⟨r, held, due, _⟩, _⟩ := spec.2.2 ev hev _ ends

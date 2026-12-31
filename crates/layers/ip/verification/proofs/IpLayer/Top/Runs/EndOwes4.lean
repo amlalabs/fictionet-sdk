@@ -70,7 +70,7 @@ theorem IpEvolvedEv.noEnd4 {c₀ : Config} {st : IpEvolvedState} {ev : IpEvolved
     refine ⟨rfl, st.namesEnd4_of_other (fun now k owe is => ?_) _ _ _⟩
     subst is; cases other
   | normal | routed | routedWrap4 | routedWrap6 | configuredReconfig6 => exact ⟨other, trivial⟩
-  | commit | setting | configuredOut | configuredOutUnsent => exact ⟨rfl, trivial⟩
+  | commit | setting | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent => exact ⟨rfl, trivial⟩
 
 /-- A valid error `owe` about the first fragment `z` of the reassembly `k`, whose destination the
 host takes in at the clock `now` of its end, with room for it, is one step of the relation. -/

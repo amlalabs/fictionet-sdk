@@ -38,7 +38,7 @@ theorem lower_drain_keeps_installed_routes {driver : device.Device D} {now : tim
     SameSettled s.ip out.ip := by
   induction run with
   | idle step | blocked step | retry step => exact lower_step_keeps_installed_routes step
-  | sent step _ ih => exact (lower_step_keeps_installed_routes step).trans ih
+  | sent step _ ih | dropped step _ _ ih => exact (lower_step_keeps_installed_routes step).trans ih
 
 theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

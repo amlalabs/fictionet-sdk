@@ -9,7 +9,7 @@ import IpLayer.Top.Routed.Frame
 The call writes the messages owed and the limits on errors (`wrote`), and the host agrees with the rules after it. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerId4
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerTop IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -27,11 +27,12 @@ theorem Owing6.at_ (owing : Owing6 mem h.config h.addresses6 h.routes6 { s with 
     RoutedAt mem c₀ h { s with host := host' } { st with q := { st.q.owe st.q.paths owe with
       errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList } } := by
   have inv := at_.inv.owing (o := hostOwed host') (by rw [clock]; exact owing.last) owing.owes owing.core.icmp_count
-    owing.size (congrArg _ owing.core.ident4) owing.limit (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
+    owing.core.icmp_most owing.size (congrArg _ owing.core.ident4) owing.limit (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
     (by rw [show (hostOwed host').2.2.2.2 = host.ident6 from owing.core.ident6]; exact at_.inv.counts6)
     (fun f inside => by
       obtain ⟨_, fits, _, goes⟩ := owing.sent f (by simpa using inside)
       exact ⟨fits, goes.tos, goes.header⟩)
+    ((taken_sent (ends_option owe) (owing.room.imp (fun none_ => by rw [none_]; rfl) id)).trans at_.inv.waits)
   rw [← wrote] at inv
   exact { at_ with inv, entries4 := by rw [hostSameCore_redirOf owing.core]; exact at_.entries4 }
 

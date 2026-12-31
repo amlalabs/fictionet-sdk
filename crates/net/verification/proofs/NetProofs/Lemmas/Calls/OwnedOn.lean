@@ -22,7 +22,7 @@ variable {A G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {l
 def NetworkCost {A G : Type} (later : fictionet_net.iface.heap.Heap G A) (limits : NetLimits) (cost : ℕ∞) : Prop :=
   ∃ need placed queued, Lengths limits need ∧ (∀ asked, StartPlaces later asked (placed asked)) ∧
     (∀ asked, StartQueues later asked (queued asked)) ∧
-    cost = linkCost A need.neighbors need.link_notices + ipCost A need.reassembly limits.icmp_messages need.message_bytes +
+    cost = linkCost A need.neighbors need.link_notices + ipCost A need.reassembly need.messages need.message_bytes +
       memoryCost A limits need.sockets.tcp need.sockets.udp placed queued
 
 /-- **`owned_on`**, for a layout of `limits`: new memory for the link, IP and the sockets, which owns every block granted; or

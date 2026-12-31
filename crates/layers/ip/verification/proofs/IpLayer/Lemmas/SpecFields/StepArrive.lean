@@ -50,7 +50,7 @@ theorem StepRecv4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {p : L
 structure StepRecv6Facts (cfg : HostConfig) (ch : Choices) (q : State) (p : List UInt8)
     (group : Bool) (out : Upward) (q' : State) : Prop where
   recv : ((Recv6 cfg p group out ∧ (¬ ∃ position, Accepted6 cfg p 58 position) ∧
-             ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch p position) ∨
+             ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch q p position) ∨
            (ch.jumbograms6 = false ∧ out = .none ∧ 2 ^ 32 ≤ limit6 p))
   state_eq : q' = q
 

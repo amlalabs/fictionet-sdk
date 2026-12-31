@@ -116,10 +116,19 @@ private theorem LowerSteps.along {s : p.State} (made : LowerSteps p now s steps)
   | @last s =>
     exact List.forall_mem_singleton.mpr ⟨fun _ _ => by simp, fun turn is => Option.some.inj is ▸ walk.still s.held,
       fun turn is => nomatch (is : none = some turn)⟩
-  | @sent s _ _ _ _ ran _ _ ih =>
+  | @next s _ _ _ _ _ ran _ _ _ ih =>
     exact List.forall_mem_cons.mpr ⟨⟨fun _ _ => by simp, fun turn is => Option.some.inj is ▸ walk.still s.held,
       fun turn is => nomatch (is : none = some turn)⟩,
       walk.after ih (walk.moved (lower_step_keeps_last_now ran) rfl)⟩
+
+private theorem RetrySteps.along {s : p.State} (made : RetrySteps p now s steps) : TurnsAlong Rel s.held steps := by
+  have one (after : stackOn! p.link p.ip) (calls) : TurnsAlong Rel s.held [lowerStep p s after calls] :=
+    List.forall_mem_singleton.mpr ⟨fun _ _ => by simp, fun turn is => Option.some.inj is ▸ walk.still s.held,
+      fun turn is => nomatch (is : none = some turn)⟩
+  cases made with
+  | last => exact one _ _
+  | drain ran _ then_ =>
+    exact .append (one _ _) (walk.after (LowerSteps.along walk then_) (walk.moved (lower_step_keeps_last_now ran) rfl))
 
 private theorem TcpTurnSteps.along {may : Bool} {s : p.State} (made : TcpTurnSteps p isIp now may s steps) :
     TurnsAlong Rel s.held steps := by

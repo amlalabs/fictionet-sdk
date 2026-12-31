@@ -19,10 +19,10 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 becomes the time of the call, if that is later. -/
 theorem host_wrap_keeps {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (run : Host.wrap mem host now send out = ok (after, out')) :
-    KeepsRouting host after ∧ after.icmp = host.icmp ∧ paths6 after = paths6 host ∧
+    KeepsRouting host after ∧ after.icmp = host.icmp ∧ after.reports = host.reports ∧ paths6 after = paths6 host ∧
       after.now.val = max host.now.val (callNow now).val := by
   obtain ⟨_, _, _, _, _, _, later, -, rfl⟩ := IpEffect.host_wrap_writes run
-  exact ⟨⟨by constructor <;> rfl, rfl, rfl⟩, rfl, rfl, later⟩
+  exact ⟨⟨by constructor <;> rfl, rfl, rfl⟩, rfl, rfl, rfl, later⟩
 
 /-- A wrap at a later time is the wrap of a host whose clock is already there. -/
 theorem host_wrap_at_clock (behind : host.now.val ≤ (callNow now).val) (send : fictionet_interface_datagrams.IpSend U32 Unit)

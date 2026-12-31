@@ -39,7 +39,7 @@ structure PublicBase (p : PublicProfile) where
   ipCfg : fictionet_layer_ip.Config
   ipMtu : ipCfg.mtu.val = mtu.val
   ipStart : Whole.State → Prop
-  /-- The places IP has for the messages it owes. -/
+  /-- The places IP has for its replies and errors. -/
   ring : Nat
   ipRing : ∀ q, ipStart q → q.ring = ring
   tcpCfg : TcpProtoSpec.HostCalls.TcpHostConfig

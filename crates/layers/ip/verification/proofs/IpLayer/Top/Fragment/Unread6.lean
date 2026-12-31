@@ -72,7 +72,7 @@ private theorem RoutedAt.unread_reason (at_ : RoutedAt mem c₀ h s st) (clock :
   rw [← piece.finish, ← holds] at long
   by_cases runs : 1280 ≤ h.config.mtu.val
   · have := at_.inv.dataRoom.2 runs
-    exact silent (.inr (.inr ⟨long, by omega⟩))
+    exact silent (.inr (.inr (.inl ⟨long, by omega⟩)))
   · exact .inr ⟨Nat.lt_of_not_le runs, at_.small_link clock to_ (Nat.lt_of_not_le runs) addressed, _, _, walk, queueable,
       long⟩
 
@@ -87,7 +87,7 @@ theorem RoutedAt.gather_unread (at_ : RoutedAt mem c₀ h s st) (clock : h.route
     Gathers6 mem c₀ h now s st cast p header at_f := by
   obtain ⟨before, st0, first, quiet, still, drop, left, same, routes, six, -⟩ :=
     at_.recv6 clock (cast != .Unicast) to_
-      (fun _ => recv6_silent
+      (fun _ _ => recv6_silent
         (fun _ _ accepted => by have := accepted.2.2; rw [walkFrom_taking, props.walk_eq] at this; cases this)
         fun position fragment => by
           obtain ⟨_, walk⟩ := fragment.2.2.1
@@ -96,7 +96,7 @@ theorem RoutedAt.gather_unread (at_ : RoutedAt mem c₀ h s st) (clock : h.route
           exact fragDrop6_of_read (c := h.config) (e4 := h.addresses4) (e6 := h.addresses6) (g4 := h.groups4)
             (g6 := h.groups6) props.at_ge_40 at_.inv.dataRoom.2 piece.start_eq
             ((congrArg List.length piece.bytes).trans (wire_length data.val)) why)
-      fun _ _ room => at_.unread_reason clock to_ addressed props piece why room
+      fun _ later => at_.unread_reason clock to_ addressed props piece why (by rw [later])
   refine ⟨.Done, s, _, st0, v6_gather_dropped now reads why, .dropped first quiet rfl drop left, same, routes, six,
     rfl, still.imp (fun none_ => ⟨rfl, fun e inside => ?_⟩) id⟩
   obtain ⟨rfl, -⟩ := none_

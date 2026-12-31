@@ -29,19 +29,16 @@ structure V4EchoPost
   run : r = ok h'
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
-  outcome : (s.host.icmp.len.val = s.host.icmp.count.val ∧
-         IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') ∧
-         IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
-       (∃ act owe,
-          Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20) w link act owe q.paths ∧
-          IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h') ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
+  answered : ∃ act owe,
+    Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20) w link act owe q.paths ∧
+    IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h') ∧
+    IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
 
 /-- IPv4 Echo replies directly to an admitted request, discards forbidden targets,
-or leaves an unrouteable reply unqueued. The learned estimates are `aged` to the host's clock. -/
+or leaves an unrouteable reply unqueued. The ring has room, and the learned estimates are `aged` to the host's clock. -/
 theorem v4_echo_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) {h : fictionet_proto_ip.ipv4.Header}
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : q.messages < q.ring) (aged : q.aged = s.host.now.val) {h : fictionet_proto_ip.ipv4.Header}
     {req : fictionet_proto_ip.icmp.Echo}
     {p : Slice U8} {link : StackBoundary.LinkCast}
     (asked : EchoAsked (hostOf c e4 e6 g4 g6) e4 (wire p.val) link h req) (t : Nat) :
@@ -62,11 +59,10 @@ theorem v4_echo_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
       rw [plain]; exact first) t
   rw [plain] at outcome
   rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, sent, outcome⟩
-  · exact ⟨_, run, rfl, rfl, .inr ⟨_, _, answer, .undrawn (.refl _) (by simp), by simpa using hinv⟩⟩
-  · have inv := sent.ip_inv hinv
-    have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax
-    refine ⟨h', run, by rw [sent.kept], by rw [sent.kept], outcome.imp (fun ⟨none_, full⟩ => ⟨full, none_ ▸ ids, ?_⟩)
-      fun ⟨act, answer⟩ => ⟨act, owe, answer, ids, inv⟩⟩
-    simpa [none_] using inv
+  · exact ⟨_, run, rfl, rfl, _, _, answer, .undrawn (.refl _) (by simp), by simpa using hinv⟩
+  · obtain ⟨act, answer⟩ := outcome.resolve_left fun full =>
+      (Nat.lt_of_lt_of_le (hinv.room_iff.mp room) routed.most_le).ne full.2
+    exact ⟨h', run, by rw [sent.kept], by rw [sent.kept], act, owe, answer,
+      sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax, sent.ip_inv hinv (.inr room)⟩
 
 end IpLayerV4

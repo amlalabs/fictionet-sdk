@@ -103,7 +103,7 @@ distinct server (`row = 0`) and client (`row = 1`) handles. -/
 structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
-  waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length
+  waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length
   iface0 : ifaceOn! lm im
   iface1 : ifaceOn! lm im
   closedRow : LoopbackTcpRow
@@ -205,7 +205,7 @@ private theorem loopback_udp_memory {table : sockets.udp.UdpSockets Unit _ _ _ _
 interface (`192.0.2.1/32`, MTU 1500) with both server and client handles added
 and zero caller setup premises. -/
 theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     Nonempty (BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) := by
@@ -386,7 +386,7 @@ distinct server (`row = 0`) and client (`row = 1`) handles. -/
 structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas) (ipArenas : im.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
-  waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length
+  waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length
   iface0 : ifaceOn! lm im
   iface1 : ifaceOn! lm im
   closedRow : LoopbackTcpRow
@@ -477,7 +477,7 @@ interface (`192.0.2.1/32`, MTU 1500) with server and client handles added.
 The third TCP row is allocated and reset by `Tcp.new`, and its native socket
 entry remains free after both `add_tcp` calls. -/
 theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     ∃ f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey,

@@ -78,6 +78,7 @@ noncomputable def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (confi
     groups6_len := 0#usize
     groups4 := Std.Array.repeat 8#usize multicast.NO_GROUP4
     groups6 := Std.Array.repeat 8#usize multicast.NO_GROUP6
+    reports := reports.GroupReports.NONE
     pmtu6 := w.pmtu6Back w.pmtu6Filled
     path_mtu_entries := (w.pmtu4Read.len, w.pmtu6Read.len)
     has_pmtu4 := false

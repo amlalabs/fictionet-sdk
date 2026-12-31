@@ -27,8 +27,8 @@ structure V6EchoAnswered
   alone : ∀ protocol message, act ≠ .toUpperLayer protocol message
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, sent6Frag := fragmented }
 
-/-- What `v6.echo` gives for an Echo Request: the host `h'`, and either the
-reply owed with the state it leaves, or nothing sent because the queue is full. -/
+/-- What `v6.echo` gives for an Echo Request: the host `h'`, and the
+reply owed with the state it leaves. -/
 structure V6EchoPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -38,14 +38,13 @@ structure V6EchoPost
   echo_ok : v6.echo mem s.host h at_ req p = ok h'
   core : HostSameCore { s.host with ident6 := h'.ident6 } h'
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe fragmented, V6EchoAnswered mem c e4 e6 g4 g6 s q now p at_ hadFrag h' act owe fragmented) ∨
-       (IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
+  answered : ∃ act owe fragmented, V6EchoAnswered mem c e4 e6 g4 g6 s q now p at_ hadFrag h' act owe fragmented
 
 theorem v6_echo_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : q.messages < q.ring)
     (aged : q.aged = s.host.now.val) (clock : now.val = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
@@ -62,7 +61,7 @@ theorem v6_echo_spec
     (hadFrag : Bool) :
     ∃ h', V6EchoPost mem c e4 e6 g4 g6 s q now h at_ req p hadFrag h' := by
   have plain : echoHost c e4 e6 [] g4 g6 {} h.source s.host.now = hostOf c e4 e6 g4 g6 := hostConfigTaking_none _
-  obtain ⟨h', act, owe, fragmented, told⟩ := v6_echo_told (taken := {}) (RoutedInv.of_ipInv hinv) aged (by simp)
+  obtain ⟨h', act, owe, fragmented, told⟩ := v6_echo_told (taken := {}) (RoutedInv.of_ipInv hinv) room aged (by simp)
     ⟨h40, h40_at, hle, hend_le, hend32, hlim, hsrc, hdst⟩ (by rwa [hostConfigTaking_none]) hno_err hmean hadFrag
   have redirect := hostSameCore_redirOf told.core
   have drawn : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with ident6 := h'.ident6 } }
@@ -77,11 +76,8 @@ theorem v6_echo_spec
         obtain ⟨fits, goes⟩ := told.sent f new
         exact goes.owed_ok e4 g4 g6 _ fits)
       (by rw [told.limit]; exact hinv.limit) (by rw [told.limit, told.core.now_eq]; exact hinv.limitLeNow)
-  refine ⟨h', told.run, told.core, told.limit, ?_⟩
-  by_cases room : q.messages < q.ring
-  · exact .inl ⟨act, owe, fragmented, by simpa only [plain, clock] using told.answer room, told.alone, kept⟩
-  · obtain ⟨rfl, full⟩ := told.full (RoutedInv.of_ipInv hinv) room
-    obtain rfl := told.silence rfl
-    exact .inr ⟨by simpa using kept, full⟩
+      ((taken_sent told.one (.inr room)).trans hinv.waits)
+  exact ⟨h', told.run, told.core, told.limit,
+    ⟨act, owe, fragmented, by simpa only [plain, clock] using told.answer, told.alone, kept⟩⟩
 
 end IpLayerV6

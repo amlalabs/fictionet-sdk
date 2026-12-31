@@ -36,7 +36,7 @@ theorem made_is_start {p : PublicProfile} {A : Type} {acquire : Bool}
     {memory : fictionet_net.iface.build.SetMemory p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr} {set}
     (interfaced : fictionet_net.net.builder.Builder.interface p.link.mem p.ip.mem p.driver b limits.packet_bytes (link, ip)
       device now = ok (.Ok (on, keys), dev))
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf p.ip.messagesRef ip.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf p.ip.messagesRef ip.messages).length)
     (setMade : fictionet_net.iface.build.set_of p.tcp p.udp (sizesOf limits) need memory keys = ok (some set)) :
     ∃ start : PublicNetStart p (stateOf { iface := on, sockets := set } dev),
       OnSettings b limits link ip memory device now start := by

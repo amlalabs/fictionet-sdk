@@ -1,8 +1,11 @@
+import IpLayer.Lemmas.Reassemble.Unplaced
 import IpLayer.Lemmas.V4.Reasm.FragmentPlacement
 import IpLayer.Lemmas.V4.Arrive.V4FragmentSlot
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Top.Fragment.Empty4
 import IpLayer.Lemmas.V4.SlotFor4
+import IpLayer.Lemmas.ExpireKey
+import IpLayer.Top.PlacesTaken
 import IpLayer.Lemmas.SpecFields.FragEvent4
 import Library
 import IpLayer.Effect.Reasm.PlaceIpv4
@@ -58,6 +61,7 @@ private theorem inv_kept {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (by
       ip_frame_rest
       case reasm => exact table
+      case waits => exact (taken_fewer table.pairwise kept).trans inv.waits
       case reasmV4Ok => exact fun k0 r0 held => inv.reasmV4Ok k0 r0 (kept _ held)
       case sound => exact fun k0 r0 held => inv.sound k0 r0 (kept _ held)
       case v4Live => exact fun s0 d0 p0 i0 r0 held => inv.v4Live s0 d0 p0 i0 r0 (kept _ held)
@@ -316,6 +320,25 @@ theorem v4_fragment_spec
     simp only [core.slice.Slice.is_empty, hno_data, decide_false]
   have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>
     hno_data ((wire_length data.val).symm.trans ((congrArg List.length hdata_w).trans (congrArg List.length none_)))
+  obtain ⟨none_, asked, unplaced⟩ := unplaced_spec hinv.reasm hinv.holdNone hinv.messages hinv.ringFrozen
+    hinv.slotsFrozen hcanon
+  rw [hkey_eq] at unplaced
+  cases none_ with
+  | true =>
+    refine fin ⟨.Done, s, {
+      run := ?_
+      limit_last := rfl
+      body := .inl ⟨rfl, rfl, hstep_drop_frag _ (.inr (.inr (.inl (unplaced.mp rfl))))⟩ }⟩
+    unfold v4.fragment
+    rewrite [hot, bind_ok]; simp only [lift, bind_ok]
+    rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
+    rewrite [hbmul_op, bind_ok]; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
+    rewrite [hrem_op, bind_ok]; simp only [hgt_rem, ↓reduceIte]
+    rewrite [heff_ok, bind_ok]; rewrite [hend_op, bind_ok]
+    rewrite [hexp_op, bind_ok]; rewrite [hempty, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+    rewrite [asked, bind_ok]; rfl
+  | false =>
+  have placed : ¬ Whole.Unplaced q (Host.key4 (wire p.val)) := fun full => Bool.false_ne_true (unplaced.mpr full)
   obtain ⟨atIdx, r0, hslot_post⟩ :=
     v4_slot_for_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key eff s.host.config.reassembly_timeout_ms
       hinv.reasm hcanon hinv.holdNone hdm_pos (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
@@ -367,7 +390,8 @@ theorem v4_fragment_spec
           s.host.config.reassembly_timeout_ms.val := by rw [← hkey_eq]; exact hto_eq
       rcases hqr0_cases with ⟨hqr_eq, qx, hmem_qx, hab_qx⟩ | ⟨habsent, hqr_eq⟩
       · exact Or.inl ⟨hqr_eq, qx, by change (Host.key4 (wire p.val), qx) ∈ q.reasm; rw [← hkey_eq]; exact hmem_qx, hab_qx⟩
-      · refine Or.inr ⟨fun qx => by change (Host.key4 (wire p.val), qx) ∉ q.reasm; rw [← hkey_eq]; exact habsent qx, fun hfull => ?_, ?_⟩
+      · refine Or.inr ⟨fun qx => by change (Host.key4 (wire p.val), qx) ∉ q.reasm; rw [← hkey_eq]; exact habsent qx,
+          ⟨Whole.room_of_placed placed (by rw [← hkey_eq]; exact habsent), fun hfull => ?_⟩, ?_⟩
         · have hle : s_o.reasm.count.val ≤ q.reasm.length := by
             rw [← hcntx, ← hinv.slotsFrozen]; exact hfull
           have hbefore := full_none_due hinv_o.reasm hexp_post.arrival_pre.reasm_sub hinv.reasm.pairwise
@@ -376,6 +400,13 @@ theorem v4_fragment_spec
           exact hbefore
         · rw [hkey_eq, heff_val, ← hto_k, ← hinv.slotsFrozen] at hqr_eq
           exact hqr_eq
+    have places : q1.taken ≤ q1.slots := by
+      refine taken_opened ?_ ?_ hinv.waits <;> rw [List.length_map]
+      · rcases hcases with ⟨same, -⟩ | ⟨-, ⟨room, -⟩, opened⟩
+        · exact .inl (congrArg List.length same).le
+        · refine .inr ⟨room, ?_⟩
+          rw [opened]; split_ifs <;> simp
+      · rw [hinv.slotsFrozen, ← hcnt0]; exact IpLayerExpire.reasm_length_le hrinv0
     have hmem0' : (k, q_base) ∈ qr0 := by
       show (Host.key4 (wire p.val), q_base) ∈ qr0
       rw [← hkey_eq]; exact hmem0
@@ -500,6 +531,7 @@ theorem v4_fragment_spec
       rewrite [hrem_op, bind_ok]; simp only [hgt_rem, ↓reduceIte]
       rewrite [heff_ok, bind_ok]; rewrite [hend_op, bind_ok]
       rewrite [hexp_op, bind_ok]; rewrite [hempty, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rewrite [asked, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
       rewrite [hslot_for, bind_ok]
       change (if atIdx = r0.count then _ else _) = _
       simp only [hat_eq, ↓reduceIte]; rfl
@@ -843,7 +875,7 @@ theorem v4_fragment_spec
             v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv eff t heff_val heff_ge heff_lt h key
               hks_v hkd_v rfl rfl k r_new atIdx r5 (by rw [hcnt5]; exact hat_lt0)
               (hcnt5.trans hcnt0) (hdm5.trans hdm0) (hhold5.trans hhold0)
-              q1 hmem_qr1 hqr1_other rfl hrinv5
+              q1 hmem_qr1 hqr1_other rfl places hrinv5
               (fun ssc bsc hssc hbsc => by
                 rw [hss5_ref, Result.ok.injEq] at hssc; subst hssc
                 rw [hbs4, Result.ok.injEq] at hbsc; subst hbsc
@@ -908,7 +940,7 @@ theorem v4_fragment_spec
               hks_v hkd_v rfl rfl k r_new atIdx r3 (by rw [hcnt3, hcnt2, hcnt1]; exact hat_lt0)
               (hcnt3.trans (hcnt2.trans (hcnt1.trans hcnt0))) (hdm3.trans (hdm2.trans (hdm1.trans hdm0)))
               (hhold3.trans (hhold2.trans (hhold1.trans hhold0)))
-              q1 hmem_qr1 hqr1_other rfl hrinv3
+              q1 hmem_qr1 hqr1_other rfl places hrinv3
               (fun ssc bsc hssc hbsc => by
                 rw [hss3, Result.ok.injEq] at hssc; subst hssc
                 rw [hbs3, Result.ok.injEq] at hbsc; subst hbsc

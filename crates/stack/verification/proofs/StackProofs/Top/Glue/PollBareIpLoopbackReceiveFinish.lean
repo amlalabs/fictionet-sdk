@@ -126,7 +126,7 @@ theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! 
         ok (.Nothing, s, ⟨[], none⟩, { ss with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     have owes : StackEffect.owesNow s.stack = ok false :=
-      StackEffect.owesNow_empty lower.icmpEmpty lower.noNotices
+      StackEffect.owesNow_empty lower.owesNone lower.noNotices
     simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked lower.lookups owes]
   have phase := (egress_until_blocked_idle lower.inside
     (lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ true)).trans scheduled

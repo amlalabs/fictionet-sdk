@@ -1,4 +1,5 @@
 import IpLayer.Inv.IpInv.Fld
+import IpLayer.Top.PlacesTaken
 
 /-! # Frame lemmas for `IpInv0` and `IpInv`
 
@@ -60,11 +61,15 @@ theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
         anyIp := h .anyIp,
         routes4Empty := h .routes4Empty,
         routes6Empty := h .routes6Empty,
+        noReports := h .noReports,
         expiry6Min := h .expiry6Min,
         expiry4Min := h .expiry4Min,
         agedLe := h .agedLe,
         slotsFrozen := h .slotsFrozen,
         ringFrozen := h .ringFrozen,
+        placesFrozen := h .placesFrozen,
+        ringPos := h .ringPos,
+        waits := h .waits,
         dataRoom := h .dataRoom,
         reassemblyData4 := h .reassemblyData4,
         sound := h .sound,
@@ -120,11 +125,15 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
         anyIp := h (.base .anyIp),
         routes4Empty := h (.base .routes4Empty),
         routes6Empty := h (.base .routes6Empty),
+        noReports := h (.base .noReports),
         expiry6Min := h (.base .expiry6Min),
         expiry4Min := h (.base .expiry4Min),
         agedLe := h (.base .agedLe),
         slotsFrozen := h (.base .slotsFrozen),
         ringFrozen := h (.base .ringFrozen),
+        placesFrozen := h (.base .placesFrozen),
+        ringPos := h (.base .ringPos),
+        waits := h (.base .waits),
         dataRoom := h (.base .dataRoom),
         reassemblyData4 := h (.base .reassemblyData4),
         sound := h (.base .sound),

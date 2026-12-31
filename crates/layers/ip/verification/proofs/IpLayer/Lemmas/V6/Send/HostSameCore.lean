@@ -32,6 +32,7 @@ structure HostSameCore
   groups4_len : h2.groups4_len = h1.groups4_len
   groups6 : h2.groups6 = h1.groups6
   groups6_len : h2.groups6_len = h1.groups6_len
+  reports : h2.reports = h1.reports := by rfl
   last4 : h2.last4 = h1.last4
   last6 : h2.last6 = h1.last6
   redirect4_set : h2.redirect4_set = h1.redirect4_set
@@ -59,6 +60,7 @@ structure HostSameCore
   pmtu6 : h2.pmtu6 = h1.pmtu6
   link_mtu6_acquiring4 : (h2.link_mtu6 = h1.link_mtu6 ∧ h2.acquiring4 = h1.acquiring4)
   icmp_count : h2.icmp.count = h1.icmp.count
+  icmp_most : h2.icmp.most = h1.icmp.most
 
 theorem HostSameCore.now_eq
     {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -97,13 +99,14 @@ theorem hostSameCore_refl
     want_wake := rfl
     pmtu6 := rfl
     link_mtu6_acquiring4 := ⟨rfl, rfl⟩
-    icmp_count := rfl }
+    icmp_count := rfl
+    icmp_most := rfl }
 
 theorem hostSameCore_with_icmp
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hcnt : icmp'.count = h.icmp.count) :
+    (hcnt : icmp'.count = h.icmp.count) (most : icmp'.most = h.icmp.most) :
     HostSameCore h { h with icmp := icmp' } :=
-  { hostSameCore_refl h with icmp_count := hcnt }
+  { hostSameCore_refl h with icmp_count := hcnt, icmp_most := most }
 
 theorem hostSameCore_with_limit
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (lim : icmp.Limit) :
@@ -130,6 +133,7 @@ theorem ipInv_of_hostSameCore
     (howedOk : OwedOk c e4 e6 g4 g6 (redirOf h') q'.owed)
     (hlim : LimitInv h'.limit q'.errors6)
     (hlimNow : h'.limit.last.val ≤ h'.now.val)
+    (places : q'.taken ≤ q'.slots)
     (hq_held : q'.held = q.held := by rfl)
     (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl)
     (hq_pmtu4 : q'.pmtu4 = q.pmtu4 := by rfl)
@@ -150,11 +154,11 @@ theorem ipInv_of_hostSameCore
     IpInvFrame.inv_frame hinv [.limit, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .last6Until,
           .routes4, .routes6] [.owed, .errors6, .sent6]
         (by ip_frame_same [hcore.config, hcore.v4, hcore.v4_len, hcore.v6, hcore.v6_len,
-              hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hsz, hcore.payload_max,
+              hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hcore.icmp_most, hsz, hcore.payload_max,
               hcore.routes4_len, hcore.routes6_len, hcore.default4, hcore.default6, hcore.now,
               hcore.want_wake, hcore.redirect4_src,
               hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw, hcore.redirect4_router,
-              hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
+              hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.reports, hcore.pmtu6,
               hlinkMtu, hacquiring4, hcore.ident4, hcore.ident6, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4,
               hcore.has_pmtu6, hcore.six, hcore.address_limits])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
@@ -165,7 +169,8 @@ theorem ipInv_of_hostSameCore
           case owed => exact howes
           case owedOk => exact howedOk
           case limit => exact hlim
-          case limitLeNow => exact hlimNow)
+          case limitLeNow => exact hlimNow
+          case waits => exact places)
 
 /-- `icmp.Limit.take` sets `last'` to either `now` or `lim.last`, so `last'.val ≤ max lim.last.val now.val`. -/
 theorem limit_take_last_le (lim lim' : icmp.Limit) (now : U64) (b : Bool)

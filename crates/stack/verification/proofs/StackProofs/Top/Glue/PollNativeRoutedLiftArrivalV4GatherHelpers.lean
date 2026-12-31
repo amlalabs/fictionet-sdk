@@ -36,7 +36,8 @@ theorem ipNativeRoutedInv_with_reasm_update
     (hr_cur : ReasmInv (ipMem im) reasmCfg r_cur qr1)
     (hcnt : r_cur.count = s.reasm.count) (hdm : r_cur.data_max = s.reasm.data_max)
     (hhold : r_cur.holding = r_cur.count)
-    (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
+    (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false)
+    (places : State.taken { q with reasm := qr1 } ≤ q.slots) :
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := qr1 } :=
   hinv.with_reasm_eq r_cur qr1 hr_cur hcnt hdm
     (hhold.trans (hcnt.trans hinv.holdNone.symm))
@@ -48,6 +49,7 @@ theorem ipNativeRoutedInv_with_reasm_update
       rcases hqr1_other _ hm with hm | hpair
       · exact hinv.v4Live s0 d0 p0 i0 r0 hm
       · rw [(Prod.mk.inj hpair).2]; exact hnab_new)
+    places
 
 /-- Freeing slot `atIdx` from any intermediate `r_x` (whose memory and slots
 other than `atIdx` match `r0`) restores `IpNativeRoutedInv` on `qrRest`. -/
@@ -144,7 +146,8 @@ theorem reasm_free_drop_routed
     (hfree.data_max_eq.trans (hdm_x.trans hdm0))
     (hfree.holding_eq.trans (hhold_x.trans hhold0))
     (fun k0 r0' hm => hinv.sound k0 r0' (hrest_sub _ hm))
-    (fun s0 d0 p0 i0 r0' hm => hinv.v4Live s0 d0 p0 i0 r0' (hrest_sub _ hm))⟩
+    (fun s0 d0 p0 i0 r0' hm => hinv.v4Live s0 d0 p0 i0 r0' (hrest_sub _ hm))
+    ((IpLayerQueue.taken_fewer hpw_rest hrest_sub).trans hinv.waits)⟩
 
 /-- Body outcome of `v4.fragment` after the expiry of `expire_key4_routed`: the fragment dropped as it
 is, taken in, with its datagram complete, with its reassembly given up for an overlap, or dropped at a
@@ -201,6 +204,7 @@ theorem v4_frag_finish_routed
     (hhold_c : r_cur.holding = s.reasm.holding)
     (qr1 : List (Key × Reassembly)) (hmem_qr1 : (k, r_new) ∈ qr1)
     (hqr1_other : ∀ e ∈ qr1, e ∈ q.reasm ∨ e = (k, r_new))
+    (places : State.taken { q with reasm := qr1 } ≤ q.slots)
     (hrinv_c : ReasmInv (ipMem im) cfg r_cur qr1)
     (hslot_c : ∀ ssc bsc,
       (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
@@ -232,7 +236,7 @@ theorem v4_frag_finish_routed
   have hinv_q1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_cur }
       { q with reasm := qr1 } :=
     ipNativeRoutedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hqr1_other hrinv_c hcnt_c hdm_c
-      (by rw [hhold_c, hcnt_c]; exact hinv.holdNone) hsound_new hnab_new
+      (by rw [hhold_c, hcnt_c]; exact hinv.holdNone) hsound_new hnab_new places
   have hinv6_q1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) qr1 :=
     reasmV6Inv_append_v4 hinv6 hqr1_other hk_v4
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →

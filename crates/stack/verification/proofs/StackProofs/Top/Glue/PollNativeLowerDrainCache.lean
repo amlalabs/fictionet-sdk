@@ -33,7 +33,7 @@ theorem lower_drain_run_continues_last6_fresh
     exact (lower_step_not_retry driver now _ _ _ _ step).elim
   | blocked _ =>
     cases continuesRun
-  | sent step _ ih =>
+  | sent step _ ih | dropped step _ _ ih =>
     obtain ⟨ready', clock⟩ := lower_step_keeps_ready step ready
     obtain ⟨outClock, fresh⟩ := ih ready' (by rw [clock]; exact clockBound) continuesRun
     exact ⟨outClock.trans clock, fresh⟩

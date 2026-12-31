@@ -26,6 +26,11 @@ inductive ColdWildcardLowerSteps (driver : device.Device D) (now : time.Instant)
   | nothing {s out dev dev' linkCrossed ipCrossed frames}
       (step : ColdWildcardLowerCrossed driver now s out dev dev' .Nothing linkCrossed ipCrossed frames) :
       ColdWildcardLowerSteps driver now s dev out dev' true linkCrossed ipCrossed frames
+  | dropped {s mid out dev midDev dev' continues linkFirst ipFirst first linkRest ipRest rest}
+      (step : ColdWildcardLowerCrossed driver now s mid dev midDev .Nothing linkFirst ipFirst first)
+      (more : ColdWildcardLowerSteps driver now mid midDev out dev' continues linkRest ipRest rest) :
+      ColdWildcardLowerSteps driver now s dev out dev' continues
+        (linkFirst ++ linkRest) (ipFirst ++ ipRest) (first ++ rest)
   | full {s out dev dev' linkCrossed ipCrossed frames}
       (step : ColdWildcardLowerCrossed driver now s out dev dev' .Full linkCrossed ipCrossed frames) :
       ColdWildcardLowerSteps driver now s dev out dev' false linkCrossed ipCrossed frames
@@ -82,7 +87,7 @@ theorem ColdWildcardLowerSteps.frames_are_downs {s out : stackOn! lm im} {dev de
     | ip => rfl
   induction steps with
   | nothing step | full step => exact one step
-  | sent step _ ih => rw [downs_append, one step, ih, List.map_append]
+  | sent step _ ih | dropped step _ ih => rw [downs_append, one step, ih, List.map_append]
 
 /-- Every returned lower drain. When it lets the transports go on, IP's clock
 is the poll's clock and its IPv6 route cache is fresh there, whether or not it
@@ -117,6 +122,13 @@ theorem coldWildcardMany_lower_drain_of_run {before after : stackOn! lm im} {dev
     refine ⟨_, _, _, _, _, .sent crossed steps, returned.trans after, ?_, fresh⟩
     rw [marked]
     cases crossed <;> simp
+  | dropped step _ _ more =>
+    obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardMany_lower_step_of_run lower ready step
+    obtain ⟨le', lhe', ie', ihe', frames', steps, after, marked, fresh⟩ := more returned.lower returned.ready
+    refine ⟨_, _, _, _, _, .dropped crossed steps, returned.trans after, ?_, fresh⟩
+    rw [marked]
+    cases crossed
+    simp
 
 #print axioms ColdWildcardLowerReturn.trans
 #print axioms ColdWildcardLowerSteps.frames_are_downs

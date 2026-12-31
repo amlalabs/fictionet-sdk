@@ -32,13 +32,12 @@ theorem message_wait4 (stood : Stood o s n state m g r) (rest : AtRest state (ms
   obtain ⟨start, at_, small⟩ := time_of_ms from_
   obtain ⟨_, wake, _, _, woke, past⟩ := (rest.lower stood.with_.reached stood.with_.table.ready).layers stood.with_.reached
   have early : msOf from_ < wake.val := by omega
-  obtain ⟨st, run, pending⟩ := stood.with_.reached.controlled
-  refine ⟨wake, woke, early, st, ?_, fun f more owed => ?_⟩
-  · unfold ipStart
-    rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact run.control.any_start
+  obtain ⟨_, _, _, _, _, st, at_ip⟩ := stood.with_.reached.ipRel.1
+  have run := at_ip.control.reasons stood.with_.reached.covered
+  refine ⟨wake, woke, early, st, stood.with_.records.ipLog ▸ stood.with_.holds.control run.control, fun f more owed => ?_⟩
   · have saved (u : U64) (early : u.val < wake.val) : PutOff state.ifaceState.stack.ip u f.nextHop :=
-      (pending f more u wake owed woke early).resolve_right (put_off_named stood)
+      (stood.link.putOff.message at_ip.reports
+        (wake_put_off at_ip.reports at_ip.inv.owed stood.link.putOff.named woke early)).2 f more owed
     refine ⟨saved, fun hop same => ⟨start, at_, ?_⟩, fun six single =>
       (stood.assigned (stood.link.putOff.ethernet (saved start (at_ ▸ early)))).owed_source6 stood.with_.reached run
         (owed ▸ .head _) six single⟩

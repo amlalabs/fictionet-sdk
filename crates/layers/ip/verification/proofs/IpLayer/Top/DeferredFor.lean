@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.Front
 import IpLayer.Lemmas.Queue.Front
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred_for
 
@@ -19,7 +20,7 @@ theorem deferred_for_returns {put : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owed : 
     (owes : IpLayerQueue.Owes mem put.host.icmp owed) (retry : fictionet_core.layer.Retry) :
     ∃ held, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry =
         ok { put with retry := held } ∧ (held = put.retry ∨ ∃ hop, held = some (hop, retry)) := by
-  obtain ⟨front, read, -⟩ := IpLayerQueue.front_spec mem _ _ owes
+  obtain ⟨front, read⟩ := owes.readable
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
   rw [ran, bind_ok, read, bind_ok]
   cases front with

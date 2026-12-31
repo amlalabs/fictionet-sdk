@@ -23,7 +23,7 @@ local macro "same_deferral" : tactic => `(tactic| (answer_steps; all_goals exact
 /-- `prepare` keeps the deferral or clears it, and what it offers is the first message IP owes. -/
 theorem prepare_deferral (laws : IpLayerWire.MemLaws mem) {offered}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (offered, ip')) :
-    DeferralKept ip ip' ∧ ∀ unit, offered = some unit → icmp.Icmp.front mem ip'.host.icmp = ok (some unit) := by
+    DeferralKept ip ip' ∧ ∀ unit, offered = some unit → Host.front mem ip'.host = ok (some unit) := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
   iterate 6 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ended, expire, ran⟩ := Library.bind_ok_inv ran
@@ -36,7 +36,7 @@ theorem prepare_deferral (laws : IpLayerWire.MemLaws mem) {offered}
       · cases Library.ok_inj expire; exact host_deferral _
     · cases Library.ok_inj expire; exact host_deferral _
   refine ((?_ : ∀ r, _ = ok r → DeferralKept ended r.2 ∧ ∀ unit, r.1 = some unit →
-    icmp.Icmp.front mem r.2.host.icmp = ok (some unit)) _ ran).imp_left kept.trans
+    Host.front mem r.2.host = ok (some unit)) _ ran).imp_left kept.trans
   answer_steps
   all_goals first
     | exact ⟨.inl ⟨rfl, rfl⟩, fun _ same => same ▸ front⟩

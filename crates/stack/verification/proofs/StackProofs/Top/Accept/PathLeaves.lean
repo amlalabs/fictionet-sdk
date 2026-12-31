@@ -25,7 +25,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
 theorem StaysHere.in_run (stays : StaysHere s r now to_) {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
     st.Keeps s.ip (s.medium = .Ip) now to_ := by
   obtain ⟨_, run', away, self⟩ := stays
-  obtain ⟨loopback, same⟩ := same_inside (ControlRun.runs run') (ControlRun.runs run)
+  obtain ⟨loopback, same⟩ := same_inside (runs_any_start run'.runs) (runs_any_start run.runs)
   exact ⟨loopback ▸ away, (same _ _).mp self⟩
 
 /-- A path that has a hop on the link leaves the host. -/
@@ -44,10 +44,8 @@ theorem Stood.sent_out (stood : Stood o s n state m g r) (rest : AtRest state t.
         (ipAddrOf destination) := by
   have reached := stood.with_.reached
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
-  have run : ControlRun s.ip (ipStart s) r.ipLog st := by
-    unfold ipStart
-    rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact (at_.control.reasons reached.covered).control.any_start
+  have run : ControlRun s.ip (ipStart s) r.ipLog st :=
+    stood.with_.records.ipLog ▸ stood.with_.holds.control (at_.control.reasons reached.covered).control
   intro stays
   have keeps := stays.in_run run
   rw [stood.with_.holds.ip, ← stood.medium, ipAddrOf_eq] at keeps

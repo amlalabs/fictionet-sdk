@@ -76,7 +76,7 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   | waiting {s' es q}
       (control : ∀ T, r4 = [] ∨ T = s'.host.now.val → st.ControlOnlyAt c₀ T (.input (.ipv4 (wire p.val) (castOf link))))
       (left : LeftOwed (ipMem im) s.host (callNow now))
-      (full : s'.host.icmp.count.val ≤ s'.host.icmp.len.val)
+      (full : s'.host.icmp.most.val ≤ s'.host.icmp.len.val)
       (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (dated : r4 = [] ∨ s'.host.now.val = t ∧ ∃ e ∈ es, ipNativeRoutedTime c₀ e = some t)
       (obs : RoutedV4Obs c₀ es [] [] []) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) :
@@ -238,9 +238,10 @@ theorem RoutedV4Log.onTime
     (next : RoutedV4Log apart c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' i' q')
         (floor : 68 ≤ c₀.mtu.val)
     (heldNone : q'.held = none) (owed : OwedFits c₀ q'.owed)
+    (reports : ({ st with q := q' } : IpEvolvedState).ReportsGo c₀)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t :=
-  ipNativeRouted_onTime_of_runs floor log.runsInit log.sound next.runs heldNone owed timed
+  ipNativeRouted_onTime_of_runs floor log.runsInit log.sound next.runs heldNone owed reports timed
 
 /-- One more silent timely event after `es` shows `es` itself is timely. -/
 theorem routed_onTime_of_own {evD : IpNativeRoutedEv}
@@ -298,7 +299,7 @@ theorem RoutedV4Returned.reached {b : StackDriven.IpState im}
   exact ⟨view.close reads returned.ready next.runs next.kept next.latest next.errors next.control next.passed next.plain next.heard
       next.tail, ipOwnClock_at returned.suffix.at_call,
     log.onTime next (base.mtu ▸ (nativeConfigOk_mtu4_ge_68 inv.cfgOk).1) inv.heldNone (inv.owedFits base.mtu)
-      returned.suffix.at_call⟩
+      (base.reportsGo inv.six.held) returned.suffix.at_call⟩
 
 /-- A local native arrival is the full arrival clause on the relation. -/
 theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
@@ -362,7 +363,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
       (routes suffix obs ready) heard (.inl obs.none_back)
     exact ⟨.Done, s', run, trivial, Or.inl ⟨_, fun _ => view.close reads' ready next.runs next.kept next.latest next.errors
         next.control next.passed next.plain next.heard next.tail,
-      ipOwnClock_at suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call,
+      ipOwnClock_at suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) (base.reportsGo ready.inv.six.held) suffix.at_call,
       (fun no => by cases no), (fun _ no => by cases no)⟩⟩
   | @waiting _ es q1 asks left full suffix dated obs ready =>
     have settled := log.append (xs := []) suffix le obs rfl rfl .nil rfl
@@ -382,7 +383,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
       ⟨_, run, by rwa [ready.inv.ringFrozen, ready.inv.routed.messages], (asks _ (.inr rfl)).isEcho4⟩
     exact ⟨.Done, s', run, trivial, Or.inr ⟨rfl, waits left, _, allowed,
       view.close reads' ready next.runs next.kept next.latest next.errors next.control next.passed next.plain next.heard next.tail,
-      ipOwnClock_at suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call⟩⟩
+      ipOwnClock_at suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) (base.reportsGo ready.inv.six.held) suffix.at_call⟩⟩
   | @up u up _ es q1 suffix obs ready readUp returnable sender =>
     have next := log.append (xs := [.below (.Packet (.Ipv4 p link)), .up (.record u)]) suffix le obs
       (by simp [tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
@@ -395,7 +396,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
       exact clockAfter next.latest (suffix.after_le le) (Nat.le_max_left _ _) (suffix.clock.imp (·.1) (·.1))
     refine ⟨.Up u, s', run, trivial, Or.inl ⟨es, fun _ => view.close reads' ready next.runs next.kept next.latest next.errors
         next.control next.passed next.plain next.heard next.tail,
-      ipOwnClock_at suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call,
+      ipOwnClock_at suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) (base.reportsGo ready.inv.six.held) suffix.at_call,
       (fun no => by cases no), ?_⟩⟩
     intro u' same why back
     obtain rfl : u = u' := layer.Arrival.Up.inj same
@@ -451,7 +452,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
     have leAfter : s'.host.now.val ≤ t := le_of_eq atClock
     obtain ⟨onTime, came⟩ : OnTime r l es t t ∧ ∀ pr dg, u = .Upward (.Transport pr dg) →
         (∀ e ∈ l ++ es, e.partInside = false) → SenderCame4 ((l ++ es).flatMap (ipNativeRoutedBelow c₀)) (wire dg.packet.val) := by
-      obtain ⟨evC, qC, step, ids, below, above, time, six, heldNone, owed, rule, hands⟩ := read.completes
+      obtain ⟨evC, qC, step, ids, below, above, time, six, heldNone, owed, reports, rule, hands⟩ := read.completes
       have one : RoutedV4Suffix c₀ { st with q := q1 } (hostIds s'.host) t [evC] (hostIds s'.host) qC :=
         .one (st := { st with q := q1 }) step ids atClock atClock six time rule
       have runs := next.runs.append one.ids
@@ -462,7 +463,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
         rwa [takes_of_outside (by simpa using one.answered.outside), below, List.append_nil] at came
       rw [List.append_assoc] at runs
       exact routed_onTime_of_own below above time
-        (ipNativeRouted_onTime_of_runs floor log.runsInit log.sound runs heldNone owed (by
+        (ipNativeRouted_onTime_of_runs floor log.runsInit log.sound runs heldNone owed reports (by
           intro e member te when
           rcases List.mem_append.mp member with first | last
           · exact suffix.at_call e first te when

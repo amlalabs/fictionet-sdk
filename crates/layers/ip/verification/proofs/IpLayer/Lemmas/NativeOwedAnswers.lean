@@ -84,7 +84,7 @@ theorem native_revalidate6_answers (mem : Mem) (laws : MemLaws mem) (host : Host
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed mem host now .V6 = ok after ∧
       after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.size = host.icmp.size ∧
+      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ after.icmp.size = host.icmp.size ∧
       after.icmp.start = host.icmp.start ∧
       Owes mem after.icmp (nativeRechecked mem host .V6 (core.cmp.impls.OrdU64.max now host.now) frames) :=
   native_revalidate_owed_checked mem laws host now .V6 _
@@ -135,7 +135,7 @@ theorem native_revalidate4_answers (mem : Mem) (laws : MemLaws mem) (host : Host
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed mem host now .V4 = ok after ∧
       after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.size = host.icmp.size ∧
+      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ after.icmp.size = host.icmp.size ∧
       after.icmp.start = host.icmp.start ∧
       Owes mem after.icmp (nativeRechecked mem host .V4 (core.cmp.impls.OrdU64.max now host.now) frames) := by
   refine native_revalidate_owed_checked mem laws host now .V4 _ ?_ frames owed countBound

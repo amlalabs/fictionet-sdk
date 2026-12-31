@@ -99,6 +99,8 @@ theorem IpNativeRoutedStep.same_host {e : IpNativeRoutedEv} (step : IpNativeRout
           (Whole.step_agedAfter step :)
     | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact same rfl rfl rfl rfl rfl
     | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact same rfl rfl rfl rfl rfl
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact .of_fields ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl rfl rfl (.inl rfl)
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact .of_fields ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl rfl rfl (.inl rfl)
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact same rfl rfl rfl rfl rfl
     | _ => cases quiet
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact same rfl rfl rfl rfl rfl

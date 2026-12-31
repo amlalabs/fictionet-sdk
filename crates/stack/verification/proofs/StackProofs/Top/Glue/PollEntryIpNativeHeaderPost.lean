@@ -87,7 +87,7 @@ structure IpNativeHeaderPost
         out'.length = out.length ∧
         out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
         s'.host.now.val = max (Machines.callTime now) s.host.now.val ∧
-        s'.host.icmp.count = s.host.icmp.count ∧
+        s'.host.icmp.count = s.host.icmp.count ∧ s'.host.icmp.most = s.host.icmp.most ∧
         s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧ q'.owed = q.owed ∧
         (match rq.destination with
          | .V4 _ =>

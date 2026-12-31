@@ -37,10 +37,8 @@ private theorem path_held6_read (stood : Stood o s n state m g r) (rest : AtRest
   obtain ⟨st, run, routed, recorded⟩ := reached.record_hop6 reads
   obtain ⟨own, hops⟩ := recorded source
   have given (held : view.holds6 source = true) := own.trans held
-  have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := by
-    unfold IpNow ipStart
-    rw [holds.ip, records.ipLog]
-    exact ⟨st, run.any_start, here⟩
+  have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P :=
+    ⟨st, records.ipLog ▸ holds.control run, here⟩
   rw [← holds.ip] at own hops
   cases held : view.holds6 source with
   | false => exact .inl (now_ (by simpa [natBytes, held] using own))

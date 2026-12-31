@@ -131,21 +131,6 @@ private theorem takenStep_unreachable (step : TakenStep wide cfg ipChoices q ev 
       · rw [silent.1] at member; cases member
     all_goals first | exact (Bool.false_ne_true.symm six).elim | exact (List.not_mem_nil member).elim
 
-/-- A report about a group is no Destination Unreachable. -/
-private theorem frameFrom_silent (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6)
-    (told : List Whole.FromTransport) :
-    UnreachableTold told (call.frameFrom addrs4 addrs6).bytes := by
-  rintro n (about | about)
-  · have header := about.header
-    cases call <;> simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, igmpPacket_eq, mldPacket, byteAt, igmpHeader,
-        igmpHdr] at header
-      <;> exact absurd header (by decide)
-  · have version := about.version
-    have next := about.icmp
-    cases call <;> simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, igmpPacket_eq, mldPacket, byteAt, igmpHeader, igmpHdr,
-      v6NextHeader, nhIcmpv6] at version next
-      <;> exact absurd version (by decide)
-
 variable {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
 theorem ipNativeRoutedStep_unreachable (step : IpNativeRoutedStep c₀ st e st') (member : f ∈ owedMade e) :
@@ -160,7 +145,7 @@ theorem ipNativeRoutedStep_unreachable (step : IpNativeRoutedStep c₀ st e st')
     · exact absurd told.version (by rw [(carries4Reply_packet carries f member).2]; decide)
   cases e with
   | orderedExpire4 =>
-    obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
+    obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
     · cases member
     · exact timeout error cut carries member _
   | routedRedirect4 => cases member
@@ -180,18 +165,9 @@ theorem ipNativeRoutedStep_unreachable (step : IpNativeRoutedStep c₀ st e st')
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member
     | configuredExpire4 =>
-      obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
+      obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
       · cases member
       · exact timeout error cut carries member _
-    | setting ev =>
-      cases ev with
-      | group change =>
-        obtain ⟨_, _, born, _⟩ := step
-        replace member := Option.mem_toList.mp member
-        rw [born, IpGroupCall.bornIn] at member
-        split at member <;> cases member
-        exact frameFrom_silent _ _ _ _
-      | _ => cases member
     | _ => cases member
 
 /-- **A Destination Unreachable that the host owes is about a packet that a layer above handed back.** -/

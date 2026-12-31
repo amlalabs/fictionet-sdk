@@ -22,6 +22,7 @@ theorem NothingLeft.of_excused {o : Offsets} {s : Settings} {r : Records} {g : P
     (messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
       ((∀ address ∈ frameDestinations f, ¬ st.Keeps s.ip (s.medium = .Ip) (msOf clock) address) ∧
         (LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop)) ∨ noRoom)
+    (reports : IpNow s r fun st => st.due = [] ∨ noRoom)
     (answers : LinkNow s r fun q => (q.state.arp.owed = [] ∨ noRoom) ∧ (q.state.nd.owedNa = [] ∨ noRoom)) :
     NothingLeft o s r g noRoom full addressing clock where
   syns _ _ := ⟨.inr (.unsent (.refused refused)), fun _ _ _ _ _ => .inr (.inr (.unsent (.refused refused)))⟩
@@ -30,6 +31,7 @@ theorem NothingLeft.of_excused {o : Offsets} {s : Settings} {r : Records} {g : P
   resets _ _ _ _ _ := .refused refused
   datagrams _ _ _ _ := .inr (.inl refused)
   messages
+  reports
   answers
 
 /-- The clause `PollDoes.left` for a call in which the device refused a frame. -/
@@ -38,6 +40,7 @@ theorem left_of_refused {o : Offsets} {s : Settings} {r : Records} {step : Step}
     NothingLeft o s r g step.noRoom full step.addressing step.now := by
   obtain ⟨st, control, -⟩ := hold.control
   obtain ⟨q, runs, -⟩ := linkNow_of_holds hold
-  exact .of_excused (.inl refused) ⟨st, control, fun _ _ _ => .inr refused⟩ ⟨q, runs, .inr refused, .inr refused⟩
+  exact .of_excused (.inl refused) ⟨st, control, fun _ _ _ => .inr refused⟩ ⟨st, control, .inr refused⟩
+    ⟨q, runs, .inr refused, .inr refused⟩
 
 end StackAccept

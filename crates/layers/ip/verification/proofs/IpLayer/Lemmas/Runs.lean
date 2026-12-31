@@ -270,7 +270,7 @@ theorem step_completeReasm6_held {q q' : Whole.State} {k : Key} {full group out}
     (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasm6 k full group out) q') :
     Whole.Step cfg ch { q with held := some k } (.completeReasm6 k full group out) q' := by
   cases q; dsimp only at hq; subst hq
-  simp only [Whole.Step] at hs ⊢
+  simp only [Whole.Step, Whole.FragDrop6, Whole.Unplaced, Whole.State.taken, Whole.State.waiting, Whole.State.messages] at hs ⊢
   simpa using hs
 
 theorem step_completeReasmIcmp6_held {q q' : Whole.State} {k : Key} {now full group out act owe}

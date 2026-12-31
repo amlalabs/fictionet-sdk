@@ -106,6 +106,8 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | setting _ => exact IpLayerRuns.specInv_frame hinv (IpSettingStep.kept hs).reasm (IpSettingStep.kept hs).heldKey
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredExpire4 _ k _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_remove hinv k rfl rfl
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hc⟩ := hs
@@ -150,10 +152,12 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | setting ev =>
     cases ev with
     | anyIp => obtain ⟨_, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
-    | group => obtain ⟨_, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
+    | group => obtain ⟨_, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
     | timeout ms ok => obtain ⟨_, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredReconfig6 _ _ _ _ _ =>
@@ -272,10 +276,12 @@ theorem ipEvolvedStep_slots {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | setting ev =>
     cases ev with
     | anyIp => obtain ⟨_, rfl⟩ := hs; rfl
-    | group => obtain ⟨_, _, _, rfl⟩ := hs; rfl
+    | group => obtain ⟨_, rfl⟩ := hs; rfl
     | timeout => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp hs; split <;> rfl
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; rfl
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; rfl
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hc⟩ := hs
@@ -366,6 +372,12 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
   | configuredOutUnsent _ _ =>
     obtain ⟨_, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, rfl⟩ := h2
+    exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
+  | groupOut _ _ _ =>
+    obtain ⟨_, _, _, rfl⟩ := h1; obtain ⟨_, _, _, rfl⟩ := h2
+    exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
+  | groupOutUnsent _ _ _ =>
+    obtain ⟨_, _, rfl⟩ := h1; obtain ⟨_, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2

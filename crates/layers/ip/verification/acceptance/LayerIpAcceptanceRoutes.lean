@@ -86,7 +86,7 @@ private noncomputable def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
         path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
         reassembly_timeout_ms := 60000#u64, any_ip := anyIp, loopback := false,
         ipv4_id_key := Array.repeat 32#usize 0#u8 }
-      { queue := slOf [], bytes := slOf [], count := 0#usize, size := 0#usize, start := 0#usize,
+      { queue := slOf [], bytes := slOf [], count := 0#usize, most := 0#usize, size := 0#usize, start := 0#usize,
         len := 0#usize }
       (testHostTables r6) with
     v4_len := 2#usize

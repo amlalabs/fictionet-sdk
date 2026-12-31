@@ -76,7 +76,7 @@ private theorem AnsweringAt.written {g : Program} {clock : Int} {held : List (Na
   obtain ⟨entries, calls, order, again, k, -, wrote, all⟩ :=
     owed_messages_written run at_.reached at_.synced at_.medium ip (PublicReached.closed4 at_.reached at_.bare at_.came whole ip)
         waits
-      at_.silent at_.answering.owes icmp goes
+      at_.silent at_.answering.owes at_.answering.quiet icmp goes
   have sent : (wroteIn calls).filter isIcmp4 = (owed.map fun f => toWire f.bytes).take k := by
     have same := congrArg (List.map toWire) (show List.map ipWire _ = _ from wrote)
     simpa only [List.map_map, Function.comp_def, toWire_ipWire, List.map_id', List.map_take] using same

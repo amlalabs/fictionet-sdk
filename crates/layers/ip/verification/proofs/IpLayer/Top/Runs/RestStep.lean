@@ -277,7 +277,7 @@ theorem RestFollows.step (rest : RestFollows last st.q.owed) (hops : OwnHops st)
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, made, rfl⟩ := step
     refine rest.append ?_
-    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, _, _, _, error, cut, carries, -⟩
+    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, _, _, _, error, cut, carries, -⟩
     · trivial
     · exact (reply_error4 cut carries error).follows
   | routedRedirect4 _ k =>
@@ -339,20 +339,15 @@ theorem RestFollows.step (rest : RestFollows last st.q.owed) (hops : OwnHops st)
     | setting ev =>
       cases ev with
       | anyIp => obtain ⟨_, rfl⟩ := step; exact both (clean _ rfl)
-      | group change =>
-        obtain ⟨_, _, _, rfl⟩ := step
-        rw [change.state_owed st]
-        refine rest.append ?_
-        unfold IpGroupCall.bornIn
-        split
-        · exact ⟨fun later => absurd later (by rw [change.call.frameFrom_whole]; exact Bool.false_ne_true), trivial⟩
-        · trivial
+      | group => obtain ⟨_, rfl⟩ := step; exact rest
       | timeout _ ok => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact rest
     | configuredOut =>
       obtain ⟨_, queue, _, _, way, _, rfl⟩ := step
       rw [queue] at rest way
       exact rest.sent way
     | configuredOutUnsent => obtain ⟨_, queue, _, _, rfl⟩ := step; rw [queue] at rest; exact rest.gone
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact rest
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact rest
     | configuredExpire4 => cases ends
     | configuredReconfig6 =>
       obtain ⟨-, -, -, _, cases_⟩ := step

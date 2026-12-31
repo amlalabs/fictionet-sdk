@@ -14,12 +14,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {head : layer.Header (Frame U32)} {now : U64}
 
-/-- An offered header is that of the message at the head of the queue. -/
-theorem ip_prepare_some_front (laws : MemLaws mem)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (some head, after)) :
-    icmp.Icmp.front mem after.host.icmp = ok (some head) :=
-  (IpLayerMoves.prepare_deferral laws ran).2 head rfl
-
 /-- `prepare` offered `head`, and left the host as it is. -/
 def Offered (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (head : layer.Header (Frame U32)) : Prop :=
@@ -37,12 +31,16 @@ structure HeaderOf (head : layer.Header (Frame U32)) (f : StackBoundary.Frame) :
   hop : addrOf head.requested.next_hop = f.nextHop
   tos : head.requested.tos.val = f.tos
 
-/-- The first message owed is offered. -/
-theorem Offered.message (laws : MemLaws mem) (offered : Offered mem host head) {owed : List StackBoundary.Frame}
-    (owes : Owes mem host.icmp owed) : ∃ f rest, owed = f :: rest ∧ HeaderOf head f := by
+/-- The packet that goes next is offered. -/
+theorem Offered.front (laws : MemLaws mem) (offered : Offered mem host head) : Host.front mem host = ok (some head) := by
   obtain ⟨_, _, _, ran, rfl⟩ := offered
+  exact (IpLayerMoves.prepare_deferral laws ran).2 head rfl
+
+/-- With no report of a group due the first message owed is offered. -/
+theorem Offered.message (laws : MemLaws mem) (offered : Offered mem host head) (quiet : host.reports.len = 0#usize)
+    {owed : List StackBoundary.Frame} (owes : Owes mem host.icmp owed) : ∃ f rest, owed = f :: rest ∧ HeaderOf head f := by
   obtain ⟨_, read, empty, some_⟩ := front_spec mem _ _ owes
-  cases Library.ok_inj (read.symm.trans (ip_prepare_some_front laws ran))
+  cases Library.ok_inj (read.symm.trans (IpEffect.host_front_message mem quiet ▸ offered.front laws))
   cases owed with
   | nil => cases empty rfl
   | cons f rest =>

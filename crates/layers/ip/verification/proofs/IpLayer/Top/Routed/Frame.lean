@@ -27,7 +27,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- Whether `RoutedInv` has the field `f` of `IpInv0`, word for word. -/
 def sharedFld : Fld → Bool
   | .cfgOk | .redirGateway | .redirStands | .last6 | .reasm | .reasmV4Ok | .owedOk | .paths | .anyIp
-  | .routes4Empty | .routes6Empty | .six | .sixFit => false
+  | .routes4Empty | .routes6Empty | .noReports | .six | .sixFit => false
   | _ => true
 
 /-- One field of `RoutedInv`. A `base f` that `RoutedInv` does not have says nothing. -/
@@ -134,6 +134,9 @@ theorem routedInv_iff :
       | agedLe => exact h.agedLe
       | slotsFrozen => exact h.slotsFrozen
       | ringFrozen => exact h.ringFrozen
+      | placesFrozen => exact h.placesFrozen
+      | ringPos => exact h.ringPos
+      | waits => exact h.waits
       | dataRoom => exact h.dataRoom
       | reassemblyData4 => exact h.reassemblyData4
       | sound => exact h.sound
@@ -147,7 +150,7 @@ theorem routedInv_iff :
       | timeoutHalf => exact h.timeoutHalf
       | sixLen => exact h.sixLen
       | cfgOk | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owedOk | paths | anyIp
-      | routes4Empty | routes6Empty | six | sixFit => exact trivial
+      | routes4Empty | routes6Empty | noReports | six | sixFit => exact trivial
     | cfgOk => exact h.cfgOk
     | redirGateway => exact h.redirGateway
     | routeCache => exact h.routeCache
@@ -199,6 +202,9 @@ theorem routedInv_iff :
         agedLe := h (.base .agedLe),
         slotsFrozen := h (.base .slotsFrozen),
         ringFrozen := h (.base .ringFrozen),
+        placesFrozen := h (.base .placesFrozen),
+        ringPos := h (.base .ringPos),
+        waits := h (.base .waits),
         dataRoom := h (.base .dataRoom),
         reassemblyData4 := h (.base .reassemblyData4),
         sound := h (.base .sound),
@@ -320,18 +326,21 @@ theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       id6.Identifications}
     {frames : List StackBoundary.Frame} {more : List Nat} (last : o.1.last.val ≤ s.host.now.val)
     (owes : Owes mem o.2.2.1 (q.owed ++ frames)) (count : o.2.2.1.count = s.host.icmp.count)
+    (most : o.2.2.1.most = s.host.icmp.most)
     (size : o.2.2.1.size = s.host.icmp.size) (key : o.2.2.2.1.key = s.host.ident4.key)
     (limit : LimitInv o.1 (q.errors6 ++ more))
     (limit4 : o.2.1.tokens.val ≤ 10)
     {fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
     (counts : IpLayerId6.Counts6 o.2.2.2.2 fragmented)
-    (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes) :
+    (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes)
+    (places : Whole.State.taken { q with owed := q.owed ++ frames } ≤ q.slots) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := withOwed s.host o }
       { q with owed := q.owed ++ frames, errors6 := q.errors6 ++ more, sent6Frag := fragmented } :=
   routedInv_frame h [.limit, .limit4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4, .ident6]
     [.owed, .errors6, .sent6Frag]
-    (by ip_frame_same [count, size]) (by ip_frame_same) (by
+    (by ip_frame_same [count, most, size]) (by ip_frame_same) (by
       routed_frame_rest
+      case waits => exact places
       case limitLeNow => exact last
       case owed => exact owes
       case ident4Key => exact key.trans h.ident4Key
@@ -350,11 +359,12 @@ theorem RoutedInv.with_table (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (sound : ∀ e ∈ entries, IpLayerRuns.Sound e.2)
     (added : ∀ e ∈ entries, e ∈ q.reasm ∨ ∃ s d i, e.1 = .v6 s d i)
     (count : table.count = s.reasm.count) (data_max : table.data_max = s.reasm.data_max)
-    (holding : table.holding = s.reasm.holding) :
+    (holding : table.holding = s.reasm.holding) (places : Whole.State.taken { q with reasm := entries } ≤ q.slots) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with reasm := table } { q with reasm := entries } :=
   routedInv_frame h [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
     (by ip_frame_same [count, data_max, holding]) (by ip_frame_same) (by
       routed_frame_rest
+      case waits => exact places
       case reasm => exact ⟨cfg, holds⟩
       case sound => exact fun k r member => sound _ member
       case v4Live =>
@@ -367,11 +377,18 @@ theorem RoutedInv.with_table (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
 theorem RoutedInv.ending (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {table : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {kept : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
-    {cfg : HostConfig} (holds : IpLayerReassemble.ReasmInv mem cfg table kept) (part : ∀ e ∈ kept, e ∈ q.reasm)
+    {cfg : HostConfig} (holds : IpLayerReassemble.ReasmInv mem cfg table kept) (part : kept.Sublist q.reasm)
     (count : table.count = s.reasm.count) (data_max : table.data_max = s.reasm.data_max)
     (holding : table.holding = s.reasm.holding) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with reasm := table } { q with reasm := kept } :=
-  h.with_table holds (fun e member => h.sound e.1 e.2 (part e member)) (fun e member => .inl (part e member)) count
-    data_max holding
+  h.with_table holds (fun e member => h.sound e.1 e.2 (part.subset member)) (fun _ member => .inl (part.subset member))
+    count data_max holding ((taken_kept (q := q) (q' := { q with reasm := kept }) (.refl _) part.length_le).trans h.waits)
+
+/-- While a datagram is put together, the Time Exceeded it may come to has its place. -/
+theorem RoutedInv.place (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (some_ : 0 < q.reasm.length) :
+    s.host.icmp.len.val < s.host.icmp.count.val := by
+  have waits := h.waits
+  unfold Whole.State.taken Whole.State.waiting at waits
+  rw [h.placesFrozen, ← h.messages]; omega
 
 end IpLayerTop

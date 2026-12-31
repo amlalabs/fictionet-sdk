@@ -60,6 +60,7 @@ def ring :
   queue := ⟨.from [⟨50#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩] (by scalar_tac)⟩
   bytes := ⟨.from octets octets_fit⟩
   count := 1#usize
+  most := 1#usize
   size := 50#usize
   start := 0#usize
   len := 1#usize
@@ -135,7 +136,7 @@ theorem stays_owed_until (now : U64) :
 theorem four_looks (host : IpHost im) (now : U64) (fits : host.v4_len.val ≤ 4)
     (owes : Owes (ipMem im) host.icmp [owed]) (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed (ipMem im) host now .V4 = ok after ∧ after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ Owes (ipMem im) after.icmp [owed] :=
+      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ Owes (ipMem im) after.icmp [owed] :=
   revalidate_owed4_keeps6 (ipMem im) StackDriven.ipMem_laws host (addresses := host.v4.to_slice)
     (table := host.routes4.to_slice) rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl now owes (by decide) half
 
@@ -148,7 +149,7 @@ theorem six_looks (host : IpHost im) (now : U64) (holds : host.v6.val.take host.
     (owes : Owes (ipMem im) host.icmp [owed]) (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed (ipMem im) host now .V6 = ok after ∧
       after.icmp.len.val = if now.val < 3000 then 1 else 0 := by
-  obtain ⟨after, run, _, _, _, _, left⟩ := revalidate_owed6_static_spec (ipMem im) StackDriven.ipMem_laws host
+  obtain ⟨after, run, _, _, _, _, _, left⟩ := revalidate_owed6_static_spec (ipMem im) StackDriven.ipMem_laws host
     now host.v6.to_slice host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl off
     [owed] owes half
   refine ⟨after, run, ?_⟩

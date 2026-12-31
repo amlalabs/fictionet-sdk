@@ -45,17 +45,14 @@ theorem AccountedLog.answers {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U12
     {ctor : Whole.State → Prop} (run : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log st)
     (mtu : 34 ≤ c₀.mtu.val) {before after : List IpNativeRoutedEv} {e : IpNativeRoutedEv}
     (is_ : log = before ++ e :: after) (outside : insideOnly e = false) {f : StackBoundary.Frame} (made : f ∈ owedMade e)
-    (version : byteAt f.bytes 0 / 16 = 4) (station : v4Dst f.bytes / 2 ^ 28 ≠ 14) :
+    (version : byteAt f.bytes 0 / 16 = 4) :
     (∃ t, ipNativeRoutedTime c₀ e = some t) ∧
       ∃ p, Came4 ((before ++ [e]).flatMap (ipNativeRoutedBelow c₀)) p ∧ Answers4 p f.bytes := by
   obtain ⟨a, b, earlier, step, -, -, -, answered, returned, -⟩ := run.split is_
-  have called : ∀ change, e ≠ .evolved (.setting (.group change)) := by
-    rintro change rfl
-    exact station (IpSettingStep.group_hop4 step.1 made version).1
   have runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ before a :=
     runs_any_start earlier.runs
-  refine ⟨owedMade_timed made called, ?_⟩
-  rcases ipNativeRoutedStep_answers4 (ipNativeRoutedRuns_began4_below runs earlier.whole) step answered.block mtu made called
+  refine ⟨owedMade_timed made, ?_⟩
+  rcases ipNativeRoutedStep_answers4 (ipNativeRoutedRuns_began4_below runs earlier.whole) step answered.block mtu made
     (by omega) with came | ⟨now, p, link, why, owe, _, rule, -, reports⟩
   · rw [List.flatMap_append, List.flatMap_singleton]
     cases e with

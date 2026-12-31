@@ -42,11 +42,19 @@ structure RoutedV4Base
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.tried4 = r4
   routes6Eq : st.tried6 = r6
+  /-- The report of a group is as long for any address it leaves from. -/
+  dueFits : ∀ call ∈ st.due, ∀ addrs6, (call.frameFrom st.addrs4 addrs6).bytes.length ≤ c₀.mtu.val
 
 theorem RoutedV4Base.at_state
     {c₀ c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (q : Whole.State) : RoutedV4Base c₀ c e4 r4 r6 { st with q := q } :=
-  ⟨base.cfgBase, base.addrs4Eq, base.routes4Eq, base.routes6Eq⟩
+  ⟨base.cfgBase, base.addrs4Eq, base.routes4Eq, base.routes6Eq, base.dueFits⟩
+
+theorem RoutedV4Base.reportsGo
+    {c₀ c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6} {st : IpEvolvedState}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) {q : Whole.State} {addrs6 : List Cidr6} (held : q.six.held = addrs6.map cidr6Of) :
+    ({ st with q := q } : IpEvolvedState).ReportsGo c₀ :=
+  ⟨addrs6, held, fun call inside => base.dueFits call inside addrs6⟩
 
 theorem RoutedV4Base.mtu
     {c₀ c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6} {st : IpEvolvedState}

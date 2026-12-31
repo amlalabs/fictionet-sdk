@@ -45,7 +45,7 @@ private def hold6Fields (host : HostState) :=
     host.last6_until, host.routes4, host.routes6, host.want_wake,
     host.redirect4_src, host.redirect4_dst, host.redirect4_tos,
     host.redirect4_set, host.redirect4_gw, host.redirect4_router, host.groups4_len,
-    host.groups6_len, host.groups4, host.groups6, host.pmtu6,
+    host.groups6_len, host.groups4, host.groups6, host.reports, host.pmtu6,
     host.path_mtu_entries, host.has_pmtu4, host.has_pmtu6, host.ident4,
     host.ident6,
     host.link_mtu6, host.six.addresses, host.six.len,

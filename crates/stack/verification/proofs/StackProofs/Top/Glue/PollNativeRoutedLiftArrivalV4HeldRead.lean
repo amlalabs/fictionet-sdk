@@ -54,7 +54,8 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     RoutedIds c₀ { st with q := q } (hostIds s.host) evC { st with q := qC } (hostIds s.host) ∧
     ipNativeRoutedBelow c₀ evC = [] ∧ ipNativeRoutedAbove c₀ evC = [] ∧
     (ipNativeRoutedTime c₀ evC = none ∨ ipNativeRoutedTime c₀ evC = some t) ∧ evC.PreservesSix ∧
-    qC.held = none ∧ OwedFits c₀ qC.owed ∧ AnswerRule4 c₀ { st with q := q } evC
+    qC.held = none ∧ OwedFits c₀ qC.owed ∧
+    ({ st with q := qC } : IpEvolvedState).ReportsGo c₀ ∧ AnswerRule4 c₀ { st with q := q } evC
       { st with q := qC } ∧
     ∀ pr dg, u = .Upward (.Transport pr dg) →
       ∃ ev address, evC.rule = some (ev, address) ∧ handsUp4 ev = some (wire dg.packet.val)
@@ -278,7 +279,7 @@ theorem routed_v4_held_read
           · rw [UpNamed, (held.transportEq n dg unit).1, same.1, recv.2.1]
             exact .inl ⟨recv.1.1.2.1, rfl⟩
           · exact same.elim
-    completes := ⟨_, qRel, routedC, idsC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu,
+    completes := ⟨_, qRel, routedC, idsC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu, base.reportsGo invRel.six.held,
       answerRule4_quiet kind silent kept, fun pr dg unit => ⟨ev, (by unfold evC arrivalEv4; split <;> exact ⟨_, rfl⟩ :
         ∃ address, evC.rule = some (ev, address)).imp fun _ rule =>
           ⟨rule, by rw [(held.transportEq pr dg unit).1]; exact handsW pr dg unit⟩⟩⟩

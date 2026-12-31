@@ -26,16 +26,21 @@ theorem answerable6_tried (st : IpEvolvedState) : Answerable6 st = fun cfg p =>
   exact propext (exists_congr fun _ =>
     ⟨.same_rows nofun fun _ => mem_triedOrder.symm, .same_rows nofun fun _ => mem_triedOrder⟩)
 
-/-- The five reasons read off the native report are those of the text. -/
-theorem quietError6_reasons {cfg : HostConfig} {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
-    (quiet : IpLayerTop.QuietError6 cfg st.tried4 st.tried6 st.q now p group) :
-    StackAccept.QuietError6 cfg st now p group := by
-  rcases quiet with forbidden | limit | ring | noHop | noAddress
+/-- The reasons for which none may go, read off the native report, are those of the text. -/
+theorem noError6_reasons {cfg : HostConfig} {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
+    (none_ : IpLayerTop.NoError6 cfg st.tried4 st.tried6 st.q now p group) :
+    StackAccept.NoError6 cfg st now p group := by
+  rcases none_ with forbidden | limit | noHop | noAddress
   · exact .forbidden forbidden
   · exact .limit limit
-  · exact .ring ring
   · exact .noHop fun ⟨hop, first⟩ => noHop ⟨hop, first.same_rows nofun fun _ => mem_triedOrder.symm⟩
   · exact .noAddress noAddress
+
+/-- So are the reasons for silence about a refused datagram. -/
+theorem quietError6_reasons {cfg : HostConfig} {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
+    (quiet : IpLayerTop.QuietError6 cfg st.tried4 st.tried6 st.q now p group) :
+    StackAccept.QuietError6 cfg st now p group :=
+  quiet.elim (fun none_ => .noError (noError6_reasons none_)) .ring
 
 /-- The reasons for a silent end read off the native record are those of the text. -/
 theorem quietEnd6_reasons {st : IpEvolvedState} {now : Nat} {r : FictionetSpec.Ip.Host.Reassembly}
@@ -44,7 +49,7 @@ theorem quietEnd6_reasons {st : IpEvolvedState} {now : Nat} {r : FictionetSpec.I
   rcases quiet with first | overlap | ⟨z, first, quiet⟩
   · exact .noFirst first
   · exact .overlap overlap
-  · exact .noError z first (quietError6_reasons quiet)
+  · exact .noError z first (noError6_reasons quiet)
 
 /-- A step with the reason IP gives, about no refused datagram, is explained, and its message goes by its route. -/
 theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (past : List Nat)

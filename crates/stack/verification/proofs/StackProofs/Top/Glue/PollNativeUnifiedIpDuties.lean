@@ -28,7 +28,7 @@ theorem IpNativeUnifiedRel.finishes_of_recoverable {s : StackDriven.IpState im} 
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨_, _, _, finished⟩ := id can
   exact ipNativeRouted_finishes_of_not_overdue atSt.floor atSt.runs (.of_finishes finished)
-    atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) t fun over =>
+    atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) atSt.reportsGo t fun over =>
       ipNativeRouted_overdue_not_recoverable atSt.runsInit (fun k r inside _ => atSt.inv.sound k r inside) over can
 
 #print axioms IpNativeUnifiedRel.finishes_of_recoverable

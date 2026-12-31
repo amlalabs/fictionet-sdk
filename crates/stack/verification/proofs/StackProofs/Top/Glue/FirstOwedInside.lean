@@ -143,6 +143,14 @@ theorem first_owed_inside_apart {place : Usize} (first : tx.Stack.first_owed_ins
         rw [ite_eq_left both] at asked
         cases Library.ok_inj asked
 
+/-- One is found only where something is owed. -/
+theorem first_owed_inside_some {place : Usize} (first : tx.Stack.first_owed_inside lm.mem im.mem s = ok place)
+    (owed : place ≠ s.ip.host.icmp.len) : 0 < s.ip.host.icmp.len.val := by
+  refine Nat.pos_of_ne_zero fun none_ => owed ?_
+  unfold tx.Stack.first_owed_inside at first
+  rw [tx.Stack.first_owed_inside_loop, ite_eq_right (by scalar_tac)] at first
+  exact Library.ok_inj first ▸ UScalar.eq_of_val_eq none_.symm
+
 /-- **`Stack::first_owed_inside` finds the first message for the host itself that has not begun to leave.** -/
 theorem first_owed_inside_reads (at_ : RoutedAt (ipMem im) c₀ h s.ip st) {away : Bool}
     (medium : Stack.is_ip_medium lm.mem im.mem s = ok away) (apart : (s.ip.host.config.loopback && away) = false) :

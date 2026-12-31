@@ -1,7 +1,7 @@
 import IpLayer.Inv.Owes
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Top.HostReading
-import FictionetLayerIp.Groups.Host_room_for_error
+import FictionetLayerIp.Groups.Host_room_for_answer
 import CallTime
 
 /-! # The ICMP queue left by a room check -/
@@ -21,13 +21,14 @@ structure ReportRoomPost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (room : Bool) (settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (left : Whole.State) (drops : List StackBoundary.Frame) : Prop where
-  run : Host.room_for_error mem host now = ok (room, settled)
+  run : Host.room_for_answer mem host now = ok (room, settled)
   host_eq : settled = { host with icmp := settled.icmp, now := settled.now }
   clock : settled.now.val = if drops = [] then host.now.val else max (callNow now).val host.now.val
   state_eq : left = { q with owed := left.owed }
   went : WholeDrops (outgrown (q.cfg6 cfg) q.paths ·) q.owed drops left.owed
   room_eq : room = decide (left.messages < left.ring)
   count : settled.icmp.count = host.icmp.count
+  most : settled.icmp.most = host.icmp.most
   size : settled.icmp.size = host.icmp.size
   owes : Owes mem settled.icmp left.owed
   events : Rfc.Runs (· = q) (Whole.Step cfg ipChoices) (drops.map (Whole.Ev.outTooBig t)) left

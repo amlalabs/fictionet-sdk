@@ -58,7 +58,7 @@ theorem IpNativeUnifiedAt.close_v6
     (back : (∀ e ∈ es, HandsNoneBack c₀ e) ∨ Came c₀ (l ++ es)) (shows : UnifiedSuffix apart c₀ h xs es)
     (left : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six)
-    (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
+    (same : SameHeld s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
     (sync : (q'.aged = s'.host.now.val ∧ s'.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
@@ -70,7 +70,7 @@ theorem IpNativeUnifiedAt.close_v6
       OnTime r l (es ++ extra) t t ∧
       (s'.host.now.val = t → ∃ e ∈ es ++ extra, ipNativeRoutedTime c₀ e = some t) :=
   have outside := outside_of_each fun e inside => let ⟨_, event⟩ := events e inside; event.outside
-  atSt.close quiet outside back ids run shows left table settled limit4 redirect routes admitted timed sync fun plain fits =>
+  atSt.close quiet outside back ids run shows left table same limit4 redirect routes admitted timed sync fun plain fits =>
     have ⟨before, here⟩ := List.forall_mem_append.mp plain
     JudgedStep.hops4 run (fun e inside => let ⟨_, event⟩ := events e inside; event.ruled)
       (exempt_of_outside outside) here fits (atSt.defaultHops before)

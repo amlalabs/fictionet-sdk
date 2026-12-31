@@ -1,46 +1,38 @@
-import StackProofs.Top.Glue.PollPublicMulticastApplicationState
+import IpLayer.Lemmas.Wire
+import IpLayer.Top.Form.Groups
 
-/-! The source a group call writes is read from the addresses IP holds. -/
+/-! The source of a group's report is read from the addresses IP holds. -/
 
 open Aeneas Aeneas.Std Result
-open _root_.Ip.Calls (IpMemory)
-open fictionet_stack fictionet_layer_ip
-open FictionetSpec.Ip IpLayerWire
-open StackEffect.Tx (ipMem)
-open IpLayerTop
+open fictionet_layer_ip
+open FictionetSpec.Ip IpLayerWire IpLayerTop
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerMulticast
 
-variable {im : IpMemory}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem multicastSource4_run (ip : StackDriven.IpState im) (fits : ip.host.v4_len.val ≤ 4) :
-    (if ip.host.v4_len > 0#usize then do
-      let s ← (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4
+/-- The first IPv4 address of `held`, or 0.0.0.0 when there is none. -/
+def firstSource4 (held : List Cidr4) : U32 := (held.head?.map (·.address)).getD 0#u32
+
+theorem report_source4 {table : Slice Cidr4}
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok table) (fits : h.v4_len.val ≤ table.val.length) :
+    (if h.v4_len > 0#usize then do
+      let s ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4
       let c ← Slice.index_usize s 0#usize
       ok c.address
-    else ok 0#u32) = ok (multicastSource4 ip) := by
-  have len : ip.host.v4.val.length = 4 := by simp
-  by_cases held : ip.host.v4_len > 0#usize
-  · have pos : 0 < ip.host.v4_len.val := by scalar_tac
-    obtain ⟨c, hc, cv⟩ := ok_of_spec (Slice.index_usize_spec ip.host.v4.to_slice 0#usize
-      (by simp [Array.to_slice, Slice.length]))
-    have ref : Array.Insts.CoreConvertAsRefSlice.as_ref ip.host.v4 =
-      ok ip.host.v4.to_slice := rfl
-    simp only [held, ↓reduceIte, ref, hc, bind_ok]
-    have first : ip.host.v4.val[0]? = some c := by
-      rw [List.getElem?_eq_getElem (by omega), cv]; simp [Array.to_slice]
-    unfold multicastSource4 liveAddrs4
-    obtain ⟨n, hn⟩ : ∃ n, ip.host.v4_len.val = n + 1 := ⟨_, (Nat.succ_pred_eq_of_pos pos).symm⟩
-    cases shape : ip.host.v4.val with
-    | nil => rw [shape] at len; cases len
-    | cons e rest =>
-      rw [shape] at first
-      rw [hn, List.take_succ_cons, ← Option.some.inj first]
-  · have zero : ip.host.v4_len.val = 0 := by scalar_tac
-    simp only [held, ↓reduceIte]
-    simp [multicastSource4, liveAddrs4, zero]
+    else ok 0#u32) = ok (firstSource4 (table.val.take h.v4_len.val)) := by
+  unfold firstSource4
+  by_cases held : h.v4_len > 0#usize
+  · obtain ⟨c, hc, cv⟩ := ok_of_spec (Slice.index_usize_spec table 0#usize (by show 0 < table.val.length; scalar_tac))
+    have some_ : table.val[0]? = some c := cv ▸ List.getElem?_eq_getElem _
+    simp only [held, ↓reduceIte, read, hc, bind_ok]
+    rw [List.head?_take, ite_eq_right (by scalar_tac), List.head?_eq_getElem?, some_]
+    rfl
+  · have zero : h.v4_len.val = 0 := by scalar_tac
+    simp [held, zero]
 
 private theorem linkLocal_run (addr : U128) :
     ∃ b, multicast.is_link_local6 addr = ok b ∧
@@ -94,15 +86,11 @@ private theorem source6_loop (addresses : Slice Cidr6) (len : Usize)
       rw [List.drop_eq_nil_of_le (by rw [List.length_take]; omega)]
       simp [more, linkLocalSource6]
 
-theorem multicastSource6_run (ip : StackDriven.IpState im) (fits : ip.host.v6_len.val ≤ 4) :
-    Host.mld_report_source (ipMem im) ip.host = ok (multicastSource6 ip) := by
-  have len : ip.host.v6.val.length = 4 := by simp
+theorem report_source6 {table : Slice Cidr6}
+    (read : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok table) (fits : h.v6_len.val ≤ table.val.length) :
+    Host.mld_report_source mem h = ok (linkLocalSource6 (table.val.take h.v6_len.val)) := by
   unfold Host.mld_report_source
-  have ref : (ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip.host.v6 =
-    ok ip.host.v6.to_slice := rfl
-  have loop := source6_loop ip.host.v6.to_slice ip.host.v6_len
-    (by rw [Array.val_to_slice]; omega) _ 0#usize (Nat.le_refl _)
-  rw [ref, bind_ok, loop, Array.val_to_slice]
+  rw [read, bind_ok, source6_loop table h.v6_len fits _ 0#usize (Nat.le_refl _)]
   rfl
 
 /-- The MLDv2 source is `::` when no link-local address is held, and otherwise the first one. -/
@@ -131,10 +119,9 @@ theorem linkLocalSource6_cases : ∀ held : List Cidr6,
           · exact no
           · exact all x hx⟩
 
-theorem multicastSource6_valid (ip : StackDriven.IpState im) :
-    mldValidReportSource (multicastSource6 ip).bv := by
-  rcases linkLocalSource6_cases (liveAddrs6 ip) with ⟨none, -⟩ | ⟨_, _, _, -, eq, yes, -⟩
-  · exact .inr (by unfold multicastSource6; rw [none]; rfl)
-  · exact .inl (by unfold multicastSource6; rw [eq]; exact yes)
+theorem linkLocalSource6_valid (held : List Cidr6) : mldValidReportSource (linkLocalSource6 held).bv := by
+  rcases linkLocalSource6_cases held with ⟨none, -⟩ | ⟨_, _, _, -, eq, yes, -⟩
+  · exact .inr (by rw [none]; rfl)
+  · exact .inl (by rw [eq]; exact yes)
 
-end StackGlue.Poll
+end IpLayerMulticast

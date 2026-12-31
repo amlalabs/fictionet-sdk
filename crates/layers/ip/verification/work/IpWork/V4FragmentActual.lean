@@ -2,6 +2,7 @@ import IpWork.V4ReassembledCapacity
 import IpWork.ExpireKeyActual
 import IpWork.ArenaPlacementFrame
 import IpWork.SlotCapacityFrame
+import IpWork.UnplacedWork
 import IpWork.ReassemblyAllocate
 import IpWork.VersionReadWork
 import IpWork.ReassemblyWork
@@ -23,7 +24,7 @@ namespace fictionet_layer_ip.Counted
 private theorem reassembledBound_len_mono {n c size l l' v r g : Nat}
     (h : l ≤ l') : v4.reassembledBound n c size l v r g ≤
       v4.reassembledBound n c size l' v r g := by
-  have rounds := Nat.mul_le_mul_right icmp.Icmp.dropRound h
+  have room := roomForAnswerBound_mono h
   unfold v4.reassembledBound
   cost_norm
   omega
@@ -139,6 +140,12 @@ theorem v4.fragment_actual_work
                       bound_done_split
                     · intro _; exact Bounded.pure_le _ _
                   · intro _
+                    apply Bounded.bind_sub (Ip.unplaced.work memoryMemoryInst ip1 _) _ (by rw [hc]; bound_le)
+                    intro _ _ _
+                    rw [hc]
+                    apply Bounded.ite_same
+                    · intro _; exact Bounded.pure_le _ _
+                    intro _
                     apply Bounded.bind_sub (K₁ := 200 + 2 * N + 40 * ip.reasm.count.val)
                     · apply Bounded.mono (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _ N hMut)
                       rw [hc]

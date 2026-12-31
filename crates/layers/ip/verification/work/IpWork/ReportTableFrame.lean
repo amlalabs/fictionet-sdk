@@ -23,11 +23,11 @@ private theorem room_tables
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {room : Bool} {cost : Nat}
-    (run : (Host.room_for_error mem host now).run = ok ((room, settled), cost)) :
+    (run : (Host.room_for_answer mem host now).run = ok ((room, settled), cost)) :
     settled.v4_len = host.v4_len ∧ settled.v6_len = host.v6_len ∧
       settled.routes4_len = host.routes4_len ∧ settled.routes6_len = host.routes6_len ∧
       settled.groups4_len = host.groups4_len ∧ settled.groups6_len = host.groups6_len := by
-  rcases Host.room_for_error_ran run with rfl | ⟨_, ran⟩
+  rcases Host.room_for_answer_ran run with rfl | ⟨_, ran⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨v4, r4, g4, v6, r6, g6⟩ := Host.settle_owed_capacity_tables mem host now ran
     exact ⟨v4, v6, r4, r6, g4, g6⟩
@@ -78,26 +78,18 @@ theorem v6.report_table_sizes
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by
-  unfold v6.report at hRun
-  run_walk hRun
-  all_goals
-    first
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | rcases run_ite_result hRun with hRun | hRun
-  all_goals run_walk hRun
-  all_goals
-    first
-    | have ⟨av4, av6, ar4, ar6, ag4, ag6⟩ := v6.send_table_sizes _ _ _ _ _ _ _ hRun
-      obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
-        room_tables (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
-      exact ⟨av4.trans v4, av6.trans v6, ar4.trans r4, ar6.trans r6, ag4.trans g4, ag6.trans g6⟩
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      first
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
-          room_tables (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
-        exact ⟨v4, v6, r4, r6, g4, g6⟩
+  obtain ⟨start, checked, ends⟩ := v6.report_ran hRun
+  have ⟨v4, v6, r4, r6, g4, g6⟩ : start.v4_len = host.v4_len ∧ start.v6_len = host.v6_len ∧
+      start.routes4_len = host.routes4_len ∧ start.routes6_len = host.routes6_len ∧
+      start.groups4_len = host.groups4_len ∧ start.groups6_len = host.groups6_len := by
+    rcases checked with rfl | ⟨_, _, checked⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact room_tables checked
+  rcases ends with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
+  · exact ⟨v4, v6, r4, r6, g4, g6⟩
+  · exact ⟨v4, v6, r4, r6, g4, g6⟩
+  · obtain ⟨av4, av6, ar4, ar6, ag4, ag6⟩ := fictionet_layer_ip.Counted.v6.send_table_sizes _ _ _ _ _ _ _ sent
+    exact ⟨av4.trans v4, av6.trans v6, ar4.trans r4, ar6.trans r6, ag4.trans g4, ag6.trans g6⟩
 
 theorem v4.timed_out_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -114,8 +106,8 @@ theorem v4.timed_out_table_sizes
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (_now : Std.U64) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
-    (hRun : (v4.timed_out memoryMemoryInst host gathered «at» _now).run = ok (out, cost)) :
+  («at» : Std.Usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
+    (hRun : (v4.timed_out memoryMemoryInst host gathered «at»).run = ok (out, cost)) :
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by
@@ -123,16 +115,9 @@ theorem v4.timed_out_table_sizes
   run_walk hRun
   all_goals
     first
-    | have ⟨av4, av6, ar4, ar6, ag4, ag6⟩ := v4.send_table_sizes _ _ _ _ _ _ _ hRun
-      obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
-        room_tables (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
-      exact ⟨av4.trans v4, av6.trans v6, ar4.trans r4, ar6.trans r6, ag4.trans g4, ag6.trans g6⟩
+    | exact v4.send_table_sizes _ _ _ _ _ _ _ hRun
     | rw [(Counted.run_pure_value_ok hRun).1]
-      first
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | obtain ⟨v4, v6, r4, r6, g4, g6⟩ :=
-          room_tables (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
-        exact ⟨v4, v6, r4, r6, g4, g6⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem v6.timed_out_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

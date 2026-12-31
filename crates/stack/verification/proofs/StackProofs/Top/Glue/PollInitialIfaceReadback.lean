@@ -1,3 +1,4 @@
+import IpLayer.Top.OwesNone
 import LinkLayer.Lemmas.Arp.Hint.Coherent
 import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HasIpv4Broadcasts
@@ -134,7 +135,7 @@ theorem ip_new_initial_fields {im : IpMemory} {ipArenas : im.Arenas} {limits : f
       ipArenas = ok (some ip)) :
     ip.host.v4_len = 0#usize ∧ ip.host.v6_len = 0#usize ∧
     ip.host.config = initStackIpConfig mtu false ipv4Key ∧ ip.host.now = 0#u64 ∧
-    ip.host.icmp.len = 0#usize ∧
+    IpEffect.OwesNone ip.host ∧
     ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize ∧
     ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX ∧
@@ -145,10 +146,10 @@ theorem ip_new_initial_fields {im : IpMemory} {ipArenas : im.Arenas} {limits : f
     obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem im) _ _ _ _ _ _ _ _).mp hostNew
     obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (ipMem im) _ _ _ _).mp icmpNew
     rw [hostEq, host.outEq]
-    simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
+    simp [IpEffect.OwesNone, IpEffect.hostNewState, fictionet_layer_ip.reports.GroupReports.NONE, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
 
 theorem ip_configure6_empty_on_empty {im : IpMemory} (ip : ArrayIp im) (now : U64)
-    (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
+    (hv6 : ip.host.v6_len = 0#usize) (hicmp : IpEffect.OwesNone ip.host)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
     (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
     (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
@@ -182,7 +183,7 @@ theorem ip_configure6_empty_on_empty {im : IpMemory} (ip : ArrayIp im) (now : U6
     simp only [hlt, ↓reduceIte, Std.bind_ok]; rfl
   unfold fictionet_layer_ip.Ip.apply6
   rw [hv6Id, hhold false, Std.bind_ok, hhold true, Std.bind_ok]
-  simp only [hsgw, hsrt, hicmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  simp only [hsgw, hsrt, hicmp.2, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   simp only [lift, Std.bind_ok, ok.injEq]
   cases ip with
   | mk hst rsm =>
@@ -193,7 +194,7 @@ theorem ip_configure6_empty_on_empty {im : IpMemory} (ip : ArrayIp im) (now : U6
     subst hcfgGw6; subst hl6; subst hl6u; rfl
 
 theorem ip_configure6_empty_on_fresh {im : IpMemory} (ip : ArrayIp im) (now : U64)
-    (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
+    (hv6 : ip.host.v6_len = 0#usize) (hicmp : IpEffect.OwesNone ip.host)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
     (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
     (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
@@ -397,14 +398,11 @@ theorem stack_new_initial_parts {im : IpMemory} {ipArenas : im.Arenas}
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
         change fictionet_layer_ip.Ip.configured (ipMem im) ip = ok ipCfg at hipConf
         obtain ⟨_, _, configuredEq⟩ := native_configured_readback hipConf
-        have hicmpEmpty : ipCfg.host.icmp.len = 0#usize := by rw [configuredEq]; exact hipIcmp
+        have howesNone : IpEffect.OwesNone ipCfg.host := by rw [configuredEq]; exact hipIcmp
         obtain ⟨ipGw, hipGw, hconf⟩ := bindOk hconf
         obtain ⟨gw⟩ := set_gateway4_stages hipGw
-        have hkeptIcmp : gw.kept.icmp = ipCfg.host.icmp := by
-          have queueEq := congrArg fictionet_layer_ip.Host.icmp gw.kept_frame
-          exact queueEq
         have hrecheck := revalidate_empty_owed { ipCfg with host := gw.kept } 0#u64 .V4
-          (by change gw.kept.icmp.len = 0#usize; rw [hkeptIcmp]; exact hicmpEmpty)
+          (by change gw.kept.icmp.len = _; rw [gw.kept_frame]; exact howesNone.2)
         have hgwHost : ipGw.host = gw.kept := Library.ok_inj (gw.recheck.symm.trans hrecheck)
         have hunset : ipCfg.host.redirect4_set = false := by rw [configuredEq]
         obtain ⟨_, hown, htaken⟩ | ⟨hon, _, _⟩ := take_redirect4_host_readback gw.take

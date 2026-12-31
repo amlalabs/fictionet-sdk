@@ -60,7 +60,7 @@ private structure FreshBareIpStack (s : stackOn! lm im) : Prop where
   addressLimit : s.ip.host.address_limits.1 = 4#usize
   config : s.ip.host.config = initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key
   linkMtu6 : s.ip.host.link_mtu6 = 0#u32
-  icmpEmpty : s.ip.host.icmp.len = 0#usize
+  owesNone : IpEffect.OwesNone s.ip.host
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
   firstDefaults : s.ip.host.default4 = 0#usize ∧ s.ip.host.default6 = 0#usize
@@ -107,7 +107,7 @@ private theorem bare_ip_loopback_fresh (s : ifaceOn! lm im)
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem im) ip0 ipCfg cfgRun
   have fields : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize ∧
       s.stack.ip.host.address_limits.1 = 4#usize ∧ s.stack.ip.host.link_mtu6 = 0#u32 ∧
-      s.stack.ip.host.icmp.len = 0#usize ∧ s.stack.ip.host.routes4_len = 0#usize ∧
+      IpEffect.OwesNone s.stack.ip.host ∧ s.stack.ip.host.routes4_len = 0#usize ∧
       s.stack.ip.host.routes6_len = 0#usize ∧ s.stack.ip.host.six.len = 0#usize ∧
       s.stack.ip.host.six.gateway = 0#u128 ∧ s.stack.ip.host.six.router = 0#u128 ∧
       s.stack.ip.host.want_wake = core.num.U64.MAX ∧
@@ -127,7 +127,7 @@ private theorem bare_ip_loopback_fresh (s : ifaceOn! lm im)
         obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
         obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
         rw [← Result.ok_injective reasmNew]
-      simpa [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
+      simpa [IpEffect.OwesNone, reports.GroupReports.NONE, IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4] using reasmWake
   obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, resolution, noPmtu4, noRedirect,
     noPmtu6, reassembly⟩ := fields
@@ -168,7 +168,7 @@ private theorem bare_ip_loopback_fresh (s : ifaceOn! lm im)
     addressLimit := cap4
     config := initStackIpConfig_own cfgEq
     linkMtu6 := mtu6
-    icmpEmpty := quietIcmp
+    owesNone := quietIcmp
     routes4Empty := r4
     routes6Empty := r6
     firstDefaults := by rw [ipEq, configured.outEq]; exact (ip_new_first_defaults ipNew :)
@@ -227,7 +227,7 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
     rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
     apply ip_configure6_empty_on_empty
     · rw [applyConfig.outEq]; exact fresh.host6Empty
-    · rw [applyConfig.outEq]; exact fresh.icmpEmpty
+    · rw [applyConfig.outEq]; exact fresh.owesNone
     · rw [applyConfig.outEq]; change s.ip.host.config.gateway6 = _; rw [fresh.config]; rfl
     · rw [applyConfig.outEq]; rfl
     · rw [applyConfig.outEq]; rfl
@@ -347,7 +347,7 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact fresh.icmpEmpty) written)
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact fresh.owesNone.2) written)
       (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   · dsimp only [next]; split <;> exact source4
   · dsimp only [next]; split <;> (change out.link.medium = _; rw [copyLink]; exact fresh.medium)
@@ -396,8 +396,8 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
       · rw [copyLink]; exact fresh.noNotices
       · rw [copyLink]; exact fresh.linkOwed
       · rw [copyLink, copyNow]; exact fresh.linkClock
-      · rw [copyIp]; change configuredIp.host.icmp.len = _
-        rw [applyConfig.outEq]; exact fresh.icmpEmpty
+      · rw [copyIp]; change IpEffect.OwesNone configuredIp.host
+        rw [applyConfig.outEq]; exact fresh.owesNone
       · rw [copyIp]; change configuredIp.host.routes4_len = _
         rw [applyConfig.outEq]; exact fresh.routes4Empty
       · rw [copyIp]; change configuredIp.host.routes6_len = _

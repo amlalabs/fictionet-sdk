@@ -32,7 +32,7 @@ theorem Ip.end_slot_keeps_queue_capacity
   · cases version : slot.key.version
     · simp only [version] at report
       exact v4.timed_out_keeps_capacity (mem := mem) (host := { self.host with now := clock })
-        (out := ended) (gathered := self.reasm) (at_ := at_) (now := time) fits report
+        (out := ended) (gathered := self.reasm) (at_ := at_) fits report
     · simp only [version] at report
       exact v6.timed_out_keeps_capacity (mem := mem) (host := { self.host with now := clock })
         (out := ended) (gathered := self.reasm) (at_ := at_) (now := time) fits report

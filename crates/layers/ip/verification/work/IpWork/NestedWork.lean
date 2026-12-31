@@ -3,6 +3,7 @@ import IpWork.JoinWork
 import IpWork.ReassemblyAllocate
 import IpWork.SlotCapacityFrame
 import IpWork.UnitCapacity
+import IpWork.UnplacedWork
 import FictionetLayerIpCounted.v6_nested
 
 /-! # Work of keeping a packet made from fragments that is a fragment itself -/
@@ -51,12 +52,13 @@ theorem v6.nested_sizes (now : U64) («at» : Usize) (cast : fictionet_interface
     rw [(Counted.run_pure_value_ok h).1]
     have freed := reasm.Reassembly.free_count mem _ _ (by assumption)
     obtain ⟨count, size, len, own4, r4, g4, own6, r6, -⟩ := Ip.expire_key_capacity_sizes mem _ _ _ (by assumption)
-    have slot := v4.slot_for_count mem _ _ _ _ _ _ (by assumption)
-    dsimp only at freed count size len own4 r4 g4 own6 r6 slot
+    dsimp only at freed count size len own4 r4 g4 own6 r6
     rw [freed] at count len
     have queue :=
       Ip.expire_key_keeps_queue_capacity (mem := mem) (by assumption)
     refine ⟨?_, size, len, own4, r4, g4, own6, r6, queue⟩
+  · exact count
+  all_goals have slot := v4.slot_for_count mem _ _ _ _ _ _ (by assumption)
   · exact slot.trans count
   all_goals
     have joined := v6.join_count mem _ _ _ _ _ _ _ _ _ (by assumption)
@@ -115,6 +117,12 @@ theorem v6.nested.work (now : U64) («at» : Usize) (cast : fictionet_interface_
   have count := (Ip.expire_key_capacity_sizes mem _ _ _ hExpired).1
   dsimp only at count
   rw [freed] at count
+  apply Bounded.bind_sub (Ip.unplaced.work mem ip1 key) _ (by rw [count]; bound_le)
+  intro _ _ _
+  rw [count]
+  apply Bounded.ite_same
+  · exact fun _ => Bounded.pure_le _ _
+  intro _
   apply Bounded.bind_sub (v4.slot_for.work mem ip1.reasm key now v6.REASSEMBLY_MS N hMut) _ (by rw [count]; bound_le)
   rintro ⟨to_, r1⟩ _ hSlot
   have slot := v4.slot_for_count mem _ _ _ _ _ _ hSlot

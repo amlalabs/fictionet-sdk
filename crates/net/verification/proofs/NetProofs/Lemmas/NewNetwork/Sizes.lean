@@ -187,21 +187,23 @@ private theorem needs_iff {limits : NetLimits} {need : fictionet_net.net.limits.
     {placed : TcpSizes → sockets.layout.TcpPlaces} (each : ∀ asked, PlacesFor asked (placed asked)) {octets : Nat} :
     Needs limits octets ↔ EnoughForAll (blocksOf limits need placed) octets := by
   obtain ⟨tcp, udp, neighbours, notices, reassembly, messages, bytes⟩ := lengths
-  rw [blocksOf, messages]
+  rw [blocksOf]
   constructor
-  · rintro ⟨_, _, _, _, _, _, _, places, tcp', udp', neighbours', notices', reassembly', bytes', all⟩
+  · rintro ⟨_, _, _, _, _, _, _, _, places, tcp', udp', neighbours', notices', reassembly', messages', bytes', all⟩
     obtain rfl := one_number tcp' tcp
     obtain rfl := one_number udp' udp
     obtain rfl := one_number neighbours' neighbours
     obtain rfl := one_number notices' notices
     obtain rfl := one_number reassembly' reassembly
+    obtain rfl := one_number messages' messages
     obtain rfl := one_number bytes' bytes
     rwa [places_one each places] at all
   · intro all
     have places : List.Forall₂ (fun (group : Usize × TcpSizes) row => PlacesFor group.2 row) limits.tcp.val
         (limits.tcp.val.map fun group => placed group.2) :=
       List.forall₂_map_right_iff.mpr (List.forall₂_same.mpr fun _ _ => each _)
-    exact ⟨_, _, _, _, _, _, _, places, tcp, udp, neighbours, notices, reassembly, bytes, by rwa [places_one each places]⟩
+    exact ⟨_, _, _, _, _, _, _, _, places, tcp, udp, neighbours, notices, reassembly, messages, bytes,
+      by rwa [places_one each places]⟩
 
 /-- `octets` counts the entries of the UDP sockets after the groups, and `Needs` before them. -/
 private theorem Sums.entries_first {first tcp udp : List (Usize × Type × Usize)} {last} {sum : Option Usize}
@@ -282,8 +284,7 @@ theorem Needs.cost {limits : NetLimits} {octets : Nat} {cost : ℕ∞} (needs : 
     groups_cost (each := fun asked => queueCost Borrowed (queued asked) + queueCost Borrowed (queued asked)) fun group => by
       simp only [udpBlocks, queueCost, sized, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, nsmul_add]; abel]
   have one : (1#usize : Usize).val = 1 := rfl
-  have ⟨_, _, _, _, _, messages, _⟩ := lengths
-  simp only [messages, linkCost, ipCost, memoryCost, rowsCost, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one, one_nsmul]
+  simp only [linkCost, ipCost, memoryCost, rowsCost, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one, one_nsmul]
   abel
 
 end NetAccept

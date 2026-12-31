@@ -95,7 +95,7 @@ theorem reached_ip {state : p.State} {m : PublicModel p} (reached : PublicReache
 theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}
     (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (run : ControlRun s.ip (ipStart s) m.ipLog st) :
     IpInForce state.ifaceState.stack.ip st :=
-  (reached_ip reached).in_force (ip ▸ ControlRun.runs run)
+  (reached_ip reached).in_force (ip ▸ IpLayerTop.runs_any_start run.runs)
 
 /-- A native run of the reached IP log reads the actual static address and route tables. -/
 theorem _root_.StackGlue.Poll.IpNativeUnifiedRel.routing_read {im : IpMemory}
@@ -125,7 +125,7 @@ theorem ip_routing_read {state : p.State} {m : PublicModel p} {s : Settings} {st
       st.gateway4 = liveGateway4 state.ifaceState.stack.ip ∧
       st.routes4 = liveRoutes4 state.ifaceState.stack.ip ∧
       st.routes6 = liveRoutes6 state.ifaceState.stack.ip := by
-  have recorded := ControlRun.runs run
+  have recorded := IpLayerTop.runs_any_start run.runs
   rw [ip] at recorded
   exact (reached_ip reached).routing_read recorded
 

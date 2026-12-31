@@ -36,7 +36,7 @@ theorem ip_deferred_for_effect {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem s now
       retry = ok done) :
     ∃ u front, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem s now = ok u ∧
-      icmp.Icmp.front mem u.host.icmp = ok front ∧
+      Host.front mem u.host = ok front ∧
       done = { u with retry := front.elim u.retry fun unit => some (unit.requested.next_hop, retry) } := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at run
   obtain ⟨u, put, run⟩ := Library.bind_ok_inv run

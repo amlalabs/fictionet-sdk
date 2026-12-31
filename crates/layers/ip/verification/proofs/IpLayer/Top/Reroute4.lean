@@ -19,6 +19,7 @@ structure Reroute4Post
     (src dst : U32) (tos : U8) (gw : U32) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.reroute4 mem q src dst tos gw = ok q'
   count_eq : q'.count = q.count
+  most_eq : q'.most = q.most
   size_eq : q'.size = q.size
   owes : Owes mem q' (moveOwed
     (rerouteFrame ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)) fs)
@@ -37,7 +38,7 @@ theorem reroute4_spec
     ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4Post mem q fs src dst tos gw q' := by
   obtain ⟨held, holds, rfl⟩ := hO
   obtain ⟨queue, loop, moved⟩ := reroute4_loop_spec ml src dst tos gw q held 0#usize (Nat.zero_le _) holds hadd
-  refine ⟨{ q with queue := queue }, { run := ?_, count_eq := rfl, size_eq := rfl, owes := ⟨_, moved, ?_⟩ }⟩
+  refine ⟨{ q with queue := queue }, { run := ?_, count_eq := rfl, most_eq := rfl, size_eq := rfl, owes := ⟨_, moved, ?_⟩ }⟩
   · unfold icmp.Icmp.reroute4
     simp only [loop, bind_ok, uncurry_apply_pair]
   · let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩

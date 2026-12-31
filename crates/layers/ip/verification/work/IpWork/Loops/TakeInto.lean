@@ -58,7 +58,7 @@ theorem icmp.Icmp.take_into.work (i : Usize) (out : Slice U8) (N : Nat)
 
 private theorem icmp.Icmp.take_into_loop_sizes (next : Usize) (out) (cost : Nat)
     (h : (icmp.Icmp.take_into_loop mem self next).run = ok (out, cost)) :
-    out.2.2.1 = self.count ∧ out.2.2.2.1 = self.size ∧ out.2.2.2.2.2 = self.len := by
+    out.2.2.1 = self.count ∧ out.2.2.2.2.1 = self.size ∧ out.2.2.2.2.2.2 = self.len := by
   generalize hk : self.len.val - next.val = k
   induction k using Nat.strong_induction_on generalizing self next cost with
   | _ k ih =>

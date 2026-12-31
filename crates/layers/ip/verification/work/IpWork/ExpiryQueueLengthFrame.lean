@@ -48,7 +48,7 @@ theorem Ip.end_slot_queue_len_le
     | split at hHost
       all_goals
         first
-        | have hf := v4.timed_out_queue_len_le memoryMemoryInst _ _ _ _ _ _ hHost
+        | have hf := v4.timed_out_queue_len_le memoryMemoryInst _ _ _ _ _ hHost
           exact hf
         | have hf := v6.timed_out_queue_len_le memoryMemoryInst _ _ _ _ _ _ hHost
           exact hf

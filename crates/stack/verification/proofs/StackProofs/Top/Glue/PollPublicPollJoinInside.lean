@@ -1,3 +1,4 @@
+import IpLayer.Top.Multicast.ReportsAt
 import StackProofs.Effect.Tx.InsideNotDue
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollPublicPollJoinInsideOwed
@@ -75,9 +76,11 @@ theorem publicJoined_ended {ticked ended}
   refine ⟨publicJoined_ip at_ fun ⟨since, was⟩ => ⟨(settled since).1, by rw [here, most], was.2⟩, here,
     (within ▸ expired.earliest) early, (IpLayerTop.expire_keeps_routing ends).routing.trans (IpLayerTop.set_now_keeps_routing ticks).routing, ?_⟩
   have was : IpLayerQueue.framesOwed _ s.stack.ip.host.icmp = _ := atSt.inv.owed.framesOwed
+  have reports : ended.host.reports = s.stack.ip.host.reports := (congrArg (·.reports) expired.host).trans
+    (IpLayerTop.reports_of_groupsRead (IpLayerTop.LocalCall.ticks ticks).kept.settled.groupsRead)
   unfold ipLeft IpLayerExpire.ipBurst
-  rw [expired.at_.inv.owed.framesOwed, was]
-  exact expired.work
+  rw [expired.at_.inv.owed.framesOwed, was, reports]
+  exact Nat.add_le_add_right expired.work _
 
 /-- What IP owes the host itself is settled in the joined layers. -/
 private theorem publicJoined_settles (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
@@ -106,21 +109,26 @@ private theorem publicJoined_settles (udpLaws : PublicUdpLawfulSince p) (linked 
     have medium := StackEffect.is_ip_medium_eq s.stack
     cases apart : m.base.ipCfg.loopback && _ with
     | false =>
-      rw [show ended_.host.icmp.count.val = _ from publicIp_ring (publicIp_inside (older := fun _ => True) (fun _ => trivial)
-          since)] at inside
+      obtain ⟨_, ⟨⟨⟨_, _, _, _, _, _, atEnd⟩, -⟩, -⟩, -⟩ := id since
       obtain ⟨routed, fewer, _, more, joined, heard, hears, left⟩ :=
-        publicJoined_drained udpLaws linked related rfl within medium apart (takes medium apart) inside here id
+        publicJoined_drained udpLaws linked related rfl within medium apart (takes medium apart) inside atEnd.inv.owed.len_le here id
           (publicJoined_ip (s := { s with stack := { s.stack with ip := ended_ } }) joined
             (publicIp_opens (m := m) (older := OwesLeaving { s.stack with ip := ended_ }) fun atSt => .of_leaves atSt.inv.owed fun f
                 leaves =>
               atSt.leaves_away (s := { s.stack with ip := ended_ }) ⟨_, medium, atSt.loopback_eq ▸ apart⟩ (fun _ => here) leaves))
       have slots := inside.run.keeps_ip (Kept := fun ip => IpLayerExpire.activeSlots (StackEffect.Tx.ipMem p.ip) ip =
-        IpLayerExpire.activeSlots (StackEffect.Tx.ipMem p.ip) _) (fun _ held => held) rfl
+        IpLayerExpire.activeSlots (StackEffect.Tx.ipMem p.ip) _ ∧ ip.host.reports = ended_.host.reports)
+        (fun call held => ⟨held.1, (IpLayerTop.reports_of_groupsRead call.kept.settled.groupsRead).trans held.2⟩) ⟨rfl, rfl⟩
       refine ⟨routed.trans ended, fewer.elim (fun same => by cases same; exact .inl ⟨rfl, less⟩) fun fewer => .inr ?_, _, more,
         by simpa using joined, heard, hears, left.1 later, _, .ended ticks ends, left.2⟩
-      have := fewer.2 _ rfl
+      have shorter := fewer.2 _ rfl
+      have frames : IpLayerQueue.framesOwed (StackEffect.Tx.ipMem p.ip) ended_.host.icmp = _ := atEnd.inv.owed.framesOwed
+      have messages : _ = ended_.host.icmp.len.val := atEnd.inv.owed.messages
+      have least : ended_.host.icmp.len.val ≤ IpLayerQueue.framesOwed (StackEffect.Tx.ipMem p.ip) ended_.host.icmp := by
+        rw [frames, ← messages]; exact List.length_filter_le _ _
       unfold ipLeft IpLayerExpire.ipBurst at less ⊢
-      dsimp only at slots less this ⊢
+      dsimp only [joinedView] at slots less shorter ⊢
+      rw [slots.1, slots.2]
       omega
     | true =>
       obtain ⟨_, ⟨⟨rel, -⟩, -⟩, -⟩ := since

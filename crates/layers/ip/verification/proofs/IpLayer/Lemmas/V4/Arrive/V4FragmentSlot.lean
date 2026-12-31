@@ -243,6 +243,7 @@ theorem v4_fragment_free_drop
         (by
           ip_frame_rest
           case reasm => exact hrinv_f
+          case waits => exact (taken_fewer hpw_rest hrest_sub).trans hinv.waits
           case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (hrest_sub _ hm0) hv40
           case sound => exact fun k0 r0 hm0 => hinv_eff.sound k0 r0 (hrest_sub _ hm0)
           case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (hrest_sub _ hm0)

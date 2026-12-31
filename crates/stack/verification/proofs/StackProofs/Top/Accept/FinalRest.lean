@@ -34,6 +34,7 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
   resets := by simpa only [or_self] using resets_at_rest stood rest
   datagrams := by simpa only [or_self, false_or] using datagrams_at_rest stood rest
   messages := by simpa only [or_false] using messages_at_rest stood (stood.lower rest)
+  reports := by simpa only [or_false] using reports_at_rest stood (stood.lower rest)
   answers := by simpa only [or_false] using answers_at_rest stood (stood.lower rest)
 
 #print axioms nothing_left_at_rest
@@ -55,8 +56,10 @@ theorem Stood.left_full {state : p.State} {m : PublicModel p} {g : Program} {clo
     (stood : Stood codeOffsets s n state m g r) (rest : LowerAtRest state (msOf clock)) {noRoom full : Prop} (is : full) :
     NothingLeft codeOffsets s r g noRoom full addressing clock :=
   have ⟨st, control, waits⟩ := messages_at_rest stood rest
+  have ⟨st', control', none_⟩ := reports_at_rest stood rest
   have ⟨q, runs, replies, notices⟩ := answers_at_rest stood rest
-  .of_excused (.inr is) ⟨st, control, fun f more first => .inl (waits f more first)⟩ ⟨q, runs, .inl replies, .inl notices⟩
+  .of_excused (.inr is) ⟨st, control, fun f more first => .inl (waits f more first)⟩ ⟨st', control', .inl none_⟩
+    ⟨q, runs, .inl replies, .inl notices⟩
 
 variable {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
 

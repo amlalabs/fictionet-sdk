@@ -1,8 +1,11 @@
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 import FictionetLayerIpCounted.icmp_Icmp_pop_into
 import IpWork.FixedWrites
+import IpWork.Loops.GroupReports
 import IpWork.ReadV4
 import IpWork.ReadV6Helpers
+import IpWork.TickCapacityFrame
+import IpWork.WriteReport
 
 /-! # Work of copying from the queue to a caller buffer -/
 
@@ -41,9 +44,10 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.
     (self : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (out : Slice U8) {N : Nat}
     (hBytes : ∀ a view, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok view → view.length ≤ N) :
     Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem self now out)
-      (3000 + 20 * N + out.length) := by
+      (12000 + 20 * N + out.length + 2 * self.host.v6_len.val) := by
   have hPop := fun q => icmp.Icmp.pop_into.work mem q out hBytes
+  have sizes := fun t h c => @Host.tick_capacity_sizes _ _ _ _ _ _ _ _ _ _ _ mem self.host now t h c
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-  bound_done
+  bound_done_split
 
 end fictionet_layer_ip.Counted

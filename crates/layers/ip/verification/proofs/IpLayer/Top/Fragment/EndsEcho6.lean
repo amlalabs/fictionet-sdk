@@ -24,14 +24,17 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 private theorem RoutedAt.echo_room (at_ : RoutedAt mem c₀ h s st) (again : callNow now = now)
     (clock : s.host.now = now) :
     ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = st.q.aged ∧
-      (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) = ok host := by
-  split
-  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, -, late, -⟩ :=
+      Host.room_for_answer mem s.host now = ok (decide (q.messages < q.ring), host) := by
+  by_cases full : s.host.icmp.len >= s.host.icmp.most
+  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, -, -, late, -⟩ :=
       at_.settles now now.val
     have late : host.now = now :=
       late.elim (·.2.trans clock) fun late => UScalar.eq_of_val_eq (by rw [late, again, clock, max_self])
-    exact ⟨host, _, ⟨settled, ⟨before, drops, between, .inr late⟩, redirect, idle, rfl, rfl, rfl⟩, late, rfl, run⟩
-  · exact ⟨s.host, st.q, .start at_, clock, rfl, rfl⟩
+    exact ⟨host, _, ⟨settled, ⟨before, drops, between, .inr late⟩, redirect, idle, rfl, rfl, rfl⟩, late, rfl, by
+      rw [IpEffect.room_for_answer_full full run]; simp only [settled.inv.room_iff]⟩
+  · have free := not_le.mp full
+    exact ⟨s.host, st.q, .start at_, clock, rfl, by
+      rw [IpEffect.room_for_answer_free free, decide_eq_true (at_.inv.room_iff.mpr free)]⟩
 
 open scoped Classical in
 /-- The host has no answer to the message, and the rules ask for none. -/
@@ -128,23 +131,18 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   have aged' := aged'.trans aged
   have at2 := quieted.left
   rw [room, bind_ok] at run
-  obtain ⟨host', act, owe, fragmented, told⟩ := v6_echo_told at2.inv (aged'.trans (congrArg _ time.symm))
+  by_cases fits_ : q.messages < q.ring
+  swap
+  · refine ⟨host, by rw [run, decide_eq_false fits_]; rfl, held.dropped at_ quieted time aged' to_ key
+      (.inr ⟨_, _, done, accepted.2.1, by omega, .inl ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩⟩)⟩
+  rw [decide_eq_true fits_] at run
+  obtain ⟨host', act, owe, fragmented, told⟩ := v6_echo_told at2.inv fits_ (aged'.trans (congrArg _ time.symm))
     at_.takenFor6_held message.toPlaced6 accepted.2.1 clean means true
-  have left := told.left at2
+  have left := told.left at2 fits_
   have redirect := hostSameCore_redirOf told.core
   have time' : host'.now = now := told.core.now_eq.trans time
   have ids : hostIds host' = hostIds host := hostIds_same told.core.ident4 told.core.now_eq
   refine ⟨host', run.trans told.run, ?_⟩
-  by_cases fits_ : q.messages < q.ring
-  swap
-  · obtain ⟨rfl, -⟩ := told.full at2.inv fits_
-    cases told.silence rfl
-    refine held.dropped at_ ⟨by simpa using left,
-      by rw [ids]; exact quieted.first.imp fun _ run => ⟨run.1, run.2.1, .inr time'⟩, redirect.trans quieted.redirect,
-      by rw [ids]; exact quieted.idle, quieted.same⟩ time'
-      aged' to_
-      key (.inr ⟨_, _, done, accepted.2.1, by omega,
-        .inl ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩⟩)
   refine held.ends at_ quieted aged' to_ (ev := .completeReasmIcmp6 now.val k (wire made.val) group .none act owe)
     (router := selectRoute6 h.routes6 header.source now) (fun gw picked => ⟨header.source.bv, ?_⟩) (by not_sets_host)
     id rfl rfl rfl (fun qx with_ => takenStep_of_plain rfl
@@ -154,7 +152,7 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   · have := selectRoute6_longest h.routes6 header.source now
     rwa [picked] at this
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
-  · have answer := told.answer fits_
+  · have answer := told.answer
     dsimp only at answer
     rw [time] at answer
     rw [with_.state_eq]

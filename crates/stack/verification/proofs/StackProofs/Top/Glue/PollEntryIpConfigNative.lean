@@ -377,7 +377,7 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState im} (hb :
     hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed hb.icmpCountHalf
   have four : ip.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
   rw [four] at post
-  obtain ⟨run, same, kept, table, given_, router, -, ⟨held, read, installed⟩, room, halves, -, -, owes⟩ := post
+  obtain ⟨run, same, kept, table, given_, router, -, ⟨held, read, installed⟩, room, halves, -, -, -, owes⟩ := post
   obtain rfl : ip'.host.v6.to_slice = held := Result.ok_injective read
   rw [Array.val_to_slice] at installed
   refine ⟨ip', run, ?_⟩

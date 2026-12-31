@@ -122,7 +122,7 @@ theorem bare_ip_loopback_pull_phase_quiet
 
 theorem BareIpLoopbackStackQuiet.inside {s : stackOn! lm im} (quiet : BareIpLoopbackStackQuiet s) :
     tx.Stack.inside_due lm.mem im.mem s = ok false :=
-  StackEffect.Tx.inside_due_idle quiet.ipIcmpLen (by rw [quiet.lastNow, quiet.ipReasmEarliest]; decide)
+  StackEffect.Tx.inside_due_idle quiet.ipOwesNone.2 (by rw [quiet.lastNow, quiet.ipReasmEarliest]; decide)
 
 /-- Quiet `lower_drain` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_lower_drain_idle
@@ -138,7 +138,7 @@ theorem bare_ip_loopback_lower_drain_idle
     rw [LinkEffect.advance_eq, LinkEffect.advancedLink_at (by rw [hQuiet.lastNow]; exact Nat.zero_le _)]
   have hNeedIp : tx.Stack.needs_ip_drain lm.mem im.mem ifc.stack = ok false := by
     unfold tx.Stack.needs_ip_drain reasm.Reassembly.wake
-    rw [hQuiet.ipIcmpLen, hQuiet.ipRoutes4Len, hQuiet.ipRoutes6Len,
+    rw [hQuiet.ipOwesNone.1, hQuiet.ipOwesNone.2, hQuiet.ipRoutes4Len, hQuiet.ipRoutes6Len,
       hQuiet.ipReasmEarliest, hQuiet.ipWantWake, hQuiet.lastNow, u64_max_eq]
     simp only [lift, Std.bind_ok, ok.injEq]
     decide
@@ -156,7 +156,7 @@ theorem bare_ip_loopback_lower_drain_idle
     rw [hStackLinkEta, hNeedIp, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hPmtu, Std.bind_ok, Std.bind_ok]; rfl
-  exact StackGlue.lower_drain_of_run (.idle hStep)
+  exact StackGlue.lower_drain_of_run (.idle hStep (.inr (IpEffect.not_ready_empty hQuiet.ipOwesNone)))
 
 /-- `tx.Stack.tx_ip_header` succeeds with a 20-byte IPv4 header for any TCP
 request from `192.0.2.1` to `192.0.2.1` of payload at most `1480` bytes. -/

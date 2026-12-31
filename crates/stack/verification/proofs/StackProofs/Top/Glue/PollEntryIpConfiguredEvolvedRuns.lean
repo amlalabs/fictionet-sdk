@@ -56,6 +56,8 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
   | setting _ => exact ipEvolved_overdue_congr (IpSettingStep.kept hs).reasm hov
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
+  | groupOut _ _ _ => obtain ⟨_, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
+  | groupOutUnsent _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     obtain ⟨k, r, hm, hu, hl⟩ := hov

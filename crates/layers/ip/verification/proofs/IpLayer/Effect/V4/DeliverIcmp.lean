@@ -102,12 +102,10 @@ theorem deliver_icmp_eq
         let kind ← Slice.index_usize message 0#usize
         if kind = 8#u8 then do
           let ours ← castOurs arrived.cast
-          if ours then
-            if host.icmp.len >= host.icmp.count then do
-              let host1 ← Host.settle_owed mem host now
-              if host1.icmp.len >= host1.icmp.count then ok (fictionet_core.layer.Arrival.Done, host1)
-              else echoAnswered mem now h message p host1
-            else echoAnswered mem now h message p host
+          if ours then do
+            let (room, host1) ← Host.room_for_answer mem host now
+            if room then echoAnswered mem now h message p host1
+            else ok (fictionet_core.layer.Arrival.Done, host1)
           else do
             let host1 ← ticked4 mem host now
             ok (fictionet_core.layer.Arrival.Done, host1)

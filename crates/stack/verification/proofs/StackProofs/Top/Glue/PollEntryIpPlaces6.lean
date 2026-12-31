@@ -108,7 +108,7 @@ private theorem runs_places6 {Ev : Type} {Step : IpEvolvedState → Ev → IpEvo
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) Step l st) :
     st.places6 = six₀.places := by
   induction runs with
-  | nil start => exact start.1.2.2.2.2.2.1
+  | nil start => exact start.1.2.2.2.2.2.2.1
   | snoc _ step ih => exact (keeps step).trans ih
 
 theorem ipNativeEvolvedRuns_places6 {l : List IpEvolvedEv}

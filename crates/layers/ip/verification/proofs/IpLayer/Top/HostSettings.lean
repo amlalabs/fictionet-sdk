@@ -43,8 +43,10 @@ theorem step_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
   cases q'
   subst same
   cases e
-  all_goals simpa [Step, State.owe, State.cfg6, room6, State.keep, Aged, FragDrop4, Queued6, PathReported, HeldReleased,
-    HeldReleasedCache4, State.messages] using step
+  all_goals
+    simp [Step, State.owe, State.cfg6, room6, Aged, FragDrop4, FragDrop6, Queued6, PathReported, HeldReleased,
+      HeldReleasedCache4] at step ⊢
+    exact step
 
 /-- A step with other IPv6 addresses and router in the state is one with the state's own. -/
 theorem step_of_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev} {six : Six}

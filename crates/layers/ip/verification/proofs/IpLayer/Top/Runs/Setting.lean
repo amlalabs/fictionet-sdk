@@ -49,7 +49,7 @@ theorem IpSettingStep.kept {c₀ : Config} {st st' : IpEvolvedState} {ev : IpSet
     (step : IpSettingStep c₀ st ev st') : IpSettingKept st st' := by
   cases ev with
   | anyIp => obtain ⟨_, rfl⟩ := step; constructor <;> rfl
-  | group => obtain ⟨_, _, _, rfl⟩ := step; constructor <;> rfl
+  | group => obtain ⟨_, rfl⟩ := step; constructor <;> rfl
   | timeout =>
     obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp step
     split <;> constructor <;> rfl

@@ -22,11 +22,13 @@ theorem v6.keep_sizes (now : U64) (cast : fictionet_interface_packets.LinkCast) 
   all_goals
     rw [(Counted.run_pure_value_ok h).1]
     obtain ⟨count, size, len, own4, r4, g4, own6, r6, -⟩ := Ip.expire_key_capacity_sizes mem _ _ _ (by assumption)
-    have slot := v4.slot_for_count mem _ _ _ _ _ _ (by assumption)
     have queue :=
       Ip.expire_key_keeps_queue_capacity (mem := mem) (by assumption)
     refine ⟨?_, size, len, own4, r4, g4, own6, r6, queue⟩
-  all_goals first
+  · exact count
+  all_goals
+    have slot := v4.slot_for_count mem _ _ _ _ _ _ (by assumption)
+    first
     | exact slot.trans count
     | (have joined := v6.join_count mem _ _ _ _ _ _ _ _ _ (by assumption)
        have placed := reasm.Reassembly.place_count mem _ _ _ _ _ _ _ (by assumption)
@@ -47,6 +49,7 @@ theorem v6.keep.work (now : U64) (cast : fictionet_interface_packets.LinkCast) (
         ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val ip.host.icmp.count.val) := by
   have hExpire := fun key t => Ip.expire_key_actual_work mem ip key t N hRef hMut fits
   have hSizes := fun st key t out c h => (Ip.expire_key_capacity_sizes mem (out := out) (cost := c) st key t h).1
+  have hUnplaced := fun ip key => Ip.unplaced.work mem ip key
   have hSlot := v4.slot_for_count mem
   have hSlotWork := fun r key t tout => v4.slot_for.work mem r key t tout N hMut
   have hPlace := fun r j start data overlaps => reasm.Reassembly.place.work mem r j start data overlaps N hRef hMut

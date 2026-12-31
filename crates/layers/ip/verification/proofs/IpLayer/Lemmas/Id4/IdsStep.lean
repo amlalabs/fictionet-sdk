@@ -108,10 +108,18 @@ private theorem counted_owe_atomic (owe : List StackBoundary.Frame)
     split
     · rename_i d is
       have none_ := atomic f List.mem_cons_self d is
-      exact h.owe (waits := True) (fun _ _ => trivial) (fun na => absurd none_ na)
-        { atomic := fun _ => rfl, given := fun na => absurd none_ na, written := fun na => absurd none_ na,
-          used := fun na => absurd none_ na, keeps := fun _ => le_rfl, other := fun na => absurd none_ na }
+      exact h.owe (waits := True) (fun _ _ => trivial) (absurd none_) (.of_atomic none_)
     · exact h.oweNone
+
+/-- A message that draws from no counter leaves at once. -/
+theorem Ids4.Counted.sendAtomic {f : StackBoundary.Frame} {life : Nat} (h : i.Counted cap counter a)
+    (atomic : ∀ d, owedDatagram4 ch f = some d → Ipv4Atomic d) (alive : 0 < life) :
+    i.Counted cap counter (a.send ((owedDatagram4 ch f).toList.map fun d => (i.now, life, d))) := by
+  cases is : owedDatagram4 ch f with
+  | none => exact h
+  | some d =>
+    exact h.send (waits := True) (fun _ _ => trivial) (absurd (atomic d is)) (.of_atomic (atomic d is)) alive
+      (absurd (atomic d is))
 
 /-- Messages become owed. -/
 theorem Ids4.Owes.counted {waits : Prop} {owe : List StackBoundary.Frame} (o : i.Owes cap counter ch waits i' owe)

@@ -38,6 +38,8 @@ structure Answering (g : Program) (clock : Int) (held : List (Nat × Nat)) (most
   routes : RoutesByProgram (ipAdmissionView stack.ip.host) stack.last_now g clock
   nets : netsOf (ipAdmissionView stack.ip.host).addresses4 = held
   owes : Owes (ipMem p.ip) stack.ip.host.icmp owed
+  /-- No report of a group goes before them. -/
+  quiet : stack.ip.host.reports.len = 0#usize
   errors : ErrorsWithin stack.ip.host.limit4 (past.filter notEcho).length
   ports : ∀ port, NoSocket g port → PortFree p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows port
 
@@ -55,9 +57,9 @@ theorem AsksAnswer.packet {f : List U8} (plain : AsksAnswer g held most f) : Pla
   · exact none_.1
   · exact none_.1
 
-/-- IP has the places for owed messages that it started with. -/
+/-- IP has the places for replies that it started with. -/
 theorem owed_places {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    (starts : ∀ q, m.base.ipStart q → 4 ≤ q.ring) : 4 ≤ state.ifaceState.stack.ip.host.icmp.count.val := by
+    (starts : ∀ q, m.base.ipStart q → 4 ≤ q.ring) : 4 ≤ state.ifaceState.stack.ip.host.icmp.most.val := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
   obtain ⟨_, start, same⟩ := routedRuns_ring at_.runs.runs
   rw [← at_.inv.ringFrozen, same]
@@ -87,13 +89,13 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
       rw [List.filter_append, List.length_append, List.filter_singleton, show notEcho frame.val = true by simp [notEcho, echo]] at counts
       refine ⟨⟨packet, ?_⟩, at_.errors.1, at_.errors.2.trans (Nat.add_le_add_left (Nat.le_of_succ_le_succ counts) _)⟩
       exact none_.imp (fun udp => ⟨udp.2.1, udp.2.2.1, udp.2.2.2.1, udp.2.2.2.2.1, at_.ports _ udp.2.2.2.2.2⟩) (·.2)) ran
-  obtain ⟨kept, owes, leaves⟩ := left
+  obtain ⟨kept, owes, reports, leaves⟩ := left
   have routes := at_.routes.kept kept.settings
   have nets : netsOf (ipAdmissionView stack.ip.host).addresses4 = netsOf e4 :=
     (congrArg (fun h => netsOf (h.1.1.1.val.take h.1.1.2.val)) kept.settings).trans at_.nets
   have now : stack.ip.host.now = state.ifaceState.stack.last_now :=
     UScalar.eq_of_val_eq (by rw [kept.clock, time, Nat.max_eq_left reached.lower.ready.ipClock])
-  refine ⟨owed', ⟨limit ▸ at_.limit, ?_, nets, owes, ?_, fun port none_ => ?_⟩, ?_⟩
+  refine ⟨owed', ⟨limit ▸ at_.limit, ?_, nets, owes, by rw [reports]; exact at_.quiet, ?_, fun port none_ => ?_⟩, ?_⟩
   · rw [(deliver_frame_keeps_fields _ ran).1]; exact routes
   · have whole : word frame.val 6 % 16384 = 0 := by rcases packet.2.2.2.2.2.1 with zero | zero <;> rw [zero]
     rw [List.filter_append, List.length_append]

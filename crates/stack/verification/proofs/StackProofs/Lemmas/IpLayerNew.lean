@@ -158,8 +158,8 @@ private theorem ip_checks {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) :
     exact ⟨fun ⟨_, _, _, _, here⟩ => by omega,
       fun here => ⟨by simp, ⟨by omega, by omega⟩, Nat.le_refl _, by omega, by omega⟩⟩
   rw [validIff, asked.data, asked.messages]
-  exact ⟨fun ⟨⟨⟨one, few⟩, room⟩, fitted⟩ => ⟨room, one, few, replies ▸ (fit room).mp fitted⟩,
-    fun suits => ⟨⟨⟨suits.one, suits.few⟩, suits.room⟩, (fit suits.room).mpr (replies ▸ suits.octets)⟩⟩
+  exact ⟨fun ⟨⟨⟨more, few⟩, room⟩, fitted⟩ => ⟨room, more, few, replies ▸ (fit room).mp fitted⟩,
+    fun suits => ⟨⟨⟨suits.more, suits.few⟩, suits.room⟩, (fit suits.room).mpr (replies ▸ suits.octets)⟩⟩
 
 /-- The checks that `Ip::new` makes of the limits `ip_layer` asks for and of the arenas pass exactly when the arenas suit
 the MTU. -/

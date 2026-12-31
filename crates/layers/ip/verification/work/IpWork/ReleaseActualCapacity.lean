@@ -34,8 +34,8 @@ theorem Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release_actual_capacity_w
           self.host.routes4_len.val self.host.groups4_len.val +
         fictionet_proto_ip.Counted.decodeInputBound N +
         v6.reportBound self.host.icmp.size.val self.host.v6_len.val self.host.routes6_len.val +
-        roomForErrorBound self.host.icmp.count.val) := by
-  have room := roomForErrorBound_mono fits
+        roomForAnswerBound self.host.icmp.count.val) := by
+  have room := roomForAnswerBound_mono fits
   have h4 := v4.refused_capacity_work memoryMemoryInst
   have h6 := v6.refused_capacity_work memoryMemoryInst
   have hRel := reasm.Reassembly.release.work memoryMemoryInst self.reasm hWrite

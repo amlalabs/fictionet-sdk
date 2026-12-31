@@ -1,14 +1,9 @@
-import IpLayer.Effect.PayloadMax6
-import IpLayer.Lemmas.ReportRoomPost
-import IpLayer.Top.Routed.Config
-import IpLayer.Lemmas.Host.StaticRouteSelection
-import IpLayer.Lemmas.Queue.LimitTake
-import IpLayer.Lemmas.V6.Send.V6SendSpec3
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
+import IpLayer.Lemmas.V6.Send.V6ReportFrom
 
-/-! # IPv6 ICMPv6 send, report, and Parameter Problem (`v6.send`, `v6.report`, `v6.parameter`)
+/-! # IPv6 ICMPv6 errors (`v6.report`)
 
-This file: `v6_report_inner_spec_3`, `v6_report_spec_3`, `v6_report_spec`, `v6_fixed_header_prefix`. -/
+This file: `v6_report_spec_3`, `v6_report_spec`, `v6_fixed_header_prefix`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4 IpLayerFrontFitting Machines
@@ -20,9 +15,8 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-- Shared inner body of `v6.report` after the source and group checks have passed,
-for a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
-theorem v6_report_inner_spec_3
+/-- `v6.report` once the source of the packet and its groups have passed. -/
+private theorem report_chosen6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (gw : U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
@@ -34,398 +28,50 @@ theorem v6_report_inner_spec_3
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hpath : e6.held ≠ [] → ∀ to_, ∃ path, Host.payload_max6 mem host to_ = ok path ∧ 1240 ≤ path.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
+    (most : host.icmp.most.val ≤ host.icmp.count.val)
     (hlim : LimitInv host.limit q.errors6)
     (hmono : host.limit.last.val / 100 ≤ now.val / 100)
-    (inv0 inv1 inv2 : Slice U8) (fixed : fictionet_proto_ip.ipv6.Fixed)
-    (hnh6 : Host.next_hop6 mem host fixed.source =
-      ok ((hop6Of gw e6 fixed.source).map fun y => .V6 (core.num.U128.to_be_bytes y)))
-    (hsrc_nz : fixed.source ≠ 0#u128) (hsrc_nl : fixed.source ≠ 1#u128)
-    (hsrc_nm : multicast6 (natBytes 16 fixed.source.val) = false)
-    (hdst_nl : fixed.destination ≠ 1#u128)
-    (rep : v6.Report6)
+    (inv0 inv1 inv2 : Slice U8) (source destination : U128)
+    (hnh6 : Host.next_hop6 mem host source =
+      ok ((hop6Of gw e6 source).map fun y => .V6 (core.num.U128.to_be_bytes y)))
+    (hsrc_nz : source ≠ 0#u128) (hsrc_nl : source ≠ 1#u128) (hsrc_nm : multicast6 (natBytes 16 source.val) = false)
+    (hdst_nl : destination ≠ 1#u128)
+    (rep : v6.Report6) (place : rep.timeout = true → host.icmp.len.val < host.icmp.count.val)
     (hrep_msg : (∃ code : U8, code.val ≤ 6 ∧ rep.error = .V6DestinationUnreachable code) ∨
       (∃ code : U8, code.val ≤ 1 ∧ rep.error = .V6TimeExceeded code) ∨
       (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr)) :
-    let invoking : Std.Array (Slice U8) 3#usize := Array.make 3#usize [inv0, inv1, inv2]
-    let fullInv := wire (inv0.val ++ inv1.val ++ inv2.val)
-    ∃ (h' : _) (owe : Option StackBoundary.Frame) (ring : _) (left : Whole.State)
-        (drops : List StackBoundary.Frame),
+    ∃ h' owe ring left drops,
       (do
-        let b2 ← v6.Host.own6 mem host fixed.destination
-        if b2 then
-          let o1 ← Host.next_hop6 mem host fixed.source
-          let b3 := core.option.Option.is_none o1
-          if b3 then ok host
-          else do
-            let (hasRoom, settled) ← Host.room_for_error mem host now
-            if hasRoom then do
-              let (b4, l) ← icmp.Limit.take settled.limit now
-              if b4 then do
-                let i ← v6.MTU_MIN - v6.HEADER
-                let room ← i - 8#usize
-                let first ← v6.cut inv0 room
-                let s1 ← Array.index_usize invoking 1#usize
-                let i1 := Slice.len first
-                let i2 ← room - i1
-                let second ← v6.cut s1 i2
-                let s2 ← Array.index_usize invoking 2#usize
-                let i3 := Slice.len first
-                let i4 ← room - i3
-                let i5 := Slice.len second
-                let i6 ← i4 - i5
-                let third ← v6.cut s2 i6
-                v6.send mem { settled with limit := l } (fixed.source, fixed.destination) rep.error
-                  (Array.make 3#usize [first, second, third])
-              else ok { settled with limit := l }
-            else ok settled
-        else if host.v6_len > 0#usize then
-          let s1 ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6
-          let c0 ← Slice.index_usize s1 0#usize
-          let o1 ← Host.next_hop6 mem host fixed.source
-          let b3 := core.option.Option.is_none o1
-          if b3 then ok host
-          else do
-            let (hasRoom, settled) ← Host.room_for_error mem host now
-            if hasRoom then do
-              let (b4, l) ← icmp.Limit.take settled.limit now
-              if b4 then do
-                let i ← v6.MTU_MIN - v6.HEADER
-                let room ← i - 8#usize
-                let first ← v6.cut inv0 room
-                let s2 ← Array.index_usize invoking 1#usize
-                let i1 := Slice.len first
-                let i2 ← room - i1
-                let second ← v6.cut s2 i2
-                let s3 ← Array.index_usize invoking 2#usize
-                let i3 := Slice.len first
-                let i4 ← room - i3
-                let i5 := Slice.len second
-                let i6 ← i4 - i5
-                let third ← v6.cut s3 i6
-                v6.send mem { settled with limit := l } (fixed.source, c0.address) rep.error
-                  (Array.make 3#usize [first, second, third])
-              else ok { settled with limit := l }
-            else ok settled
+        let own ← v6.Host.own6 mem host destination
+        if own then reportFrom6 mem host now inv0 inv1 inv2 rep source destination
+        else if host.v6_len > 0#usize then do
+          let s ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6
+          let first ← Slice.index_usize s 0#usize
+          reportFrom6 mem host now inv0 inv1 inv2 rep source first.address
         else ok host) = ok h' ∧
-      ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops ∧
-      HostSameCore host h' ∧
-      h'.limit.last.val ≤ max host.limit.last.val now.val ∧
-      Owes mem h'.icmp (left.owed ++ owe.toList) ∧
-      h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
-      LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
-      match owe with
-      | none =>
-          (e6.held = [] ∧ h' = host) ∨
-          (hop6Of gw e6 fixed.source = none ∧ h' = host ∧
-            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
-              ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv → from_ = fixed.destination)) ∨
-          (ring.len.val = ring.count.val ∧ h' = { host with icmp := ring }) ∨
-          ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
-      | some f =>
-          Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ Goes6 (hop6Of gw e6 fixed.source) fixed.source f ∧
-          Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) fixed.destination.bv (BitVec.ofNat 128 (v6Src f.bytes)) ∧
-          ∃ pk x,
-            (match rep.error with
-             | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv (fullInv.take 1232)
-             | .V6TimeExceeded code => x = .timeExceeded code.bv (fullInv.take 1232)
-             | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
-             | _ => False) ∧
-            (∀ cfg6 : Ipv6Config, (∀ n, cfg6.recognizesOption n = false) → Ipv6Encodes cfg6 pk f.bytes) ∧
-            Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header ∧
-            pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
-            Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
-  intro invoking fullInv
+      ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
+      Told6From (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now rep (wire (inv0.val ++ inv1.val ++ inv2.val)) source
+        destination host h' ring owe := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := haddr6
-  obtain ⟨b_own, hown_ok, hown_val⟩ := ok_of_spec (own6_spec mem host s6 hs6 hs6le fixed.destination)
+  obtain ⟨b_own, hown_ok, hown_val⟩ := ok_of_spec (own6_spec mem host s6 hs6 hs6le destination)
   rw [hs6eq] at hown_val
-  -- Helper for executing the route + queue + rate-limit + send block with a chosen source `from_ ∈ e6.held`:
-  have hfrom_step : ∀ (from_ : U128),
-      (∃ e ∈ e6.held, e.address = from_) →
-      ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv → from_ = fixed.destination) →
-      ∃ (h' : _) (owe : Option StackBoundary.Frame) (ring : _) (left : Whole.State)
-        (drops : List StackBoundary.Frame),
-        (do
-          let o1 ← Host.next_hop6 mem host fixed.source
-          let b3 := core.option.Option.is_none o1
-          if b3 then ok host
-          else do
-            let (hasRoom, settled) ← Host.room_for_error mem host now
-            if hasRoom then do
-              let (b4, l) ← icmp.Limit.take settled.limit now
-              if b4 then do
-                let i ← v6.MTU_MIN - v6.HEADER
-                let room ← i - 8#usize
-                let first ← v6.cut inv0 room
-                let s1 ← Array.index_usize invoking 1#usize
-                let i1 := Slice.len first
-                let i2 ← room - i1
-                let second ← v6.cut s1 i2
-                let s2 ← Array.index_usize invoking 2#usize
-                let i3 := Slice.len first
-                let i4 ← room - i3
-                let i5 := Slice.len second
-                let i6 ← i4 - i5
-                let third ← v6.cut s2 i6
-                v6.send mem { settled with limit := l } (fixed.source, from_) rep.error
-                  (Array.make 3#usize [first, second, third])
-              else ok { settled with limit := l }
-            else ok settled) = ok h' ∧
-        ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops ∧
-        HostSameCore host h' ∧
-        h'.limit.last.val ≤ max host.limit.last.val now.val ∧
-        Owes mem h'.icmp (left.owed ++ owe.toList) ∧
-        h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
-        LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
-        match owe with
-        | none =>
-            (e6.held = [] ∧ h' = host) ∨
-            (hop6Of gw e6 fixed.source = none ∧ h' = host ∧
-              ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
-                ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv → from_ = fixed.destination)) ∨
-            (ring.len.val = ring.count.val ∧ h' = { host with icmp := ring }) ∨
-            ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
-        | some f =>
-            Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-            f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ Goes6 (hop6Of gw e6 fixed.source) fixed.source f ∧
-            Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) fixed.destination.bv (BitVec.ofNat 128 (v6Src f.bytes)) ∧
-            ∃ pk x,
-              (match rep.error with
-               | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv (fullInv.take 1232)
-               | .V6TimeExceeded code => x = .timeExceeded code.bv (fullInv.take 1232)
-               | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
-               | _ => False) ∧
-              (∀ cfg6 : Ipv6Config, (∀ n, cfg6.recognizesOption n = false) → Ipv6Encodes cfg6 pk f.bytes) ∧
-              Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header ∧
-              pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
-              Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
-    intro from_ ⟨ef, hef_mem, hef_eq⟩ hfrom_uni
-    have he6_ne : e6.held ≠ [] := fun hnil => by rw [hnil] at hef_mem; cases hef_mem
-    cases hcase : hop6Of gw e6 fixed.source with
-    | none =>
-      rw [hcase, Option.map_none] at hnh6
-      refine ⟨host, none, _, q, [], ?_, .unneeded, hostSameCore_refl host, le_max_left _ _, by simpa using howes, rfl, rfl,
-        by simpa using hlim, Or.inr (Or.inl ⟨rfl, rfl, from_, ⟨ef, hef_mem, hef_eq⟩, hfrom_uni⟩)⟩
-      exact v6_step_bind hnh6 rfl
-    | some nh =>
-      have hsend6 := hnh6
-      rw [hcase, Option.map_some] at hnh6
-      obtain ⟨ring, left, drops, room, checked⟩ := checks
-      have owes := checked.owes
-      have count := checked.count
-      have size := checked.size
-      dsimp only at owes count size
-      let settled := { host with icmp := ring }
-      have prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops :=
-        .checked checked
-      have hcap : settled.icmp.count.val + settled.icmp.count.val ≤ Usize.max := by
-        change ring.count.val + ring.count.val ≤ Usize.max
-        rwa [count]
-      have roomNative : room = decide (ring.len < ring.count) := by
-        have ran := checked.run
-        unfold Host.room_for_error at ran
-        obtain ⟨after, _, ran⟩ := Library.bind_ok_inv ran
-        have same := Library.ok_pair_inj ran
-        have fits := same.1
-        change decide (after.icmp.len < after.icmp.count) = room at fits
-        rw [same.2] at fits
-        exact fits.symm
-      cases room with
-      | false =>
-        have hfull_eq : ring.len.val = ring.count.val := by
-          have notRoom := of_decide_eq_false roomNative.symm
-          have := owes.len_le
-          have : ¬ ring.len.val < ring.count.val := notRoom
-          omega
-        refine ⟨settled, none, ring, left, drops, ?_, prefix_, hostSameCore_with_icmp host ring count, le_max_left _ _,
-          by simpa using owes, count, size, by simpa using hlim, Or.inr (Or.inr (Or.inl ⟨hfull_eq, rfl⟩))⟩
-        exact v6_step_bind hnh6 (by
-          simp only [core.option.Option.is_none, checked.run, bind_ok, Std.uncurry_apply_pair]
-          rfl)
-      | true =>
-        have hasRoom : ring.len.val < ring.count.val := of_decide_eq_true roomNative.symm
-        obtain ⟨b_lim, lim', htakePost⟩ := limit_take_spec host.limit q.errors6 now hlim hmono
-        have htake_ok := htakePost.run; have hlim_t := htakePost.allowed_true
-        have hlim_f := htakePost.allowed_false
-        have hlast_le := limit_take_last_le host.limit lim' now b_lim htake_ok
-        cases hb : b_lim with
-        | false =>
-          rw [hb] at htake_ok
-          obtain ⟨hlim_p, hnot_rl⟩ := hlim_f hb
-          refine ⟨{ settled with limit := lim' }, none, ring, left, drops, ?_, prefix_,
-            { hostSameCore_with_icmp host ring count with }, hlast_le,
-            by simpa using owes, count, size, by simpa using hlim_p, Or.inr (Or.inr (Or.inr hnot_rl))⟩
-          exact v6_step_bind hnh6 (by
-            simp only [core.option.Option.is_none, ↓reduceIte, checked.run, bind_ok, Std.uncurry_apply_pair]
-            exact v6_step_bind htake_ok rfl)
-        | true =>
-          rw [hb] at htake_ok
-          obtain ⟨hlim_app, hrl_app⟩ := hlim_t hb
-          have hm1240 : v6.MTU_MIN - v6.HEADER = ok 1240#usize := by
-            unfold v6.MTU_MIN v6.HEADER fictionet_proto_ip.ipv6.HEADER
-            obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.sub_spec (x := 1280#usize) (y := 40#usize) (by scalar_tac))
-            rw [hv, show v = 1240#usize from UScalar.eq_of_val_eq hvv.1]
-          have hr1232 : (1240#usize : Usize) - 8#usize = ok 1232#usize := by
-            obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.sub_spec (x := 1240#usize) (y := 8#usize) (by scalar_tac))
-            rw [hv, show v = 1232#usize from UScalar.eq_of_val_eq hvv.1]
-          obtain ⟨first, hfirst_ok, hfirst_v, hfirst_l⟩ := ok_of_spec (cut_spec inv0 1232#usize)
-          have hfirst_le : first.length ≤ 1232 := by rw [hfirst_l]; exact Nat.min_le_right _ _
-          obtain ⟨rem1, hrem1, hrem1v⟩ := ok_of_spec (UScalar.sub_spec (x := 1232#usize) (y := Slice.len first) (by show first.length ≤ 1232; exact hfirst_le))
-          obtain ⟨second, hsec_ok, hsec_v, hsec_l⟩ := ok_of_spec (cut_spec inv1 rem1)
-          have hsec_le : second.length ≤ rem1.val := by rw [hsec_l]; exact Nat.min_le_right _ _
-          obtain ⟨rem2, hrem2, hrem2v⟩ := ok_of_spec (UScalar.sub_spec (x := rem1) (y := Slice.len second) (by show second.length ≤ rem1.val; exact hsec_le))
-          obtain ⟨third, hth_ok, hth_v, hth_l⟩ := ok_of_spec (cut_spec inv2 rem2)
-          have hth_le : third.length ≤ rem2.val := by rw [hth_l]; exact Nat.min_le_right _ _
-          have hrem1_eq : rem1.val = 1232 - first.length := hrem1v.1
-          have hrem2_eq : rem2.val = rem1.val - second.length := hrem2v.1
-          have hsum_1232 : first.length + second.length + third.length ≤ 1232 := by omega
-          have hcat_eq : wire (first.val ++ second.val ++ third.val) = fullInv.take 1232 := by
-            dsimp only [fullInv]; rw [← wire_take, take_append3]
-            congr 1
-            rw [hfirst_v, hsec_v, hth_v, hrem2_eq, hrem1_eq]
-            have hf_l : first.length = min inv0.length 1232 := hfirst_l
-            have hs_l : second.length = min inv1.length (1232 - first.length) := by rw [hsec_l, hrem1_eq]
-            have hinv0_l : inv0.val.length = inv0.length := rfl
-            have hinv1_l : inv1.val.length = inv1.length := rfl
-            congr 1
-            · congr 1; congr 1; omega
-            · congr 1; omega
-          let x : Icmp6Message := match rep.error with
-            | .V6DestinationUnreachable code => .destinationUnreachable code.bv (wire (first.val ++ second.val ++ third.val))
-            | .V6TimeExceeded code => .timeExceeded code.bv (wire (first.val ++ second.val ++ third.val))
-            | .V6ParameterProblem code ptr => .parameterProblem code.bv ptr.bv (wire (first.val ++ second.val ++ third.val))
-            | _ => .destinationUnreachable 0 []
-          have hmsg_ok : match rep.error with
-            | .V6EchoReply e => x = .echoReply 0 e.identifier.bv e.sequence.bv (wire (first.val ++ second.val ++ third.val))
-            | .V6DestinationUnreachable code => code.val ≤ 6 ∧ x = .destinationUnreachable code.bv (wire (first.val ++ second.val ++ third.val))
-            | .V6TimeExceeded code => code.val ≤ 1 ∧ x = .timeExceeded code.bv (wire (first.val ++ second.val ++ third.val))
-            | .V6ParameterProblem code ptr => code.val ≤ 3 ∧ x = .parameterProblem code.bv ptr.bv (wire (first.val ++ second.val ++ third.val))
-            | _ => False := by
-            rcases hrep_msg with ⟨code, hc, hre⟩ | ⟨code, hc, hre⟩ | ⟨code, ptr, hc, hre⟩ <;> simp [hre, x, hc]
-          have hmtu6 := hok.mtu6 he6_ne
-          obtain ⟨path, readPath, pathLo⟩ := hpath he6_ne fixed.source
-          have settledPath : Host.payload_max6 mem { settled with limit := lim' } fixed.source = ok path := by
-            change Host.payload_max6 mem { host with icmp := ring } fixed.source = ok path
-            rw [IpLayerPmtu.payload_max6_with_icmp, readPath]
-          obtain ⟨h', sent, hsend⟩ :=
-            v6_send_spec_3 mem c (hop6Of gw e6 fixed.source) { settled with limit := lim' } left.owed hml hcfg owes hcap
-              fixed.source from_ ((next_hop6_reads mem (b := host) (by constructor <;> rfl) _).trans hsend6)
-              rep.error x first second third (by scalar_tac) settledPath (by omega) hmsg_ok fun _ _ _ => by omega
-          obtain ⟨hident, hframes⟩ := hsend.whole (by omega)
-          have hsend_ok := hsend.send_ok
-          have hcore' := hsend.core
-          have hlim_eq' := hsend.limit
-          have howes' := hsend.owes
-          rw [hframes] at howes'
-          have hcnt' := hsend.icmp_count
-          have hsz' := hsend.icmp_size
-          have hpost := hsend.outcome
-          have hbody_eq : (do
-            let o1 ← Host.next_hop6 mem host fixed.source
-            let b3 := core.option.Option.is_none o1
-            if b3 then ok host
-            else do
-              let (hasRoom, settled) ← Host.room_for_error mem host now
-              if hasRoom then do
-                let (b4, l) ← icmp.Limit.take settled.limit now
-                if b4 then do
-                  let i ← v6.MTU_MIN - v6.HEADER
-                  let room ← i - 8#usize
-                  let first' ← v6.cut inv0 room
-                  let s1 ← Array.index_usize invoking 1#usize
-                  let i1 := Slice.len first'
-                  let i2 ← room - i1
-                  let second' ← v6.cut s1 i2
-                  let s2 ← Array.index_usize invoking 2#usize
-                  let i3 := Slice.len first'
-                  let i4 ← room - i3
-                  let i5 := Slice.len second'
-                  let i6 ← i4 - i5
-                  let third' ← v6.cut s2 i6
-                  v6.send mem { settled with limit := l } (fixed.source, from_) rep.error
-                    (Array.make 3#usize [first', second', third'])
-                else ok { settled with limit := l }
-              else ok settled) = ok h' := by
-            refine v6_step_bind hnh6 ?_
-            rw [show core.option.Option.is_none (some (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes nh))) = false from rfl]
-            rw [v6_if_f (by decide : ¬ false = true), checked.run, bind_ok]
-            simp only [Std.uncurry_apply_pair, ↓reduceIte]
-            refine v6_step_bind htake_ok ?_; change (if true = true then _ else _) = _; rw [v6_if_t rfl]
-            have hi1 : Array.index_usize invoking 1#usize = ok inv1 := rfl
-            have hi2 : Array.index_usize invoking 2#usize = ok inv2 := rfl
-            exact v6_step_bind hm1240 (v6_step_bind hr1232 (v6_step_bind hfirst_ok (v6_step_bind hi1
-              (v6_step_bind hrem1 (v6_step_bind hsec_ok (v6_step_bind hi2 (v6_step_bind hrem1
-                (v6_step_bind hrem2 (v6_step_bind hth_ok hsend_ok)))))))))
-          cases sent with
-          | none =>
-            exfalso
-            rcases hpost.2 with hgt | hnh_n | hf_eq
-            · change min ring.size.val 65575 < 48 + first.length + second.length + third.length at hgt
-              rw [size] at hgt
-              omega
-            · rw [hcase] at hnh_n; cases hnh_n
-            · exact (Nat.ne_of_lt hasRoom) hf_eq
-          | some m =>
-            let f := m.toFrame
-            have hsent := hpost.frame
-            have hflen1280 : f.bytes.length ≤ 1280 := by rw [hsent.length_eq]; omega
-            have hfsrc := hsent.src_eq
-            have goes := hsent.goes; have hfdst := goes.destination
-            obtain ⟨pk, hsentp⟩ := hsent.packet
-            have henc_all := hsentp.encodes; have hpsrc := hsentp.src_eq; have hpdst := hsentp.dst_eq
-            have hpexts := hsentp.exts; have hptail := hsentp.tail; have henc_i := hsentp.body_encodes
-            obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hok.addrs6_ok ef hef_mem
-            rw [hef_eq] at hf_nm hf_nz hf_nl
-            have hsrc_bv : BitVec.ofNat 128 (v6Src f.bytes) = from_.bv := by
-              rw [hfsrc]; exact BitVec.eq_of_toNat_eq (by simp)
-            have hdst_bv : BitVec.ofNat 128 (v6Dst f.bytes) = fixed.source.bv := by
-              rw [hfdst]; exact BitVec.eq_of_toNat_eq (by simp)
-            have hown_from : (nodeAddresses (hostOf c e4 e6 g4 g6)).ownUnicast from_.bv := by
-              show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 from_.val) = true
-              rw [hostOf_own6]; simp only [List.any_eq_true, beq_iff_eq]
-              exact ⟨ef, hef_mem, by rw [hef_eq]⟩
-            have hsrc_addr : Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) fixed.destination.bv
-                (BitVec.ofNat 128 (v6Src f.bytes)) := by
-              rw [hsrc_bv]
-              refine ⟨hf_nz, by unfold v6IsMulticast; change decide (from_.val / 2 ^ 120 = 255) = false; exact decide_eq_false hf_nm,
-                fun hu => by rw [hfrom_uni hu],
-                fun _ => ⟨hown_from, by simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf]⟩⟩
-            have hmay_send : Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header := by
-              unfold Ipv6NodeMaySend; dsimp only; rw [hpsrc, hpdst]
-              have hdst_nm : v6IsMulticast fixed.source.val = false := by
-                rw [multicast6_natBytes fixed.source.val (u128_lt _)] at hsrc_nm; exact hsrc_nm
-              refine ⟨Or.inl hown_from,
-                (by unfold v6IsMulticast; change decide (from_.val / 2 ^ 120 = 255) = false; exact decide_eq_false hf_nm),
-                (by intro h; exact hsrc_nz (UScalar.eq_of_val_eq h)),
-                (by rintro ⟨hm, _⟩; rw [show fixed.source.bv.toNat = fixed.source.val from rfl, hdst_nm] at hm; cases hm),
-                fun _ => ⟨hf_nl, fun h => hsrc_nl (UScalar.eq_of_val_eq h),
-                  by rintro ⟨hm, _⟩; rw [show fixed.source.bv.toNat = fixed.source.val from rfl, hdst_nm] at hm; cases hm⟩⟩
-            have hx_take : match rep.error with
-                | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv (fullInv.take 1232)
-                | .V6TimeExceeded code => x = .timeExceeded code.bv (fullInv.take 1232)
-                | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
-                | _ => False := by
-              rcases hrep_msg with ⟨code, _, hre⟩ | ⟨code, _, hre⟩ | ⟨code, ptr, _, hre⟩ <;> simp only [hre, x, hcat_eq]
-            refine ⟨h', some f, ring, left, drops, hbody_eq, prefix_, { hcore' with icmp_count := hcnt'.trans count, ident6 := hident }, by rw [hlim_eq']; exact hlast_le,
-              by simpa using howes', hcnt'.trans count, hsz'.trans size, by rw [hlim_eq']; simpa using hlim_app,
-              hrl_app, hflen1280, le_trans hflen1280 hmtu6, hcase ▸ goes, hsrc_addr,
-              pk, x, hx_take, fun cfg6 _ => henc_all cfg6, hmay_send, hpexts, hptail, by rw [hsrc_bv, hdst_bv]; exact henc_i⟩
-  -- Dispatch on `b_own`:
+  have from_step := report_from6 mem c e4 e6 g4 g6 gw host q now hml hcfg hok checks howes hsz_ge hpath hadd_cap most
+    hlim hmono inv0 inv1 inv2 source destination hnh6 hsrc_nz hsrc_nl hsrc_nm rep place hrep_msg
   by_cases hown : b_own = true
-  · have hmem_dst : ∃ e ∈ e6.held, e.address = fixed.destination := by
+  · have hmem_dst : ∃ e ∈ e6.held, e.address = destination := by
       rw [hown] at hown_val
       obtain ⟨e, he, hd⟩ := List.any_eq_true.mp hown_val.symm
       exact ⟨e, he, by simpa using hd⟩
-    obtain ⟨h', owe, ring, left, drops, hbody, hrest⟩ := hfrom_step fixed.destination hmem_dst (fun _ => rfl)
-    exact ⟨h', owe, ring, left, drops, v6_step_bind hown_ok (by rw [hown]; simp only [↓reduceIte]; exact hbody), hrest⟩
+    obtain ⟨h', owe, ring, left, drops, hbody, hrest⟩ := from_step destination hmem_dst (fun _ => rfl)
+    exact ⟨h', owe, ring, left, drops, v6_step_bind hown_ok (by rw [hown, v6_if_t rfl]; exact hbody), hrest⟩
   · have hown_f : b_own = false := Bool.eq_false_iff.mpr hown
-    have hnot_own : ¬ (nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv := by
+    have hnot_own : ¬ (nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst destination.bv := by
       intro ⟨hu, _, _, _⟩
       rcases hu with h1 | hlb
       · simp only [nodeAddresses] at h1; rw [hostOf_own6] at h1
         simp only [List.any_eq_true, beq_iff_eq] at h1
         obtain ⟨e, he, heq⟩ := h1
-        have heq' : e.address = fixed.destination :=
+        have heq' : e.address = destination :=
           UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (u128_lt _) heq).symm
         rw [hown_f] at hown_val
         have := List.any_eq_false.mp hown_val.symm e he
@@ -440,7 +86,7 @@ theorem v6_report_inner_spec_3
         have h0s : 0 < s6.val.length := hs6_0
         have : (s6.val.take host.v6_len.val)[0]'(by simp [h0lt_v6, h0s]) = c0 := by rw [List.getElem_take, hc0_v]; rfl
         rw [← this]; exact List.getElem_mem _
-      obtain ⟨h', owe, ring, left, drops, hbody, hrest⟩ := hfrom_step c0.address ⟨c0, hc0_mem, rfl⟩ (fun hu => absurd hu hnot_own)
+      obtain ⟨h', owe, ring, left, drops, hbody, hrest⟩ := from_step c0.address ⟨c0, hc0_mem, rfl⟩ (fun hu => absurd hu hnot_own)
       refine ⟨h', owe, ring, left, drops, ?_, hrest⟩
       exact v6_step_bind hown_ok (by
         rw [hown_f, v6_if_f (by decide), v6_if_t hv6_pos]
@@ -449,8 +95,7 @@ theorem v6_report_inner_spec_3
         have : ¬ (0 : Nat) < host.v6_len.val := hv6_pos
         omega
       have he6_nil : e6.held = [] := by rw [← hs6eq, hv6_0]; rfl
-      refine ⟨host, none, _, q, [], ?_, .unneeded, hostSameCore_refl host, le_max_left _ _, by simpa using howes, rfl, rfl,
-        by simpa using hlim, Or.inl ⟨he6_nil, rfl⟩⟩
+      refine ⟨host, none, _, q, [], ?_, .unneeded howes hlim, .inl ⟨he6_nil, rfl⟩⟩
       exact v6_step_bind hown_ok (by rw [hown_f, v6_if_f (by decide), v6_if_f hv6_pos])
 
 /-- Full specification of `v6.report` over all `LinkCast` values and a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
@@ -467,60 +112,21 @@ theorem v6_report_spec_3
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hpath : e6.held ≠ [] → ∀ to_, ∃ path, Host.payload_max6 mem host to_ = ok path ∧ 1240 ≤ path.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
+    (most : host.icmp.most.val ≤ host.icmp.count.val)
     (hlim : LimitInv host.limit q.errors6)
     (hmono : host.limit.last.val / 100 ≤ now.val / 100)
     (inv0 inv1 inv2 : Slice U8) (h40 : 40 ≤ inv0.length) (hv6 : v6Version (wire inv0.val) = 6)
     (hdst_nl : v6Dst (wire inv0.val) ≠ 1)
     (hnh6 : ∀ src : U128, src.val = v6Src (wire inv0.val) → Host.next_hop6 mem host src =
       ok ((hop6Of gw e6 src).map fun y => .V6 (core.num.U128.to_be_bytes y)))
-    (rep : v6.Report6)
+    (rep : v6.Report6) (place : rep.timeout = true → host.icmp.len.val < host.icmp.count.val)
     (hrep_msg : (∃ code : U8, code.val ≤ 6 ∧ rep.error = .V6DestinationUnreachable code) ∨
       (∃ code : U8, code.val ≤ 1 ∧ rep.error = .V6TimeExceeded code) ∨
       (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr)) :
-    let fullInv := wire (inv0.val ++ inv1.val ++ inv2.val)
-    ∃ (h' : _) (owe : Option StackBoundary.Frame) (ring : _) (left : Whole.State)
-        (drops : List StackBoundary.Frame),
-      v6.report mem host now cast (Array.make 3#usize [inv0, inv1, inv2]) rep = ok h' ∧
-      ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops ∧
-      HostSameCore host h' ∧
-      h'.limit.last.val ≤ max host.limit.last.val now.val ∧
-      Owes mem h'.icmp (left.owed ++ owe.toList) ∧
-      h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
-      LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
-      match owe with
-      | none =>
-          v6Src (wire inv0.val) = 0 ∨
-          v6Src (wire inv0.val) = 1 ∨
-          v6IsMulticast (v6Src (wire inv0.val)) = true ∨
-          ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-          (e6.held = [] ∧ h' = host) ∨
-          (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of gw e6 src_ = none ∧ h' = host ∧
-            v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
-            ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
-              ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
-                from_.val = v6Dst (wire inv0.val))) ∨
-          (ring.len.val = ring.count.val ∧ h' = { host with icmp := ring }) ∨
-          ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
-      | some f =>
-          v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧
-          v6IsMulticast (v6Src (wire inv0.val)) = false ∧
-          ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-          Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6
-              (hop6Of gw e6 src_) src_ f) ∧
-          Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) (BitVec.ofNat 128 (v6Dst (wire inv0.val))) (BitVec.ofNat 128 (v6Src f.bytes)) ∧
-          ∃ pk x,
-            (match rep.error with
-             | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv (fullInv.take 1232)
-             | .V6TimeExceeded code => x = .timeExceeded code.bv (fullInv.take 1232)
-             | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
-             | _ => False) ∧
-            (∀ cfg6 : Ipv6Config, (∀ n, cfg6.recognizesOption n = false) → Ipv6Encodes cfg6 pk f.bytes) ∧
-            Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header ∧
-            pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
-            Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
-  intro fullInv
+    ∃ h' owe ring left drops, v6.report mem host now cast (Array.make 3#usize [inv0, inv1, inv2]) rep = ok h' ∧
+      ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
+      Reported6 (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire (inv0.val ++ inv1.val ++ inv2.val))
+        (v6Src (wire inv0.val)) (v6Dst (wire inv0.val)) host h' ring owe := by
   let invoking : Std.Array (Slice U8) 3#usize := Array.make 3#usize [inv0, inv1, inv2]
   have hi0 : Array.index_usize invoking 0#usize = ok inv0 := rfl
   obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C inv0)
@@ -545,8 +151,7 @@ theorem v6_report_spec_3
         · exact Or.inl (by rw [← hsrc, h0]; rfl)
         · exact Or.inr (Or.inl (by rw [← hsrc, h1]; rfl))
         · exact Or.inr (Or.inr (by rw [← hmc_s_iff]; exact hm))
-      refine ⟨host, none, _, q, [], ?_, .unneeded, hostSameCore_refl host, le_max_left _ _, by simpa using howes, rfl, rfl,
-        by simpa using hlim, ?_⟩
+      refine ⟨host, none, _, q, [], ?_, .unneeded howes hlim, ?_⟩
       · unfold v6.report
         exact v6_step_bind hi0 (v6_step_bind hfix_ok (v6_step_bind hbm_s (v6_if_t hbad_s)))
       · rcases hbad_prop with h | h | h
@@ -579,110 +184,24 @@ theorem v6_report_spec_3
           (isUni = true ↔ cast = .Unicast) →
           (if (bm_d || !isUni) && !rep.group then ok host
            else do
-            let b2 ← v6.Host.own6 mem host fixed.destination
-            if b2 then
-              let o1 ← Host.next_hop6 mem host fixed.source
-              let b3 := core.option.Option.is_none o1
-              if b3 then ok host
-              else do
-                let (hasRoom, settled) ← Host.room_for_error mem host now
-                if hasRoom then do
-                  let (b4, l) ← icmp.Limit.take settled.limit now
-                  if b4 then do
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut inv0 room
-                    let s1 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s1 i2
-                    let s2 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s2 i6
-                    v6.send mem { settled with limit := l } (fixed.source, fixed.destination) rep.error
-                      (Array.make 3#usize [first, second, third])
-                  else ok { settled with limit := l }
-                else ok settled
-            else if host.v6_len > 0#usize then
-              let s1 ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6
-              let c0 ← Slice.index_usize s1 0#usize
-              let o1 ← Host.next_hop6 mem host fixed.source
-              let b3 := core.option.Option.is_none o1
-              if b3 then ok host
-              else do
-                let (hasRoom, settled) ← Host.room_for_error mem host now
-                if hasRoom then do
-                  let (b4, l) ← icmp.Limit.take settled.limit now
-                  if b4 then do
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut inv0 room
-                    let s2 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s2 i2
-                    let s3 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s3 i6
-                    v6.send mem { settled with limit := l } (fixed.source, c0.address) rep.error
-                      (Array.make 3#usize [first, second, third])
-                  else ok { settled with limit := l }
-                else ok settled
+            let own ← v6.Host.own6 mem host fixed.destination
+            if own then reportFrom6 mem host now inv0 inv1 inv2 rep fixed.source fixed.destination
+            else if host.v6_len > 0#usize then do
+              let s ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6
+              let first ← Slice.index_usize s 0#usize
+              reportFrom6 mem host now inv0 inv1 inv2 rep fixed.source first.address
             else ok host) = v6.report mem host now cast invoking rep →
-          ∃ (h' : _) (owe : Option StackBoundary.Frame) (ring : _) (left : Whole.State)
-        (drops : List StackBoundary.Frame),
-            v6.report mem host now cast invoking rep = ok h' ∧
-            ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops ∧
-            HostSameCore host h' ∧
-            h'.limit.last.val ≤ max host.limit.last.val now.val ∧
-            Owes mem h'.icmp (left.owed ++ owe.toList) ∧
-            h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
-            LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
-            match owe with
-            | none =>
-                v6Src (wire inv0.val) = 0 ∨ v6Src (wire inv0.val) = 1 ∨ v6IsMulticast (v6Src (wire inv0.val)) = true ∨
-                ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-                (e6.held = [] ∧ h' = host) ∨
-                (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of gw e6 src_ = none ∧ h' = host ∧
-                  v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
-                  ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-                  ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
-                    ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
-                      from_.val = v6Dst (wire inv0.val))) ∨
-                (ring.len.val = ring.count.val ∧ h' = { host with icmp := ring }) ∨
-                ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
-            | some f =>
-                v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧
-                v6IsMulticast (v6Src (wire inv0.val)) = false ∧
-                ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-                Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-                f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6
-                    (hop6Of gw e6 src_) src_ f) ∧
-                Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) (BitVec.ofNat 128 (v6Dst (wire inv0.val))) (BitVec.ofNat 128 (v6Src f.bytes)) ∧
-                ∃ pk x,
-                  (match rep.error with
-                   | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv (fullInv.take 1232)
-                   | .V6TimeExceeded code => x = .timeExceeded code.bv (fullInv.take 1232)
-                   | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
-                   | _ => False) ∧
-                  (∀ cfg6 : Ipv6Config, (∀ n, cfg6.recognizesOption n = false) → Ipv6Encodes cfg6 pk f.bytes) ∧
-                  Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header ∧
-                  pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
-                  Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
+          ∃ h' owe ring left drops, v6.report mem host now cast invoking rep = ok h' ∧
+            ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
+            Reported6 (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire (inv0.val ++ inv1.val ++ inv2.val))
+              (v6Src (wire inv0.val)) (v6Dst (wire inv0.val)) host h' ring owe := by
         intro isUni hisUni hrep_eq
         by_cases hgrp : ((bm_d || !isUni) && !rep.group) = true
         · rw [v6_if_t hgrp] at hrep_eq
           obtain ⟨hmc_or, hrgf⟩ := (hcond_eq isUni).mp hgrp
           have hgrp_c : (v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false :=
             ⟨hmc_or.imp id (fun h hf => by rw [hisUni.mpr hf] at h; cases h), hrgf⟩
-          exact ⟨host, none, _, q, [], hrep_eq.symm, .unneeded, hostSameCore_refl host, le_max_left _ _, by simpa using howes, rfl, rfl,
-            by simpa using hlim, Or.inr (Or.inr (Or.inr (Or.inl hgrp_c)))⟩
+          exact ⟨host, none, _, q, [], hrep_eq.symm, .unneeded howes hlim, .inr (.inr (.inr (.inl hgrp_c)))⟩
         · rw [v6_if_f hgrp] at hrep_eq
           have hallow : (v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true := by
             by_cases hrg : rep.group = true
@@ -694,10 +213,10 @@ theorem v6_report_spec_3
                 · exfalso; exact hnf ⟨Or.inr hi, hrgf⟩
                 · exact Or.inl ⟨rfl, hisUni.mp hi⟩
               · exfalso; exact hnf ⟨Or.inl hmd, hrgf⟩
-          obtain ⟨h', owe, ring, left, drops, hinner, prefix_, hcore', hlast', howes', hcnt', hsz', hlim', hpost⟩ :=
-            v6_report_inner_spec_3 mem c e4 e6 g4 g6 gw host q now hml hcfg hok haddr6
-              checks howes hsz_ge hpath hadd_cap hlim hmono inv0 inv1 inv2 fixed (hnh6 _ hsrc) hs_nz hs_nl hs_nm hdst_nl_u rep hrep_msg
-          refine ⟨h', owe, ring, left, drops, hrep_eq.symm.trans hinner, prefix_, hcore', hlast', howes', hcnt', hsz', hlim', ?_⟩
+          obtain ⟨h', owe, ring, left, drops, hinner, reported, hpost⟩ :=
+            report_chosen6 mem c e4 e6 g4 g6 gw host q now hml hcfg hok haddr6 checks howes hsz_ge hpath hadd_cap most hlim
+              hmono inv0 inv1 inv2 fixed.source fixed.destination (hnh6 _ hsrc) hs_nz hs_nl hs_nm hdst_nl_u rep place hrep_msg
+          refine ⟨h', owe, ring, left, drops, hrep_eq.symm.trans hinner, reported, ?_⟩
           cases owe with
           | none =>
             rcases hpost with h1 | ⟨h2, hheq, from_, hfe, hfu⟩ | h3 | h4
@@ -708,8 +227,8 @@ theorem v6_report_spec_3
             · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h3))))))
             · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h4))))))
           | some f =>
-            rw [hdst_bv] at hpost
             obtain ⟨limited, short, fits, goes, rest⟩ := hpost
+            rw [hdst_bv] at rest
             exact ⟨hvs_nz, hvs_nl, hvs_nm, hallow, limited, short, fits, ⟨fixed.source, hsrc, goes⟩, rest⟩
       cases cast with
       | Unicast =>
@@ -739,62 +258,26 @@ theorem v6_report_spec
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hpath : e6.held ≠ [] → ∀ to_, ∃ path, Host.payload_max6 mem host to_ = ok path ∧ 1240 ≤ path.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
+    (most : host.icmp.most.val ≤ host.icmp.count.val)
     (hlim : LimitInv host.limit q.errors6)
     (hmono : host.limit.last.val / 100 ≤ now.val / 100)
     (inv0 : Slice U8) (h40 : 40 ≤ inv0.length) (hv6 : v6Version (wire inv0.val) = 6)
     (hdst_nl : v6Dst (wire inv0.val) ≠ 1)
     (hnh6 : ∀ src : U128, src.val = v6Src (wire inv0.val) → Host.next_hop6 mem host src =
       ok ((hop6Of gw e6 src).map fun y => .V6 (core.num.U128.to_be_bytes y)))
-    (rep : v6.Report6)
+    (rep : v6.Report6) (place : rep.timeout = true → host.icmp.len.val < host.icmp.count.val)
     (hrep_msg : (∃ code : U8, code.val ≤ 6 ∧ rep.error = .V6DestinationUnreachable code) ∨
       (∃ code : U8, code.val ≤ 1 ∧ rep.error = .V6TimeExceeded code) ∨
       (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr)) :
-    let emp : Slice U8 := Array.to_slice (Std.Array.empty U8)
-    ∃ (h' : _) (owe : Option StackBoundary.Frame) (ring : _) (left : Whole.State)
-        (drops : List StackBoundary.Frame),
-      v6.report mem host now cast (Array.make 3#usize [inv0, emp, emp]) rep = ok h' ∧
-      ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops ∧
-      HostSameCore host h' ∧
-      h'.limit.last.val ≤ max host.limit.last.val now.val ∧
-      Owes mem h'.icmp (left.owed ++ owe.toList) ∧
-      h'.icmp.count = host.icmp.count ∧ h'.icmp.size = host.icmp.size ∧
-      LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
-      match owe with
-      | none =>
-          v6Src (wire inv0.val) = 0 ∨ v6Src (wire inv0.val) = 1 ∨ v6IsMulticast (v6Src (wire inv0.val)) = true ∨
-          ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-          (e6.held = [] ∧ h' = host) ∨
-          (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of gw e6 src_ = none ∧ h' = host ∧
-            v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
-            ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
-              ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
-                from_.val = v6Dst (wire inv0.val))) ∨
-          (ring.len.val = ring.count.val ∧ h' = { host with icmp := ring }) ∨
-          ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
-      | some f =>
-          v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧
-          v6IsMulticast (v6Src (wire inv0.val)) = false ∧
-          ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-          Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6
-              (hop6Of gw e6 src_) src_ f) ∧
-          Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) (BitVec.ofNat 128 (v6Dst (wire inv0.val))) (BitVec.ofNat 128 (v6Src f.bytes)) ∧
-          ∃ pk x,
-            (match rep.error with
-             | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv ((wire inv0.val).take 1232)
-             | .V6TimeExceeded code => x = .timeExceeded code.bv ((wire inv0.val).take 1232)
-             | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv ((wire inv0.val).take 1232)
-             | _ => False) ∧
-            (∀ cfg6 : Ipv6Config, (∀ n, cfg6.recognizesOption n = false) → Ipv6Encodes cfg6 pk f.bytes) ∧
-            Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk.header ∧
-            pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
-            Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
-  intro emp
-  have hemp_v : emp.val = [] := rfl
+    ∃ h' owe ring left drops, v6.report mem host now cast
+        (Array.make 3#usize [inv0, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)]) rep = ok h' ∧
+      ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
+      Reported6 (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire inv0.val)
+        (v6Src (wire inv0.val)) (v6Dst (wire inv0.val)) host h' ring owe := by
+  have hemp_v : (Array.to_slice (Std.Array.empty U8)).val = [] := rfl
   simpa only [hemp_v, List.append_nil] using
-    v6_report_spec_3 mem c e4 e6 g4 g6 gw host q now cast hml hcfg hok haddr6 checks howes hsz_ge hpath hadd_cap
-      hlim hmono inv0 emp emp h40 hv6 hdst_nl hnh6 rep hrep_msg
+    v6_report_spec_3 mem c e4 e6 g4 g6 gw host q now cast hml hcfg hok haddr6 checks howes hsz_ge hpath hadd_cap most
+      hlim hmono inv0 (Array.to_slice (Std.Array.empty U8)) (Array.to_slice (Std.Array.empty U8)) h40 hv6 hdst_nl hnh6 rep place hrep_msg
 
 /-! ## `v6.parameter` (100% unconditional Parameter Problem refinement) -/
 

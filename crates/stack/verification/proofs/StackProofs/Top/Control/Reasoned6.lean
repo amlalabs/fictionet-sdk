@@ -33,7 +33,7 @@ theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {addr
   rcases covered lost (by cases e <;> exact narrow) group position field (same.symm.trans walk) with empty | far | past
   · exact .inl empty
   · exact .inr (.inl far)
-  · exact .inr (.inr ⟨long, past⟩)
+  · exact .inr (.inr (.inl ⟨long, past⟩))
 
 /-- **A step with IP's reason, about no refused datagram, is a judged step.** -/
 theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = [])

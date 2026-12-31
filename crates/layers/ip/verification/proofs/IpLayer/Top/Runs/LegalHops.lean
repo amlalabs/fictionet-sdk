@@ -121,24 +121,6 @@ private theorem redirected_legal {paths : HostPaths} {owed owed' : List StackBou
     · exact first.legal
     · exact legal_of_broadcast4 (by rfl) first.legal) legal
 
-/-- The message of a group call goes to its group. -/
-private theorem frameFrom_legal (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
-    LinkBroadcastLegal cfg (frameKey (call.frameFrom addrs4 addrs6)) (call.frameFrom addrs4 addrs6).nextHop := by
-  have four {kind src dst group b d} (read : IgmpPacketRead kind src dst group b d) (tos : U8) :
-      LinkBroadcastLegal cfg (frameKey ⟨addrOf (.V4 (core.num.U32.to_be_bytes dst)), b, tos.val⟩)
-          (addrOf (.V4 (core.num.U32.to_be_bytes dst))) := by
-    have destination := (meaning4_reads read.encodes.2.2.2.2).2.2.1
-    rw [read.destination] at destination
-    rw [frameKey4 (encodes4_packet read.encodes).2, (addrOf_v4 dst).2]
-    exact (destination : _ = natBytes 4 dst.val) ▸ legal_direct (k := Whole.key4 b)
-  cases call with
-  | join4 group => exact four (igmpPacket_read .V2Report nofun _ group group).choose_spec 0#u8
-  | leave4 group => exact four (igmpPacket_read .Leave nofun _ igmp.ALL_ROUTERS group).choose_spec 0#u8
-  | join6 | leave6 =>
-    exact legal6 (congrArg PathKey.ipv6 (frameKey6
-        (by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length])
-      (by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt]))) _
-
 /-- **After an event each message owed has such a hop**, once those that a host event makes over IPv4 do. -/
 theorem LegalHops.step (legal : LegalHops c₀ st) (step : IpNativeRoutedStep c₀ st e st')
     (made : ∀ ev address, e.rule = some (ev, address) → touchesHops4 ev ≠ false → ∀ f ∈ owedMadeBy ev,
@@ -161,7 +143,7 @@ theorem LegalHops.step (legal : LegalHops c₀ st) (step : IpNativeRoutedStep c�
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, made, rfl⟩ := step
     refine List.forall_mem_append.mpr ⟨legal, fun f member => ?_⟩
-    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, _, _, _, -, -, carries, each⟩
+    rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, _, _, _, -, -, carries, each⟩
     · cases member
     · rw [frameKey4 (carries4Reply_packet carries f member).2]
       exact (each f member).2.2.legal
@@ -211,17 +193,14 @@ theorem LegalHops.step (legal : LegalHops c₀ st) (step : IpNativeRoutedStep c�
     | setting ev =>
       cases ev with
       | anyIp => obtain ⟨_, rfl⟩ := step; exact recheckBoth_legal rfl
-      | group change =>
-        obtain ⟨_, _, _, rfl⟩ := step
-        refine List.forall_mem_append.mpr ⟨legal, ?_⟩
-        split
-        · exact List.forall_mem_singleton.mpr (frameFrom_legal ..)
-        · nofun
+      | group => obtain ⟨_, rfl⟩ := step; exact legal
       | timeout _ ok => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact legal
     | configuredOut => obtain ⟨_, queue, _, _, _, _, rfl⟩ := step; exact fun f inside => legal f (queue ▸ .tail _ inside)
     | configuredOutUnsent =>
       obtain ⟨_, queue, _, _, rfl⟩ := step
       exact fun f inside => legal f (queue ▸ .tail _ ((List.dropWhile_sublist _).subset inside))
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact legal
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact legal
     | configuredExpire4 => cases ends
     | configuredReconfig6 =>
       obtain ⟨-, -, -, _, cases_⟩ := step

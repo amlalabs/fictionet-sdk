@@ -1,3 +1,5 @@
+import IpLayer.Lemmas.Reassemble.Unplaced
+import IpLayer.Top.PlacesTaken
 import IpLayer.Top.Fragment.Empty4
 import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherExpire
@@ -251,12 +253,28 @@ theorem v4_fragment_routed
           fun _ held => (List.mem_filter.mp held).1
         exact fin .Done _ run trivial rfl (.inr (.inr (.inr ⟨rfl, heff_val, _, ended,
           (hinv.with_now hexp.now_le heff_lt).with_reasm_eq r _ table count dataMax holding
-            (fun _ _ held => hinv.sound _ _ (kept _ held)) (fun _ _ _ _ _ held => hinv.v4Live _ _ _ _ _ (kept _ held)),
+            (fun _ _ held => hinv.sound _ _ (kept _ held)) (fun _ _ _ _ _ held => hinv.v4Live _ _ _ _ _ (kept _ held))
+            ((IpLayerQueue.taken_fewer (hR.pairwise.filter _) kept).trans hinv.waits),
           fun _ _ held => hinv6 _ _ (kept _ held), rfl, rfl, rfl, rfl, rfl⟩)))
     have hempty : core.slice.Slice.is_empty data = ok false := by
       simp only [core.slice.Slice.is_empty, hno_data, decide_false]
     have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>
       hno_data ((wire_length data.val).symm.trans ((congrArg List.length hdata_w).trans (congrArg List.length none_)))
+    obtain ⟨none_, asked, unplaced⟩ := unplaced_spec hrinv_s hinv.holdNone hinv.routed.messages hinv.ringFrozen
+      hinv.slotsFrozen hcanon
+    rw [hkey_eq] at unplaced
+    cases none_ with
+    | true =>
+      refine fin .Done s ?_ trivial rfl (.inl ⟨rfl, rfl, hstep_drop_frag _ (.inr (.inr (.inl (unplaced.mp rfl))))⟩)
+      unfold v4.fragment
+      rw [hot, bind_ok]; simp only [lift, bind_ok]
+      rw [hstart_op, bind_ok, hdata_op, bind_ok, hbmul_op, bind_ok]
+      simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm, hrem_op, bind_ok, hgt_rem]
+      rw [heff_ok, bind_ok, hend_op, bind_ok, show Ip.expire_key mem s_o key eff = ok s from hexp.run, bind_ok, hempty, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [asked, bind_ok]; rfl
+    | false =>
+    have placed : ¬ Whole.Unplaced q (Host.key4 (wire p.val)) := fun full => Bool.false_ne_true (unplaced.mpr full)
     obtain ⟨atIdx, r0, hslot_post⟩ := v4_slot_for_spec mem mCfg s.reasm q.reasm key eff
       s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos
       (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
@@ -290,12 +308,20 @@ theorem v4_fragment_routed
       have hcases : Whole.SlotTable4 (hostOf cM e4M e6 g4 g6) q k t qr0 := by
         rcases hqr0_cases with ⟨hqr_eq, qx, hmem_qx, hab_qx⟩ | ⟨habsent, hqr_eq⟩
         · exact Or.inl ⟨hqr_eq, qx, by change (Host.key4 (wire p.val), qx) ∈ q.reasm; rw [← hkey_eq]; exact hmem_qx, hab_qx⟩
-        · refine Or.inr ⟨fun qx => by change (Host.key4 (wire p.val), qx) ∉ q.reasm; rw [← hkey_eq]; exact habsent qx, fun hfull => ?_, ?_⟩
+        · refine Or.inr ⟨fun qx => by change (Host.key4 (wire p.val), qx) ∉ q.reasm; rw [← hkey_eq]; exact habsent qx,
+            ⟨Whole.room_of_placed placed (by rw [← hkey_eq]; exact habsent), fun hfull => ?_⟩, ?_⟩
           · obtain ⟨_, before⟩ := hinv_o.reasm
             have hlate := IpLayerExpire.full_none_due before hexp.reasm_subset hrinv_s.pairwise hexp.ends.none_due habsent
               (by rw [← hexp.count, ← hinv.slotsFrozen]; exact hfull)
             rw [heff_val] at hlate; exact hlate
           · rw [hkey_eq, heff_val, ← hto_k, ← hinv.slotsFrozen] at hqr_eq; exact hqr_eq
+      have places : q1.taken ≤ q1.slots := by
+        refine taken_opened ?_ ?_ hinv.waits <;> rw [List.length_map]
+        · rcases hcases with ⟨same, -⟩ | ⟨-, ⟨room, -⟩, opened⟩
+          · exact .inl (congrArg List.length same).le
+          · refine .inr ⟨room, ?_⟩
+            rw [opened]; split_ifs <;> simp
+        · rw [hinv.slotsFrozen, ← hslot_post.count]; exact IpLayerExpire.reasm_length_le hrinv0
       have hmem0' : (k, q_base) ∈ qr0 := by show (Host.key4 (wire p.val), q_base) ∈ qr0; rw [← hkey_eq]; exact hmem0
       obtain ⟨hkeep_eq, hstep1_un, hstep1_fin, discard_overlap, hrest_sub, hrest_ne⟩ :=
         Whole.frag4_event (cfg := hostOf cM e4M e6 g4 g6) (ch := ipChoices) (link := castOf link) rfl
@@ -384,7 +410,8 @@ theorem v4_fragment_routed
         unfold v4.fragment; rw [hot, bind_ok]; dsimp only
         rw [hl0, bind_ok, hstart_op, bind_ok, hdata_op, bind_ok, hbmul_op, bind_ok]
         rw [hbad_align_f, hif_f, hif_n hgt_dm, hrem_op, bind_ok, hif_n hgt_rem, heff_ok, bind_ok, hend_op, bind_ok]
-        rw [hl1, bind_ok, hl2, bind_ok, hl3, bind_ok, hexp_run, bind_ok, hempty, bind_ok, hif_f, hslot_run, bind_ok]
+        rw [hl1, bind_ok, hl2, bind_ok, hl3, bind_ok, hexp_run, bind_ok, hempty, bind_ok, hif_f, asked, bind_ok, hif_f,
+          hslot_run, bind_ok]
         change (if atIdx = r0.count then _ else _) = _; rw [hif_n hat_eq]; congr 1
       have hgath_fn0 : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss →
           ∀ (h : atIdx.val < ss.val.length), (ss.val[atIdx.val]'h).phase = .Gathering := by
@@ -643,7 +670,7 @@ theorem v4_fragment_routed
               eff t heff_val hexp.now_le heff_lt link p key rfl k ⟨_, _, _, _, rfl⟩ r_new atIdx r5
               (by rw [hkeep.count]; exact hat_lt0) (hkeep.count.trans hslot_post.count)
               (hkeep.data_max.trans hslot_post.data_max) (hkeep.holding.trans hslot_post.holding)
-              qr1 hmem_qr1 hqr1_other hrinv5 (fun ssc bsc hssc hbsc => by
+              qr1 hmem_qr1 hqr1_other places hrinv5 (fun ssc bsc hssc hbsc => by
                 rw [hkeep.slots_ref, Result.ok.injEq] at hssc; subst hssc
                 rw [hkeep.memory_ref, Result.ok.injEq] at hbsc; subst hbsc
                 have hsl5 := hkeep.slots_len
@@ -678,7 +705,7 @@ theorem v4_fragment_routed
               (hcnt3.trans (hmark.count_eq.trans (hends.count_eq.trans hslot_post.count)))
               (hdm3.trans (hmark.data_max_eq.trans (hends.data_max_eq.trans hslot_post.data_max)))
               (hhold3.trans (hmark.holding_eq.trans (hends.holding_eq.trans hslot_post.holding)))
-              qr1 hmem_qr1 hqr1_other hrinv3 (fun ssc bsc hssc hbsc => by
+              qr1 hmem_qr1 hqr1_other places hrinv3 (fun ssc bsc hssc hbsc => by
                 rw [hsl3.slots_ref, Result.ok.injEq] at hssc; subst hssc
                 rw [hsl3.memory_ref, Result.ok.injEq] at hbsc; subst hbsc
                 have h3 : atIdx.val < ss3.val.length := by simp only [Slice.length] at hss3_len; omega

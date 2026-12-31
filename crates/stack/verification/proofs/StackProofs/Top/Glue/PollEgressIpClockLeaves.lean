@@ -4,6 +4,7 @@ import RfcRefines
 import StackProofs.Top.Glue.PollNativeV4Slot
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+import IpLayer.Top.SendKeeps
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V6.Reasm.V6TimedOut
@@ -110,9 +111,6 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             obtain ⟨i, hi, hend⟩ := Library.bind_ok_inv hend
             have hi' : i.val ≤ bound := by
               split at hi <;> cases Library.ok_inj hi <;> omega
-            have reached : (Machines.callNow n2).val ≤ i.val := by
-              rw [Machines.callNow_val, IpLayerHost.later_clock_val hi]
-              omega
             obtain ⟨slot, _, hend⟩ := Library.bind_ok_inv hend
             pop hend
             obtain ⟨h1', hh1, hend⟩ := Library.bind_ok_inv hend
@@ -121,11 +119,11 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             · cases hv : slot.key.version with
               | V4 =>
                 rw [hv] at hh1
-                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v4_timed_out_at_clock_owed _ _ _ _ reached)
+                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v4_timed_out_owed ..)
                 exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
               | V6 =>
                 rw [hv] at hh1
-                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v6_timed_out_owed _ _ _ _ reached)
+                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v6_timed_out_owed ..)
                 exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
             · cases Library.ok_inj hh1; exact ⟨by dsimp only; omega, rfl⟩
           · cases Library.ok_inj hend; exact ⟨hip, rfl⟩
@@ -227,11 +225,8 @@ theorem ip_emit_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
       mem s now out = ok (s', out'))
     (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) : s'.host.now.val ≤ bound := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at h
-  obtain ⟨⟨_, h1⟩, htick, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  pop h; pop h; pop2 h; cases (Library.ok_pair_inj h).1
-  simpa only using ip_host_tick_clock_le htick hs hn
+  have := (IpLayerTop.emit_keeps h).1
+  omega
 
 /-- `Ip.unsent` leaves `ip.host.now` unchanged. -/
 theorem ip_unsent_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -240,8 +235,7 @@ theorem ip_unsent_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {why : fictionet_interface_datagrams.SendRefusal}
     (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
       mem s now why = ok s') : s'.host.now = s.host.now := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at h
-  pop h; cases Library.ok_inj h; rfl
+  rw [IpLayerTop.unsent_keeps (now := now) (why := why) h]
 
 /-- `Ip.deferred_for` leaves `ip.host.now` unchanged. -/
 theorem ip_deferred_for_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}

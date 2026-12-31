@@ -46,7 +46,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (on : Bool)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (count : ring.count = s.host.icmp.count) (size : ring.size = s.host.icmp.size)
+    (count : ring.count = s.host.icmp.count) (most : ring.most = s.host.icmp.most) (size : ring.size = s.host.icmp.size)
     (owes : Owes mem ring q.owed) :
     IpInv mem { c with any_ip := on } e4 e6 g4 g6
       { s with
@@ -61,7 +61,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   have reasm1 : ReasmInv mem (hostOf { c with any_ip := on } e4 e6 g4 g6) s.reasm q.reasm := hinv.reasm
   obtain rfl := hinv.cfgEq
   refine inv_frame_cfg hinv [.config, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .deferredAt] [.anyIp]
-    (by ip_frame_same [count, size]) (by ip_frame_same) ?_
+    (by ip_frame_same [count, most, size]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
   case base.ident4Key => exact hinv.ident4Key
@@ -115,7 +115,7 @@ theorem set_any_ip_spec
   obtain ⟨table, _, tableRead, _⟩ := hinv.memLaws.lawR4 s.host.routes4
   let set : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { s.host with config := { s.host.config with any_ip := on } }
-  obtain ⟨after, run4, frame4, count4, size4, start4, owes4⟩ :=
+  obtain ⟨after, run4, frame4, count4, most4, size4, start4, owes4⟩ :=
     IpLayerDropTo.native_revalidate4_answers mem hinv.memLaws set s4 table read4 fits4 tableRead now
       q.owed hinv.owed hinv.icmpCountHalf
   rw [IpLayerOwedKept.recheck4_same mem hinv.memLaws set e4 e6 g4 g6 q.paths hinv.paths read4 fits4 same4
@@ -143,6 +143,6 @@ theorem set_any_ip_spec
   · unfold Ip.set_any_ip
     rw [run4, bind_ok, post.revalidate_eq, bind_ok, IpEffect.ip_unblocked_effect]
   · rw [final]
-    exact ipInv_anyIp mem hinv on last.icmp (post.count_eq.trans count4) (post.size_eq.trans size4) owes6
+    exact ipInv_anyIp mem hinv on last.icmp (post.count_eq.trans count4) (post.most_eq.trans most4) (post.size_eq.trans size4) owes6
 
 end IpLayerSend

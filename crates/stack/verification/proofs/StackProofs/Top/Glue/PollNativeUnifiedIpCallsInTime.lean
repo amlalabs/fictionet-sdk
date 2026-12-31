@@ -69,28 +69,28 @@ theorem join_group4_inTime {group : U32} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.join_group4 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.join4 group) before out answer)))] h t :=
+      [.evolved (.setting (.group (groupCallOf (.join4 group) out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .join4 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 theorem leave_group4_inTime {group : U32} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.leave_group4 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.leave4 group) before out answer)))] h t :=
+      [.evolved (.setting (.group (groupCallOf (.leave4 group) out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .leave4 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 theorem join_group6_inTime {group : U128} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.join_group6 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.join6 group) before out answer)))] h t :=
+      [.evolved (.setting (.group (groupCallOf (.join6 group) out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .join6 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 theorem leave_group6_inTime {group : U128} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.leave_group6 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.leave6 group) before out answer)))] h t :=
+      [.evolved (.setting (.group (groupCallOf (.leave6 group) out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .leave6 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 /-- A configuration is on the clock of its call. A refused one is no event. -/

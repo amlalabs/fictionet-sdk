@@ -1,5 +1,4 @@
 import IpLayer.Lemmas.Build
-import CodecMeaning
 
 /-! # The room `Ip::build` leaves in IP's IPv6 address table
 
@@ -20,10 +19,7 @@ theorem join_group4_limits (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g : U32) {b : Bool}
     {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (run : Host.join_group4 mem h g = ok (b, h')) :
     h'.address_limits = h.address_limits := by
-  unfold Host.join_group4 at run
-  simp only [lift, bind_ok] at run
-  obtain ⟨⟨b1, s1, i⟩, -, run⟩ := CodecMeaning.bind_eq_ok run
-  rw [← (Library.ok_pair_inj run).2]
+  obtain ⟨_, _, rfl⟩ := IpEffect.join_group4_frame run; rfl
 
 theorem join_group6_limits (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g : U128) {b : Bool}

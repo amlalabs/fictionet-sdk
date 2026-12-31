@@ -45,7 +45,7 @@ theorem IpCallsRan.split {a b : List (IpCallAt im)} {ip after : StackEffect.Stac
 /-- The owed messages the calls sent: for each `emit` the message its ring offered, as written,
 with IP's clock after it. No other call sends one. -/
 def ipCallsSent (calls : List (IpCallAt im)) : List (Nat × StackBoundary.Frame) :=
-  calls.filterMap fun call => match call.op, (icmp.Icmp.front (ipMem im) call.before.host.icmp).match with
+  calls.filterMap fun call => match call.op, (Host.front (ipMem im) call.before.host).match with
     | .emit _ written, .ok (some found) => some (call.after.host.now.val,
         ⟨RfcFormIpReading.ipAddrOf found.requested.next_hop, RfcFormIpReading.ipWire written.val, found.requested.tos.val⟩)
     | _, _ => none

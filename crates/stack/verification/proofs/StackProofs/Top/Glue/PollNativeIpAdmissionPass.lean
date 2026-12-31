@@ -25,13 +25,13 @@ theorem _root_.IpLayerTop.IpAdmissionReads.recheck_run {mem : Mem} (laws : MemLa
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed mem host now family = ok after ∧
       after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.size = host.icmp.size ∧
+      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ after.icmp.size = host.icmp.size ∧
       after.icmp.start = host.icmp.start ∧
       Owes mem after.icmp (recheckAll (view.recheck family (core.cmp.impls.OrdU64.max now host.now)) frames) ∧
       IpAdmissionReads mem after view := by
-  obtain ⟨after, run, frame, count, size, start, owes⟩ := native_revalidate_owed_checked mem laws host
+  obtain ⟨after, run, frame, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws host
     now family _ (reads.checks family _) _ owed countBound
-  exact ⟨after, run, frame, count, size, start, owes, by rw [frame]; exact reads.ring after.icmp⟩
+  exact ⟨after, run, frame, count, most, size, start, owes, by rw [frame]; exact reads.ring after.icmp⟩
 
 open IpLayerTop.IpAdmissionView in
 /-- The IPv4 check leaves a message an IPv4 message. -/

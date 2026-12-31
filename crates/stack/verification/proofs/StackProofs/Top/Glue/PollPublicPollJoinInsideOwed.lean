@@ -131,14 +131,13 @@ theorem publicJoined_takes {n : Nat} {ip : StackDriven.IpState p.ip} {before aft
 /-- **The messages IP owes the host itself are taken in, one after another**, and none is left. With each the frames owed get fewer.
 The device does not bring every packet back (`apart`). -/
 theorem publicJoined_drained {away : Bool} (medium : Stack.is_ip_medium p.link.mem p.ip.mem s.stack = ok away)
-    (apart : (m.base.ipCfg.loopback && away) = false) (takes : m.Apart) {n : Nat} {a b : StackDriven.IpState p.ip × p.Sockets}
-    (drained : Drained (socketUpper p.tcp p.udp) s.stack n a b)
+    (apart : (m.base.ipCfg.loopback && away) = false) (takes : m.Apart) {n left : Nat} {a b : StackDriven.IpState p.ip × p.Sockets}
+    (drained : Drained (socketUpper p.tcp p.udp) s.stack n a b) (enough : left ≤ n)
     (here : a.1.host.now = T) (marks : SocketsMarked b.2 → heard) {control : Control} {H}
-    (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames n) m host T heard
+    (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames left) m host T heard
       (joinedView { s with stack := { s.stack with ip := a.1 } } a.2 control) H) :
     IpLayerTop.routing b.1.host = IpLayerTop.routing a.1.host ∧
-      (b = a ∨ b.1.host.icmp.len.val < n ∧
-        ∀ x ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) b.1.host.icmp + m.base.ring < x + n) ∧
+      (b = a ∨ b.1.host.icmp.len.val < left ∧ ∀ x ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) b.1.host.icmp < x + left) ∧
       ∃ holder more, PublicJoinedOver links m host T (PublicAtMost p T) heard
         (joinedView { s with stack := { s.stack with ip := b.1 } } b.2 { control with holder }) (H ++ more) ∧
       PublicHeard m.base.mtu.val a.2 b.2 more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly a.2 b.2 ∧
@@ -164,8 +163,8 @@ theorem publicJoined_drained {away : Bool} (medium : Stack.is_ip_medium p.link.m
       rw [← now] at here later
       exact (none_ left.2.2.1).elim (.of_empty (a := { s.stack with ip }) rel (by rw [here]) later)
         (.of_first (a := { s.stack with ip }) rel here later)
-  induction drained generalizing control H with
-  | spent => exact ⟨rfl, .inl rfl, ends here (fun few => .inl (Nat.le_zero.mp few)) at_⟩
+  induction drained generalizing left control H with
+  | spent => exact ⟨rfl, .inl rfl, ends here (fun few => .inl (Nat.le_zero.mp (few.trans enough))) at_⟩
   | none first => exact ⟨rfl, .inl rfl, ends here (fun _ => .inr first) at_⟩
   | full first owed read room =>
     obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -, -⟩ := id at_
@@ -173,11 +172,14 @@ theorem publicJoined_drained {away : Bool} (medium : Stack.is_ip_medium p.link.m
     cases Library.ok_inj (room.symm.trans found)
   | takes first owed read length leaves written delivered rest ih =>
     rw [now] at leaves delivered
+    obtain ⟨left, rfl⟩ : ∃ more, left = more + 1 := by
+      obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨-, -, few, -⟩, -⟩, -⟩, -, -⟩ := id at_
+      exact Nat.exists_eq_succ_of_ne_zero ((first_owed_inside_some (s := { s.stack with ip := _ }) first owed).trans_le few).ne'
     have marked := rest.run.keeps (fun at_ => SocketsMarked at_.2) (fun call mark => inside_call_marks call mark)
     obtain ⟨stands, first_, holder, more, joined, heard₁, hears⟩ :=
       publicJoined_takes udpLaws linked related now within here first owed read length leaves written delivered (marks ∘ marked) at_
     obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨-, -, few, bound⟩, -⟩, -⟩, -, -⟩ := id joined
-    obtain ⟨routed, fewer, holder', more', joined, heard₂, then_, settled⟩ := ih stands marks joined
+    obtain ⟨routed, fewer, holder', more', joined, heard₂, then_, settled⟩ := ih (Nat.le_of_succ_le_succ enough) stands marks joined
     exact ⟨routed.trans first_, .inr (by
         rcases fewer with rfl | ⟨less, fewer⟩
         · exact ⟨Nat.lt_succ_of_le few, fun x is => Nat.lt_succ_of_le (bound x is)⟩

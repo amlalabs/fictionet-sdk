@@ -53,7 +53,7 @@ theorem v6_arrive_report_spec
   -- From a host with room in its queue (`s.host` itself, or the settled one).
   have hpar_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
       IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
-      hx.icmp.len.val < hx.icmp.count.val →
+      hx.icmp.len.val < hx.icmp.most.val →
       s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
       ∃ h' ev q', (do
           let (now1, h1) ← Host.tick mem hx now
@@ -121,17 +121,13 @@ theorem v6_arrive_report_spec
         (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))
         fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)),
-      (if s.host.icmp.len >= s.host.icmp.count then do
-         let h ← Host.settle_owed mem s.host now
-         if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })
-         else do
-           let (now1, h1) ← Host.tick mem h now
-           let h2 ← v6.parameter mem h1 now1 link p prob
-           ok (fictionet_core.layer.Arrival.Done, { s with host := h2, reasm := s.reasm })
-       else do
-         let (now1, h1) ← Host.tick mem s.host now
-         let h2 ← v6.parameter mem h1 now1 link p prob
-         ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = k →
+      (do
+        let (room, h) ← Host.room_for_answer mem s.host now
+        if room then do
+          let (now1, h1) ← Host.tick mem h now
+          let h2 ← v6.parameter mem h1 now1 link p prob
+          ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
+        else ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })) = k →
       v6.arrive mem s now link p = k := by
     intro k hk
     rw [← hk]
@@ -139,26 +135,23 @@ theorem v6_arrive_report_spec
     dsimp only; refine v6_step_bind source_ok ?_; rw [v6_if_t rfl]
     refine v6_step_bind for_us ?_; rw [v6_if_t rfl]
     refine v6_step_bind earned ?_; rfl
-  by_cases hfull : s.host.icmp.len >= s.host.icmp.count
+  by_cases hfull : s.host.icmp.len >= s.host.icmp.most
   · obtain ⟨settled⟩ :=
       IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
-    have hsettle := settled.run; have hft := settled.settled
+    have hft := settled.settled
     have hnnil := settled.none_dropped; have hncons := settled.now_eq
     have hinv0 := settled.inv
-    have hcnt_eq : settled.ring.count = s.host.icmp.count := hft.count
-    by_cases hfull1 : settled.ring.len >= settled.ring.count
+    by_cases hfull1 : settled.ring.len >= settled.ring.most
     · have harr_bail : v6.arrive mem s now link p =
           ok (.Done, { s with host := { s.host with icmp := settled.ring, now := settled.clock } }) := by
         apply harr_pre
-        simp only [hfull, ↓reduceIte, hsettle, bind_ok]
-        show (if settled.ring.len >= settled.ring.count then _ else _) = _
-        simp only [hfull1, ↓reduceIte]
+        rw [IpEffect.room_for_answer_full hfull settled.run, bind_ok, decide_eq_false (not_lt.mpr hfull1)]; rfl
       exact ⟨.Done, _, harr_bail, trivial, _, _, _, .inr (settled.settlePre htc),
           hinv0, by rw [hft.stateEq]; exact hinv6,
-        by rw [hft.stateEq], .inl ⟨rfl, rfl, settled.leftOwed ((hcnt_eq ▸ hinv.owed.count_pos).trans_le hfull1),
+        by rw [hft.stateEq], .inl ⟨rfl, rfl, settled.full_owes hfull1,
           .inr ⟨e, has⟩⟩⟩
-    · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
-        have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
+    · have hroom1 : settled.ring.len.val < settled.ring.most.val := by
+        have : ¬ (settled.ring.most.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
       have hn_ge : s.host.now.val ≤ settled.clock.val := by
         by_cases hd : settled.drops = []
         · rw [hnnil hd]
@@ -175,21 +168,19 @@ theorem v6_arrive_report_spec
         hpar_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hroom1 hn_ge hn_le
       have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
         apply harr_pre
-        simp only [hfull, ↓reduceIte, hsettle, bind_ok]
-        show (if settled.ring.len >= settled.ring.count then _ else _) = _
-        simp only [hfull1, ↓reduceIte]
+        rw [IpEffect.room_for_answer_full hfull settled.run, bind_ok, decide_eq_true (not_le.mp hfull1)]
         exact hk
       exact ⟨.Done, { s with host := h' }, harr_par, trivial,
         _, _, _, Or.inr (settled.settlePre htc),
           hinv0, by rw [hq0]; exact hinv6, by rw [hq0], Or.inr ⟨ev, q', hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
           Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr', hq0]; exact hinv6, by rw [hqs', hq0], hids'⟩⟩⟩⟩
-  · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
-      have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
+  · have hroom : s.host.icmp.len.val < s.host.icmp.most.val := by
+      have : ¬ (s.host.icmp.most.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
     obtain ⟨h', ev, q', hk, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', hqs', hids'⟩ :=
       hpar_from s.host q hinv hroom (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _)
     have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
       apply harr_pre
-      simp only [hfull, ↓reduceIte]
+      rw [IpEffect.room_for_answer_free hroom, bind_ok]
       exact hk
     exact ⟨.Done, { s with host := h' }, harr_par, trivial,
       s, q, [], Or.inl (.refl ..), hinv, hinv6, rfl, Or.inr ⟨ev, q', hstep_p, hbel, habv, hdwn,
@@ -197,7 +188,7 @@ theorem v6_arrive_report_spec
         Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr']; exact hinv6, hqs', hids'⟩⟩⟩⟩
 
 /-- Actual IPv6 arrival with stored fragment facts and a conditional live remainder:
-- Non-ICMP transport packets NEVER bail out on `icmp.len >= icmp.count`!
+- Non-ICMP transport packets NEVER bail out on `icmp.len >= icmp.most`!
 - Only accepted ICMPv6 (`Accepted6 ... 58`) or malformed IPv6 (`Ipv6HasError`) can bail out when `0 < s.host.icmp.len.val` (Form 2 `controlOnly`).
 - Fragments refine `Whole.Step.recv6` (early drops) or `Whole.Step.frag6` (+ optional `abandon`/`dropReasm6`/`completeReasm*`/`Held` with `V6HeldCarried`).
 - Preserves `IpInv` and stored facts; the incoming live guard also preserves live admission. -/
@@ -408,11 +399,8 @@ theorem v6_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets
     | exact .refl _
     | exact fun _ ran => (v6_gather_moves laws ran).1
     | (rename_i ran; exact .of_host (v6_deliver_moves ran) rfl)
-    | (rename_i ran _; exact .of_host (host_settle_owed_moves ran) rfl)
-    | (rename_i settled _ _ _ tick _ ran
-       exact .of_host ((host_settle_owed_moves settled).trans
-        (parameter tick ran)) rfl)
-    | (rename_i tick _ ran
-       exact .of_host (parameter tick ran) rfl)
+    | (rename_i ran _; exact .of_host (echo_room_moves ran) rfl)
+    | (rename_i room _ _ _ tick _ ran
+       exact .of_host ((echo_room_moves room).trans (parameter tick ran)) rfl)
 
 end IpLayerMoves

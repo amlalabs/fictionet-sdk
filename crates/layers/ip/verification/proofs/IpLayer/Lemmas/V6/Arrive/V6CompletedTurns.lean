@@ -104,6 +104,9 @@ theorem v6_keep_inside (laws : MemLaws mem) {cast : fictionet_interface_packets.
   dsimp only at ran
   obtain ⟨eff, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ip1, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
+  · cases Library.ok_inj ran
   obtain ⟨⟨to_, r1⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   rcases ite_inv ran with ⟨_, ran⟩ | ⟨some_, ran⟩
@@ -178,6 +181,9 @@ theorem v6_nested_fewer (laws : MemLaws mem) {made : Slice U8} {cast : fictionet
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨table, free, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ip1, expire, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
+  · cases Library.ok_inj ran
   obtain ⟨⟨to_, r1⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   have freed := reasm_free_lt laws inside used free

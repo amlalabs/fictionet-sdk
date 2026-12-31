@@ -23,9 +23,7 @@ structure ExpiredKey (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st' : IpEvolvedState) : Prop
     extends Ended mem c₀ h clock s st es s' st' where
   /-- When `k` has a reassembly, that one alone can end. -/
-  own : (∃ r, (k, r) ∈ st.q.reasm) → es = [] ∨ ∃ drops e,
-    es = ((drops : List StackBoundary.Frame).map fun f => .evolved (.normal (.outTooBig clock.val f))) ++ [e] ∧
-      e.reasmEnd = some (clock.val, k)
+  own : (∃ r, (k, r) ∈ st.q.reasm) → es = [] ∨ ∃ e, es = [e] ∧ e.reasmEnd = some (clock.val, k)
   /-- No reassembly of `k` that is due stays. -/
   unexpired : ∀ r, (k, r) ∈ st'.q.reasm → clock.val < r.deadline
   /-- When `k` had none, none at all that is due stays. -/
@@ -65,14 +63,11 @@ theorem expire_key_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
         unexpired := fun r' entry => by rw [pairwise_unique_val table.pairwise entry slot.mem]; omega
         none_due := fun none_ => absurd slot.mem (none_ r) }⟩
     | true =>
-      obtain ⟨s', drops, e, st', run, ended, named, _⟩ := at_.end_slot later small below table found
+      obtain ⟨s', e, st', run, ended, named, _⟩ := at_.end_slot later small below table found
       rw [slot.key_eq] at named
-      exact ⟨s', _, st', run, { ended with
-        own := fun _ => .inr ⟨drops, e, rfl, named⟩
-        unexpired := fun r' entry => by
-          rw [ended.left] at entry
-          have kept := of_decide_eq_true (List.mem_filter.mp entry).2
-          exact (kept e (List.mem_append_right _ (List.mem_singleton.mpr rfl)) named).elim
+      exact ⟨s', [e], st', run, { ended with
+        own := fun _ => .inr ⟨e, rfl, named⟩
+        unexpired := fun r' entry => by rw [ended.left] at entry; simp [named] at entry
         none_due := fun none_ => absurd slot.mem (none_ r) }⟩
 
 end IpLayerTop

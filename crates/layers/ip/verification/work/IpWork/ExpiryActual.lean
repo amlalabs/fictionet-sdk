@@ -36,20 +36,20 @@ theorem Ip.end_slot_actual_work
       ok (bytes, back) → bytes.length ≤ N)
     (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
     Bounded (Ip.end_slot memoryMemoryInst self «at» now)
-      (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val) := by
-  have room := roomForErrorBound_mono fits
-  have h4 : ∀ clock j t,
-      Bounded (v4.timed_out memoryMemoryInst { self.host with now := clock } self.reasm j t)
-        (maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val) := by
-    intro clock j t
+      (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val) := by
+  have room := roomForAnswerBound_mono fits
+  have h4 : ∀ clock j,
+      Bounded (v4.timed_out memoryMemoryInst { self.host with now := clock } self.reasm j)
+        (maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val) := by
+    intro clock j
     apply Bounded.mono (v4.timed_out_capacity_work memoryMemoryInst
-      { self.host with now := clock } self.reasm j t N hRead)
+      { self.host with now := clock } self.reasm j N hRead)
     dsimp only
     unfold maintenanceHostBound
     omega
   have h6 : ∀ clock j t,
       Bounded (v6.timed_out memoryMemoryInst { self.host with now := clock } self.reasm j t)
-        (maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val) := by
+        (maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val) := by
     intro clock j t
     apply Bounded.mono (v6.timed_out_capacity_work memoryMemoryInst
       { self.host with now := clock } self.reasm j t N hRead)
@@ -84,7 +84,7 @@ theorem Ip.expire_actual_work
     Bounded (Ip.expire memoryMemoryInst self now)
       (1 + fictionet_core.Counted.layer.call_time.cost +
         self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
-          (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val))) := by
+          (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val))) := by
   let P := fun st : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
       Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 =>
     maintenanceHostBound N st.host.icmp.size.val st.host.v4_len.val st.host.routes4_len.val st.host.groups4_len.val st.host.v6_len.val st.host.routes6_len.val = maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val ∧
@@ -95,7 +95,7 @@ theorem Ip.expire_actual_work
   · apply Bounded.bind_sub (fictionet_core.Counted.layer.call_time.bounded now)
     · intro t c h
       apply Bounded.bind_sub (Ip.expire_loop_invariant_work memoryMemoryInst self t 0#usize
-        self.reasm.count.val (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForErrorBound self.host.icmp.count.val) P rfl ⟨rfl, rfl, fits, starts⟩
+        self.reasm.count.val (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val) P rfl ⟨rfl, rfl, fits, starts⟩
         (fun st i hc hp => by
           obtain ⟨work, slots, bounded, room⟩ := hp
           have hw := Ip.end_slot_actual_work memoryMemoryInst st i t N (hRead _ room) (hMut _ room) bounded

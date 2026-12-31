@@ -36,7 +36,7 @@ structure NativeV4RefusedRoutedPost
     (drops : List StackBoundary.Frame) : Prop where
   retained : left = { q with owed := left.owed }
   room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed False
-  has_room : s.host.icmp.len.val < s.host.icmp.count.val → drops = []
+  has_room : s.host.icmp.len.val < s.host.icmp.most.val → drops = []
   redirect : redirOf h' = redirOf s.host
   run : v4.refused (StackEffect.Tx.ipMem im) s.host now cast false p why = ok h'
   step : Whole.Step (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices left
@@ -70,7 +70,7 @@ theorem native_v4_refused_routed
     (broadcast4_hostOf_iff c e4 e6 g4 g6)
     (fun key four => by simp [HostPaths.sendLimit, discovers, four, hostTaking4, hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf])
   refine ⟨host, owe, { q with owed := left }, drops, {
-    retained := rfl, room := refused.room, has_room := (refused.has_room <| .inl ·)
+    retained := rfl, room := refused.room, has_room := fun room => refused.has_room (.inl room)
     redirect := by rw [refused.kept]; rfl
     run := refused.run, step := ⟨by cases why <;> exact refused.back, rfl⟩
     inv := .of_routed refused.inv (by rw [refused.kept]; exact hinv.six.held_assigned)

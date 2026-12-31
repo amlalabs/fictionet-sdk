@@ -82,7 +82,7 @@ theorem drop_to_loop_spec
     (hop : fictionet_core.addresses.Address) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pre post : List OwedMessage)
     (kept i : Usize) (length : kept.val = pre.length) (part : Part mem q i.val pre post)
     (twice : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ queue bytes len, icmp.Icmp.drop_to_loop mem q hop kept i = ok (queue, bytes, q.count, q.size, q.start, len) ∧
+    ∃ queue bytes len, icmp.Icmp.drop_to_loop mem q hop kept i = ok (queue, bytes, q.count, q.most, q.size, q.start, len) ∧
       Holds mem { q with queue := queue, bytes := bytes, len := len }
         (pre ++ post.filter fun m => Keep hop m.toFrame) := by
   have before := part.pre_le
@@ -127,6 +127,7 @@ structure DropToPost
     (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : icmp.Icmp.drop_to mem q hop = ok q'
   count_eq : q'.count = q.count
+  most_eq : q'.most = q.most
   size_eq : q'.size = q.size
   owes : Owes mem q' (fs.filter (Keep hop))
 
@@ -142,7 +143,7 @@ theorem drop_to_spec
   obtain ⟨queue, bytes, len, loop, kept⟩ :=
     drop_to_loop_spec mem ml hop q [] held 0#usize 0#usize rfl holds.part hadd
   refine ⟨{ q with queue := queue, bytes := bytes, len := len },
-      { run := ?_, count_eq := rfl, size_eq := rfl,
+      { run := ?_, count_eq := rfl, most_eq := rfl, size_eq := rfl,
         owes := ⟨_, kept, OwedMessage.frames_filter (fun _ _ => rfl) holds.sound⟩ }⟩
   unfold icmp.Icmp.drop_to
   rw [loop]

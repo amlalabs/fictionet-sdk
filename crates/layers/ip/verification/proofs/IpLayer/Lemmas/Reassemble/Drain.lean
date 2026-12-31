@@ -199,7 +199,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
           · rcases hsil with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (Or.inr h))
+            · exact Or.inr (Or.inr h)
           · cases q; simp_all
         · obtain ⟨hrep⟩ := hreply
           refine ⟨.expireReasm4 (r.deadline) (.v4 s d p i) hrep.owe, hrep.owe, _,

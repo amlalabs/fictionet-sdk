@@ -11,7 +11,7 @@ IP answers the notice `Done`. The host then owes no message to that hop and rout
 (`IpLayerDropTo.hopLost`), and what holds of IP's state after every call holds after this one. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerDropTo
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerDropTo
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -49,9 +49,10 @@ theorem RoutedInv.gives_up (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (hop : fi
   obtain ⟨left, dropped⟩ := drop_to_spec mem h.memLaws s.host.icmp q.owed hop h.owed h.icmpCountHalf
   exact ⟨_, unreachable_run dropped.run, rfl,
     routedInv_frame h [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
-      (by ip_frame_same [dropped.count_eq, dropped.size_eq]) (by ip_frame_same) (by
+      (by ip_frame_same [dropped.count_eq, dropped.most_eq, dropped.size_eq]) (by ip_frame_same) (by
         routed_frame_rest
         case owed => exact dropped.owes
+        case waits => exact (taken_kept (List.filter_sublist.map _)).trans h.waits
         case last4 => exact fun d nh read => ⟨holdsPast_of_unset (h.last4 d nh read).1, (h.last4 d nh read).2⟩
         case last4Redir => exact fun held => h.last4Redir (held_of_holdsPast held)
         case redirGateway => exact fun held => { h.redirGateway (held_of_holdsPast held) with }

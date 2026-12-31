@@ -22,10 +22,8 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings
 /-- `RecordsHold.control`, of the records `r`. -/
 theorem ip_controlled (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) :
     IpNow s r fun _ => True := by
-  obtain ⟨st, run, -⟩ := reached.controlled
-  unfold IpNow ipStart
-  rw [holds.ip, records.ipLog]
-  exact ⟨st, run.control.any_start, trivial⟩
+  obtain ⟨st, run⟩ := reached.controlled
+  exact ⟨st, records.ipLog ▸ holds.control run.control, trivial⟩
 
 /-- `RecordsHold.ipLeft`, of the records `r`. -/
 theorem ip_left (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) {now : Nat}
@@ -35,6 +33,8 @@ theorem ip_left (reached : PublicReached p state m) (records : RecordsOf n m r) 
   unfold ipStart
   rw [ipRules_code, holds.ip, records.ipLog] at rise
   rw [ipRules_code, holds.ip, records.ipLog, records.ipEvents]
-  exact reached.ip_left rise
+  intro before b after same
+  obtain ⟨done, later, log, kept, control, busy⟩ := reached.ip_left rise before b after same
+  exact ⟨done, later, log, kept, control, busy.start_imp fun _ made => IpLayerTop.ipEvolvedStart_imp holds.messages made⟩
 
 end StackAcceptJoin

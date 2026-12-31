@@ -24,7 +24,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
 theorem ip_not_late_at_rest (stood : Stood o s n state m g r) (rest : LowerAtRest state t)
     (late : IpNow s r fun st => st.q.Overdue (t + 1)) : False := by
   obtain ⟨st, control, k, open_, inside, -, over⟩ := late
-  have runs := ControlRun.runs control
+  have runs := IpLayerTop.runs_any_start control.runs
   rw [stood.with_.holds.ip, stood.with_.records.ipLog] at runs
   obtain ⟨w, run, early⟩ := ipNativeUnifiedRel_wake_by_reassembly (reached_ip stood.with_.reached)
   obtain ⟨_, ip, -, -, ipRun, past⟩ := rest.layers stood.with_.reached

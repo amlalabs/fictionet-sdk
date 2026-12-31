@@ -26,7 +26,7 @@ theorem ip_built_rel
     {s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {g4' : List U32} {g6' : List U128}
     {ct : Whole.State → Prop}
     (hb : IpBuilt mem config limits addrs4 addrs6 groups4 groups6 s₀ g4' g6')
-    (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.count.val → ct q₀)
+    (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.most.val → ct q₀)
     (hH : HostsOf H config addrs4.val g4' g6')
     (hsix : H.six₀ = RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
     (hgw : H.gateway4₀ = RfcFormIpReading.ipGateway4 config.gateway4)
@@ -39,7 +39,7 @@ theorem ip_built_rel
   have hicmp_pos := hb.icmp_pos
   have hslots_pos := hb.slots_pos
   let q₀ : Whole.State :=
-    { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val
+    { initialWholeState s₀.reasm.count.val s₀.host.icmp.most.val s₀.host.path_mtu_entries.1.val
         s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
         (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
       gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,

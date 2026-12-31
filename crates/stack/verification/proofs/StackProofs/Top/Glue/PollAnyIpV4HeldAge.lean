@@ -39,7 +39,7 @@ theorem V4HeldRouted.age (held : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) (after : 
     exact agedInv.with_reasm_eq other _ otherInv (count.trans released.count_eq.symm)
       (data.trans released.data_max_eq.symm)
       (by show other.holding = free.holding; rw [holding, released.holding_count, count, released.count_eq])
-      agedInv.sound agedInv.v4Live
+      agedInv.sound agedInv.v4Live agedInv.waits
 
 #print axioms V4HeldRouted.age
 

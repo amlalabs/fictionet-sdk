@@ -110,12 +110,12 @@ private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p
   induction run generalizing m with
   | idle step | retry step | blocked step =>
     obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := { s with stack := _ }) step at_ here
-    exact ran.map fun _ h => h ▸ .last step (by exact nofun) made
-  | sent step _ ih =>
+    exact ran.map fun _ h => h ▸ .last step (by simp [GoesOn, Eased.not_pressed, *]) made
+  | sent step _ ih | dropped step _ _ ih =>
     obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := { s with stack := _ }) step at_ here
     refine ran.then (fun _ _ at_ here => ih at_ here) ?_
     rintro _ _ rfl then_
-    exact .sent step made then_
+    exact .next step (by simp [GoesOn, *]) made then_
 
 /-- A drain that goes on is ready for a turn. -/
 private theorem lower_drain_ready {start : p.State} {stack : stackOn! p.link p.ip} {dev : p.D} {marked changed : Bool}
@@ -250,21 +250,21 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       (alone (by exact nofun))).tells .inl
     | Retry =>
       have joined (x y : List (IpStepMade p.ip p.TransportTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
-          (low : LowerSteps p now ⟨iface1, dev1, sockets1⟩ y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
+          (low : RetrySteps p now ⟨iface1, dev1, sockets1⟩ y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
         .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun _ => low, fun no => (no rfl).elim⟩
       obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       cases lower with
       | Retry | Nothing =>
         cases Library.ok_inj run
-        refine (stopped.then (made₂ := LowerSteps p now ⟨iface1, dev1, sockets1⟩) (fun _ _ at_ here => ?_) joined).tells .inl
+        refine (stopped.then (made₂ := RetrySteps p now ⟨iface1, dev1, sockets1⟩) (fun _ _ at_ here => ?_) joined).tells .inl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
         exact (ran.weaken (fun _ h => h) fun _ _ _ => PublicInPhase.toPublicInLoop).map fun _ h => h ▸ .last lowerRun
           (by exact nofun) made
       | Full =>
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
-        refine ((stopped.then (told := SocketsMarked sockets1) (made₂ := LowerSteps p now ⟨iface1, dev1, sockets1⟩)
+        refine ((stopped.then (told := SocketsMarked sockets1) (made₂ := RetrySteps p now ⟨iface1, dev1, sockets1⟩)
           (fun _ _ at_ here => ?_) joined).thenNone
           fun _ _ at_ here => retry_pull_sent laws pulled at_ (PublicInPhase.toPublicInLoop here)).tells fun _ => .inr rfl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
@@ -295,7 +295,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
             RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) := by
           rintro ⟨t, calls, made, listed, rfl⟩ rest
           rw [List.append_assoc]
-          exact joined _ _ made (.sent lowerRun listed rest)
+          exact joined _ _ made (.drain lowerRun listed rest)
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases continues with
         | false =>

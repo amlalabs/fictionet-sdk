@@ -27,7 +27,7 @@ theorem v6.parameter_capacity_work
   (problem : v6.Problem) :
     Bounded (v6.parameter memoryMemoryInst host now cast p problem)
       (20000 + 1000 * p.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val +
-        roomForErrorBound host.icmp.len.val) := by
+        roomForAnswerBound host.icmp.len.val) := by
   have hReport := v6.report_capacity_work memoryMemoryInst host
   unfold v6.parameter
   bound_done_split
@@ -51,7 +51,7 @@ theorem v6.timed_out_capacity_work
     (hSize : ∀ bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref gathered.memory = ok bytes → bytes.length ≤ N) :
     Bounded (v6.timed_out memoryMemoryInst host gathered «at» now)
       (20000 + 20 * N + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val +
-        roomForErrorBound host.icmp.len.val) := by
+        roomForAnswerBound host.icmp.len.val) := by
   have hUnit := reasm.Reassembly.unit_capacity memoryMemoryInst gathered «at» N hSize
   have hReport := v6.report_capacity_work memoryMemoryInst host
   unfold v6.timed_out

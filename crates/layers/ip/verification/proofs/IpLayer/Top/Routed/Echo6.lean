@@ -5,7 +5,7 @@ import IpLayer.Top.Routed.TakenFor6
 /-! # An Echo Request arrives -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -71,16 +71,17 @@ theorem Echoed6.redirect (told : Echoed6 mem h.config h.addresses4 h.addresses6 
 
 /-- The state after the reply agrees with the rules. -/
 theorem Echoed6.left (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
-      taken s st.q header offset echo p fragments host act owe fragmented) (at_ : RoutedAt mem c₀ h s st) :
+      taken s st.q header offset echo p fragments host act owe fragmented) (at_ : RoutedAt mem c₀ h s st)
+    (room : st.q.messages < st.q.ring) :
     RoutedAt mem c₀ h { s with host }
         { st with q := { st.q with owed := st.q.owed ++ owe, sent6Frag := fragmented } } := by
   have limit : (hostOwed host).1 = s.host.limit := told.limit
   have inv := at_.inv.owing (o := hostOwed host) (more := []) (by rw [limit]; exact at_.inv.limitLeNow) told.owes
-    told.count told.size (congrArg _ told.core.ident4) (by rw [limit]; simpa using at_.inv.limit) (by
+    told.count told.most told.size (congrArg _ told.core.ident4) (by rw [limit]; simpa using at_.inv.limit) (by
       rw [show (hostOwed host).2.1 = s.host.limit4 from told.core.limit4]; exact at_.inv.limit4)
-    told.counts fun f member =>
+    told.counts (fun f member =>
       have ⟨fits, goes⟩ := told.sent f member
-      ⟨fits, goes.tos, goes.header⟩
+      ⟨fits, goes.tos, goes.header⟩) ((taken_sent told.one (.inr room)).trans at_.inv.waits)
   rw [← told.kept, List.append_nil] at inv
   exact { at_ with inv, entries4 := by rw [told.redirect]; exact at_.entries4 }
 
@@ -139,7 +140,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     exact ⟨accepted.2.1, offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩
   have at2 := quiet.left
   obtain ⟨host', act, owe, fragmented, told⟩ :=
-      v6_echo_told at2.inv (by rw [aged, time]) at1.takenFor6_held message.toPlaced6 accepted.2.1 clean means
+      v6_echo_told at2.inv (room ⟨request, clean⟩) (by rw [aged, time]) at1.takenFor6_held message.toPlaced6 accepted.2.1 clean means
     (hasFragmentHeader6 (wire p.val))
   have ran := told.run
   dsimp only at ran
@@ -153,10 +154,10 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
       (StepIcmp6Facts.step
         { upward := ?_, accepted := (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, state_eq := rfl
           answer := ?_ }) (fun _ => ?_) (fun f member => ?_)
-      (told.left at2) told.redirect (IpLayerId4.hostIds_same told.core.ident4 told.core.now_eq)
+      (told.left at2 (room ⟨request, clean⟩)) told.redirect (IpLayerId4.hostIds_same told.core.ident4 told.core.now_eq)
       (told.core.now_eq.trans time), .inr ⟨_, _, rfl⟩⟩⟩
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
-  · have answer := told.answer (room ⟨request, clean⟩)
+  · have answer := told.answer
     dsimp only at answer
     rwa [time] at answer
   · have silent := told.silent ⟨accepted.2.2, at2.entries6⟩

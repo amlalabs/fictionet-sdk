@@ -17,18 +17,6 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-private theorem room_length
-    {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
-    {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {host settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {room : Bool} {cost : Nat}
-    (run : (Host.room_for_error mem host now).run = ok ((room, settled), cost)) :
-    settled.icmp.len.val ≤ host.icmp.len.val := by
-  rcases Host.room_for_error_ran run with rfl | ⟨_, ran⟩
-  · exact le_rfl
-  · exact Host.settle_owed_queue_len_le mem host now ran
-
 theorem v4.report_queue_len_le
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -48,7 +36,7 @@ theorem v4.report_queue_len_le
     out.icmp.len.val ≤ host.icmp.len.val + 1 := by
   rcases v4.report_ran _ _ _ _ _ _ _ _ _ hRun with rfl | ⟨_, _, _, checked, answer⟩
   · exact Nat.le_succ _
-  have length := room_length checked
+  have length := Host.room_for_answer_queue_len_le checked
   rcases answer with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
   · exact length.trans (Nat.le_succ _)
   · exact length.trans (Nat.le_succ _)
@@ -70,24 +58,15 @@ theorem v6.report_queue_len_le
   (invoking : Array (Slice Std.U8) 3#usize) (report : v6.Report6) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
     (hRun : (v6.report memoryMemoryInst host now cast invoking report).run = ok (out, cost)) :
     out.icmp.len.val ≤ host.icmp.len.val + 1 := by
-  unfold v6.report at hRun
-  run_walk hRun
-  all_goals
-    first
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      exact Nat.le_succ _
-    | rcases run_ite_result hRun with hRun | hRun
-  all_goals run_walk hRun
-  all_goals
-    first
-    | have sent := v6.send_queue_len_le _ _ _ _ _ _ _ hRun
-      have length := room_length (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
-      exact sent.trans (Nat.add_le_add_right length 1)
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      first
-      | exact Nat.le_succ _
-      | have length := room_length (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
-        exact length.trans (Nat.le_succ _)
+  obtain ⟨start, checked, ends⟩ := v6.report_ran hRun
+  have length : start.icmp.len.val ≤ host.icmp.len.val := by
+    rcases checked with rfl | ⟨_, _, checked⟩
+    · exact le_rfl
+    · exact Host.room_for_answer_queue_len_le checked
+  rcases ends with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
+  · exact length.trans (Nat.le_succ _)
+  · exact length.trans (Nat.le_succ _)
+  · exact (v6.send_queue_len_le _ _ _ _ _ _ _ sent).trans (Nat.add_le_add_right length 1)
 
 theorem v4.timed_out_queue_len_le
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -104,21 +83,16 @@ theorem v4.timed_out_queue_len_le
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (_now : Std.U64) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
-    (hRun : (v4.timed_out memoryMemoryInst host gathered «at» _now).run = ok (out, cost)) :
+  («at» : Std.Usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
+    (hRun : (v4.timed_out memoryMemoryInst host gathered «at»).run = ok (out, cost)) :
     out.icmp.len.val ≤ host.icmp.len.val + 1 := by
   unfold v4.timed_out at hRun
   run_walk hRun
   all_goals
     first
-    | have sent := v4.send_queue_len_le _ _ _ _ _ _ _ hRun
-      have length := room_length (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
-      exact sent.trans (Nat.add_le_add_right length 1)
+    | exact v4.send_queue_len_le _ _ _ _ _ _ _ hRun
     | rw [(Counted.run_pure_value_ok hRun).1]
-      first
-      | exact Nat.le_succ _
-      | have length := room_length (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
-        exact length.trans (Nat.le_succ _)
+      exact Nat.le_succ _
 
 theorem v6.timed_out_queue_len_le
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

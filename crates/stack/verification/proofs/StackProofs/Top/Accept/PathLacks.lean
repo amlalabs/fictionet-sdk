@@ -44,7 +44,7 @@ theorem path_lacks (hops : HopsKept mid.ifaceState.stack.ip after.ifaceState.sta
   | V4 source destination =>
     have holds4 := holds4_of_records reached records holds read' held
     obtain ⟨_, run, recorded⟩ := reached.record_hop4 read'
-    have first := goes.in_run stood (holds.ip ▸ records.ipLog ▸ run.any_start)
+    have first := goes.in_run stood (records.ipLog ▸ holds.control run)
     rw [holds.ip] at first
     obtain ⟨_, -, is⟩ := ((recorded source).2 holds4 _ destination tos _).mp first
     have := congrArg List.length is
@@ -55,7 +55,7 @@ theorem path_lacks (hops : HopsKept mid.ifaceState.stack.ip after.ifaceState.sta
     cases next_ : view.nextHop6 after.ifaceState.stack.last_now destination with
     | none =>
       obtain ⟨_, run, -, recorded⟩ := reached.record_hop6 read'
-      have first := goes.in_run stood (holds.ip ▸ records.ipLog ▸ run.any_start)
+      have first := goes.in_run stood (records.ipLog ▸ holds.control run)
       have none_ := (recorded source).2 after.ifaceState.stack.last_now destination tos.val
       rw [routed.next_hop6, next_, ← holds.ip] at none_
       exact (none_ ⟨_, first⟩).elim

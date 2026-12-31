@@ -14,11 +14,11 @@ def ipOwedOutputsBy : Whole.Ev → List (Nat × StackBoundary.Frame)
   | .out now frame => [(now, frame)]
   | _ => []
 
-/-- The owed messages an event of IP's log sends, with its clock. -/
+/-- The owed messages and the reports of groups an event of IP's log sends, with its clock. -/
 def ipOwedOutputsOf : IpNativeRoutedEv → List (Nat × StackBoundary.Frame)
   | .evolved (.normal ev) | .evolved (.routed ev _ _ _) | .evolved (.taken ev _ _ _ _)
   | .evolved (.routedWrap4 ev _ _ _ _) | .evolved (.routedWrap6 ev _ _ _) => ipOwedOutputsBy ev
-  | .evolved (.configuredOut now frame) => [(now, frame)]
+  | .evolved (.configuredOut now frame) | .evolved (.groupOut now _ frame) => [(now, frame)]
   | _ => []
 
 /-- The owed messages IP's log sends. -/
@@ -28,15 +28,16 @@ def ipOwedOutputs (log : List IpNativeRoutedEv) : List (Nat × StackBoundary.Fra
 theorem ipOwedOutputs_append (a b : List IpNativeRoutedEv) :
     ipOwedOutputs (a ++ b) = ipOwedOutputs a ++ ipOwedOutputs b := List.flatMap_append
 
-/-- The event is one that no transport's turn and no arrival has: it gives one of IP's owed messages to the link, or it sets what a
-call of the program sets (the gateway, the loopback setting, the reassembly timeout). -/
+/-- The event is one that no transport's turn and no arrival has: it gives one of IP's owed messages or a report of a group to
+the link, or it sets what a call of the program sets (the gateway, the loopback setting, the reassembly timeout). -/
 def offTurn : IpNativeRoutedEv → Bool
   | .evolved (.normal ev) | .evolved (.routed ev _ _ _) | .evolved (.taken ev _ _ _ _)
   | .evolved (.routedWrap4 ev _ _ _ _) | .evolved (.routedWrap6 ev _ _ _) =>
     match ev with
     | .out .. | .outUnsent .. | .setGateway4 .. | .setLoopback _ | .setReassemblyTimeout .. => true
     | _ => false
-  | .evolved (.configuredOut ..) | .evolved (.configuredOutUnsent ..) => true
+  | .evolved (.configuredOut ..) | .evolved (.configuredOutUnsent ..)
+  | .evolved (.groupOut ..) | .evolved (.groupOutUnsent ..) => true
   | _ => false
 
 /-- Those events of the log. -/
@@ -60,7 +61,7 @@ private theorem ipOwedOutputs_of_offTurn (log : List IpNativeRoutedEv) : ipOwedO
         | evolved ev =>
           cases ev with
           | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | exact absurd rfl no
-          | configuredOut => exact absurd rfl no
+          | configuredOut | groupOut => exact absurd rfl no
           | _ => rfl
         | _ => rfl
       rw [none_]; rfl
@@ -85,7 +86,8 @@ theorem offTurn_of_asked {c₀ : fictionet_layer_ip.Config} {ev : IpNativeRouted
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
       cases ev <;> first | rfl | (rcases above with ⟨_, above⟩ | ⟨_, above⟩ <;>
           (first | (cases above; done) | cases List.mem_singleton.mp above))
-    | configuredOut | configuredOutUnsent => rcases above with ⟨_, above⟩ | ⟨_, above⟩ <;> cases above
+    | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent =>
+      rcases above with ⟨_, above⟩ | ⟨_, above⟩ <;> cases above
     | _ => rfl
   | _ => rfl
 
@@ -97,7 +99,7 @@ theorem offTurn_of_silent {c₀ : fictionet_layer_ip.Config} {ev : IpNativeRoute
     cases ev with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
       cases ev <;> first | rfl | (cases none_; done) | exact Bool.noConfusion (sets _ (List.mem_singleton_self _))
-    | configuredOut | configuredOutUnsent => cases none_
+    | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent => cases none_
     | _ => rfl
   | _ => rfl
 

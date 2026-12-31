@@ -46,6 +46,7 @@ noncomputable def startSettings (start : PublicNetStart p state) (m : PublicMode
   medium := m.base.medium
   link := m.base.linkCfg
   ip := m.base.ipCfg
+  messages := (_root_.Link.Calls.placesOf p.ip.messagesRef start.ipArenas.messages).length - 4
   tcp := m.base.tcpCfg
   tcpAtOpen := p.storage.tcpMemory.atOpen.choose
   tcpPlaces
@@ -260,6 +261,7 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
   exact ⟨tcpRows.val, udpRows.val, queues,
     { asked :=
         { device, ipMtu, expiry
+          messages := (Nat.sub_add_cancel ((show 4 ≤ 8 by omega).trans start.waiting)).symm
           link := ⟨_, _, link, low, high, ether⟩
           neighbours := rfl
           neighbours6 := rfl

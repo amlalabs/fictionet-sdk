@@ -150,14 +150,14 @@ open fictionet_layer_link LinkLayerState in
 /-- An accepted native notice leaves the IP clock's wake inputs intact when
 its transmit queue starts empty and it has at most eight IPv6 addresses. -/
 theorem deliver_notice_quiet (ip : StackIp im) (now : U64) (item : OwedUp)
-    (empty : ip.host.icmp.len = 0#usize) (six : ip.host.six.len.val ≤ 8) :
+    (none_ : IpEffect.OwesNone ip.host) (six : ip.host.six.len.val ≤ 8) :
     ∃ next, deliver_link_up_notice im.mem ip now (queuedNotice item) = ok (true, next) ∧
-      next.reasm = ip.reasm ∧ next.host.icmp.len = 0#usize ∧
+      next.reasm = ip.reasm ∧ IpEffect.OwesNone next.host ∧
       next.host.want_wake = ip.host.want_wake ∧
       next.host.six.len = ip.host.six.len := by
   obtain ⟨next, run, q⟩ := deliver_quiet ip now (queuedNotice item)
-    (by intro input; cases item <;> simp [queuedNotice]) empty six
-  exact ⟨next, run, q.reasm, by rw [q.icmp]; exact empty, q.want, q.sixLen⟩
+    (by intro input; cases item <;> simp [queuedNotice]) none_.2 six
+  exact ⟨next, run, q.reasm, ⟨by rw [q.reports]; exact none_.1, by rw [q.icmp]; exact none_.2⟩, q.want, q.sixLen⟩
 
 theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
   have hmax : core.num.U64.MAX = 18446744073709551615#u64 := rfl
@@ -257,14 +257,14 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') :
     ∀ (n : Nat) (l : lm.State) (ip : StackIp im) (upper : U) (now : U64),
-      ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < l.owed_up.val.length →
+      IpEffect.OwesNone ip.host → pendingLinkDrain l = n → l.owed_up_start.val < l.owed_up.val.length →
       l.now.val < l.due.val → now.val < l.due.val → ip.host.six.len.val ≤ 8 →
       l.upward_notices.val ≤ l.owed_up.val.length → l.nd.router_next.val < 2 →
       ∃ l' ip' upper', Stack.drain_link_up_loop lm.mem im.mem UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
         l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
-        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.reasm = ip.reasm ∧ IpEffect.OwesNone ip'.host ∧ ip'.host.want_wake = ip.host.want_wake ∧
         l'.now.val < l'.due.val ∧
         (l'.now = l.now ∨ l'.now = clockAfter l now) ∧
         (¬ (l.owed_up_len = 0#usize ∧ now < l.arp_due) → l'.now = clockAfter l now) := by
@@ -320,7 +320,7 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
         have read : StackEffect.takeResolutionFailure delivered = ok (failure, mid) :=
           read_notice_failure delivered
         obtain ⟨informed, upper1, handed, told⟩ := dispatch_notice UpperInst hupper hfailed upper now failure
-        have midEmpty : mid.host.icmp.len = 0#usize := emptyDelivered
+        have midEmpty : IpEffect.OwesNone mid.host := emptyDelivered
         have midSix : mid.host.six.len = ip.host.six.len := deliveredSix
         have fewer : pendingLinkDrain next < n := by
           change scanned.owed_up_len.val + pendingArpCount scanned + untoldRouter scanned =

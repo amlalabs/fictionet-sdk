@@ -26,7 +26,7 @@ theorem v6_parameter_call (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       wire inv.val = (wire p.val).take (v6ErrorInspectLength (wire p.val)) ∧
       v6.parameter mem host now cast p problem = v6.report mem host now cast
         (Array.make 3#usize [inv, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)])
-        { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group }) := by
+        { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group, timeout := false }) := by
   intro a
   obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
   cases ofix with
@@ -127,7 +127,7 @@ theorem v6_parameter_call (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         chainUpperBy true (v6NextHeader (wire p.val)) 40 (slice (wire p.val) 40 (v6ErrorInspectLength (wire p.val) - 40)) := hqu_eq
     rw [hqu_eq'] at hou_eq
     let emp : Slice U8 := Array.to_slice (Std.Array.empty U8)
-    let rep : v6.Report6 := { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group }
+    let rep : v6.Report6 := { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group, timeout := false }
     have hpar_eval_fn : ∀ (o : Option (U8 × Usize)),
         fictionet_proto_ip.ipv6.upper_skipping_ah inv fixed.next_header v6.HEADER = ok o →
         v6.parameter mem host now cast p problem =

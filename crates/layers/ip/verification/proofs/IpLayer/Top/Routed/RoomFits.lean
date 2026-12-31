@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- The queue has a place free, or the first message `owed` fits its path at the host's clock. -/
 def RoomOrFits (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owed : List StackBoundary.Frame) : Prop :=
-  host.icmp.len.val < host.icmp.count.val ∨
+  host.icmp.len.val < host.icmp.most.val ∨
     ∀ f rest, owed = f :: rest → FitsPath6 mem host f ∨ f.bytes.length ≤ 1280
 
 /-- A message that fits its path as the host reads it is not too long by the rules, when their estimates are as old as the
@@ -71,7 +71,7 @@ theorem RoutedInv.room_none (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (clock
   subst clock
   obtain rfl : settled = s.host := by
     have run := post.run
-    unfold Host.room_for_error at run
+    rw [IpEffect.room_for_answer_eq] at run
     obtain ⟨_, checked, out⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj out
     split at checked

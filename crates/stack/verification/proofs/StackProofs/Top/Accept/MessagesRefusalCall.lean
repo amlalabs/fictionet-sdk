@@ -63,7 +63,7 @@ def unreachableCode : Refused → Nat
 
 /-- IP answers at once for a plain packet that no transport took, while its ring of owed messages has room and it
 counted at most nine errors before. -/
-theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.host.icmp.len.val < s.host.icmp.most.val)
     {past : List Nat} (counted : ErrorsCounted s.host.limit4 s.host.now.val past)
     {n : Nat} (within : ErrorsWithin s.host.limit4 n) (few : n ≤ 9)
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (unicast : dg.link = .Unicast)

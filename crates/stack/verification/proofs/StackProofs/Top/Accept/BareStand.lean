@@ -252,11 +252,8 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
 theorem BareStand.has (stand : BareStand state m) (reached : PublicReached p state m) {s : Settings}
     (ip : s.ip = m.base.ipCfg) {address : Std.Array U8 16#usize}
     (shown : HoldsNow state.ifaceState.cx.addressing (.V6 address)) : IpHas state.ifaceState.stack.ip (.V6 address) := by
-  obtain ⟨st, run, -⟩ := reached.controlled
-  have run : ControlRun s.ip (ipStart s) m.ipLog st := by unfold ipStart; rw [ip]; exact run.control.any_start
-  have runs := ip ▸ ControlRun.runs run
-  obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
-  obtain ⟨-, -, -, -, -, -, six⟩ := ipNativeRoutedRuns_det runs at_.runsInit
+  obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
+  have runs := at_.runsInit
   have cidrs := ((reached_ip reached).in_force runs).addresses6.trans reached.lower.held.configured6
   obtain ⟨_, among, value⟩ := shown
   obtain ⟨cidr, asked, rfl⟩ := List.mem_map.mp among
@@ -268,9 +265,9 @@ theorem BareStand.has (stand : BareStand state m) (reached : PublicReached p sta
     exact (List.length_take_le ..).trans reached.lower.held.fits.six
   have places : state.ifaceState.stack.ip.host.address_limits.2 = 4#usize := congrArg (·.1.2) reached.lower.table_limits
   have held : entry.cidr ∈ st.q.six.held := by
-    rw [six, at_.inv.six.held_assigned, places, ← six, List.take_of_length_le (i := min 4 _) (few.trans (by decide))]
+    rw [at_.inv.six.held_assigned, places, List.take_of_length_le (i := min 4 _) (few.trans (by decide))]
     exact six_assigned_mem.mpr ⟨entry, inside, marked entry inside named, rfl⟩
-  refine (ipHas_six reached ip run address).mpr (List.any_eq_true.mpr ⟨_, held, beq_iff_eq.mpr ?_⟩)
+  refine (ipHas_six reached ip (ip ▸ runs) address).mpr (List.any_eq_true.mpr ⟨_, held, beq_iff_eq.mpr ?_⟩)
   rw [named]
   exact (IpLayerWire.u128_from_be_bytes_wire address).symm.trans (congrArg (natBytes 16) value.symm)
 

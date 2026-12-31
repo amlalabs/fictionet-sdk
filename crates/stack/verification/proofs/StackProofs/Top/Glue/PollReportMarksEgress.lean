@@ -129,6 +129,7 @@ theorem lower_drain_bit {s s' : stackOn! lm im} {dev dev' : D} {before continues
   induction run with
   | idle | retry | blocked => exact set_
   | sent _ _ ih => exact ih rfl
+  | dropped _ _ _ ih => exact ih set_
 
 private theorem round_bit {isIp udpEmpty tcpIdle : Bool} {s : State} {before : Bool} {result : EgressAdvance State}
     (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp s before = ok result) (set_ : before = true) :

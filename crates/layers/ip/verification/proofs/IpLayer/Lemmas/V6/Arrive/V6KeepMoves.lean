@@ -88,6 +88,10 @@ theorem v6_keep_moves (laws : MemLaws mem) {p : Slice U8} {out}
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨eff, pick, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ip1, expire, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
+  · cases Library.ok_inj ran
+    exact ⟨(fragment_kept laws pick expire).1, fun _ no => by cases no⟩
   obtain ⟨⟨i, r⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨-, -, -, used, moved⟩ := fragment_slot laws pick expire (timeout := v6.REASSEMBLY_MS) (key := key)
@@ -131,11 +135,16 @@ theorem v6_nested_moves (laws : MemLaws mem) {i : Usize} {out}
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨table, free, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ip1, expire, ran⟩ := Library.bind_ok_inv ran
+  have same : now = ip.host.now := UScalar.eq_of_val_eq clock.symm
+  have pick : (if now > ip.host.now then ok now else ok ip.host.now) = ok now := by rw [← same]; exact ite_self _
+  have freed : IpMoves mem now ip { ip with reasm := table } := .of_kept (.refl _) (reasm_free_slots laws free).1
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
+  · cases Library.ok_inj ran
+    exact ⟨freed.trans (fragment_kept (now := now) (ip := { ip with reasm := table }) laws pick expire).1, fun _ no => by cases no⟩
   obtain ⟨⟨to_, r⟩, slot, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
-  have same : now = ip.host.now := UScalar.eq_of_val_eq clock.symm
-  have freed : IpMoves mem now ip { ip with reasm := table } := .of_kept (.refl _) (reasm_free_slots laws free).1
-  obtain ⟨-, -, -, used, moved⟩ := fragment_slot (now := now) laws (by rw [same]; exact ite_self _) expire
+  obtain ⟨-, -, -, used, moved⟩ := fragment_slot (now := now) (ip := { ip with reasm := table }) laws pick expire
     (timeout := v6.REASSEMBLY_MS) (key := key)
     (by rw [v6_fragment_of_version read]; simp [slotTimeout, v6.REASSEMBLY_MS]) slot fun four => by cases (v6_fragment_of_version read).symm.trans four
   have at_now : ({ ip1.host with now := now } : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) = ip1.host := by

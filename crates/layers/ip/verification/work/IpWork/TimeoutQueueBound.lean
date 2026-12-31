@@ -20,7 +20,7 @@ theorem v4.report_keeps_capacity
     out.icmp.count = host.icmp.count ∧ out.icmp.len.val ≤ host.icmp.count.val := by
   rcases v4.report_ran _ _ _ _ _ _ _ _ _ run with rfl | ⟨_, _, _, checked, answer⟩
   · exact ⟨rfl, fits⟩
-  have settled := Host.room_for_error_keeps_capacity fits checked
+  have settled := Host.room_for_answer_keeps_capacity fits checked
   rcases answer with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
   · exact settled
   · exact settled
@@ -32,31 +32,21 @@ theorem v6.report_keeps_capacity
     (fits : host.icmp.len.val ≤ host.icmp.count.val)
     (run : (v6.report mem host now cast invoking report).run = ok (out, cost)) :
     out.icmp.count = host.icmp.count ∧ out.icmp.len.val ≤ host.icmp.count.val := by
-  unfold v6.report at run
-  run_walk run
-  all_goals
-    first
-    | rw [(Counted.run_pure_ok run).1]
-      exact ⟨rfl, fits⟩
-    | rcases run_ite_result run with run | run
-  all_goals run_walk run
-  all_goals
-    first
-    | rw [(Counted.run_pure_ok run).1]
-      exact ⟨rfl, fits⟩
-    | have checked := Host.room_for_error_keeps_capacity
-        (mem := mem) (now := now) fits (by assumption)
-      first
-      | rw [(Counted.run_pure_ok run).1]
-        exact checked
-      | have sent := v6.send_keeps_capacity (mem := mem)
-          (by rw [checked.1]; exact checked.2) run
-        exact ⟨sent.1.trans checked.1, by simpa only [checked.1] using sent.2⟩
+  obtain ⟨start, checked, ends⟩ := v6.report_ran run
+  have kept : start.icmp.count = host.icmp.count ∧ start.icmp.len.val ≤ host.icmp.count.val := by
+    rcases checked with rfl | ⟨_, _, checked⟩
+    · exact ⟨rfl, fits⟩
+    · exact Host.room_for_answer_keeps_capacity (mem := mem) fits checked
+  rcases ends with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
+  · exact kept
+  · exact kept
+  · have sent := v6.send_keeps_capacity (mem := mem) (kept.1 ▸ kept.2) sent
+    exact ⟨sent.1.trans kept.1, by simpa only [kept.1] using sent.2⟩
 
 theorem v4.timed_out_keeps_capacity
-    {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {gathered at_ now cost}
+    {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {gathered at_ cost}
     (fits : host.icmp.len.val ≤ host.icmp.count.val)
-    (run : (v4.timed_out mem host gathered at_ now).run = ok (out, cost)) :
+    (run : (v4.timed_out mem host gathered at_).run = ok (out, cost)) :
     out.icmp.count = host.icmp.count ∧ out.icmp.len.val ≤ host.icmp.count.val := by
   unfold v4.timed_out at run
   run_walk run
@@ -64,14 +54,7 @@ theorem v4.timed_out_keeps_capacity
     first
     | rw [(Counted.run_pure_ok run).1]
       exact ⟨rfl, fits⟩
-    | have checked := Host.room_for_error_keeps_capacity
-        (mem := mem) (now := now) fits (by assumption)
-      first
-      | rw [(Counted.run_pure_ok run).1]
-        exact checked
-      | have sent := v4.send_keeps_capacity (mem := mem)
-          (by rw [checked.1]; exact checked.2) run
-        exact ⟨sent.1.trans checked.1, by simpa only [checked.1] using sent.2⟩
+    | exact v4.send_keeps_capacity (mem := mem) fits run
 
 theorem v6.timed_out_keeps_capacity
     {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {gathered at_ now cost}

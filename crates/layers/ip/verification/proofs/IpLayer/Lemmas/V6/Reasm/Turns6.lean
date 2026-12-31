@@ -47,10 +47,11 @@ theorem Completes6.kept (done : Completes6 k r full group) (h : WithHeld k r qx 
 /-- The packet made is a fragment that is dropped. -/
 theorem Completes6.dropped (done : Completes6 k r full group) (h : WithHeld k r qx qy)
     (silent : Recv6 cfg full group .none) (no_echo : ¬ ∃ position, Accepted6 cfg full 58 position)
-    (why : ∀ position, Frag6Input cfg full position → FragDrop6 cfg ch full position) :
+    (why : ∀ position, Frag6Input cfg full position → FragDrop6 cfg ch qy full position) :
     Whole.Step cfg ch qx (.completeReasm6 k full group .none) qy := by
   obtain ⟨n, z, body, code, key, live, short, finished, bytes, ecn, made, cast⟩ := done
-  exact ⟨r, n, z, body, code, h.mem, key, live, short, finished, bytes, ecn, made, cast, silent, no_echo, why,
+  exact ⟨r, n, z, body, code, h.mem, key, live, short, finished, bytes, ecn, made, cast, silent, no_echo,
+    fun position input => by rw [h.rest, h.state_eq]; exact why position input,
     h.released.symm⟩
 
 /-- The table without another reassembly still has this one. -/
@@ -74,7 +75,7 @@ theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLaye
   have inside : ∀ {k' r'}, (k', r') ∈ qy.reasm → (k', r') ∈ table ∧ k' ≠ k := fun m => by
     rw [← rest, List.mem_filter] at m
     exact ⟨m.1, of_decide_eq_true m.2⟩
-  rcases expiry with ⟨k', ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ | ⟨f, rfl⟩
+  obtain ⟨k', ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ := expiry
   · obtain ⟨r', m, key, late, open_, owes, rfl⟩ := step
     obtain ⟨m, apart⟩ := inside m
     refine ⟨_, ⟨r', m, key, late, open_, owes, rfl⟩, ⟨?_, ?_, ?_, ?_⟩, List.length_filter_le _ _, rfl⟩
@@ -89,8 +90,6 @@ theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLaye
     · exact (without_other mem rest apart).1
     · exact (without_other mem rest apart).2
     · simp [none_]
-  · obtain ⟨tail, head, ipv6, large, rfl⟩ := step
-    exact ⟨_, ⟨tail, head, ipv6, large, rfl⟩, ⟨rfl, mem, rest, none_⟩, le_rfl, rfl⟩
 
 /-- An event does the same to the counters of IPv4 Identifications in both. -/
 theorem WithHeld.ids (h : WithHeld k r qx qy) {qx' : Whole.State} (h' : WithHeld k r qx' qy') {e : Whole.Ev}
@@ -236,7 +235,7 @@ theorem Completes6.settles_dropped (done : Completes6 k r full group) (h : WithH
     (expiries : ∀ e ∈ pre, IpLayerExpire.ExpiryAt e t) (silent : Recv6 (hostOf c e4 e6 g4 g6) full group .none)
     (no_echo : ¬ ∃ position, Accepted6 (hostOf c e4 e6 g4 g6) full 58 position)
     (why : ∀ position, Frag6Input (hostOf c e4 e6 g4 g6) full position →
-      FragDrop6 (hostOf c e4 e6 g4 g6) ipChoices full position)
+      FragDrop6 (hostOf c e4 e6 g4 g6) ipChoices q0 full position)
     (sent : q0.sent4 = q.sent4) (inv : IpInv mem c e4 e6 g4 g6 s' q0) (ok : tableOk q0.reasm) :
     Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q qx i .Done s' := by
   obtain ⟨qp, ran, still⟩ := h.expiries expired expiries

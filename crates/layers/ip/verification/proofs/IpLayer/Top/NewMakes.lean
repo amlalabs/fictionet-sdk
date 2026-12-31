@@ -49,9 +49,13 @@ theorem new_makes (laws : MemLaws mem) (settings : config_valid config = ok true
   obtain ⟨_, _, _, _, readP6, p6, fillP6⟩ :=
     filled laws.lawP6 Pmtu6.Insts.CoreCloneClone (fun _ => rfl) arenas.path_mtu6 NO_PMTU6
   obtain ⟨limit, limited⟩ : ∃ limit, icmp.Limit.new = ok limit := ⟨_, rfl⟩
+  have sizes := layout_of laid
+  obtain ⟨_, _, _, suits⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
+  obtain ⟨most, leaves, _⟩ := Library.ok_of_spec (Usize.sub_spec (x := layout.messages) (y := layout.slots) (by
+    rw [sizes.messages, sizes.slots]; exact Nat.le_of_lt suits.messagesPast))
   obtain ⟨owedNew, owed⟩ : ∃ owed, icmp.Icmp.new mem arenas.messages arenas.message_bytes layout = ok owed := by
     unfold icmp.Icmp.new
-    rw [messages, bind_ok, Std.uncurry_apply_pair, fillMessages, bind_ok]
+    rw [leaves, bind_ok, messages, bind_ok, Std.uncurry_apply_pair, fillMessages, bind_ok]
     exact ⟨_, rfl⟩
   obtain ⟨_, host, payload_eq⟩ : ∃ host, Host.new mem config arenas.addresses4 arenas.addresses6 arenas.routes4
       arenas.routes6 owedNew (arenas.path_mtu4, arenas.path_mtu6) = ok host ∧ host.payload_max = payload := by
@@ -59,8 +63,6 @@ theorem new_makes (laws : MemLaws mem) (settings : config_valid config = ok true
     simp only [limited, payloads, a4, fillA4, a6, fillA6, r4, fillR4, r6, fillR6, readP4, readP6, p4, fillP4, p6, fillP6,
       bind_ok, Std.uncurry_apply_pair]
     exact ⟨_, rfl, rfl⟩
-  have sizes := layout_of laid
-  obtain ⟨_, _, _, suits⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
   obtain ⟨slots, _, slotsRead⟩ := laws.lawSl.fields_at arenas.slots
   obtain ⟨octets, _, octetsRead⟩ := laws.lawRe.fields_at arenas.reassembly
   obtain ⟨bytes, _, bytesRead⟩ := laws.lawB.fields_at arenas.message_bytes

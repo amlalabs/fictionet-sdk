@@ -94,7 +94,7 @@ theorem ipOwedOutputsOf_of_no_frame (ev : IpNativeRoutedEv)
   | evolved ev =>
     cases ev with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | cases none
-    | configuredOut => cases none
+    | configuredOut | groupOut => cases none
     | _ => rfl
   | _ => rfl
 
@@ -214,7 +214,7 @@ private theorem frames_at {now : Nat} (ev : IpNativeRoutedEv)
         | rfl
         | exact out _ _ (time _ rfl)
         | exact absurd (no _ (List.mem_singleton.mpr rfl)) (by simp [ipSendAbove])
-    | configuredOut => exact out _ _ (time _ rfl)
+    | configuredOut | groupOut => exact out _ _ (time _ rfl)
     | _ => rfl
   | _ => rfl
 

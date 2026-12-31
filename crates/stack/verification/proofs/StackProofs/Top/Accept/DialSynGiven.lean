@@ -1,4 +1,4 @@
-import IpLayer.Top.FrontWritten
+import StackProofs.Top.Glue.NextOwedAt
 import IpLayer.Top.HeaderDestination4
 import IpLayer.Top.Runs.NotTcp
 import LinkLayer.Top.Mtu.Ipv6Up
@@ -98,17 +98,16 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
         · exact emit_not_ipv4 prep emit (is ▸ names.1)
   | @ip write ready plan room written framed wire_ prepared _ used fits ran _ _ header carries _ is =>
     obtain ⟨_, planned, ip, clock, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
-    obtain ⟨_, _, ipRan, front, _, _, _, size⟩ := planned.headers
+    obtain ⟨_, _, ipRan, _, _, _, size⟩ := planned.headers
     rw [ip, clock] at ipRan
     obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
     obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
     cases Library.ok_inj (ipRan'.symm.trans ipRan)
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
-    have owes : IpLayerQueue.Owes (ipMem p.ip) ready.ip.host.icmp last.q.owed := atEnd.inv.owed
-    obtain ⟨f, plain, -, bytes, -⟩ := owes.next StackDriven.ipMem_laws
-      (fun f first => IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit f (List.mem_of_mem_head? first)) front (asked.trans size)
-          ran
+    obtain ⟨f, plain, -, bytes, -⟩ := atEnd.next_owed
+      (fun f first => IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit f (List.mem_of_mem_head? first))
+      (fun call _ _ _ => call.frameFrom_notTcp _ _) (.of_prepare ipRan) (asked.trans size) ran
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
       rw [header, prepare_lower_keeps_medium prepared]
       cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]

@@ -24,8 +24,8 @@ private theorem ok_one {α : Type} {a b : α} (h : Aeneas.Std.Result.ok a = Aene
 
 /-- Two settings with the same fields are one. -/
 private theorem settings_one {s t : Settings} (mtu : s.mtu = t.mtu) (medium : s.medium = t.medium)
-    (link : s.link = t.link) (ip : s.ip = t.ip) (tcp : s.tcp = t.tcp) (tcpPlaces : s.tcpPlaces = t.tcpPlaces)
-    (tcpAtOpen : s.tcpAtOpen = t.tcpAtOpen)
+    (link : s.link = t.link) (ip : s.ip = t.ip) (messages : s.messages = t.messages) (tcp : s.tcp = t.tcp)
+    (tcpPlaces : s.tcpPlaces = t.tcpPlaces) (tcpAtOpen : s.tcpAtOpen = t.tcpAtOpen)
     (tcpKey : s.tcpKey = t.tcpKey) (cookieKey : s.cookieKey = t.cookieKey) (udp : s.udp = t.udp)
     (udpPlaces : s.udpPlaces = t.udpPlaces) (udpAtOpen : s.udpAtOpen = t.udpAtOpen)
     (udpQueues : s.udpQueues = t.udpQueues) (udpStart : s.udpStart = t.udpStart)
@@ -91,7 +91,7 @@ theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Sett
     rw [s4, s4', addrs]
   have udpFacts : s.udpFacts = t.udpFacts := UdpFactsOf.one a.asked.udpFacts (by rw [udpStart]; exact b.asked.udpFacts)
   have link : s.link = t.link := by rw [a.link, b.link, medium, mtu]
-  exact settings_one mtu medium link ip tcp tcpPlaces
+  exact settings_one mtu medium link ip (Nat.add_right_cancel (a.asked.messages.symm.trans b.asked.messages)) tcp tcpPlaces
     (ok_one (a.asked.tcpAtOpen.symm.trans b.asked.tcpAtOpen)) tcpKey cookieKey udp udpPlaces
     (ok_one (a.asked.udpAtOpen.symm.trans b.asked.udpAtOpen)) rfl udpStart udpFacts
     (a.asked.receiveLimit.trans b.asked.receiveLimit.symm) (a.asked.started.trans b.asked.started.symm)

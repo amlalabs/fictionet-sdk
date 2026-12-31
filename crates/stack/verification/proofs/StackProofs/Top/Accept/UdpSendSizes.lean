@@ -46,7 +46,7 @@ private theorem part_of_limits (reached : PublicReached p state m) (holds : Hold
   by_cases asks : mode = .Do
   · subst asks
     rw [limits_to_do, path_limits_eq] at found
-    obtain ⟨st, mtu, runs, path, takes, floor⟩ := pathMtu_reads reached holds.ip remote
+    obtain ⟨st, mtu, runs, path, takes, floor⟩ := pathMtu_reads reached holds remote
     rw [path, Std.bind_ok] at found
     rw [(m.base.device_mtus reached.lower.lower).1, ← holds.mtu] at floor
     have cast : (UScalar.cast .Usize mtu).val = mtu.val :=

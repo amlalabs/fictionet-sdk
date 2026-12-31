@@ -9,8 +9,7 @@ import IpLayer.Top.Rfc.NoticeAddress
 
 When the layer below cannot take the first message IP owes, IP keeps the message's next hop and when
 to offer it again (`deferred_for`). `PutOff ip t hop`: at the time `t` IP still waits with a message
-to `hop`. `wake_put_off`: IP owes a message and its wake is later than `t`, so it waits at `t` with
-that message. Every other law says what one call may do to a wait: only `deferred_for` starts one,
+to `hop`. Every law says what one call may do to a wait: only `deferred_for` starts one,
 for the message `prepare` offered, and `unblocked` and a new configuration end it. -/
 
 open Aeneas Aeneas.Std Result
@@ -40,36 +39,6 @@ def NoWait (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
 /-- IP waiting with nothing has no message put off, named or unnamed. -/
 theorem NoWait.not_put_off (waits : NoWait ip) : ¬ PutOff ip t hop ∧ ¬ PutOffUnnamed ip := by
   simp [PutOff, PutOffUnnamed, waits.1, waits.2]
-
-/-- IP owes a message and its wake is later than `t`: it waits at `t` with the first one it owes. -/
-theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame} {wake : U64}
-    (owes : IpLayerQueue.Owes mem ip.host.icmp (f :: more))
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem ip = ok wake)
-    (later : t < wake) : PutOff ip t f.nextHop ∨ PutOffUnnamed ip := by
-  obtain ⟨timers, run, upTo, -⟩ := IpEffect.ip_wake_timers run
-  obtain ⟨_, read, -, first⟩ := IpLayerQueue.front_spec mem ip.host.icmp _ owes
-  obtain ⟨unit, rfl, -, named, -⟩ := first f more rfl
-  have some_ : ip.host.icmp.len ≠ 0#usize := fun none_ =>
-    List.cons_ne_nil _ _ (owes.nil_iff.mpr (by rw [none_]; rfl))
-  have never (zero : (ok 0#u64 : Result U64) = ok timers) : False := by
-    cases Library.ok_inj zero
-    scalar_tac
-  rw [IpEffect.ipWake, ite_eq_right some_] at run
-  cases waits : ip.retry with
-  | none =>
-    refine .inr ⟨waits, fun cleared => never ?_⟩
-    simpa [waits, cleared] using run
-  | some held =>
-    obtain ⟨to_, retry⟩ := held
-    simp only [waits, read, bind_ok, IpLayerDropTo.same_hop_spec, named, decide_eq_true_eq] at run
-    split at run
-    · next same =>
-      refine .inl ⟨to_, retry, waits, same, ?_⟩
-      rintro a rfl
-      have value := IpEffect.wake_at_value ip _ _ run
-      simp only [IpEffect.wakeRetryAt] at value
-      scalar_tac
-    · exact (never run).elim
 
 /-- A hop is known by its octets. -/
 theorem addrOf_inj {a b : fictionet_core.addresses.Address} (same : addrOf a = addrOf b) : a = b := by

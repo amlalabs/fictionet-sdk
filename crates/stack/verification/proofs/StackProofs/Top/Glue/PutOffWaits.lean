@@ -1,4 +1,5 @@
 import LinkLayer.Top.Deps.TopDeps
+import IpLayer.Top.Multicast.PutOffReport
 import IpLayer.Top.PutOffKept
 import LinkLayer.Top.LookupsKept
 import StackProofs.Lemmas.Driven.IpMemory
@@ -8,8 +9,9 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 
 IP offered a message, Link could not send it yet, and IP keeps the hop and when to offer the message again.
 `PutOffWaits medium link ip`: as long as IP waits, Link asks no more for that hop, so it would refuse the message again;
-and for an IPv6 hop, which is no group, Link may owe IP the notice of the end instead.
-Where IP waits for progress of Link and names no time, IP hears of the end of the lookup. Only on Ethernet does IP wait.
+for an IPv6 hop Link may owe IP the notice of the end instead.
+Where IP waits for progress of Link and names no time, IP hears of the end of the lookup. Only on Ethernet does IP wait,
+and for no group: Link needs no lookup for one, so no report of a group waits (`PutOffWaits.message`).
 
 A call that ends no lookup and starts no wait keeps this (`PutOffWaits.link`, `PutOffWaits.ip`). A frame that Link
 takes and a notice end what waits. Here are the frames, the pulls and the turns of the transports. -/
@@ -35,6 +37,7 @@ structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : lm.State) (
   waits : ¬ off → ∀ (hop : Std.Array U8 4#usize) t, PutOff ip t (IpLayerWire.addrOf (.V4 hop)) →
     WaitsUntil link (core.num.U32.from_be_bytes hop) t ∨
       LookupOwed link (core.num.U32.from_be_bytes hop) ∧ ∀ later, PutOff ip later (IpLayerWire.addrOf (.V4 hop))
+  single4 : ∀ {t} {hop : Std.Array U8 4#usize}, PutOff ip t (IpLayerWire.addrOf (.V4 hop)) → (hop.val[0]'(by simp)).val / 16 ≠ 14
   single : ∀ {t} {hop : Std.Array U8 16#usize}, PutOff ip t (IpLayerWire.addrOf (.V6 hop)) →
     FictionetSpec.Ip.Host.multicast6 (IpLayerWire.addrOf (.V6 hop)) = false
   waits6 : ¬ off → ∀ (hop : Std.Array U8 16#usize) (t : U64), t.val < U64.max → PutOff ip t (IpLayerWire.addrOf (.V6 hop)) →
@@ -87,6 +90,7 @@ theorem ip (held : PutOffWaits medium l i off) (kept : PutOffKept i i') : PutOff
   ethernet {t _} put := held.ethernet ((kept.same put t).mp put)
   waits turn hop t put := (held.waits turn hop t ((kept.same put t).mp put)).imp_right
     (·.imp_right fun all later => (kept.same put later).mpr (all later))
+  single4 {t _} put := held.single4 ((kept.same put t).mp put)
   single {t _} put := held.single ((kept.same put t).mp put)
   waits6 turn hop t small put := (held.waits6 turn hop t small ((kept.same put t).mp put)).imp_right
     (·.imp_right fun all later => (kept.same put later).mpr (all later))
@@ -96,7 +100,13 @@ theorem ip (held : PutOffWaits medium l i off) (kept : PutOffKept i i') : PutOff
 theorem idle (nothing : NoWait i) : PutOffWaits medium l i off :=
   have none_ {t hop} (put : PutOff i t hop) : False := nothing.not_put_off.1 put
   ⟨(nothing.not_put_off (t := 0#u64) (hop := [])).2, (none_ · |>.elim), fun _ _ _ put => (none_ put).elim, (none_ · |>.elim),
-    fun _ _ _ _ put => (none_ put).elim, (none_ · |>.elim)⟩
+    (none_ · |>.elim), fun _ _ _ _ put => (none_ put).elim, (none_ · |>.elim)⟩
+
+/-- Where IP waits with what goes next, no report of a group is due, and IP waits with the first message it owes. -/
+theorem message (held : PutOffWaits medium l i off) {due : List MulticastCall} {owed : List StackBoundary.Frame} {t : U64}
+    (reports : ReportsAt i.host due) (put : ∀ hop ∈ (nextHops due owed).head?, PutOff i t hop) :
+    i.host.reports.len = 0#usize ∧ ∀ f more, owed = f :: more → PutOff i t f.nextHop :=
+  reports.put_off_message put held.single4 held.single
 
 /-- IP waits for nothing once Link took a frame. -/
 theorem unblocked (ran : (StackDriven.Prepare.ipTakes im).LayerInst.unblocked i = ok i') : PutOffWaits medium l i' off :=

@@ -35,7 +35,8 @@ private theorem records_hold {p : PublicProfile} {s : Settings} {n : Nat} {state
         obtain ⟨_, _, _, _, _, _, at_⟩ := StackAcceptJoin.reached_ip there
         unfold ipStart
         rw [holds.ip, holds.medium, records.ipLog]
-        exact ⟨⟨.none, at_.control.crossed.turned, nofun⟩, there.crossed.inside⟩
+        exact ⟨⟨.none, at_.control.crossed.turned, nofun⟩, fun pre e post st whole run =>
+          there.crossed.inside pre e post st whole (IpLayerTop.runs_any_start run)⟩
       tcp := crossed_tcp there records (tcpRules_code s) holds.tcp holds.mtu holds.tcpKey holds.cookieKey
       udp := crossed_udp there records holds.udpFacts holds.udpStart
       datagrams := datagrams_read_reached there records

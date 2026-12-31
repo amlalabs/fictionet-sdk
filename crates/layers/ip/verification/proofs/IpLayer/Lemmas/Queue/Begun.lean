@@ -22,22 +22,18 @@ theorem HostMessage.version {b : List UInt8} (own : HostMessage b) :
     20 ≤ b.length ∧ byteAt b 0 / 16 = 4 ∨ 40 ≤ b.length ∧ byteAt b 0 / 16 = 6 := by
   cases own with
   | icmp4 written => exact .inl ⟨(IpLayerOwedSource.encodes4_source written.encodes).1.1, by rw [written.first]⟩
-  | igmp version long => exact .inl ⟨long, version⟩
   | icmp6 written =>
     have encodes := written.encodes ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     exact .inr ⟨Witness.encodes6_len encodes, IpLayerOwedSource.encodes6_version encodes⟩
-  | mld version long => exact .inr ⟨long, version⟩
 
-/-- One in IPv4 is of ICMP or of IGMP. -/
+/-- One in IPv4 is of ICMP. -/
 theorem HostMessage.protocol4 {b : List UInt8} (own : HostMessage b) (four : byteAt b 0 / 16 = 4) :
-    v4Protocol b = 1 ∨ v4Protocol b = 2 := by
+    v4Protocol b = 1 := by
   cases own with
-  | icmp4 written icmp => exact .inl ((meaning4_kind written.encodes.2.2.2.2).1.symm.trans icmp)
-  | igmp _ _ _ _ igmp => exact .inr igmp
+  | icmp4 written icmp => exact (meaning4_kind written.encodes.2.2.2.2).1.symm.trans icmp
   | icmp6 written =>
     have six := IpLayerOwedSource.encodes6_version (written.encodes ⟨fun _ => false, fun _ => true, fun _ => 0⟩)
     omega
-  | mld version => omega
 
 /-- A message that the host wrote is no later fragment. -/
 theorem HostMessage.not_later {b : List UInt8} (own : HostMessage b) (hop : List UInt8) (tos : Nat) :
@@ -49,17 +45,11 @@ theorem HostMessage.not_later {b : List UInt8} (own : HostMessage b) (hop : List
     have first := (meaning4_reads written.encodes.2.2.2.2).2.2.2.2.1.symm.trans written.whole.1
     rw [frameKey4 version]
     simp [Whole.key4, first]
-  | igmp version _ first =>
-    rw [frameKey4 version]
-    simp [Whole.key4, first]
   | icmp6 written =>
     have encodes := written.encodes ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     rw [frameKey6 (Witness.encodes6_len encodes) (IpLayerOwedSource.encodes6_version encodes)]
     simp only [Whole.key6, ↓reduceIte, written.next]
     rfl
-  | mld version long whole =>
-    rw [frameKey6 long version]
-    simp [Whole.key6, whole]
 
 end IpLayerTop
 

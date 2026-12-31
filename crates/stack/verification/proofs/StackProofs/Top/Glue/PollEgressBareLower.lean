@@ -1,4 +1,5 @@
 import LinkLayer.Top.BareQuiet
+import IpLayer.Top.PutOffReady
 import StackProofs.Effect.Tx.NeedsIpDrain
 import StackProofs.Top.Glue.PollEgressIpOwesFirstSend
 import StackProofs.Top.Glue.PollRankLowerIp
@@ -35,9 +36,9 @@ structure BareOwes (rest : List StackBoundary.Frame) (s : stackOn! lm im) : Prop
   ip : IpOwesFirst rest s.ip
   fits : ∀ f ∈ rest, Icmp4Fits s.link.device_mtu.val f
 
-/-- The step sends the front of IP, and nothing is before it or behind it. -/
+/-- The step sends what IP offers, and nothing is before it or behind it. -/
 def SendsFront (ready : stackOn! lm im) (step : tx.LowerStep) : Prop :=
-  ∃ plan head, step = .Ip plan ∧ fictionet_layer_ip.icmp.Icmp.front (ipMem im) ready.ip.host.icmp = ok (some head) ∧
+  ∃ plan head, step = .Ip plan ∧ Offered (ipMem im) ready.ip.host head ∧
     plan.link_len.val = 0 ∧ plan.total = head.len ∧ plan.frame_len = head.len
 
 private theorem BareOwes.prepareLink {next : Option tx.LinkPlan} (bare : BareOwes rest s)
@@ -60,12 +61,12 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
   rw [StackEffect.Tx.prepare_ip_eq] at asked
   obtain ⟨⟨offer, ip⟩, prepared, asked⟩ := Library.bind_ok_inv asked
   simp only [uncurry_apply_pair] at asked
-  obtain ⟨first, front⟩ := bare.ip.prepare (fun f here => by rw [(bare.fits f here).four]; decide) prepared
+  have first := bare.ip.prepare (fun f here => by rw [(bare.fits f here).four]; decide) prepared
   cases offer with
   | none =>
     cases Library.ok_inj asked
     cases Library.ok_inj ran
-    exact ⟨⟨bare.link, bare.silent, first, bare.fits⟩, .inl ⟨rfl, first.nothing front⟩⟩
+    exact ⟨⟨bare.link, bare.silent, first, bare.fits⟩, .inl ⟨rfl, first.empty (congrArg UScalar.val (first.waits.owes_none first.clock prepared).2)⟩⟩
   | some head =>
     obtain ⟨⟨sending, _⟩, header, asked⟩ := Library.bind_ok_inv asked
     obtain ⟨rfl, answer⟩ := bare.link.header header
@@ -78,14 +79,14 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
     rcases answer with ⟨why, rfl, never⟩ | rfl
     · obtain ⟨_, dropped, answered⟩ := Library.bind_ok_inv answered
       cases Library.ok_inj answered
-      obtain ⟨f, left, one, _, bytes, hop⟩ := first.front front
-      obtain ⟨_, _, one', kept⟩ := first.unsent (now := s.last_now) (why := why) front dropped
+      obtain ⟨f, left, one, asked⟩ := first.offered (.of_prepare prepared)
+      obtain ⟨_, _, one', kept⟩ := first.unsent (now := s.last_now) (why := why) (.of_prepare prepared) dropped
       obtain rfl : rest = [] := by
         rcases one with rfl | ⟨rfl, _⟩
         · have fits := bare.fits f (List.mem_cons_self ..)
           cases four : head.requested.next_hop with
-          | V4 a => have := never a four; have := fits.fits; omega
-          | V6 a => have := fits.hop; rw [← hop, four] at this; simp [addrOf] at this
+          | V4 a => have := never a four; have := fits.fits; have := asked.bytes; omega
+          | V6 a => have := fits.hop; rw [← asked.hop, four] at this; simp [addrOf] at this
         · rfl
       obtain ⟨rfl, -, -⟩ | ⟨-, rfl, -⟩ := one'
       obtain ⟨⟨_, _⟩, drained, ran⟩ := Library.bind_ok_inv ran
@@ -103,7 +104,7 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
       cases Library.ok_inj answered
       cases Library.ok_inj ran
       exact ⟨⟨link ▸ bare.link, link ▸ bare.silent, sameIp ▸ first, by rw [link]; exact bare.fits⟩,
-        .inr ⟨_, rfl, _, head, rfl, by rw [sameIp]; exact front, rfl, rfl, rfl⟩⟩
+        .inr ⟨_, rfl, _, head, rfl, by rw [sameIp]; exact .of_prepare prepared, rfl, rfl, rfl⟩⟩
 
 /-- **The preparation of a lower step on bare IP.** -/
 theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest s)
@@ -128,7 +129,7 @@ theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest
       simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at none_
       have bits := congrArg UScalar.val none_.1.1
       simp only [UScalar.val_or] at bits
-      exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
+      exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1).2
   unfold tx.Stack.prepare_lower at ran
   obtain ⟨links, _, ran⟩ := Library.bind_ok_inv ran
   cases links with

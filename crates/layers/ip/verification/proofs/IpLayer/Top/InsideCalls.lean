@@ -46,9 +46,7 @@ theorem wrap (laws : MemLaws mem) (rest : RestAt mem ip now)
 theorem unsent (laws : MemLaws mem) (rest : RestAt mem ip now) {why : fictionet_interface_datagrams.SendRefusal}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok next) : RestAt mem next
         now := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
+  obtain ⟨_, _, rfl⟩ := IpEffect.unsent_writes run
   exact rest.host laws (.same rfl rfl rfl) rfl
 
 theorem deferred (laws : MemLaws mem) (rest : RestAt mem ip now)

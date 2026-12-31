@@ -56,8 +56,8 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
   · have foreign := mt meant.mp both
     obtain ⟨before, st0, first, quiet, still, drop, left, same, routes, six, -⟩ :=
       at1.recv6 (clock.imp_left And.left) group there
-        (fun _ => recv6_silent (fun _ _ accepted => foreign accepted.2.1) fun _ input => (foreign input.2.1).elim)
-        fun _ _ _ => .inl (.inl (.inr (.inr (.inl (.inl foreign)))))
+        (fun _ _ => recv6_silent (fun _ _ accepted => foreign accepted.2.1) fun _ input => (foreign input.2.1).elim)
+        fun _ _ => .inl (.inl (.inr (.inr (.inl (.inl foreign)))))
     refine ⟨.Done, s1, _, st0, called.trans (v6_arrive_not_ours decode source fun sends => ?_),
       .dropped (first.after idle) quiet rfl drop left, same, routes, six, redirect, ?_⟩
     · rw [mine, Bool.eq_false_iff.mpr fun is => both ⟨sends, is⟩]

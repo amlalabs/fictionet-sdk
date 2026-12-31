@@ -231,6 +231,7 @@ theorem v6_reassembled_static_spec
         (by
           ip_frame_rest
           case reasm => exact hr1
+          case waits => exact Nat.le_trans (taken_kept (q := q) (.refl _) (List.length_filter_le _ _)) hinv.waits
           case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
           case sound => exact fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1
           case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)

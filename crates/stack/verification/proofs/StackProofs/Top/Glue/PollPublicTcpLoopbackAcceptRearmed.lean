@@ -36,7 +36,7 @@ structure BareIpLoopbackThreeHandshake (arenas : _root_.Link.Calls.LinkMemory.ow
 /-- Construct the actual arena and execute four consecutive public polls on
 the same reached bare-IP loopback states and exact queued frames. -/
 theorem bare_ip_loopback_three_tcp_established (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf _root_.Ip.Calls.IpMemory.owned.messagesRef ipArenas.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf _root_.Ip.Calls.IpMemory.owned.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (serverPort clientPort : U16)
     (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16)

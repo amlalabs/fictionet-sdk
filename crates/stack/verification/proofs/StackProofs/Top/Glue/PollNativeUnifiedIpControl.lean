@@ -2,7 +2,11 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpWakeReassembly
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native acquisition and polling control on the unified routed relation. -/
@@ -139,7 +143,7 @@ theorem ipNativeUnifiedRel_wake_or_finishes
     obtain ⟨finite, due⟩ := before st atSt.runsInit k r0 hm
     exact Or.inl ⟨finite, due.trans_lt hlt⟩
   · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.floor atSt.runs (.of_finishes finished)
-      atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) t hov)
+      atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) atSt.reportsGo t hov)
 
 theorem ipNativeUnifiedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

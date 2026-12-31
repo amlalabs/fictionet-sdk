@@ -79,6 +79,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
         passed := atSt.passed.append (by simp [answer])
         redirects := atSt.redirects_after (by rw [hhost]; exact fun _ => hredir1.symm.trans)
         hops := atSt.hops_step step
+        reports := atSt.reports.kept (by rw [hhost]; exact IpLayerTop.link_parameters_groups params)
         errors := atSt.errors_after (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (arrive_parameters now p_ params router lower))).limit4_eq
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by rw [hnow']; exact atSt.aged }

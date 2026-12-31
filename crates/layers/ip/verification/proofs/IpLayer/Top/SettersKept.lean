@@ -25,9 +25,10 @@ theorem set_any_ip_kept {now : U64} {any_ip : Bool} (ran : Ip.set_any_ip mem ip 
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem set_acquiring4_kept {on : Bool} (ran : Ip.set_acquiring4 mem ip on = ok ip') :
-    held4 ip'.host = held4 ip.host ∧ ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧ ip'.host.limit4 = ip.host.limit4 := by
+    held4 ip'.host = held4 ip.host ∧ ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧ ip'.host.limit4 = ip.host.limit4 ∧
+      ip'.host.reports = ip.host.reports := by
   unfold Ip.set_acquiring4 at ran
-  cases on <;> (cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl⟩)
+  cases on <;> (cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
 
 #print axioms set_any_ip_kept
 

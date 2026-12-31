@@ -1,13 +1,14 @@
+import IpLayer.Effect.Host.JoinGroups
+import IpLayer.Lemmas.Multicast.Reports
 import IpLayer.Top.Multicast.GroupTables
 import IpLayer.Top.Multicast.TableLeave
-import IpLayer.Top.Multicast.TableList
 
 /-! `Host.join_group4` and `Host.leave_group4`, with the exact table they return. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
 open FictionetSpec.Ip IpLayerWire
-open IpLayerTop
+open IpLayerTop IpLayerReports
 
 set_option autoImplicit false
 
@@ -22,69 +23,83 @@ structure Table4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (run : Result (Bo
   len_le : len.val ≤ 8
   kept : joined = false → groups = host.groups4 ∧ len = host.groups4_len
 
-/-- `Host.join_group4` always answers, with the table `GroupJoin` gives. -/
-theorem host_join4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fits : host.groups4_len.val ≤ 8)
-    (group : U32) :
-    ∃ joined groups len,
-      Table4 host (Host.join_group4 mem host group) joined groups len ∧
-      GroupJoin (igmpReportableGroup group.bv) group 8 (host.groups4.val.take host.groups4_len.val) joined (groups.val.take len.val) := by
-  have size : host.groups4.to_slice.length = 8 := by
-    simp [Array.to_slice, Slice.length]
-  have size' : host.groups4.val.length = 8 := by simp
-  have own : host.groups4.to_slice.val = host.groups4.val := Array.val_to_slice _
-  obtain ⟨b, hb, reportable⟩ := IpLayerMulticast.is_reportable_group4_rfc group
-  obtain ⟨found, hfound, member, -⟩ := IpLayerMulticast.has_group4_rfc host.groups4.to_slice
-    host.groups4_len group (by omega)
+/-- What the table alone lets in: there is room for eight groups. -/
+private theorem table_join4 (groups : Std.Array U32 8#usize) (n : Usize) (fits : n.val ≤ 8) (group : U32) :
+    ∃ joined table len, multicast.join_group4 groups.to_slice n group = ok (joined, table, len) ∧
+      GroupJoin (igmpReportableGroup group.bv) group 8 [] (groups.val.take n.val) joined
+        ((Array.from_slice groups table).val.take len.val) ∧
+      (joined = false → Array.from_slice groups table = groups ∧ len = n) ∧ len.val ≤ 8 := by
+  have size : groups.to_slice.length = 8 := by simp [Array.to_slice, Slice.length]
+  have size' : groups.val.length = 8 := by simp
+  have own : groups.to_slice.val = groups.val := Array.val_to_slice _
+  obtain ⟨b, hb, reportable⟩ := is_reportable_group4_rfc group
+  obtain ⟨found, hfound, member, -⟩ := has_group4_rfc groups.to_slice n group (by omega)
   rw [own, mem_bv] at member
-  have run : ∀ joined table len, multicast.join_group4 host.groups4.to_slice
-      host.groups4_len group = ok (joined, table, len) →
-      Host.join_group4 mem host group = ok (joined, { host with
-        groups4_len := len, groups4 := Array.from_slice host.groups4 table }) := by
-    intro joined table len h
-    unfold Host.join_group4
-    simp only [lift, Array.to_slice_mut, bind_ok]
-    show (Std.bind (multicast.join_group4 host.groups4.to_slice host.groups4_len group) _) = _
-    rw [h, bind_ok]; rfl
-  have stay : ∀ joined, multicast.join_group4 host.groups4.to_slice
-      host.groups4_len group = ok (joined, host.groups4.to_slice, host.groups4_len) →
-      Table4 host (Host.join_group4 mem host group) joined host.groups4
-        host.groups4_len := fun joined h =>
-    ⟨by rw [run _ _ _ h, array_from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
-  unfold multicast.join_group4 at stay run
-  rw [hb, bind_ok] at stay run
+  unfold multicast.join_group4
+  rw [hb, bind_ok]
   cases b with
   | false =>
-    exact ⟨false, _, _, stay false (by simp), .notReportable fun h => by cases reportable.mpr h⟩
+    refine ⟨false, _, _, by simp, ?_, fun _ => ⟨array_from_own_slice _, rfl⟩, fits⟩
+    rw [array_from_own_slice]
+    exact .notReportable fun h => by cases reportable.mpr h
   | true =>
     have yes := reportable.mp rfl
-    simp only [↓reduceIte, hfound, bind_ok] at stay run
+    simp only [↓reduceIte, hfound, bind_ok]
     cases found with
-    | true => exact ⟨true, _, _, stay true (by simp), .already yes (member.mp rfl)⟩
+    | true =>
+      refine ⟨true, _, _, by simp, ?_, fun _ => ⟨array_from_own_slice _, rfl⟩, fits⟩
+      rw [array_from_own_slice]
+      exact .already yes (member.mp rfl)
     | false =>
-      have absent : group ∉ host.groups4.val.take host.groups4_len.val := fun h => by cases member.mpr h
-      simp only [Bool.false_eq_true, ↓reduceIte] at stay run
-      by_cases full : host.groups4_len ≥ Slice.len host.groups4.to_slice
-      · simp only [full, ↓reduceIte] at stay
-        refine ⟨false, _, _, stay false rfl, .tableFull yes absent ?_⟩
-        have : 8 ≤ host.groups4_len.val := by scalar_tac
+      have absent : group ∉ groups.val.take n.val := fun h => by cases member.mpr h
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases full : n ≥ Slice.len groups.to_slice
+      · simp only [full, ↓reduceIte]
+        refine ⟨false, _, _, rfl, ?_, fun _ => ⟨array_from_own_slice _, rfl⟩, fits⟩
+        rw [array_from_own_slice]
+        refine .tableFull yes absent (.inl ?_)
+        have : 8 ≤ n.val := by scalar_tac
         rw [List.length_take]; omega
-      · have space : host.groups4_len.val < 8 := by scalar_tac
-        simp only [full, ↓reduceIte] at run
-        obtain ⟨table, hupd, updv⟩ := ok_of_spec (Slice.update_spec host.groups4.to_slice
-          host.groups4_len group (by omega))
-        obtain ⟨len, hlen, lenv⟩ := ok_of_spec (UScalar.add_spec (x := host.groups4_len)
-          (y := 1#usize) (by scalar_tac))
-        rw [hupd, bind_ok, hlen, bind_ok] at run
-        have lenv' : len.val = host.groups4_len.val + 1 := lenv
-        have tableVal : table.val = host.groups4.val.set host.groups4_len.val group := by
+      · have space : n.val < 8 := by scalar_tac
+        simp only [full, ↓reduceIte]
+        obtain ⟨table, hupd, updv⟩ := ok_of_spec (Slice.update_spec groups.to_slice n group (by omega))
+        obtain ⟨len, hlen, lenv⟩ := ok_of_spec (UScalar.add_spec (x := n) (y := 1#usize) (by scalar_tac))
+        rw [hupd, bind_ok, hlen, bind_ok]
+        have lenv' : len.val = n.val + 1 := lenv
+        have tableVal : table.val = groups.val.set n.val group := by
           rw [updv]; simp [Slice.set, Slice.setAtNat, Array.to_slice]
-        have value : (Array.from_slice host.groups4 table).val =
-            host.groups4.val.set host.groups4_len.val group := by
+        have value : (Array.from_slice groups table).val = groups.val.set n.val group := by
           rw [Array.from_slice_val _ _ (by rw [tableVal, List.length_set]; exact size'), tableVal]
-        refine ⟨true, _, len, ⟨run _ _ _ rfl, by omega, fun h => by cases h⟩, ?_⟩
+        refine ⟨true, _, len, rfl, ?_, (fun h => by cases h), by omega⟩
         rw [value, lenv', take_set_next _ _ _ (by omega)]
-        exact .added yes absent (by rw [List.length_take]; omega)
+        exact .added yes absent (by rw [List.length_take]; omega) (.inr (by simp))
+
+/-- `Host.join_group4` always answers, with the table `GroupJoin` gives. -/
+theorem host_join4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fits : host.groups4_len.val ≤ 8) (reports : host.reports.len.val ≤ 32)
+    (room : (host.groups4.val.take host.groups4_len.val).length + (leaving4 (dueOf host.reports)).length ≤ 16) (group : U32) :
+    ∃ joined groups len,
+      Table4 host (Host.join_group4 mem host group) joined groups len ∧
+      GroupJoin (igmpReportableGroup group.bv) group 8 (leaving4 (dueOf host.reports))
+        (host.groups4.val.take host.groups4_len.val) joined (groups.val.take len.val) := by
+  have stay (refused : Host.join_group4 mem host group = ok (false, host)) :
+      Table4 host (Host.join_group4 mem host group) false host.groups4 host.groups4_len := ⟨refused, fits, fun _ => ⟨rfl, rfl⟩⟩
+  rw [IpEffect.join_group4_eq] at stay ⊢
+  obtain ⟨found, held, member, -⟩ := has_group4_rfc host.groups4.to_slice host.groups4_len group (by simpa [Array.to_slice, Slice.length] using fits)
+  rw [Array.val_to_slice, mem_bv] at member
+  obtain ⟨left, counted, others⟩ := left4_spec reports group
+  have total : (host.groups4.val.take host.groups4_len.val).length = host.groups4_len.val := by simp; omega
+  have fewer := List.length_filter_le (· ≠ group) (leaving4 (dueOf host.reports))
+  rw [held, bind_ok, IpEffect.placed_eq counted (by scalar_tac)] at stay ⊢
+  split
+  · next full =>
+    rw [ite_eq_left full] at stay
+    exact ⟨false, _, _, stay rfl, .unplaced _ room (fun inside => by simp [member.mpr inside] at full) (by rw [total, ← others]; exact full.2)⟩
+  · next free =>
+    obtain ⟨joined, table, len, run, join, kept, small⟩ := table_join4 host.groups4 host.groups4_len fits group
+    refine ⟨joined, _, len, ⟨by rw [run, bind_ok]; rfl, small, kept⟩, join.placed (by omega) ?_⟩
+    rw [total, ← others, ← member]
+    cases found <;> simp at free ⊢; omega
 
 private theorem leave4_done (groups : Slice U32) (len : Usize) (group : U32) (at' : Usize) :
     multicast.leave_group4_loop groups len group at' true = ok (true, groups, len) := by

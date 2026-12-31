@@ -236,15 +236,6 @@ private theorem Leaves.oneWay {now : Nat} {sent : Bool} (leaves : Leaves c₀ pi
   · exact List.dropWhile_suffix _
   · exact List.suffix_refl _
 
-/-- The message of a group call is no later fragment. -/
-private theorem GroupMessage.whole {call : MulticastCall} (message : GroupMessage c₀ st call f) : laterFragment f = false := by
-  obtain ⟨-, message⟩ := message
-  cases call with
-  | join4 | leave4 => obtain ⟨_, encodes, whole, -⟩ := message; exact whole4 encodes whole.1
-  | join6 | leave6 =>
-    obtain ⟨_, protocol, _, encodes, -, -, upper, -, -, -, -, is, -⟩ := message
-    exact whole6 encodes (is ▸ upper)
-
 /-- **Every step of the running host keeps the messages of one datagram on one way.** -/
 theorem oneWay_step {e : Event} (step : Step asked c₀ pick st e st') (sizes : st.picked.length = st.q.owed.length)
     (way : OneWay st.q.owed) : OneWay st'.q.owed := by
@@ -266,10 +257,11 @@ theorem oneWay_step {e : Event} (step : Step asked c₀ pick st e st') (sizes : 
     obtain ⟨_, _, _, _, took, rfl⟩ := step
     have kept := took.oneWay sizes way
     cases k <;> exact kept
+  | reportLeft | reportUnsent => obtain ⟨-, _, _, -, -, -, -, -, -, rfl⟩ := step; exact way
   | left | leftUnsent => exact Leaves.oneWay step way
   | ends4 =>
     refine (reassemblyEnds4_owes step).oneWay (.inl ?_) way
-    obtain ⟨-, _, -, -, -, -, ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, -, _, _, error, carries, -⟩, -⟩ := step
+    obtain ⟨-, _, -, -, -, -, ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, _, _, error, carries, -⟩, -⟩ := step
     · exact .inl rfl
     · exact reply_error4 (orig := []) (.inl rfl) carries error
   | reported =>
@@ -285,14 +277,7 @@ theorem oneWay_step {e : Event} (step : Step asked c₀ pick st e st') (sizes : 
     | anyIp =>
       obtain ⟨_, _, _, moved, checked, rfl⟩ := step
       exact checked.oneWay (moved.oneWay sizes way)
-    | group =>
-      obtain ⟨_, _, new, -, -, single, message, owes, -⟩ := step
-      rw [owes.1]
-      refine way.append ?_ ?_
-      · match new, single with
-        | [], _ => exact List.isChain_nil
-        | [_], _ => exact List.isChain_singleton _
-      · exact fun f is => (message f (List.mem_of_mem_head? is)).whole
+    | group => obtain ⟨_, _, -, rfl⟩ := step; exact way
     | configureRefused => obtain ⟨-, rfl⟩ := step; exact way
     | timeout => obtain ⟨-, rfl⟩ := step; split <;> exact way
     | loopback | acquiring => subst step; exact way

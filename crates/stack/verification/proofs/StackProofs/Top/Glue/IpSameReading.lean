@@ -1,4 +1,5 @@
 import IpLayer.Top.HostView
+import IpLayer.Top.Multicast.ReportsKept
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
@@ -16,6 +17,7 @@ open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
@@ -74,6 +76,32 @@ theorem SameFitted.of_host {ip next : StackDriven.IpState im} (same : next.host 
   unfold SameFitted
   rw [same]
   exact .refl _
+
+/-- `next` reads as `ip` in all that only a configuration and the setters decide, and has the same reports due. -/
+structure SameHeld (ip next : StackDriven.IpState im) : Prop where
+  settled : SameSettled ip next
+  groups : groupsRead next.host = groupsRead ip.host
+
+theorem SameHeld.refl (ip : StackDriven.IpState im) : SameHeld ip ip := ⟨.refl ip, rfl⟩
+
+theorem SameHeld.trans {a b c : StackDriven.IpState im} (first : SameHeld a b) (second : SameHeld b c) : SameHeld a c :=
+  ⟨first.settled.trans second.settled, second.groups.trans first.groups⟩
+
+theorem SameHeld.of_host {ip next : StackDriven.IpState im} (same : next.host = ip.host) : SameHeld ip next :=
+  ⟨(SameFitted.of_host same).settled, congrArg groupsRead same⟩
+
+variable {ip next : StackDriven.IpState im} {now : U64}
+
+theorem arrive_held {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
+    (run : (ipTakes im).arrive ip now below = ok (taken, next)) : SameHeld ip next :=
+  ⟨(SameFitted.of (arrive_reads StackDriven.ipMem_laws run)).settled, arrive_groups StackDriven.ipMem_laws run⟩
+
+theorem refused_held {why} (run : (ipTakes im).refused ip now why = ok next) : SameHeld ip next :=
+  ⟨.of (refused_reads StackDriven.ipMem_laws run), refused_groups run⟩
+
+theorem release_held {refused : Option (Option Refused)}
+    (run : (Ip.Insts.Fictionet_coreLayerHoldsOptionRefused (ipMem im)).release ip now refused = ok next) : SameHeld ip next :=
+  ⟨.of (release_reads StackDriven.ipMem_laws run), release_groups run⟩
 
 /-! ## What the agreement is for the stack's tables -/
 

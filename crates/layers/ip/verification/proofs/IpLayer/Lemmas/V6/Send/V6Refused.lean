@@ -1,11 +1,10 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.SpecFields.NextHeader6
 import IpLayer.Lemmas.V6.Field.DecodeFieldUnrecognized
-import IpLayer.Lemmas.V6.Send.Owing6
+import IpLayer.Lemmas.V6.Send.Settled6
 import IpLayer.Lemmas.V6.Send.QuietReport6
 import IpLayer.Lemmas.V6.Send.TakenError6
 import IpLayer.Lemmas.V6.Send.V6RefusedCall
-import IpLayer.Lemmas.ReportPrefixInv
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Routed.ReportRoom
 import IpLayer.Top.Accepted6
@@ -102,7 +101,7 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   rcases v6_refused_call mem s.host now cast p why decode tail with
     ⟨is58, run⟩ | ⟨not58, quoted, error, quotes, atLeast, kind, call⟩
   · exact silent .unneeded _ run {
-      core := hostSameCore_refl _, last, owes := by simpa using inv.owed, size := rfl
+      core := hostSameCore_refl _, last, owes := by simpa using inv.owed, size := rfl, room := .inl rfl
       limit := by simpa using inv.limit, sent := nofun } (absurd is58)
   have head := v6_fixed_header_prefix (wire p.val) _ atLeast
   have source_ : v6Src (wire quoted.val) = v6Src (wire p.val) := by rw [quotes, head.source]
@@ -113,24 +112,28 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   obtain ⟨notLoop, scope⟩ := addressed6_static_dst_props _ (wire p.val) long accepted.2.1
   let source : U128 := ⟨BitVec.ofNat 128 (v6Src (wire p.val))⟩
   have from_ : source.val = v6Src (wire p.val) := Nat.mod_eq_of_lt (beNat_lt _ 8 16)
-  obtain ⟨h', owe, ring, left, drops, run, prefix_, core, last', owes, -, size, limit, said⟩ :=
+  obtain ⟨h', owe, ring, left, drops, run, reported, said⟩ :=
     v6_report_spec mem c e4 e6 g4 g6 (router6 c r6 source now) s.host q now cast inv.memLaws inv.cfgEq inv.cfgOk
       inv.addr6 (inv.report_room_at_clock (by rw [clock, callNow_val]; exact Nat.min_le_left _ _) now.val)
       inv.owed inv.icmpSizeMtu (fun held => path6_least inv.pmtu inv.pmax (inv.cfgOk.mtu6 held))
-      inv.icmpCountHalf inv.limit (Nat.div_le_div_right last) quoted quotedLong
+      inv.icmpCountHalf inv.most_le inv.limit (Nat.div_le_div_right last) quoted quotedLong
       (by rw [quotes]; exact head.version.trans version) (by rw [destination_]; exact notLoop) (fun src value => by
         obtain rfl : src = source := UScalar.eq_of_val_eq (by rw [value, source_, from_])
-        rw [← clock]; exact inv.next_hop6 _) { error, group := false } (by
+        rw [← clock]; exact inv.next_hop6 _) { error, group := false, timeout := false } nofun (by
         rcases kind with ⟨-, rfl⟩ | ⟨-, rfl⟩
         exacts [.inr (.inr ⟨_, _, by decide, rfl⟩), .inl ⟨_, by decide, rfl⟩])
   rw [← call] at run
-  replace last' := last'.trans (max_le last le_rfl)
+  have prefix_ := reported.prefix_
+  have last' := reported.last.trans (max_le last le_rfl)
+  have limit := reported.limit
   rw [source_, destination_] at said
   have state := prefix_.state
   have errors : left.errors6 = q.errors6 := by rw [state]
   rw [← errors] at limit said past limited
   cases owe with
-  | none => exact silent prefix_ h' run { core, last := last', owes, size, limit, sent := nofun } fun _ =>
+  | none => exact silent prefix_ h' run {
+      core := reported.core, last := last', owes := reported.owes, size := reported.size, room := .inl rfl, limit
+      sent := nofun } fun _ =>
       .of_report (prefix_.routed_inv inv) now long from_ said
   | some f =>
     obtain ⟨some_, notLocal, single, alone, rate, short, fits, ⟨src, value, goes⟩, held, pk, x, message, encodes, may,
@@ -170,7 +173,8 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
         (left.errors6.map (· / ipChoices.tickMs) ++ [now.val / ipChoices.tickMs]) := by
       simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using rate
     refine ⟨h', some f, left, drops, {
-      prefix_ := ⟨ring, prefix_⟩, core, last := last', owes, size, limit, run, quiet := nofun
+      prefix_ := ⟨ring, prefix_⟩, core := reported.core, last := last', owes := reported.owes, size := reported.size
+      room := reported.roomy inv, limit, run, quiet := nofun
       sent := fun g same => by cases same; exact ⟨short, fits, _, goes⟩
       next := fun g same => by
         cases same; exact IpLayerWireFacts.encodes6_next (encodes (protocolConfig6 (hostOf c e4 e6 g4 g6)) fun _ => rfl) bare

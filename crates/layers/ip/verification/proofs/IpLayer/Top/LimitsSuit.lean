@@ -22,11 +22,17 @@ structure RoomSuits (data mtu : Nat) : Prop where
   reassembled : max mtu 576 ≤ data + 20
   reassembled6 : 1280 ≤ mtu → 1460 ≤ data
 
+/-- Limits that IP accepts have places for more messages than reassemblies. -/
+theorem messages_past_slots {limits : memory.Limits} {mtu : Usize} (valid : memory.limits_valid limits mtu = ok true) :
+    limits.slots.val < limits.messages.val := by
+  obtain ⟨_, _, _, accepted⟩ := limits_valid_true.mp valid
+  exact accepted.messagesPast
+
 /-- IP's check of such limits answers, and accepts exactly a data room that suits the MTU and such places. -/
 theorem limits_valid_iff_suits {limits : memory.Limits} (mtu : Usize) (slotsEq : limits.slots = 4#usize)
     (whole : limits.data_max.val % 8 = 0) (small : limits.data_max.val ≤ 65536) :
     ∃ valid, memory.limits_valid limits mtu = ok valid ∧
-      (valid = true ↔ (1 ≤ limits.messages.val ∧ limits.messages.val ≤ Usize.max / 2) ∧
+      (valid = true ↔ (4 < limits.messages.val ∧ limits.messages.val ≤ Usize.max / 2) ∧
         RoomSuits limits.data_max.val mtu.val) := by
   have header := IpEffect.v4_HEADER_eq
   have longest := IpEffect.LENGTH_MAX_eq
@@ -49,8 +55,9 @@ theorem limits_valid_iff_suits {limits : memory.Limits} (mtu : Usize) (slotsEq :
     replace sumVal : sum.val = layout.data_max.val + 20 := sumVal
     obtain rfl := Result.ok_injective (halfCall.symm.trans ok.halfUsizeCall)
     have most : limits.messages.val ≤ half.val := ok.messagesBound
-    have one : limits.messages.val ≠ 0 := fun none_ => ok.messagesPos (UScalar.eq_of_val_eq none_)
-    refine ⟨⟨by omega, by omega⟩, by have := ok.mtuHi; rwa [longest] at this, sumVal ▸ ok.dataFits, fun six => ?_⟩
+    have one : limits.slots.val < limits.messages.val := ok.messagesPast
+    rw [slotsEq] at one
+    refine ⟨⟨one, by omega⟩, by have := ok.mtuHi; rwa [longest] at this, sumVal ▸ ok.dataFits, fun six => ?_⟩
     have := ok.data6Fits
     rw [IpLayerReassembles.data6Of, ite_eq_right (by omega)] at this
     exact this
@@ -73,7 +80,7 @@ theorem limits_valid_iff_suits {limits : memory.Limits} (mtu : Usize) (slotsEq :
     exact Result.ok_injective (run.symm.trans (limits_valid_true.mpr ⟨half, layout, sum,
       { mtuHi := by rw [longest]; exact suit.longest
         halfUsizeCall := halfCall
-        messagesPos := fun none_ => by simp [none_] at one
+        messagesPast := by rw [slotsEq]; exact one
         messagesBound := by change limits.messages.val ≤ half.val; omega
         reassemblesCall := reassembled
         layoutCall

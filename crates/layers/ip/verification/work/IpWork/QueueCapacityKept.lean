@@ -105,12 +105,12 @@ theorem Host.settle_owed_keeps_capacity
     | have kept := Host.tick_queue_count (mem := mem) (by assumption)
       exact kept.trans (icmp.Icmp.drop_unfitting_count (mem := mem) (by assumption))
 
-theorem Host.room_for_error_keeps_capacity
+theorem Host.room_for_answer_keeps_capacity
     {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now room cost}
     (fits : host.icmp.len.val ≤ host.icmp.count.val)
-    (run : (Host.room_for_error mem host now).run = ok ((room, after), cost)) :
+    (run : (Host.room_for_answer mem host now).run = ok ((room, after), cost)) :
     after.icmp.count = host.icmp.count ∧ after.icmp.len.val ≤ host.icmp.count.val := by
-  rcases Host.room_for_error_ran run with rfl | ⟨_, settled⟩
+  rcases Host.room_for_answer_ran run with rfl | ⟨_, settled⟩
   · exact ⟨rfl, fits⟩
   · exact Host.settle_owed_keeps_capacity fits settled
 

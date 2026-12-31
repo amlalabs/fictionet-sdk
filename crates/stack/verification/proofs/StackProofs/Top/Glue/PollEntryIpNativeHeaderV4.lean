@@ -300,7 +300,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                       henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                     exact ⟨{ s with host := host_new }, out',
                       { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
-                      hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
+                      hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], by simp [hicmp_n], rfl, rfl, rfl,
                       by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, rfl⟩,
                       hmkInv q.paths hinv.paths rfl⟩
                   later := fun h => (nomatch h), never := fun _ h => nomatch h }

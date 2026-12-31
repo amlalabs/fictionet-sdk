@@ -40,12 +40,14 @@ theorem ipNativeRoutedStep_host4 (setting : e.settingClock = none) (quiet : Send
     | setting ev =>
       cases ev with
       | anyIp => cases setting
-      | group => obtain ⟨_, _, _, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      | group => obtain ⟨_, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       | timeout _ ok =>
         obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
         cases ok <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
+    | groupOut => obtain ⟨_, _, _, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredReconfig6 => obtain ⟨_, _, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, rfl⟩
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩

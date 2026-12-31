@@ -47,7 +47,7 @@ structure IpBuilt
       (addrs6.val.map fun e => (e.address, e.«prefix»))
       groups4.val groups6.val
   inv : IpInv mem config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' s₀
-    { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
+    { initialWholeState s₀.reasm.count.val s₀.host.icmp.most.val
         s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
         (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
       gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
@@ -55,7 +55,7 @@ structure IpBuilt
   v6_inv : ReasmV6Inv (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
-  icmp_pos : 0 < s₀.host.icmp.count.val
+  icmp_pos : 0 < s₀.host.icmp.most.val
   slots_eq : s₀.reasm.count = limits.slots
   slots_pos : 0 < s₀.reasm.count.val
   hold_none : s₀.reasm.holding = s₀.reasm.count
@@ -116,8 +116,7 @@ theorem ip_build_spec
     (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
   rw [checks.halfUsizeCall, Result.ok.injEq] at hhalfU
   have hmsg_pos : 0 < limits.messages.val := by
-    have : limits.messages.val ≠ 0 :=
-      fun e => checks.messagesPos (UScalar.eq_of_val_eq (by rw [e]; rfl))
+    have : limits.slots.val < limits.messages.val := checks.messagesPast
     omega
   have hmsg_half : limits.messages.val + limits.messages.val ≤ Usize.max := by
     have : limits.messages.val ≤ w.halfUsize.val := checks.messagesBound
@@ -169,6 +168,12 @@ theorem ip_build_spec
   obtain ⟨wI, rI⟩ :=
     (IpEffect.icmp_new_effect mem arenas.messages arenas.message_bytes layout owed).mp icmpNew
   obtain ⟨backMs, hmutMs, hbackMs⟩ := hlaws.mutM arenas.messages ms refMs
+  have hmost : 0 < owed.most.val ∧ owed.count.val = owed.most.val + layout.slots.val := by
+    have past : limits.slots.val < limits.messages.val := checks.messagesPast
+    obtain ⟨most, run, value⟩ := ok_of_spec (Usize.sub_spec (x := layout.messages) (y := layout.slots)
+      (by rw [hneed_msg, hneed_sl]; omega))
+    cases Library.ok_inj (run.symm.trans rI.mostEq)
+    rw [rI.countEq]; rw [hneed_msg, hneed_sl] at value ⊢; omega
   have hqueue := rI.queueMut.symm.trans hmutMs
   simp only [Result.ok.injEq, Prod.mk.injEq] at hqueue
   obtain ⟨hqs, hqb⟩ := hqueue
@@ -423,8 +428,7 @@ theorem ip_build_spec
     { host_eq := hcfg_eq_host, inv := ?_, v6_inv := (fun _ _ h => by cases h), now_zero := hnow_eq,
       want_max := hww_eq,
       icmp_pos := by
-        show 0 < ip4.host.icmp.count.val; rw [hicmp_eq, rI.countEq, hneed_msg]
-        exact hmsg_pos
+        show 0 < ip4.host.icmp.most.val; rw [hicmp_eq]; exact hmost.1
       slots_eq := by
         show ip4.reasm.count = limits.slots; rw [hr4_eq, hnew0.count_eq, hneed_sl]
       slots_pos := by
@@ -477,9 +481,9 @@ theorem ip_build_spec
       limitLeNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]
       nowBelowMax := by show ip4.host.now.val < U64.max; rw [hnow_eq]; simp [U64.max, U64.numBits]
       paths := pathsInv_initial config (initialWholeState _ _).paths
-        (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
+        (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.most.val)
           (by rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos)
-          (by rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_pos)).1
+          (by rw [hicmp_eq]; exact hmost.1)).1
       ident4Key := by rw [ids]
       counts6 := ids6 ▸ .none _
       heldNone := rfl
@@ -488,6 +492,10 @@ theorem ip_build_spec
       anyIp := hany.symm
       routes4Empty := hr4l_eq
       routes6Empty := hr6l_eq
+      noReports := by
+        show ip4.host.reports.len = 0#usize
+        rw [post3.reports_eq, post2.reports_eq, post1.reports_eq, post0.reports_eq, hostEq, rH.outEq]
+        simp [IpEffect.hostNewState, reports.GroupReports.NONE]
       agedLe := Nat.zero_le _
       expiry6Min := by
         have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
@@ -500,6 +508,11 @@ theorem ip_build_spec
       slotsFrozen := rfl
       reassemblyData4 := rfl
       ringFrozen := rfl
+      placesFrozen := by
+        show ip4.host.icmp.count.val = ip4.host.icmp.most.val + ip4.reasm.count.val
+        rw [hicmp_eq, hr4_eq, hnew0.count_eq]; exact hmost.2
+      ringPos := by show 0 < ip4.host.icmp.most.val; rw [hicmp_eq]; exact hmost.1
+      waits := by simp [State.taken, State.waiting, State.messages, initialWholeState]
       dataRoom := by
         show _ ≤ ip4.reasm.data_max.val + 20 ∧ (_ → _ ≤ ip4.reasm.data_max.val)
         rw [hr4_eq, hnew0.data_max_eq]

@@ -18,7 +18,7 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 The accepting listener loses its original socket while the same live
 established handle is returned, and the entire reached stack remains intact. -/
 theorem bare_ip_loopback_tcp_accept_full_with_allocation (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (waiting : 4 ≤ (_root_.Link.Calls.placesOf _root_.Ip.Calls.IpMemory.owned.messagesRef ipArenas.messages).length)
+    (waiting : 8 ≤ (_root_.Link.Calls.placesOf _root_.Ip.Calls.IpMemory.owned.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)

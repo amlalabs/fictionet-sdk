@@ -124,6 +124,7 @@ def baseIp : IpMemory.owned.State :=
           { queue := sampleIp.messages
             bytes := sampleIp.message_bytes
             count := 16#usize
+            most := 12#usize
             size := 1520#usize
             start := 0#usize
             len := 0#usize }
@@ -148,6 +149,7 @@ def baseIp : IpMemory.owned.State :=
         groups6_len := 0#usize
         groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
         groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6
+        reports := fictionet_layer_ip.reports.GroupReports.NONE
         pmtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
         path_mtu_entries := (61#usize, 61#usize)
         has_pmtu4 := false
@@ -187,6 +189,10 @@ def baseStack : StdStack :=
     ip := baseIp
     turn := fictionet_core.layer.Turn.First
     lookups := .Last }
+
+/-- Its IP owes no report of a group and no ICMP message. -/
+theorem baseIp_quiet : baseIp.host.reports.len = 0#usize ∧ baseIp.host.icmp.len = 0#usize := by
+  simp [baseIp, fictionet_layer_ip.reports.GroupReports.NONE]
 
 /-- An upper layer with nothing to do: every call answers at once. -/
 def quietUpper : Upper Unit :=
@@ -339,12 +345,12 @@ theorem ready_owed_prepares :
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
   (witness := ⟨.owned, .owned, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, fun u _ _ => ⟨u, rfl⟩, stackWithOwedUp,
-    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, by decide, trivial⟩)
+    by decide, by decide, by decide, by decide, rfl, baseIp_quiet, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, by decide, trivial⟩)
   (mutant Stack.drain_link_up := fun _ _ _ s upper => ok (s, upper))
   (refutes := fun claim => by
     obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
       claim (im := .owned) (m := .owned) quietUpper () (fun u => ⟨u, rfl⟩) (fun u _ _ => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
-        (by decide) rfl rfl rfl rfl
+        (by decide) rfl baseIp_quiet rfl rfl
         (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]) (by decide)
         (by decide)
     simp only [Result.ok.injEq, Prod.mk.injEq] at hok
@@ -449,7 +455,7 @@ def stackWithWantWake : StdStack :=
     ip := { baseIp with host := { baseIp.host with want_wake := 1000#u64 } } }
 
 private theorem quiet_ip_wake_at (s : StdStack) (noRoutes : s.ip.host.routes4_len = 0#usize ∧ s.ip.host.routes6_len = 0#usize)
-    (quiet : s.ip.host.icmp.len.val = 0)
+    (quiet : s.ip.host.reports.len = 0#usize ∧ s.ip.host.icmp.len = 0#usize)
     (deadline : min s.ip.host.want_wake.val s.ip.reasm.earliest.val = 1000) :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       IpMem
@@ -462,7 +468,7 @@ private theorem want_wake_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       IpMem
       stackWithWantWake.ip = ok 1000#u64 := by
-  apply quiet_ip_wake_at stackWithWantWake ⟨rfl, rfl⟩ rfl
+  apply quiet_ip_wake_at stackWithWantWake ⟨rfl, rfl⟩ baseIp_quiet
   change min 1000 core.num.U64.MAX.val = 1000
   have ceiling : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl

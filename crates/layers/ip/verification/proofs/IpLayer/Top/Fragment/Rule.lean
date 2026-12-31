@@ -16,7 +16,7 @@ theorem Accepted6.not_fragment {cfg : HostConfig} {p : List UInt8} {protocol at_
 or is dropped for a named reason. -/
 theorem recv6_silent {cfg : HostConfig} {ch : Choices} {q : State} {p : List UInt8} {group : Bool}
     (untaken : ∀ protocol position, ¬ Accepted6 cfg p protocol position)
-    (named : ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch p position) :
+    (named : ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch q p position) :
     Step cfg ch q (.recv6 p group .none) q :=
   ⟨.inl ⟨fun ⟨protocol, position, accepted, _⟩ => untaken protocol position accepted,
     fun ⟨position, accepted⟩ => untaken 58 position accepted, named⟩, rfl⟩

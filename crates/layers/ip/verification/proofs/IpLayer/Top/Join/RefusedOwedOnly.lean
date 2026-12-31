@@ -55,7 +55,7 @@ theorem v4_report_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   obtain ⟨cast, _ | _⟩ := cast
   all_goals
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
-    rw [IpLayerMoves.room_for_error_readback_at_clock (mem := mem) h now clock]
+    rw [IpLayerMoves.room_for_answer_readback_at_clock (mem := mem) h now clock]
     frame_steps closing (v4_reply_to_owed _ _ _ _ _ _)
 
 theorem v4_refused_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -82,7 +82,7 @@ theorem v6_report_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     v6.report mem h now cast invoking report =
       Std.bind (v6.report mem h now cast invoking report) (fun r => ok (withOwed h (hostOwed r))) := by
   unfold v6.report
-  rw [IpLayerMoves.room_for_error_readback_at_clock (mem := mem) h now clock]
+  rw [IpLayerMoves.room_for_answer_readback_at_clock (mem := mem) h now clock]
   frame_steps closing (v6_send_owed _ _ _ _ _)
 
 theorem v6_refused_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

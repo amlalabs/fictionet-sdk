@@ -2,7 +2,11 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 
@@ -106,6 +110,9 @@ theorem IpNativeUnifiedAt.commit_staged
         (atSt.time_le (later := before.last_now)) (by rw [redirect]; rfl) rfl rfl
         (show redirOf out.ip.host = none from
           post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans (atSt.redirects.none_ old))) rfl
+    reports := atSt.reports.kept (by
+      simp only [groupsRead, post.aux.mtuEq, post.aux.groups4Eq, post.aux.groups4LenEq, post.aux.groups6Eq,
+        post.aux.groups6LenEq, post.aux.reportsEq])
     errors := atSt.errors_after post.aux.limit4Eq
     now_eq := by
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

@@ -80,24 +80,24 @@ theorem publicIp_gave (within : callNow T = T) {s : stackOn! p.link p.ip} (ready
     ∃ ipLog, PublicIpGave m T unit packet.val ipLog ∧ ∃ a taken, fictionet_layer_ip.Host.arrive_local (ipMem p.ip) wrapped T packet
         = ok (a, taken) ∧
       IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
-      PublicIpLeft (m.gave unit ipLog tcp udp accepted ends) T errsOnly (OwesStill s) none m.base.ring
+      PublicIpLeft (m.gave unit ipLog tcp udp accepted ends) T errsOnly (OwesStill s) none (max m.base.ring s.ip.host.icmp.len.val)
         { s.ip with host := taken, reasm := { s.ip.reasm with memory } } (answer a) ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told, fictionet_layer_ip.Host.refused_local (ipMem p.ip) taken T why = ok told ∧
-          PublicIpLeft (m.gave unit ipLog tcp udp accepted ends) T errsOnly (OwesStill s) none m.base.ring
+          PublicIpLeft (m.gave unit ipLog tcp udp accepted ends) T errsOnly (OwesStill s) none (max m.base.ring s.ip.host.icmp.len.val)
             { s.ip with host := told, reasm := { s.ip.reasm with memory } }
             [.up (.record x), .above (.refusal why)] := by
   have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
-  obtain ⟨ipLog, _, _, a, taken, ran, sent, came, routed, goes, here, went, back⟩ :=
+  obtain ⟨ipLog, _, _, a, taken, ran, sent, came, routed, goes, here, went, few, back⟩ :=
     publicIp_crosses_inside (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready header home not4 not6
         length
       written since now errs
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wraps.symm.trans ran)
   refine ⟨ipLog, sent, a, taken, came, routed, goes,
-    ⟨went, ⟨by dsimp only; rw [here, time], by cases a <;> simp [answer, NoUnitAbove]⟩, (publicIp_count went :), nofun⟩,
+    ⟨went, ⟨by dsimp only; rw [here, time], by cases a <;> simp [answer, NoUnitAbove]⟩, few, nofun⟩,
     fun is holds => ?_⟩
-  obtain ⟨told, refused, here, handed⟩ := back is holds
-  exact ⟨told, refused, handed, ⟨by dsimp only; rw [here, time], by simp [NoUnitAbove]⟩, (publicIp_count handed :), nofun⟩
+  obtain ⟨told, refused, here, handed, few⟩ := back is holds
+  exact ⟨told, refused, handed, ⟨by dsimp only; rw [here, time], by simp [NoUnitAbove]⟩, few, nofun⟩
 
 /-- A packet of the host itself is about to arrive: `ip` is IP once it has left, and `m` has its unit. -/
 structure PublicInside (links : p.link.State → List PollLinkEv → Prop) (m : PublicModel p)
@@ -110,10 +110,10 @@ structure PublicInside (links : p.link.State → List PollLinkEv → Prop) (m : 
   clock : ip.host.now = T
   arrives : ∃ a taken, fictionet_layer_ip.Host.arrive_local (ipMem p.ip) ip.host T packet = ok (a, taken) ∧
     IpLayerTop.routing taken = IpLayerTop.routing ip.host ∧ (∃ d, a = .Up (.Upward (.Transport protocol d))) ∧
-    PublicIpLeft m T errsOnly older none m.base.ring { ip with host := taken } (answer a) ∧
+    PublicIpLeft m T errsOnly older none (max m.base.ring ip.host.icmp.len.val) { ip with host := taken } (answer a) ∧
     ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
       ∃ told, fictionet_layer_ip.Host.refused_local (ipMem p.ip) taken T why = ok told ∧
-        PublicIpLeft m T errsOnly older none m.base.ring { ip with host := told } [.up (.record x), .above (.refusal why)]
+        PublicIpLeft m T errsOnly older none (max m.base.ring ip.host.icmp.len.val) { ip with host := told } [.up (.record x), .above (.refusal why)]
 
 /-- A packet that a transport wrote for the host itself, and that IP wrapped, is about to arrive. The transports are as in `mid`
 when they have written it. -/
@@ -141,14 +141,14 @@ theorem publicInside_gave (linked : LinkedRecords m.linkEvents m.ipEvents) {s : 
   obtain ⟨-, long, behind⟩ := stood.stands same
   have arrives := publicIp_gave (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready header home not4 not6
     (long.trans (inside_bytes header payload sum).symm) written wraps since now errs
-  rw [show room.val.drop hd.len.val = body.val from behind] at arrives
+  obtain ⟨-, owes, -, -, is⟩ := IpLayerTop.host_wrap_keeps wraps
+  rw [show room.val.drop hd.len.val = body.val from behind, ← owes] at arrives
   obtain ⟨ipLog, sent, arrives⟩ := arrives
   exact ⟨ipLog, sent, {
     linked := by
       simpa using LinkedRecords.append linked (LinkedRecords.mk (h₁ := []) (h₂ := [.above (.unit unit.requested body.val)]) rfl rfl)
     start := publicJoined_start link rfl gave.tcpSince gave.udpSince
     clock := by
-      obtain ⟨-, -, -, is⟩ := IpLayerTop.host_wrap_keeps wraps
       have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
       exact UScalar.eq_of_val_eq (by rw [is, within]; exact Nat.max_eq_right (ready.ceiling.trans_eq time))
     arrives }⟩
@@ -201,7 +201,7 @@ theorem PublicInside.joined (udpLaws : PublicUdpLawfulSince p)
     (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly older) (now : s.stack.last_now = T)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after))
     (marks : SocketsMarked after → heard) :
-    ∃ holder more, PublicJoinedAs links (PublicIpLeft m T errsOnly older none m.base.ring) m host T heard
+    ∃ holder more, PublicJoinedAs links (PublicIpLeft m T errsOnly older none (max m.base.ring ip.host.icmp.len.val)) m host T heard
         (joinedView { s with stack := { s.stack with ip := { ip with host := last } } } after { control with holder }) more ∧
       PublicHeard m.base.mtu.val set after more := by
   obtain ⟨a, taken, arrives, -, goes, went, back⟩ := inside.arrives
@@ -228,7 +228,7 @@ private theorem PublicInside.settles (udpLaws : PublicUdpLawfulSince p)
     (rest : Drained (socketUpper p.tcp p.udp) s.stack last.icmp.count.val ({ ip with host := last }, after) (ip', set'))
     (marks : SocketsMarked set' → heard) :
     IpLayerTop.routing ip'.host = IpLayerTop.routing ip.host ∧ ip'.host.now = T ∧
-      (ip'.host.icmp.len.val < m.base.ring ∨ paths6 ip'.host = paths6 ip.host) ∧
+      (ip'.host.icmp.len.val < max m.base.ring ip.host.icmp.len.val ∨ paths6 ip'.host = paths6 ip.host) ∧
       ∃ holder more, PublicJoinedOver links m host T (PublicAtMost p T) heard
         (joinedView { s with stack := { s.stack with ip := ip' } } set' { control with holder }) more ∧
       PublicHeard m.base.mtu.val set set' more ∧
@@ -239,29 +239,31 @@ private theorem PublicInside.settles (udpLaws : PublicUdpLawfulSince p)
     rest.run.keeps (fun at_ => SocketsMarked at_.2) (fun call mark => inside_call_marks call mark)
   obtain ⟨_, more, joined, heard₁⟩ := inside.joined udpLaws related now delivered (marks ∘ marked)
   obtain ⟨_, _, ⟨_, ⟨_, _, -, left, -⟩, -⟩, -, -⟩ := id joined
-  rw [publicIp_ring (ip := { ip with host := last }) left.1] at rest
   have stood := inside.stands delivered
   have here := (rest.run.keeps (fun at_ => at_.1.host.now = s.stack.last_now) (fun call kept => inside_call_clock call kept)
     (stood.trans now.symm)).trans now
   obtain ⟨routed, fewer, holder, more', joined, heard₂, hears, settled, owed⟩ :=
-    publicJoined_drained udpLaws inside.linked related now within medium apart takes rest stood marks joined
+    publicJoined_drained (frames := none) udpLaws inside.linked related now within medium apart takes rest (publicIp_count left.1) stood marks
+      (publicJoined_ip (s := { s with stack := { s.stack with ip := { ip with host := last } } }) joined fun now =>
+        ⟨now.1, now.2.1, le_rfl, nofun⟩)
   exact ⟨routed.trans (inside.routed delivered), here,
-    fewer.elim (fun same => .inr ((congrArg (paths6 ·.1.host) same :).trans (inside.paths delivered))) (.inl ·.1),
+    fewer.elim (fun same => .inr ((congrArg (paths6 ·.1.host) same :).trans (inside.paths delivered))) (.inl <| ·.1.trans_le left.2.2.1),
     holder, more ++ more', joined, heard₁.append heard₂ marked, settled, owed,
     fun other => (inside.beside_tcp other delivered).imp fun _ => .imp_right (.trans · hears)⟩
 
 /-- A report that IP makes next finds its place: a message of the host itself was taken in, or IP owes what it did and paths
 take what they did. -/
 private theorem head_after {s : stackOn! p.link p.ip} {ip : StackDriven.IpState p.ip} (ready : IpTurnReadyAt T s.ip)
-    (within : callNow T = T) (here : ip.host.now = T) (count : ip.host.icmp.count.val = s.ip.host.icmp.count.val)
+    (within : callNow T = T) (here : ip.host.now = T) (most : ip.host.icmp.most.val = s.ip.host.icmp.most.val)
     (owed : OwesOf (OwesStill s) ip)
-    (kept : ip.host.icmp.len.val < s.ip.host.icmp.count.val ∨ paths6 ip.host = paths6 s.ip.host) (settled : InsideSettled s) :
+    (kept : ip.host.icmp.len.val < max s.ip.host.icmp.most.val s.ip.host.icmp.len.val ∨ paths6 ip.host = paths6 s.ip.host) (settled : InsideSettled s) :
     IpLayerTop.HeadReady (ipMem p.ip) (callTime T) ip.host := by
   have time : ip.host.now.val = callTime T := by rw [here]; exact (congrArg (·.val) within).symm.trans (callNow_val T)
   obtain ⟨_, owes, still⟩ := owed
   rcases kept with place | paths
-  · exact ⟨fun _ => time, _, owes, .inl (count ▸ place)⟩
-  · exact ready.head.kept paths (time ▸ ready.ceiling) time.le (still settled) owes count
+  · have same : ip.host.icmp.len.val = s.ip.host.icmp.len.val := by rw [← owes.messages, (still settled).messages]
+    exact ⟨fun _ => time, _, owes, .inl (by have := owes.messages; omega)⟩
+  · exact ready.head.kept paths (time ▸ ready.ceiling) time.le (still settled) owes (UScalar.eq_of_val_eq most)
 
 /-- **A packet that a transport sends to the host itself**, from the model that has the unit. The transports are as in `mid` when
 they have written it, and `rest` takes in what the host then owes itself. -/
@@ -310,10 +312,10 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
     related (s := { s with stack := { s.stack with
       ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn } })
     inside now within delivered medium apart takes rest marks
-  obtain ⟨-, owes, paths, -⟩ := IpLayerTop.host_wrap_keeps wraps
+  obtain ⟨-, owes, -, paths, -⟩ := IpLayerTop.host_wrap_keeps wraps
   obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, next⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -, -⟩ := id joined
   exact ⟨ipLog, sent, routed, head_after ready within here (next.ring.trans atSt.ring.symm) owed
-    (kept.imp (atSt.ring ▸ ·) (·.trans paths)),
+    (kept.imp (fun few => by rw [atSt.ring, ← owes]; exact few) (·.trans paths)),
     holder, more, joined, hears, settled, owed, beside⟩
 
 /-- The octets that a transport writes for a packet inside the host are as many as it asked for. -/

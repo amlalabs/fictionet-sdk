@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Queue.Front
+import IpLayer.Top.OwesNone
 import LinkLayer.Top.HeaderLength
 import LinkLayer.Top.WantRetry
 import LinkLayer.Top.Called.TakesKnown
@@ -66,17 +66,7 @@ private theorem deferred_for_returns {ip : StackDriven.IpState im} {l h} {now : 
     ∃ held, (ipTakes im).LayerInst.deferred_for ip now retry = ok held := by
   obtain ⟨held, _, plain, _, rel, _⟩ := ipNativeUnifiedRel_prepared_deferred now live
   obtain ⟨c, e4', e6, r4, r6, st, at_⟩ := rel
-  obtain ⟨front, read, _⟩ := IpLayerQueue.front_spec (StackEffect.Tx.ipMem im) held.host.icmp st.q.owed at_.inv.owed
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (StackEffect.Tx.ipMem im) ip now = _ at plain
-  change ∃ held, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    (StackEffect.Tx.ipMem im) ip now retry = _
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-  erw [plain]
-  rw [Std.bind_ok]
-  erw [read]
-  rw [Std.bind_ok]
-  cases front <;> exact ⟨_, rfl⟩
+  exact ⟨_, (IpLayerTop.deferred_for_returns plain at_.inv.owed retry).choose_spec.1⟩
 
 /-- IP's packet, with the header Link puts before it, or what Link has instead. -/
 theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! lm im} {ll lh il ih}

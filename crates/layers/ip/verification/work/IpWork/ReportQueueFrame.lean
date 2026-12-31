@@ -23,9 +23,9 @@ private theorem room_size
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {room : Bool} {cost : Nat}
-    (run : (Host.room_for_error mem host now).run = ok ((room, settled), cost)) :
+    (run : (Host.room_for_answer mem host now).run = ok ((room, settled), cost)) :
     settled.icmp.size = host.icmp.size := by
-  rcases Host.room_for_error_ran run with rfl | ⟨_, ran⟩
+  rcases Host.room_for_answer_ran run with rfl | ⟨_, ran⟩
   · rfl
   · exact (Host.settle_owed_capacity_sizes mem host now ran).1
 
@@ -70,22 +70,15 @@ theorem v6.report_queue_size
   (invoking : Array (Slice Std.U8) 3#usize) (report : v6.Report6) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
     (hRun : (v6.report memoryMemoryInst host now cast invoking report).run = ok (out, cost)) :
     out.icmp.size = host.icmp.size := by
-  unfold v6.report at hRun
-  run_walk hRun
-  all_goals
-    first
-    | rw [(Counted.run_pure_value_ok hRun).1]
-    | rcases run_ite_result hRun with hRun | hRun
-  all_goals run_walk hRun
-  all_goals
-    first
-    | have sent := v6.send_queue_size _ _ _ _ _ _ _ hRun
-      have size := room_size (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
-      exact sent.trans size
-    | exact congrArg (fun h => h.icmp.size) (Counted.run_pure_value_ok hRun).1
-    | have eq := congrArg (fun h => h.icmp.size) (Counted.run_pure_value_ok hRun).1
-      have size := room_size (mem := memoryMemoryInst) (host := host) (now := now) (by assumption)
-      exact eq.trans size
+  obtain ⟨start, checked, ends⟩ := v6.report_ran hRun
+  have size : start.icmp.size = host.icmp.size := by
+    rcases checked with rfl | ⟨_, _, checked⟩
+    · rfl
+    · exact room_size checked
+  rcases ends with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
+  · exact size
+  · exact size
+  · exact (v6.send_queue_size _ _ _ _ _ _ _ sent).trans size
 
 theorem v4.timed_out_queue_size
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -102,20 +95,15 @@ theorem v4.timed_out_queue_size
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (_now : Std.U64) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
-    (hRun : (v4.timed_out memoryMemoryInst host gathered «at» _now).run = ok (out, cost)) :
+  («at» : Std.Usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
+    (hRun : (v4.timed_out memoryMemoryInst host gathered «at»).run = ok (out, cost)) :
     out.icmp.size = host.icmp.size := by
   unfold v4.timed_out at hRun
   run_walk hRun
   all_goals
     first
-    | have sent := v4.send_queue_size _ _ _ _ _ _ _ hRun
-      have size := room_size (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
-      exact sent.trans size
-    | exact congrArg (fun h => h.icmp.size) (Counted.run_pure_value_ok hRun).1
-    | have eq := congrArg (fun h => h.icmp.size) (Counted.run_pure_value_ok hRun).1
-      have size := room_size (mem := memoryMemoryInst) (host := host) (now := _now) (by assumption)
-      exact eq.trans size
+    | exact v4.send_queue_size _ _ _ _ _ _ _ hRun
+    | rw [(Counted.run_pure_value_ok hRun).1]
 
 theorem v6.timed_out_queue_size
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

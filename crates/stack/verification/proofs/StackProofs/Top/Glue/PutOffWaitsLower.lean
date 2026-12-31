@@ -45,7 +45,7 @@ private theorem start {there link headed waiting next : p.link.State}
   have never := called.never_deferred
   subst clock
   have rests := (related.ethernet medium).idle idle (by simp [never]) low
-  refine ⟨(put (t := link.now) (hop := [])).1, fun _ => medium, fun turn hop t waits => ?_, fun waits => ?_,
+  refine ⟨(put (t := link.now) (hop := [])).1, fun _ => medium, fun turn hop t waits => ?_, fun waits => ?_, fun waits => ?_,
     fun turn hop t small waits => ?_, fun waits => ?_⟩
   all_goals obtain ⟨to_, until_⟩ := put.2.mp waits
   · have wanted := wanted.resolve_right (turn ·.2)
@@ -56,6 +56,7 @@ private theorem start {there link headed waiting next : p.link.State}
       | At w => exact .inl (timed w rfl t (until_ w rfl))
       | OnLowerProgress => exact .inr ⟨(untimed rfl).1, fun _ => put.2.mpr ⟨to_, nofun⟩⟩
     · exact .inl ((untimed is).2 wake wakes t (until_ wake rfl))
+  · exact later_no_group4 (linkRelated.ethernet medium) (addrOf_inj to_) later
   · exact no_group6 (later_no_group (addrOf_inj to_) later)
   · have wanted := wanted.resolve_right (turn ·.2)
     obtain ⟨timed, untimed⟩ := called.asked_waits6 never rests (addrOf_inj to_) later wanted again headed

@@ -160,6 +160,8 @@ structure IpInv0
   routes4Empty : s.host.routes4_len = 0#usize
   /-- No IPv6 route is installed. -/
   routes6Empty : s.host.routes6_len = 0#usize
+  /-- No report of a group is due. -/
+  noReports : s.host.reports.len = 0#usize
   /-- A learned IPv6 path MTU is kept at least five minutes (`Ip::build` refuses a shorter
   expiry), the least RFC 8201 4 allows before a path's estimate may increase. -/
   expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
@@ -171,8 +173,14 @@ structure IpInv0
   agedLe : q.aged ≤ s.host.now.val
   /-- `Ip::build` fixes it and no call changes it: the spec's reassembly slot count is the Rust's. -/
   slotsFrozen : q.slots = s.reasm.count.val
-  /-- `Ip::build` fixes it and no call changes it: the spec's reply ring is the Rust's. -/
-  ringFrozen : q.ring = s.host.icmp.count.val
+  /-- The spec's reply ring is the places replies may take, which no call changes. -/
+  ringFrozen : q.ring = s.host.icmp.most.val
+  /-- Past the ring there is one place for the Time Exceeded of each reassembly. -/
+  placesFrozen : s.host.icmp.count.val = q.ring + q.slots
+  /-- The ring has a place, so a full one owes a message. -/
+  ringPos : 0 < q.ring
+  /-- The reassemblies and the messages past the ring share the slots. -/
+  waits : q.taken ≤ q.slots
   /-- A slot holds a datagram of `EMTU_R` octets and, where IPv6 runs, a packet of 1500 octets
   (RFC 8200 5), as `Ip::build` checks. -/
   dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20 ∧
@@ -213,6 +221,14 @@ theorem IpInv0.messages
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) : q.messages = s.host.icmp.len.val := h.owed.messages
+
+/-- A reply has a place while fewer messages wait than the ring holds. -/
+theorem IpInv0.room_iff
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : q.messages < q.ring ↔ s.host.icmp.len < s.host.icmp.most := by
+  rw [h.messages, h.ringFrozen]; rfl
 
 /-- With no static route `any_ip` takes no IPv4 address, on or off. -/
 theorem IpInv0.none_taken4

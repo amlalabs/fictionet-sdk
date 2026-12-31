@@ -32,8 +32,8 @@ theorem revalidate_owed4_keeps6 (mem : Mem) (laws : MemLaws mem) (host : HostSta
     (sixes : ∀ frame ∈ frames, frame.nextHop.length = 16)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed mem host now .V4 = ok after ∧ after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ Owes mem after.icmp frames := by
-  obtain ⟨after, run, frame, count, _, _, left⟩ := native_revalidate4_answers mem laws host addresses table
+      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ Owes mem after.icmp frames := by
+  obtain ⟨after, run, frame, count, most, _, _, left⟩ := native_revalidate4_answers mem laws host addresses table
     addressRead addressFits tableRead now frames owed countBound
   have same : nativeRechecked mem host .V4 (core.cmp.impls.OrdU64.max now host.now) frames = frames := by
     refine recheckAll_same (fun packet member => ?_) fun packet member => ?_
@@ -42,7 +42,7 @@ theorem revalidate_owed4_keeps6 (mem : Mem) (laws : MemLaws mem) (host : HostSta
       cases hop with
       | V4 octets => exact absurd (sixes _ (by first | exact member | exact (List.dropWhile_sublist _).subset member)) (by simp [addrOf])
       | V6 octets => rw [nativeObservedHop_eq (nativeOwedFrameDecision_form ..)]; rfl
-  exact ⟨after, run, frame, count, same ▸ left⟩
+  exact ⟨after, run, frame, count, most, same ▸ left⟩
 
 /-- `Ip::set_gateway4` with no Redirect handed in, on a host that holds none, answers: the host has the
 new IPv4 router and no IPv4 route kept from the last lookup, and the messages owed stay when each goes
@@ -62,7 +62,7 @@ theorem set_gateway4_keeps6 (mem : Mem) (laws : MemLaws mem) (ip : IpState)
           config := { ip.host.config with gateway4 := gateway }
           last4 := (0#u32, none), last4_until := core.num.U64.MAX
           icmp := after.host.icmp } } ∧
-      after.host.icmp.count = ip.host.icmp.count ∧ Owes mem after.host.icmp frames := by
+      after.host.icmp.count = ip.host.icmp.count ∧ after.host.icmp.most = ip.host.icmp.most ∧ Owes mem after.host.icmp frames := by
   obtain ⟨host, run, frame, count, left⟩ := revalidate_owed4_keeps6 mem laws
     { ip.host with
       config := { ip.host.config with gateway4 := gateway }

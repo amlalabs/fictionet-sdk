@@ -95,12 +95,15 @@ theorem lower_drain_answered {s s' : stackOn! lm im} {dev dev' : D} {before cont
     PublicAnsweredRun driver now dev dev' (continues = true) fun a b =>
       LowerDrain (recordingDevice driver) now s (dev, a) before s' (dev', b) continues changed := by
   induction run with
-  | idle step => exact (lower_step_answered step).imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩ fun _ _ => .idle
+  | idle step none_ =>
+    exact (lower_step_answered step).imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩ fun _ _ again => .idle again none_
   | retry step => exact (lower_step_answered step).imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩ fun _ _ => .retry
   | blocked step =>
     exact (lower_step_answered step).imp ⟨fun no => (no rfl).elim, fun h => (nomatch h)⟩ fun _ _ => .blocked
   | sent step _ ih =>
     exact (lower_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩ fun _ _ _ => .sent
+  | dropped step fewer _ ih =>
+    exact (lower_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩ fun _ _ _ again => .dropped again fewer
 
 /-- The native `lower_drain`: its run of steps, the interface it leaves, and its calls. -/
 theorem lower_drain_call_answered {state state' : ifaceOn! lm im} {dev dev' : D}
@@ -133,7 +136,7 @@ theorem lower_drain_last_step {s next : stackOn! lm im} {dev nextDev : D} {befor
   | idle step => exact ⟨_, _, _, step, .inl rfl⟩
   | retry step => exact ⟨_, _, _, step, .inr rfl⟩
   | blocked => cases continues
-  | sent _ _ ih => exact ih continues
+  | sent _ _ ih | dropped _ _ _ ih => exact ih continues
 
 #print axioms PublicAnsweredRun.then
 #print axioms lower_drain_answered

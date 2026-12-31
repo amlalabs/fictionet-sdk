@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.Room
 import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.V4.Reasm.PlaceIpv4
 import IpLayer.Lemmas.V4.SlotFor4
@@ -41,7 +42,7 @@ private theorem one_code (code : Nat) : ((0 ||| 2 ^ (code % 4)) &&& 9) ≠ 9 := 
 
 theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {cfg : HostConfig} (inv : ReasmInv mem cfg s.reasm []) (unheld : s.reasm.holding = s.reasm.count)
-    (free : 0 < s.reasm.count.val) (half : s.host.config.reassembly_timeout_ms.val ≤ U64.max / 2)
+    (settled : s.host.icmp.len.val ≤ s.host.icmp.most.val) (free : 0 < s.reasm.count.val) (half : s.host.config.reassembly_timeout_ms.val ≤ U64.max / 2)
     {p data : Slice U8} {h : fictionet_proto_ip.ipv4.Header} {start : Usize} (fragment : MiddleFragment p h start data)
     (fits : start.val + data.length ≤ s.reasm.data_max.val) (now : U64) (link : fictionet_interface_packets.LinkCast) :
     ∃ r, v4.fragment mem s now link p =
@@ -189,8 +190,15 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
   have expireRun : Ip.expire_key mem s key eff = ok s := expire
   have opened : idx ≠ r0.count := by rw [slot.count]; exact ne
   have slotRun : v4.slot_for mem s.reasm key eff s.host.config.reassembly_timeout_ms = ok (idx, r0) := slot.run
+  have placed : Ip.unplaced mem s key = ok false := by
+    obtain ⟨kept, waits, kept_val⟩ := IpEffect.waiting_eq mem s.host.icmp
+    have none_ : ¬ kept > 0#usize := not_lt.mpr (by change kept.val ≤ 0; omega)
+    unfold Ip.unplaced
+    rw [waits, Std.bind_ok, ite_eq_right none_]
   rw [expireRun, Std.bind_ok]
   simp only [core.slice.Slice.is_empty, fragment.carries, decide_false, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  rw [placed]
+  simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   rw [slotRun]
   simp only [Std.bind_ok, Std.uncurry_apply_pair, opened, fragment.more, ends.ok_eq, mark.ok_eq, place.run, Bool.false_eq_true,
     ↓reduceIte, fragment.later, complete]

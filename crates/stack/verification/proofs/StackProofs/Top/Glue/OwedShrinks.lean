@@ -84,16 +84,16 @@ theorem OwesAt.call {op : IpOp} (sends : op.own ∨ op.asks) (ran : IpNativeCall
     obtain ⟨left, fewer, owes⟩ := at_.prepare run
     exact ⟨left, fewer, owes, (prepare_keeps_routing run).routing⟩
   | emit _ _ run =>
-    obtain ⟨owes, moves⟩ := emit_owes StackDriven.ipMem_laws at_.owes run
+    have moves := emit_clock run
     have kept := emit_keeps_routing run
     have same := kept.routing
-    exact ⟨_, List.tail_suffix _, at_.next owes (List.tail_suffix _) same kept.payload moves.clock moves.late
-      (by rw [emit_reasm run]), same⟩
+    obtain ⟨_, fewer, owes⟩ := emit_fewer StackDriven.ipMem_laws at_.owes run
+    exact ⟨_, fewer, at_.next owes fewer same kept.payload moves.clock moves.late (by rw [emit_reasm run]), same⟩
   | @unsent _ _ _ why run =>
-    obtain ⟨owes, moves⟩ := unsent_owes (why := why) at_.owes run
+    have moves := unsent_clock (now := tick) (why := why) run
     have kept := unsent_keeps_routing (now := tick) (why := why) run
     have same := kept.routing
-    have fewer := (List.dropWhile_suffix FictionetSpec.Ip.Host.Whole.laterFragment).trans (List.tail_suffix frames)
+    obtain ⟨_, fewer, owes⟩ := unsent_fewer (now := tick) (why := why) at_.owes run
     exact ⟨_, fewer, at_.next owes fewer same kept.payload moves.clock moves.late
       (by rw [unsent_reasm (now := tick) (why := why) run]), same⟩
   | deferredFor run =>
@@ -147,7 +147,7 @@ private theorem ask_kept {op : IpOp} {now : U64} (asks : op.asks) (call : IpNati
   | wrap run =>
     have routed := (wrap_keeps_routing run).routing
     obtain ⟨_, rfl, wraps⟩ := IpLayerTop.wrap_iff.mp run
-    obtain ⟨-, owes, paths, is⟩ := host_wrap_keeps wraps
+    obtain ⟨-, owes, -, paths, is⟩ := host_wrap_keeps wraps
     exact ⟨routed, owes, paths, is ▸ Nat.le_max_left ..⟩
   | _ => exact asks.elim
 

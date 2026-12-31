@@ -36,12 +36,12 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem _root_.IpLayerExpire.PreparePost.burst_le (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
     ipBurst mem s' ≤ ipBurst mem s := by
   have := P.active_eq; have := P.owed_len_le
-  unfold ipBurst; rw [P.inv.owed.framesOwed, P.owed_before.framesOwed]; omega
+  rw [ipBurst_eq P.inv, ipBurst_eq P.before]; omega
 
 theorem _root_.IpLayerExpire.PreparePost.rank_le (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
     ipRank mem s' ≤ ipRank mem s := by
   have := P.active_eq; have := P.owed_len_le; have := P.want_weight
-  unfold ipRank; rw [P.inv.owed.framesOwed, P.owed_before.framesOwed]; omega
+  rw [ipRank_eq P.inv, ipRank_eq P.before]; omega
 
 /-- IP's clock after `prepare` is between its clock before and `eff`. -/
 theorem _root_.IpLayerExpire.PreparePost.now_between (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
@@ -70,9 +70,9 @@ theorem _root_.IpLayerExpire.PreparePost.deferredNow_iff
   · rw [mark, retry, clock]
   · exact (offered hnone).elim
 
-theorem _root_.IpLayerExpire.PreparePost.len_zero (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
-    (hnone : o = none) (hnd : ¬ IpLayerExpire.DeferredNow s' now) : s'.host.icmp.len.val = 0 :=
-  P.inv.owed.nil_iff.mp (P.none_owed_nil hnone hnd)
+theorem _root_.IpLayerExpire.PreparePost.owes_none (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
+    (hnone : o = none) (hnd : ¬ IpLayerExpire.DeferredNow s' now) : OwesNone s'.host :=
+  (P.inv.owed.none_iff P.inv.noReports).mpr (P.none_owed_nil hnone hnd)
 
 private theorem retryAt_after
     (st : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (mark : U64) (retry : fictionet_core.layer.Retry)
@@ -102,14 +102,14 @@ theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4
     by_cases hlt : max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1
     · have := P.earliest_gt hlt; omega
     · have := P.earliest_late (by omega); omega
-  by_cases hlen : s'.host.icmp.len.val = 0
+  by_cases hlen : OwesNone s'.host
   · obtain ⟨w', run, value⟩ := ip_wake_quiet mem s' ⟨P.inv.routes4Empty, P.inv.routes6Empty⟩ hlen
     rw [hw, Result.ok.injEq] at run
     subst w'
     omega
   · have blocked : DeferredNow s' now := by
       by_contra hnd
-      exact hlen (P.len_zero hnone hnd)
+      exact hlen (P.owes_none hnone hnd)
     cases held : s'.retry with
     | none =>
       have mark : s'.deferred_at.val = max (min now.val (U64.max - 1)) s'.host.now.val := by
@@ -117,7 +117,7 @@ theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4
         · exact (retained held).elim
         · simpa only [Machines.callNow_val] using mark
       obtain ⟨w', run, effect⟩ := ip_wake_effect mem s' (Or.inl ⟨P.inv.routes4Empty, P.inv.routes6Empty⟩)
-        (let ⟨o, read, _⟩ := front_spec mem s'.host.icmp q'.owed P.inv.owed; ⟨o, read⟩)
+        P.inv.owed
       rw [hw, Result.ok.injEq] at run
       subst w'
       have live : DeferredLive s' := ⟨by omega, by omega⟩
@@ -126,17 +126,13 @@ theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4
       split_ifs <;> omega
     | some entry =>
       obtain ⟨hop, retry⟩ := entry
-      have notEmpty : q'.owed ≠ [] := mt P.inv.owed.nil_iff.mp hlen
-      obtain ⟨front, readable, _, describes⟩ := front_spec mem s'.host.icmp q'.owed P.inv.owed
-      obtain ⟨f, rest, owed⟩ := List.exists_cons_of_ne_nil notEmpty
-      obtain ⟨unit, answer, _⟩ := describes f rest owed
-      rw [answer] at readable
+      obtain ⟨front, readable, empty⟩ := P.inv.owed.front
+      obtain ⟨unit, rfl⟩ := Option.ne_none_iff_exists'.mp (mt empty.mp hlen)
       obtain ⟨same, pending⟩ := P.retry_wait unit hop retry readable held
       have beforeRetry := retryAt_after s' s'.deferred_at retry pending (by omega)
       rw [ip_wake_exact mem s' ⟨P.inv.routes4Empty, P.inv.routes6Empty⟩] at hw
       unfold ipWake at hw
-      have queue : s'.host.icmp.len ≠ 0#usize := fun eq => hlen (congrArg UScalar.val eq)
-      simp only [queue, ↓reduceIte, held, readable, bind_ok,
+      simp only [hlen, ↓reduceIte, held, readable, bind_ok,
         IpLayerDropTo.same_hop_spec, same, decide_true] at hw
       rw [wake_at_value s' _ _ hw]
       omega
@@ -158,7 +154,7 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
   have reasm_drop : s.reasm.earliest.val ≤ now.val → ipRank mem s' < ipRank mem s := by
     intro he
     have := P.progress (by omega) (by omega) (Or.inl (by omega))
-    unfold ipRank; rw [P.inv.owed.framesOwed, P.owed_before.framesOwed]; omega
+    rw [ipRank_eq P.inv, ipRank_eq P.before]; omega
   have want_drop : s.host.want_wake.val ≤ now.val → ipRank mem s' < ipRank mem s := by
     intro hwle
     have hww : wantWeight s'.host.want_wake < wantWeight s.host.want_wake := by
@@ -173,28 +169,28 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
         unfold wantWeight
         simp only [hz, hnm, hclr, ↓reduceIte]
         decide
-    unfold ipRank; rw [P.inv.owed.framesOwed, P.owed_before.framesOwed]; omega
+    rw [ipRank_eq P.inv, ipRank_eq P.before]; omega
   by_cases reasmDue : s.reasm.earliest.val ≤ now.val
   · exact reasm_drop reasmDue
   by_cases wantDue : s.host.want_wake.val ≤ now.val
   · exact want_drop wantDue
   by_contra! noProgress
-  unfold ipRank at noProgress; rw [P.inv.owed.framesOwed, P.owed_before.framesOwed] at noProgress
+  rw [ipRank_eq P.inv, ipRank_eq P.before] at noProgress
   have drops : ds = [] := List.eq_nil_of_length_eq_zero (by omega)
   have expiries : es = [] := List.eq_nil_of_length_eq_zero (by omega)
   have kept := P.owed_kept drops expiries
-  by_cases quiet : s.host.icmp.len.val = 0
+  by_cases quiet : OwesNone s.host
   · obtain ⟨w', run, value⟩ := ip_wake_quiet mem s noRoutes quiet
     rw [hw, Result.ok.injEq] at run
     subst w'
     omega
-  have qnotEmpty : q.owed ≠ [] := mt P.owed_before.nil_iff.mp quiet
+  have qnotEmpty : q.owed ≠ [] := mt (P.before.owed.none_iff P.before.noReports).mpr quiet
   have ⟨f, past, head⟩ := List.exists_cons_of_ne_nil qnotEmpty
   have head' : q'.owed = f :: past := kept.trans head
-  have produced : s'.host.icmp.len.val ≠ 0 := mt P.inv.owed.nil_iff.mpr (by simp [head'])
+  have produced : ¬ OwesNone s'.host := mt (P.inv.owed.none_iff P.inv.noReports).mp (by simp [head'])
   have deferred : DeferredNow s' now := by
     by_contra unblocked
-    exact produced (P.len_zero hnone unblocked)
+    exact produced (P.owes_none hnone unblocked)
   cases held : s.retry with
   | none =>
     have atClock := (P.deferredNow_iff hnone).mp deferred
@@ -203,7 +199,7 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
       · exact (retained held).elim
       · simpa only [Machines.callNow_val] using time
     obtain ⟨w', run, effect⟩ := ip_wake_effect mem s (Or.inl noRoutes)
-      (let ⟨o, read, _⟩ := front_spec mem s.host.icmp q.owed P.owed_before; ⟨o, read⟩)
+      P.before.owed
     rw [hw, Result.ok.injEq] at run
     subst w'
     have live : DeferredLive s := ⟨by omega, by omega⟩
@@ -216,20 +212,21 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
       rcases P.deferral with ⟨_, stored⟩ | ⟨_, _, _, offered⟩
       · exact stored.trans held
       · exact (offered hnone).elim
-    obtain ⟨front, read, _, describes⟩ := front_spec mem s.host.icmp q.owed P.owed_before
+    obtain ⟨front, read, _, describes⟩ := front_spec mem s.host.icmp q.owed P.before.owed
+    rw [← host_front_message mem P.before.noReports] at read
     obtain ⟨unit, answer, _, hopBefore, _⟩ := describes f past head
     rw [answer] at read
     obtain ⟨front', read', _, describes'⟩ := front_spec mem s'.host.icmp q'.owed P.inv.owed
+    rw [← host_front_message mem P.inv.noReports] at read'
     obtain ⟨unit', answer', _, hopAfter, _⟩ := describes' f past head'
     rw [answer'] at read'
     obtain ⟨matched, pending⟩ := P.retry_wait unit' hop retry read' retained
     have same : addrOf hop = addrOf unit.requested.next_hop :=
       matched.trans (hopAfter.trans hopBefore.symm)
     have retryAfter := retryAt_after s' s.deferred_at retry pending (by omega)
-    have queue : s.host.icmp.len ≠ 0#usize := fun eq => quiet (congrArg UScalar.val eq)
     rw [ip_wake_exact mem s noRoutes] at hw
     unfold ipWake at hw
-    simp only [queue, ↓reduceIte, held, read, bind_ok,
+    simp only [quiet, ↓reduceIte, held, read, bind_ok,
       IpLayerDropTo.same_hop_spec, same, decide_true] at hw
     rw [wake_at_value s _ _ hw] at hdue
     omega

@@ -128,6 +128,8 @@ theorem ipEvolvedStep_paid {e : IpEvolvedEv} (inv : IpLayerRuns.SpecInv st.q) (s
     | _ => exact .of_held held
   | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact .of_held rfl
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; simp [Paid, ipEvolvedUp, ipEvolvedBelow]
+  | groupOut => obtain ⟨_, _, _, rfl⟩ := step; simp [Paid, ipEvolvedUp, ipEvolvedBelow]
+  | groupOutUnsent => obtain ⟨_, _, rfl⟩ := step; simp [Paid, ipEvolvedUp, ipEvolvedBelow]
   | configuredExpire4 =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     simp only [Paid, ipEvolvedUp, ipEvolvedBelow, List.countP_nil, Nat.zero_add]

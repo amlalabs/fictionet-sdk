@@ -4,7 +4,7 @@ import IpLayer.Inv.Owes
 
 /-! # The protocol of the IPv4 messages owed
 
-IP owes only messages of its own, of ICMP or of IGMP, and a fragment has the protocol of its datagram. -/
+IP owes only messages of its own, of ICMP, and a fragment has the protocol of its datagram. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerQueue
@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owed : List StackBoundary.Frame}
 
 theorem _root_.IpLayerQueue.Owes.protocol4 (owes : Owes mem q owed) :
-    ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 → v4Protocol f.bytes = 1 ∨ v4Protocol f.bytes = 2 := by
+    ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 → v4Protocol f.bytes = 1 := by
   obtain ⟨held, holds, rfl⟩ := owes
   intro f inside four
   obtain ⟨m, there, inside⟩ := List.mem_flatMap.mp inside

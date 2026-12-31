@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollLowerStepReplay
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 
 /-! # What a lower drain that goes on leaves
 
@@ -14,6 +15,8 @@ read IP's route cache at that time. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
@@ -133,6 +136,26 @@ theorem prepare_lower_none_at_call {s next : stackOn! lm im}
 
 end LinkClock
 
+/-- What the last step of a drain leaves IP ready for: a report finds its place without a drop. -/
+private theorem ColdWildcardLowerPrepared.head_ready {im : IpMemory} {s mid : stackOn! lm im} {plan linkCrossed ipCrossed} {c₀ h st}
+    (prepared : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) (none_ : plan = none)
+    (at_ : IpLayerTop.RoutedAt (ipMem im) c₀ h s.ip st) (clock : s.ip.host.now.val ≤ callTime s.last_now) (same : mid.last_now = s.last_now)
+    (eased : Eased mid) : IpLayerTop.HeadReady (ipMem im) (callTime s.last_now) mid.ip.host := by
+  obtain ⟨_, _, _, _, ran, ready⟩ := at_.prepares (now := s.last_now) (clock.trans_eq (callNow_val _).symm)
+  have head {o ip} (again : (ipTakes im).LayerInst.prepare s.ip s.last_now = ok (o, ip)) :
+      IpLayerTop.HeadReady (ipMem im) (callTime s.last_now) ip.host ∧ ip.host.now.val ≤ (callNow s.last_now).val := by
+    have time : (callNow s.last_now).val = callTime s.last_now := callNow_val _
+    rw [← (Library.ok_pair_inj (ran.symm.trans again)).2, ← time]
+    exact ⟨ready.head, ready.clock.elim (fun same => same ▸ clock.trans_eq time.symm) fun same => same ▸ le_rfl⟩
+  cases prepared with
+  | idle _ ran => exact (head ran).1
+  | link | ip => cases none_
+  | @refused _ _ _ _ why _ _ offered _ given =>
+    unfold Eased at eased
+    rw [same] at eased
+    exact (head offered).1.unsent (why := why) (head offered).2 offered given eased
+  | deferred _ offered _ _ _ kept => rw [IpLayerTop.deferred_for_shape kept]; exact (head offered).1
+
 variable {p : PublicProfile} (laws : PublicPollStepLaws p) {now : time.Instant} {marked changed : Bool}
 
 include laws
@@ -143,12 +166,13 @@ theorem PublicPollStepLaws.drain_last {i : p.Iface} {set : p.Sockets} {s stack :
     {m : PublicModel p}
     (at_ : PublicPollAt p ⟨{ i with stack := s }, d, set⟩ m) (settled : InsideSettled s) :
     ∃ mid midDev last, PublicPollAt p ⟨{ i with stack := mid }, midDev, set⟩ last ∧ InsideSettled mid ∧
-      iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver mid now midDev = ok (.Nothing, stack, dev) := by
+      iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver mid now midDev = ok (.Nothing, stack, dev) ∧
+      Eased stack := by
   induction run generalizing m with
-  | idle step => exact ⟨_, _, _, at_, settled, step⟩
+  | idle step eased => exact ⟨_, _, _, at_, settled, step, eased⟩
   | retry step => exact absurd rfl (lower_step_ne_retry step)
   | blocked => cases goes
-  | @sent s _ _ d _ _ _ _ _ step _ ih =>
+  | @sent s _ _ d _ _ _ _ _ step _ ih | @dropped s _ _ d _ _ _ _ _ step _ _ ih =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨{ i with stack := s }, d, set⟩)
       step settled _ at_
     exact ih goes there (laws.lower_settled (before := ⟨{ i with stack := s }, d, set⟩) step at_ settled)
@@ -159,18 +183,12 @@ theorem PublicPollStepLaws.drain_ready {before : p.State} {set : p.Sockets} {sta
     (from_ : PublicPollAt p before start) (settled : InsideSettled before.ifaceState.stack)
     (at_ : PublicPollAt p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicTurnReady p ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
-  obtain ⟨mid, midDev, _, there, settled, last⟩ := laws.drain_last (i := before.ifaceState) (set := before.sockets)
+  obtain ⟨mid, midDev, _, there, settled, last, eased⟩ := laws.drain_last (i := before.ifaceState) (set := before.sockets)
     run rfl from_ settled
   obtain ⟨⟨_, _, _, _, _, _, atSt⟩, clock⟩ := there.ipRel
   have quiet := lower_step_nothing_prepared last
   obtain ⟨same, routes, fresh⟩ := lower_step_nothing_last6_fresh clock last
-  obtain ⟨_, _, _, _, ran, prepared⟩ := atSt.routedAt.prepares (now := mid.last_now) (clock.trans_eq (callNow_val _).symm)
-  have ready := prepared.head
-  rw [callNow_val] at ready
-  obtain ⟨-, _, head, host⟩ := prepare_lower_none_ip
-    (P := fun ip => IpLayerTop.HeadReady (StackEffect.Tx.ipMem p.ip) (callTime mid.last_now) ip.host)
-    (clock.trans (Nat.min_le_left _ _)) quiet
-    (fun again => (Library.ok_pair_inj (ran.symm.trans again)).2 ▸ ready) fun ready gone => ready.unsent gone
+  obtain ⟨⟨_, _, prepared⟩, -⟩ := coldWildcardLowerPrepared_of_run there.lower.ready quiet
   have lower : ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart (unlimitedStack stack)
       m.linkLog m.linkEvents m.ipLog m.ipEvents := by
     rcases at_.lower.lower with staged | aligned
@@ -179,7 +197,7 @@ theorem PublicPollStepLaws.drain_ready {before : p.State} {set : p.Sockets} {sta
       exact ⟨m.base.linkClock.to_rel staged.link (UScalar.eq_of_val_eq (Nat.le_antisymm late (staged.targetTime.trans caught))),
         staged.ip, staged.clock⟩
     · exact aligned
-  exact ⟨⟨⟨lower.clock, routes, fresh⟩, by rw [same, host]; exact head⟩, lower,
+  exact ⟨⟨⟨lower.clock, routes, fresh⟩, by rw [same]; exact prepared.head_ready rfl atSt.routedAt clock same eased⟩, lower,
     laws.lower_settled (before := ⟨{ before.ifaceState with stack := mid }, midDev, before.sockets⟩) last there settled⟩
 
 #print axioms PublicPollStepLaws.drain_ready

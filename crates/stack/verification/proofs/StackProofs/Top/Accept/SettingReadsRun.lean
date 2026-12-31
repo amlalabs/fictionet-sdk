@@ -44,10 +44,10 @@ theorem GroupsHeld.answer4 {im : IpMemory} {s : stackOn! lm im} {groups : List (
   constructor
   · intro mem
     obtain ⟨other, there, same⟩ := List.mem_map.mp mem
-    exact ⟨other, by simpa [liveGroups4, Array.to_slice] using there, congrArg BitVec.toNat same⟩
+    exact ⟨other, by simpa [liveGroups4, IpLayerTop.groups4Of, Array.to_slice] using there, congrArg BitVec.toNat same⟩
   · rintro ⟨other, there, same⟩
     obtain rfl : other = group := UScalar.eq_of_val_eq same
-    exact List.mem_map_of_mem (by simpa [liveGroups4, Array.to_slice] using there)
+    exact List.mem_map_of_mem (by simpa [liveGroups4, IpLayerTop.groups4Of, Array.to_slice] using there)
 
 /-- What a run of `has_group4` answered. -/
 theorem GroupsHeld.read4 {im : IpMemory} {s : stackOn! lm im} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
@@ -69,10 +69,10 @@ theorem GroupsHeld.answer6 {im : IpMemory} {s : stackOn! lm im} {groups : List (
   constructor
   · intro mem
     obtain ⟨other, there, same⟩ := List.mem_map.mp mem
-    exact ⟨other, by simpa [liveGroups6, Array.to_slice] using there, congrArg BitVec.toNat same⟩
+    exact ⟨other, by simpa [liveGroups6, IpLayerTop.groups6Of, Array.to_slice] using there, congrArg BitVec.toNat same⟩
   · rintro ⟨other, there, same⟩
     obtain rfl : other = group := UScalar.eq_of_val_eq same
-    exact List.mem_map_of_mem (by simpa [liveGroups6, Array.to_slice] using there)
+    exact List.mem_map_of_mem (by simpa [liveGroups6, IpLayerTop.groups6Of, Array.to_slice] using there)
 
 /-- What a run of `has_group6` answered. -/
 theorem GroupsHeld.read6 {im : IpMemory} {s : stackOn! lm im} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)

@@ -36,7 +36,7 @@ private def settings : Config := initStackIpConfig 1500#usize false (Array.repea
 
 /-- The host, with `q` for the rest of its state. -/
 private def hostWith (q : Whole.State) : IpEvolvedState :=
-  { anyIp := false, groups4 := [], groups6 := [], timeout4 := 60000#u64, gateway4 := 0#u32, addrs4 := []
+  { anyIp := false, groups4 := [], groups6 := [], due := [], timeout4 := 60000#u64, gateway4 := 0#u32, addrs4 := []
     routes4 := [], default4 := 0, routes6 := [], default6 := 0, places6 := 4
     q := { q with six := ⟨[], [(hereWire, 64)], none, none⟩ } }
 
@@ -53,9 +53,9 @@ private theorem not_forbidden : ¬ Icmp6ErrorForbidden
   · revert rest
     decide +kernel
 
-private theorem no_quiet (q : Whole.State) (errors : q.errors6 = []) (owed : q.owed = []) (ring : q.ring = 4)
-    (now : Nat) : ¬ QuietError6 ((hostWith q).hostConfig settings) (hostWith q) now came false := by
-  rintro (forbidden | limit | ring_ | hop | address)
+private theorem may_tell (q : Whole.State) (errors : q.errors6 = [])
+    (now : Nat) : ¬ StackAccept.NoError6 ((hostWith q).hostConfig settings) (hostWith q) now came false := by
+  rintro (forbidden | limit | hop | address)
   · exact not_forbidden forbidden
   · apply limit
     show Icmp6RateLimited _ _ ((q.errors6 ++ [now]).map _)
@@ -64,9 +64,6 @@ private theorem no_quiet (q : Whole.State) (errors : q.errors6 = []) (owed : q.o
     refine (List.length_filter_le _ _).trans ?_
     show 1 ≤ 9 + 1 * w
     omega
-  · have : q.ring ≤ q.messages := ring_
-    rw [State.messages, ring, owed] at this
-    exact absurd this (by decide)
   · refine hop ⟨_, .onLink ?_⟩
     show direct ((hostWith idle).hostConfig settings) true (destination6 came) (source6 came) = true
     decide
@@ -77,7 +74,9 @@ private theorem no_quiet (q : Whole.State) (errors : q.errors6 = []) (owed : q.o
 theorem silent_refusal6_refused (past : List Nat) (now : Nat) (why : HandBack) :
     ¬ Explained settings past (hostWith idle)
       (.evolved (.normal (.handBack6 now came .unicast why none))) :=
-  fun explained => no_quiet idle rfl rfl rfl now (explained.2 rfl)
+  fun explained => match explained.2 rfl with
+    | .noError none_ => may_tell idle rfl now none_
+    | .ring full => absurd full (by decide)
 
 /-- With four messages owed and four places for them, it may. -/
 theorem silent_refusal6_full_ring (past : List Nat) (now : Nat) (why : HandBack) {f : StackBoundary.Frame}
@@ -201,7 +200,7 @@ theorem silent_end6_refused (past : List Nat) (now : Nat) :
   · cases first
   · cases overlap
   · cases first
-    exact no_quiet { idle with reasm := [(keptKey, kept (some firstCame))] } rfl rfl rfl now quiet
+    exact may_tell { idle with reasm := [(keptKey, kept (some firstCame))] } rfl now quiet
 
 /-- When it did not, it may. -/
 theorem silent_end6_no_first (past : List Nat) (now : Nat) :

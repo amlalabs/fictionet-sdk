@@ -220,6 +220,10 @@ theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (i
     have fewer := (List.dropWhile_suffix laterFragment (l := ‹List StackBoundary.Frame›)).length_le
     simp [queue, clocks] at sizes ⊢
     omega
+  | reportLeft =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step
+    exact ⟨sizes, places4_grow rfl (draws4_send_prefix _ _).1 (draws4_send_waiting _ _) places⟩
+  | reportUnsent => obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step; exact ⟨sizes, places⟩
   | ends4 =>
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step
     exact ⟨by simp [sizes], places4_owe rfl places⟩
@@ -245,11 +249,7 @@ theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (i
       obtain ⟨_, _, _, moved, checked, rfl⟩ := step
       have kept := placed_moved ⟨sizes, places⟩ way moved checked
       exact kept
-    | group =>
-      obtain ⟨_, _, new, _, _, _, _, ⟨_, clocks, _⟩, same⟩ := step
-      rw [same]
-      refine ⟨by simp [clocks, sizes], places4_owe ?_ places⟩
-      simp
+    | group => obtain ⟨_, _, _, rfl⟩ := step; exact ⟨sizes, places⟩
     | configureRefused => obtain ⟨_, rfl⟩ := step; exact ⟨sizes, places⟩
     | timeout => obtain ⟨_, rfl⟩ := step; split <;> exact ⟨sizes, places⟩
     | loopback | acquiring => subst step; exact ⟨sizes, places⟩
@@ -260,7 +260,7 @@ theorem placesHost4_runs {log : List Event} {p : IpHost × Draws4}
   suffices kept : PlacedHost4 p.1 p.2 ∧ OneWay p.1.q.owed from kept.1
   induction runs with
   | nil start =>
-    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, clocks, initial, _⟩, none_⟩ := start
+    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, clocks, initial, _⟩, none_⟩ := start
     unfold PlacedHost4 Places4
     rw [clocks, initial.2.1, none_]
     exact ⟨⟨rfl, .nil⟩, List.isChain_nil⟩

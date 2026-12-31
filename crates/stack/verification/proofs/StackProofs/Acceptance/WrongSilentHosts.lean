@@ -166,7 +166,7 @@ theorem addrs_one {s : Settings} {r : Records} {step : Step} {asked : time.Insta
     {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = [⟨3221225985#u32, 24#u8⟩] := by
   obtain ⟨set, ran, is⟩ := inForce.settings
   rw [call] at is
-  rw [run_addresses run.runs, ← run_addresses ran.runs, is.1, held_one held]
+  rw [run_addresses (runs_any_start run.runs), ← run_addresses (runs_any_start ran.runs), is.1, held_one held]
 
 /-- So 192.0.2.1 is an address it holds. -/
 theorem here_held {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}

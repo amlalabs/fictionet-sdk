@@ -21,6 +21,10 @@ theorem moveOwed_eq_recheckAll :
 
 theorem moveOwed_id : moveOwed id owed = owed := by simp [moveOwed]
 
+theorem moveOwed_bytes (bytes : ∀ f, (move f).bytes = f.bytes) : (moveOwed move owed).map (·.bytes) = owed.map (·.bytes) := by
+  rw [moveOwed, List.map_append, List.map_map, show StackBoundary.Frame.bytes ∘ move = (·.bytes) from funext bytes,
+    ← List.map_append, List.takeWhile_append_dropWhile]
+
 /-- One move after the other, when the first keeps the octets. -/
 theorem moveOwed_then (bytes : ∀ f, (move f).bytes = f.bytes) : moveOwed other (moveOwed move owed) = moveOwed (other ∘ move)
     owed := by

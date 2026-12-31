@@ -177,6 +177,7 @@ structure Wrapped4
   link_mtu6 : host_new.link_mtu6 = s.host.link_mtu6
   pmtu4 : host_new.pmtu4 = s.host.pmtu4
   six : host_new.six = s.host.six := by rfl
+  reports : host_new.reports = s.host.reports := by rfl
   ident6 : host_new.ident6 = s.host.ident6 := by rfl
   address_limits : host_new.address_limits = s.host.address_limits := by rfl
   identification :
@@ -436,7 +437,7 @@ structure HeaderSpecFor
             [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
           (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
           s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-          s'.host.icmp.count = s.host.icmp.count ∧
+          s'.host.icmp.count = s.host.icmp.count ∧ s'.host.icmp.most = s.host.icmp.most ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
           IpInv mem c e4 e6 g4 g6 s' q' ∧
           IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host) e q' (IpLayerId4.hostIds s'.host)) ∧
@@ -478,13 +479,14 @@ theorem header_spec_later
     IpEffect.RetryArmed s'.host (max (min now.val (U64.max - 1)) s.host.now.val) ∧
       ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
         w.val ≠ U64.max := by
-  obtain ⟨armed, sameQueue⟩ := IpEffect.want_later_armed_with_queue mem s s' now rq later ran
-  obtain ⟨front, read, _⟩ := front_spec mem s.host.icmp frames owed
+  have armed := IpEffect.want_later_armed mem s s' now rq later ran
   have kept : IpEffect.RoutesReadable mem s'.host := by
     obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake mem ran
     exact routes
   obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s' kept
-    ⟨front, by rw [sameQueue]; exact read⟩ armed
+    (by
+      obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake mem ran
+      exact owed.readable) armed
   rw [Machines.callNow_val] at armed
   exact ⟨armed, w, run, finite⟩
 

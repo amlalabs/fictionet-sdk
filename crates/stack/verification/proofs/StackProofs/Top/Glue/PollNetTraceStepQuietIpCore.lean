@@ -24,6 +24,8 @@ def _root_.IpLayerTop.IpEvolvedEv.PreservesSix : IpEvolvedEv → Prop
   | .routedWrap6 .. => True
   | .configuredOut .. => True
   | .configuredOutUnsent .. => True
+  | .groupOut .. => True
+  | .groupOutUnsent .. => True
   | .configuredExpire4 .. => True
   | .commit .. => False
   | .setting .. => False
@@ -43,6 +45,8 @@ theorem _root_.IpLayerTop.IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} 
   | routedWrap6 _ _ _ _ => trivial
   | configuredOut _ _ => trivial
   | configuredOutUnsent _ _ => trivial
+  | groupOut _ _ _ => trivial
+  | groupOutUnsent _ _ _ => trivial
   | configuredExpire4 _ _ _ => trivial
   | commit _ => cases ht
   | setting _ => cases ht

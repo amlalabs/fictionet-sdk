@@ -93,7 +93,7 @@ private theorem lowerEmitCalls_ip {s : stackOn! lm im} {plan : tx.IpOnlyPlan} {o
     rw [wrote]
     simp only [bind_ok, uncurry_apply_pair]
     simp only [ipCallsSent, List.filterMap]
-    generalize (icmp.Icmp.front (ipMem im) s.ip.host.icmp).match = front
+    generalize (Host.front (ipMem im) s.ip.host).match = front
     rcases front with (_ | _) | _ | _ <;> rfl
   · rename_i room
     rw [ite_eq_right room]

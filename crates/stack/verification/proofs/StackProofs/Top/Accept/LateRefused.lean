@@ -32,7 +32,7 @@ theorem CallRan.ip_not_overdue (c : CallRan codeOffsets s n call m next seen ent
     (sending : sends step.call = true) :
     ¬ IpNow s (r.and (recordsSeen seen items)) fun st => st.q.Overdue (msOf step.now + 1) := by
   rintro ⟨st, control, k, open_, inside, -, over⟩
-  have runs := ControlRun.runs control
+  have runs := IpLayerTop.runs_any_start control.runs
   rw [c.holds.ip, c.records.ipLog] at runs
   obtain ⟨_, _, _, _, _, _, _, _, -, here, same, loop⟩ := c.sending_loop sending
   have later := egress_loop_reasm_later (public_poll_step_laws p) loop here

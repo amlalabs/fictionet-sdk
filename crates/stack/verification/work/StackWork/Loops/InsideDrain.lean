@@ -171,7 +171,7 @@ theorem tx.Stack.settle_inside.work (self : stackOn! lm im) (upper : U)
       (2 + Host.set_now.cost + fictionet_core.Counted.layer.call_time.cost + self.ip.reasm.count.val *
           (1 + reasm.Reassembly.expired.cost + (40 + n + self.ip.reasm.count.val + maintenanceHostBound n
             self.ip.host.icmp.size.val self.ip.host.v4_len.val self.ip.host.routes4_len.val self.ip.host.groups4_len.val
-            self.ip.host.v6_len.val self.ip.host.routes6_len.val + roomForErrorBound self.ip.host.icmp.count.val)) +
+            self.ip.host.v6_len.val self.ip.host.routes6_len.val + roomForAnswerBound self.ip.host.icmp.count.val)) +
         tx.drainInsideBound self.ip.host n m) := by
   have expire {host : StackHost im} {c} (now : (Host.set_now (StackEffect.stackMem im) self.ip.host self.last_now).run = ok
       (host, c)) :=

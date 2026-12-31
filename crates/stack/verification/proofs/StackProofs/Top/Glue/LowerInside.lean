@@ -17,10 +17,11 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- Of a send of Link and IP: no event sets whether the link loops back, and the datagrams for the link are of `frames`, the
-messages owed before it, with no event in front that moves the host. -/
+messages owed before it or reports of groups, with no event in front that moves the host. -/
 structure LinkGets (c₀ : fictionet_layer_ip.Config) (frames : List StackBoundary.Frame) (es : List IpNativeRoutedEv) : Prop where
   still : ∀ e ∈ es, movesHost e = false
-  gets : ∀ ev, .evolved ev ∈ es → ∀ address ∈ linkDestinations c₀ ev, ∃ f ∈ frames, address ∈ frameDestinations f
+  gets : ∀ ev, .evolved ev ∈ es → ∀ address ∈ linkDestinations c₀ ev, (∃ f ∈ frames, address ∈ frameDestinations f) ∨
+    ∃ call f, ReportOf call f ∧ address ∈ frameDestinations f
 
 section Gets
 
@@ -59,8 +60,12 @@ theorem PublicModel.Inside.lower (was : m.Inside m.ipLog)
   refine was.step atSt at_ (fun e listed is_ => ⟨apart e listed is_, fun e' there => .inl (gets.still e' there)⟩)
     fun pre ev post whole address aims => ?_
   subst whole
-  obtain ⟨f, owed, named⟩ := gets.gets ev (List.mem_append_right _ List.mem_cons_self) address aims
   refine ⟨fun e listed => gets.still e (List.mem_append_left _ listed), fun t when_ keeps => ?_⟩
+  obtain ⟨f, owed, named⟩ | ⟨call, f, report, named⟩ :=
+    gets.gets ev (List.mem_append_right _ List.mem_cons_self) address aims
+  case inr =>
+    obtain rfl : address = (frameKey f).destination := by unfold frameDestinations at named; grind
+    exact atSt.routedAt.report_not_self report keeps.2
   obtain ⟨fresh, rfl⟩ := atSt.routedAt.owed_self_fresh owed named keeps.2
   have behind : f ∈ st.q.owed.dropWhile laterFragment := by
     rw [← List.takeWhile_append_dropWhile (p := laterFragment) (l := st.q.owed)] at owed

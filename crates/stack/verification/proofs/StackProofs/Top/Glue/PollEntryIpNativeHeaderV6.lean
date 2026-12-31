@@ -395,7 +395,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                         have hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
                           { hinv_new with pmax := hinv_new.pmax.frame rfl rfl rfl }
                         refine ⟨{ s with host := host_new }, out', q', hwrap, hwb.length_eq, hwb.drop_eq,
-                          hnow_new, by simp [hicmp_n], rfl, rfl, rfl, ?_, hinv'⟩
+                          hnow_new, by simp [hicmp_n], by simp [hicmp_n], rfl, rfl, rfl, ?_, hinv'⟩
                         have hnh_eq : addrOf hd.requested.next_hop = natBytes 16 nh.val := by
                           simp [hd, addrOf, u128_to_be_bytes_wire]
                         simpa only [hdst_eq, hnh_eq] using

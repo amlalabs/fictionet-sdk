@@ -90,12 +90,11 @@ theorem wake_step
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem im) ip (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
-    (let ⟨o, read, _⟩ := front_spec (StackEffect.Tx.ipMem im) ip.host.icmp q.owed live.inv.owed; ⟨o, read⟩)
-  have hnil_iff := live.inv.owed.nil_iff
+    live.inv.owed
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
-    owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl
-    owed_deferred := fun h none hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) none hl
+    owed_zero := hrun.owed
+    owed_deferred := hrun.deferred_le
     want_zero := fun h0 => by
       have hw0 : ip.host.want_wake.val = 0 := by rw [h0]; rfl
       have := hrun.bounded; rw [hw0] at this; omega
