@@ -9,9 +9,9 @@
  *   p == NULL in on_recv (peer closed)  -> FNET_ERR_FINISHED
  *   tcp_close                           -> fnet_tcp_close
  *
- * A client on the same network, over a loopback device, sends one line,
- * reads the echo and closes. The client writes its line in place, with
- * fnet_tcp_reserve and fnet_tcp_commit.
+ * Two loopback clients fill the server. A third sends a line with
+ * fnet_tcp_reserve and fnet_tcp_commit. When one of the first two
+ * resets its connection, the third gets its echo and closes.
  */
 #include <stdio.h>
 #include <string.h>
@@ -31,21 +31,16 @@
 
 #define MAX_CONNS 2
 
-/* on_recv, for one connection: echoes what fits and takes only that. Closes
- * the connection once the client has, and then gives FNET_ERR_FINISHED. */
-static fnet_err_t serve(fnet_net_t *net, fnet_tcp_stream_t *conn) {
+/* on_recv for one connection. Echo what fits and take only that. */
+static fnet_err_t serve(fnet_net_t *net, fnet_tcp_stream_t conn) {
     uint8_t line[256];
     size_t n = 0, sent = 0;
-    fnet_err_t e = fnet_tcp_peek_slice(net, *conn, line, sizeof line, &n);
-    if (e == FNET_ERR_FINISHED) { /* p == NULL: the client closed */
-        fnet_err_t closed = fnet_tcp_close(net, conn); /* tcp_close */
-        return closed == FNET_OK ? FNET_ERR_FINISHED : closed;
+    fnet_err_t e = fnet_tcp_peek_slice(net, conn, line, sizeof line, &n);
+    if (e == FNET_OK) {
+        e = fnet_tcp_send(net, conn, line, n, &sent); /* tcp_write, tcp_output */
     }
     if (e == FNET_OK) {
-        e = fnet_tcp_send(net, *conn, line, n, &sent); /* tcp_write, tcp_output */
-    }
-    if (e == FNET_OK) {
-        e = fnet_tcp_consume(net, *conn, sent); /* tcp_recved */
+        e = fnet_tcp_consume(net, conn, sent); /* tcp_recved */
     }
     return e; /* FNET_ERR_WOULD_BLOCK: nothing came, or no room */
 }
@@ -109,8 +104,11 @@ int main(void) {
 
         /* on_recv, for each connection. */
         for (int i = 0; i < nconns;) {
-            e = serve(net, &conns[i]);
-            if (e == FNET_ERR_FINISHED) {
+            e = serve(net, conns[i]);
+            /* A reset can leave readable bytes but no way to send them back. */
+            if (e == FNET_ERR_FINISHED || e == FNET_ERR_RESET || e == FNET_ERR_TIMED_OUT ||
+                e == FNET_ERR_REFUSED || e == FNET_ERR_INVALID_STATE) {
+                CHECK(fnet_tcp_close(net, &conns[i]));
                 conns[i] = conns[--nconns];
                 continue;
             }

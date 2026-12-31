@@ -102,9 +102,8 @@ same way: see [`two_hosts.rs`](crates/fictionet/examples/two_hosts.rs).
 
 ## Use it from C
 
-This is from an echo server. The comments name the lwIP calls and callbacks that
-each part replaces. The program's main loop polls the network, then looks for a
-new connection:
+This echo server polls the network and accepts connections when it has room.
+When one client resets its connection, the other clients keep theirs.
 
 ```c
 /* ethernetif_input and sys_check_timeouts. */
@@ -120,24 +119,37 @@ if (nconns < MAX_CONNS) {
         CHECK(e);
     }
 }
+
+/* on_recv, for each connection. */
+for (int i = 0; i < nconns;) {
+    e = serve(net, conns[i]);
+    /* A reset can leave readable bytes but no way to send them back. */
+    if (e == FNET_ERR_FINISHED || e == FNET_ERR_RESET || e == FNET_ERR_TIMED_OUT ||
+        e == FNET_ERR_REFUSED || e == FNET_ERR_INVALID_STATE) {
+        CHECK(fnet_tcp_close(net, &conns[i]));
+        conns[i] = conns[--nconns];
+        continue;
+    }
+    if (e != FNET_ERR_WOULD_BLOCK) {
+        CHECK(e);
+    }
+    i++;
+}
 ```
 
-Then it calls this function for each open connection:
+For each connection, `serve` takes only the bytes it could send back.
+The comments name the lwIP calls it replaces.
 
 ```c
-static fnet_err_t serve(fnet_net_t *net, fnet_tcp_stream_t *conn) {
+static fnet_err_t serve(fnet_net_t *net, fnet_tcp_stream_t conn) {
     uint8_t line[256];
     size_t n = 0, sent = 0;
-    fnet_err_t e = fnet_tcp_peek_slice(net, *conn, line, sizeof line, &n);
-    if (e == FNET_ERR_FINISHED) { /* p == NULL: the client closed */
-        fnet_err_t closed = fnet_tcp_close(net, conn); /* tcp_close */
-        return closed == FNET_OK ? FNET_ERR_FINISHED : closed;
+    fnet_err_t e = fnet_tcp_peek_slice(net, conn, line, sizeof line, &n);
+    if (e == FNET_OK) {
+        e = fnet_tcp_send(net, conn, line, n, &sent); /* tcp_write, tcp_output */
     }
     if (e == FNET_OK) {
-        e = fnet_tcp_send(net, *conn, line, n, &sent); /* tcp_write, tcp_output */
-    }
-    if (e == FNET_OK) {
-        e = fnet_tcp_consume(net, *conn, sent); /* tcp_recved */
+        e = fnet_tcp_consume(net, conn, sent); /* tcp_recved */
     }
     return e; /* FNET_ERR_WOULD_BLOCK: nothing came, or no room */
 }
