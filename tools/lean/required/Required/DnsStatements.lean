@@ -4,6 +4,7 @@ import DnsEngine.Top.Loaded.Answer
 import DnsEngine.Top.Loaded.Broken
 import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineBroken
+import DnsEngine.Top.Loaded.EngineCounts
 import DnsEngine.Top.Loaded.EngineErrors
 import DnsEngine.Top.Loaded.EngineHandles
 import DnsEngine.Top.Loaded.EngineRefuses
@@ -75,6 +76,17 @@ DnsEngine.Top.Loaded.Given 6623858636718377671
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.AnswersFromWhatWasLoaded
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Loaded.Calls 16965347309441231302
+DnsEngine.Top.Loaded.Counts 12876627464953432265
+DnsEngine.Top.Loaded.Given 2282812990608819948
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.CountsWhatIsThere
 
 /--
 info: Dns.Spec.Encode 1407680822421274666
@@ -391,6 +403,18 @@ DnsEngine.Top.Loaded.Given 6623858636718377671
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.engine_answers_from_loaded
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Loaded.Calls 6982329028509659146
+DnsEngine.Top.Loaded.Counts 12876627464953432265
+DnsEngine.Top.Loaded.EngineCounts 795311804581085453
+DnsEngine.Top.Loaded.Given 2282812990608819948
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.engine_counts
 
 /--
 info: Dns.Spec.Encode 1407680822421274666
