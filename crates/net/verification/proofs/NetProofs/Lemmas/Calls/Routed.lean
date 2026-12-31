@@ -2,6 +2,7 @@ import NetProofs.Lemmas.Calls.Live
 import NetProofs.Lemmas.Calls.SocketsTold
 import StackProofs.Top.Accept.GivenAsked
 import StackProofs.Top.Accept.RoutesApplied
+import StackProofs.Top.Accept.RoutesByList
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollPublicRoutesInstalled
 import StackProofs.Top.Glue.PollReturnsConfigure
@@ -51,7 +52,11 @@ theorem routes_put {dev : p.D} {m : PublicModel p} (reached : PublicReached p (s
       cases Library.ok_inj configures
       obtain ⟨-, -, ip, -, clock⟩ := stack_configure_factor taken
       obtain ⟨_, read, held⟩ := heldBy_asked n.iface.core
-      exact ⟨fun still => (nomatch still.symm.trans waits), fun _ => ⟨_, _, addressing_of_eq _ _, read, held, iface.context.Context.asked_routed _, taken⟩, rfl, clock, ip.reasm,
+      obtain ⟨_, list, is⟩ := IpGiven.given_routes_as_slice n.iface.core.cx.given_routes
+      obtain ⟨_, made, right⟩ := routing_right n.iface.core.cx.given_routes n.iface.core.cx.given_addrs
+      cases Library.ok_inj ((iface.context.Context.asked_routed _).symm.trans made)
+      exact ⟨fun still => (nomatch still.symm.trans waits),
+        fun _ => ⟨_, _, _, addressing_of_eq _ _, read, held, made, list, is ▸ right, taken⟩, rfl, clock, ip.reasm,
         sockets_told syncs⟩
   · have still := Bool.eq_false_iff.mpr waits
     rw [iface.InterfaceOf.apply_routes, ite_eq_right waits] at applied
