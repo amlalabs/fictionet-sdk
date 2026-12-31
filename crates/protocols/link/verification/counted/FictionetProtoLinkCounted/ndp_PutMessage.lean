@@ -4,9 +4,8 @@ public import FictionetProtoLink.Groups.ndp_PutMessage
 import all FictionetProtoLink.Groups.ndp_PutMessage
 public import FictionetCodecCounted.checksum_Internet_Insts_Fictionet_codecParseBytewise_run
 public import FictionetCodecCounted.emit_PutBytes_new
-public import FictionetCodecCounted.view_read_loop
 public import FictionetProtoLinkCounted.ndp_MAX_MESSAGE
-public import FictionetProtoLinkCounted.ndp_MessageRawReceiver_raw
+public import FictionetProtoLinkCounted.ndp_check_options_loop
 public import FictionetProtoLinkCounted.ndp_checksum
 public import FictionetProtoLinkCounted.ndp_checksum_value
 public import FictionetProtoLinkCounted.ndp_fixed_emit
@@ -74,52 +73,35 @@ def ndp.PutMessage.new
                   let (_, sum1) ←
                     fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                       sum val2
-                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let r5 ←
+                    ndp.check_options envelope ndp.Header.RouterSolicitation
+                      val1 options
                   let cf5 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r5)
                   match cf5 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let (r6, parser, _) ←
-                      fictionet_codec.Counted.view.read
-                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                        ndp.Ignore.Insts.Fictionet_codecViewView
-                        {
-                          val3
-                            with
-                            sum := sum1,
-                            total := val,
-                            header := ndp.Header.RouterSolicitation,
-                            header_done := true,
-                            sending := true
-                        } options 0#usize ()
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    let (_, sum2) ←
+                      fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                        sum1 options
+                    let r6 ← ndp.checksum_value sum2 val1
                     let cf6 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r6)
                     match cf6 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r7 ← ndp.checksum_value parser.sum val1
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let (s3, to_slice_mut_back1) ←
+                        _root_.Counted.lift (lift (Array.to_slice_mut b1))
+                      let (r7, s4) ←
+                        ndp.fixed.emit ndp.Header.RouterSolicitation val3 s3
                       let cf7 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r7)
                       match cf7 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let (s3, to_slice_mut_back1) ←
-                          _root_.Counted.lift (lift (Array.to_slice_mut b1))
-                        let (r8, s4) ←
-                          ndp.fixed.emit ndp.Header.RouterSolicitation val4 s3
-                        let cf8 ←
-                          _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r8)
-                        match cf8 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let b2 := to_slice_mut_back1 s4
-                          let pb ← fictionet_codec.Counted.emit.PutBytes.new options
-                          _root_.Counted.C.pure (core.result.Result.Ok
-                            {
-                              header := b2,
-                              length := val,
-                              «at» := 0#usize,
-                              options := pb
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let b2 := to_slice_mut_back1 s4
+                        let pb ← fictionet_codec.Counted.emit.PutBytes.new options
+                        _root_.Counted.C.pure (core.result.Result.Ok
+                          {
+                            header := b2,
+                            length := val,
+                            «at» := 0#usize,
+                            options := pb
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           ndp.PutMessage (core.convert.FromSame ndp.Error)
@@ -173,51 +155,32 @@ def ndp.PutMessage.new
                   let (_, sum1) ←
                     fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                       sum val2
-                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let r5 ← ndp.check_options envelope header val1 options
                   let cf5 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r5)
                   match cf5 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let (r6, parser, _) ←
-                      fictionet_codec.Counted.view.read
-                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                        ndp.Ignore.Insts.Fictionet_codecViewView
-                        {
-                          val3
-                            with
-                            sum := sum1,
-                            total := val,
-                            header,
-                            header_done := true,
-                            sending := true
-                        } options 0#usize ()
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    let (_, sum2) ←
+                      fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                        sum1 options
+                    let r6 ← ndp.checksum_value sum2 val1
                     let cf6 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r6)
                     match cf6 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r7 ← ndp.checksum_value parser.sum val1
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let (s3, to_slice_mut_back1) ←
+                        _root_.Counted.lift (lift (Array.to_slice_mut b1))
+                      let (r7, s4) ← ndp.fixed.emit header val3 s3
                       let cf7 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r7)
                       match cf7 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let (s3, to_slice_mut_back1) ←
-                          _root_.Counted.lift (lift (Array.to_slice_mut b1))
-                        let (r8, s4) ← ndp.fixed.emit header val4 s3
-                        let cf8 ←
-                          _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r8)
-                        match cf8 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let b2 := to_slice_mut_back1 s4
-                          let pb ← fictionet_codec.Counted.emit.PutBytes.new options
-                          _root_.Counted.C.pure (core.result.Result.Ok
-                            {
-                              header := b2,
-                              length := val,
-                              «at» := 0#usize,
-                              options := pb
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let b2 := to_slice_mut_back1 s4
+                        let pb ← fictionet_codec.Counted.emit.PutBytes.new options
+                        _root_.Counted.C.pure (core.result.Result.Ok
+                          {
+                            header := b2,
+                            length := val,
+                            «at» := 0#usize,
+                            options := pb
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           ndp.PutMessage (core.convert.FromSame ndp.Error)
@@ -277,53 +240,33 @@ def ndp.PutMessage.new
                     let (_, sum1) ←
                       fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                         sum val2
-                    let r5 ← ndp.MessageRawReceiver.raw envelope
+                    let r5 ← ndp.check_options envelope header val1 options
                     let cf5 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r5)
                     match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let (r6, parser, _) ←
-                        fictionet_codec.Counted.view.read
-                          (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                          ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                          ndp.Ignore.Insts.Fictionet_codecViewView
-                          {
-                            val3
-                              with
-                              sum := sum1,
-                              total := val,
-                              header,
-                              header_done := true,
-                              sending := true
-                          } options 0#usize ()
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      let (_, sum2) ←
+                        fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                          sum1 options
+                      let r6 ← ndp.checksum_value sum2 val1
                       let cf6 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r6)
                       match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r7 ← ndp.checksum_value parser.sum val1
+                      | core.ops.control_flow.ControlFlow.Continue val3 =>
+                        let (s3, to_slice_mut_back1) ←
+                          _root_.Counted.lift (lift (Array.to_slice_mut b1))
+                        let (r7, s4) ← ndp.fixed.emit header val3 s3
                         let cf7 ←
                           _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r7)
                         match cf7 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let (s3, to_slice_mut_back1) ←
-                            _root_.Counted.lift (lift (Array.to_slice_mut b1))
-                          let (r8, s4) ← ndp.fixed.emit header val4 s3
-                          let cf8 ←
-                            _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r8)
-                          match cf8 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let b2 := to_slice_mut_back1 s4
-                            let pb ←
-                              fictionet_codec.Counted.emit.PutBytes.new options
-                            _root_.Counted.C.pure (core.result.Result.Ok
-                              {
-                                header := b2,
-                                length := val,
-                                «at» := 0#usize,
-                                options := pb
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              ndp.PutMessage (core.convert.FromSame ndp.Error)
-                              residual
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let b2 := to_slice_mut_back1 s4
+                          let pb ← fictionet_codec.Counted.emit.PutBytes.new options
+                          _root_.Counted.C.pure (core.result.Result.Ok
+                            {
+                              header := b2,
+                              length := val,
+                              «at» := 0#usize,
+                              options := pb
+                            })
                         | core.ops.control_flow.ControlFlow.Break residual =>
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                             ndp.PutMessage (core.convert.FromSame ndp.Error)
@@ -378,51 +321,32 @@ def ndp.PutMessage.new
                   let (_, sum1) ←
                     fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                       sum val2
-                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let r5 ← ndp.check_options envelope header val1 options
                   let cf5 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r5)
                   match cf5 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let (r6, parser, _) ←
-                      fictionet_codec.Counted.view.read
-                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                        ndp.Ignore.Insts.Fictionet_codecViewView
-                        {
-                          val3
-                            with
-                            sum := sum1,
-                            total := val,
-                            header,
-                            header_done := true,
-                            sending := true
-                        } options 0#usize ()
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    let (_, sum2) ←
+                      fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                        sum1 options
+                    let r6 ← ndp.checksum_value sum2 val1
                     let cf6 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r6)
                     match cf6 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r7 ← ndp.checksum_value parser.sum val1
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let (s3, to_slice_mut_back1) ←
+                        _root_.Counted.lift (lift (Array.to_slice_mut b1))
+                      let (r7, s4) ← ndp.fixed.emit header val3 s3
                       let cf7 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r7)
                       match cf7 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let (s3, to_slice_mut_back1) ←
-                          _root_.Counted.lift (lift (Array.to_slice_mut b1))
-                        let (r8, s4) ← ndp.fixed.emit header val4 s3
-                        let cf8 ←
-                          _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r8)
-                        match cf8 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let b2 := to_slice_mut_back1 s4
-                          let pb ← fictionet_codec.Counted.emit.PutBytes.new options
-                          _root_.Counted.C.pure (core.result.Result.Ok
-                            {
-                              header := b2,
-                              length := val,
-                              «at» := 0#usize,
-                              options := pb
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let b2 := to_slice_mut_back1 s4
+                        let pb ← fictionet_codec.Counted.emit.PutBytes.new options
+                        _root_.Counted.C.pure (core.result.Result.Ok
+                          {
+                            header := b2,
+                            length := val,
+                            «at» := 0#usize,
+                            options := pb
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           ndp.PutMessage (core.convert.FromSame ndp.Error)
@@ -476,51 +400,32 @@ def ndp.PutMessage.new
                   let (_, sum1) ←
                     fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                       sum val2
-                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let r5 ← ndp.check_options envelope header val1 options
                   let cf5 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r5)
                   match cf5 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let (r6, parser, _) ←
-                      fictionet_codec.Counted.view.read
-                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                        ndp.Ignore.Insts.Fictionet_codecViewView
-                        {
-                          val3
-                            with
-                            sum := sum1,
-                            total := val,
-                            header,
-                            header_done := true,
-                            sending := true
-                        } options 0#usize ()
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    let (_, sum2) ←
+                      fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                        sum1 options
+                    let r6 ← ndp.checksum_value sum2 val1
                     let cf6 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r6)
                     match cf6 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r7 ← ndp.checksum_value parser.sum val1
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let (s3, to_slice_mut_back1) ←
+                        _root_.Counted.lift (lift (Array.to_slice_mut b1))
+                      let (r7, s4) ← ndp.fixed.emit header val3 s3
                       let cf7 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r7)
                       match cf7 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let (s3, to_slice_mut_back1) ←
-                          _root_.Counted.lift (lift (Array.to_slice_mut b1))
-                        let (r8, s4) ← ndp.fixed.emit header val4 s3
-                        let cf8 ←
-                          _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r8)
-                        match cf8 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let b2 := to_slice_mut_back1 s4
-                          let pb ← fictionet_codec.Counted.emit.PutBytes.new options
-                          _root_.Counted.C.pure (core.result.Result.Ok
-                            {
-                              header := b2,
-                              length := val,
-                              «at» := 0#usize,
-                              options := pb
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let b2 := to_slice_mut_back1 s4
+                        let pb ← fictionet_codec.Counted.emit.PutBytes.new options
+                        _root_.Counted.C.pure (core.result.Result.Ok
+                          {
+                            header := b2,
+                            length := val,
+                            «at» := 0#usize,
+                            options := pb
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           ndp.PutMessage (core.convert.FromSame ndp.Error)
@@ -574,50 +479,32 @@ def ndp.PutMessage.new
                 let (_, sum1) ←
                   fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                     sum val2
-                let r5 ← ndp.MessageRawReceiver.raw envelope
+                let r5 ← ndp.check_options envelope header val1 options
                 let cf5 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r5)
                 match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let (r6, parser, _) ←
-                    fictionet_codec.Counted.view.read
-                      (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                      ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                      ndp.Ignore.Insts.Fictionet_codecViewView
-                      {
-                        val3
-                          with
-                          sum := sum1,
-                          total := val,
-                          header,
-                          header_done := true,
-                          sending := true
-                      } options 0#usize ()
+                | core.ops.control_flow.ControlFlow.Continue _ =>
+                  let (_, sum2) ←
+                    fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                      sum1 options
+                  let r6 ← ndp.checksum_value sum2 val1
                   let cf6 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r6)
                   match cf6 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r7 ← ndp.checksum_value parser.sum val1
+                  | core.ops.control_flow.ControlFlow.Continue val3 =>
+                    let (s3, to_slice_mut_back1) ←
+                      _root_.Counted.lift (lift (Array.to_slice_mut b1))
+                    let (r7, s4) ← ndp.fixed.emit header val3 s3
                     let cf7 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r7)
                     match cf7 with
-                    | core.ops.control_flow.ControlFlow.Continue val4 =>
-                      let (s3, to_slice_mut_back1) ←
-                        _root_.Counted.lift (lift (Array.to_slice_mut b1))
-                      let (r8, s4) ← ndp.fixed.emit header val4 s3
-                      let cf8 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r8)
-                      match cf8 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let b2 := to_slice_mut_back1 s4
-                        let pb ← fictionet_codec.Counted.emit.PutBytes.new options
-                        _root_.Counted.C.pure (core.result.Result.Ok
-                          {
-                            header := b2,
-                            length := val,
-                            «at» := 0#usize,
-                            options := pb
-                          })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ndp.PutMessage (core.convert.FromSame ndp.Error)
-                          residual
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      let b2 := to_slice_mut_back1 s4
+                      let pb ← fictionet_codec.Counted.emit.PutBytes.new options
+                      _root_.Counted.C.pure (core.result.Result.Ok
+                        {
+                          header := b2,
+                          length := val,
+                          «at» := 0#usize,
+                          options := pb
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         ndp.PutMessage (core.convert.FromSame ndp.Error)
@@ -653,8 +540,7 @@ theorem ndp.PutMessage.new.up
   have := @fictionet_proto_link.Counted.ndp.MAX_MESSAGE.up
   have := @fictionet_proto_link.Counted.ndp.checksum.up
   have := @fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run.up
-  have := @fictionet_proto_link.Counted.ndp.MessageRawReceiver.raw.up
-  have := @fictionet_codec.Counted.view.read.up
+  have := @fictionet_proto_link.Counted.ndp.check_options.up
   have := @fictionet_proto_link.Counted.ndp.checksum_value.up
   have := @fictionet_codec.Counted.emit.PutBytes.new.up
   unfold fictionet_proto_link.ndp.PutMessage.new ndp.PutMessage.new
@@ -669,8 +555,7 @@ theorem ndp.PutMessage.new.down
   have := @fictionet_proto_link.Counted.ndp.MAX_MESSAGE.down
   have := @fictionet_proto_link.Counted.ndp.checksum.down
   have := @fictionet_codec.Counted.checksum.Internet.Insts.Fictionet_codecParseBytewise.run.down
-  have := @fictionet_proto_link.Counted.ndp.MessageRawReceiver.raw.down
-  have := @fictionet_codec.Counted.view.read.down
+  have := @fictionet_proto_link.Counted.ndp.check_options.down
   have := @fictionet_proto_link.Counted.ndp.checksum_value.down
   have := @fictionet_codec.Counted.emit.PutBytes.new.down
   unfold fictionet_proto_link.ndp.PutMessage.new ndp.PutMessage.new
