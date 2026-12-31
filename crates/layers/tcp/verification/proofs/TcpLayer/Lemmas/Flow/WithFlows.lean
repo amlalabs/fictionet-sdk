@@ -26,7 +26,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- The flow table of a host, replaced. -/
-abbrev FlowTable := Array (Array Std.U32 4#usize) 256#usize
+abbrev FlowTable := Array (Array Std.U16 4#usize) 256#usize
 
 theorem ClockInv.with_flows (inv : ClockInv mem laws config key cookieKey deviceMtu s l) (f : FlowTable) :
     ClockInv mem laws config key cookieKey deviceMtu { s with flows := f } l := by

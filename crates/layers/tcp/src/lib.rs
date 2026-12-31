@@ -421,7 +421,7 @@ pub struct Tcp<M: Memory> {
     /// - The listener lookup, the TIME-WAIT hand-off's listener-only
     ///   lookup, `connection` (ICMP errors) and `connect_conflicts`
     ///   (active OPEN) stay scans.
-    pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
+    pub(crate) flows: [[u16; FLOW_WAYS]; FLOW_BUCKETS],
 }
 
 impl<M: Memory> Clone for Tcp<M>
@@ -720,8 +720,8 @@ const fn place_after(start: usize, nth: usize, size: usize) -> usize {
 pub(crate) const FLOW_BUCKETS: usize = 256;
 /// How many rows one bucket names.
 pub(crate) const FLOW_WAYS: usize = 4;
-/// No row.
-pub(crate) const FLOW_NONE: u32 = u32::MAX;
+/// No row. A row whose number is not below this is never named: the scan finds it.
+pub(crate) const FLOW_NONE: u16 = u16::MAX;
 
 /// The bucket of a connection with local port `local` and remote port
 /// `remote`: the top eight bits of a multiplicative hash of the two.
@@ -983,7 +983,7 @@ impl<M: Memory> Tcp<M> {
             way += 1;
         }
         if free < FLOW_WAYS {
-            self.flows[bucket][free] = at as u32;
+            self.flows[bucket][free] = at as u16;
         }
     }
 

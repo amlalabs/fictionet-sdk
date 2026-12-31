@@ -19,7 +19,7 @@ theorem Tcp.earliest_deferred_loop_eq
   (o1 : Option Std.U64) (i3 : Std.U32) (i4 : Std.U64) (i5 : Std.Usize)
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (mtu : Std.U32) (micros : Std.U64) (i6 : Std.U8)
-  (i7 : Std.U64) (untimed : Bool) (i8 : Std.U64) (a1 : Array (Array Std.U32 4#usize) 256#usize)
+  (i7 : Std.U64) (untimed : Bool) (i8 : Std.U64) (a1 : Array (Array Std.U16 4#usize) 256#usize)
   (has_deferred_rows : Bool) (floor : Std.U64) (ring_free : Bool)
   (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
     fictionet_layer_tcp.Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 behind a o o1 i3 i4 i5 p

@@ -57,7 +57,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   deferred_at : Std.U64
   text_untimed : Bool
   clock : Std.U64
-  flows : Array (Array Std.U32 4#usize) 256#usize
+  flows : Array (Array Std.U16 4#usize) 256#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::queue_owed]:
     Source: 'crates/layers/tcp/src/lib.rs' -/

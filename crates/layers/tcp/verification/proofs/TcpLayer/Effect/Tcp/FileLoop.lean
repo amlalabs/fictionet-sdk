@@ -28,7 +28,7 @@ theorem Tcp.file_loop_eq {M B E R O : Type}
           fictionet_layer_tcp.Tcp.file_loop mem s at_ bucket free1 way1
       else if free < FLOW_WAYS then
         let (a, back) ← Array.index_mut_usize s.flows bucket
-        let i ← lift (UScalar.cast .U32 at_)
+        let i ← lift (UScalar.cast .U16 at_)
         let a1 ← Array.update a free i
         ok { s with flows := back a1 }
       else ok s) := by

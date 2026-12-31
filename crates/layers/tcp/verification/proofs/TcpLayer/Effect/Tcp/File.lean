@@ -28,7 +28,7 @@ def readFiledWay (way : Usize) : Result Usize := do
 
 def writeFiledWay (way : Usize) : Result (Tcp M B E R O) := do
   let (a, back) ← Array.index_mut_usize s.flows bucket
-  let i ← lift (UScalar.cast .U32 at_)
+  let i ← lift (UScalar.cast .U16 at_)
   let a1 ← Array.update a way i
   ok { s with flows := back a1 }
 
@@ -216,7 +216,7 @@ private theorem file_loop_ok (free way : Usize)
       rw [read, Library.bind_ok_pair]
       simp only [lift, bind_ok]
       obtain ⟨a1, write, _⟩ := Library.ok_of_spec
-        (Array.update_spec a free (UScalar.cast .U32 at_) (by simpa [FLOW_WAYS_eq] using space))
+        (Array.update_spec a free (UScalar.cast .U16 at_) (by simpa [FLOW_WAYS_eq] using space))
       rw [write, bind_ok]
       exact ⟨_, rfl⟩
     · rw [ite_eq_right space]

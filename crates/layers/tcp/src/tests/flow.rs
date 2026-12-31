@@ -777,7 +777,7 @@ impl Drive {
                 if named == FLOW_NONE {
                     continue;
                 }
-                assert!(named < u32::MAX);
+                assert!((named as usize) < self.h.rows.len());
                 assert!(
                     !ways[..w].contains(&named),
                     "seed {} step {}: bucket {bucket} names {named} twice: {ways:?}",

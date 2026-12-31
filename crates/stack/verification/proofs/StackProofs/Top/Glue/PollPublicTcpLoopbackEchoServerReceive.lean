@@ -125,7 +125,7 @@ structure LoopbackTcpEchoServerReceive
   rx : ring.Ring (alloc.vec.Vec U8)
   next : U64
   line : U64 × U64
-  flows : Array (Array U32 4#usize) 256#usize
+  flows : Array (Array U16 4#usize) 256#usize
   seg : Slice U8
   payload : seg.val = first.frame.val.drop 20
   advance : next.val = clientSeq.val + 6

@@ -27,7 +27,7 @@ theorem Tcp.earliest_loop_rounds_le
     (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (cm : Std.U32) (i2 : Std.U64) (i3 : Std.Usize)
     (p : Prepared) (b : output.Built) (b1 b2 : Bool)
     (o2 : Option fictionet_interface_datagrams.TooBig) (cookieTick : Std.U32) (micros : Std.U64) (i4 : Std.U8) (i5 : Std.U64) (text_untimed : Bool) (i6 : Std.U64)
-    (a1 : Array (Array Std.U32 4#usize) 256#usize)
+    (a1 : Array (Array Std.U16 4#usize) 256#usize)
     (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) (P : Nat)
     (planWork : ∀ j row,
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) →

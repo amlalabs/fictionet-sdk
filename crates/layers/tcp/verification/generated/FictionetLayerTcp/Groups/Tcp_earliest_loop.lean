@@ -43,7 +43,7 @@ def Tcp.earliest_loop
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do

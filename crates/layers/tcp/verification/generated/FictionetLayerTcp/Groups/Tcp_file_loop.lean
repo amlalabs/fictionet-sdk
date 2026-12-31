@@ -58,7 +58,7 @@ def Tcp.file_loop
     if free < FLOW_WAYS
     then
       let (a, index_mut_back) ← Array.index_mut_usize self.flows bucket
-      let i ← lift (UScalar.cast .U32 «at»)
+      let i ← lift (UScalar.cast .U16 «at»)
       let a1 ← Array.update a free i
       let a2 := index_mut_back a1
       ok { self with flows := a2 }

@@ -20,6 +20,6 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::FLOW_NONE]
     Source: 'crates/layers/tcp/src/lib.rs' -/
-@[global_simps, irreducible] def FLOW_NONE : Std.U32 := core.num.U32.MAX
+@[global_simps, irreducible] def FLOW_NONE : Std.U16 := core.num.U16.MAX
 
 end fictionet_layer_tcp

@@ -28,7 +28,7 @@ theorem Tcp.earliest_deferred_loop0_rounds_le
     (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (cm : Std.U32)
     (i3 : Std.U64) (i4 : Std.Usize) (p : Prepared) (b : output.Built) (b1 b2 : Bool)
     (o2 : Option fictionet_interface_datagrams.TooBig) (mtu : Std.U32) (micros : Std.U64) (i5 : Std.U8) (i6 : Std.U64) (text_untimed : Bool) (i7 : Std.U64)
-    (a1 : Array (Array Std.U32 4#usize) 256#usize) (time_advanced has_deferred_rows : Bool) (floor : Std.U64)
+    (a1 : Array (Array Std.U16 4#usize) 256#usize) (time_advanced has_deferred_rows : Bool) (floor : Std.U64)
     (ring_free : Bool)
     (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) (P : Nat)
     (planWork : ∀ j row,
@@ -71,7 +71,7 @@ theorem Tcp.earliest_deferred_loop1_rounds_le
     (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (cm : Std.U32)
     (i3 : Std.U64) (i4 : Std.Usize) (p : Prepared) (b : output.Built) (b1 b2 : Bool)
     (o2 : Option fictionet_interface_datagrams.TooBig) (mtu : Std.U32) (micros : Std.U64) (i5 : Std.U8) (i6 : Std.U64) (text_untimed : Bool) (i7 : Std.U64)
-    (a1 : Array (Array Std.U32 4#usize) 256#usize) (time_advanced has_deferred_rows : Bool) (floor : Std.U64)
+    (a1 : Array (Array Std.U16 4#usize) 256#usize) (time_advanced has_deferred_rows : Bool) (floor : Std.U64)
     (ring_free : Bool)
     (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) (P : Nat)
     (planWork : ∀ j row,

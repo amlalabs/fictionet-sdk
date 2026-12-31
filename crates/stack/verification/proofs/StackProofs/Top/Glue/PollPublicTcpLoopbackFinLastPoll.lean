@@ -18,7 +18,7 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- The sockets after the last ACK, its report, and a poll that found nothing to send. -/
 def loopbackLastAckPolledSockets (ss : AppVecSockets) (closed receiver : LoopbackTcpRow)
-    (extra : Option LoopbackTcpRow) (flows : Array (Array U32 4#usize) 256#usize) : AppVecSockets :=
+    (extra : Option LoopbackTcpRow) (flows : Array (Array U16 4#usize) 256#usize) : AppVecSockets :=
   let host : AppVecTcpHost := { ss.tcp.host with
     rows := loopbackTcpRowsOf (loopbackNormalReportDrainedRow closed) (loopbackPureAckSentRow receiver) extra
     reports_owed := false
@@ -33,7 +33,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
     {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
-    (closed : LoopbackTcpRow) (flows : Array (Array U32 4#usize) 256#usize)
+    (closed : LoopbackTcpRow) (flows : Array (Array U16 4#usize) 256#usize)
     (entry : sockets.TcpEntry) (entryAt : fourth.socketsAfter.tcp.entries.val[0]? = some entry)
     (report : LoopbackSoleNormalReport closed)
     (closedWake : 0#u64 < closed.incarnation.timers.wake) (closedOwes : closed.owes = false)

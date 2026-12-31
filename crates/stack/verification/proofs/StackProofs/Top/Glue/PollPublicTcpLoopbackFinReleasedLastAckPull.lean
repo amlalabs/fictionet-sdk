@@ -17,7 +17,7 @@ namespace StackGlue.Poll
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 def loopbackLastAckReceivedHost (before : AppVecTcpHost) (closed receiver : LoopbackTcpRow)
-    (extra : Option LoopbackTcpRow) (flows : Array (Array U32 4#usize) 256#usize) : AppVecTcpHost :=
+    (extra : Option LoopbackTcpRow) (flows : Array (Array U16 4#usize) 256#usize) : AppVecTcpHost :=
   { before with rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) extra
                 reports_owed := true
                 flows }
@@ -27,7 +27,7 @@ structure LoopbackReleasedLastAckPull
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra) where
   closed : LoopbackTcpRow
-  flows : Array (Array U32 4#usize) 256#usize
+  flows : Array (Array U16 4#usize) 256#usize
   state : closed.incarnation.state = .Closed
   finalFin : closed.incarnation.send.fin = .None
   reset : closed.reset = .None

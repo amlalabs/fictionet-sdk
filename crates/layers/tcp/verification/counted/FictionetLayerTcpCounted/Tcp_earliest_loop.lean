@@ -28,7 +28,7 @@ def Tcp.earliest_loop
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize) :
   C Std.U64
   := counted_do
@@ -149,7 +149,7 @@ theorem Tcp.earliest_loop.up
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize)  :
     Up (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.up
@@ -178,7 +178,7 @@ theorem Tcp.earliest_loop.down
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize)  :
     Down (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.down
@@ -207,7 +207,7 @@ theorem Tcp.earliest_loop.erase
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (count : Std.Usize)
   (wake : Std.U64) («at» : Std.Usize)  :
     Erases (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») :=
   Erases.of (Tcp.earliest_loop.up memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at») (Tcp.earliest_loop.down memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake «at»)

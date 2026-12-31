@@ -46,7 +46,7 @@ def Tcp.earliest_deferred_loop0
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i7 : Std.U32)
   (i8 : Std.U64) (i9 : Std.U8) (i10 : Std.U64) (b3 : Bool) (i11 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (time_advanced : Bool)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (time_advanced : Bool)
   (has_deferred_rows : Bool) (floor : Std.U64) (ring_free : Bool)
   (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
@@ -215,7 +215,7 @@ def Tcp.earliest_deferred_loop1
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i7 : Std.U32)
   (i8 : Std.U64) (i9 : Std.U8) (i10 : Std.U64) (b3 : Bool) (i11 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (time_advanced : Bool)
+  (a1 : Array (Array Std.U16 4#usize) 256#usize) (time_advanced : Bool)
   (has_deferred_rows : Bool) (floor : Std.U64) (ring_free : Bool)
   (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64

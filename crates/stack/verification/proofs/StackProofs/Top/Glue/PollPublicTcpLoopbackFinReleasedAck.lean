@@ -25,7 +25,7 @@ structure LoopbackReleasedFirstAck
     {two : LoopbackTcpEchoFirstTwoClose echo} {server : sockets.TcpHandle}
     (released : LoopbackTcpEchoAcceptedRelease two server) where
   after : LoopbackTcpRow
-  flows : Array (Array U32 4#usize) 256#usize
+  flows : Array (Array U16 4#usize) 256#usize
   state : after.incarnation.state = .FinWait2
   una : after.incarnation.send.una = two.first.sent.incarnation.send.max
   next : after.incarnation.send.next = two.first.sent.incarnation.send.max

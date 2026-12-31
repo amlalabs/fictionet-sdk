@@ -28,7 +28,7 @@ def Tcp.next_owed_loop
     cookie.CookieCodec) × (Option Std.U64) × Std.U32 × Std.U64 × Std.Usize
     × Prepared × output.Built × Bool × Bool × (Option
     fictionet_interface_datagrams.TooBig) × Std.U32 × Std.U64 × Std.U8 ×
-    Std.U64 × Bool × Std.U64 × (Array (Array Std.U32 4#usize) 256#usize))
+    Std.U64 × Bool × Std.U64 × (Array (Array Std.U16 4#usize) 256#usize))
   := counted_do
   let i ← Tcp.chosen_owed memoryMemoryInst self
   if i < self.owed_len
