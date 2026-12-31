@@ -58,7 +58,7 @@ def ports : List (NewPort Unit) := [portOn random 0#u8, portOn random 1#u8, port
 
 /-- The route to 192.0.2.0/24 by the machine 9 on the port `p`. -/
 def routeBy (p : Usize) (net : U8) : RouteBy :=
-  (p, ⟨⟨address 192#u8 0#u8 2#u8 0#u8, 24#u8⟩, address 10#u8 0#u8 net 9#u8, none, none⟩)
+  (p, ⟨⟨address 192#u8 0#u8 2#u8 0#u8, 24#u8⟩, address 10#u8 0#u8 net 9#u8, none⟩)
 
 def zero : fictionet_stack.time.Instant := ⟨0#i64⟩
 

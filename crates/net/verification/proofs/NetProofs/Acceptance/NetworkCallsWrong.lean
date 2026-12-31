@@ -251,7 +251,7 @@ def anyAddress : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 
 /-- A route by 0.0.0.0. -/
 def route : Route :=
-  { cidr := { address := anyAddress, length := 0#u8 }, via_router := anyAddress, preferred_until := none, expires_at := none }
+  { cidr := { address := anyAddress, length := 0#u8 }, via_router := anyAddress, expires_at := none }
 
 theorem cuts_refuted : ¬ NetworkCallsMeet cuts := by
   intro meets

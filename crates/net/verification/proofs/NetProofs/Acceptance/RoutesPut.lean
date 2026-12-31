@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.Base
+import StackProofs.Acceptance.WholeStack
 import UdpLayer.Lemmas.QueueChecked
 
 /-! # What `set_routes` leaves of what waits
@@ -80,10 +81,15 @@ structure SocketsTold (before after : p.Sockets) : Prop where
 structure RoutesPut (before after : NetOf p) : Prop where
   /-- With nothing set the network is the same. -/
   still : before.iface.core.changed = false → after = before
-  /-- The stack takes the addresses, gateways and routes the program last set. -/
+  /-- The stack takes the addresses, gateways and routes the program last set: the addresses are those it reads back, and
+  the routing is what IP makes of the routes and addresses kept. -/
   taken : before.iface.core.changed = true →
-    let a := before.iface.core.cx.addressing
-    Stack.configure p.link.mem p.ip.mem before.iface.core.stack a.v4 a.n4 a.v6 a.n6 a.routing = ok (true, after.iface.core.stack)
+    ∃ a cidrs, iface.context.Context.addressing before.iface.core.cx = ok a ∧
+      iface.InterfaceOf.ip_addrs p.link.mem p.ip.mem before.iface.core = ok cidrs ∧
+      (∀ v6, StackAccept.heldBy a v6 = StackAccept.askedOf cidrs.val v6) ∧
+      fictionet_layer_ip.given.GivenRoutes.routing before.iface.core.cx.given_routes before.iface.core.cx.given_addrs =
+        ok a.routing ∧
+      Stack.configure p.link.mem p.ip.mem before.iface.core.stack a.v4 a.n4 a.v6 a.n6 a.routing = ok (true, after.iface.core.stack)
   /-- What the program set stays as it set it, and nothing waits for a poll. -/
   iface : after.iface.core = { before.iface.core with changed := false, stack := after.iface.core.stack }
   clock : after.iface.core.stack.last_now = before.iface.core.stack.last_now

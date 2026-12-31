@@ -24,7 +24,7 @@ noncomputable section
 /-! ## The program -/
 
 /-- To 198.51.100.0/24 by 192.0.2.7. -/
-def byRouter : GivenRoute := ⟨⟨.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 0#u8] (by decide)), 24#u8⟩, there.address, none, none⟩
+def byRouter : GivenRoute := ⟨⟨.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 0#u8] (by decide)), 24#u8⟩, there.address, none⟩
 
 /-- The station 02:00:00:00:00:`last`. -/
 def stationOf (last : U8) : Std.Array U8 6#usize := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, last] (by simp)

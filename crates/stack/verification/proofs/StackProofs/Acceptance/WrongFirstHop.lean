@@ -23,7 +23,7 @@ def twoNets : List (Nat × Nat) := [(0xc0000201, 24), (0xc6336401, 24)]
 /-- 198.51.100.0/24 by `router`. -/
 def wayBack (router : Std.Array U8 4#usize) : fictionet_layer_ip.given.GivenRoute :=
   { cidr := { address := .V4 (Array.make 4#usize [198#u8, 51#u8, 100#u8, 0#u8]), length := 24#u8 }
-    via_router := .V4 router, preferred_until := none, expires_at := none }
+    via_router := .V4 router, expires_at := none }
 
 /-- 192.0.2.254, a station. -/
 def station254 : Std.Array U8 4#usize := Array.make 4#usize [192#u8, 0#u8, 2#u8, 254#u8]
