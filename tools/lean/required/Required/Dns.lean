@@ -12,7 +12,6 @@ import DnsEngine.Top.Loaded.LoadsReturn
 import DnsEngine.Top.Loaded.LoopWays
 import DnsEngine.Top.Loaded.NothingOwed
 import DnsEngine.Top.Loaded.Truncates
-import DnsEngine.Top.Loaded.WithinQuery
 import DnsEngine.Top.Loaded.Witness
 import DnsEngine.Top.Loaded.WrongAnswer
 import DnsEngine.Top.Loaded.WrongCut

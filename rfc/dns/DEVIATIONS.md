@@ -64,6 +64,25 @@ Kinds:
 - **Why:** the client stops asking. REFUSED would send it to the next server.
 - **Goes away:** no.
 
+## No small reply to a message cut inside its OPT record
+
+- **Does:** `Server::answer_truncated`, the small reply for rate limiting, says
+  nothing to a message that ends inside its OPT record and is shorter than the
+  reply it would get: FORMERR with the question and a whole OPT record.
+  `Server::answer` gives that reply.
+- **RFC 6891 section 7:** "If there is a problem with processing the OPT record
+  itself, such as an option value that is badly formatted or that includes
+  out-of-range values, a FORMERR MUST be returned. If this occurs, the response
+  MUST include an OPT record."
+- **Kind:** Departs (the statement `Shortened` allows it only for a message
+  that does not decode and is shorter than the reply).
+- **Why:** a UDP reply must never be longer than the query, since the sender's
+  address may be forged and the reply then goes to someone else. A FORMERR
+  without an OPT record would fit, and BIND and NSD send one, but it tells the
+  client that the server has no EDNS; the RFC asks for the record "to allow the
+  requestor to distinguish" the two.
+- **Goes away:** no.
+
 ## NOTIMP comes before what an unknown OPCODE's message holds
 
 - **Does:** a message with an OPCODE other than QUERY gets NOTIMP, also when
