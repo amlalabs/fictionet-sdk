@@ -10,6 +10,7 @@ import StatementPin
 import TcpLayer.Top.Calls.MeetsRfc
 import TcpLayer.Top.Join.TimersRun
 import TcpLayer.Top.Wake.NoneToStart
+import TcpProtoSpec.QuietClosedWindow
 import TcpProtoSpec.RetryAckOwedWitnesses
 
 /-! The release theorems of the library `layerTcp`: each rests on Lean's
@@ -21,6 +22,8 @@ foundations alone (`RestsOnFoundations`). -/
   TcpLayerTopJoin.run_timers_keeps_settle
   TcpTop.TcpRel.run_timers_leaves_none_to_start
   TcpProtoSpec.RetryAckOwedWitnesses.no_ack_owed_without_credit
+  TcpProtoSpec.QuietClosedWindow.quiet_stays
+  TcpProtoSpec.QuietClosedWindow.waiting_stays
   TcpProtoSpec.HostCalls.UnsentKept.kept_is_not_sent
   TcpProtoSpec.HostCalls.UnsentKept.no_timer_refuted
   TcpProtoSpec.HostCalls.UnsentKept.too_large_refuted
