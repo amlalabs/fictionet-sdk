@@ -81,7 +81,8 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 ## Size and speed
 
 Measured on 2026-12-30 beside smoltcp 0.14.0 and lwIP 2.1.3, with
-Rust 1.101.0 and the network code of commit `108e9676ad7`.
+Rust 1.101.0: the sizes and the goodput with the network code of commit
+`108e9676ad7`, Fictionet's instructions with that of commit `c59568d1505`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
