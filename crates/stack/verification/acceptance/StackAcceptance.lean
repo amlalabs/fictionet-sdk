@@ -357,7 +357,7 @@ theorem ready_owed_prepares :
     obtain ⟨hs, -⟩ := hok
     subst hs
     simp [stackWithOwedUp] at hup0)
-  (pin := 16211570307163695195)
+  (pin := 1320131297099459832)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -496,7 +496,7 @@ example : tx.Stack.needs_ip_drain LinkMem IpMem stackWithWantWake = ok true :=
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 964960373763217201)
+  (pin := 9255459751863139174)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
