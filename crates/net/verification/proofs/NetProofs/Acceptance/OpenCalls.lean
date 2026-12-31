@@ -273,12 +273,14 @@ def SocketsOf (n : NetOf p) (listener : TcpListener) (hs : List sockets.TcpHandl
 
 end
 
-/-- An address no connection can go to. IPv4: "this host", 0.0.0.0, the limited broadcast, and the
-multicast groups 224.0.0.0/4 (RFC 1122 3.2.1.3 and 4.2.3.10; RFC 1112 4). IPv6: the unspecified address
+/-- An address no connection can go to. IPv4: "this host", 0.0.0.0, the limited broadcast, the broadcast address
+of the Link-Local prefix, 169.254.255.255 (RFC 3927 2.6.2), and the multicast groups 224.0.0.0/4 (RFC 1122 3.2.1.3 and
+4.2.3.10; RFC 1112 4). IPv6: the unspecified address
 and the groups ff00::/8 (RFC 4291 2.5.2 and 2.7). The directed broadcast of a link depends on the
 addresses held and is not here. -/
 def NoPeer : addresses.Address → Prop
-  | .V4 a => (∀ o ∈ a.val, o = 0#u8) ∨ (∀ o ∈ a.val, o = 255#u8) ∨ ∃ o, a.val[0]? = some o ∧ 224 ≤ o.val ∧ o.val < 240
+  | .V4 a => (∀ o ∈ a.val, o = 0#u8) ∨ (∀ o ∈ a.val, o = 255#u8) ∨
+      FictionetSpec.Ip.Host.linkLocalBroadcast4 (RfcFormIpReading.ipWire a.val) = true ∨ ∃ o, a.val[0]? = some o ∧ 224 ≤ o.val ∧ o.val < 240
   | .V6 a => (∀ o ∈ a.val, o = 0#u8) ∨ a.val[0]? = some 255#u8
 
 /-- Whether an IPv4 address is in a network. -/

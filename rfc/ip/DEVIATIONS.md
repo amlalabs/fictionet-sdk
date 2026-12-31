@@ -58,17 +58,21 @@
 - **Does** The host discards a datagram from 169.254.255.255, the broadcast
   address of the IPv4 Link-Local prefix, also when none of its own networks is
   on that prefix. It sends no ICMP error to that address, and has it neither as
-  an address of its own nor as one that it takes in under `any_ip`. Linux knows
-  that address as a broadcast address only at a host on that prefix: elsewhere
-  it takes the datagram and answers it (v6.12, `__fib_validate_source` in
+  an address of its own nor as one that it takes in under `any_ip`. `connect`
+  refuses to open a TCP connection to it. Linux knows that address as a
+  broadcast address only at a host on that prefix: elsewhere it takes the
+  datagram and answers it (v6.12, `__fib_validate_source` in
   net/ipv4/fib_frontend.c, which asks the routes what kind of address the
-  source is).
+  source is), and sends a SYN there (`tcp_v4_connect` in net/ipv4/tcp_ipv4.c,
+  which asks the route too).
 - **RFC 1122 section 3.2.1.3** "A host MUST silently discard an incoming
   datagram containing an IP source address that is invalid by the rules of this
   section." **RFC 3927 section 2.6.2** calls 169.254.255.255 "the broadcast
   address for the Link-Local prefix" where it says how to send to that prefix,
   and goes on: "This MUST be done whether the interface is configured with a
-  Link-Local or a routable IPv4 address."
+  Link-Local or a routable IPv4 address." **RFC 9293 section 3.9.2.3** "A TCP
+  implementation MUST reject as an error a local OPEN call for an invalid
+  remote IP address (e.g., a broadcast or multicast address) (MUST-46)."
 - **Kind** Follows the RFCs.
 - **Why** The prefix is the same on every link, for a host with a routable
   address too, so its broadcast address is never that of a single host.
