@@ -43,6 +43,7 @@ impl Memory for CountedTables {
 
 const A: u16 = 1;
 const NS: u16 = 2;
+const CNAME: u16 = 5;
 const MX: u16 = 15;
 const SRV: u16 = 33;
 const ANY: u16 = 255;
@@ -254,6 +255,37 @@ fn reads_of_any_at_a_cut(count: u16) -> u64 {
     counter.get()
 }
 
+/// The reads for one query over TCP for `c.t.`, a CNAME to `m.t.`, which has
+/// `count` records of TYPE 1000.
+fn reads_behind_a_cname(count: u16) -> u64 {
+    let (mut server, zone, counter) = server(1000);
+    let [alias, many] = ["c.t.", "m.t."].map(|text| Name::from_text(text).unwrap());
+    add(&mut server, zone, &alias, CNAME, many.wire());
+    for i in 0..count {
+        add(&mut server, zone, &many, 1000, &i.to_be_bytes());
+    }
+    let (reads, _) = ask(&mut server, &counter, &alias, 1000);
+    reads
+}
+
+/// The reads for one query of TYPE `*` over TCP for a name with an MX and an SRV
+/// record, both to a host that has `count` addresses.
+fn reads_of_a_host_of_two_types(count: u16) -> u64 {
+    let (mut server, zone, counter) = server(1000);
+    let [name, host] = ["m.t.", "h.t."].map(|text| Name::from_text(text).unwrap());
+    for (kind, before) in [(MX, &[0, 1][..]), (SRV, &[0, 1, 0, 0, 0, 25])] {
+        let data = [before, host.wire()].concat();
+        add(&mut server, zone, &name, kind, &data);
+    }
+    for i in 0..count {
+        let [high, low] = i.to_be_bytes();
+        add(&mut server, zone, &host, A, &[10, 0, high, low]);
+    }
+    let (reads, additional) = ask(&mut server, &counter, &name, ANY);
+    assert_eq!(additional, count, "the reply has every address once");
+    reads
+}
+
 /// Records that share a host: twice as many of them, and twice as many
 /// addresses, are at most four times the work, and not eight.
 #[test]
@@ -268,12 +300,34 @@ fn records_that_share_a_host_look_it_up_once() {
 }
 
 /// Whether the addresses of a host below a zone cut may be sent is asked once
-/// for the host: twice as many addresses and name server records are at most
-/// four times the work, and not eight.
+/// for the host, and the name server records that name it are gone through
+/// once: twice as many of them, and twice as many addresses, are at most twice
+/// the work, and not four times.
 #[test]
 fn a_host_below_a_cut_is_judged_once() {
     let (once, twice) = (reads_below_a_cut(100), reads_below_a_cut(200));
-    assert!(twice <= 4 * once + once / 2, "{once} reads, then {twice}");
+    assert!(twice <= 2 * once + once / 2, "{once} reads, then {twice}");
+}
+
+/// The records that a CNAME leads to are compared with the records before them
+/// in the answer, and not with each other: twice as many are at most twice the
+/// work, and not four times.
+#[test]
+fn records_behind_a_cname_are_not_compared_with_each_other() {
+    let (once, twice) = (reads_behind_a_cname(100), reads_behind_a_cname(200));
+    assert!(twice <= 2 * once + once / 2, "{once} reads, then {twice}");
+}
+
+/// The addresses of a host that records of two TYPEs name are added once, and
+/// not compared with each other: twice as many are at most twice the work, and
+/// not four times.
+#[test]
+fn addresses_of_a_host_are_not_compared_with_each_other() {
+    let (once, twice) = (
+        reads_of_a_host_of_two_types(100),
+        reads_of_a_host_of_two_types(200),
+    );
+    assert!(twice <= 2 * once + once / 2, "{once} reads, then {twice}");
 }
 
 /// A query of TYPE `*` over UDP is tried again only with the TYPEs that the
