@@ -61,3 +61,18 @@ fn a_network_in_lent_memory_takes_little_stack() {
     drop(net);
     assert!(taken < 64 * 1024, "{taken} octets of stack");
 }
+
+/// Its routes and addresses are kept as they were given and as IP looks them
+/// up, and not a third time.
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn a_network_value_is_small() {
+    let limits = Limits::new();
+    let mut memory = octets_for(&limits);
+    let mut device = Loopback::new(Medium::Ip);
+    let net = Net::builder_in(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
+        .build_in(&mut memory, &mut device, Instant::ZERO)
+        .unwrap();
+    let octets = size_of_val(&net);
+    assert!(octets <= 10_500, "{octets} octets");
+}
