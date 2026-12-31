@@ -74,6 +74,10 @@ pub struct RecordRow {
     pub ttl: u32,
     pub data: usize,
     pub data_len: usize,
+    /// For an NS record: whether its owner is a cut of its zone, strictly below
+    /// the origin with no other NS record of the zone between them. It is
+    /// worked out when the zone is loaded, so that a query need not.
+    pub cut: bool,
 }
 
 impl RecordRow {
@@ -87,6 +91,7 @@ impl RecordRow {
         ttl: 0,
         data: 0,
         data_len: 0,
+        cut: false,
     };
 }
 

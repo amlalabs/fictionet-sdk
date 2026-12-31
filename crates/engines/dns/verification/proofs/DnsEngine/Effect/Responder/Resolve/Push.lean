@@ -84,12 +84,12 @@ inductive Run (s : responder.Server M Z R B O S X) (reply : responder.write.Repl
       (grown : Grown reply part reply') :
       Run s reply part record (.Ok ()) s1 reply'
 
-private theorem opt_eq (reply : responder.write.Reply) :
+theorem opt_eq (reply : responder.write.Reply) :
     (if reply.opt then ok 1#usize else ok 0#usize : Result Usize) =
       ok (if reply.opt then 1#usize else 0#usize) := by
   split <;> rfl
 
-private theorem opt_val (reply : responder.write.Reply) :
+theorem opt_val (reply : responder.write.Reply) :
     (if reply.opt then 1#usize else 0#usize).val = optRow reply := by
   unfold optRow; split <;> rfl
 

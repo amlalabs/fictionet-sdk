@@ -134,7 +134,7 @@ theorem delegation_ok_answer (hlaw : DnsResponderArena.MemoryLawful MI) (good : 
       exact exists_congr fun _ => and_congr_right fun _ => and_comm
   have isCut {b : Bool} (run : responder.store.Server.is_cut MI s zone x 0#usize = ok b) :
       b = true ↔ ∃ cut ∈ cutsAt MI s zone.val, Dns.Name.Equiv r.name cut := by
-    rw [cutsAt_eq MI s inUse]; exact DnsResponderLookupSets.is_cut_rfc MI hlaw good zone inUse x 0#usize r.name [] valid here run
+    rw [cutsAt_eq MI s inUse]; exact DnsResponderStore.is_cut_rfc MI hlaw good zone inUse x 0#usize r.name [] valid here run
   have clear (alone : responder.store.Server.dname_at_cut MI s zone x kind = ok false) :
       Delegation (orgOf MI s zone.val) (cutsAt MI s zone.val) (zoneRRs MI s zone.val) r (.Ok ()) :=
     .taken fun below y mem owner => not_or.mp fun pair => Bool.false_ne_true ((dname alone).mpr ⟨below, y, mem, owner, pair⟩)

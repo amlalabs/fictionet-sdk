@@ -26,8 +26,8 @@ theorem doneOr_never_missing {result : core.result.Result Unit responder.resolve
 /-- A name that the zone holds is not missing. -/
 theorem node_never_missing (run : responder.resolve.Server.node MI s reply z at_ len = ok (result, s', reply')) :
     result ≠ .Ok (.Missing a l) := by
-  have never {qtype : U16} {fresh : Bool} {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {added : I32} {i : Usize}
-      (walk : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s reply added i result s' reply') : result ≠ .Ok (.Missing a l) := by
+  have never {qtype : U16} {before : Usize} {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {added : I32} {i : Usize}
+      (walk : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s reply added i result s' reply') : result ≠ .Ok (.Missing a l) := by
     clear run
     induction walk with
     | pass _ _ _ rest | put _ _ _ _ _ rest => exact rest

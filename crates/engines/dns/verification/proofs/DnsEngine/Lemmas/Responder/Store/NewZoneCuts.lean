@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.AddZone2
+import DnsEngine.Lemmas.Responder.Store.CutChange
 import DnsEngine.Lemmas.Responder.Store.MoveBelow
 
 /-! # The policy after a new zone is written
@@ -6,7 +7,7 @@ import DnsEngine.Lemmas.Responder.Store.MoveBelow
 `Cuts.new_zone`: a store with one more zone at a place for it (`Place`), its
 SOA row and a copy of each NS row of the cuts it shares (`cutsTo`), keeps the
 policy `Cuts` once the zone has the rows strictly below it of the zone around it
-(`Moved`). -/
+(`Moved`). `NewZone.marked`: the marks are then right in every other zone. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -61,6 +62,56 @@ structure NewZone (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16)
   soa_kind : srow.kind = responder.store.SOA
   soa_name : ∀ x, rrOf (octetsOf MI t) srow = some x → x.name = on
 
+variable {MI} in
+/-- The rows of a new zone are after the others. -/
+theorem NewZone.fresh {s u : responder.Server M Z R B O S X} {z : Usize} {cls : U16} {on : Dns.Name} {outer : Option Usize}
+    {zrow : responder.ZoneRow} {srow : responder.RecordRow} (h : NewZone MI s z cls outer on zrow srow u) :
+    ∀ q ∈ srow :: (cutsTo MI s cls outer on s.records_len.val).map (copyRow MI s z), q.zone.val = (zoneRows MI s).length := by
+  intro q hq
+  rcases List.mem_cons.mp hq with rfl | hq
+  · rw [h.soa_zone, h.last]
+  · obtain ⟨j, -, rfl⟩ := List.mem_map.mp hq
+    exact h.last
+
+/-- A zone of `s` keeps its cuts when a zone is added: it lost only RRs below them. -/
+theorem NewZone.cut_iff {config : responder.Config} {s u t : responder.Server M Z R B O S X} (hg : StoreGood MI config s) {z : Usize} {cls : U16}
+    {on : Dns.Name} {outer : Option Usize} {zrow : responder.ZoneRow} {srow : responder.RecordRow} (h : NewZone MI s z cls outer on zrow srow u)
+    (hm : Moved MI u on (outer.map UScalar.val) z t) (hgive : ∀ p, outer.map UScalar.val = some p → Gives MI u on z p) {k : Nat}
+    (hk : k < (zoneRows MI s).length) (n : Dns.Name) :
+    (∃ c ∈ cutsAt MI s k, Dns.Name.Equiv n c) ↔ ∃ c ∈ cutsAt MI t k, Dns.Name.Equiv n c := by
+  have hgw := hg.toW MI none
+  have hk' : k < (zoneRows MI u).length := by rw [h.zones, List.length_append]; omega
+  have rrs := rrs_extend MI hgw _ h.rows (fun q hq => (h.fresh q hq).ge) h.octets k hk
+  have org := (org_extend MI hgw [zrow] h.zones h.octets k hk).1
+  rw [cutsAt_of MI s hk, cutsAt_of MI t (by rw [hm.view.zones]; exact hk'), hm.view.org, org, ← rrs]
+  refine cut_still (fun r hr => ((mem_moved MI hm k r).mp hr).elim (·.1) fun new => absurd (new.1.trans h.last) hk.ne) (fun r hr gone => ?_) n
+  have moves := hm.lost MI hr gone
+  exact org ▸ (hgive k moves.1).below MI hk' moves.2
+
+/-- The marks after the new zone are right but in that zone. -/
+theorem NewZone.marked {config : responder.Config} {s u t : responder.Server M Z R B O S X} (hg : StoreGood MI config s) {z : Usize} {cls : U16}
+    {on : Dns.Name} {outer : Option Usize} {zrow : responder.ZoneRow} {srow : responder.RecordRow} (h : NewZone MI s z cls outer on zrow srow u)
+    (hm : Moved MI u on (outer.map UScalar.val) z t) (hgive : ∀ p, outer.map UScalar.val = some p → Gives MI u on z p) :
+    MarkedW MI (some z.val) t := by
+  have hgw := hg.toW MI none
+  intro row mem isNs x read free
+  rw [hm.rows, h.rows] at mem
+  obtain ⟨old, held, rfl⟩ := List.mem_map.mp mem
+  -- a row that is not in the new zone is a row of `s` that stayed where it was
+  have stays : moveRow (octetsOf MI u) on (outer.map UScalar.val) z old = old := by
+    unfold moveRow at free ⊢
+    split at free
+    · exact absurd rfl free
+    · next no => rw [ite_eq_right no]
+  rw [stays] at isNs read free ⊢
+  rcases List.mem_append.mp held with mem | mem
+  · obtain ⟨y, ok⟩ := hgw.rows old mem
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem mem
+    rw [hm.view.octets, rrOf_frame ok h.octets] at read
+    rw [← h.cut_iff MI hg hm hgive (zone_of_row MI hgw hj).1]
+    exact hg.marked _ mem isNs x read nofun
+  · exact absurd (congrArg some (h.last.trans (h.fresh old mem).symm)) free
+
 /-- The policy after the new zone, its SOA row and its copies (`u`), and the
 rows it takes from the zone around it (`t`). -/
 theorem Cuts.new_zone {config : responder.Config} {s u t : responder.Server M Z R B O S X} {w : Option Nat}
@@ -77,13 +128,7 @@ theorem Cuts.new_zone {config : responder.Config} {s u t : responder.Server M Z 
   have hlen : (zoneRows MI u).length = (zoneRows MI s).length + 1 := by rw [h.zones]; simp
   have hv := hm.view
   have hview := org_extend MI hgw [zrow] h.zones h.octets
-  have hcz : ∀ q ∈ srow :: (cutsTo MI s cls outer on s.records_len.val).map (copyRow MI s z),
-      q.zone.val = (zoneRows MI s).length := by
-    intro q hq
-    rcases List.mem_cons.mp hq with rfl | hq
-    · rw [h.soa_zone, h.last]
-    · obtain ⟨j, -, rfl⟩ := List.mem_map.mp hq
-      exact h.last
+  have hcz := h.fresh
   have hold := rrs_extend MI hgw _ h.rows (fun q hq => (hcz q hq).ge) h.octets
   -- a copy reads as the row it copies
   have hread : ∀ j (hj : j < (recordRows MI s).length),
@@ -167,17 +212,7 @@ theorem Cuts.new_zone {config : responder.Config} {s u t : responder.Server M Z 
     rw [hv.zones, hv.org, hv.cls, hlen]
     refine hcs.nested.add_zone hP _ _ _ (fun k hk => (hview k hk).1) horg (fun k hk => (hview k hk).2) hcl
       (fun k hk c hc => ?_) fun k hk hck hd => ?_
-    · -- a zone keeps its cuts: it lost only RRs below them
-      rw [cutsAt_of MI s hk] at hc
-      rw [hcutst k (by omega), (hview k hk).1]
-      have hgone : ∀ r ∈ zoneRRs MI s k, r ∉ zoneRRs MI t k →
-          ∃ c ∈ cutsOf (orgOf MI s k) (zoneRRs MI s k), DnsResponderStoreShare.StrictlyBelow r.name c := by
-        intro r hr hno
-        rw [← hold k hk] at hr ⊢
-        have hmv := hm.lost MI hr hno
-        rw [← (hview k hk).1]
-        exact (hgive k hmv.1).below MI (by omega) hmv.2
-      obtain ⟨c', hc', he⟩ := cut_stays (fun r hr => ((hmemk k hk r).mp hr).1) hgone ⟨c, hc, eqv_rf _⟩
+    · obtain ⟨c', hc', he⟩ := (h.cut_iff MI hg hm hgive hk c).mp ⟨c, hc, eqv_rf _⟩
       exact ⟨c', hc', below_of_eqv he⟩
     -- the new zone holds an NS RR where a zone directly inside begins
     obtain ⟨r, hr⟩ := apexNs_iff.mp ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s k hk))).1

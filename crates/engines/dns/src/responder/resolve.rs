@@ -714,21 +714,14 @@ impl<M: Memory> Server<M> {
         at: usize,
         wanted: u16,
     ) -> Result<Step, Full> {
-        // A record an earlier name of this answer added (a DNAME whose
-        // target is its own owner's ancestor) is not added again (RFC 2181
-        // section 5: "servers should suppress such duplicates").
-        let fresh = reply.answers == 0;
+        let before = reply.answers;
         let mut added = 0;
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
             if (row.zone == z) & selects(wanted, row.kind) {
                 if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), at) {
-                    if fresh {
-                        self.add(reply, Part::Answer, i, Owner::Own)?;
-                    } else {
-                        self.add_once(reply, i)?;
-                    }
+                    self.add_once(reply, before, i)?;
                     added += 1;
                 }
             }
@@ -748,7 +741,7 @@ impl<M: Memory> Server<M> {
     /// `*`; YXDOMAIN when the new name is longer than 255 octets (RFC 6672
     /// section 2.2).
     fn dname(&mut self, reply: &mut Reply, d: usize, at: usize, len: usize) -> Result<Step, Full> {
-        self.add_once(reply, d)?;
+        self.add_once(reply, reply.answers, d)?;
         let row = self.record(d);
         let stage = self.arenas.stage.as_ref();
         let above = zones::labels(self.octets(), row.owner);
@@ -792,11 +785,14 @@ impl<M: Memory> Server<M> {
         })
     }
 
-    /// Adds zone row `d` to the answer unless it is there already.
-    fn add_once(&mut self, reply: &mut Reply, d: usize) -> Result<(), Full> {
+    /// Adds zone row `d` to the answer, unless it is among the first `before`
+    /// records there: an earlier name of the answer added it (a DNAME whose
+    /// target is its own owner's ancestor), and it is not added again (RFC 2181
+    /// section 5: "servers should suppress such duplicates").
+    fn add_once(&mut self, reply: &mut Reply, before: usize, d: usize) -> Result<(), Full> {
         let row = self.record(d);
         let mut n = 0;
-        while n < reply.answers {
+        while n < before {
             if self.same_as_row(&self.row(n), &row) {
                 return Ok(());
             }
@@ -953,13 +949,18 @@ impl<M: Memory> Server<M> {
             return Ok(());
         }
         let part = if glue { Part::Glue } else { Part::Extra };
+        // The addresses that were in the additional section before this host's.
+        let opt = if reply.opt { 1 } else { 0 };
+        let from = reply.answers + reply.authorities + opt;
+        let to = from + reply.glue + reply.extra;
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
             let wanted = (row.kind == A) | (six & (row.kind == AAAA));
             if wanted & (row.class == class) {
                 if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), t) {
-                    if !self.rrset_in_reply(reply, &row) & !self.record_in_reply(reply, &row) {
+                    if !self.rrset_among(0, reply.answers, &row) & !self.rrset_among(from, to, &row)
+                    {
                         self.add(reply, part, i, Owner::Own)?;
                     }
                 }
@@ -988,9 +989,8 @@ impl<M: Memory> Server<M> {
         let mut i = 0;
         while i < self.records_len {
             let ns = self.record(i);
-            if (ns.zone == z) & (ns.kind == NS) {
-                let o = self.octets();
-                if zones::same_name(o, ns.data, x, a) && self.is_cut(z, o, ns.owner) {
+            if (ns.zone == z) & (ns.kind == NS) & ns.cut {
+                if zones::same_name(self.octets(), ns.data, x, a) {
                     return true;
                 }
             }
@@ -999,32 +999,19 @@ impl<M: Memory> Server<M> {
         false
     }
 
-    /// Whether the answer holds a record of zone row `row`'s RRSet: then
-    /// all of it is there (RFC 2181 section 5.5: not repeated).
-    fn rrset_in_reply(&self, reply: &Reply, row: &RecordRow) -> bool {
+    /// Whether a record in rows `from` to `to` of the reply is of zone row
+    /// `row`'s RRset. A step of the lookup that adds an RRset adds all of it, so
+    /// after the step the whole RRset is there (RFC 2181 section 5.5: not
+    /// repeated).
+    fn rrset_among(&self, from: usize, to: usize, row: &RecordRow) -> bool {
         let stage = self.arenas.stage.as_ref();
-        let mut n = 0;
-        while n < reply.answers {
+        let mut n = from;
+        while n < to {
             let r = self.row(n);
             if (r.kind == row.kind) & (r.class == row.class) {
                 if zones::same_name(stage, r.name.wire.start, self.octets(), row.owner) {
                     return true;
                 }
-            }
-            n += 1;
-        }
-        false
-    }
-
-    /// Whether the additional section holds zone row `row`'s record.
-    fn record_in_reply(&self, reply: &Reply, row: &RecordRow) -> bool {
-        let opt = if reply.opt { 1 } else { 0 };
-        let start = reply.answers + reply.authorities + opt;
-        let end = start + reply.glue + reply.extra;
-        let mut n = start;
-        while n < end {
-            if self.same_as_row(&self.row(n), row) {
-                return true;
             }
             n += 1;
         }

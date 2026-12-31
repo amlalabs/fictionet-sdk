@@ -52,14 +52,14 @@ theorem selFrom_next {s : responder.Server M Z R B O S X} {z : Usize} {qtype : U
       subst this
       exact hno ⟨hjz, hsm⟩
 
-/-- `node`'s walk over the zone rows (`Node.Walk`, either of its two loops)
+/-- `node`'s walk over the zone rows (`Node.Walk`)
 completing the answer, with a row of zone `z` the QTYPE selects owned by `m`
 at or after row `i` or a record already added: the authority section stays
 empty. -/
 theorem node_walk_sel (hlaw : DnsResponderArena.MemoryLawful MI) (z at_ : Usize) (qtype : U16) (m : Dns.Name)
-    (hmv : m.Valid) (fresh : Bool) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    (hmv : m.Valid) (before : Usize) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {added : I32} {i : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp') :
     Inv MI config held .Answer s rp → DnsResponderLookupExact.StagedName MI s rp at_ m → 0 ≤ added.val →
       (added ≠ 0#i32 ∨ SelFrom MI s z qtype m i.val) →
       r = .Ok .Done → ∀ L, Built MI s' rp' L → L.ns = [] := by
@@ -94,16 +94,9 @@ theorem node_walk_sel (hlaw : DnsResponderArena.MemoryLawful MI) (z at_ : Usize)
     have hp1 : 0 ≤ added1.val := by omega
     have hne1 : added1 ≠ 0#i32 := fun he => by
       rw [he] at count; have h0 : (0#i32 : I32).val = 0 := rfl; omega
-    cases put with
-    | add isFresh add =>
-      have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
-        (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) add
-      exact ih (_hadd.on_ok _ rfl).1 (DnsResponderLookupExact.StagedName.moves MI hlaw hm _hadd.moves) hp1
-        (Or.inl hne1)
-    | once notFresh once =>
-      obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi once
-      have hmv1 := add_once_moves MI hlaw rp.staged.val _ s rp i le_rfl (stageLen_of MI hlaw s).choose_spec once
-      exact ih (hadd rfl) (DnsResponderLookupExact.StagedName.moves MI hlaw hm hmv1) hp1 (Or.inl hne1)
+    obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi put
+    have hmv1 := add_once_moves MI hlaw rp.staged.val _ s rp i le_rfl (stageLen_of MI hlaw s).choose_spec put
+    exact ih (hadd rfl) (DnsResponderLookupExact.StagedName.moves MI hlaw hm hmv1) hp1 (Or.inl hne1)
   | full cell put => intro _ _ _ _ h; cases h
   | @nodata s s1 rp rp1 i r0 past neg =>
     intro hI _ _ hsel

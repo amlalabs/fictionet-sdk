@@ -3,6 +3,7 @@ import DnsEngine.Effect.Responder.Store.DelegationOk
 import DnsEngine.Effect.Responder.Store.CutPartner
 import DnsEngine.Lemmas.Responder.Store.AddZone3
 import DnsEngine.Lemmas.Responder.Takes.Encodable
+import DnsEngine.Lemmas.Responder.Takes.Uncut
 
 /-! # The checks of a record pass
 
@@ -62,6 +63,20 @@ theorem Bare.apex (bare : Bare MI n cls s) (hlaw : DnsResponderArena.MemoryLawfu
   have same := view.cls.symm.trans bare.one.cls
   exact ⟨zr, o, { read := view.read, cls := UScalar.eq_of_val_eq (congrArg Fin.val same), octets,
                   origin := ⟨_, bare.one.origin ▸ drop_of_nameAt o wire view.origin⟩ }⟩
+
+/-- Its NS records are at the origin. -/
+theorem Bare.uncut (bare : Bare MI n cls s) (hlaw : DnsResponderArena.MemoryLawful MI) : Uncut MI s n := by
+  obtain ⟨w, config, good⟩ := bare.good
+  obtain ⟨zr, view⟩ := zone_origin MI hlaw good 0#usize (by rw [bare.one.one]; exact Nat.one_pos)
+  refine ⟨good.sizes.records, ⟨zr, view.read, _, _, bare.one.origin ▸ view.origin⟩, fun row mem ns => ?_⟩
+  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem mem
+  obtain ⟨i, rfl⟩ := DnsNameWire.usize_at i (by have := lt_records MI good inside; scalar_tac)
+  obtain ⟨_, y, at_⟩ := bare.row hlaw i (lt_records MI good inside)
+  obtain ⟨_, read⟩ := record_ok_row MI hlaw s good.sizes.records i (lt_records MI good inside)
+  obtain rfl := DnsEffect.Lib.ok_inj (at_.read.symm.trans read)
+  rcases at_.kind with soa | ⟨-, rfl⟩
+  · simp [ns, SOA_eq, NS_eq] at soa
+  · exact ⟨_, _, at_.ok.owner⟩
 
 /-- A TYPE that no RR of the zone has is the TYPE of no row. -/
 theorem Row.kind_ne {i : Usize} {row : responder.RecordRow} {y : Dns.RR} {kind : U16} (at_ : Row MI s n i row y)
@@ -144,19 +159,7 @@ theorem Bare.passes (bare : Bare MI n cls s) (hlaw : DnsResponderArena.MemoryLaw
     rcases type with rfl | rfl
     · exact .own found (by simp) same_run (by simp [A_eq, NS_eq])
     · exact .apexNs found (by simp) same_run (by simp) delegating
-  · have cut : responder.store.Server.cut_of MI s 0#usize x 0#usize = ok none := by
-      refine (cut_of_effect ..).mpr ⟨zr, apex.read, Fold.of_all count (fun i lt => ?_) _ _ le_rfl⟩
-      obtain ⟨row, y, at_⟩ := rows i lt
-      rcases at_.kind with soa | ⟨ns, rfl⟩
-      · exact .other at_.read (by simp [soa, SOA_eq, NS_eq])
-      · obtain ⟨o', octets, wire'⟩ := octets_ok MI hlaw s
-        obtain rfl : o' = o := ok.injEq .. |>.mp (octets.symm.trans apex.octets)
-        have owner := drop_of_nameAt o' wire' at_.ok.owner
-        obtain ⟨above, above_run, is_above⟩ := DnsResponderNames.strictly_below_rfc o' o' row.owner zr.origin _ _ _ _ valid valid owner origin
-        obtain rfl : above = false := Bool.eq_false_iff.mpr fun h => (is_above.mp h).2 (eqv_refl _)
-        obtain ⟨_, owner_run, _⟩ := DnsEngineNames.zones_below_rfc x o' 0#usize row.owner _ _ _ _ valid valid here owner
-        exact .notCut at_.read (by simp [at_.zone, ns]) octets above_run owner_run (by simp)
-    have is_cut := (is_cut_effect ..).mpr (.noCut cut)
+  · have is_cut := (bare.uncut hlaw).is_cut hlaw valid here
     have ds : responder.store.Server.ds_below MI s 0#usize x = ok false := by
       refine (ds_below_effect ..).mpr (Scan.of_all count (fun i lt => ?_) _ _ le_rfl)
       obtain ⟨row, y, at_⟩ := rows i lt

@@ -20,8 +20,8 @@ The answer section grows name by name (`Follows`):
 
 * `node` at a name with data: a CNAME owned by the name, which no CNAME of
   the answer is (`followed` said no); or the zone's rows at the name, in row
-  order on an empty answer (`StoreGood.nodup`: no zone holds two copies of
-  one RR), each once otherwise (`add_once`).
+  order (`StoreGood.nodup`: no zone holds two copies of one RR), without
+  those that an earlier name added (`add_once`).
 * `dname`: the DNAME once (`add_once`), then a CNAME owned by the name.
 * a wildcard's rows with the name as owner, in row order. An earlier answer
   RR owned by the name is a DNAME of a zone holding the name
@@ -52,14 +52,6 @@ namespace DnsResponderLookupAnswerNoDup
 
 variable {M Z R B O S X : Type}
 
-/-! ## Lists and counts -/
-
-theorem ainv_len {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
-    {ph : responder.resolve.Part} {A : List Dns.RR} {s : responder.Server M Z R B O S X}
-    {rp : responder.write.Reply} (h : AInv MI config held ph A s rp) : A.length = rp.answers.val := by
-  obtain ⟨L, hR402⟩ := h.rows; obtain ⟨st, rows, _hba⟩ := hR402.built; have ha := hR402.an
-  rw [← ha]; exact _hba.answers_len
-
 /-- Two wildcard copies with one owner are the same RR only when their rows
 are (RFC 4592 3.3.1: the copy keeps TYPE, CLASS and RDATA). -/
 theorem sameRR_copy {y0 y : Dns.RR} {m : Dns.Name}
@@ -73,45 +65,27 @@ theorem noerror_ne_yx : responder.write.NOERROR ≠ responder.write.YXDOMAIN := 
 /-! ## `add_once` -/
 
 /-- `add_once` of zone row `d` (RR `y`): nothing changes, or no RR of the
-answer section is the same RR as `y` (`add_once_adds`). -/
+answer's first ones `earlier` is the same RR as `y` and it goes at the end
+(`add_once_adds`). -/
 theorem add_once_cases (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (hI : AInv MI config held .Answer A s rp) (d : Usize) (hd : d.val < s.records_len.val)
+    (hI : AInv MI config held .Answer A s rp) {earlier : List Dns.RR} (first : earlier <+: A) {before : Usize}
+    (length : earlier.length = before.val) (d : Usize) (hd : d.val < s.records_len.val)
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (h : responder.resolve.Server.add_once MI s rp d = ok (.Ok (), s', rp')) :
+    (h : responder.resolve.Server.add_once MI s rp before d = ok (.Ok (), s', rp')) :
     ∃ (hil : d.val < (recordRows MI s).length) (y : Dns.RR),
       rrOf (octetsOf MI s) ((recordRows MI s)[d.val]'hil) = some y ∧
-      ((s' = s ∧ rp' = rp) ∨ ∀ x ∈ A, ¬ Dns.SameRR x y) := by
-  have hg := hI.good
-  obtain ⟨hil, y, hrec, hrow⟩ := row_view MI hlaw (hg.toW MI none) d hd
+      ((s' = s ∧ rp' = rp) ∨ AInv MI config held .Answer (A ++ [y]) s' rp' ∧ ∀ x ∈ earlier, ¬ Dns.SameRR x y) := by
+  obtain ⟨hil, y, hrec, hrow⟩ := row_view MI hlaw (hI.good.toW MI none) d hd
   refine ⟨hil, y, hrow.rr, ?_⟩
   obtain ⟨L, rows⟩ := hI.rows
-  cases add_once_adds hlaw hg rows.built hrec hrow h with
+  cases add_once_adds hlaw hI.good rows.built (rows.an ▸ first) length hrec hrow h with
   | present => exact .inl ⟨rfl, rfl⟩
-  | added new => exact .inr (rows.an ▸ new)
-
-/-- `add_once` keeps no two copies of one RR in the answer section. -/
-theorem add_once_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (hI : AInv MI config held .Answer A s rp) (hnd : ND A) (d : Usize) (hd : d.val < s.records_len.val)
-    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (h : responder.resolve.Server.add_once MI s rp d = ok (.Ok (), s', rp')) :
-    ∃ A', AInv MI config held .Answer A' s' rp' ∧ ND A' := by
-  obtain ⟨-, -, hadd⟩ := DnsResponderLookupExact.add_once_ainv MI hlaw hI d hd h
-  obtain ⟨hil, y, hy, hc⟩ := hadd rfl
-  obtain ⟨hil', y', hy', hc'⟩ := add_once_cases MI hlaw hI d hd h
-  have e : y' = y := Option.some.inj (hy'.symm.trans hy)
-  subst e
-  rcases hc with ⟨I1, -⟩ | I1
-  · exact ⟨A, I1, hnd⟩
-  · rcases hc' with ⟨rfl, rfl⟩ | hno
-    · exfalso
-      have e := congrArg List.length (DnsResponderLookupSets.ainv_eq hI I1)
-      simp only [List.length_append, List.length_singleton] at e
-      omega
-    · exact ⟨_, I1, nd_snoc hnd hno⟩
+  | added new add =>
+    obtain ⟨-, -, grown⟩ := DnsResponderLookupExact.add_answer_ainv MI hlaw hI d hd add
+    obtain ⟨_, _, isRow, grown, -⟩ := grown _ rfl
+    exact .inr ⟨Option.some.inj (hrow.rr.symm.trans isRow) ▸ grown, new⟩
 
 /-! ## `dname` -/
 
@@ -122,7 +96,7 @@ theorem dname_count (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (hI : AInv MI config held .Answer A s rp) (d at_ len : Usize) (hd : d.val < s.records_len.val)
     {r s' rp'} (h : responder.resolve.Server.dname MI s rp d at_ len = ok (r, s', rp')) :
-    ∀ st, r = .Ok st → ∃ s1 rp1, responder.resolve.Server.add_once MI s rp d = ok (.Ok (), s1, rp1) ∧
+    ∀ st, r = .Ok st → ∃ s1 rp1, responder.resolve.Server.add_once MI s rp rp.answers d = ok (.Ok (), s1, rp1) ∧
       ((rp'.rcode = responder.write.YXDOMAIN ∧ rp'.answers = rp1.answers) ∨
         (rp'.rcode = rp1.rcode ∧ rp'.answers.val = rp1.answers.val + 1)) := by
   intro stp hstp
@@ -187,21 +161,21 @@ theorem dname_A1 (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (hfin : (AInv MI config held ph A1 s' rp' ∧ rp'.rcode = responder.write.YXDOMAIN) ∨
       (AInv MI config held ph (A1 ++ [x]) s' rp' ∧ rp'.rcode = rp.rcode)) : ND A1 := by
   obtain ⟨s1, rp1, h1, hcnt⟩ := dname_count MI hlaw hI d at_ len hd h _ rfl
-  obtain ⟨hil', y', hy', hc⟩ := add_once_cases MI hlaw hI d hd h1
+  obtain ⟨hil', y', hy', hc⟩ := add_once_cases MI hlaw hI List.prefix_rfl hI.answers d hd h1
   have e : y' = y := Option.some.inj (hy'.symm.trans hy)
   subst e
   rcases hA1 with ⟨rfl, -⟩ | rfl
   · exact hnd
-  rcases hc with ⟨rfl, rfl⟩ | hno
+  rcases hc with ⟨rfl, rfl⟩ | ⟨-, hno⟩
   · exfalso
-    have hlA := ainv_len hI
+    have hlA := hI.answers
     rcases hfin with ⟨hF, hyx⟩ | ⟨hF, hrc'⟩
-    · have hlF := ainv_len hF
+    · have hlF := hF.answers
       simp only [List.length_append, List.length_singleton] at hlF
       rcases hcnt with ⟨-, ha'⟩ | ⟨hrc'', -⟩
       · rw [ha'] at hlF; omega
       · exact hrc (hrc''.symm.trans hyx)
-    · have hlF := ainv_len hF
+    · have hlF := hF.answers
       simp only [List.length_append, List.length_singleton] at hlF
       rcases hcnt with ⟨hyx', -⟩ | ⟨-, ha'⟩
       · exact hrc (hrc'.symm.trans hyx')
@@ -210,63 +184,45 @@ theorem dname_A1 (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
 
 /-! ## `node` -/
 
-/-- What `node`'s scan keeps: no two copies of one RR in the answer section,
-and on a scan that started on an empty answer (`fresh`), each of its RRs a
-row of zone `z` before `i`. -/
+/-- What `node`'s scan keeps: the answer section is `A0` from before the scan
+and rows before `i` of zone `z`, no two copies of one RR among them. -/
 def NodeK (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR) (z : Usize)
-    (fresh : Bool) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Nat) : Prop :=
-  ∃ A, AInv MI config held .Answer A s rp ∧ ND A ∧
-    (fresh = true → ∀ b ∈ A, ∃ j < i, ∃ hj : j < (recordRows MI s).length,
-      ((recordRows MI s)[j]'hj).zone = z ∧ rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some b)
+    (A0 : List Dns.RR) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Nat) : Prop :=
+  ∃ Bs, AInv MI config held .Answer (A0 ++ Bs) s rp ∧ ND (A0 ++ Bs) ∧
+    ∀ b ∈ Bs, ∃ j < i, ∃ hj : j < (recordRows MI s).length,
+      ((recordRows MI s)[j]'hj).zone = z ∧ rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some b
 
 theorem nodeK_skip {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
-    {z : Usize} {fresh : Bool} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i i1 : Nat}
-    (h : NodeK MI config held z fresh s rp i) (hi : i ≤ i1) : NodeK MI config held z fresh s rp i1 := by
-  obtain ⟨A, hA, hnd, hfr⟩ := h
-  exact ⟨A, hA, hnd, fun hf b hb => by obtain ⟨j, hj, r⟩ := hfr hf b hb; exact ⟨j, by omega, r⟩⟩
+    {z : Usize} {A0 : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i i1 : Nat}
+    (h : NodeK MI config held z A0 s rp i) (hi : i ≤ i1) : NodeK MI config held z A0 s rp i1 := by
+  obtain ⟨Bs, hA, hnd, hfr⟩ := h
+  exact ⟨Bs, hA, hnd, fun b hb => by obtain ⟨j, hj, r⟩ := hfr b hb; exact ⟨j, by omega, r⟩⟩
 
-/-- One row `node`'s scan adds keeps `NodeK`: `add` on a fresh scan (the
-zone's rows in row order, `nodup_rows`), `add_once` otherwise. -/
-theorem nodeK_fresh (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z : Usize} {fresh : Bool}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i : Usize}
-    (hK : NodeK MI config held z fresh s rp i.val) (hf : fresh = true) (hi : i.val < s.records_len.val)
-    (hil : i.val < (recordRows MI s).length) (hcz : ((recordRows MI s)[i.val]'hil).zone = z)
-    {r1 : core.result.Result Usize responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
-    {rp1 : responder.write.Reply}
-    (h1 : responder.resolve.Server.add MI s rp .Answer i .Own = ok (r1, s1, rp1)) (v : Usize) (hv : r1 = .Ok v) :
-    Moves MI rp.staged.val s rp s1 rp1 ∧ NodeK MI config held z fresh s1 rp1 (i.val + 1) := by
-  obtain ⟨A, hA, hnd, hfr⟩ := hK
-  have hg := hA.good
-  obtain ⟨hm1, -, hadd1⟩ := DnsResponderLookupExact.add_answer_ainv MI hlaw hA i hi h1
-  obtain ⟨hil', y, hy, _hr14⟩ := hadd1 v hv; obtain ⟨I1, -, -⟩ := _hr14
-  obtain ⟨erows, eoct, erl, ezl⟩ := DnsResponderLookupExact.keeps_rows MI hm1.keeps
-  have hnd1 : ND (A ++ [y]) := nd_snoc hnd fun x hx => by
-    obtain ⟨j, hj, hjl, _hr13⟩ := hfr hf x hx; obtain ⟨hjz, hjx⟩ := _hr13
-    exact nodup_rows MI hg hj hil (by rw [hjz, hcz]) hjx hy
-  have hK1 : NodeK MI config held z fresh s1 rp1 (i.val + 1) := by
-    refine ⟨A ++ [y], I1, hnd1, fun _ b hb => ?_⟩
-    rw [erows, eoct]
-    rcases List.mem_append.mp hb with hb | hb
-    · obtain ⟨j, hj, r⟩ := hfr hf b hb; exact ⟨j, by omega, r⟩
-    · rw [List.mem_singleton] at hb; subst hb
-      exact ⟨i.val, by omega, hil, And.intro hcz hy⟩
-  exact ⟨hm1, hK1⟩
-
+/-- One row `node`'s scan adds keeps `NodeK`: `add_once` compares it with
+`A0`, and the zone's rows hold different RRs (`nodup_rows`). -/
 theorem nodeK_once (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z : Usize} {fresh : Bool}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i : Usize}
-    (hK : NodeK MI config held z fresh s rp i.val) (hf : ¬ fresh = true) (hi : i.val < s.records_len.val)
-    {r1 : core.result.Result Unit responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
-    {rp1 : responder.write.Reply}
-    (h1 : responder.resolve.Server.add_once MI s rp i = ok (r1, s1, rp1)) (hv : r1 = .Ok ()) :
-    Moves MI rp.staged.val s rp s1 rp1 ∧ NodeK MI config held z fresh s1 rp1 (i.val + 1) := by
-  obtain ⟨A, hA, hnd, -⟩ := hK
-  obtain ⟨-, hm1, -⟩ := DnsResponderLookupExact.add_once_ainv MI hlaw hA i hi h1
-  rw [hv] at h1
-  obtain ⟨A', I1, hnd'⟩ := add_once_nd MI hlaw hA hnd i hi h1
-  have hK1 : NodeK MI config held z fresh s1 rp1 (i.val + 1) := ⟨A', I1, hnd', fun h' => absurd h' hf⟩
-  exact ⟨hm1, hK1⟩
+    {config : responder.Config} {held : List Dns.RR} {z : Usize} {A0 : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {before i : Usize} (length : A0.length = before.val)
+    (hK : NodeK MI config held z A0 s rp i.val) (hi : i.val < s.records_len.val)
+    (hcz : ∀ hil : i.val < (recordRows MI s).length, ((recordRows MI s)[i.val]'hil).zone = z)
+    {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    (h1 : responder.resolve.Server.add_once MI s rp before i = ok (.Ok (), s1, rp1)) :
+    NodeK MI config held z A0 s1 rp1 (i.val + 1) := by
+  obtain ⟨Bs, hA, hnd, hfr⟩ := id hK
+  obtain ⟨hil, y, hy, ⟨rfl, rfl⟩ | ⟨I1, new⟩⟩ := add_once_cases MI hlaw hA (List.prefix_append _ _) length i hi h1
+  · exact nodeK_skip hK (by omega)
+  have moves := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec h1
+  obtain ⟨erows, eoct, -⟩ := DnsResponderLookupExact.keeps_rows MI moves.keeps
+  refine ⟨Bs ++ [y], List.append_assoc .. ▸ I1, List.append_assoc .. ▸ nd_snoc hnd fun x hx => ?_, fun b hb => ?_⟩
+  · rcases List.mem_append.mp hx with hx | hx
+    · exact new x hx
+    · obtain ⟨j, hj, hjl, hjz, hjx⟩ := hfr x hx
+      exact nodup_rows MI hA.good hj hil (hjz.trans (hcz hil).symm) hjx hy
+  · rw [erows, eoct]
+    rcases List.mem_append.mp hb with hb | hb
+    · obtain ⟨j, hj, r⟩ := hfr b hb; exact ⟨j, by omega, r⟩
+    · obtain rfl := List.mem_singleton.mp hb
+      exact ⟨i.val, by omega, hil, hcz hil, hy⟩
 
 private theorem doneOr_ok {r0 : core.result.Result Unit responder.resolve.Full} {st : responder.resolve.Step}
     (h : DnsEffect.Responder.Resolve.doneOr r0 = .Ok st) : r0 = .Ok () := by
@@ -274,13 +230,13 @@ private theorem doneOr_ok {r0 : core.result.Result Unit responder.resolve.Full} 
   | Ok u => rfl
   | Err e => simp [DnsEffect.Responder.Resolve.doneOr] at h
 
-/-- `node`'s walk over the zone rows (`Node.Walk`, either of its two loops)
+/-- `node`'s walk over the zone rows (`Node.Walk`)
 ends with no two copies of one RR in the answer section. -/
 theorem node_walk_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {fresh : Bool}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
-    NodeK MI config held z fresh s rp i.val → z.val < s.zones_len.val →
+    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {A0 : List Dns.RR} {before : Usize}
+    (length : A0.length = before.val)    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize} {r s' rp'}
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp') :
+    NodeK MI config held z A0 s rp i.val → z.val < s.zones_len.val →
       ∀ st, r = .Ok st → ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
   induction w with
   | pass cell step rest ih =>
@@ -288,37 +244,28 @@ theorem node_walk_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     exact ih (nodeK_skip hK (by omega)) hz
   | @put s s1 s' rp rp1 rp' added added1 i i1 row res cell put count step rest ih =>
     intro hK hz
-    have hg : StoreGood MI config s := by obtain ⟨A, hA, -⟩ := hK; exact hA.good
+    have moves := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec put
+    refine ih (step ▸ nodeK_once MI hlaw length hK (DnsResponderLookupBuilt.node_at_lt cell) (fun hil => ?_) put)
+      (by rw [DnsResponderLookupBuilt.Keeps.zones_len moves.keeps]; exact hz)
+    obtain ⟨_, hA, -⟩ := hK
     cases cell with
     | taken lt read selects taken octets view owner =>
-      obtain ⟨hil, y, hrec, hrow⟩ := row_view MI hlaw (hg.toW MI none) i lt
+      obtain ⟨_, _, hrec, -⟩ := row_view MI hlaw (hA.good.toW MI none) i lt
       rw [hrec, ok.injEq] at read; subst read
-      have hcz : ((recordRows MI s)[i.val]'hil).zone = z := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at taken; exact taken.1
-      have step1 : ∀ {hm1 : Moves MI rp.staged.val s rp s1 rp1}, NodeK MI config held z fresh s1 rp1 (i.val + 1) →
-          ∀ st, res = .Ok st → ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
-        intro hm1 hK1
-        obtain ⟨-, -, erl, ezl⟩ := DnsResponderLookupExact.keeps_rows MI hm1.keeps
-        exact ih (by rw [step]; exact hK1) (by rw [ezl]; exact hz)
-      cases put with
-    | add isFresh add =>
-      obtain ⟨hm1, hK1⟩ := nodeK_fresh MI hlaw hK isFresh lt hil hcz add _ rfl
-      exact step1 (hm1 := hm1) hK1
-    | once notFresh once =>
-      obtain ⟨hm1, hK1⟩ := nodeK_once MI hlaw hK (by rw [notFresh]; simp) lt once rfl
-      exact step1 (hm1 := hm1) hK1
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at taken
+      exact taken.1
   | full cell put => exact fun _ _ st h => by cases h
   | nodata past neg =>
     intro hK hz st hst
     obtain ⟨A, hA, hnd, -⟩ := hK
     obtain ⟨-, hn1⟩ := DnsResponderLookupNegative.negative_ainv MI hlaw hA (by simp [rank]) _ hz _ neg
     obtain ⟨I1, -⟩ := hn1 (doneOr_ok hst)
-    exact ⟨_, A, I1, hnd⟩
+    exact ⟨_, _, I1, hnd⟩
   | answered past some addl =>
     intro hK hz st hst
     obtain ⟨A, hA, hnd, -⟩ := hK
     obtain ⟨-, hn1⟩ := DnsResponderLookupNegative.additional_ainv MI hlaw hA addl
-    exact ⟨_, A, hn1 (doneOr_ok hst), hnd⟩
+    exact ⟨_, _, hn1 (doneOr_ok hst), hnd⟩
 
 /-- `node` at the name `m`, no CNAME of the answer section owned by `m`
 (`followed` said no): no two copies of one RR in the answer section after
@@ -333,12 +280,8 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     ∀ st, r = .Ok st → ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
   intro st hst
   obtain ⟨hnext, -⟩ := DnsResponderLookupExact.node_ainv MI hlaw hI z at_ len hz m hmv hm h
-  have hK0 : ∀ fresh : Bool, (fresh = true → rp.answers = 0#usize) →
-      NodeK MI config held z fresh s rp (0#usize).val := by
-    intro fresh hf
-    refine ⟨A, hI, hnd, fun hft b hb => ?_⟩
-    have hl : A.length = 0 := by rw [ainv_len hI, hf hft]; rfl
-    exact absurd (List.length_pos_of_mem hb) (by omega)
+  have hK0 : NodeK MI config held z A s rp (0#usize).val :=
+    ⟨[], (List.append_nil A).symm ▸ hI, (List.append_nil A).symm ▸ hnd, nofun⟩
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
   | .cname (d := d) (row := row) .. =>
     have hNx392 := hnext d row.data_len rfl
@@ -357,9 +300,9 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     exact hnc x hx hx5 (DnsResponderStore.eqv_trans heq hym)
   | .cnameFull .. | .unheld .. => cases hst
   | .noCname (walk := walk) .. =>
-    exact node_walk_nd MI hlaw walk (hK0 _ (fun hf => by simpa using hf)) hz st hst
+    exact node_walk_nd MI hlaw hI.answers walk hK0 hz st hst
   | .data (walk := walk) .. =>
-    exact node_walk_nd MI hlaw walk (hK0 _ (fun hf => by simpa using hf)) hz st hst
+    exact node_walk_nd MI hlaw hI.answers walk hK0 hz st hst
 
 /-! ## The wildcard -/
 

@@ -168,11 +168,11 @@ theorem addrOf_of_at (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 `six`, AAAA) RR held for `tn` in class `cls`; nothing else changes. -/
 theorem addresses_of_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {rows : List responder.RecordRow} {o : Dns.Bytes}
-    {t : Usize} {tn : Dns.Name} (htv : tn.Valid) {six : Bool} {cls : U16} {part : responder.resolve.Part}
+    {t first stop : Usize} {tn : Dns.Name} (htv : tn.Valid) {six : Bool} {cls : U16} {part : responder.resolve.Part}
     (hpart : part = .Glue ∨ part = .Extra) {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {i : Usize} {r : core.result.Result Unit responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp') :
     ∀ L, RState MI config held rows o s rp L → L.Open part →
       DnsResponderLookupExact.StagedName MI s rp t tn →
       SameHead rp rp' ∧ (r = .Ok () → ∃ L', RState MI config held rows o s' rp' L' ∧ L'.Open part ∧
@@ -180,8 +180,8 @@ theorem addresses_of_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   induction w with
   | done past => intro L hS ho hm; exact ⟨SameHead.refl _, fun _ => ⟨L, hS, ho, Grows.refl _ _ _⟩⟩
   | pass at_ step rest ih => exact ih
-  | present at_ rrset record inReply step rest ih => exact ih
-  | added at_ rrset record add step rest ih =>
+  | present at_ answered there inReply step rest ih => exact ih
+  | added at_ answered there add step rest ih =>
     intro L hS ho hm
     have addr := addrRow_of_test MI hlaw hS.good part _ at_.lt at_.read at_.isWanted
     obtain ⟨hm1, e1, hadd⟩ := add_ref MI hlaw hS part ho _ at_.lt addr add
@@ -194,7 +194,7 @@ theorem addresses_of_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     refine ⟨e1.trans hs, fun hok => ?_⟩
     obtain ⟨L', S', ho', hg'⟩ := hr hok
     exact ⟨L', S', ho', (grows_add hpart L hP).trans hg'⟩
-  | full at_ rrset record add =>
+  | full at_ answered there add =>
     intro L hS ho hm
     have addr := addrRow_of_test MI hlaw hS.good part _ at_.lt at_.read at_.isWanted
     obtain ⟨-, e1, -⟩ := add_ref MI hlaw hS part ho _ at_.lt addr add
@@ -351,7 +351,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         simp [DnsEffect.Responder.Resolve.takenB, hkind] at taken <;> simp [taken]
     have hm := stagedName_of MI hb.stage_ref hatd
     obtain ⟨hs1, hI1⟩ := addresses_of_walk_ref MI hlaw htv (by rw [hgp]; exact hpart)
-      (DnsEffect.Responder.Resolve.addresses_of_walk MI _ _ _ _ _ _ _ _ _ addrs).choose_spec L hS
+      (DnsEffect.Responder.Resolve.addresses_of_walk MI _ _ _ _ _ _ _ _ _ addrs).choose_spec.choose_spec.choose_spec L hS
       (by rw [hgp]; exact ho) hm
     obtain ⟨L1, S1, ho1, hg1⟩ := hI1 rfl
     rw [hgp] at ho1 hg1
@@ -386,7 +386,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     rw [hxr, show Dns.flatRData (.ns tn) = tn.flat from rfl] at hatd
     have hm := stagedName_of MI hb.stage_ref hatd
     obtain ⟨hs1, -⟩ := addresses_of_walk_ref MI hlaw htv (by rw [hgp]; exact hpart)
-      (DnsEffect.Responder.Resolve.addresses_of_walk MI _ _ _ _ _ _ _ _ _ addrs).choose_spec L hS
+      (DnsEffect.Responder.Resolve.addresses_of_walk MI _ _ _ _ _ _ _ _ _ addrs).choose_spec.choose_spec.choose_spec L hS
       (by rw [hgp]; exact ho) hm
     exact ⟨hs1, fun h => by cases h⟩
 

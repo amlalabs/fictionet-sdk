@@ -32,7 +32,8 @@ def responder.RecordRow.EMPTY : responder.RecordRow :=
     «class» := 0#u16,
     ttl := 0#u32,
     data := 0#usize,
-    data_len := 0#usize
+    data_len := 0#usize,
+    cut := false
   }
 
 end fictionet_engine_dns

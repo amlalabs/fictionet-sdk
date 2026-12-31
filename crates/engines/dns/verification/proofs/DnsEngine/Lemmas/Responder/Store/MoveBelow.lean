@@ -2,7 +2,6 @@ import DnsEngine.Lemmas.Responder.Store.RulesOf
 import DnsEngine.Lemmas.Responder.Store.SameData
 import DnsEngine.Lemmas.Responder.Store.Shared
 import DnsEngine.Effect.Responder.Store.MoveBelow
-import DnsEngine.Effect.Responder.Store.SetRow
 
 /-! # The rows `move_below` gives another zone
 
@@ -69,24 +68,6 @@ theorem Moved.none (s : responder.Server M Z R B O S X) (on : Dns.Name) (dst : U
   rows := (List.map_id'' (fun _ => moveRow_not fun _ _ h => Option.some_ne_none _ h.1.symm) _).symm
   kept := ⟨_, rfl⟩
   cap := rfl
-
-/-- `set_row` of a row in use writes it. -/
-theorem set_row_spec (hlaw : DnsResponderArena.MemoryLawful MI) {s t : responder.Server M Z R B O S X}
-    {i : Usize} {row : responder.RecordRow} (h : responder.store.Server.set_row MI s i row = ok t) :
-    ∃ rs, t = { s with arenas := { s.arenas with records := rs } } ∧
-      listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst rs =
-        (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).set i.val row := by
-  match (DnsEffect.Responder.Store.set_row_effect MI s i row t).mp h with
-  | .mk (rows := rows) (rows' := r1) (back := back) (open_ := hm) (write := hw) =>
-    obtain ⟨hr, hb⟩ := mut_ok hlaw.records hm
-    have hi : i.val < rows.length := by
-      by_contra hno
-      simp [Slice.update, List.getElem?_eq_none (Nat.not_lt.mp hno)] at hw
-    obtain ⟨r2, hr2, hr1v⟩ := Library.ok_of_spec (Slice.update_spec rows i row hi)
-    rw [hw, ok.injEq] at hr2
-    subst hr2
-    refine ⟨_, rfl, ?_⟩
-    rw [listOf_ok _ _ _ (hb r1 (by rw [hr1v]; simp [Slice.length])), listOf_ok _ _ _ hr, hr1v, Slice.set_val_eq]
 
 /-- `move_below`: the rows of zone `src` strictly below `on` are in zone `dst`. -/
 theorem move_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {s t : responder.Server M Z R B O S X}
@@ -287,7 +268,7 @@ theorem good_moved {config : responder.Config} {w : Option Nat} (hg : StoreGoodW
       rw [show blockedRows MI t = blockedRows MI s by rw [ht]; rfl, hL, hv.octets, hheld]
       exact hg.blocked
     apart := by
-      have still : ∀ r, ∃ z, moveRow (octetsOf MI s) on up dst r = { r with zone := z } := fun r => by
+      have still : ∀ r, ∃ z, moveRow (octetsOf MI s) on up dst r = { r with zone := z, cut := r.cut } := fun r => by
         unfold moveRow; split <;> exact ⟨_, rfl⟩
       rw [h.rows]
       intro a ha b hb
@@ -296,7 +277,7 @@ theorem good_moved {config : responder.Config} {w : Option Nat} (hg : StoreGoodW
       obtain ⟨_, ea⟩ := still a
       obtain ⟨_, eb⟩ := still b
       rw [ea, eb]
-      exact (((hg.apart a old b old').moved _).symm.moved _).symm
+      exact (((hg.apart a old b old').moved _ _).symm.moved _ _).symm
     apex := fun p hp hw => ?_ }
   · rw [h.rows] at hr'
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'

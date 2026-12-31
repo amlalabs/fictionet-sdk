@@ -64,39 +64,43 @@ theorem ZoneAdded.only {config : responder.Config} {s s' : responder.Server M Z 
   · exact .inr ⟨by rw [isNs.type, fin16_val, NS_val]; rfl, isNs.owner⟩
 
 /-- The zone gets its NS record. -/
-theorem MadeZone.added (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s s2 s3 : responder.Server M Z R B O S X}
+theorem MadeZone.added (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s s2 s3 s4 : responder.Server M Z R B O S X}
     (hg : StoreGood MI config s) {origin : Slice U8} {on : Dns.Name} {cls : U16} {soaTtl : U32} {soa : records.Soa} {outer : Option Usize}
     (made : MadeZone MI config s s2 origin on cls soaTtl soa outer) {ns : records.Record} (named : IsName ns.owner on)
-    (isNs : ns.data.kind = ok responder.store.NS) (add : responder.store.Server.add_record MI s2 s.zones_len ns = ok (.Ok (), s3)) :
-    StoreGood MI config s3 ∧ ZoneAdded MI s s3 on cls soaTtl soa ns := by
+    (isNs : ns.data.kind = ok responder.store.NS) (add : responder.store.Server.add_record MI s2 s.zones_len ns = ok (.Ok (), s3))
+    (mark : responder.store.Server.mark_cuts MI s3 s.zones_len = ok s4) :
+    StoreGood MI config s4 ∧ ZoneAdded MI s s4 on cls soaTtl soa ns := by
   have hgw := hg.toW MI none
   have count := zoneRows_length MI hgw
-  obtain ⟨good3, out, cuts3⟩ := add_record_goodW MI hlaw made.good s.zones_len ns named isNs _ add
-  have rows3 : zoneRows MI s3 = zoneRows MI s2 := by simp only [zoneRows, out.grows.zones, out.grows.zones_len]
-  have octets := frame_trans made.octets out.grows.octets (by rw [made.octets_len]; omega)
-  have view := org_extend MI made.good [] (rows3.trans (List.append_nil _).symm) out.grows.octets
   obtain ⟨inUse, org, cls_⟩ := made.apex MI count
+  obtain ⟨good3, out3, cuts3, marked3⟩ := add_record_goodW MI hlaw made.good made.marked s.zones_len ns named isNs _ add
+  have ⟨same, marked⟩ := mark_cuts_spec hlaw good3 (by simpa only [zoneRows, out3.grows.zones, out3.grows.zones_len] using inUse) marked3 mark
+  have good := same.good good3
+  have out := out3.remarked same
+  have rows : zoneRows MI s4 = zoneRows MI s2 := by simp only [zoneRows, out.grows.zones, out.grows.zones_len]
+  have octets := frame_trans made.octets out.grows.octets (by rw [made.octets_len]; omega)
+  have view := org_extend MI made.good [] (rows.trans (List.append_nil _).symm) out.grows.octets
   rw [← (view _ inUse).1] at org
   obtain ⟨x, isSoa, tookSoa⟩ := made.held
   obtain ⟨y, isNs', tookNs⟩ := out.took rfl
-  refine ⟨StoreGood.ofCuts MI good3 (fun p hp hw => ?_) (cuts3 made.cuts), {
+  refine ⟨StoreGood.ofCuts MI good (fun p hp hw => ?_) ((cuts3 made.cuts).of_view MI same.view) marked, {
     sections := out.grows.sections.trans made.sections
     room := made.room.trans MI out.grows.room
     octets
     octets_len := by
-      have mark := out.octets_len
+      have length := out.octets_len
       have soaLength := made.octets_len
-      simp only [wireOf, List.length_map] at mark
+      simp only [wireOf, List.length_map] at length
       omega
-    one := by rw [rows3, made.zones]; simp
-    old := org_extend MI hgw _ (rows3.trans made.zones) octets
+    one := by rw [rows, made.zones]; simp
+    old := org_extend MI hgw _ (rows.trans made.zones) octets
     origin := count ▸ org
     rclass := by rw [count, (view _ inUse).2, cls_]
     held := ⟨x, y, _, isSoa, tookSoa, cls_ ▸ isNs', tookNs⟩ }⟩
   obtain rfl := Option.some.inj hw
   obtain ⟨y, mem, type, owner⟩ := (out.added rfl).holds
-  rw [← org, orgOf_eq MI s3 hp] at owner
-  exact apexNs_iff.mpr ⟨y, { mem, owner, rclass := ((good3.zones _ (zoneOf_mem MI s3 _ hp)).in_zone y mem).1,
+  rw [← org, orgOf_eq MI s4 hp] at owner
+  exact apexNs_iff.mpr ⟨y, { mem, owner, rclass := ((good.zones _ (zoneOf_mem MI s4 _ hp)).in_zone y mem).1,
                              type := by rw [type, fin16_val, NS_val]; rfl }⟩
 
 /-- The zone does not get its NS record, and what `add_zone` puts back is what `s` held. -/
@@ -110,7 +114,7 @@ theorem MadeZone.refused (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     StoreGood MI config s4 ∧ dataOf MI s4 = dataOf MI s ∧ SameRoom MI s s4 ∧ Frame (octetsOf MI s) (octetsOf MI s4) s.octets_len.val ∧
       s4.octets_len = s.octets_len := by
   have hgw := hg.toW MI none
-  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw made.good s.zones_len ns named isNs _ add
+  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw made.good made.marked s.zones_len ns named isNs _ add
   have kept := out.kept why rfl
   have room3 := made.room.trans MI kept.room
   set s3' : responder.Server M Z R B O S X :=
@@ -157,7 +161,7 @@ theorem MadeZone.refused (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
   have room4 : SameRoom MI s s4 := room3.trans MI ⟨by rw [hs4], hback.cap, by rw [hs4]; rfl, by rw [hs4], by rw [hs4], by rw [hs4]⟩
   refine ⟨StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR (by simp only [blockedRows, room4.blocked, room4.blocked_len]) (by rw [hs4]) (by rw [hs4])
     room4.blocked_len (by rw [hs4]) room4.zones room4.records (by rw [room4.blocked]) eF4 room4.octets ?_ ?_) (fun _ _ h => by cases h)
-    (Cuts.of_view MI view (Cuts.of_good MI hg)), view.same MI (room4.names MI hgw eF4), room4, eF4, by rw [hs4]⟩
+    (Cuts.of_view MI view (Cuts.of_good MI hg)) (hg.marked.of_frame MI hgw eZ eR eF4), view.same MI (room4.names MI hgw eF4), room4, eF4, by rw [hs4]⟩
   all_goals rw [hs4]
   · exact kept.config.trans made.config_eq
   · intro st hst
@@ -190,13 +194,14 @@ theorem add_zone_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : respon
     obtain ⟨_, -, fits⟩ := zone_room MI room
     have ⟨zones, records⟩ := fits.mp rfl
     have kept := (zone_rows_spec MI hlaw (hg.toW MI none) s.zones_len _ _ _ _ _ zones (by omega) on named.1 named.2 rows).1 _ rfl
-    exact ⟨StoreGood.ofCuts MI (good_of_kept MI (hg.toW MI none) kept) (fun _ _ h => by cases h) (.of_kept MI (hg.toW MI none) kept (.of_good MI hg)),
+    exact ⟨StoreGood.ofCuts MI (good_of_kept MI (hg.toW MI none) kept) (fun _ _ h => by cases h) (.of_kept MI (hg.toW MI none) kept (.of_good MI hg))
+        (hg.marked.of_kept MI (hg.toW MI none) kept),
       kept.room, kept.octets, fun _ _ => kept.data MI (hg.toW MI none), fun _ _ => rfl, nofun⟩
   | .nsFails (placed := placed) (room := room) (made := made) (add := add) (back := back) =>
     have ⟨good, same, room, octets, mark⟩ := (made_zone MI hlaw hg named.1 named.2 placed room made).refused MI hlaw hg named.2 named isNs add back
     exact ⟨good, room, octets, fun _ _ => same, fun _ _ => mark, nofun⟩
-  | .added (placed := placed) (room := room) (made := made) (add := add) .. =>
-    have ⟨good, added⟩ := (made_zone MI hlaw hg named.1 named.2 placed room made).added MI hlaw hg named isNs add
+  | .added (placed := placed) (room := room) (made := made) (add := add) (mark := mark) .. =>
+    have ⟨good, added⟩ := (made_zone MI hlaw hg named.1 named.2 placed room made).added MI hlaw hg named isNs add mark
     exact ⟨good, added.room, added.octets, nofun, nofun, by rintro _ ⟨⟩; exact ⟨rfl, added⟩⟩
 
 end DnsResponderStore

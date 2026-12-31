@@ -3,8 +3,7 @@ import DnsEngine.Effect.Responder.Store.Scan
 /-! # `Server::serves_cut`, the one place proofs read it
 
 `serves_cut` walks the record rows in order and answers true at the first NS
-row of zone `z` whose target is the name at `a` in `x` and whose own owner is a cut
-(`is_cut`); false past the last row. `serves_cut_effect` states the walk as a
+row of zone `z` marked as at a cut whose target is the name at `a` in `x`; false past the last row. `serves_cut_effect` states the walk as a
 `Scan` whose index steps are `ServesCut.Hit` (the row answers) and
 `ServesCut.Pass` (the walk goes on). -/
 
@@ -16,18 +15,18 @@ open DnsEffect.Responder.Store
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
+/-- Row `ns` is an NS row of zone `z`, at a cut. -/
+abbrev ServesCut.IsNs (z : Usize) (ns : responder.RecordRow) : Prop :=
+  (ns.zone = z ∧ ns.kind = responder.store.NS) ∧ ns.cut = true
+
 /-- Record row `i` is `ns`, and whether it is an NS row of zone `z`, at a
 cut, whose target is the name at `a` in `x`. -/
 inductive ServesCut.At (s : responder.Server M Z R B O S X) (z : Usize) (x : Slice U8) (a : Usize) (i : Usize) : Bool → Prop
   | other {ns : responder.RecordRow} (read : responder.store.Server.record MI s i = ok ns)
-      (notNs : ¬ (ns.zone = z ∧ ns.kind = responder.store.NS)) : ServesCut.At s z x a i false
-  | elsewhere {ns : responder.RecordRow} {o : Slice U8} (read : responder.store.Server.record MI s i = ok ns)
-      (isNs : ns.zone = z ∧ ns.kind = responder.store.NS) (octets : responder.store.Server.octets MI s = ok o)
-      (target : zones.same_name o ns.data x a = ok false) : ServesCut.At s z x a i false
+      (notNs : ¬ ServesCut.IsNs z ns) : ServesCut.At s z x a i false
   | target {ns : responder.RecordRow} {o : Slice U8} {b : Bool} (read : responder.store.Server.record MI s i = ok ns)
-      (isNs : ns.zone = z ∧ ns.kind = responder.store.NS) (octets : responder.store.Server.octets MI s = ok o)
-      (target : zones.same_name o ns.data x a = ok true)
-      (cut : responder.store.Server.is_cut MI s z o ns.owner = ok b) : ServesCut.At s z x a i b
+      (isNs : ServesCut.IsNs z ns) (octets : responder.store.Server.octets MI s = ok o)
+      (target : zones.same_name o ns.data x a = ok b) : ServesCut.At s z x a i b
 
 /-- The walk of `serves_cut` from row `i`. -/
 def ServesCut (s : responder.Server M Z R B O S X) (z : Usize) (x : Slice U8) (a : Usize) : Usize → Bool → Prop :=
@@ -55,25 +54,18 @@ private theorem serves_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
       obtain ⟨o, octets, h⟩ := bind_ok_iff.mp h
       obtain ⟨b, target, h⟩ := bind_ok_iff.mp h
       cases b with
-      | false => exact .inr (next (.elsewhere read isNs octets target) h)
-      | true =>
-        obtain ⟨b, cut, h⟩ := bind_ok_iff.mp h
-        cases b with
-        | false => exact .inr (next (.target read isNs octets target cut) h)
-        | true => exact .inl ⟨(DnsEffect.Lib.ok_inj h).symm, .target read isNs octets target cut⟩
+      | false => exact .inr (next (.target read isNs octets target) h)
+      | true => exact .inl ⟨(DnsEffect.Lib.ok_inj h).symm, .target read isNs octets target⟩
     · rename_i notNs
       exact .inr (next (.other read notNs) h)
   · rintro (⟨rfl, at_⟩ | ⟨j, past⟩)
     · cases at_ with
-      | target read isNs octets target cut =>
-        simp only [read, bind_ok, isNs, and_self, octets, target, cut, ↓reduceIte]
+      | target read isNs octets target => simp only [read, bind_ok, ite_yes isNs, octets, target, ↓reduceIte]
     · obtain rfl : j = i1 := usize_eq (past.succ.trans hi1v.symm)
       cases past.pass with
-      | other read notNs => simp only [read, bind_ok, notNs, ↓reduceIte, past.rest]
-      | elsewhere read isNs octets target =>
-        simp only [read, bind_ok, isNs, and_self, octets, target, Bool.false_eq_true, ↓reduceIte, past.rest]
-      | target read isNs octets target cut =>
-        simp only [read, bind_ok, isNs, and_self, octets, target, cut, Bool.false_eq_true, ↓reduceIte, past.rest]
+      | other read notNs => simp only [read, bind_ok, ite_no notNs, past.rest]
+      | target read isNs octets target =>
+        simp only [read, bind_ok, ite_yes isNs, octets, target, Bool.false_eq_true, ↓reduceIte, past.rest]
 
 /-- The effect of `Server::serves_cut`: its walk from row 0. -/
 theorem serves_cut_effect (s : responder.Server M Z R B O S X) (z : Usize) (x : Slice U8) (a : Usize) (v : Bool) :

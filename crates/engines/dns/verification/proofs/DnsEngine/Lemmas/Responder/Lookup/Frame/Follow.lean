@@ -34,10 +34,10 @@ theorem stepIn_doneOr (L : Nat) (r : core.result.Result Unit responder.resolve.F
 
 /-- The walk of `add_once` adds a zone row to the answer unless it is there. -/
 theorem add_once_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {d : Usize}
+    (k L : Nat) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {before d : Usize}
     {row : responder.RecordRow} (hk : k ≤ rp.staged.val) (hL : StageLen MI s L) {n : Usize}
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
-    {rp' : responder.write.Reply} (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp d row n r s' rp') :
+    {rp' : responder.write.Reply} (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp before d row n r s' rp') :
     Moves MI k s rp s' rp' := by
   match w with
   | .present .. => exact Moves.refl MI s rp hk
@@ -46,10 +46,10 @@ theorem add_once_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
   | .full (add := add) .. => exact (add_moves MI hlaw s rp _ d _ k hk L hL add).1
 
 theorem add_once_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (d : Usize)
+    (k L : Nat) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) {before : Usize} (d : Usize)
     (hk : k ≤ rp.staged.val) (hL : StageLen MI s L) {r s' rp'}
-    (h : responder.resolve.Server.add_once MI s rp d = ok (r, s', rp')) : Moves MI k s rp s' rp' := by
-  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp d r s' rp').mp h with
+    (h : responder.resolve.Server.add_once MI s rp before d = ok (r, s', rp')) : Moves MI k s rp s' rp' := by
+  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp before d r s' rp').mp h with
   | mk read walk => exact add_once_walk_moves MI hlaw k L hk hL walk
 
 open DnsEffect.Responder.Resolve in
@@ -113,33 +113,22 @@ theorem dname_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
         exact hnm
       · exact absurd hal dnameStep_missing
 
-/-- Where `node` puts a zone row: `add` or `add_once`. -/
-theorem node_put_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i : Usize} {fresh : Bool}
-    {r : core.result.Result Unit responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
-    {rp1 : responder.write.Reply} (hk : k ≤ rp.staged.val) (hL : StageLen MI s L)
-    (put : DnsEffect.Responder.Resolve.Node.Put MI s rp i fresh r s1 rp1) : Moves MI k s rp s1 rp1 := by
-  match put with
-  | .add (add := add) .. => exact (add_moves MI hlaw s rp _ i _ k hk L hL add).1
-  | .addFull (add := add) .. => exact (add_moves MI hlaw s rp _ i _ k hk L hL add).1
-  | .once (once := once) .. => exact add_once_moves MI hlaw k L s rp i hk hL once
-
 /-- The walk of `node` over the zone rows. -/
 theorem node_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) {z at_ : Usize} {qtype : U16} {fresh : Bool} {s : responder.Server M Z R B O S X}
+    (k L : Nat) {z at_ : Usize} {qtype : U16} {before : Usize} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {added : I32} {i : Usize}
     {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → Moves MI k s rp s' rp' ∧ StepIn L r := by
   match w with
   | .pass (rest := rest) .. => exact node_walk_moves MI hlaw k L rest
   | .put (put := put) (rest := rest) .. =>
     intro hk hL
-    have hm1 := node_put_moves MI hlaw k L hk hL put
+    have hm1 := add_once_moves MI hlaw k L _ _ _ hk hL put
     obtain ⟨hm2, hs2⟩ := node_walk_moves MI hlaw k L rest hm1.staged (hm1.keeps.stageLen hL hlaw)
     exact ⟨hm1.trans hm2, hs2⟩
-  | .full (put := put) .. => intro hk hL; exact ⟨node_put_moves MI hlaw k L hk hL put, stepIn_err L _⟩
+  | .full (put := put) .. => intro hk hL; exact ⟨add_once_moves MI hlaw k L _ _ _ hk hL put, stepIn_err L _⟩
   | .nodata (neg := neg) .. =>
     intro hk hL; exact ⟨negative_moves MI hlaw _ _ z _ k hk L hL neg, stepIn_doneOr L _⟩
   | .answered (addl := addl) .. =>

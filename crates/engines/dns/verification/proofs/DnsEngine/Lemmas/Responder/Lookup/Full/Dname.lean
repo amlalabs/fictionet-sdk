@@ -135,9 +135,10 @@ theorem dname_full (law : DnsResponderArena.MemoryLawful MI) (saying : Saying MI
         · exact unled x mem isCname
         · exact absurd (type.symm.trans isCname) (by decide)
   have once {r : core.result.Result Unit responder.resolve.Full} {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-      (run : responder.resolve.Server.add_once MI s rp d = ok (r, s1, rp1)) :
+      (run : responder.resolve.Server.add_once MI s rp rp.answers d = ok (r, s1, rp1)) :
       Comes most demand (fun _ => ∃ L', Unled MI config most demand held m s rp L' s1 rp1) r := by
-    cases DnsResponderLookupNoDup.add_once_adds law saying.good saying.built read rowOk run with
+    obtain ⟨_, _, built⟩ := saying.built
+    cases DnsResponderLookupNoDup.add_once_adds law saying.good saying.built List.prefix_rfl built.answers_len read rowOk run with
     | present => exact .on ⟨L, .refl MI s rp le_rfl, saying, inv, unled⟩
     | added new add =>
       cases next new add with

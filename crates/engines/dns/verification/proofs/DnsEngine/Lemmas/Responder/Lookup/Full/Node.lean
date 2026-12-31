@@ -53,15 +53,11 @@ theorem node_full (law : DnsResponderArena.MemoryLawful MI) (saying : Saying MI 
   have walk {w : U16} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
       (notLed : ∀ y, ¬ Leads MI s rp.qtype z m y)
       (answered : responder.resolve.Server.answered_type MI s rp z at_ = ok (.Ok w))
-      (walk : Node.Walk MI z at_ w (rp.answers = 0#usize) s rp 0#i32 0#usize r s' rp') :
+      (walk : Node.Walk MI z at_ w rp.answers s rp 0#i32 0#usize r s' rp') :
       Comes most demand (After MI config most demand s' rp') r := by
-    refine node_walk_full law valid walk (saying.mono (Nat.zero_le _)) staged isZone (.start fun x mem => ?_)
-      (owed.data notLed (answered_type_spec MI law good z at_ m valid staged answered))
     obtain ⟨_, _, built⟩ := saying.built
-    have := List.length_pos_of_mem mem
-    have := built.answers_len
-    exact decide_eq_false fun none_ => by have : rp.answers.val = 0 := by simp [none_]
-                                          omega
+    exact node_walk_full law valid walk (saying.mono (Nat.zero_le _)) staged isZone built.answers_len List.prefix_rfl (.start fun _ => id)
+      (owed.data notLed (answered_type_spec MI law good z at_ m valid staged answered))
   cases (node_effect ..).mp run with
   | cname beside wanted view first add =>
     cases led beside wanted view first add with

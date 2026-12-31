@@ -181,13 +181,13 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   have hg := hI.good
   obtain ⟨b', hb', hbiff⟩ := beside_answers_spec MI hlaw hg z at_ rp.qtype m hmv hm
   -- the walk over the zone rows: the rows `w` selects at `m`, then Done
-  have hwalk : ∀ {w : U16} {fresh : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full} {s' rp'},
-      DnsEffect.Responder.Resolve.Node.Walk MI z at_ w fresh s rp 0#i32 0#usize res s' rp' →
+  have hwalk : ∀ {w : U16} {res : core.result.Result responder.resolve.Step responder.resolve.Full} {s' rp'},
+      DnsEffect.Responder.Resolve.Node.Walk MI z at_ w rp.answers s rp 0#i32 0#usize res s' rp' →
       res = .Ok .Done →
       ∃ Bs ph, NodeSel MI config held A Bs ph (recordRows MI s) (octetsOf MI s) z w m rp s' rp' := by
-    intro w fresh res s' rp' walk hdone
+    intro w res s' rp' walk hdone
     have hI' : AInv MI config held .Answer (A ++ []) s rp := by simpa using hI
-    obtain ⟨-, Bs, ph, E⟩ := node_walk_ainv MI hlaw hmv A (recordRows MI s) (octetsOf MI s) rp walk [] hI' hz hm
+    obtain ⟨-, Bs, ph, E⟩ := node_walk_ainv MI hlaw hmv A (recordRows MI s) (octetsOf MI s) rp hI.answers.ge walk [] hI' hz hm
       rfl rfl (SameHead.refl rp) (fun x hx => by simp at hx) (fun r0 hr0 => by simp at hr0) _ hdone
     exact ⟨Bs, ph, E⟩
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
@@ -661,7 +661,7 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
   | .onceFull .. => exact ⟨fun h => (by cases h), fun a l h => (by cases h)⟩
   | .long (reply1 := rp1) (row := row) (pre := pre) (t := tt) (once := once) (shape := shape)
       (newLen := newLen) (tooLong := tooLong) .. =>
-    obtain ⟨hsh1, hm1, hadd1⟩ := add_once_ainv MI hlaw hI d hd once
+    obtain ⟨hsh1, hm1, hadd1⟩ := add_once_ainv MI hlaw hI hI.answers.ge d hd once
     obtain ⟨hil', y', hy', hcase⟩ := hadd1 rfl
     rw [hrow.rr, Option.some.injEq] at hy'; subst hy'
     obtain ⟨A1, hA1, I1⟩ : ∃ A1, ((A1 = A ∧ ∃ x ∈ A, Dns.SameRR x y) ∨ A1 = A ++ [y]) ∧
@@ -684,7 +684,7 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
     rw [hlen]; rw [DnsEffect.Responder.Names.NAME_MAX_val] at tooLong; exact tooLong
   | .short (s1 := s1) (reply1 := rp1) (row := row) (pre := pre) (t := tt) (once := once) (shape := shape)
       (newLen := newLen) (fits := fits) (tail := tail) .. =>
-  obtain ⟨hsh1, hm1, hadd1⟩ := add_once_ainv MI hlaw hI d hd once
+  obtain ⟨hsh1, hm1, hadd1⟩ := add_once_ainv MI hlaw hI hI.answers.ge d hd once
   obtain ⟨hil', y', hy', hcase⟩ := hadd1 rfl
   rw [hrow.rr, Option.some.injEq] at hy'; subst hy'
   obtain ⟨A1, hA1, I1⟩ : ∃ A1, ((A1 = A ∧ ∃ x ∈ A, Dns.SameRR x y) ∨ A1 = A ++ [y]) ∧

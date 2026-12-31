@@ -53,7 +53,7 @@ def responder.resolve.Server.dname
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
   let (r, self1, reply1) ←
-    responder.resolve.Server.add_once MemoryInst self reply d
+    responder.resolve.Server.add_once MemoryInst self reply reply.answers d
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>

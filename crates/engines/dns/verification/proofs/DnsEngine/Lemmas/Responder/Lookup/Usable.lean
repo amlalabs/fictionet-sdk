@@ -27,21 +27,6 @@ theorem usableNow_keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : 
 
 variable (MI : responder.Memory M Z R B O S X) {config : responder.Config} {s : responder.Server M Z R B O S X}
 
-/-- `is_cut`: whether the name is a cut of the zone. -/
-theorem is_cut_rfc (hlaw : DnsResponderArena.MemoryLawful MI) {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
-    (hzl : z.val < (zoneRows MI s).length) (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes)
-    (hv : n.Valid) (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) {b : Bool}
-    (h : responder.store.Server.is_cut MI s z x a = ok b) :
-    b = true ↔ ∃ c ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.cuts, Dns.Name.Equiv n c := by
-  have hz : z.val < s.zones_len.val := zoneRows_length MI hg ▸ hzl
-  cases (DnsEffect.Responder.Store.is_cut_effect MI s z x a b).mp h with
-  | noCut cut =>
-    have none_ := DnsResponderLookupChain.cut_of_none MI hlaw hg z hz x a n rest hv hx hzl cut
-    exact ⟨nofun, fun ⟨c, hc, he⟩ => (none_ c hc (below_of_eqv he)).elim⟩
-  | cut cut owned =>
-    exact cut_owned_iff MI hlaw hg z hz x a n rest hv hx _ hzl
-      (DnsResponderLookupNegative.origin_at MI hg z.val hzl) cut owned
-
 /-- `ns` is an NS RR of the zone at one of its cuts, and its target is `host`. -/
 structure Serves (z : Dns.Zone) (host : Dns.Name) (ns : Dns.RR) (t : Dns.Name) : Prop where
   target : ns.rdata = .ns t
@@ -77,27 +62,27 @@ theorem serves_at (hlaw : DnsResponderArena.MemoryLawful MI) (hg : StoreGood MI 
     obtain ⟨rest, octets⟩ := drop_of_at' (x := o) (b := t.flat)
       (by rw [← hov]; exact at_of_slice (hns.flat.trans (by rw [rdata]; rfl)))
     exact ⟨t, rdata, DnsEngineNames.zones_same_name_rfc o x _ _ t host _ _ valid hv octets hx⟩
+  -- and is marked if it is at a cut
+  have atCut (isNs : ((recordRows MI s)[j.val]'hjl).zone = z ∧ ((recordRows MI s)[j.val]'hjl).kind = responder.store.NS) :
+      ((recordRows MI s)[j.val]'hjl).cut = true ↔
+        ∃ c ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.cuts, Dns.Name.Equiv ns.name c := by
+    have marked := hg.marked _ (List.getElem_mem hjl) isNs.2 ns hns.rr nofun
+    rwa [isNs.1, cutsAt_eq MI s hzl] at marked
   rw [isRow]
   cases at_ with
   | other read notNs =>
     obtain rfl := DnsEffect.Lib.ok_inj (hread.symm.trans read)
-    refine ⟨nofun, fun ⟨hz, t, serves⟩ => (notNs ⟨hz, UScalar.eq_of_val_eq ?_⟩).elim⟩
-    rw [← type, type_of_ns fits serves.target, NS_val]
-  | elsewhere read isNs octets same =>
+    refine ⟨nofun, fun ⟨hz, t, serves⟩ => ?_⟩
+    have isNs : _ = responder.store.NS := UScalar.eq_of_val_eq (type.symm.trans ((type_of_ns fits serves.target).trans NS_val.symm))
+    exact (notNs ⟨⟨hz, isNs⟩, (atCut ⟨hz, isNs⟩).mpr serves.atCut⟩).elim
+  | target read isNs octets same =>
     obtain rfl := DnsEffect.Lib.ok_inj (hread.symm.trans read)
     obtain rfl := DnsEffect.Lib.ok_inj (ho.symm.trans octets)
-    obtain ⟨t, rdata, b, same', iff⟩ := target isNs.2
+    obtain ⟨t, rdata, b, same', iff⟩ := target isNs.1.2
     obtain rfl := DnsEffect.Lib.ok_inj (same'.symm.trans same)
-    refine ⟨nofun, fun ⟨_, t', serves⟩ => ?_⟩
+    refine ⟨fun yes => ⟨isNs.1.1, t, rdata, (atCut isNs.1).mp isNs.2, eqv_symm (iff.mp yes)⟩, fun ⟨_, t', serves⟩ => ?_⟩
     obtain rfl : t = t' := by have := rdata.symm.trans serves.target; injection this
     exact iff.mpr (eqv_symm serves.host)
-  | target read isNs octets same cut =>
-    obtain rfl := DnsEffect.Lib.ok_inj (hread.symm.trans read)
-    obtain rfl := DnsEffect.Lib.ok_inj (ho.symm.trans octets)
-    obtain ⟨t, rdata, b, same', iff⟩ := target isNs.2
-    obtain rfl := DnsEffect.Lib.ok_inj (same'.symm.trans same)
-    rw [is_cut_rfc MI hlaw (hg.toW MI none) z hzl o _ ns.name _ hns.owner.1 (drop_of_nameAt o hov hns.owner) cut]
-    exact ⟨fun atCut => ⟨isNs.1, t, rdata, atCut, eqv_symm (iff.mp rfl)⟩, fun ⟨_, _, serves⟩ => serves.atCut⟩
 
 /-- `serves_cut`: whether `host` is a name server of a cut of zone `z`. -/
 theorem serves_cut_rfc (hlaw : DnsResponderArena.MemoryLawful MI) (hg : StoreGood MI config s) {z : Usize}
@@ -191,12 +176,12 @@ theorem usable_rfc (hlaw : DnsResponderArena.MemoryLawful MI) (hg : StoreGood MI
     obtain ⟨_, here⟩ := drop_of_at (staged _ view)
     obtain rfl := Option.some.inj (best_zone_address MI hlaw hg hzl mem address class_ hv here owner zone)
     exact iff_of_true rfl (.inl fun c hc above =>
-      DnsResponderLookupChain.cut_of_none MI hlaw hgw _ hz _ _ host _ hv here hzl cut c hc (below_trans (below_of_eqv (eqv_symm owner)) above))
+      DnsResponderStore.cut_of_none MI hlaw hgw _ hz _ _ host _ hv here hzl cut c hc (below_trans (below_of_eqv (eqv_symm owner)) above))
   | @cut _ _ i _ view zone cut serves =>
     obtain ⟨_, here⟩ := drop_of_at (staged _ view)
     obtain rfl := Option.some.inj (best_zone_address MI hlaw hg hzl mem address class_ hv here owner zone)
     obtain ⟨hil, r, cand⟩ := (cut_of_spec MI hlaw hgw _ hz _ _ host _ hv here _ hzl
-      (DnsResponderLookupNegative.origin_at MI hgw _ hzl) _ cut i rfl).cand
+      (DnsResponderStore.origin_at MI hgw _ hzl) _ cut i rfl).cand
     -- a cut is above the address, so it can only be the address of a name server
     have under : ¬ ∀ c ∈ (zoneOf MI s row.zone.val ((zoneRows MI s)[row.zone.val]'hzl)).1.cuts,
         ¬ Dns.Name.AtOrBelow y.name c := fun none_ => by

@@ -453,18 +453,6 @@ theorem usize_succ (i : Usize) (h : i.val + 1 ≤ Usize.max) : ∃ i1 : Usize, i
   obtain ⟨i1, hi1, -⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
   exact ⟨i1, hi1, DnsResponderLookupFrame.add_one_val hi1⟩
 
-/-- The origin of held zone `q`, as the spec reads it, is a name in line in
-the octets. -/
-theorem origin_at (MI : responder.Memory M Z R B O S X) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : DnsResponderStore.StoreGoodW MI w config s) (q : Nat)
-    (hq : q < (zoneRows MI s).length) :
-    DnsResponderStore.NameAt (octetsOf MI s) s.octets_len.val ((zoneRows MI s)[q]'hq).origin.val
-      ((zoneRows MI s)[q]'hq).origin_len.val (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin := by
-  obtain ⟨m, hm⟩ := (hg.zoneRowsOk q hq).origin
-  have e : (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin = m := by
-    simp only [zoneOf, DnsResponderStore.nameAt_of hm, Option.getD_some]
-  rw [e]; exact hm
-
 /-- What `best_zone` reads of a zone row's origin: whether the name at `a`
 in `x` is at or below it (`c`), and its label count (`lab`). -/
 structure OriginRead (x : Slice U8) (a : Usize) (oc : Slice U8) (origin : Usize) (n zo : Dns.Name)
@@ -498,7 +486,7 @@ theorem best_zone_eq (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       OriginRead x a oc ((zoneRows MI s)[q]'hq).origin n (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin
         c lab := by
     intro q hq
-    have hm := origin_at MI (hg.toW MI none) q hq
+    have hm := DnsResponderStore.origin_at MI (hg.toW MI none) q hq
     have hd := DnsResponderStore.drop_of_nameAt oc hov hm
     obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc x oc a _ n _ rest _ hv hm.1 hx hd
     obtain ⟨lab, hlab, hlabv⟩ := DnsEngineNames.zones_labels_rfc oc _ _ _ hm.1 hd
@@ -660,7 +648,7 @@ theorem cut_none_of_contains (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
   | some b =>
     exfalso
     obtain ⟨⟨hj, y, _hcc⟩, -⟩ := DnsResponderStore.cut_of_walk MI hlaw hgw z x a n
-      rest hv hx _ _ _ (origin_at MI (hg.toW MI none) z.val hzl') hcut (by simp) (fun _ j hj => by simp at hj) b rfl
+      rest hv hx _ _ _ (DnsResponderStore.origin_at MI (hg.toW MI none) z.val hzl') hcut (by simp) (fun _ j hj => by simp at hj) b rfl
     have hy := _hcc.rr; have hyz := _hcc.zone_eq; have hyk := _hcc.kind_ns
     have hyb := _hcc.below_origin; have hyne := _hcc.ne_origin; have hny := _hcc.above_name
     have hm : y ∈ zoneRRs MI s z.val :=
@@ -702,6 +690,14 @@ theorem AInv.ofRows {MI : responder.Memory M Z R B O S X} {config : responder.Co
     (d : (dataOf MI s).held = held) {L : Secs} (r : AInvRows MI held ph A s rp L) :
     AInv MI config held ph A s rp :=
   { good := g, data := d, rows := ⟨L, r⟩ }
+
+/-- The reply counts its answers. -/
+theorem AInv.answers {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
+    {ph : responder.resolve.Part} {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    (h : AInv MI config held ph A s rp) : A.length = rp.answers.val := by
+  obtain ⟨_, rows⟩ := h.rows
+  obtain ⟨_, _, at_⟩ := rows.built
+  exact rows.an ▸ at_.answers_len
 
 /-- A reply with no record yet. -/
 theorem AInv.start {MI : responder.Memory M Z R B O S X} {config : responder.Config} {s : responder.Server M Z R B O S X}
@@ -784,19 +780,19 @@ theorem add_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
   exact Or.inl ⟨y, hyh, rfl⟩
 
 theorem addresses_of_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} (t : Usize) (six : Bool) (cls : U16)
+    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} (t : Usize) {first stop : Usize} (six : Bool) (cls : U16)
     (part : responder.resolve.Part) (hpart : 1 ≤ rank part) :
     ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Usize) r s' rp',
       AInv MI config held ph A s rp → rank ph ≤ rank part →
-      DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp' →
+      DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp' →
       SameHead rp rp' ∧ (r = .Ok () → AInv MI config held part A s' rp') := by
   intro ph s rp i r s' rp' hI hph w
   revert hI hph
   induction w generalizing ph with
   | done past => intro hI hph; exact ⟨SameHead.refl _, fun _ => hI.mono hph⟩
   | pass at_ step rest ih => intro hI hph; exact ih ph hI hph
-  | present at_ rrset record inReply step rest ih => intro hI hph; exact ih ph hI hph
-  | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
+  | present at_ answered there inReply step rest ih => intro hI hph; exact ih ph hI hph
+  | @added s s1 s' rp rp1 rp' i i1 d row res at_ answered there add step rest ih =>
     intro hI hph
     cases at_ with
     | wanted lt read wanted octets view owner =>
@@ -805,7 +801,7 @@ theorem addresses_of_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
       obtain ⟨I1, -⟩ := _hadd.on_ok _ rfl
       obtain ⟨hs, hr⟩ := ih part I1 le_rfl
       exact ⟨SameHead.trans ⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩ hs, hr⟩
-  | @full s s1 rp rp1 i row at_ rrset record add =>
+  | @full s s1 rp rp1 i row at_ answered there add =>
     intro hI hph
     cases at_ with
     | wanted lt read wanted octets view owner =>
@@ -820,7 +816,7 @@ theorem addresses_of_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → AInv MI config held (addrPart glue) A s' rp') :=
   addresses_of_walk_ainv MI hlaw t six cls (addrPart glue) (by unfold addrPart; split <;> simp [rank])
-    ph s rp _ r s' rp' hI hph (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec
+    ph s rp _ r s' rp' hI hph (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec.choose_spec.choose_spec
 
 /-- `addresses`' walk keeps `AInv`. -/
 theorem addresses_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

@@ -57,6 +57,6 @@ theorem zone_place_refused (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
       have longest := closest.most k inUse (rclass.trans closest.cls_eq) under
       exact (below_total closest.below under).elim id fun lower => below_eqv (eqv_symm (below_of_length lower longest))
     · rw [cutsAt_eq MI s closest.lt]
-      exact DnsResponderLookupChain.cut_of_none MI hlaw good p (zoneRows_length MI good ▸ closest.lt) origin 0#usize on [] valid here closest.lt cut
+      exact DnsResponderStore.cut_of_none MI hlaw good p (zoneRows_length MI good ▸ closest.lt) origin 0#usize on [] valid here closest.lt cut
 
 end DnsLoaded

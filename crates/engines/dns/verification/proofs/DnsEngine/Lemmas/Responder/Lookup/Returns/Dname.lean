@@ -67,7 +67,7 @@ theorem dname_returns (hlaw : DnsResponderArena.MemoryLawful MI) (inv : Inv MI c
     {z d : Usize} {inRows : d.val < (recordRows MI s).length} {y : Dns.RR} (above : DnameAboveSomeAt MI s z n d inRows y) :
     ∃ r s' rp', responder.resolve.Server.dname MI s rp d at_ length = ok (r, s', rp') := by
   have inUse := above.in_records
-  obtain ⟨r, s1, rp1, once⟩ := add_once_returns hlaw inv inUse
+  obtain ⟨r, s1, rp1, once⟩ := add_once_returns hlaw inv le_rfl inUse
   cases r with
   | Err => exact ⟨_, _, _, (dname_effect ..).mpr (.onceFull once)⟩
   | Ok =>

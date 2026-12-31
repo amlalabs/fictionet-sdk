@@ -148,7 +148,7 @@ theorem mirror_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
         obtain ⟨m0, hm0, hno⟩ := hm.good.blocked br hbr
         rw [nameAt_unique hmn hm0]
         exact hno y' hheld)
-      (fun _ => newDS_ns_only honly hyt) (fun a ha => (hm.good.apart a ha _ (List.getElem_mem hit)).moved _) push
+      (fun _ => newDS_ns_only honly hyt) (fun a ha => (hm.good.apart a ha _ (List.getElem_mem hit)).moved _ _) push
     obtain ⟨rs', n', hu, ho⟩ := push_row_spec MI hlaw t u _ hfit push
     refine { good := hgood, rows := ?_, kept := ⟨n', rs', by rw [hu, ht]⟩, cap := ?_ }
     · rw [succ, hsucc, List.map_append, ← List.append_assoc, ← hm.rows]

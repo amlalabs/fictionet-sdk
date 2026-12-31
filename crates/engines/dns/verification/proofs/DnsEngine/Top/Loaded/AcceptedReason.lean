@@ -72,7 +72,7 @@ theorem record_accepted (hlaw : DnsResponderArena.MemoryLawful MI) (given : Give
   obtain ⟨zone, isZone⟩ := before.loaded passed.inUse
   have after := before.add_record hlaw isZone owner call
   obtain ⟨_, good, _⟩ := after.good
-  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (goodS.toW MI none) handle record named (kind_typeOf _) _ call
+  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (goodS.toW MI none) goodS.marked handle record named (kind_typeOf _) _ call
   obtain ⟨old, x, y, is, mem, copy⟩ := (out.added rfl).copy
   obtain ⟨x', is', took⟩ := out.took rfl
   obtain rfl := is.unique is'

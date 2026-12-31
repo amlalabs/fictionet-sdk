@@ -456,6 +456,11 @@ theorem Cuts.of_kept {config : responder.Config} {s s' : responder.Server M Z R 
     Cuts MI s' :=
   Cuts.of_view MI (.of_kept MI hg hk) hc
 
+/-- A refused call keeps the marks right. -/
+theorem Marked.of_kept {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat} {but : Nat → Dns.Name → Prop}
+    (marked : Marked MI s but) (hg : StoreGoodW MI w config s) (hk : Kept MI s s') : Marked MI s' but :=
+  marked.of_frame MI hg (by simp only [zoneRows, hk.zones, hk.zones_len]) (by simp only [recordRows, hk.records, hk.records_len]) hk.octets
+
 /-- A state with the zone rows and origins of `s`: the view reads the same
 origins and CLASSes. -/
 theorem orgOf_push {s s' : responder.Server M Z R B O S X}

@@ -74,6 +74,7 @@ structure MadeZone (config : responder.Config) (s s2 : responder.Server M Z R B 
     (soaTtl : U32) (soa : records.Soa) (outer : Option Usize) : Prop where
   good : StoreGoodW MI (some s.zones_len.val) config s2
   cuts : Cuts MI s2
+  marked : MarkedW MI (some s.zones_len.val) s2
   room : SameRoom MI s s2
   config_eq : s2.config = s.config
   sections : s2.arenas.sections = s.arenas.sections
@@ -127,10 +128,9 @@ theorem made_zone (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   have hrl0 := recordRows_length MI hgw
   set zrow : responder.ZoneRow := newZoneRow s origin cls with hzrow
   set srow : responder.RecordRow :=
-    { responder.RecordRow.EMPTY with
-      zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin,
+    { zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin,
       kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
-      data_len := Slice.len rdata } with hsrow
+      data_len := Slice.len rdata, cut := false } with hsrow
   have hzrows1 : DnsResponderRun.zoneRows MI s1' = DnsResponderRun.zoneRows MI s ++ [zrow] := by
     show (listOf _ s1.arenas.zones).take i4.val = _
     rw [hout.zones, hi4v, take_set_succ _ _ _ hzroom]; rfl
@@ -250,6 +250,7 @@ theorem made_zone (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   exact {
     good := hg2
     cuts := hc2
+    marked := hnzm.marked MI hg hmv hgive
     room := hout.room.trans MI (s2 := s2) ⟨by rw [hs2], hmv.cap.trans hmir.cap, by rw [hs2]; rfl, by rw [hs2], by rw [hs2], by rw [hs2]⟩
     config_eq := by rw [hs2]; exact hout.config
     sections := by rw [hs2]; exact hout.sections

@@ -12,6 +12,7 @@ public import FictionetEngineDns.Groups.responder_store_Server_cut_partner
 public import FictionetEngineDns.Groups.responder_store_Server_held_loop
 public import FictionetEngineDns.Groups.responder_store_Server_delegation_ok
 public import FictionetEngineDns.Groups.responder_store_Server_record_ok
+public import FictionetEngineDns.Groups.responder_store_Server_mark_cut_loop
 public import FictionetEngineDns.Groups.responder_store_Server_push_row
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -117,24 +118,33 @@ def responder.store.Server.add_staged
                           «class» := z.class,
                           ttl,
                           data := «at»,
-                          data_len := len
+                          data_len := len,
+                          cut := false
                         }
-                    match val with
-                    | none => ok (core.result.Result.Ok (), self4)
-                    | some other =>
-                      let self5 ←
-                        responder.store.Server.push_row MemoryInst self4
-                          {
-                            zone := other,
-                            owner := val1,
-                            owner_len := i3,
-                            kind,
-                            «class» := z.class,
-                            ttl,
-                            data := «at»,
-                            data_len := len
-                          }
-                      ok (core.result.Result.Ok (), self5)
+                    let self5 ←
+                      match val with
+                      | none => ok self4
+                      | some other =>
+                        do
+                        let self6 ←
+                          responder.store.Server.push_row MemoryInst self4
+                            {
+                              zone := other,
+                              owner := val1,
+                              owner_len := i3,
+                              kind,
+                              «class» := z.class,
+                              ttl,
+                              data := «at»,
+                              data_len := len,
+                              cut := false
+                            }
+                        responder.store.Server.mark_cut MemoryInst self6 other
+                          val1
+                    let self6 ←
+                      responder.store.Server.mark_cut MemoryInst self5 zone
+                        val1
+                    ok (core.result.Result.Ok (), self6)
                   else
                     ok (core.result.Result.Err responder.Refusal.Data,
                       { self3 with octets_len := self.octets_len })

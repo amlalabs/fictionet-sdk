@@ -3,7 +3,7 @@ import DnsEngine.Lemmas.Responder.Lookup.Returns.ReplyRows
 
 /-! # `add_once` returns
 
-It compares the row with each record of the answer once. -/
+It compares the row with each of the answer's first records once. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupBuilt
@@ -13,13 +13,13 @@ namespace DnsResponderLookupReturns
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
 
 theorem add_once_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (inv : Inv MI config held .Answer s rp) {d : Usize} (inUse : d.val < s.records_len.val) :
-    ∃ r s' rp', responder.resolve.Server.add_once MI s rp d = ok (r, s', rp') := by
+    (inv : Inv MI config held .Answer s rp) {before d : Usize} (few : before.val ≤ rp.answers.val) (inUse : d.val < s.records_len.val) :
+    ∃ r s' rp', responder.resolve.Server.add_once MI s rp before d = ok (r, s', rp') := by
   obtain ⟨_, _, read, stored⟩ := row_view MI hlaw (inv.good.toW MI none) d inUse
   obtain ⟨_, rows⟩ := inv.rows
   obtain ⟨_, _, at_⟩ := id rows.built
-  have ⟨_, _, _, walk⟩ := DnsEffect.Lib.climb (n := rp.answers.val)
-    (motive := fun n => ∃ r s' rp', AddOnce.Walk MI s rp d ((recordRows MI s)[d.val]) n r s' rp') (by scalar_tac)
+  have ⟨_, _, _, walk⟩ := DnsEffect.Lib.climb (n := before.val)
+    (motive := fun n => ∃ r s' rp', AddOnce.Walk MI s rp before d ((recordRows MI s)[d.val]) n r s' rp') (by scalar_tac)
     (fun _ past => by
       obtain ⟨r, _, _, add, -⟩ := add_row_returns hlaw inv .Answer le_rfl inUse (addrRow_low _ (by simp [rank])) .Own [] nofun
       cases r with

@@ -90,18 +90,22 @@ theorem push_takes (hlaw : DnsResponderArena.MemoryLawful MI) (row : responder.R
   obtain ⟨len, count, -⟩ := usize_succ s.records_len (by scalar_tac)
   exact ⟨_, (push_row_effect ..).mpr (.pushed arena.as_mut (by simpa [UScalar.lt_equiv] using room) write count)⟩
 
-theorem Bare.of_kept (bare : Bare MI n cls s) (kept : Kept MI s s1) : Bare MI n cls s1 := by
-  obtain ⟨w, config, good⟩ := bare.good
-  have view := SameView.of_kept MI good kept
+theorem Bare.of_view (bare : Bare MI n cls s) (good : ∃ w config, StoreGoodW MI w config s1) (view : SameView MI s s1)
+    (blocked_len : s1.blocked_len = s.blocked_len) : Bare MI n cls s1 := by
   obtain ⟨origin, class_, -, rrs⟩ := view.funs
-  exact { good := ⟨w, config, good_of_kept MI good kept⟩, unblocked := kept.blocked_len ▸ bare.unblocked,
+  exact { good, unblocked := blocked_len ▸ bare.unblocked,
           one := { one := view.rows ▸ bare.one.one, origin := origin ▸ bare.one.origin, cls := class_ ▸ bare.one.cls,
                    rrs := rrs ▸ bare.one.rrs } }
 
 theorem Room.of_kept {rows octets : Nat} (room : Room MI rows octets s) (kept : Kept MI s s1) : Room MI rows octets s1 :=
   ⟨by rw [kept.records_len, kept.records]; exact room.rows, by rw [kept.octets_len, kept.octets_length]; exact room.octets⟩
 
-/-- `add_record` takes the record, and there is still room for `rows` records with `octets` octets. -/
+theorem Room.remarked {rows octets : Nat} (room : Room MI rows octets s) (same : Remarked MI s s1) : Room MI rows octets s1 := by
+  have cap := same.cap
+  obtain ⟨_, rfl⟩ := same.kept
+  exact ⟨cap ▸ room.rows, room.octets⟩
+
+/-- `add_record` takes the record, and there is still room for `rows` records with `octets` octets. The zone has no cut. -/
 theorem Bare.add_record (bare : Bare MI n cls s) (hlaw : DnsResponderArena.MemoryLawful MI) {rec : records.Record} {kind : U16}
     {rd : Dns.RData} {rows octets : Nat} (named : IsName rec.owner n) (isKind : rec.data.kind = ok kind)
     (type : kind = responder.store.A ∨ kind = responder.store.NS) (new : ∀ r ∈ zoneRRs MI s 0, r.type.val ≠ kind.val)
@@ -109,37 +113,49 @@ theorem Bare.add_record (bare : Bare MI n cls s) (hlaw : DnsResponderArena.Memor
     (flat : wireOf (dataOctets rec.data) = Dns.flatRData rd) (short : (dataOctets rec.data).length < 2 ^ 16)
     (fits : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val cls.val) rd)
     (room : Room MI (rows + 1) ((nameBytes rec.owner).length + (dataOctets rec.data).length + octets) s) :
-    ∃ s', responder.store.Server.add_record MI s 0#usize rec = ok (.Ok (), s') ∧ Room MI rows octets s' := by
+    ∃ s', responder.store.Server.add_record MI s 0#usize rec = ok (.Ok (), s') ∧ Room MI rows octets s' ∧ Uncut MI s' n := by
   obtain ⟨w, config, good⟩ := bare.good
   match stage_takes hlaw good (write_data_fills rec.data) takes (by have := room.octets; omega) with
   | .mk (s1 := s1) (data := data) wrote isData front kept =>
-  have bare1 := bare.of_kept kept
-  have room1 := room.of_kept kept
   have good1 := good_of_kept MI good kept
+  have view := SameView.of_kept MI good kept
+  have bare1 := bare.of_view ⟨w, config, good1⟩ view kept.blocked_len
+  have room1 := room.of_kept kept
   have data_length : data.length = (dataOctets rec.data).length := congrArg List.length isData
   have more_rows := room1.rows
   have more_octets := room1.octets
   obtain ⟨zr, _, apex⟩ := bare1.apex hlaw
-  have passes := bare1.passes hlaw named.1 named.2 type (by rw [(SameView.of_kept MI good kept).funs.2.2.2]; exact new) ttl data
+  have passes := bare1.passes hlaw named.1 named.2 type (by rw [view.funs.2.2.2]; exact new) ttl data
   match encoded_takes hlaw good1 (x := nameBytes rec.owner) (data := data)
     named.1 named.2 (by rcases type with rfl | rfl <;> [rw [A_eq]; rw [NS_eq]] <;> constructor <;> decide) (apex.cls ▸ class_ne)
     (isData ▸ flat) (by omega) (apex.cls ▸ fits) (by omega) with
   | .mk (at1 := owner) (at2 := at_) (s2 := s2) (stage := stage) (scratch := scratch) first second encode both =>
   have cap := both.octets_cap
   have mark := both.octets_len_val
-  obtain ⟨view, isRows⟩ := ref_ok hlaw.records s1.arenas.records
+  obtain ⟨_, isRows⟩ := ref_ok hlaw.records s1.arenas.records
   rw [listOf_ok _ _ _ isRows] at more_rows
   obtain ⟨need, sum, sum_eq⟩ := Library.usize_add_ok s1.records_len 1#usize (by scalar_tac)
   have row_room : s2.records_len.val < (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s2.arenas.records).length := by
     rw [both.records_len, both.arena_records, listOf_ok _ _ _ isRows]; omega
   obtain ⟨s4, push⟩ := push_takes hlaw
-    { responder.RecordRow.EMPTY with zone := 0#usize, owner, owner_len := Slice.len (nameBytes rec.owner), kind, «class» := zr.class,
-                                     ttl := rec.ttl_s, data := at_, data_len := Slice.len data }
+    { zone := 0#usize, owner, owner_len := Slice.len (nameBytes rec.owner), kind, «class» := zr.class,
+      ttl := rec.ttl_s, data := at_, data_len := Slice.len data, cut := false }
     (s := { s2 with arenas := { s2.arenas with stage }, scratch }) row_room
-  refine ⟨s4, (add_record_effect ..).mpr (.staged wrote isKind ((add_staged_effect MI front ..).mpr (.added
-    (.mk (by simp [← zoneRows_length MI good1, bare1.one.one]) apex.read passes.partner passes.record passes.cuts)
-    (.mk passes.held sum isRows (by simp at more_rows ⊢; scalar_tac)) (.mk first second) encode (by constructor <;> rfl) push))), ?_⟩
   obtain ⟨t, count, rfl, pushed⟩ := push_row_spec MI hlaw { s2 with arenas := { s2.arenas with stage }, scratch } s4 _ row_room push
+  have isOwner := owner_named both named.1 named.2
+  have same : SameView MI s1 s2 := .of_frame MI good1 both.zone_rows both.record_rows both.frame
+  have before := (bare1.of_view ⟨w, config, both.good⟩ same both.blocked_len).uncut hlaw
+  have uncut : Uncut MI _ n := Uncut.other (s := { s2 with arenas := { s2.arenas with stage }, scratch })
+    ⟨before.fits, before.zone, before.rows⟩ (rs := t) (records_len := count)
+    (by rw [pushed.count, pushed.length_eq]; exact row_room) fun row mem isNs => by
+      rw [pushed.rows_eq] at mem
+      rcases List.mem_append.mp mem with old | new
+      · exact before.rows row old isNs
+      · rw [List.mem_singleton.mp new]; exact ⟨_, _, isOwner⟩
+  refine ⟨_, (add_record_effect ..).mpr (.staged wrote isKind ((add_staged_effect MI front ..).mpr (.added
+    (.mk (by simp [← zoneRows_length MI good1, bare1.one.one]) apex.read passes.partner passes.record passes.cuts)
+    (.mk passes.held sum isRows (by simp at more_rows ⊢; scalar_tac)) (.mk first second) encode (by constructor <;> rfl) push
+    (uncut.mark_cut hlaw ⟨_, _, isOwner⟩)))), ?_, uncut⟩
   have records := both.records_len
   have := pushed.count
   exact { rows := by

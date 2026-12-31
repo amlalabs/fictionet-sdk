@@ -42,10 +42,9 @@ structure ZoneRowsOut (s s1 : responder.Server M Z R B O S X) (z : Usize) (origi
         soa := s.records_len }
   records : listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s1.arenas.records =
     (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).set s.records_len.val
-      { responder.RecordRow.EMPTY with
-        zone := z, owner := s.octets_len, owner_len := Slice.len origin,
+      { zone := z, owner := s.octets_len, owner_len := Slice.len origin,
         kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
-        data_len := Slice.len soa }
+        data_len := Slice.len soa, cut := false }
 
 theorem ZoneRowsOut.room {s s1 : responder.Server M Z R B O S X} {z : Usize} {origin : Slice U8} {cls : U16} {soa_ttl : U32} {soa : Slice U8}
     {dat : Usize} (out : ZoneRowsOut MI s s1 z origin cls soa_ttl soa dat) : SameRoom MI s s1 :=
@@ -177,11 +176,11 @@ theorem zone_rows_staged (hlaw : DnsResponderArena.MemoryLawful MI)
     have hzr : zr = { responder.ZoneRow.EMPTY with
         origin := at1, origin_len := Slice.len origin, «class» := cls, soa := sC.records_len } := by
       rw [← zoneRow.origin, ← zoneRow.origin_len, ← zoneRow.cls, ← zoneRow.soa_row]
-    have hrow : row = { responder.RecordRow.EMPTY with
-        zone := z, owner := at1, owner_len := Slice.len origin, kind := responder.store.SOA, «class» := cls,
-        ttl := soa_ttl, data := at2, data_len := Slice.len soa } := by
-      rw [← soaRow.zone, ← soaRow.owner, ← soaRow.owner_len, ← soaRow.kind, ← soaRow.cls, ← soaRow.ttl_,
-        ← soaRow.data_at, ← soaRow.data_len]
+    have hrow : row = { zone := z, owner := at1, owner_len := Slice.len origin, kind := responder.store.SOA, «class» := cls,
+                        ttl := soa_ttl, data := at2, data_len := Slice.len soa, cut := false } := by
+      cases row
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := soaRow
+      rfl
     subst hzr hrow
     obtain ⟨zs2, hzs2, hzs1v⟩ := Library.ok_of_spec (Slice.update_spec zs z _ hzlt)
     rw [hzs1, ok.injEq] at hzs2
@@ -392,10 +391,9 @@ theorem new_zone_good {config : responder.Config}
       origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len }
     with hzrow
   set srow : responder.RecordRow :=
-    { responder.RecordRow.EMPTY with
-      zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin,
+    { zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin,
       kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
-      data_len := Slice.len soa } with hsrow
+      data_len := Slice.len soa, cut := false } with hsrow
   have hmark := hg.sizes.octets
   have hzl0 := zoneRows_length MI (hg.toW MI none)
   have hrl0 := recordRows_length MI (hg.toW MI none)

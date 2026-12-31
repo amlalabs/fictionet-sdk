@@ -103,9 +103,9 @@ there. -/
 theorem add_once_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
-    {d : Usize} (hd : d.val < s.records_len.val) {row : responder.RecordRow} {n : Usize}
+    {before d : Usize} (hd : d.val < s.records_len.val) {row : responder.RecordRow} {n : Usize}
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
-    {rp' : responder.write.Reply} (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp d row n r s' rp') :
+    {rp' : responder.write.Reply} (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp before d row n r s' rp') :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Answer s' rp') := by
   match w with
   | .present .. => exact ⟨SameHead.refl _, fun _ => hI⟩
@@ -123,10 +123,10 @@ theorem add_once_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
 theorem add_once_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
-    (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
-    (h : responder.resolve.Server.add_once MI s rp d = ok (r, s', rp')) :
+    {before : Usize} (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
+    (h : responder.resolve.Server.add_once MI s rp before d = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Answer s' rp') := by
-  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp d r s' rp').mp h with
+  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp before d r s' rp').mp h with
   | mk read walk => exact add_once_walk_inv MI hlaw hI hd walk
 
 /-- Zone row `i` that `node`'s walk takes is a zone row. -/
@@ -136,42 +136,21 @@ theorem node_at_lt {MI : responder.Memory M Z R B O S X} {s : responder.Server M
   match cell with
   | .taken (lt := lt) .. => exact lt
 
-/-- Where `node` puts a zone row keeps the invariant. -/
-theorem node_put_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
-    {i : Usize} (hi : i.val < s.records_len.val) {fresh : Bool}
-    {r : core.result.Result Unit responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
-    {rp1 : responder.write.Reply} (put : DnsEffect.Responder.Resolve.Node.Put MI s rp i fresh r s1 rp1) :
-    (r = .Ok () → Inv MI config held .Answer s1 rp1) ∧ s1.zones_len = s.zones_len := by
-  cases put with
-  | add isFresh add =>
-    have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi (fun a l h => by cases h)
-      (addrRow_low _ (by simp [rank])) add
-    exact ⟨fun _ => (_hadd.on_ok _ rfl).1, (Keeps.zones_len _hadd.moves.keeps)⟩
-  | addFull isFresh add =>
-    have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi (fun a l h => by cases h)
-      (addrRow_low _ (by simp [rank])) add
-    exact ⟨fun h => (by cases h), (Keeps.zones_len _hadd.moves.keeps)⟩
-  | once notFresh once =>
-    obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi once
-    have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec once
-    exact ⟨hadd, (Keeps.zones_len hmv.keeps)⟩
-
 /-- The walk of `node` over the zone rows keeps the invariant. -/
 theorem node_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {fresh : Bool}
+    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {before : Usize}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize}
     {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp') :
     Inv MI config held .Answer s rp → z.val < s.zones_len.val → StepOk MI config held s' rp' r := by
   match w with
   | .pass (rest := rest) .. => exact node_walk_inv MI hlaw rest
   | .put (cell := cell) (put := put) (rest := rest) .. =>
     intro hI hz
-    obtain ⟨I1, hzl⟩ := node_put_inv MI hlaw hI (node_at_lt cell) put
-    exact node_walk_inv MI hlaw rest (I1 rfl) (by rw [hzl]; exact hz)
+    obtain ⟨-, I1⟩ := add_once_inv MI hlaw hI _ (node_at_lt cell) put
+    have moves := add_once_moves MI hlaw 0 _ _ _ _ (Nat.zero_le _) (stageLen_of MI hlaw _).choose_spec put
+    exact node_walk_inv MI hlaw rest (I1 rfl) (by rw [Keeps.zones_len moves.keeps]; exact hz)
   | .full .. => intro _ _; exact stepOk_err MI config held _ _ ()
   | .nodata (neg := neg) .. =>
     intro hI hz

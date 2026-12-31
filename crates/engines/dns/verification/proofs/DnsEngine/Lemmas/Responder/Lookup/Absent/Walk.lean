@@ -112,7 +112,7 @@ theorem zone_is_p (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   rw [hzr, ok.injEq] at hchild; subst hchild
   obtain ⟨oc', hoc', hov⟩ := DnsResponderStore.octets_ok MI hlaw s
   rw [hoc', ok.injEq] at hoc; subst hoc
-  have hm := origin_at MI (hg.toW MI none) b.val hzl
+  have hm := DnsResponderStore.origin_at MI (hg.toW MI none) b.val hzl
   have hd := DnsResponderStore.drop_of_nameAt oc' hov hm
   obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc' st _ at_ _ v _ rest hm.1 hv hd hx
   rw [hsame, ok.injEq] at hres; subst hres
@@ -526,7 +526,7 @@ theorem soa_name (MI : responder.Memory M Z R B O S X) {config : responder.Confi
   subst e
   have h1 := hy'.owner
   rw [hrs', hown, hownl] at h1
-  have h2 := origin_at MI (hg.toW MI none) z hzl
+  have h2 := DnsResponderStore.origin_at MI (hg.toW MI none) z hzl
   have := (DnsResponderStore.nameAt_of h1).symm.trans (DnsResponderStore.nameAt_of h2)
   exact Option.some.inj this
 

@@ -30,5 +30,6 @@ structure responder.RecordRow where
   ttl : Std.U32
   data : Std.Usize
   data_len : Std.Usize
+  cut : Bool
 
 end fictionet_engine_dns

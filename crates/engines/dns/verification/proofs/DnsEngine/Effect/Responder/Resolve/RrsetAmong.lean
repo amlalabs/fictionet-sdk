@@ -1,10 +1,10 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Responder.Resolve.Basic
 
-/-! # `Server::rrset_in_reply`, the one place proofs read it
+/-! # `Server::rrset_among`, the one place proofs read it
 
-Whether the answer holds a record of zone row `row`'s RRset (RFC 2181 5.5:
-then all of it is there): it walks the answer's rows and stops at the first
+Whether a row of the reply from `first` up to `stop` is of zone row `row`'s
+RRset: it walks those rows and stops at the first
 of the same TYPE and CLASS whose owner is `row`'s (`zones::same_name` of the
 stage and the zone octets). The translation hands the loop the server's
 fields one by one; `Walk` reads the server whole. -/
@@ -18,37 +18,37 @@ set_option linter.unusedTactic false
 
 variable {M Z R B O S X : Type}
 
-namespace RrsetInReply
+namespace RrsetAmong
 
-/-- The walk over the answer's rows from `n`, the stage read as `st`. -/
+/-- The walk over the rows from `n` up to `stop`, the stage read as `st`. -/
 inductive Walk (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (reply : responder.write.Reply) (row : responder.RecordRow) (st : Slice U8) : Usize → Bool → Prop
-  | done {n : Usize} (past : reply.answers.val ≤ n.val) : Walk MI s reply row st n false
+    (stop : Usize) (row : responder.RecordRow) (st : Slice U8) : Usize → Bool → Prop
+  | done {n : Usize} (past : stop.val ≤ n.val) : Walk MI s stop row st n false
   | otherType {n n1 : Usize} {r : fictionet_proto_dns.dns_message.Record} {b : Bool}
-      (lt : n.val < reply.answers.val) (read : responder.write.Server.row MI s n = ok r)
+      (lt : n.val < stop.val) (read : responder.write.Server.row MI s n = ok r)
       (differs : ¬ (r.kind = row.kind ∧ r.class = row.class))
-      (step : n1.val = n.val + 1) (rest : Walk MI s reply row st n1 b) :
-      Walk MI s reply row st n b
+      (step : n1.val = n.val + 1) (rest : Walk MI s stop row st n1 b) :
+      Walk MI s stop row st n b
   | otherOwner {n n1 : Usize} {r : fictionet_proto_dns.dns_message.Record} {o : Slice U8} {b : Bool}
-      (lt : n.val < reply.answers.val) (read : responder.write.Server.row MI s n = ok r)
+      (lt : n.val < stop.val) (read : responder.write.Server.row MI s n = ok r)
       (kind : r.kind = row.kind) (class_ : r.class = row.class)
       (octets : responder.store.Server.octets MI s = ok o)
       (owner : zones.same_name st r.name.wire.start o row.owner = ok false)
-      (step : n1.val = n.val + 1) (rest : Walk MI s reply row st n1 b) :
-      Walk MI s reply row st n b
+      (step : n1.val = n.val + 1) (rest : Walk MI s stop row st n1 b) :
+      Walk MI s stop row st n b
   | found {n : Usize} {r : fictionet_proto_dns.dns_message.Record} {o : Slice U8}
-      (lt : n.val < reply.answers.val) (read : responder.write.Server.row MI s n = ok r)
+      (lt : n.val < stop.val) (read : responder.write.Server.row MI s n = ok r)
       (kind : r.kind = row.kind) (class_ : r.class = row.class)
       (octets : responder.store.Server.octets MI s = ok o)
       (owner : zones.same_name st r.name.wire.start o row.owner = ok true) :
-      Walk MI s reply row st n true
+      Walk MI s stop row st n true
 
-/-- What a run of `rrset_in_reply` answered. -/
+/-- What a run of `rrset_among` answered. -/
 inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (reply : responder.write.Reply) (row : responder.RecordRow) : Bool → Prop
+    (first stop : Usize) (row : responder.RecordRow) : Bool → Prop
   | mk {st : Slice U8} {b : Bool}
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-      (walk : Walk MI s reply row st 0#usize b) : Run MI s reply row b
+      (walk : Walk MI s stop row st first b) : Run MI s first stop row b
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -60,28 +60,28 @@ private theorem same_type_true {a b c d : Std.U16} (h1 : a = b) (h2 : c = d) :
     (decide (a = b) && decide (c = d)) = true := by
   simp [h1, h2]
 
-theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
+theorem of_walk {s : responder.Server M Z R B O S X} {stop : Usize}
     {row : responder.RecordRow} {st : Slice U8} {n : Usize} {b : Bool}
-    (walk : Walk MI s reply row st n b) :
-    responder.resolve.Server.rrset_in_reply_loop MI s.zones_len s.records_len s.blocked_len
+    (walk : Walk MI s stop row st n b) :
+    responder.resolve.Server.rrset_among_loop MI s.zones_len s.records_len s.blocked_len
       s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
-      s.arenas.stage s.arenas.sections s.scratch reply row st n = ok b := by
+      s.arenas.stage s.arenas.sections s.scratch stop row st n = ok b := by
   induction walk with
   | @done n past =>
-    unfold responder.resolve.Server.rrset_in_reply_loop
-    have : ¬ n < reply.answers := by scalar_tac
+    unfold responder.resolve.Server.rrset_among_loop
+    have : ¬ n < stop := by scalar_tac
     simp only [this, ↓reduceIte]
   | @otherType n n1 r b lt read differs step rest ih =>
-    unfold responder.resolve.Server.rrset_in_reply_loop
-    have : n < reply.answers := by scalar_tac
+    unfold responder.resolve.Server.rrset_among_loop
+    have : n < stop := by scalar_tac
     simp only [this, ↓reduceIte]
     rw [read, bind_ok]
     simp only [same_type_false differs, Bool.false_eq_true, ↓reduceIte]
     rw [add_eq_of_val (by simp; omega), bind_ok]
     exact ih
   | @otherOwner n n1 r o b lt read kind class_ octets owner step rest ih =>
-    unfold responder.resolve.Server.rrset_in_reply_loop
-    have : n < reply.answers := by scalar_tac
+    unfold responder.resolve.Server.rrset_among_loop
+    have : n < stop := by scalar_tac
     simp only [this, ↓reduceIte]
     rw [read, bind_ok]
     simp only [same_type_true kind class_, ↓reduceIte]
@@ -90,24 +90,24 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     rw [add_eq_of_val (by simp; omega), bind_ok]
     exact ih
   | @found n r o lt read kind class_ octets owner =>
-    unfold responder.resolve.Server.rrset_in_reply_loop
-    have : n < reply.answers := by scalar_tac
+    unfold responder.resolve.Server.rrset_among_loop
+    have : n < stop := by scalar_tac
     simp only [this, ↓reduceIte]
     rw [read, bind_ok]
     simp only [same_type_true kind class_, ↓reduceIte]
     rw [octets, bind_ok, owner, bind_ok]
     simp only [↓reduceIte]
 
-theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
+theorem to_walk {s : responder.Server M Z R B O S X} {stop : Usize}
     {row : responder.RecordRow} {st : Slice U8} {n : Usize} {b : Bool}
-    (h : responder.resolve.Server.rrset_in_reply_loop MI s.zones_len s.records_len s.blocked_len
+    (h : responder.resolve.Server.rrset_among_loop MI s.zones_len s.records_len s.blocked_len
       s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
-      s.arenas.stage s.arenas.sections s.scratch reply row st n = ok b) :
-    Walk MI s reply row st n b := by
-  unfold responder.resolve.Server.rrset_in_reply_loop at h
+      s.arenas.stage s.arenas.sections s.scratch stop row st n = ok b) :
+    Walk MI s stop row st n b := by
+  unfold responder.resolve.Server.rrset_among_loop at h
   split at h
   · rename_i lt
-    have lt' : n.val < reply.answers.val := by scalar_tac
+    have lt' : n.val < stop.val := by scalar_tac
     obtain ⟨r, hread, h⟩ := bind_inv h
     have read : responder.write.Server.row MI s n = ok r := hread
     by_cases same : r.kind = row.kind ∧ r.class = row.class
@@ -131,29 +131,29 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
 termination_by Usize.max + 1 - n.val
 decreasing_by all_goals (have := add_val hn1; have := n1.hBounds; simp at this; scalar_tac)
 
-theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
-    {row : responder.RecordRow} {b : Bool} (run : Run MI s reply row b) :
-    responder.resolve.Server.rrset_in_reply MI s reply row = ok b := by
+theorem of_run {s : responder.Server M Z R B O S X} {first stop : Usize}
+    {row : responder.RecordRow} {b : Bool} (run : Run MI s first stop row b) :
+    responder.resolve.Server.rrset_among MI s first stop row = ok b := by
   cases run with
   | mk view walk =>
-    unfold responder.resolve.Server.rrset_in_reply
+    unfold responder.resolve.Server.rrset_among
     rw [view, bind_ok]
     exact of_walk walk
 
-theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
+theorem to_run {s : responder.Server M Z R B O S X} {first stop : Usize}
     {row : responder.RecordRow} {b : Bool}
-    (h : responder.resolve.Server.rrset_in_reply MI s reply row = ok b) : Run MI s reply row b := by
-  unfold responder.resolve.Server.rrset_in_reply at h
+    (h : responder.resolve.Server.rrset_among MI s first stop row = ok b) : Run MI s first stop row b := by
+  unfold responder.resolve.Server.rrset_among at h
   obtain ⟨st, view, h⟩ := bind_inv h
   exact .mk view (to_walk h)
 
-end RrsetInReply
+end RrsetAmong
 
-/-- The effect lemma of `rrset_in_reply`. -/
-theorem rrset_in_reply_effect (MI : responder.Memory M Z R B O S X)
-    (s : responder.Server M Z R B O S X) (reply : responder.write.Reply) (row : responder.RecordRow)
+/-- The effect lemma of `rrset_among`. -/
+theorem rrset_among_effect (MI : responder.Memory M Z R B O S X)
+    (s : responder.Server M Z R B O S X) (first stop : Usize) (row : responder.RecordRow)
     (b : Bool) :
-    responder.resolve.Server.rrset_in_reply MI s reply row = ok b ↔ RrsetInReply.Run MI s reply row b :=
-  ⟨RrsetInReply.to_run, RrsetInReply.of_run⟩
+    responder.resolve.Server.rrset_among MI s first stop row = ok b ↔ RrsetAmong.Run MI s first stop row b :=
+  ⟨RrsetAmong.to_run, RrsetAmong.of_run⟩
 
 end DnsEffect.Responder.Resolve

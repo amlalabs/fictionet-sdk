@@ -292,13 +292,13 @@ theorem neg_done {MI : responder.Memory M Z R B O S X} {s s1 : responder.Server 
 selects is owned by the name `m` from row `i` on, with nothing added:
 NODATA, the zone's SOA from `negative`. -/
 theorem node_walk_skip (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} (z at_ : Usize) (qtype : U16) (m : Dns.Name) (hmv : m.Valid) (fresh : Bool) :
+    {config : responder.Config} (z at_ : Usize) (qtype : U16) (m : Dns.Name) (hmv : m.Valid) (before : Usize) :
     ∀ (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (added : I32) (i : Usize) r s' rp',
       added = 0#i32 → DnsResponderStore.StoreGood MI config s → DnsResponderLookupExact.StagedName MI s rp at_ m →
       (∀ j (hj : j < (recordRows MI s).length), i.val ≤ j → ∀ y,
         rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y → ((recordRows MI s)[j]'hj).zone = z →
         Dns.QuestionSelectsType qtype.val ((recordRows MI s)[j]'hj).kind.val → ¬ Dns.Name.Equiv y.name m) →
-      DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp' →
+      DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp' →
       ∀ st, r = .Ok st →
         responder.resolve.Server.negative MI s rp z responder.write.NOERROR = ok (.Ok (), s', rp') := by
   -- a row the walk puts in the answer is one the premise rules out

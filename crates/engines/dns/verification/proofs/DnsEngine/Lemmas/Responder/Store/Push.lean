@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Responder.Store.Rows2
 import DnsEngine.Effect.Responder.Store.PushRow
+import DnsEngine.Effect.Responder.Store.SetRow
 import DnsEngine.Effect.Responder.Store.IsCut
 import DnsEngine.Effect.Responder.Store.DelegationOk
 import DnsEngine.Lemmas.Responder.Names.Order
@@ -87,6 +88,24 @@ theorem push_row_spec (hlaw : DnsResponderArena.MemoryLawful MI) (s s' : respond
     have hl := listOf_ok _ _ _ hr
     rw [hl] at hroom
     exact absurd (by simpa using hroom) hno
+
+/-- `set_row` of a row in use writes it. -/
+theorem set_row_spec (hlaw : DnsResponderArena.MemoryLawful MI) {s t : responder.Server M Z R B O S X}
+    {i : Usize} {row : responder.RecordRow} (h : responder.store.Server.set_row MI s i row = ok t) :
+    ∃ rs, t = { s with arenas := { s.arenas with records := rs } } ∧
+      listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst rs =
+        (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).set i.val row := by
+  match (DnsEffect.Responder.Store.set_row_effect MI s i row t).mp h with
+  | .mk (rows := rows) (rows' := r1) (back := back) (open_ := hm) (write := hw) =>
+    obtain ⟨hr, hb⟩ := mut_ok hlaw.records hm
+    have hi : i.val < rows.length := by
+      by_contra hno
+      simp [Slice.update, List.getElem?_eq_none (Nat.not_lt.mp hno)] at hw
+    obtain ⟨r2, hr2, hr1v⟩ := Library.ok_of_spec (Slice.update_spec rows i row hi)
+    rw [hw, ok.injEq] at hr2
+    subst hr2
+    refine ⟨_, rfl, ?_⟩
+    rw [listOf_ok _ _ _ (hb r1 (by rw [hr1v]; simp [Slice.length])), listOf_ok _ _ _ hr, hr1v, Slice.set_val_eq]
 
 /-- One more row the code accepted, written at the count, keeps the invariant. -/
 theorem good_pushed {config : responder.Config}
@@ -351,7 +370,9 @@ theorem newRR_of_rules {s : responder.Server M Z R B O S X} (zone : Usize) (n : 
   · rw [hxv]; exact hsoa
 
 structure PushView (s s' : responder.Server M Z R B O S X) (row : responder.RecordRow) (x : Dns.RR) : Prop where
+  rr : rrOf (octetsOf MI s) row = some x
   octets : octetsOf MI s' = octetsOf MI s
+  record_rows : recordRows MI s' = recordRows MI s ++ [row]
   zone_rows : DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s
   blocked_rows : blockedRows MI s' = blockedRows MI s
   octets_len : s'.octets_len = s.octets_len
@@ -374,7 +395,9 @@ theorem push_view (hlaw : DnsResponderArena.MemoryLawful MI) (s s' : responder.S
   have hrows' : recordRows MI s' = recordRows MI s ++ [row] := by rw [hs']; exact htake
   have ho' : octetsOf MI s' = octetsOf MI s := by rw [hs']; rfl
   refine {
+    rr := hrr,
     octets := ho',
+    record_rows := hrows',
     zone_rows := by rw [hs']; rfl,
     blocked_rows := by rw [hs']; rfl,
     octets_len := by rw [hs'],

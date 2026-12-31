@@ -39,6 +39,7 @@ structure ZoneRows.SoaFields (row : responder.RecordRow) (z at_ len : Usize) («
   ttl_ : row.ttl = ttl
   data_at : row.data = data
   data_len : row.data_len = dlen
+  unmarked : row.cut = false
 
 /-- Both appends made it: the origin at `at_` (server `s1`) and the SOA
 RDATA at `data` (server `s2`). -/
@@ -182,7 +183,7 @@ theorem zone_rows_effect {s0 s : responder.Server M Z R B O S X} {len : Usize} {
           obtain ⟨e1, e2⟩ := e'
           subst e1 e2
           exact ZoneRows.Run.written appended ht hm (ZoneRows.ZoneFields.mk rfl rfl rfl rfl) hzw hm2
-            (ZoneRows.SoaFields.mk rfl rfl rfl rfl rfl rfl rfl rfl) hrw
+            (ZoneRows.SoaFields.mk rfl rfl rfl rfl rfl rfl rfl rfl rfl) hrw
   · intro hr
     cases hr with
     | originFails hp =>
@@ -203,11 +204,11 @@ theorem zone_rows_effect {s0 s : responder.Server M Z R B O S X} {len : Usize} {
           cases zf with
           | mk f1 f2 f3 f4 =>
             cases row with
-            | mk g1 g2 g3 g4 g5 g6 g7 g8 =>
+            | mk g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
               cases rf with
-              | mk k1 k2 k3 k4 k5 k6 k7 k8 =>
-                simp only at f1 f2 f3 f4 k1 k2 k3 k4 k5 k6 k7 k8
-                subst f1 f2 f3 f4 k1 k2 k3 k4 k5 k6 k7 k8
+              | mk k1 k2 k3 k4 k5 k6 k7 k8 k9 =>
+                simp only at f1 f2 f3 f4 k1 k2 k3 k4 k5 k6 k7 k8 k9
+                subst f1 f2 f3 f4 k1 k2 k3 k4 k5 k6 k7 k8 k9
                 simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, append_staged_eq (front.append hp),
                   hq, ht, ↓reduceIte, hm, hzw, hm2, hrw]
 

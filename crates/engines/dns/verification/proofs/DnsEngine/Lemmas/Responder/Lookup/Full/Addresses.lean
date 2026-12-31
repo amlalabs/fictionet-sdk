@@ -10,6 +10,7 @@ these records are. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderLookupExact DnsResponderLookupSets
+open DnsResponderLookupAdditional
 open DnsResponderLookupReferral DnsEffect.Responder.Resolve
 
 set_option autoImplicit false
@@ -62,44 +63,44 @@ def Owes (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S
     (host : Dns.Name) : Prop :=
   ∀ y ∈ (dataOf MI s).held, AddrOf six cls host y → demand.additional records y
 
-theorem addresses_of_walk_full (law : DnsResponderArena.MemoryLawful MI) {t : Usize} {six : Bool} {cls : U16} {host : Dns.Name}
-    (valid : host.Valid) (additional : part = .Glue ∨ part = .Extra) {i : Usize} {r : core.result.Result Unit responder.resolve.Full}
-    (walk : AddressesOf.Walk MI t six cls part s rp i r s' rp') (L : Secs)
+theorem addresses_of_walk_full (law : DnsResponderArena.MemoryLawful MI) {t first stop : Usize} {there : List Dns.RR}
+    {six : Bool} {cls : U16} {host : Dns.Name} (valid : host.Valid) (additional : part = .Glue ∨ part = .Extra)
+    {i : Usize} {r : core.result.Result Unit responder.resolve.Full} (walk : AddressesOf.Walk MI t six cls part first stop s rp i r s' rp') (L : Secs)
     (saying : Saying MI config most demand part L s rp (extra + addressData MI s L)) (few : extra ≤ (octetsOf MI s).length)
-    (staged : StagedName MI s rp t host) (owes : Owes MI s demand (L.an ++ L.ns) six cls host) :
+    (staged : StagedName MI s rp t host) (owes : Owes MI s demand (L.an ++ L.ns) six cls host) (adding : Adding MI s rp first stop there i.val L) :
     Comes most demand (fun _ => ∃ L', Beside MI config most demand part extra L s rp s' rp' L') r := by
   -- a row that the walk adds is a record that is due and not there
   have next {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {L : Secs} {i : Usize} {row : responder.RecordRow}
       {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply} {r : core.result.Result Usize responder.resolve.Full}
       (saying : Saying MI config most demand part L s rp (extra + addressData MI s L)) (few : extra ≤ (octetsOf MI s).length)
       (staged : StagedName MI s rp t host) (owes : Owes MI s demand (L.an ++ L.ns) six cls host) (at_ : AddressesOf.At MI s t six cls i row true)
-      (rrset : responder.resolve.Server.rrset_in_reply MI s rp row = ok false)
-      (record : responder.resolve.Server.record_in_reply MI s rp row = ok false)
+      (adding : Adding MI s rp first stop there i.val L) (answered : responder.resolve.Server.rrset_among MI s 0#usize rp.answers row = ok false)
+      (held : responder.resolve.Server.rrset_among MI s first stop row = ok false)
       (add : responder.resolve.Server.add MI s rp part i .Own = ok (r, s1, rp1)) :
-      Comes most demand (fun _ => ∃ y, Beside MI config most demand part extra L s rp s1 rp1 (L.add part y)) r := by
+      Comes most demand (fun _ => ∃ y, Beside MI config most demand part extra L s rp s1 rp1 (L.add part y) ∧
+        ∀ i' : Usize, i'.val = i.val + 1 → Adding MI s1 rp1 first stop there i'.val (L.add part y)) r := by
     obtain ⟨inUse, y, read, rowOk⟩ := row_view MI law (saying.good.toW MI none) i at_.lt
     obtain rfl := DnsEffect.Lib.ok_inj (at_.read.symm.trans read)
-    have new : ∀ x ∈ L.an ++ (L.gl ++ L.ex), ¬ Dns.SameRR x y := fun x mem same => by
-      rcases List.mem_append.mp mem with mem | mem
-      · exact DnsResponderLookupRRSets.rrset_in_reply_false MI law saying.good saying.built _ rowOk rrset x mem same.1
-      · exact record_in_reply_false MI law saying.good saying.built _ rowOk record x mem same
+    have new := adding.new law saying.good saying.built at_ rowOk.rr answered held
     rcases saying.addAddress law few le_rfl additional read rowOk (List.getElem_mem inUse) at_.lt
       (owes y (held_of_row MI s i.val inUse rowOk.rr) (addrOf_of_at MI law saying.good valid staged at_ inUse rowOk.rr)) new add with next | ⟨due, many⟩
-    exacts [.on ⟨y, next⟩, .full due many]
+    · exact .on ⟨y, next, fun _ step => adding.add step (by rcases additional with rfl | rfl <;> simp [rank]) saying.isOpen next.moves rowOk.rr⟩
+    · exact .full due many
   induction walk generalizing L with
   | done => exact .on ⟨L, .refl MI _ _ le_rfl, saying, rfl, rfl⟩
-  | pass _ _ _ ih => exact ih L saying few staged owes
-  | present _ _ _ _ _ _ ih => exact ih L saying few staged owes
-  | added at_ rrset record add _ _ ih =>
-    cases next saying few staged owes at_ rrset record add with
+  | pass _ step _ ih => exact ih L saying few staged owes (adding.pass step)
+  | present _ _ _ _ step _ ih => exact ih L saying few staged owes (adding.pass step)
+  | added at_ answered held add step _ ih =>
+    cases next saying few staged owes at_ adding answered held add with
     | on one =>
-      obtain ⟨y, one⟩ := one
+      obtain ⟨y, one, adding⟩ := one
       have keeps := one.moves.keeps
       rcases ih (L.add part y) one.saying ((keeps_rows MI keeps).2.1 ▸ few) (staged.moves MI law one.moves)
-        (by unfold Owes; rw [keeps.frame.data, one.answer, one.authority]; exact owes) with ⟨L', two⟩ | ⟨due, many⟩
+        (by unfold Owes; rw [keeps.frame.data, one.answer, one.authority]; exact owes) (adding _ step) with
+        ⟨L', two⟩ | ⟨due, many⟩
       exacts [.on ⟨L', one.trans two⟩, .full due many]
-  | full at_ rrset record add =>
-    cases next saying few staged owes at_ rrset record add with
+  | full at_ answered held add =>
+    cases next saying few staged owes at_ adding answered held add with
     | full due many => exact .full due many
 
 /-- The addresses of the targets of the rows from `start` to `stop`, which are in the answer and the authority section. -/
@@ -130,9 +131,9 @@ theorem addresses_full (law : DnsResponderArena.MemoryLawful MI) {start stop : U
       have staged := stagedName_of MI built.stage_ref staged
       cases (addresses_of_effect ..).mp run with
       | unusable => exact .on ⟨L, .refl MI _ _ le_rfl, saying, rfl, rfl⟩
-      | walk isUsable walk =>
+      | walk isUsable bounds walk =>
       rw [show partOf (glueOf pick) = pickPart pick by cases pick <;> rfl] at walk
-      refine addresses_of_walk_full law valid (pickPart_cases pick) walk L saying few staged ?_
+      refine addresses_of_walk_full law valid (pickPart_cases pick) walk L saying few staged ?_ (.begin saying.built bounds)
       intro y held addr
       have usable := (usable_rfc MI law saying.good valid staged isUsable held addr).mp rfl
       obtain ⟨type, cls, owner⟩ := addr

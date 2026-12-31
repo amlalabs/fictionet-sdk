@@ -95,7 +95,7 @@ theorem Holds.add_record (hlaw : DnsResponderArena.MemoryLawful MI) {record : re
   obtain ⟨config, good⟩ := held.good
   obtain ⟨n, isName⟩ := named
   obtain ⟨kind, isKind⟩ := data_kind_ok record.data
-  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) handle record isName isKind _ added
+  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) good.marked handle record isName isKind _ added
   have grows := out.grows
   have accepted := out.added rfl
   obtain rfl : handle = 0#usize := UScalar.eq_of_val_eq held.handle_eq

@@ -18,7 +18,8 @@ records arena must have room for one row, or two at a cut (`NoRoom`); the
 owner and RDATA are appended to the octets arena (`append`), the record
 must be one the encoder writes back (`encodable`, else `Data`), and on
 those refusals `octets_len` is set back; then its row is pushed
-(`push_row`), and at a cut a copy for the other zone. `add_staged_effect`
+(`push_row`), and at a cut a copy for the other zone, and the rows at cuts of
+each zone with a new row are marked (`mark_cut`). `add_staged_effect`
 states it as `AddRecord.Run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Names
@@ -55,6 +56,7 @@ structure AddRecord.RowFields (row : responder.RecordRow) (zone owner ownerLen :
   ttl_ : row.ttl = ttl
   data_at : row.data = data
   data_len : row.data_len = dataLen
+  unmarked : row.cut = false
 
 /-- The zone index is held, zone row `zr` read, and the record passes
 `cut_partner` (answering `pair`), `record_ok` and `delegation_ok`. -/
@@ -142,17 +144,18 @@ inductive AddRecord.Run (s : responder.Server M Z R B O S X) (zone : Usize) (rec
         data (Slice.len rec.data) = ok (false, s3)) :
       AddRecord.Run s zone rec (core.result.Result.Err responder.Refusal.Data)
         { s3 with octets_len := s.octets_len }
-  | added {zr : responder.ZoneRow} {owner data : Usize} {s2 s3 s4 : responder.Server M Z R B O S X}
+  | added {zr : responder.ZoneRow} {owner data : Usize} {s2 s3 s4 s' : responder.Server M Z R B O S X}
       {row : responder.RecordRow} (checked : AddRecord.Checked MI s zone rec zr none)
       (fits : AddRecord.Fits MI s zone rec none) (appended : AddRecord.Appended MI s rec owner data s2)
       (encode : responder.store.Server.encodable MI s2 owner (Slice.len rec.owner) rec.kind zr.class
         data (Slice.len rec.data) = ok (true, s3))
       (fields : AddRecord.RowFields row zone owner (Slice.len rec.owner) rec.kind zr.class rec.ttl
         data (Slice.len rec.data))
-      (push : responder.store.Server.push_row MI s3 row = ok s4) :
-      AddRecord.Run s zone rec (core.result.Result.Ok ()) s4
+      (push : responder.store.Server.push_row MI s3 row = ok s4)
+      (mark : responder.store.Server.mark_cut MI s4 zone owner = ok s') :
+      AddRecord.Run s zone rec (core.result.Result.Ok ()) s'
   | addedPair {zr : responder.ZoneRow} {other owner data : Usize}
-      {s2 s3 s4 s5 : responder.Server M Z R B O S X} {row : responder.RecordRow}
+      {s2 s3 s4 s5 s6 s' : responder.Server M Z R B O S X} {row : responder.RecordRow}
       (checked : AddRecord.Checked MI s zone rec zr (some other))
       (fits : AddRecord.Fits MI s zone rec (some other))
       (appended : AddRecord.Appended MI s rec owner data s2)
@@ -161,8 +164,10 @@ inductive AddRecord.Run (s : responder.Server M Z R B O S X) (zone : Usize) (rec
       (fields : AddRecord.RowFields row zone owner (Slice.len rec.owner) rec.kind zr.class rec.ttl
         data (Slice.len rec.data))
       (push : responder.store.Server.push_row MI s3 row = ok s4)
-      (pushOther : responder.store.Server.push_row MI s4 { row with zone := other } = ok s5) :
-      AddRecord.Run s zone rec (core.result.Result.Ok ()) s5
+      (pushOther : responder.store.Server.push_row MI s4 { row with zone := other } = ok s5)
+      (markOther : responder.store.Server.mark_cut MI s5 other owner = ok s6)
+      (mark : responder.store.Server.mark_cut MI s6 zone owner = ok s') :
+      AddRecord.Run s zone rec (core.result.Result.Ok ()) s'
 
 /-- An `Err` passed on by `?`: the translation's `from_residual` of it. -/
 private theorem residual_ok {σ : Type} {e : responder.Refusal} {s s' : σ}
@@ -306,22 +311,25 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
       subst e1 e2
       exact AddRecord.Run.notEncodable checked fits appended hp5
     obtain ⟨s4, hs4, h'⟩ := bind_ok_iff.mp h'
+    obtain ⟨s6, other, marked⟩ := bind_ok_iff.mp h'
+    obtain ⟨s7, mark, done⟩ := bind_ok_iff.mp marked
     cases pair with
     | none =>
-      have e' := DnsEffect.Lib.ok_inj h'
+      obtain rfl := DnsEffect.Lib.ok_inj other
+      have e' := DnsEffect.Lib.ok_inj done
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
-      refine AddRecord.Run.added checked fits appended hp5 ?_ hs4
-      exact AddRecord.RowFields.mk rfl rfl rfl rfl rfl rfl rfl rfl
-    | some other =>
-      obtain ⟨s5, hs5, h'⟩ := bind_ok_iff.mp h'
-      have e' := DnsEffect.Lib.ok_inj h'
+      refine AddRecord.Run.added checked fits appended hp5 ?_ hs4 mark
+      exact AddRecord.RowFields.mk rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    | some _ =>
+      obtain ⟨s5, hs5, markOther⟩ := bind_ok_iff.mp other
+      have e' := DnsEffect.Lib.ok_inj done
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
-      refine AddRecord.Run.addedPair checked fits appended hp5 ?_ hs4 hs5
-      exact AddRecord.RowFields.mk rfl rfl rfl rfl rfl rfl rfl rfl
+      refine AddRecord.Run.addedPair checked fits appended hp5 ?_ hs4 hs5 markOther mark
+      exact AddRecord.RowFields.mk rfl rfl rfl rfl rfl rfl rfl rfl rfl
   · intro hr
     cases hr with
     | noZone hz => simp only [ite_yes hz]
@@ -370,7 +378,7 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
               simp only [ite_no hz, hzr, bind_ok, view, hindex, hr0, branch_ok, hr1, hr2, hb, Bool.false_eq_true,
                 ↓reduceIte, hn, hrows, ite_no hfull, hp3, uncurry_apply_pair,
                 append_staged_eq (front.append hp3), hp4, hp5]
-    | @added zr owner data s2 s3 s4 row checked fits appended hp5 fields hs4 =>
+    | @added zr owner data s2 s3 s4 _ row checked fits appended hp5 fields hs4 mark =>
       cases checked with
       | mk hz hzr hr0 hr1 hr2 =>
         cases fits with
@@ -378,16 +386,16 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
           cases appended with
           | mk hp3 hp4 =>
             cases row with
-            | mk g1 g2 g3 g4 g5 g6 g7 g8 =>
+            | mk g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
               cases fields with
-              | mk k1 k2 k3 k4 k5 k6 k7 k8 =>
-                simp only at k1 k2 k3 k4 k5 k6 k7 k8
-                subst k1 k2 k3 k4 k5 k6 k7 k8
+              | mk k1 k2 k3 k4 k5 k6 k7 k8 k9 =>
+                simp only at k1 k2 k3 k4 k5 k6 k7 k8 k9
+                subst k1 k2 k3 k4 k5 k6 k7 k8 k9
                 simp only [AddRecord.room] at hn
                 simp only [ite_no hz, hzr, bind_ok, view, hindex, hr0, branch_ok, hr1, hr2, hb, Bool.false_eq_true,
                   ↓reduceIte, hn, hrows, ite_no hfull, hp3, uncurry_apply_pair,
-                  append_staged_eq (front.append hp3), hp4, hp5, hs4]
-    | @addedPair zr other owner data s2 s3 s4 s5 row checked fits appended hp5 fields hs4 hs5 =>
+                  append_staged_eq (front.append hp3), hp4, hp5, hs4, mark]
+    | @addedPair zr other owner data s2 s3 s4 s5 _ _ row checked fits appended hp5 fields hs4 hs5 markOther mark =>
       cases checked with
       | mk hz hzr hr0 hr1 hr2 =>
         cases fits with
@@ -395,16 +403,16 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
           cases appended with
           | mk hp3 hp4 =>
             cases row with
-            | mk g1 g2 g3 g4 g5 g6 g7 g8 =>
+            | mk g1 g2 g3 g4 g5 g6 g7 g8 g9 =>
               cases fields with
-              | mk k1 k2 k3 k4 k5 k6 k7 k8 =>
-                simp only at k1 k2 k3 k4 k5 k6 k7 k8
-                subst k1 k2 k3 k4 k5 k6 k7 k8
+              | mk k1 k2 k3 k4 k5 k6 k7 k8 k9 =>
+                simp only at k1 k2 k3 k4 k5 k6 k7 k8 k9
+                subst k1 k2 k3 k4 k5 k6 k7 k8 k9
                 simp only [AddRecord.room] at hn
                 try simp only at hs5
                 simp only [ite_no hz, hzr, bind_ok, view, hindex, hr0, branch_ok, hr1, hr2, hb, Bool.false_eq_true,
                   ↓reduceIte, hn, hrows, ite_no hfull, hp3, uncurry_apply_pair,
-                  append_staged_eq (front.append hp3), hp4, hp5, hs4, hs5]
+                  append_staged_eq (front.append hp3), hp4, hp5, hs4, hs5, markOther, mark]
 
 /-- What `add_record` answers and the server it leaves. -/
 inductive AddRecord.Call (s : responder.Server M Z R B O S X) (zone : Usize) (rec : records.Record) :

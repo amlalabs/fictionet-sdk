@@ -9,7 +9,6 @@ import DnsEngine.Lemmas.Responder.Lookup.Absent.Base
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
-open DnsResponderLookupRRSets (AnSep anSep_add rrset_in_reply_false)
 open DnsResponderLookupReferral (RefAddr)
 
 namespace DnsResponderLookupTail
@@ -52,11 +51,11 @@ theorem addl_end_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   | Err e => exact fun h => by cases h
 
 theorem node_walk_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ : Usize) (qtype : U16) (fresh : Bool) (A : List Dns.RR) :
+    {config : responder.Config} {held : List Dns.RR} (z at_ : Usize) (qtype : U16) (before : Usize) (A : List Dns.RR) :
     ∀ (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (added : I32) (i : Usize) r s' rp',
       Inv MI config held .Answer s rp → (added = 0#i32 → AnIs MI s rp A) →
       0 ≤ added.val → z.val < s.zones_len.val →
-      DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp' →
+      DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp' →
       (r = .Ok .Done → Fin MI s' rp' A held) := by
   intro s rp added i r s' rp' hI hA0 hpos hz w
   induction w with
@@ -65,16 +64,8 @@ theorem node_walk_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     cases cell with
     | taken lt read selects taken octets view owner =>
       obtain ⟨ha1z, ha1p⟩ := added_count hpos count
-      cases put with
-    | add isFresh add =>
-      have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] lt
-        (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) add
-      have hm1 := _hadd.moves
-      have hzl : s1.zones_len = s.zones_len := DnsResponderLookupBuilt.Keeps.zones_len hm1.keeps
-      exact ih (_hadd.on_ok _ rfl).1 (fun h0 => (ha1z h0).elim) ha1p (by rw [hzl]; exact hz)
-    | once notFresh once =>
-      obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i lt once
-      have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec once
+      obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i lt put
+      have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec put
       have hzl : s1.zones_len = s.zones_len := DnsResponderLookupBuilt.Keeps.zones_len hmv.keeps
       exact ih (hadd rfl) (fun h0 => (ha1z h0).elim) ha1p (by rw [hzl]; exact hz)
   | full cell put => exact fun h => by cases h

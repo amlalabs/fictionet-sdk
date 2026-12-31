@@ -610,11 +610,11 @@ theorem lt_false {a b : Usize} (h : b.val ≤ a.val) : ¬ a < b := by scalar_tac
 
 /-- The walk of `addresses_of` adds address rows, or ends with `Full`. -/
 theorem addresses_of_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) {t : Usize} {six : Bool} {cls : U16} {part : responder.resolve.Part}
+    (k L : Nat) {t first stop : Usize} {six : Bool} {cls : U16} {part : responder.resolve.Part}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i : Usize}
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → Moves MI k s rp s' rp' := by
   match w with
   | .done .. => intro hk _; exact Moves.refl MI _ _ hk
@@ -633,7 +633,7 @@ theorem addresses_of_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     Moves MI k s rp s' rp' :=
   addresses_of_walk_moves MI hlaw k L
-    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec hk hL
+    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec.choose_spec.choose_spec hk hL
 
 /-- The walk of `addresses` adds the addresses of the targets of its rows. -/
 theorem addresses_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

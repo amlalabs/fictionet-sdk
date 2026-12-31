@@ -208,10 +208,10 @@ theorem doneOr_ok {r : core.result.Result Unit responder.resolve.Full}
 
 /-- The walk of `node` over the zone rows: on `Done`, `ADone`. -/
 theorem node_walk_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {fresh : Bool}
+    {config : responder.Config} {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {before : Usize}
     (A0 : List Dns.RR) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32}
     {i : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp') :
     Inv MI config held .Answer s rp → z.val < s.zones_len.val → 0 ≤ added.val →
       (added = 0#i32 → DnsResponderLookupNegative.AInv MI config held .Answer A0 s rp) →
       (r = .Ok .Done → ADone MI config held A0 s' rp') := by
@@ -221,20 +221,10 @@ theorem node_walk_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     intro hI hz hp _
     have hi : i.val < s.records_len.val := by cases cell; assumption
     obtain ⟨hp1, hne1⟩ := i32_succ_val hp count
-    cases put with
-    | add _ h1 =>
-      have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
-        (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
-      have hm1 := _hadd.moves
-      have hzl : s1.zones_len = s.zones_len := by
-        exact DnsResponderLookupBuilt.Keeps.zones_len hm1.keeps
-      exact ih (_hadd.on_ok _ rfl).1 (by rw [hzl]; exact hz) hp1 (fun he => absurd he hne1)
-    | once _ h1 =>
-      obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi h1
-      have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec h1
-      have hzl : s1.zones_len = s.zones_len := by
-        exact DnsResponderLookupBuilt.Keeps.zones_len hmv.keeps
-      exact ih (hadd rfl) (by rw [hzl]; exact hz) hp1 (fun he => absurd he hne1)
+    obtain ⟨-, hadd⟩ := add_once_inv MI hlaw hI i hi put
+    have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec put
+    have hzl : s1.zones_len = s.zones_len := DnsResponderLookupBuilt.Keeps.zones_len hmv.keeps
+    exact ih (hadd rfl) (by rw [hzl]; exact hz) hp1 (fun he => absurd he hne1)
   | full cell put => exact fun _ _ _ _ h => by cases h
   | nodata past neg =>
     intro hI hz hp h0A h

@@ -23,7 +23,7 @@ leaves the answer section alone.
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
-open DnsResponderLookupRRSets (AnSep anSep_add rrset_in_reply_false)
+open DnsResponderLookupRRSets (AnSep anSep_add not_answered)
 open DnsResponderLookupReferral (RefAddr)
 
 namespace DnsResponderLookupTail
@@ -287,19 +287,19 @@ theorem qk_add {L : Secs} {part : responder.resolve.Part} (hpart : 2 ≤ rank pa
     · rw [hx']; exact hyH
 
 theorem addresses_of_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (t : Usize) (six : Bool) (cls : U16)
+    {config : responder.Config} {held : List Dns.RR} (t : Usize) {first stop : Usize} (six : Bool) (cls : U16)
     (part : responder.resolve.Part) (hpart : 2 ≤ rank part) (A N G : List Dns.RR) :
     ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Usize) r s' rp',
       Inv MI config held ph s rp → rank ph ≤ rank part →
       QK MI s rp part A N G held →
-      DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp' →
+      DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp' →
       r = .Ok () → QK MI s' rp' part A N G held := by
   intro ph s rp i r s' rp' hI hph hS w
   induction w generalizing ph with
   | done past => exact fun _ => hS
   | pass at_ step rest ih => exact ih ph hI hph hS
-  | present at_ rrset record inReply step rest ih => exact ih ph hI hph hS
-  | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
+  | present at_ answered there inReply step rest ih => exact ih ph hI hph hS
+  | @added s s1 s' rp rp1 rp' i i1 d row res at_ answered there add step rest ih =>
     cases at_ with
     | wanted lt read wanted octets view owner =>
       have _hadd := add_inv MI hlaw hI part hph i .Own [] lt (fun a l h => by cases h)
@@ -319,10 +319,10 @@ theorem addresses_of_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
         obtain ⟨y', hy'⟩ := hI.good.rows _ (List.getElem_mem hil')
         have hyy : y' = y := Option.some.inj (hy'.rr.symm.trans hy)
         subst hyy
-        exact qk_add hpart (hS L hb) (rrset_in_reply_false MI hlaw hI.good hb _ hy' rrset)
+        exact qk_add hpart (hS L hb) (not_answered hlaw hb hy' answered)
           (by rw [← hI.data]; exact held_of_row MI s i.val hil hy)
       exact ih part I1 le_rfl hS1
-  | full at_ rrset record add => exact fun h => by cases h
+  | full at_ answered there add => exact fun h => by cases h
 
 theorem addresses_of_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
@@ -333,7 +333,7 @@ theorem addresses_of_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     r = .Ok () → QK MI s' rp' (addrPart glue) A N G held :=
   addresses_of_walk_q MI hlaw t six cls _ (by unfold addrPart; split <;> simp [rank]) A N G ph s rp
     _ r s' rp' hI hph hq
-    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec
+    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec.choose_spec.choose_spec
 
 /-- `addresses_q`'s walk from row `n`. -/
 theorem addresses_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

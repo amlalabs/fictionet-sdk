@@ -120,20 +120,6 @@ theorem OwedAt.keeps {k : Nat} (keeps : Keeps MI k s s') {z : Nat} {taken : Dns.
   have data : zoneRRs MI s' z = zoneRRs MI s z := by unfold zoneRRs; rw [rows, octets]
   exact ⟨data ▸ owed.rows, by rw [data, soaOwed_keeps keeps]; exact owed.soa, usableNow_keeps keeps ▸ owed.addresses⟩
 
-/-- A row that the scan takes is added once, on an empty answer too, where nothing is compared. -/
-theorem put_adds (law : DnsResponderArena.MemoryLawful MI) (saying : Saying MI config most demand .Answer L s rp extra) {z : Usize} {qtype : U16}
-    {fresh : Bool} {m : Dns.Name} {i : Usize} {added : I32} {row : responder.RecordRow} {inUse : i.val < (recordRows MI s).length} {y : Dns.RR}
-    (cell : Cell MI s z (Dns.QuestionSelectsType qtype.val) m i row true inUse y)
-    (scan : Scan MI s z (AtName m (Dns.QuestionSelectsType qtype.val)) id (fun _ => fresh = false) L.an i.val added)
-    (holds : ZoneRow MI s z i.val y) (isTaken : AtName m (Dns.QuestionSelectsType qtype.val) y)
-    {r : core.result.Result Unit responder.resolve.Full} (put : Node.Put MI s rp i fresh r s' rp') :
-    DnsResponderLookupNoDup.AddsOnce MI s rp L i y r s' rp' := by
-  have new (isFresh : fresh = true) := scan.new saying.good (fun _ _ _ _ => id) holds isTaken (by simp [isFresh])
-  cases put with
-  | add isFresh add => exact .added (new isFresh) add
-  | addFull isFresh add => exact .full (new isFresh) add
-  | once _ once => exact DnsResponderLookupNoDup.add_once_adds law saying.good saying.built cell.read cell.row_ok once
-
 /-- One more record of `m` goes in the answer. -/
 theorem node_row_full (law : DnsResponderArena.MemoryLawful MI) {z : Usize} {qtype : U16} {m : Dns.Name} {i : Usize} {row : responder.RecordRow}
     {inUse : i.val < (recordRows MI s).length} {y : Dns.RR} (saying : Saying MI config most demand .Answer L s rp (spent MI s z i.val))
@@ -150,37 +136,39 @@ theorem node_row_full (law : DnsResponderArena.MemoryLawful MI) {z : Usize} {qty
   · exact .on ⟨moves, spent_keeps moves.keeps z _ ▸ saying⟩
   · exact .full due many
 
-/-- The records that `node` puts in the answer for a name without an alias. -/
-theorem node_walk_full (law : DnsResponderArena.MemoryLawful MI) {z at_ : Usize} {qtype : U16} {fresh : Bool} {m : Dns.Name} (valid : m.Valid)
+/-- The records that `node` puts in the answer for a name without an alias. The answer has the records `earlier` from before. -/
+theorem node_walk_full (law : DnsResponderArena.MemoryLawful MI) {z at_ : Usize} {qtype : U16} {before : Usize} {m : Dns.Name} (valid : m.Valid)
     {i : Usize} {added : I32} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
-    (walk : Node.Walk MI z at_ qtype fresh s rp added i r s' rp') (saying : Saying MI config most demand .Answer L s rp (spent MI s z i.val))
+    (walk : Node.Walk MI z at_ qtype before s rp added i r s' rp') (saying : Saying MI config most demand .Answer L s rp (spent MI s z i.val))
     (staged : StagedName MI s rp at_ m) (isZone : z.val < s.zones_len.val)
-    (scan : Scan MI s z (AtName m (Dns.QuestionSelectsType qtype.val)) id (fun _ => fresh = false) L.an i.val added)
+    {earlier : List Dns.RR} (length : earlier.length = before.val) (first : earlier <+: L.an)
+    (scan : Scan MI s z (AtName m (Dns.QuestionSelectsType qtype.val)) id (· ∈ earlier) L.an i.val added)
     (owed : OwedAt MI demand s z.val (AtName m (Dns.QuestionSelectsType qtype.val)) id) :
     Comes most demand (After MI config most demand s' rp') r := by
   induction walk generalizing L with
   | pass cell step _ ih =>
     obtain ⟨inUse, y, cell⟩ := node_cell MI law saying.good valid staged cell
-    refine ih (saying.mono (spent_mono (by omega))) staged isZone (scan.pass step fun y' row isTaken => ?_) owed
+    refine ih (saying.mono (spent_mono (by omega))) staged isZone first (scan.pass step fun y' row isTaken => ?_) owed
     obtain rfl := Option.some.inj (cell.row_ok.rr.symm.trans (cell.is_row ▸ row.2.2))
     exact nomatch (cell_takes cell).mpr ⟨row, isTaken⟩
   | put cell put count step _ ih =>
     obtain ⟨inUse, y, cell⟩ := node_cell MI law saying.good valid staged cell
     obtain ⟨row, isTaken⟩ := (cell_takes cell).mp rfl
-    cases put_adds law saying cell scan row isTaken put with
-    | present => exact ih (saying.mono (spent_mono (by omega))) staged isZone (scan.take step count row isTaken fun _ => .inl) owed
+    cases DnsResponderLookupNoDup.add_once_adds law saying.good saying.built first length cell.read cell.row_ok put with
+    | present => exact ih (saying.mono (spent_mono (by omega))) staged isZone first (scan.take step count row isTaken fun _ => .inl) owed
     | added new add =>
-      cases node_row_full law saying cell (owed.rows y row.held isTaken) new add with
+      cases node_row_full law saying cell (owed.rows y row.held isTaken) (scan.new saying.good (fun _ _ _ _ => id) row isTaken new) add with
       | on one =>
         obtain ⟨moves, saying⟩ := one
         exact ih (step ▸ saying) (staged.moves MI law moves) ((keeps_rows MI moves.keeps).2.2.2 ▸ isZone)
+          (first.trans (List.prefix_append ..))
           ((scan.take step count row isTaken (by simp [Secs.add])).keeps moves.keeps) (owed.keeps moves.keeps)
   | full cell put =>
     obtain ⟨inUse, y, cell⟩ := node_cell MI law saying.good valid staged cell
     obtain ⟨row, isTaken⟩ := (cell_takes cell).mp rfl
-    cases put_adds law saying cell scan row isTaken put with
+    cases DnsResponderLookupNoDup.add_once_adds law saying.good saying.built first length cell.read cell.row_ok put with
     | full new add =>
-      cases node_row_full law saying cell (owed.rows y row.held isTaken) new add with
+      cases node_row_full law saying cell (owed.rows y row.held isTaken) (scan.new saying.good (fun _ _ _ _ => id) row isTaken new) add with
       | full due many => exact .full due many
   | nodata past run =>
     exact (negative_full law saying ((spent_le saying.good z _).trans (Nat.le_add_left ..)) isZone (owed.soa (scan.nothing saying.good past))

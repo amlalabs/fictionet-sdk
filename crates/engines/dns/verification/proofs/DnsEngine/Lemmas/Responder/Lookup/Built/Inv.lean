@@ -326,11 +326,11 @@ theorem addr_at_read {MI : responder.Memory M Z R B O S X} {s : responder.Server
 /-- The walk of `addresses_of` keeps the invariant, its rows added to
 `part`. -/
 theorem addresses_of_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {t : Usize} {six : Bool} {cls : U16}
+    {config : responder.Config} {held : List Dns.RR} {t first stop : Usize} {six : Bool} {cls : U16}
     {part : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {i : Usize} {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp') :
     ∀ ph, Inv MI config held ph s rp → rank ph ≤ rank part →
       SameHead rp rp' ∧ (r = .Ok () → Inv MI config held part s' rp') := by
   match w with
@@ -362,7 +362,7 @@ theorem addresses_of_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (addrPart glue) s' rp') :=
   addresses_of_walk_inv MI hlaw
-    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec ph hI hph
+    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec.choose_spec.choose_spec ph hI hph
 
 /-- The section a pass of `addresses` adds to. -/
 def pickPart (pick : responder.resolve.Pick) : responder.resolve.Part :=

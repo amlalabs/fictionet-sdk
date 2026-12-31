@@ -14,7 +14,7 @@ room for the zone and its 3 rows plus the cuts it shares (`cut_rows`,
 refusal `octets_len` is set back), the zone and SOA row counted, the cuts'
 NS rows copied in (`mirror_cut`), the rows of the zone around it below the origin
 moved in (`move_below`) and the NS record added (`add_record`; on a refusal the counts
-and `octets_len` are set back and the rows moved back).`add_zone_effect`
+and `octets_len` are set back and the rows moved back). At last the zone's rows at cuts are marked (`mark_cuts`). `add_zone_effect`
 states it as `AddZone.Run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Names
@@ -111,13 +111,14 @@ inductive AddZone.Run (s : responder.Server M Z R B O S X) (zone : responder.sto
       (back : AddZone.GaveBack MI origin s.zones_len outer
         { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } s4) :
       AddZone.Run s zone origin (core.result.Result.Err e) s4
-  | added {outer : Option Usize} {u : Unit} {s2 s3 : responder.Server M Z R B O S X}
+  | added {outer : Option Usize} {u : Unit} {s2 s3 s' : responder.Server M Z R B O S X}
       (placed : AddZone.Placed MI s origin zone.class zone.soa_ttl_s outer)
       (room : AddZone.Room MI s origin zone.class outer false)
       (made : AddZone.Made MI s origin zone.class zone.soa_ttl_s zone.soa outer s2)
       (add : responder.store.Server.add_record MI s2 s.zones_len (AddZone.ns zone) =
-        ok (core.result.Result.Ok u, s3)) :
-      AddZone.Run s zone origin (core.result.Result.Ok s.zones_len) s3
+        ok (core.result.Result.Ok u, s3))
+      (mark : responder.store.Server.mark_cuts MI s3 s.zones_len = ok s') :
+      AddZone.Run s zone origin (core.result.Result.Ok s.zones_len) s'
 
 /-- The effect of `Server::add_zone`. -/
 theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.store.Zone)
@@ -214,8 +215,9 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj h')
         exact AddZone.Run.nsFails placed room made hq rfl
       | Ok u =>
+        obtain ⟨_, mark, h'⟩ := bind_ok_iff.mp h'
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj h')
-        exact AddZone.Run.added placed room made hq
+        exact AddZone.Run.added placed room made hq mark
     | some p =>
       obtain ⟨s3, hs3, h'⟩ := bind_ok_iff.mp h'
       have made := AddZone.Made.mk (outer := some p) hp hz1 hn1 hs2 hs3
@@ -226,8 +228,9 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj h')
         exact AddZone.Run.nsFails placed room made hq hs5
       | Ok u =>
+        obtain ⟨_, mark, h'⟩ := bind_ok_iff.mp h'
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj h')
-        exact AddZone.Run.added placed room made hq
+        exact AddZone.Run.added placed room made hq mark
   · intro hr
     cases hr with
     | data hd => simp only [ite_no hd]
@@ -268,7 +271,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
               have hs5 : responder.store.Server.move_below MI _ _ _ _ = ok _ := back
               simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
                 hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3, hs5]
-    | @added outer _ _ _ placed room made hq =>
+    | @added outer _ _ _ _ placed room made hq mark =>
       cases placed with
       | mk hd hb2 hr0 =>
         cases room with
@@ -279,10 +282,10 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
             | none =>
               obtain rfl : _ = _ := took
               simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
-                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
+                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, mark]
             | some p =>
               have hs3 : responder.store.Server.move_below MI _ _ _ _ = ok _ := took
               simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
-                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3]
+                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3, mark]
 
 end DnsEffect.Responder.Store

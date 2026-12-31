@@ -13,8 +13,7 @@ public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_resolve_Server_add
 public import FictionetEngineDns.Groups.responder_store_AAAA
 public import FictionetEngineDns.Groups.responder_store_A
-public import FictionetEngineDns.Groups.responder_resolve_Server_record_in_reply_loop
-public import FictionetEngineDns.Groups.responder_resolve_Server_rrset_in_reply_loop
+public import FictionetEngineDns.Groups.responder_resolve_Server_rrset_among_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_usable
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,7 +44,8 @@ def responder.resolve.Server.addresses_of_loop
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (t : Std.Usize) (six : Bool)
-  («class» : Std.U16) (part : responder.resolve.Part) (i : Std.Usize) :
+  («class» : Std.U16) (part : responder.resolve.Part) («from» : Std.Usize)
+  («to» : Std.Usize) (i : Std.Usize) :
   Result ((core.result.Result Unit responder.resolve.Full) × (responder.Server
     M Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets
     Clause0_Stage Clause0_Sections) × responder.write.Reply)
@@ -64,9 +64,11 @@ def responder.resolve.Server.addresses_of_loop
       if b
       then
         let b1 ←
-          responder.resolve.Server.rrset_in_reply MemoryInst self reply row
+          responder.resolve.Server.rrset_among MemoryInst self 0#usize
+            reply.answers row
         let b2 ←
-          responder.resolve.Server.record_in_reply MemoryInst self reply row
+          responder.resolve.Server.rrset_among MemoryInst self «from» «to»
+            row
         if (¬ b1) && (¬ b2)
         then
           let (r, self1, reply1) ←
@@ -77,7 +79,7 @@ def responder.resolve.Server.addresses_of_loop
           | core.ops.control_flow.ControlFlow.Continue _ =>
             let i1 ← i + 1#usize
             responder.resolve.Server.addresses_of_loop MemoryInst self1 reply1
-              t six «class» part i1
+              t six «class» part «from» «to» i1
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -86,15 +88,15 @@ def responder.resolve.Server.addresses_of_loop
         else
           let i1 ← i + 1#usize
           responder.resolve.Server.addresses_of_loop MemoryInst self reply t
-            six «class» part i1
+            six «class» part «from» «to» i1
       else
         let i1 ← i + 1#usize
         responder.resolve.Server.addresses_of_loop MemoryInst self reply t six
-          «class» part i1
+          «class» part «from» «to» i1
     else
       let i1 ← i + 1#usize
       responder.resolve.Server.addresses_of_loop MemoryInst self reply t six
-        «class» part i1
+        «class» part «from» «to» i1
   else ok (core.result.Result.Ok (), self, reply)
 partial_fixpoint
 
@@ -121,8 +123,15 @@ def responder.resolve.Server.addresses_of
       if glue
       then ok responder.resolve.Part.Glue
       else ok responder.resolve.Part.Extra
+    let opt ← if reply.opt
+                then ok 1#usize
+                else ok 0#usize
+    let i ← reply.answers + reply.authorities
+    let «from» ← i + opt
+    let i1 ← «from» + reply.glue
+    let «to» ← i1 + reply.extra
     responder.resolve.Server.addresses_of_loop MemoryInst self reply t six
-      «class» part 0#usize
+      «class» part «from» «to» 0#usize
   else ok (core.result.Result.Ok (), self, reply)
 
 end fictionet_engine_dns

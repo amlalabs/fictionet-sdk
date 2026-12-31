@@ -280,16 +280,6 @@ noncomputable def originOf (s : responder.Server M Z R B O S X) (p : Nat) (hp : 
     Dns.Name :=
   (zoneOf MI s p (zoneRows MI s)[p]).1.origin
 
-/-- A zone row's origin is in line in the octets arena. -/
-theorem origin_at {config : responder.Config} {s : responder.Server M Z R B O S X} {w : Option Nat}
-    (hg : StoreGoodW MI w config s) (p : Nat) (hp : p < (zoneRows MI s).length) :
-    NameAt (octetsOf MI s) s.octets_len.val ((zoneRows MI s)[p]).origin.val
-      ((zoneRows MI s)[p]).origin_len.val (originOf MI s p hp) := by
-  obtain ⟨on, hon⟩ := (hg.zoneRowsOk p hp).origin
-  have e : originOf MI s p hp = on := by
-    simp only [originOf, zoneOf, nameAt_of hon, Option.getD_some]
-  rw [e]; exact hon
-
 /-- What `best_zone`'s loop keeps: the best zone so far is of the class, at
 or above the name, with the most labels of those before `i`, its labels in
 `bl`; with none so far, no zone before `i` of the class is at or above the
@@ -527,11 +517,11 @@ structure WalkEnd (MI : responder.Memory M Z R B O S X) (config : responder.Conf
 /-- The end of `node`'s walk, past the last row: `Done`, with `WalkEnd`. -/
 theorem walk_end (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {held : List Dns.RR}
     {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (hI : AInv MI config held .Answer A s rp) {z at_ : Usize} {qtype : U16} {fresh : Bool}
+    (hI : AInv MI config held .Answer A s rp) {z at_ : Usize} {qtype : U16} {before : Usize}
     (hz : z.val < s.zones_len.val) {added : I32} {i : Usize} (hi : s.records_len.val ≤ i.val)
     {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp') :
     ∀ st, r = .Ok st → st = .Done ∧ WalkEnd MI config held A rp added s' rp' := by
   intro st hst
   cases w with

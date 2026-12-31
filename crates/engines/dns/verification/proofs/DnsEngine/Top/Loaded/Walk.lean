@@ -185,7 +185,7 @@ theorem walk_answers (hlaw : DnsResponderArena.MemoryLawful MI) {most zone handl
     ∀ k {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize} {answer},
       s.records_len.val - i.val = k → Filling MI most zone handle loads n at_ s rp added i.val answer →
       answer ++ addressesFrom MI s n i.val ≠ [] →
-      ∃ s' rp', DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype true s rp added i (.Ok .Done) s' rp' ∧
+      ∃ s' rp', DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype 0#usize s rp added i (.Ok .Done) s' rp' ∧
         Answered MI (answer ++ addressesFrom MI s n i.val) rp s' rp' := by
   intro k
   induction k with
@@ -238,6 +238,7 @@ theorem walk_answers (hlaw : DnsResponderArena.MemoryLawful MI) {most zone handl
         counted := by rw [count, filling.counted]; simp
         staged := by have := filling.staged; simp only [List.length_append, List.length_singleton]; omega
         room := all ▸ filling.room } some
-      exact ⟨_, _, .put read (.add rfl add) count step walk, answered.built, .trans ⟨added'.rcode, added'.aa, added'.blocked⟩ answered.head⟩
+      exact ⟨_, _, .put read ((DnsEffect.Responder.Resolve.add_once_effect ..).mpr (.mk cell.read (.added (by simp) add))) count step walk,
+        answered.built, .trans ⟨added'.rcode, added'.aa, added'.blocked⟩ answered.head⟩
 
 end DnsLoaded

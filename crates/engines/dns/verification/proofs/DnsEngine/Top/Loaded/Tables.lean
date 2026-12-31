@@ -168,7 +168,7 @@ theorem Tables.add_record (hlaw : DnsResponderArena.MemoryLawful MI) (tables : T
     Tables MI udp { loads with records := loads.records ++ [(zone, record)] } s' := by
   obtain ⟨config, good, isUdp⟩ := tables.good
   obtain ⟨_, named⟩ := id owner
-  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) handle record named (kind_typeOf _) _ added
+  obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) good.marked handle record named (kind_typeOf _) _ added
   have grows := out.grows
   have rows : zoneRows MI s' = zoneRows MI s := by simp only [zoneRows, grows.zones, grows.zones_len]
   have same := org_extend MI (good.toW MI none) [] (rows.trans (List.append_nil _).symm) grows.octets
@@ -233,7 +233,7 @@ theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) {limits : responder.Li
       ((add_zone_out MI hlaw good origin.choose_spec call).refused _ rfl)
   | @recordRefused _ _ _ handle record _ _ owner call before =>
     have ⟨_, good, _⟩ := before.good
-    have ⟨_, out, _⟩ := add_record_goodW MI hlaw (good.toW MI none) handle record owner.choose_spec (kind_typeOf _) _ call
+    have ⟨_, out, _⟩ := add_record_goodW MI hlaw (good.toW MI none) good.marked handle record owner.choose_spec (kind_typeOf _) _ call
     exact before.same (add_record_good MI hlaw · handle record owner _ call) ((out.kept _ rfl).data MI (good.toW MI none))
   | blocked _ isName call before =>
     have ⟨_, good, _⟩ := before.good

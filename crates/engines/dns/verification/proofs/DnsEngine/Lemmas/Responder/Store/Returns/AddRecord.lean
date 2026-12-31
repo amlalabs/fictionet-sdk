@@ -1,6 +1,6 @@
 import DnsEngine.Lemmas.Responder.Store.Returns.Checks
 import DnsEngine.Lemmas.Responder.Store.Returns.Data
-import DnsEngine.Lemmas.Responder.Store.Returns.Writes
+import DnsEngine.Lemmas.Responder.Store.Returns.Marks
 
 /-! # `add_record` returns -/
 

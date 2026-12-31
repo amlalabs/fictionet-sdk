@@ -95,14 +95,14 @@ theorem StoreGood.ofCuts {config : responder.Config} {s : responder.Server M Z R
     (hw : ∀ p (hp : p < (zoneRows MI s).length), w = some p →
       ApexNs (zoneOf MI s p (zoneRows MI s)[p]).1 (zoneOf MI s p (zoneRows MI s)[p]).2.1
         (zoneOf MI s p (zoneRows MI s)[p]).2.2)
-    (hc : Cuts MI s) : StoreGood MI config s :=
+    (hc : Cuts MI s) (hm : MarkedW MI none s) : StoreGood MI config s :=
   StoreGood.ofW MI hg hw hc.share.rrsets
     (fun i j hi hj hij hcl hji => by
       have := hc.nested i j hi hj hij (by rw [clOf_eq MI s hi, clOf_eq MI s hj, hcl])
         (by rw [orgOf_eq MI s hi, orgOf_eq MI s hj]; exact hji)
       rw [cutsAt_eq MI s hi, orgOf_eq MI s hj] at this
       exact this)
-    hc.share.owned hc.nodup
+    hc.share.owned hc.nodup hm
 
 /-- Every zone of a CLASS with another zone's origin strictly below its own
 has a cut at or above that origin, over the zones a run serves. -/
@@ -171,6 +171,17 @@ theorem Cuts.of_view {s s' : responder.Server M Z R B O S X} (hv : SameView MI s
   exact ⟨by rw [hl, h1, h2, h4]; exact hc.share, by rw [hl, h1, h2, h3]; exact hc.nested,
     by rw [hl, h4]; exact hc.nodup⟩
 
+/-- The marks stay right when the rows stay and the octets grow. -/
+theorem Marked.of_frame {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat} {but : Nat → Dns.Name → Prop}
+    (hm : Marked MI s but) (hg : StoreGoodW MI w config s) (hz : zoneRows MI s' = zoneRows MI s) (hr : recordRows MI s' = recordRows MI s)
+    (hf : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val) : Marked MI s' but := by
+  obtain ⟨-, -, cuts, -⟩ := (SameView.of_frame MI hg hz hr hf).funs
+  intro row mem isNs x hx
+  rw [hr] at mem
+  obtain ⟨_, ok⟩ := hg.rows row mem
+  rw [cuts]
+  exact hm row mem isNs x ((rrOf_frame ok hf).symm.trans hx)
+
 /-- More RRs only cover more cuts. -/
 theorem cutsOf_grow (origin : Dns.Name) (rs rs' : List Dns.RR) (h : ∀ r ∈ rs, r ∈ rs') :
     ∀ c ∈ cutsOf origin rs, ∃ c' ∈ cutsOf origin rs', Dns.Name.AtOrBelow c c' := by
@@ -188,6 +199,7 @@ theorem block_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
   have ⟨hgw, hz, hr, hf, _, _, _, _⟩ := block_out MI hlaw (hg.toW MI none) named h
   exact StoreGood.ofCuts MI hgw (fun _ _ h => by cases h)
     (Cuts.of_view MI (SameView.of_frame MI (hg.toW MI none) hz hr hf) (Cuts.of_good MI hg))
+    (hg.marked.of_frame MI (hg.toW MI none) hz hr hf)
 
 end Shared
 

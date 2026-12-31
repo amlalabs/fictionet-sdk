@@ -5,15 +5,12 @@ public import FictionetEngineDns.Groups.zones_same_name_loop
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_resolve_selects
-public import FictionetEngineDns.Groups.responder_resolve_Part
-public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_write_NOERROR
 public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_octets
-public import FictionetEngineDns.Groups.responder_resolve_Server_add
 public import FictionetEngineDns.Groups.responder_resolve_Server_negative
 public import FictionetEngineDns.Groups.responder_resolve_Server_add_once_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_additional
@@ -46,7 +43,7 @@ def responder.resolve.Server.node_rows_loop
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (wanted : Std.U16) (fresh : Bool) (added : Std.I32) (i : Std.Usize) :
+  (wanted : Std.U16) (before : Std.Usize) (added : Std.I32) (i : Std.Usize) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
@@ -64,48 +61,29 @@ def responder.resolve.Server.node_rows_loop
       let b1 ← zones.same_name s row.owner s1 «at»
       if b1
       then
-        if fresh
-        then
-          let (r, self1, reply1) ←
-            responder.resolve.Server.add MemoryInst self reply
-              responder.resolve.Part.Answer i responder.resolve.Owner.Own
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let added1 ← added + 1#i32
-            let i1 ← i + 1#usize
-            responder.resolve.Server.node_rows_loop MemoryInst self1 reply1 z
-              «at» wanted fresh added1 i1
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                responder.resolve.Step (core.convert.FromSame
-                responder.resolve.Full) residual
-            ok (r1, self1, reply1)
-        else
-          let (r, self1, reply1) ←
-            responder.resolve.Server.add_once MemoryInst self reply i
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let added1 ← added + 1#i32
-            let i1 ← i + 1#usize
-            responder.resolve.Server.node_rows_loop MemoryInst self1 reply1 z
-              «at» wanted fresh added1 i1
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                responder.resolve.Step (core.convert.FromSame
-                responder.resolve.Full) residual
-            ok (r1, self1, reply1)
+        let (r, self1, reply1) ←
+          responder.resolve.Server.add_once MemoryInst self reply before i
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let added1 ← added + 1#i32
+          let i1 ← i + 1#usize
+          responder.resolve.Server.node_rows_loop MemoryInst self1 reply1 z
+            «at» wanted before added1 i1
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              responder.resolve.Step (core.convert.FromSame
+              responder.resolve.Full) residual
+          ok (r1, self1, reply1)
       else
         let i1 ← i + 1#usize
         responder.resolve.Server.node_rows_loop MemoryInst self reply z «at»
-          wanted fresh added i1
+          wanted before added i1
     else
       let i1 ← i + 1#usize
       responder.resolve.Server.node_rows_loop MemoryInst self reply z «at»
-        wanted fresh added i1
+        wanted before added i1
   else
     if added = 0#i32
     then
@@ -155,6 +133,6 @@ def responder.resolve.Server.node_rows
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
   responder.resolve.Server.node_rows_loop MemoryInst self reply z «at» wanted
-    (reply.answers = 0#usize) 0#i32 0#usize
+    reply.answers 0#i32 0#usize
 
 end fictionet_engine_dns

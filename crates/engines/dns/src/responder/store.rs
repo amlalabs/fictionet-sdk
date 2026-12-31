@@ -541,7 +541,10 @@ impl<M: Memory> Server<M> {
             data: Data::Ns(zone.name_server),
         };
         match self.add_record(ZoneId(z), &name_server) {
-            Ok(()) => Ok(ZoneId(z)),
+            Ok(()) => {
+                self.mark_cuts(z);
+                Ok(ZoneId(z))
+            }
             Err(why) => {
                 self.zones_len = z;
                 self.records_len = before;
@@ -675,6 +678,7 @@ impl<M: Memory> Server<M> {
             ttl: soa_ttl,
             data,
             data_len,
+            cut: false,
         };
         Ok(())
     }
@@ -773,12 +777,17 @@ impl<M: Memory> Server<M> {
             ttl,
             data,
             data_len: len,
+            cut: false,
         };
         self.push_row(row);
         match pair {
             None => {}
-            Some(other) => self.push_row(RecordRow { zone: other, ..row }),
+            Some(other) => {
+                self.push_row(RecordRow { zone: other, ..row });
+                self.mark_cut(other, owner);
+            }
         }
+        self.mark_cut(zone, owner);
         Ok(())
     }
 
@@ -789,6 +798,43 @@ impl<M: Memory> Server<M> {
         if n < rows.len() {
             rows[n] = row;
             self.records_len = n + 1;
+        }
+    }
+
+    /// Marks the NS records of zone `z` at a new record's owner, the name at
+    /// `owner`, and below it. If the name is a cut of the zone, its NS records
+    /// are at a cut, and the ones below it no longer are. If it is not, the
+    /// record changed no cut.
+    fn mark_cut(&mut self, z: usize, owner: usize) {
+        if !self.is_cut(z, self.octets(), owner) {
+            return;
+        }
+        let n = self.records_len;
+        let mut i = 0;
+        while i < n {
+            let row = self.record(i);
+            if (row.zone == z) & (row.kind == NS) {
+                let o = self.octets();
+                if zones::below(o, row.owner, o, owner) {
+                    let cut = zones::same_name(o, row.owner, o, owner);
+                    self.set_row(i, RecordRow { cut, ..row });
+                }
+            }
+            i += 1;
+        }
+    }
+
+    /// Marks every NS record of the new zone `z`.
+    fn mark_cuts(&mut self, z: usize) {
+        let n = self.records_len;
+        let mut i = 0;
+        while i < n {
+            let row = self.record(i);
+            if (row.zone == z) & (row.kind == NS) {
+                let cut = self.is_cut(z, self.octets(), row.owner);
+                self.set_row(i, RecordRow { cut, ..row });
+            }
+            i += 1;
         }
     }
 

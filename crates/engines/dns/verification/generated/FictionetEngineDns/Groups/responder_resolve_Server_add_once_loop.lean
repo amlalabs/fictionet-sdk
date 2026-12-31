@@ -40,13 +40,13 @@ def responder.resolve.Server.add_once_loop
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) (d : Std.Usize) (row : responder.RecordRow)
-  (n : Std.Usize) :
+  (reply : responder.write.Reply) (before : Std.Usize) (d : Std.Usize)
+  (row : responder.RecordRow) (n : Std.Usize) :
   Result ((core.result.Result Unit responder.resolve.Full) × (responder.Server
     M Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets
     Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
-  if n < reply.answers
+  if n < before
   then
     let r ← responder.write.Server.row MemoryInst self n
     let b ← responder.resolve.Server.same_as_row MemoryInst self r row
@@ -54,7 +54,8 @@ def responder.resolve.Server.add_once_loop
     then ok (core.result.Result.Ok (), self, reply)
     else
       let n1 ← n + 1#usize
-      responder.resolve.Server.add_once_loop MemoryInst self reply d row n1
+      responder.resolve.Server.add_once_loop MemoryInst self reply before d row
+        n1
   else
     let (r, self1, reply1) ←
       responder.resolve.Server.add MemoryInst self reply
@@ -80,12 +81,13 @@ def responder.resolve.Server.add_once
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) (d : Std.Usize) :
+  (reply : responder.write.Reply) (before : Std.Usize) (d : Std.Usize) :
   Result ((core.result.Result Unit responder.resolve.Full) × (responder.Server
     M Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets
     Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
   let row ← responder.store.Server.record MemoryInst self d
-  responder.resolve.Server.add_once_loop MemoryInst self reply d row 0#usize
+  responder.resolve.Server.add_once_loop MemoryInst self reply before d row
+    0#usize
 
 end fictionet_engine_dns

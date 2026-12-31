@@ -75,17 +75,17 @@ theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
   | _, _, .cons hab _, 0, _, _ => hab
   | _, _, .cons _ hl, n + 1, h1, h2 => forall₂_getElem hl n (by simpa using h1) (by simpa using h2)
 
-/-- The walk of `add_once` over the answer's rows for zone row `d`, read as
+/-- The walk of `add_once` over the answer's first rows for zone row `d`, read as
 `row`, with the answer section's RRs: the row's RR `y` is there already (a
 SameRR copy) and nothing changes, or it goes at the end. -/
 theorem add_once_walk_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {held : List Dns.RR} {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (hI : AInv MI config held .Answer A s rp) {d : Usize} (hd : d.val < s.records_len.val)
+    (hI : AInv MI config held .Answer A s rp) {before d : Usize} (few : before.val ≤ A.length) (hd : d.val < s.records_len.val)
     (hil : d.val < (recordRows MI s).length) {y : Dns.RR}
     (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) ((recordRows MI s)[d.val]'hil) y)
     {n : Usize} {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp d ((recordRows MI s)[d.val]'hil) n r s' rp') :
+    (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp before d ((recordRows MI s)[d.val]'hil) n r s' rp') :
     r = .Ok () → ∃ (hil : d.val < (recordRows MI s).length) (y : Dns.RR),
       rrOf (octetsOf MI s) ((recordRows MI s)[d.val]'hil) = some y ∧
       ((AInv MI config held .Answer A s' rp' ∧ ∃ x ∈ A, Dns.SameRR x y) ∨
@@ -93,6 +93,7 @@ theorem add_once_walk_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
   induction w with
   | @present n r0 lt read same =>
     intro _
+    have lt : n.val < rp.answers.val := by have := hI.answers; omega
     obtain ⟨L, hR106⟩ := hI.rows; have hb := hR106.built
     obtain ⟨st, rows, hba⟩ := hb
     have hnr : n.val < rows.length := by have := hba.sections_fit; have := optN_le rp; omega
@@ -122,8 +123,8 @@ theorem add_once_walk_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
 such duplicates") and nothing changes, or it goes at the end. -/
 theorem add_once_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {held : List Dns.RR} {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (hI : AInv MI config held .Answer A s rp) (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
-    (h : responder.resolve.Server.add_once MI s rp d = ok (r, s', rp')) :
+    (hI : AInv MI config held .Answer A s rp) {before : Usize} (few : before.val ≤ A.length) (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
+    (h : responder.resolve.Server.add_once MI s rp before d = ok (r, s', rp')) :
     SameHead rp rp' ∧ Moves MI rp.staged.val s rp s' rp' ∧
     (r = .Ok () → ∃ (hil : d.val < (recordRows MI s).length) (y : Dns.RR),
       rrOf (octetsOf MI s) ((recordRows MI s)[d.val]'hil) = some y ∧
@@ -132,11 +133,11 @@ theorem add_once_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
   have hmv := add_once_moves MI hlaw rp.staged.val _ s rp d le_rfl (stageLen_of MI hlaw s).choose_spec h
   refine ⟨(DnsResponderLookupBuilt.add_once_inv MI hlaw hI.toInv d hd h).1, hmv, ?_⟩
   obtain ⟨hil, y, hrec, hrow⟩ := row_view MI hlaw (hI.good.toW MI none) d hd
-  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp d r s' rp').mp h with
+  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp before d r s' rp').mp h with
   | mk read walk =>
   rw [hrec, ok.injEq] at read
   subst read
-  exact add_once_walk_ainv MI hlaw hI hd hil hrow walk
+  exact add_once_walk_ainv MI hlaw hI few hd hil hrow walk
 
 /-- What `node`'s walk over the zone rows ends with, from the reply `rp0`
 it started on: the answer section `A0` gained the RRs `Bs` (each a row of
@@ -186,11 +187,11 @@ selects has a SameRR copy in the answer section after it, and the answer
 section gains such rows only (`NodeSel`). -/
 theorem node_walk_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {held : List Dns.RR} {z at_ : Usize} {qtype : U16} {m : Dns.Name} (hmv : m.Valid) (A0 : List Dns.RR)
-    (rows0 : List responder.RecordRow) (o0 : Dns.Bytes) (rp0 : responder.write.Reply) {fresh : Bool}
+    (rows0 : List responder.RecordRow) (o0 : Dns.Bytes) (rp0 : responder.write.Reply) {before : Usize} (few : before.val ≤ A0.length)
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i res s' rp') :
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i res s' rp') :
     ∀ Bs, AInv MI config held .Answer (A0 ++ Bs) s rp → z.val < s.zones_len.val → StagedName MI s rp at_ m →
       recordRows MI s = rows0 → octetsOf MI s = o0 → SameHead rp0 rp →
       (∀ x ∈ Bs, SelRR rows0 o0 z qtype m x) → SelIn (rows0.take i.val) o0 z qtype m (A0 ++ Bs) →
@@ -244,21 +245,13 @@ theorem node_walk_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       rcases List.mem_append.mp hx with hx | hx
       · exact Or.inl hx
       · exact Or.inr (List.mem_singleton.mp hx)
-    cases put with
-    | add isFresh add =>
-      obtain ⟨hm1, hsh1, hadd1⟩ := add_answer_ainv MI hlaw hI i hi add
-      obtain ⟨hil', y', hy', hin⟩ := hadd1 _ rfl
-      rw [hrow.rr, Option.some.injEq] at hy'; subst hy'
-      exact hnext (Bs ++ [y]) hm1 hsh1 (by rw [← List.append_assoc]; exact hin.1) hgain
+    obtain ⟨hsh1, hm1, hadd1⟩ := add_once_ainv MI hlaw hI (by rw [List.length_append]; omega) i hi put
+    obtain ⟨hil', y', hy', hcase⟩ := hadd1 rfl
+    rw [hrow.rr, Option.some.injEq] at hy'; subst hy'
+    rcases hcase with ⟨I1, hcopy⟩ | I1
+    · exact hnext Bs hm1 hsh1 I1 (fun x hx => Or.inl hx) hcopy (fun x hx => hx)
+    · exact hnext (Bs ++ [y]) hm1 hsh1 (by rw [← List.append_assoc]; exact I1) hgain
         ⟨y, by simp, DnsResponderStore.sameRR_refl _⟩ (fun x hx => by rw [← List.append_assoc]; exact List.mem_append_left _ hx)
-    | once notFresh once =>
-      obtain ⟨hsh1, hm1, hadd1⟩ := add_once_ainv MI hlaw hI i hi once
-      obtain ⟨hil', y', hy', hcase⟩ := hadd1 rfl
-      rw [hrow.rr, Option.some.injEq] at hy'; subst hy'
-      rcases hcase with ⟨I1, hcopy⟩ | I1
-      · exact hnext Bs hm1 hsh1 I1 (fun x hx => Or.inl hx) hcopy (fun x hx => hx)
-      · exact hnext (Bs ++ [y]) hm1 hsh1 (by rw [← List.append_assoc]; exact I1) hgain
-          ⟨y, by simp, DnsResponderStore.sameRR_refl _⟩ (fun x hx => by rw [← List.append_assoc]; exact List.mem_append_left _ hx)
   | full cell put => intro _ _ _ _ _ _ _ _ _ st hst; cases hst
   | @nodata s s1 rp rp1 i r past neg =>
     intro Bs hI hz hm hrows hoct hsh hB hS st hst

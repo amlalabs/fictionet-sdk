@@ -94,7 +94,8 @@ def responder.store.Server.zone_rows
                  «class»,
                  ttl := soa_ttl,
                  data := val2,
-                 data_len := val
+                 data_len := val,
+                 cut := false
                } : responder.RecordRow)
           let t1 := as_mut_back1 s3
           let t2 := as_mut_back2 s5

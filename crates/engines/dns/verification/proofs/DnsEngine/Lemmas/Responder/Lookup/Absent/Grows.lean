@@ -94,10 +94,10 @@ theorem doneOr_out {Q : Prop} {r : core.result.Result Unit responder.resolve.Ful
 theorem ag_add_once (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A0 : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AG MI config held .Answer A0 s rp)
-    (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
-    (h : responder.resolve.Server.add_once MI s rp d = ok (r, s', rp')) :
+    {before : Usize} (d : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
+    (h : responder.resolve.Server.add_once MI s rp before d = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → AG MI config held .Answer A0 s' rp') := by
-  rcases (DnsEffect.Responder.Resolve.add_once_effect MI s rp d r s' rp').mp h with ⟨-, w⟩
+  rcases (DnsEffect.Responder.Resolve.add_once_effect MI s rp before d r s' rp').mp h with ⟨-, w⟩
   clear h
   generalize (0#usize) = n at w
   induction w with
@@ -114,10 +114,10 @@ theorem ag_add_once (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
 front, and never goes on to another name. -/
 theorem node_walk_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} (A0 : List Dns.RR) (z at_ : Usize) (qtype : U16)
-    (fresh : Bool) :
+    (before : Usize) :
     ∀ (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (added : I32) (i : Usize) r s' rp',
       AG MI config held .Answer A0 s rp → z.val < s.zones_len.val →
-      DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp' →
+      DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp' →
       (r = .Ok .Done → AG MI config held .Extra A0 s' rp') ∧ (∀ a l, r ≠ .Ok (.Next a l)) := by
   intro s rp added i r s' rp' hI hz w
   induction w with
@@ -126,16 +126,10 @@ theorem node_walk_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     have hi : i.val < s.records_len.val := by
       cases cell with
       | taken lt _ _ _ _ _ _ => exact lt
-    cases put with
-    | add _ add =>
-      obtain ⟨hm1, -, hadd⟩ := ag_add MI hlaw hI i hi add
-      have hzl : s1.zones_len = s.zones_len := DnsResponderLookupBuilt.Keeps.zones_len hm1.keeps
-      exact ih (hadd _ rfl) (by rw [hzl]; exact hz)
-    | once _ once =>
-      obtain ⟨-, hadd⟩ := ag_add_once MI hlaw hI i hi once
-      have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec once
-      have hzl : s1.zones_len = s.zones_len := DnsResponderLookupBuilt.Keeps.zones_len hmv.keeps
-      exact ih (hadd rfl) (by rw [hzl]; exact hz)
+    obtain ⟨-, hadd⟩ := ag_add_once MI hlaw hI i hi put
+    have hmv := add_once_moves MI hlaw 0 _ s rp i (Nat.zero_le _) (stageLen_of MI hlaw s).choose_spec put
+    have hzl : s1.zones_len = s.zones_len := DnsResponderLookupBuilt.Keeps.zones_len hmv.keeps
+    exact ih (hadd rfl) (by rw [hzl]; exact hz)
   | full _ _ => exact ⟨fun h => (by cases h), fun _ _ h => by cases h⟩
   | nodata _ neg =>
     exact doneOr_out fun hr => (ag_negative MI hlaw hI (by simp [rank]) z hz _ neg hr).mono (by simp [rank])

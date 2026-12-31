@@ -73,7 +73,7 @@ theorem referral_cut (hlaw : DnsResponderArena.MemoryLawful MI)
   obtain ⟨bl, hbs, -⟩ := best_zone_full MI hlaw hgw st at_ rp.qclass m rest hW.named.1 hx hzone
   obtain ⟨hzl, hzcls, -, len_eq, longest⟩ := hbs z rfl
   obtain ⟨inRows, y, row, c, isCut, atCut⟩ := cut_row MI hlaw hgw z (by rw [← zoneRows_length MI hgw]; exact hzl) st at_ m
-    rest hW.named.1 hx _ hzl (DnsResponderLookupNegative.origin_at MI hgw z.val hzl) ho
+    rest hW.named.1 hx _ hzl (DnsResponderStore.origin_at MI hgw z.val hzl) ho
   refine ⟨rfl, hzl, inRows, y, c, row.rr, atCut, {
     isZone := by rw [← hW.zones]; exact zoneOf_mem MI s z.val hzl
     rclass := Fin.ext (by show (fin16 _).val = _; rw [fin16_val, hzcls, hW.qclass])

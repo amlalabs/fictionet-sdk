@@ -1,8 +1,7 @@
 import DnsEngine.Effect.Responder.Resolve.AddressesOf
-import DnsEngine.Effect.Responder.Resolve.RrsetInReply
-import DnsEngine.Effect.Responder.Resolve.RecordInReply
 import DnsEngine.Effect.Responder.Resolve.Push
 import DnsEngine.Effect.Responder.Store.Kinds
+import DnsEngine.Lemmas.Responder.Lookup.Additional
 import DnsEngine.Lemmas.Responder.Lookup.Tail.Base
 import DnsEngine.Lemmas.Responder.Lookup.Exact.SameData
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Visited
@@ -23,7 +22,7 @@ proves what each step of the lookup adds to the answer section keeps that.
   `dname`'s DNAME keep `RC`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
-open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
+open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish DnsResponderLookupAdditional
 
 namespace DnsResponderLookupSets
 
@@ -290,8 +289,6 @@ theorem rc_none (MI : responder.Memory M Z R B O S X) {config : responder.Config
     none_at MI hg z hz hc hnone b hb (hcl.trans (hB a ha).2) (eqv_trans (eqv_symm hab) (hB a ha).1)
 
 
-/-! ## The additional section's guards saying yes -/
-
 theorem A_val : responder.store.A.val = 1 := DnsEffect.Responder.Store.A_val
 theorem AAAA_val : responder.store.AAAA.val = 28 := DnsEffect.Responder.Store.AAAA_val
 
@@ -302,107 +299,11 @@ theorem forall₂_slice {α β : Type} {Rel : α → β → Prop} {l : List α} 
   have hs : j - a < (l.slice a b).length := by rw [List.slice_length]; omega
   have hs' : j - a < L.length := by rw [← hlen]; exact hs
   refine ⟨hs', ?_⟩
-  have := DnsResponderLookupRRSets.forall₂_getElem h (j - a) hs hs'
+  have := DnsResponderLookupExact.forall₂_getElem h (j - a) hs hs'
   have e : (l.slice a b)[j - a]'hs = l[j]'hjl := by
     simp only [List.slice, List.getElem_take, List.getElem_drop, Nat.add_sub_cancel' hj1]
   rw [e] at this
   exact this
-
-/-- `rrset_in_reply`'s walk saying yes from answer row `n`: an answer RR has
-the zone row's owner, class and type. -/
-theorem rrset_in_reply_walk_true (MI : responder.Memory M Z R B O S X)
-    (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (_hg : StoreGood MI config s)
-    {rp : responder.write.Reply} {L : Secs} (hb : Built MI s rp L) (row : responder.RecordRow) {y : Dns.RR}
-    (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
-    (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
-    ∀ (n : Usize) b, DnsEffect.Responder.Resolve.RrsetInReply.Walk MI s rp row st n b → b = true →
-      ∃ x ∈ L.an, DnsResponderLookupRRSets.SameOwnerClassType x y := by
-  obtain ⟨st', rows, _hba⟩ := hb
-  have hst' := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
-  have hcnt := _hba.sections_fit; have fA := _hba.answers_flat
-  rw [hst, ok.injEq] at hst'; subst hst'
-  intro n b w
-  induction w with
-  | done past => exact fun h => by cases h
-  | otherType lt read differs step rest ih => exact ih
-  | otherOwner lt read kind class_ octets owner step rest ih => exact ih
-  | @found n r o lt read kind class_ octets owner =>
-    intro _
-    have hnr : n.val < rows.length := by omega
-    have hrs := row_spec MI s rows hrows n hnr
-    rw [hrs, ok.injEq] at read
-    subst read
-    have hsl : (rows.val.slice 0 rp.answers.val).length = rp.answers.val := by
-      simp [List.slice, Slice.length] at hcnt ⊢; omega
-    have hna : n.val < L.an.length := by rw [hA]; exact lt
-    have hflat : RowFlat (st.val.take rp.staged.val) (rows.val[n.val]'(by simpa [Slice.length] using hnr))
-        (L.an[n.val]'hna) := by
-      have := DnsResponderLookupRRSets.forall₂_getElem fA n.val (by rw [hsl]; exact lt) hna
-      simpa [List.slice] using this
-    obtain ⟨oc, hoc, hov⟩ := DnsResponderStore.octets_ok MI hlaw s
-    rw [hoc, ok.injEq] at octets; subst octets
-    have _hs4 := hflat; have hty := _hs4.type_eq; have hcl := _hs4.class_eq; have hat := _hs4.name_at
-    have hv := _hs4.name_valid
-    obtain ⟨rest, hrest⟩ := drop_of_at hat
-    obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_same_name_rfc st oc _ _ _ y.name _ _ hv hrow.owner.1
-      hrest (DnsResponderStore.drop_of_nameAt oc hov hrow.owner)
-    rw [hc, ok.injEq] at owner; subst owner
-    obtain ⟨hyt, hyc, -⟩ := DnsResponderStore.rrOf_fields hrow.rr
-    have hso : DnsResponderLookupRRSets.SameOwnerClassType (L.an[n.val]'hna) y :=
-      ⟨hcv.mp rfl, Fin.ext (by rw [hcl, class_, hyc, DnsResponderStore.fin16_val]),
-        Fin.ext (by rw [hty, kind, hyt, DnsResponderStore.fin16_val])⟩
-    exact ⟨_, List.getElem_mem hna, hso⟩
-
-/-- `rrset_in_reply` true for zone row `row` (RR `y`): an answer RR has `y`'s
-owner, class and type. -/
-theorem rrset_in_reply_true (MI : responder.Memory M Z R B O S X)
-    (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
-    {rp : responder.write.Reply} {L : Secs} (hb : Built MI s rp L) (row : responder.RecordRow) {y : Dns.RR}
-    (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
-    (h : responder.resolve.Server.rrset_in_reply MI s rp row = ok true) :
-    ∃ x ∈ L.an, DnsResponderLookupRRSets.SameOwnerClassType x y := by
-  cases (DnsEffect.Responder.Resolve.rrset_in_reply_effect MI s rp row true).mp h with
-  | mk view walk => exact rrset_in_reply_walk_true MI hlaw hg hb row hrow _ view _ _ walk rfl
-
-/-- `record_in_reply` true for zone row `row` (RR `y`): a glue or other
-address RR of the reply is the same RR as `y`. -/
-theorem record_in_reply_true (MI : responder.Memory M Z R B O S X)
-    (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
-    {rp : responder.write.Reply} {L : Secs} (hb : Built MI s rp L) (row : responder.RecordRow) {y : Dns.RR}
-    (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
-    (h : responder.resolve.Server.record_in_reply MI s rp row = ok true) :
-    ∃ x ∈ L.gl ++ L.ex, Dns.SameRR x y := by
-  obtain ⟨st, rows, _hba⟩ := hb
-  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
-  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
-  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
-  cases (DnsEffect.Responder.Resolve.record_in_reply_effect MI s rp row true).mp h with
-  | @mk start en b start_ stop_ walk =>
-    have hoptv : DnsEffect.Responder.Resolve.optRow rp = optN rp := rfl
-    rw [hoptv] at start_
-    suffices H : ∀ (n : Usize) b, DnsEffect.Responder.Resolve.RecordInReply.Walk MI s row en n b → b = true →
-        start.val ≤ n.val → ∃ x ∈ L.gl ++ L.ex, Dns.SameRR x y from H start _ walk rfl le_rfl
-    intro n b w
-    induction w with
-  | done past => exact fun h => by cases h
-  | next lt read same step rest ih => exact fun hb hsn => ih hb (by omega)
-  | @found n r lt read same =>
-    intro _ hsn
-    have hnr : n.val < rows.length := by omega
-    have hrs := row_spec MI s rows hrows n hnr
-    rw [hrs, ok.injEq] at read
-    subst read
-    have hnl : n.val < rows.val.length := by simpa [Slice.length] using hnr
-    by_cases hng : n.val < rp.answers.val + rp.authorities.val + optN rp + rp.glue.val
-    · obtain ⟨hk, hf⟩ := forall₂_slice fG n.val (by omega) hng hnl
-      exact ⟨_, List.mem_append_left _ (List.getElem_mem hk),
-        DnsResponderLookupExact.same_as_row_true MI hlaw hg hst hf hrow same⟩
-    · obtain ⟨hk, hf⟩ := forall₂_slice fE n.val (by omega) (by omega) hnl
-      exact ⟨_, List.mem_append_right _ (List.getElem_mem hk),
-        DnsResponderLookupExact.same_as_row_true MI hlaw hg hst hf hrow same⟩
 
 /-! ## Additional section processing finds every address -/
 
@@ -459,22 +360,21 @@ theorem sameRRSet_of_addr {x y : Dns.RR} (hxs : DnsResponderLookupRRSets.SameOwn
     ⟨by rw [covered_addr hxt, covered_addr hyt'], fun h30 => absurd h30 (by omega)⟩
   exact ⟨hxn, hxc, hxty, hc⟩
 
-/-- `addresses_of`'s walk, adding into the glue or other addresses, with the
-answer section `A` whole (`RC`): afterwards every A (and with `six` AAAA) RR
+/-- `addresses_of`'s walk, adding into the glue or other addresses, when the
+RRsets of the answers `A` and of the additional records from `before` it are whole (`RC`): afterwards every A (and with `six` AAAA) RR
 of the class for the name `n` at `t` has a copy in
 the answer or additional section (RFC 1035 3.3.11, RFC 3596 3). A row it does
-not add has its RRSet in the answer section (`rrset_in_reply`, then whole) or a copy in
-the additional section (`record_in_reply`). -/
+not add has its RRSet in one of them (`rrset_among`), so its RR too. -/
 theorem addresses_of_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} {sig : Prop} (t : Usize) (six : Bool)
+    {config : responder.Config} {held : List Dns.RR} {A before : List Dns.RR} (t : Usize) {first stop : Usize} (six : Bool)
     (cls : U16) (part : responder.resolve.Part) (hpart : part = .Glue ∨ part = .Extra) (n : Dns.Name)
-    (hnv : n.Valid) (rows : List responder.RecordRow) (o : Dns.Bytes) (hRC : RC held sig A) :
+    (hnv : n.Valid) (rows : List responder.RecordRow) (o : Dns.Bytes) (hRC : RC held False (A ++ before)) :
     ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (i : Usize) r s' rp',
       DnsResponderLookupNegative.AInv MI config held ph A s rp →
       rank ph ≤ rank part → recordRows MI s = rows → octetsOf MI s = o →
       DnsResponderLookupExact.StagedName MI s rp t n →
-      (∀ L, Built MI s rp L → AddrsIn rows o n six cls L i.val) →
-      DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp' →
+      (∀ L, Built MI s rp L → Adding MI s rp first stop before i.val L ∧ AddrsIn rows o n six cls L i.val) →
+      DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp' →
       r = .Ok () → ∀ L, Built MI s' rp' L → AddrsIn rows o n six cls L s.records_len.val := by
   have hp1 : 1 ≤ rank part := by rcases hpart with rfl | rfl <;> simp [rank]
   have hmemA : ∀ (L : Secs) y x, x ∈ L.an ++ L.gl ++ L.ex → x ∈ (L.add part y).an ++ (L.add part y).gl ++
@@ -494,18 +394,17 @@ theorem addresses_of_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
     subst hrows; subst ho
     exact Option.some.inj (ha.symm.trans hrow.rr)
   induction w generalizing ph with
-  | done past => exact fun _ L hb => addrsIn_mono (hAd L hb) past (fun x hx => hx)
+  | done past => exact fun _ L hb => addrsIn_mono (hAd L hb).2 past (fun x hx => hx)
   | @pass s s' rp rp' i i1 row res at_ step rest ih =>
     refine ih ph hI hph hrows ho hS ?_
     intro L hb
-    rw [step]
     cases at_ with
     | unwanted lt read notWanted =>
       obtain ⟨hil, y, hra⟩ := hrowAt s rp i ph hI hrows ho lt
       have hrec := hra.record; have hrow := hra.row_ok; have hyrow := hra.unique
       rw [hrec, ok.injEq] at read; subst read
       obtain ⟨hyt, hyc, -⟩ := DnsResponderStore.rrOf_fields hrow.rr
-      refine addrsIn_succ (hAd L hb) fun hj a ha hcl _ ht => ?_
+      refine ⟨(hAd L hb).1.pass step, step ▸ addrsIn_succ (hAd L hb).2 fun hj a ha hcl _ ht => ?_⟩
       rw [hyrow hj a ha] at hcl ht
       exfalso
       have hcls : y.rclass.val = (fin16 ((recordRows MI s)[i.val]'hil).class).val := by rw [hyc]
@@ -532,10 +431,10 @@ theorem addresses_of_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
       obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_same_name_rfc oc0 _ _ _ y.name n _ _ hrow.owner.1 hnv
         (DnsResponderStore.drop_of_nameAt oc0 hov hrow.owner) hrest2
       rw [hc, ok.injEq] at owner; subst owner
-      refine addrsIn_succ (hAd L hb) fun hj a ha _ he _ => ?_
+      refine ⟨(hAd L hb).1.pass step, step ▸ addrsIn_succ (hAd L hb).2 fun hj a ha _ he _ => ?_⟩
       rw [hyrow hj a ha] at he
       exact absurd (hcv.mpr he) (by simp)
-  | @present s s' rp rp' i i1 row b1 b2 res at_ rrset record inReply step rest ih =>
+  | @present s s' rp rp' i i1 row b1 b2 res at_ answered there inReply step rest ih =>
     cases at_ with
     | wanted lt read wanted octets view owner =>
       have hg := hI.good
@@ -544,28 +443,26 @@ theorem addresses_of_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
       rw [hrec, ok.injEq] at read; subst read
       refine ih ph hI hph hrows ho hS ?_
       intro L hb
-      rw [step]
-      refine addrsIn_succ (hAd L hb) ?_
+      have adding := (hAd L hb).1
+      refine ⟨adding.pass step, step ▸ addrsIn_succ (hAd L hb).2 ?_⟩
       intro hj a ha hcl he ht
       rw [hyrow hj a ha] at hcl he ht
       rw [hyrow hj a ha]
-      rcases inReply with rfl | rfl
-      · obtain ⟨x, hx, hxs⟩ := rrset_in_reply_true MI hlaw hg hb _ hrow rrset
-        have hss : Dns.SameRRSet x y := sameRRSet_of_addr hxs ht
-        obtain ⟨L1, hr1⟩ := hI.rows
-        have hb1' := hr1.built; have hLA := hr1.an
-        have hLL := DnsResponderLookupNegative.built_unique hb1' hb
-        subst hLL
-        have hyh : y ∈ held := by
-          rw [← hI.data]; exact held_of_row MI s i.val hil hrow.rr
-        obtain ⟨x', hx', hx'y⟩ := hRC.1 x (by rw [← hLA]; exact hx) y hyh hss
-        exact ⟨x', List.mem_append_left _ (List.mem_append_left _ (by rw [hLA]; exact hx')), hx'y⟩
-      · obtain ⟨x, hx, hxy⟩ := record_in_reply_true MI hlaw hg hb _ hrow record
-        refine ⟨x, ?_, hxy⟩
-        rcases List.mem_append.mp hx with hx | hx
-        · exact List.mem_append_left _ (List.mem_append_right _ hx)
-        · exact List.mem_append_right _ hx
-  | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
+      obtain ⟨L1, hr1⟩ := hI.rows
+      obtain rfl := DnsResponderLookupNegative.built_unique hr1.built hb
+      obtain ⟨x, hx, hxs⟩ : ∃ x ∈ A ++ before, DnsResponderLookupRRSets.SameOwnerClassType x y := by
+        rw [← hr1.an]
+        rcases inReply with rfl | rfl
+        · obtain ⟨x, hx, hxs⟩ := (DnsResponderLookupRRSets.answered_rfc hlaw hb hrow answered).mp rfl
+          exact ⟨x, List.mem_append_left _ hx, hxs⟩
+        · obtain ⟨x, hx, hxs⟩ := (adding.there hlaw hb hrow there).mp rfl
+          exact ⟨x, List.mem_append_right _ hx, hxs⟩
+      obtain ⟨x, hx, hxy⟩ := hRC.1 x hx y (by rw [← hI.data]; exact held_of_row MI s i.val hil hrow.rr) (sameRRSet_of_addr hxs ht)
+      obtain ⟨new, all, -⟩ := adding.rows
+      refine ⟨x, ?_, hxy⟩
+      rw [List.append_assoc, all, hr1.an, ← List.append_assoc]
+      exact List.mem_append_left _ hx
+  | @added s s1 s' rp rp1 rp' i i1 d row res at_ answered there add step rest ih =>
     cases at_ with
     | wanted lt read wanted octets view owner =>
       have hg := hI.good
@@ -584,10 +481,11 @@ theorem addresses_of_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
       subst hyy
       have hbL' : Built MI s1 rp1 (L0.add part y') := hbL
       obtain ⟨hr1, ho1, hl1, -⟩ := DnsResponderLookupExact.keeps_rows MI hm1.keeps
-      have hAd1 : ∀ L, Built MI s1 rp1 L → AddrsIn rows o n six cls L i1.val := by
+      have hAd1 : ∀ L, Built MI s1 rp1 L → Adding MI s1 rp1 first stop before i1.val L ∧ AddrsIn rows o n six cls L i1.val := by
         intro L hb
-        rw [← DnsResponderLookupNegative.built_unique hbL' hb, step]
-        refine addrsIn_succ (addrsIn_mono (hAd L0 hb0) le_rfl (hmemA L0 y')) ?_
+        rw [← DnsResponderLookupNegative.built_unique hbL' hb]
+        refine ⟨(hAd L0 hb0).1.add step (by rcases hpart with rfl | rfl <;> simp [rank]) (open_mono ho0 hph) hm1 hy',
+          step ▸ addrsIn_succ (addrsIn_mono (hAd L0 hb0).2 le_rfl (hmemA L0 y')) ?_⟩
         intro hj a ha _ _ _
         rw [hyrow hj a ha]
         exact ⟨y', hmemY L0 y', sameRR_refl y'⟩
@@ -595,6 +493,6 @@ theorem addresses_of_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
         (DnsResponderLookupExact.StagedName.moves MI hlaw hS hm1) hAd1
       rw [hl1] at this
       exact this
-  | full at_ rrset record add => exact fun h => by cases h
+  | full at_ answered there add => exact fun h => by cases h
 
 end DnsResponderLookupSets

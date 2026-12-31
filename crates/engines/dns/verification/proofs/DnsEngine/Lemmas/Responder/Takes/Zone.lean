@@ -47,8 +47,8 @@ theorem zone_rows_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : Store
   obtain ⟨_, writeZone, -⟩ := Library.ok_of_spec (Slice.update_spec zs z
     { responder.ZoneRow.EMPTY with origin := at_, origin_len := Slice.len origin, «class» := cls, soa := s2.records_len } zones)
   obtain ⟨_, writeRecord, -⟩ := Library.ok_of_spec (Slice.update_spec rs s2.records_len
-    { responder.RecordRow.EMPTY with zone := z, owner := at_, owner_len := Slice.len origin, kind := responder.store.SOA, «class» := cls, ttl,
-                                     data := dat, data_len := Slice.len data } (by simpa [Slice.length] using more_rows))
+    { zone := z, owner := at_, owner_len := Slice.len origin, kind := responder.store.SOA, «class» := cls, ttl,
+      data := dat, data_len := Slice.len data, cut := false } (by simpa [Slice.length] using more_rows))
   exact ⟨_, (zone_rows_effect MI wrote front ..).mpr (.written (.mk first second) encode openZones.as_mut (by constructor <;> rfl) writeZone
     openRecords.as_mut (by constructor <;> rfl) writeRecord)⟩
 
@@ -67,8 +67,8 @@ theorem first_zone {origin : Slice U8} {ttl : U32} {soa : Slice U8} {dat : Usize
     show (listOf _ s1.arenas.zones).take 1 = _
     rw [zoneRow]; exact take_set_succ _ 0 _ zones
   have record : recordRows MI { s1 with zones_len := 1#usize, records_len := 1#usize } =
-      [{ responder.RecordRow.EMPTY with zone := 0#usize, owner := s.octets_len, owner_len := Slice.len origin, kind := responder.store.SOA,
-                                        «class» := cls, ttl, data := dat, data_len := Slice.len soa }] := by
+      [{ zone := 0#usize, owner := s.octets_len, owner_len := Slice.len origin, kind := responder.store.SOA,
+         «class» := cls, ttl, data := dat, data_len := Slice.len soa, cut := false }] := by
     show (listOf _ s1.arenas.records).take 1 = _
     rw [recordRow]; exact take_set_succ _ 0 _ records
   have soa_ : ∀ r ∈ zoneRRs MI { s1 with zones_len := 1#usize, records_len := 1#usize } 0, r.type.val = Dns.RRType.soa := fun r mem => by
@@ -140,7 +140,7 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
     have kind : row.kind.val = 6 := at_.type.symm.trans (soa_ y at_.mem)
     exact .pass ((shares_cut_effect ..).mpr (.other at_.read (by simp [NS_eq]; left; rintro h; simp [h] at kind)))
   -- its NS record
-  obtain ⟨s2, add, room2⟩ := bare.add_record hlaw (rec := AddZone.ns zone) (kind := responder.store.NS) (rd := .ns server) (rows := rows + 1)
+  obtain ⟨s2, add, room2, uncut⟩ := bare.add_record hlaw (rec := AddZone.ns zone) (kind := responder.store.NS) (rd := .ns server) (rows := rows + 1)
     (octets := octets) origin (ns_kind _) (.inr rfl) (fun r mem => by rw [soa_ r mem]; simp [NS_eq, Dns.RRType.soa]) ns_ttl
     cls_ok.ne_any (write_ns_takes _) (by simpa [dataOctets, Dns.flatRData] using name_server.flat)
     (by simp [dataOctets, nameBytes, Slice.from_val]) (by simpa [NS_eq, Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.Wire.RData.Fits] using name_server.valid)
@@ -149,13 +149,14 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
         have length : soa.length = (soaOctets zone.soa).length := congrArg List.length isSoa
         show s1.octets_len.val + _ ≤ (octetsOf MI s1).length
         rw [out.octets_len, out.octets_length]; simp only [dataOctets]; simp only [Slice.length] at *; omega }
-  have added : responder.store.Server.add_zone MI s zone = ok (.Ok 0#usize, s2) := by
+  obtain ⟨s3, marked, same⟩ := uncut.mark_cuts hlaw
+  have added : responder.store.Server.add_zone MI s zone = ok (.Ok 0#usize, s3) := by
     rw [← empty.zones]
     exact (add_zone_effect ..).mpr (.added placed roomy (.mk written (usize_add (by rw [empty.zones]; rfl)) (usize_add (by rw [empty.records]; rfl)) mirror rfl)
-      (by rw [empty.zones]; exact add))
+      (by rw [empty.zones]; exact add) (by rw [empty.zones]; exact marked))
   have out := add_zone_out MI hlaw good origin added
   have after := (out.added _ rfl).2
-  exact ⟨s2, added, { good := ⟨none, config, out.good.toW MI none⟩, one := after.only good (by simp [empty.zones])
-                      unblocked := by rw [after.room.blocked_len, empty.blocked]; rfl }, room2⟩
+  exact ⟨s3, added, { good := ⟨none, config, out.good.toW MI none⟩, one := after.only good (by simp [empty.zones])
+                      unblocked := by rw [after.room.blocked_len, empty.blocked]; rfl }, room2.remarked same⟩
 
 end DnsResponderTakes

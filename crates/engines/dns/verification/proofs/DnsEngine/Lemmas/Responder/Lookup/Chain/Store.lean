@@ -148,7 +148,7 @@ theorem ds_zone_outer (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     obtain ⟨oc', hoc', hov⟩ := octets_ok MI hlaw s
     rw [hoc', ok.injEq] at octets
     subst octets
-    have hon := DnsResponderLookupNegative.origin_at MI (hg.toW MI none) best.val hbl'
+    have hon := DnsResponderStore.origin_at MI (hg.toW MI none) best.val hbl'
     obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc' st _ a _ n _ rest hon.1 hv
       (drop_of_nameAt oc' hov hon) hx
     rw [hres, ok.injEq] at origin
@@ -215,7 +215,7 @@ theorem cut_at_name (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     refine ⟨cut, rfl, fun b hb => ?_⟩
     rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a hst] at hb
     exact (cut_owned_iff MI hlaw (hg.toW MI none) z hz st a n rest hv hx _ hzl
-      (DnsResponderLookupNegative.origin_at MI (hg.toW MI none) z.val hzl) h hb).mpr ⟨c, hc, hnc⟩
+      (DnsResponderStore.origin_at MI (hg.toW MI none) z.val hzl) h hb).mpr ⟨c, hc, hnc⟩
 
 /-- `cut_of` found a cut row whose owner is the name: a cut of the zone ≡ the
 name. -/
@@ -233,7 +233,7 @@ theorem found_cut (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   obtain ⟨hzl, -⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
   rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a hst] at hb
   obtain ⟨c, hc, hnc⟩ := (cut_owned_iff MI hlaw hgw z hz st a n rest hv hx _ hzl
-    (DnsResponderLookupNegative.origin_at MI (hg.toW MI none) z.val hzl) ho hb).mp rfl
+    (DnsResponderStore.origin_at MI (hg.toW MI none) z.val hzl) ho hb).mp rfl
   exact ⟨hzl, c, hc, eqv_symm hnc⟩
 
 /-- The DS query `node` answers at a cut (RFC 4035 3.1.4.1): every served
@@ -354,7 +354,7 @@ theorem ds_zone_skips (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     rw [← DnsResponderStore.zoneRows_length MI hgw]; exact hbl
   obtain ⟨hbl', hzv⟩ := DnsResponderStore.zone_view MI hlaw hgw best hbz
   obtain ⟨oc', hoc', hov⟩ := octets_ok MI hlaw s
-  have hon := DnsResponderLookupNegative.origin_at MI (hg.toW MI none) best.val hbl'
+  have hon := DnsResponderStore.origin_at MI (hg.toW MI none) best.val hbl'
   obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc' st _ a _ n _ rest hon.1 hv
     (drop_of_nameAt oc' hov hon) hx
   have hsame : res = true := hiff.mpr hbo
@@ -487,11 +487,11 @@ theorem node_at_untaken (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
 no row of zone `z` the QTYPE selects is owned by the name `m` from row `i`
 on: NODATA, the zone's SOA from `negative`. -/
 theorem node_walk_skip (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    (z at_ : Usize) (qtype : U16) (m : Dns.Name) (hmv : m.Valid) (fresh : Bool)
+    (z at_ : Usize) (qtype : U16) (m : Dns.Name) (hmv : m.Valid) (before : Usize)
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize}
     {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp')
+    (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype before s rp added i r s' rp')
     (hadd : added = 0#i32) (hg : DnsResponderStore.StoreGood MI config s) (hm : StagedName MI s rp at_ m)
     (hno : ∀ j (hj : j < (recordRows MI s).length), i.val ≤ j → ∀ y,
       rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y → ((recordRows MI s)[j]'hj).zone = z →

@@ -1,7 +1,7 @@
 import DnsEngine.Effect.Responder.Resolve.Referral
 import DnsEngine.Effect.Responder.Resolve.AddressesOf
 import DnsEngine.Effect.Responder.Resolve.Addresses
-import DnsEngine.Lemmas.Responder.Lookup.NoDupBase
+import DnsEngine.Lemmas.Responder.Lookup.Additional
 import DnsEngine.Lemmas.Responder.Lookup.Sets.AWalk2
 
 /-! # No two copies of one RR in a section (RFC 2181 5)
@@ -13,14 +13,13 @@ from no two copies within each section; this file proves those.
 * `nodup_rows`: two rows of one zone hold different RRs
   (`DnsResponderStore.StoreGood.nodup`).
 * `addresses_walk_x`, `additional_x`, `referral_x`: the address passes add
-  no copy of an RR already in the glue or other addresses (`record_in_reply`
-  saying no); `referral` adds the cut's NS RRs in row order, each once.
+  no copy of an RR already in the glue or other addresses (`Adding.new`); `referral` adds the cut's NS RRs in row order, each once.
 * `twalk`: a completed walk ends with no two copies in the authority, glue
   and other address sections. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
-open DnsResponderLookupSets
+open DnsResponderLookupSets DnsResponderLookupAdditional
 
 namespace DnsResponderLookupNoDup
 
@@ -49,42 +48,31 @@ theorem xk_add {L : Secs} {part : responder.resolve.Part} (hpart : 2 ≤ rank pa
     exact nd_snoc h.1 hy
 
 /-- The walk of `addresses_of` keeps `XK`: a record it adds is in no glue or
-other address yet (`record_in_reply` said no). -/
+other address yet (`Adding.new`). -/
 theorem addresses_of_walk_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {t : Usize} {six : Bool} {cls : U16}
+    {config : responder.Config} {held : List Dns.RR} {t first stop : Usize} {before : List Dns.RR} {six : Bool} {cls : U16}
     {part : responder.resolve.Part} (hpart : 2 ≤ rank part) (N : List Dns.RR) {ph : responder.resolve.Part}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {i : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp') :
-    Inv MI config held ph s rp → rank ph ≤ rank part → XK MI s rp N → r = .Ok () → XK MI s' rp' N := by
+    (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part first stop s rp i r s' rp') :
+    Inv MI config held ph s rp → rank ph ≤ rank part → (∀ L, Built MI s rp L → Adding MI s rp first stop before i.val L) →
+      XK MI s rp N → r = .Ok () → XK MI s' rp' N := by
   induction w generalizing ph with
-  | done past => exact fun _ _ hS _ => hS
-  | pass at_ step rest ih => exact ih
-  | present at_ rrset record inReply step rest ih => exact ih
-  | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
-    intro hI hph hS
-    cases at_ with
-    | wanted lt hrow wanted octets view owner =>
-      have _hadd := add_inv MI hlaw hI part hph i .Own [] lt (fun a l h => by cases h)
-        (addrRow_of_test MI hlaw hI.good part i lt hrow wanted) add
-      obtain ⟨I1, -⟩ := _hadd.on_ok _ rfl
-      obtain ⟨L, hR304⟩ := hI.rows; have hb := hR304.built; have ho := hR304.isOpen
-      have hS1 : XK MI s1 rp1 N := by
-        intro L' hb'
-        have hAB3 := add_built MI hlaw hI.good rp L part i .Own [] lt hb (open_mono ho hph)
-          (fun a l h => by cases h) add
-        have hadd' := hAB3.on_ok
-        obtain ⟨hil, y, hAA5⟩ := hadd' _ rfl; have hy := hAA5.rr
-        have hbL := hAA5.built
-        rw [← DnsResponderLookupNegative.built_unique hbL hb']
-        obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hI.good.sizes.records i lt
-        rw [hrec, ok.injEq] at hrow
-        subst hrow
-        obtain ⟨y', hy'⟩ := hI.good.rows _ (List.getElem_mem hil')
-        have hyy : y' = y := Option.some.inj (hy'.rr.symm.trans hy)
-        subst hyy
-        exact xk_add hpart (hS L hb) (record_in_reply_false MI hlaw hI.good hb _ hy' record)
-      exact ih I1 le_rfl hS1
-  | full at_ rrset record add => exact fun _ _ _ h => by cases h
+  | done past => exact fun _ _ _ hS _ => hS
+  | pass at_ step rest ih => exact fun hI hph adding => ih hI hph fun L hb => (adding L hb).pass step
+  | present at_ answered there inReply step rest ih => exact fun hI hph adding => ih hI hph fun L hb => (adding L hb).pass step
+  | @added s s1 s' rp rp1 rp' i i1 d row res at_ answered there add step rest ih =>
+    intro hI hph adding hS
+    have addr := addrRow_of_test MI hlaw hI.good part i at_.lt at_.read at_.isWanted
+    have added := add_inv MI hlaw hI part hph i .Own [] at_.lt (fun a l h => by cases h) addr add
+    obtain ⟨L, rows⟩ := hI.rows
+    have isOpen := open_mono rows.isOpen hph
+    obtain ⟨inUse, y, built⟩ := (add_built MI hlaw hI.good rp L part i .Own [] at_.lt rows.built isOpen (fun a l h => by cases h) add).on_ok _ rfl
+    have new := (adding L rows.built).new hlaw hI.good rows.built at_ built.rr answered there
+    refine ih (added.on_ok _ rfl).1 le_rfl (fun L' hb => ?_) fun L' hb => ?_
+    all_goals rw [← DnsResponderLookupNegative.built_unique built.built hb]
+    · exact (adding L rows.built).add step hpart isOpen added.moves built.rr
+    · exact xk_add hpart (hS L rows.built) fun x mem => new x (List.mem_append_right _ mem)
+  | full at_ answered there add => exact fun _ _ _ _ h => by cases h
 
 theorem addresses_of_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
@@ -92,9 +80,14 @@ theorem addresses_of_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     (t : Usize) (six : Bool) (cls : U16) (glue : Bool) (hph : rank ph ≤ rank (addrPart glue))
     (N : List Dns.RR) (hq : XK MI s rp N) {r s' rp'}
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
-    r = .Ok () → XK MI s' rp' N :=
-  addresses_of_walk_x MI hlaw (part := addrPart glue) (by unfold addrPart; split <;> simp [rank]) N
-    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec hI hph hq
+    r = .Ok () → XK MI s' rp' N := by
+  cases (DnsEffect.Responder.Resolve.addresses_of_effect ..).mp h with
+  | unusable => exact fun _ => hq
+  | walk usable bounds walk =>
+    obtain ⟨L, rows⟩ := hI.rows
+    refine addresses_of_walk_x MI hlaw (part := addrPart glue) (before := L.gl ++ L.ex) (by unfold addrPart; split <;> simp [rank]) N walk
+      hI hph (fun L' hb => ?_) hq
+    exact DnsResponderLookupNegative.built_unique rows.built hb ▸ .begin rows.built bounds
 
 /-- The walk of `addresses` keeps `XK`. -/
 theorem addresses_walk_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

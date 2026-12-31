@@ -80,7 +80,7 @@ theorem room_left (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (eng
   | @record _ _ _ _ handle record given isZone owner call room =>
     obtain ⟨_, good, _⟩ := (tables hlaw given).good
     obtain ⟨n, named⟩ := owner
-    obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) handle record named (kind_typeOf _) _ call
+    obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) good.marked handle record named (kind_typeOf _) _ call
     have taken := room.taken
     have octets_len := out.octets_len
     rw [name_length named] at octets_len
@@ -93,7 +93,7 @@ theorem room_left (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (eng
     exact room.next out.room.sizes (out.octets_len _ rfl ▸ room.taken)
   | @recordRefused _ _ _ handle record _ given owner call room =>
     obtain ⟨_, good, _⟩ := (tables hlaw given).good
-    obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) handle record owner.choose_spec (kind_typeOf _) _ call
+    obtain ⟨-, out, -⟩ := add_record_goodW MI hlaw (good.toW MI none) good.marked handle record owner.choose_spec (kind_typeOf _) _ call
     have kept := out.kept _ rfl
     exact room.next kept.room.sizes (kept.octets_len ▸ room.taken)
   | blocked given isName call room =>

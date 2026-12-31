@@ -21,6 +21,7 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
   that zone's, its TTL below 2^31 (RFC 2181 8) and its TYPE one a zone holds
   (RFC 6895 3.1, RFC 1035 3.2.3).
 * `Apart`: the data of two rows is in separate octets, unless they are one row in two zones.
+* `Marked`: the mark `cut` of an NS row says whether its owner is a cut of the row's zone.
 * `ZoneRowOk`: every zone row in use has a valid origin in line, a CLASS
   of data, and its SOA row (RFC 1035 4.2.1).
 * `ZoneRules`: each zone's configured data meets `ZoneStructure` (RFC 2181 6,
@@ -92,7 +93,7 @@ structure RowOk (o : Dns.Bytes) (lim : Nat) (zs : List responder.ZoneRow)
 /-- Two record rows are one row, in one zone or in two, or the octets of their data are apart. A row that two zones share is written once
 (`cut_partner`, `mirror_cut`), and every other row has octets of its own. -/
 def Apart (a b : responder.RecordRow) : Prop :=
-  a = { b with zone := a.zone } ∨ a.data.val + a.data_len.val ≤ b.data.val ∨ b.data.val + b.data_len.val ≤ a.data.val
+  a = { b with zone := a.zone, cut := a.cut } ∨ a.data.val + a.data_len.val ≤ b.data.val ∨ b.data.val + b.data_len.val ≤ a.data.val
 
 theorem Apart.symm {a b : responder.RecordRow} (apart : Apart a b) : Apart b a := by
   rcases apart with same | before | after
@@ -100,8 +101,8 @@ theorem Apart.symm {a b : responder.RecordRow} (apart : Apart a b) : Apart b a :
   · exact .inr (.inr before)
   · exact .inr (.inl after)
 
-/-- A row stays apart from the others when it is given to another zone. -/
-theorem Apart.moved {a b : responder.RecordRow} (apart : Apart a b) (z : Usize) : Apart a { b with zone := z } := apart
+/-- A row stays apart from the others when it is given to another zone, or marked. -/
+theorem Apart.moved {a b : responder.RecordRow} (apart : Apart a b) (z : Usize) (cut : Bool) : Apart a { b with zone := z, cut } := apart
 
 /-- One more row that is apart from the rows in use keeps them all apart. -/
 theorem apart_snoc {rows : List responder.RecordRow} {row : responder.RecordRow} (apart : ∀ a ∈ rows, ∀ b ∈ rows, Apart a b)
@@ -267,6 +268,19 @@ noncomputable def cutsAt (s : responder.Server M Z R B O S X) (k : Nat) : List D
   | some zr => (zoneOf MI s k zr).1.cuts
   | none => []
 
+/-- The mark of `row`, read in the octets `o`, is right if its zone has these cuts: an NS row is marked exactly when its owner is one of
+them. Rows of a zone and an owner in `but` are left out. -/
+def RowMarked (o : Dns.Bytes) (cuts : Nat → List Dns.Name) (but : Nat → Dns.Name → Prop) (row : responder.RecordRow) : Prop :=
+  row.kind = responder.store.NS → ∀ x, rrOf o row = some x → ¬ but row.zone.val x.name →
+    (row.cut = true ↔ ∃ c ∈ cuts row.zone.val, Dns.Name.Equiv x.name c)
+
+/-- The marks of the record rows are right, but for the zones and owners in `but`. -/
+def Marked (s : responder.Server M Z R B O S X) (but : Nat → Dns.Name → Prop) : Prop :=
+  ∀ row ∈ recordRows MI s, RowMarked (octetsOf MI s) (cutsAt MI s) but row
+
+/-- The marks are right in every zone but `w`, which `add_zone` is still adding. -/
+def MarkedW (w : Option Nat) (s : responder.Server M Z R B O S X) : Prop := Marked MI s fun k _ => w = some k
+
 /-- The store invariant: `Good` of `DnsResponderLift.AnswerContracts`. -/
 structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O S X) : Prop where
   sizes : Sizes MI config s
@@ -293,6 +307,7 @@ structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O 
   /-- No zone holds two copies of one RR (RFC 2181 5: an RRSet holds no
   duplicate RRs; `add_record` adds an RR the zone holds once). -/
   nodup : ∀ z, z < (zoneRows MI s).length → (zoneRRs MI s z).Pairwise (fun a b => ¬ Dns.SameRR a b)
+  marked : MarkedW MI none s
 
 /-- `StoreGood` but, for the zone row `w` names, its apex NS RRs: the store
 while `add_zone` adds zone `w`, before its NS record. With `w = none` it is
@@ -347,8 +362,8 @@ theorem StoreGood.ofW {config : responder.Config} {s : responder.Server M Z R B 
       Dns.Name.AtOrBelow (zoneOf MI s j (zoneRows MI s)[j]).1.origin (zoneOf MI s i (zoneRows MI s)[i]).1.origin →
       ∃ c ∈ (zoneOf MI s i (zoneRows MI s)[i]).1.cuts, Dns.Name.AtOrBelow (zoneOf MI s j (zoneRows MI s)[j]).1.origin c)
     (ho : DnsResponderStoreShare.OwnedV (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s))
-    (hnd : ∀ z, z < (zoneRows MI s).length → (zoneRRs MI s z).Pairwise (fun a b => ¬ Dns.SameRR a b)) :
-    StoreGood MI config s := by
+    (hnd : ∀ z, z < (zoneRows MI s).length → (zoneRRs MI s z).Pairwise (fun a b => ¬ Dns.SameRR a b))
+    (hm : MarkedW MI none s) : StoreGood MI config s := by
   refine {
     sizes := hg.sizes,
     rows := hg.rows,
@@ -361,7 +376,8 @@ theorem StoreGood.ofW {config : responder.Config} {s : responder.Server M Z R B 
     rrsets := hr,
     nested := hn,
     owned := ho,
-    nodup := hnd }
+    nodup := hnd,
+    marked := hm }
   have hzd' := hzd
   simp only [dataOf, List.mem_map] at hzd'
   obtain ⟨⟨zr, p⟩, hpm, rfl⟩ := hzd'
@@ -410,7 +426,7 @@ theorem StoreGood.frame {config : responder.Config} {s : responder.Server M Z R 
         rs'.length = rs.length) :
     StoreGood MI config { s with arenas := { s.arenas with stage := t, sections := t2 }, scratch := sc } :=
   StoreGood.ofW MI (StoreGoodW.frame MI (hg.toW MI none) t t2 sc hst hsec) (fun _ _ h => by cases h)
-    hg.rrsets hg.nested hg.owned hg.nodup
+    hg.rrsets hg.nested hg.owned hg.nodup hg.marked
 
 end Inv
 

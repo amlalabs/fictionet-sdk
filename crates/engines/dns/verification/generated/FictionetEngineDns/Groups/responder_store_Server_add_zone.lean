@@ -10,6 +10,7 @@ public import FictionetEngineDns.Groups.responder_store_data_class
 public import FictionetEngineDns.Groups.responder_store_Server_is_blocked_loop
 public import FictionetEngineDns.Groups.responder_store_Zone
 public import FictionetEngineDns.Groups.responder_ZoneId
+public import FictionetEngineDns.Groups.responder_store_Server_mark_cuts_loop
 public import FictionetEngineDns.Groups.responder_store_Server_add_record
 public import FictionetEngineDns.Groups.responder_store_Server_move_below_loop
 public import FictionetEngineDns.Groups.responder_store_Server_mirror_cut_loop
@@ -102,7 +103,10 @@ def responder.store.Server.add_zone
                   }
               match r1 with
               | core.result.Result.Ok _ =>
-                ok (core.result.Result.Ok self.zones_len, self3)
+                let self4 ←
+                  responder.store.Server.mark_cuts MemoryInst self3
+                    self.zones_len
+                ok (core.result.Result.Ok self.zones_len, self4)
               | core.result.Result.Err why =>
                 ok (core.result.Result.Err why,
                   {
@@ -126,7 +130,10 @@ def responder.store.Server.add_zone
                   }
               match r1 with
               | core.result.Result.Ok _ =>
-                ok (core.result.Result.Ok self.zones_len, self4)
+                let self5 ←
+                  responder.store.Server.mark_cuts MemoryInst self4
+                    self.zones_len
+                ok (core.result.Result.Ok self.zones_len, self5)
               | core.result.Result.Err why =>
                 let self5 ←
                   responder.store.Server.move_below MemoryInst

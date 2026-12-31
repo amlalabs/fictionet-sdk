@@ -82,18 +82,18 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
     core.result.Result responder.resolve.Step responder.resolve.Full →
       responder.Server M Z R B O S X → responder.write.Reply → Prop
   | onceFull {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
-      (once : responder.resolve.Server.add_once MI s reply d = ok (.Err (), s1, reply1)) :
+      (once : responder.resolve.Server.add_once MI s reply reply.answers d = ok (.Err (), s1, reply1)) :
       Run MI s reply d at_ len (.Err ()) s1 reply1
   | long {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {row : responder.RecordRow} {pre t : Usize}
-      (once : responder.resolve.Server.add_once MI s reply d = ok (.Ok (), s1, reply1))
+      (once : responder.resolve.Server.add_once MI s reply reply.answers d = ok (.Ok (), s1, reply1))
       (shape : Shape MI s1 d at_ row pre) (newLen : t.val = pre.val + row.data_len.val)
       (tooLong : responder.names.NAME_MAX.val < t.val) :
       Run MI s reply d at_ len (.Ok .Done) s1 { reply1 with rcode := responder.write.YXDOMAIN }
   | short {s1 s' : responder.Server M Z R B O S X} {reply1 reply' : responder.write.Reply}
       {row : responder.RecordRow} {pre t : Usize}
       {res : core.result.Result responder.resolve.Step responder.resolve.Full}
-      (once : responder.resolve.Server.add_once MI s reply d = ok (.Ok (), s1, reply1))
+      (once : responder.resolve.Server.add_once MI s reply reply.answers d = ok (.Ok (), s1, reply1))
       (shape : Shape MI s1 d at_ row pre) (newLen : t.val = pre.val + row.data_len.val)
       (fits : t.val ≤ responder.names.NAME_MAX.val)
       (tail : Tail MI s1 reply1 at_ len row pre t res s' reply') :

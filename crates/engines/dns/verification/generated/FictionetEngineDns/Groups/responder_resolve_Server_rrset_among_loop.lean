@@ -7,7 +7,6 @@ public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_RecordRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_write_Server_row
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public section
@@ -27,10 +26,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::rrset_in_reply]: loop 0:
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::rrset_among]: loop 0:
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[rust_loop]
-def responder.resolve.Server.rrset_in_reply_loop
+def responder.resolve.Server.rrset_among_loop
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
@@ -39,11 +38,11 @@ def responder.resolve.Server.rrset_in_reply_loop
   (i3 : Std.Usize) (c : responder.Config) (t : Clause0_Zones)
   (t1 : Clause0_Records) (t2 : Clause0_Blocked) (t3 : Clause0_Octets)
   (t4 : Clause0_Stage) (t5 : Clause0_Sections)
-  (s : fictionet_proto_dns.dns_message.Scratch) (reply : responder.write.Reply)
+  (s : fictionet_proto_dns.dns_message.Scratch) («to» : Std.Usize)
   (row : responder.RecordRow) (stage : Slice Std.U8) (n : Std.Usize) :
   Result Bool
   := do
-  if n < reply.answers
+  if n < «to»
   then
     let r ←
       responder.write.Server.row MemoryInst
@@ -90,34 +89,34 @@ def responder.resolve.Server.rrset_in_reply_loop
       then ok true
       else
         let n1 ← n + 1#usize
-        responder.resolve.Server.rrset_in_reply_loop MemoryInst i i1 i2 i3 c t
-          t1 t2 t3 t4 t5 s reply row stage n1
+        responder.resolve.Server.rrset_among_loop MemoryInst i i1 i2 i3 c t t1
+          t2 t3 t4 t5 s «to» row stage n1
     else
       let n1 ← n + 1#usize
-      responder.resolve.Server.rrset_in_reply_loop MemoryInst i i1 i2 i3 c t t1
-        t2 t3 t4 t5 s reply row stage n1
+      responder.resolve.Server.rrset_among_loop MemoryInst i i1 i2 i3 c t t1 t2
+        t3 t4 t5 s «to» row stage n1
   else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::rrset_in_reply]:
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::rrset_among]:
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
-def responder.resolve.Server.rrset_in_reply
+def responder.resolve.Server.rrset_among
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) (row : responder.RecordRow) :
+  Clause0_Octets Clause0_Stage Clause0_Sections) («from» : Std.Usize)
+  («to» : Std.Usize) (row : responder.RecordRow) :
   Result Bool
   := do
   let stage ←
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-  responder.resolve.Server.rrset_in_reply_loop MemoryInst self.zones_len
+  responder.resolve.Server.rrset_among_loop MemoryInst self.zones_len
     self.records_len self.blocked_len self.octets_len self.config
     self.arenas.zones self.arenas.records self.arenas.blocked
     self.arenas.octets self.arenas.stage self.arenas.sections self.scratch
-    reply row stage 0#usize
+    «to» row stage «from»
 
 end fictionet_engine_dns

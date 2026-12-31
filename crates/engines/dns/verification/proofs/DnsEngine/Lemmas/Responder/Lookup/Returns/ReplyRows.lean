@@ -77,42 +77,25 @@ theorem same_as_row_returns (hlaw : DnsResponderArena.MemoryLawful MI) {config :
   exact ⟨_, (DnsEffect.Responder.Resolve.same_as_row_effect ..).mpr
     (.data kind cls view octets owner (DnsEffect.Codec.span_len_eq _) run)⟩
 
-/-- `rrset_in_reply` returns. -/
-theorem rrset_in_reply_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Server M Z R B O S X}
-    {rp : responder.write.Reply} {L : Secs} (built : Built MI s rp L) (row : responder.RecordRow) :
-    ∃ found, responder.resolve.Server.rrset_in_reply MI s rp row = ok found := by
+/-- `rrset_among` returns for rows that are in sections. -/
+theorem rrset_among_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {L : Secs} (built : Built MI s rp L) (row : responder.RecordRow) {first stop : Usize}
+    (within : ∀ n, first.val ≤ n → n < stop.val → InSection rp n) :
+    ∃ found, responder.resolve.Server.rrset_among MI s first stop row = ok found := by
   obtain ⟨st, view⟩ := ref_ok hlaw.stage s.arenas.stage
   obtain ⟨oc, octets, -⟩ := octets_ok MI hlaw s
-  have ⟨found, walk⟩ := climb (n := rp.answers.val)
-    (motive := fun n => ∃ found, DnsEffect.Responder.Resolve.RrsetInReply.Walk MI s rp row st n found) (by scalar_tac)
-    (fun _ past => ⟨_, .done past⟩) (fun n next lt succ ⟨found, rest⟩ => by
-      obtain ⟨record, _, read, -⟩ := reply_row built view (n := n) (.inl (by omega))
+  have walk := climb (n := stop.val)
+    (motive := fun n => first.val ≤ n.val → ∃ found, DnsEffect.Responder.Resolve.RrsetAmong.Walk MI s stop row st n found) (by scalar_tac)
+    (fun _ past _ => ⟨_, .done past⟩) (fun n next lt succ rest low => by
+      obtain ⟨record, _, read, -⟩ := reply_row built view (within n.val low lt)
+      obtain ⟨found, rest⟩ := rest (by omega)
       by_cases type : record.kind = row.kind ∧ record.class = row.class
       · obtain ⟨owned, owner⟩ := same_name_returns st oc record.name.wire.start row.owner
         cases owned with
         | false => exact ⟨_, .otherOwner lt read type.1 type.2 octets owner succ rest⟩
         | true => exact ⟨_, .found lt read type.1 type.2 octets owner⟩
-      · exact ⟨_, .otherType lt read type succ rest⟩) 0#usize
-  exact ⟨found, (DnsEffect.Responder.Resolve.rrset_in_reply_effect ..).mpr (.mk view walk)⟩
-
-/-- `record_in_reply` returns for a row of the store. -/
-theorem record_in_reply_returns (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s : responder.Server M Z R B O S X}
-    (good : StoreGood MI config s) {rp : responder.write.Reply} {L : Secs} (built : Built MI s rp L) {row : responder.RecordRow}
-    {y : Dns.RR} (held : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y) :
-    ∃ found, responder.resolve.Server.record_in_reply MI s rp row = ok found := by
-  obtain ⟨st, rows, at_⟩ := id built
-  have fit := at_.sections_fit
-  obtain ⟨start, isStart⟩ := DnsNameWire.usize_at (rp.answers.val + rp.authorities.val + optN rp) (by scalar_tac)
-  obtain ⟨stop, isStop⟩ := DnsNameWire.usize_at (start.val + rp.glue.val + rp.extra.val) (by scalar_tac)
-  have walk := climb (n := stop.val)
-    (motive := fun n => start.val ≤ n.val → ∃ found, DnsEffect.Responder.Resolve.RecordInReply.Walk MI s row stop n found) (by scalar_tac)
-    (fun _ past _ => ⟨_, .done past⟩) (fun n next lt succ rest low => by
-      obtain ⟨record, x, read, flat⟩ := reply_row built at_.stage_ref (n := n) (.inr (by omega))
-      obtain ⟨same, isSame⟩ := same_as_row_returns hlaw good at_.stage_ref flat held
-      cases same with
-      | false => exact (rest (by omega)).imp fun _ => .next lt read isSame succ
-      | true => exact ⟨_, .found lt read isSame⟩) start le_rfl
-  exact walk.imp fun _ walk => (DnsEffect.Responder.Resolve.record_in_reply_effect ..).mpr (.mk isStart isStop walk)
+      · exact ⟨_, .otherType lt read type succ rest⟩) first le_rfl
+  exact walk.imp fun _ walk => (DnsEffect.Responder.Resolve.rrset_among_effect ..).mpr (.mk view walk)
 
 /-- `followed` returns. -/
 theorem followed_returns {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {L : Secs} (built : Built MI s rp L)
