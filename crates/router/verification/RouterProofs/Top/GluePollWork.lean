@@ -300,7 +300,7 @@ theorem message_write_noAnswer_work (octets : Slice U8)
 
 theorem messageWriteBound_le : Work.Message.messageWriteBound ≤ 38000 := by
   unfold Work.Message.messageWriteBound Work.Message.messageWriteBoundOf
-    Work.Message.ndpPutRedirectBound Work.Message.feedStepCost Work.Message.viewIterCost
+    Work.Message.ndpPutBound
   cost_norm; omega
 
 theorem message_write_v6_le_work (octets : Slice U8) (report : message.Report)
@@ -309,26 +309,9 @@ theorem message_write_v6_le_work (octets : Slice U8) (report : message.Report)
     Bounded (Counted.message.write octets report ends mtu id out)
       (30 * octets.length + 3800) := by
   refine (Work.Message.write_work_le octets report ends mtu id out).mono ?_
-  unfold Work.Message.messageWriteBoundOf Work.Message.ndpPutRedirectBound
-    Work.Message.feedStepCost Work.Message.viewIterCost
+  unfold Work.Message.messageWriteBoundOf Work.Message.ndpPutBound
   have h1 : min (octets.length + 16) 1200 ≤ octets.length + 16 := Nat.min_le_left _ _
   have h2 : min (octets.length + 96) 1280 ≤ octets.length + 96 := Nat.min_le_left _ _
-  have hc : fictionet_core.Counted.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref.cost +
-      fictionet_core.Counted.piece.Piece.skip.cost +
-      fictionet_core.Counted.piece.Piece.take_byte.cost + 5 +
-      (fictionet_core.Counted.piece.Piece.is_empty.cost +
-       fictionet_core.Counted.piece.Piece.impl.start.cost +
-       fictionet_codec.Counted.parse.Fed.is_last.cost +
-       fictionet_codec.Counted.parse.Fed.found.cost + 8) ≤ 27 := by cost_norm; omega
-  have hmul : min (octets.length + 16) 1200 *
-      (fictionet_core.Counted.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref.cost +
-       fictionet_core.Counted.piece.Piece.skip.cost +
-       fictionet_core.Counted.piece.Piece.take_byte.cost + 5 +
-       (fictionet_core.Counted.piece.Piece.is_empty.cost +
-        fictionet_core.Counted.piece.Piece.impl.start.cost +
-        fictionet_codec.Counted.parse.Fed.is_last.cost +
-        fictionet_codec.Counted.parse.Fed.found.cost + 8)) ≤ (octets.length + 16) * 27 :=
-    Nat.mul_le_mul h1 hc
   cost_norm; omega
 
 theorem header_read4_tight_work (bytes : Slice U8) :

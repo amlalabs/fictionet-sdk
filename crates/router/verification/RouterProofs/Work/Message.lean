@@ -111,7 +111,7 @@ theorem write_redirect_work (octets : Slice U8) (better : message.Neighbor)
       (400 + 3 * out.length +
        fictionet_router.Counted.message.outgoing.cost +
        fictionet_codec.Counted.emit.room.cost +
-       ndpPutRedirectBound (min (out.length - 80) 1200)) := by
+       ndpPutBound (min (out.length - 80) 1200)) := by
   have hh : (fictionet_proto_ip.ipv6.HEADER : Usize).val = 40 := by
     unfold fictionet_proto_ip.ipv6.HEADER; rfl
   have hr : (message.REDIRECT : Usize).val = 40 := by unfold message.REDIRECT; rfl
@@ -119,11 +119,10 @@ theorem write_redirect_work (octets : Slice U8) (better : message.Neighbor)
   have hnew : ∀ env target d (s3 : Slice U8), s3.length ≤ min (out.length - 80) 1200 →
       Bounded (fictionet_proto_link.Counted.ndp.PutMessage.new env
         (fictionet_proto_link.ndp.Header.Redirect target d) s3)
-        (ndpPutRedirectBound (min (out.length - 80) 1200)) := by
+        (ndpPutBound (min (out.length - 80) 1200)) := by
     intro env target d s3 hlen
-    refine (ndp_put_message_new_redirect_work env target d s3).mono ?_
-    unfold ndpPutRedirectBound
-    have hmul := Nat.mul_le_mul_right (feedStepCost + viewIterCost) hlen
+    refine (ndp_put_message_new_work env (.Redirect target d) s3).mono ?_
+    unfold ndpPutBound
     omega
   have h6 : ∀ (a : Array U8 6#usize) s,
       (Std.lift (Array.to_slice a) : Result (Slice U8)) = ok s → s.length = 6 :=
@@ -234,7 +233,7 @@ noncomputable def messageWriteBoundOf (octLen : Nat) : Nat :=
   fictionet_proto_ip.Counted.icmp.sent_length.cost +
   fictionet_proto_ip.Counted.icmp.valid_v4_quote.cost +
   fictionet_proto_ip.Counted.icmp.be16.cost +
-  ndpPutRedirectBound (min (octLen + 16) 1200) + 3 * min (octLen + 96) 1280 + 700
+  ndpPutBound (min (octLen + 16) 1200) + 3 * min (octLen + 96) 1280 + 700
 
 /-- Constant upper bound on `message.write` (since the output buffer is `[u8; 1280]`). -/
 noncomputable def messageWriteBound : Nat :=
@@ -274,12 +273,11 @@ theorem write_work_le (octets : Slice U8) (report : message.Report)
         (400 + 3 * min (octets.length + 96) 1280 +
          fictionet_router.Counted.message.outgoing.cost +
          fictionet_codec.Counted.emit.room.cost +
-         ndpPutRedirectBound (min (octets.length + 16) 1200)) := by
+         ndpPutBound (min (octets.length + 16) 1200)) := by
     intro better src dst s hs
     refine (write_redirect_work octets better src dst s).mono ?_
-    unfold ndpPutRedirectBound
+    unfold ndpPutBound
     have hle : min (s.length - 80) 1200 ≤ min (octets.length + 16) 1200 := by omega
-    have hmul := Nat.mul_le_mul_right (feedStepCost + viewIterCost) hle
     omega
   have hidxm1280 : ∀ (a : Array U8 1280#usize) (r : core.ops.range.RangeTo Usize)
       (s : Slice U8) (back : Slice U8 → Array U8 1280#usize),
@@ -305,9 +303,7 @@ theorem write_work (octets : Slice U8) (report : message.Report)
     Bounded (fictionet_router.Counted.message.write octets report ends mtu identification out)
       messageWriteBound := by
   refine (write_work_le octets report ends mtu identification out).mono ?_
-  unfold messageWriteBound messageWriteBoundOf ndpPutRedirectBound
-  have hle : min (octets.length + 16) 1200 ≤ min (1200 + 16) 1200 := by omega
-  have hmul := Nat.mul_le_mul_right (feedStepCost + viewIterCost) hle
+  unfold messageWriteBound messageWriteBoundOf ndpPutBound
   omega
 
 private theorem ipv4_write_run_len (p : Slice U8) (hdr : fictionet_proto_ip.ipv4.Outgoing)

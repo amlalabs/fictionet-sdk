@@ -8,35 +8,15 @@ import FictionetCoreCounted.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 import FictionetCoreCounted.piece_Piece_skip
 import FictionetCoreCounted.piece_Piece_take_byte
 import FictionetCoreCounted.piece_Piece_is_empty
-import FictionetCoreCounted.piece_Piece_impl_start
-import FictionetCoreCounted.piece_Piece_new
+import FictionetCodec.Groups.parse_Borrowed
 import FictionetCodecCounted.parse_Feed_Blanket_feed_loop
-import FictionetCodecCounted.parse_Fed_found
-import FictionetCodecCounted.parse_Fed_is_last
-import FictionetCodecCounted.parse_rest
-import FictionetCodecCounted.view_read_loop
-import FictionetCodecCounted.emit_PutBytes_new
-import FictionetProtoLinkCounted.ndp_MAX_MESSAGE
-import FictionetProtoLinkCounted.ndp_validate_header
-import FictionetProtoLinkCounted.ndp_sent_header
-import FictionetProtoLinkCounted.ndp_checksum
-import FictionetProtoLinkCounted.ndp_checksum_value
 import FictionetProtoLinkCounted.ndp_Message
-import FictionetProtoLinkCounted.ndp_MessageRawReceiver_raw
-import FictionetProtoLinkCounted.ndp_fixed_emit
-import FictionetProtoLinkCounted.ndp_fixed_written
-import FictionetProtoLinkCounted.ndp_fixed_Redirect_pz_write
-import FictionetProtoLinkCounted.ndp_fixed_Redirect_Insts_Fictionet_pzIntoBytesArrayU840_write_to_prefix
-import FictionetProtoLinkCounted.ndp_PutMessage
 import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_run_loop
 import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_next
 import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
 import FictionetProtoLink.Groups.ndp_fixed_whole
 
-/-! # Work bounds for NDP Redirect encoding (`ndp.PutMessage.new`)
-
-Counted step bounds for `parse.Feed.Blanket.feed`, `view.read` on `ndp.Message`,
-and `ndp.PutMessage.new` on `ndp.Header.Redirect`. -/
+/-! # Work of feeding a received Neighbor Discovery message -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -141,147 +121,6 @@ noncomputable abbrev feedStepCost : Nat :=
   fictionet_core.Counted.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref.cost +
   fictionet_core.Counted.piece.Piece.skip.cost +
   fictionet_core.Counted.piece.Piece.take_byte.cost + 5
-
-theorem feed_loop_work {T B : Type} (bw : fictionet_codec.parse.Bytewise T)
-    (inst : core.convert.AsRef B (Slice U8))
-    (self : T) (input : fictionet_core.piece.Piece B) (did going : Bool) :
-    Bounded (fictionet_codec.Counted.parse.Feed.Blanket.feed_loop bw inst self input did going)
-      ((if going then input.end.val - input.start.val + 1 else 0) * feedStepCost) := by
-  generalize hk : (if going then input.end.val - input.start.val + 1 else 0) = k
-  induction k using Nat.strong_induction_on generalizing self input did going with
-  | _ k ih =>
-    subst hk
-    rw [fictionet_codec.Counted.parse.Feed.Blanket.feed_loop]
-    cases going with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact Bounded.pure_le _ _
-    | true =>
-      simp only [↓reduceIte] at ih ⊢
-      have hmul : (input.end.val - input.start.val + 1) * feedStepCost =
-          (input.end.val - input.start.val) * feedStepCost + feedStepCost := by
-        rw [Nat.add_mul, Nat.one_mul]
-      refine (Bounded.bind_tick
-        (K := fictionet_core.Counted.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref.cost +
-          (1 + fictionet_core.Counted.piece.Piece.skip.cost) +
-          (1 + fictionet_core.Counted.piece.Piece.take_byte.cost + 2 +
-            (input.end.val - input.start.val) * feedStepCost)) ?_).mono
-        (by rw [hmul]; unfold feedStepCost; omega)
-      refine (Bounded.bind
-        (K₂ := (1 + fictionet_core.Counted.piece.Piece.skip.cost) +
-          (1 + fictionet_core.Counted.piece.Piece.take_byte.cost + 2 +
-            (input.end.val - input.start.val) * feedStepCost))
-        (fictionet_core.Counted.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref.bounded inst input)
-        fun ready => ?_).mono (by omega)
-      apply Bounded.bind_lift; intro b _
-      have hmid_bound : Bounded (if b then C.pure (self, input, did)
-          else counted_do
-            let (taken, self2) ← Counted.storage (bw.run self ready)
-            let input2 ← fictionet_core.Counted.piece.Piece.skip inst input taken
-            let b1 ← if did then C.pure true else C.pure (taken != 0#usize)
-            C.pure (self2, input2, b1))
-          (1 + fictionet_core.Counted.piece.Piece.skip.cost) := by
-        cases b with
-        | true => simp only [↓reduceIte]; exact Bounded.pure_le _ _
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          refine (Bounded.bind_storage (K := fictionet_core.Counted.piece.Piece.skip.cost)
-            fun p _ => ?_).mono (by omega)
-          rcases p with ⟨taken, self2⟩
-          refine (Bounded.bind (K₂ := 0)
-            (fictionet_core.Counted.piece.Piece.skip.bounded inst input taken)
-            fun input2 => ?_).mono (by omega)
-          have hb1 : Bounded (if did then C.pure true else C.pure (taken != 0#usize)) 0 := by
-            cases did <;> simp only [↓reduceIte, Bool.false_eq_true] <;> exact Bounded.pure _
-          refine (Bounded.bind hb1 fun _ => Bounded.pure _).mono (by omega)
-      have hmid_prop : ∀ triple c,
-          (if b then C.pure (self, input, did)
-            else counted_do
-              let (taken, self2) ← Counted.storage (bw.run self ready)
-              let input2 ← fictionet_core.Counted.piece.Piece.skip inst input taken
-              let b1 ← if did then C.pure true else C.pure (taken != 0#usize)
-              C.pure (self2, input2, b1)).run = ok (triple, c) →
-          triple.2.1.end = input.end ∧ input.start.val ≤ triple.2.1.start.val := by
-        intro triple c hrun
-        cases b with
-        | true =>
-          simp only [↓reduceIte] at hrun
-          rw [(Counted.run_pure_value_ok hrun).1]
-          exact ⟨rfl, Nat.le_refl _⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-          obtain ⟨⟨taken, self2⟩, _, _, _, hrun, _⟩ := Counted.run_bind_inv_explicit hrun
-          obtain ⟨input2, c2, _, hsk, hrun, _⟩ := Counted.run_bind_inv_explicit hrun
-          obtain ⟨_, _, _, _, hrun, _⟩ := Counted.run_bind_inv_explicit hrun
-          rw [(Counted.run_pure_value_ok hrun).1]
-          have he := (fictionet_core.Counted.piece.Piece.skip.erase inst input taken input2).2 ⟨c2, hsk⟩
-          have hs := piece_skip_ok inst input input2 taken he
-          exact ⟨hs.1, hs.2.1⟩
-      refine (Bounded.bind_dep
-        (K₂ := 1 + fictionet_core.Counted.piece.Piece.take_byte.cost + 2 +
-          (input.end.val - input.start.val) * feedStepCost)
-        hmid_bound fun triple c hrun => ?_).mono (by omega)
-      have hm := hmid_prop triple c hrun
-      rcases triple with ⟨self1, input1, did1⟩
-      dsimp only at hm
-      refine (Bounded.bind_storage
-        (K := fictionet_core.Counted.piece.Piece.take_byte.cost + 2 +
-          (input.end.val - input.start.val) * feedStepCost)
-        fun b1 _ => ?_).mono (by omega)
-      cases b1 with
-      | true =>
-        simp only [↓reduceIte]
-        have h0 : Bounded (fictionet_codec.Counted.parse.Feed.Blanket.feed_loop bw inst self1 input1 did1 false) 0 := by
-          simpa using ih 0 (by omega) self1 input1 did1 false rfl
-        exact h0.mono (Nat.zero_le _)
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        refine (Bounded.bind_dep
-          (K₂ := 2 + (input.end.val - input.start.val) * feedStepCost)
-          (fictionet_core.Counted.piece.Piece.take_byte.bounded inst input1)
-          fun pair ct htk => ?_).mono (by omega)
-        rcases pair with ⟨o, input2⟩
-        cases o with
-        | none =>
-          have h0 : Bounded (fictionet_codec.Counted.parse.Feed.Blanket.feed_loop bw inst self1 input2 did1 false) 0 := by
-            simpa using ih 0 (by omega) self1 input2 did1 false rfl
-          exact h0.mono (Nat.zero_le _)
-        | some byte =>
-          have hte := (fictionet_core.Counted.piece.Piece.take_byte.erase inst input1 (some byte, input2)).2 ⟨ct, htk⟩
-          have htp := piece_take_byte_ok inst input1 input2 (some byte) hte
-          have hinc := htp.2.2 byte rfl
-          refine (Bounded.bind_storage
-            (K := 1 + (input.end.val - input.start.val) * feedStepCost)
-            fun self2 _ =>
-            Bounded.bind_storage
-              (K := (input.end.val - input.start.val) * feedStepCost)
-              fun b2 _ => ?_).mono (by omega)
-          cases b2 with
-          | true =>
-            have h0 : Bounded (fictionet_codec.Counted.parse.Feed.Blanket.feed_loop bw inst self2 input2 true false) 0 := by
-              simpa using ih 0 (by omega) self2 input2 true false rfl
-            exact h0.mono (Nat.zero_le _)
-          | false =>
-            have hsub : input2.end.val - input2.start.val + 1 < input.end.val - input.start.val + 1 := by
-              rw [htp.1, hm.1]; rw [hm.1] at hinc; omega
-            refine (ih _ hsub self2 input2 true true rfl).mono ?_
-            apply Nat.mul_le_mul_right
-            rw [htp.1, hm.1]; rw [hm.1] at hinc; omega
-
-theorem feed_work {T B : Type} (bw : fictionet_codec.parse.Bytewise T)
-    (inst : core.convert.AsRef B (Slice U8))
-    (self : T) (input : fictionet_core.piece.Piece B) :
-    Bounded (fictionet_codec.Counted.parse.Feed.Blanket.feed bw inst self input)
-      (2 + (input.end.val - input.start.val + 1) * feedStepCost) := by
-  unfold fictionet_codec.Counted.parse.Feed.Blanket.feed
-  refine (Bounded.bind_tick
-    (K := 1 + (input.end.val - input.start.val + 1) * feedStepCost) ?_).mono (by omega)
-  refine (Bounded.bind_storage
-    (K := (input.end.val - input.start.val + 1) * feedStepCost)
-    fun b _ => ?_).mono (by omega)
-  refine (feed_loop_work bw inst self input false (!b)).mono
-    (K' := (input.end.val - input.start.val + 1) * feedStepCost) ?_
-  cases b <;> simp
 
 private theorem ndp_fixed_whole_pos (bytes : Slice U8)
     (r : core.result.Result (Option fictionet_proto_link.ndp.Header) fictionet_proto_link.ndp.Error)
