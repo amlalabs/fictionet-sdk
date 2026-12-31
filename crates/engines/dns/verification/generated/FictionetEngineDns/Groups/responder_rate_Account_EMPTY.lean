@@ -27,7 +27,7 @@ namespace fictionet_engine_dns
 def responder.rate.Account.EMPTY : responder.rate.Account :=
   let a := Array.repeat 4#usize 0#u8
   {
-    used := false,
+    turn := 0#u64,
     «prefix» := (fictionet_core.addresses.Address.V4 a),
     balance := 0#i64,
     second := 0#u64,

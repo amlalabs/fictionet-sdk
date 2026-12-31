@@ -14,19 +14,32 @@
 //! TCP.
 //!
 //! So the replies sent to one prefix in any `t` seconds are at most
-//! `responses_per_second * (t + 1)` full ones, and the slipped ones are no
-//! longer than their queries.
+//! `responses_per_second * (t + 1)` full ones, as long as it keeps its
+//! account. The slipped ones are no longer than their queries.
 //!
 //! [`Server::answer_truncated`]: super::Server::answer_truncated
 //!
 //! The accounts live in an arena the caller hands over. A prefix with no
 //! account takes a free one, or else the account used least recently, as
-//! BIND recycles its oldest entry when its table is full.
+//! BIND recycles its oldest entry when its table is full. So an account goes
+//! only when as many other prefixes as there are accounts have asked since its
+//! last use. The prefix then starts afresh when it asks again, and there is no
+//! bound on its replies any more: whoever forges the addresses of so many
+//! prefixes, again and again, gets the full rate for one prefix each time. Give
+//! as many accounts as you have memory for.
+//!
+//! The calls are numbered in a `u64`. After 2^64 of them, more than 500 years
+//! at one every nanosecond, every row may count as just used. A prefix without
+//! an account then finds no row to take, and its replies go whole.
 
 use fictionet_core::{Address, Endpoint};
 
 mod builder;
 pub use builder::{BuildError, Builder};
+
+/// How many seconds the clock may go back and count as standing still, as in
+/// BIND.
+const STEP_BACK_S: u64 = 5;
 
 /// The settings, as [`Builder`] checked them.
 #[derive(Clone, Copy, Debug)]
@@ -40,27 +53,29 @@ struct Config {
     ipv6_prefix_bits: u8,
 }
 
-/// The account of one source prefix.
+/// The account of one source prefix: a row of the table that a program hands
+/// over, made with [`Account::EMPTY`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Account {
-    /// Whether the row holds an account.
-    pub used: bool,
+    /// The turn at which the account was last used, counted from 1 over all
+    /// calls: 0 for a row that holds no account.
+    turn: u64,
     /// The prefix: the source address with the bits past the prefix
     /// cleared.
-    pub prefix: Address,
+    prefix: Address,
     /// The credits held: from minus `window_s` times the rate to the rate.
-    pub balance: i64,
-    /// The second of the last reply counted.
-    pub second: u64,
+    balance: i64,
+    /// The second up to which the credits are counted.
+    second: u64,
     /// The replies over the limit since the last one sent truncated,
     /// below `slip`.
-    pub slipped: u32,
+    slipped: u32,
 }
 
 impl Account {
     /// A row holding no account.
     pub const EMPTY: Self = Self {
-        used: false,
+        turn: 0,
         prefix: Address::V4([0; 4]),
         balance: 0,
         second: 0,
@@ -84,11 +99,17 @@ pub enum Verdict {
 pub struct RateLimit<T: AsRef<[Account]> + AsMut<[Account]>> {
     config: Config,
     accounts: T,
+    /// How many replies were counted.
+    turn: u64,
 }
 
 impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
     /// Counts a UDP reply to `client` at `now_ms` milliseconds: whether to
     /// send it whole, truncated, or not at all.
+    ///
+    /// The clock should not go back. If it does, an account earns nothing until
+    /// the clock is where it was. But if it is more than 5 seconds behind when
+    /// the prefix next asks, the account starts afresh.
     pub fn reply(&mut self, client: &Endpoint, now_ms: u64) -> Verdict {
         let rate = self.config.responses_per_second;
         if rate == 0 {
@@ -96,13 +117,25 @@ impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
         }
         let prefix = self.prefix_of(client);
         let now_s = now_ms / 1000;
-        let row = self.row_for(prefix, now_s);
+        let config = self.config;
+        let turn = self.turn.saturating_add(1);
+        self.turn = turn;
         let rows = self.accounts.as_mut();
+        let row = row_for(rows, prefix);
         if row >= rows.len() {
             return Verdict::Send;
         }
-        let config = self.config;
         let mut account = rows[row];
+        if account.turn == 0 || account.prefix != prefix {
+            account = Account {
+                turn,
+                prefix,
+                balance: signed(rate),
+                second: now_s,
+                slipped: 0,
+            };
+        }
+        account.turn = turn;
         credit(&mut account, &config, now_s);
         let verdict = debit(&mut account, &config);
         rows[row] = account;
@@ -116,43 +149,27 @@ impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
             Address::V6(octets) => Address::V6(cut(octets, self.config.ipv6_prefix_bits)),
         }
     }
+}
 
-    /// The row of `prefix`'s account: its own, else a free row, else the
-    /// row used least recently, made a new account at `now_s`.
-    fn row_for(&mut self, prefix: Address, now_s: u64) -> usize {
-        let rate = self.config.responses_per_second;
-        let rows = self.accounts.as_mut();
-        let mut free = rows.len();
-        let mut oldest = rows.len();
-        let mut oldest_second = u64::MAX;
-        let mut at = 0;
-        while at < rows.len() {
-            let row = rows[at];
-            if row.used {
-                if row.prefix == prefix {
-                    return at;
-                }
-                if (oldest == rows.len()) | (row.second < oldest_second) {
-                    oldest = at;
-                    oldest_second = row.second;
-                }
-            } else if free == rows.len() {
-                free = at;
-            }
-            at += 1;
+/// The row of `prefix`'s account. If it has none, the row to take: a free one,
+/// or else the one used least recently. If there is no row to take, the length
+/// of the table.
+fn row_for(rows: &[Account], prefix: Address) -> usize {
+    let mut oldest = rows.len();
+    let mut oldest_turn = u64::MAX;
+    let mut at = 0;
+    while at < rows.len() {
+        let row = rows[at];
+        if row.turn != 0 && row.prefix == prefix {
+            return at;
         }
-        let row = if free < rows.len() { free } else { oldest };
-        if row < rows.len() {
-            rows[row] = Account {
-                used: true,
-                prefix,
-                balance: signed(rate),
-                second: now_s,
-                slipped: 0,
-            };
+        if row.turn < oldest_turn {
+            oldest = at;
+            oldest_turn = row.turn;
         }
-        row
+        at += 1;
     }
+    oldest
 }
 
 /// `value` as an `i64`, which holds every `u32` exactly.
@@ -182,27 +199,24 @@ fn cut<const N: usize>(octets: [u8; N], bits: u8) -> [u8; N] {
     out
 }
 
-/// The credits `account` earned since its last reply: the rate per
-/// second, up to the rate; a full account after more than a window.
+/// The credits `account` earned since its last reply: the rate per second, up
+/// to the rate. It is full after more than a window, and when the clock went
+/// back by more than [`STEP_BACK_S`].
 fn credit(account: &mut Account, config: &Config, now_s: u64) {
-    if now_s <= account.second {
-        return;
-    }
     let rate = signed(config.responses_per_second);
-    let age = now_s - account.second;
-    account.second = now_s;
-    if age > u64::from(config.window_s) {
+    let back = account.second.saturating_sub(now_s);
+    let age = now_s.saturating_sub(account.second);
+    if back > STEP_BACK_S || age > u64::from(config.window_s) {
         account.balance = rate;
+        account.second = now_s;
         account.slipped = 0;
         return;
     }
-    let earned = rate * (age as i64);
-    let balance = account.balance + earned;
-    if balance >= rate {
+    account.second += age;
+    account.balance += rate * (age as i64);
+    if account.balance >= rate {
         account.balance = rate;
         account.slipped = 0;
-    } else {
-        account.balance = balance;
     }
 }
 

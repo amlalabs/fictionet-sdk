@@ -54,7 +54,7 @@ impl<T> Builder<T> {
     /// By default 15.
     ///
     /// An account's debt grows to at most this many seconds of credit, so once
-    /// the flood is over the account is clear after as many seconds.
+    /// the flood is over the account is clear after more than as many seconds.
     pub const fn window_s(mut self, seconds: u32) -> Self {
         self.config.window_s = seconds;
         self
@@ -129,6 +129,7 @@ impl<T> Builder<T> {
         Ok(RateLimit {
             config,
             accounts: self.accounts,
+            turn: 0,
         })
     }
 }

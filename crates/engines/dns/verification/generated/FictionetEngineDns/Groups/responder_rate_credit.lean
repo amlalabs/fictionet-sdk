@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_rate_Config
 public import FictionetEngineDns.Groups.responder_rate_Account
+public import FictionetEngineDns.Groups.responder_rate_STEP_BACK_S
 public import FictionetEngineDns.Groups.responder_rate_signed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,21 +29,22 @@ def responder.rate.credit
   (now_s : Std.U64) :
   Result responder.rate.Account
   := do
-  if now_s <= account.second
-  then ok account
+  let rate ← responder.rate.signed config.responses_per_second
+  let back ← lift (core.num.U64.saturating_sub account.second now_s)
+  let age ← lift (core.num.U64.saturating_sub now_s account.second)
+  if back > responder.rate.STEP_BACK_S
+  then ok { account with balance := rate, second := now_s, slipped := 0#u32 }
   else
-    let rate ← responder.rate.signed config.responses_per_second
-    let age ← now_s - account.second
     let i ← lift (core.convert.num.FromU64U32.from config.window_s)
     if age > i
     then ok { account with balance := rate, second := now_s, slipped := 0#u32 }
     else
-      let i1 ← lift (UScalar.hcast .I64 age)
-      let earned ← rate * i1
-      let balance ← account.balance + earned
-      if balance >= rate
-      then
-        ok { account with balance := rate, second := now_s, slipped := 0#u32 }
-      else ok { account with balance, second := now_s }
+      let i1 ← account.second + age
+      let i2 ← lift (UScalar.hcast .I64 age)
+      let i3 ← rate * i2
+      let i4 ← account.balance + i3
+      if i4 >= rate
+      then ok { account with balance := rate, second := i1, slipped := 0#u32 }
+      else ok { account with balance := i4, second := i1 }
 
 end fictionet_engine_dns

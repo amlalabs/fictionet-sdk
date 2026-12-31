@@ -109,6 +109,72 @@ fn ipv6_prefixes_and_a_full_table() {
     assert_eq!(r.reply(&ep(a), 2000), Verdict::Send);
 }
 
+/// However full the table is, an account stays as long as fewer other prefixes
+/// than there are accounts have asked since it was used: a forged packet now and
+/// then does not clear a flooded client's account.
+#[test]
+fn a_full_table_keeps_the_accounts_in_use() {
+    let mut r = limit(5, 8).slip(0).build().unwrap();
+    let client = |network: u16| {
+        let [high, low] = network.to_be_bytes();
+        v4([10, high, low, 1])
+    };
+    for network in 1..=8 {
+        r.reply(&client(network), 0);
+    }
+    let mut sent = 0;
+    for network in 9..1000 {
+        for _ in 0..5 {
+            sent += u32::from(r.reply(&client(0), 0) == Verdict::Send);
+        }
+        r.reply(&client(network), 0);
+    }
+    assert_eq!(sent, 5, "whole replies in one second");
+    // As many others as there are accounts take the last one's place.
+    for network in 1000..1008 {
+        assert_eq!(r.reply(&client(network), 0), Verdict::Send);
+    }
+    assert_eq!(r.reply(&client(0), 0), Verdict::Send);
+}
+
+/// The clock goes back an hour: a client in debt is served again at once, and
+/// the rate still holds for two that take turns.
+#[test]
+fn a_long_step_back_of_the_clock_starts_the_accounts_afresh() {
+    let mut r = limit(5, 2).slip(0).build().unwrap();
+    let clients = [v4([192, 0, 2, 1]), v4([198, 51, 100, 1])];
+    for client in clients {
+        for _ in 0..100 {
+            r.reply(&client, 3_600_000);
+        }
+    }
+    let others = [v4([10, 0, 0, 1]), v4([10, 0, 1, 1])];
+    for asking in [clients, others] {
+        for client in asking {
+            assert_eq!(r.reply(&client, 0), Verdict::Send);
+        }
+        let mut sent = [1; 2];
+        for ms in (0..10_000).step_by(20) {
+            for (client, sent) in asking.iter().zip(&mut sent) {
+                *sent += u32::from(r.reply(client, ms) == Verdict::Send);
+            }
+        }
+        assert!(sent.iter().all(|sent| *sent <= 5 * 10), "{sent:?} in 10 s");
+    }
+}
+
+/// The clock goes back a few seconds: they earn no second credit.
+#[test]
+fn a_short_step_back_of_the_clock_is_no_time() {
+    let mut r = limit(1, 1).slip(0).build().unwrap();
+    let client = v4([192, 0, 2, 1]);
+    assert_eq!(r.reply(&client, 9_000), Verdict::Send);
+    for ms in [4_000, 6_000, 9_000] {
+        assert_eq!(r.reply(&client, ms), Verdict::Drop);
+    }
+    assert_eq!(r.reply(&client, 13_000), Verdict::Send);
+}
+
 /// Settings BIND refuses are refused, each by its name.
 #[test]
 fn settings_outside_binds_ranges_are_refused() {

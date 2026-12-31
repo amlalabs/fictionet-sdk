@@ -24,7 +24,7 @@ namespace fictionet_engine_dns
     Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 structure responder.rate.Account where
-  used : Bool
+  turn : Std.U64
   «prefix» : fictionet_core.addresses.Address
   balance : Std.I64
   second : Std.U64

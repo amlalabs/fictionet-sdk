@@ -95,6 +95,7 @@ def responder.rate.builder.Builder.build
             let rows1 ←
               responder.rate.builder.Builder.build_loop rows 0#usize
             let t := as_mut_back rows1
-            ok (core.result.Result.Ok { config := self.config, accounts := t })
+            ok (core.result.Result.Ok
+              { config := self.config, accounts := t, turn := 0#u64 })
 
 end fictionet_engine_dns

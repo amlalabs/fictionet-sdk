@@ -25,5 +25,6 @@ namespace fictionet_engine_dns
 structure responder.rate.RateLimit (T : Type _) where
   config : responder.rate.Config
   accounts : T
+  turn : Std.U64
 
 end fictionet_engine_dns

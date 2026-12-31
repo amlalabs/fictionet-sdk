@@ -27,7 +27,7 @@ def responder.rate.Account.Insts.CoreCmpPartialEqAccount.eq
   (self : responder.rate.Account) (other : responder.rate.Account) :
   Result Bool
   := do
-  if self.used = other.used
+  if self.turn = other.turn
   then
     if self.balance = other.balance
     then
