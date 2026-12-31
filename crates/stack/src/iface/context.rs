@@ -9,9 +9,6 @@ use crate::{GivenAddrs, GivenRoutes};
 /// What the sockets read of the interface.
 #[derive(Clone)]
 pub struct Context {
-    /// The addresses and routes the interface holds or takes at its next
-    /// poll.
-    pub(crate) addressing: Addressing,
     /// The device's IP MTU, as the interface uses it.
     pub(crate) device_ip_mtu: u32,
     /// The `ChaCha20` keystream of ephemeral ports (RFC 6056).
@@ -34,15 +31,20 @@ const fn mask4(prefix: u8) -> u32 {
 }
 
 impl Context {
+    /// The addresses and routes the interface holds or takes at its next
+    /// poll.
+    pub(crate) fn addressing(&self) -> Addressing {
+        Addressing::of(&self.given_addrs, &self.given_routes)
+    }
+
     /// Whether `remote` is the directed broadcast of one of the interface's
     /// IPv4 networks.
     #[must_use]
-    pub const fn directed_broadcast(&self, remote: u32) -> bool {
-        let a = &self.addressing;
-        let n = if a.n4 < a.v4.len() { a.n4 } else { a.v4.len() };
+    pub fn directed_broadcast(&self, remote: u32) -> bool {
+        let (v4, n4, _, _) = self.given_addrs.split();
         let mut i = 0;
-        while i < n {
-            let c = a.v4[i];
+        while (i < n4) & (i < v4.len()) {
+            let c = v4[i];
             if (c.prefix < 31) && (remote == (c.address | !mask4(c.prefix))) {
                 return true;
             }

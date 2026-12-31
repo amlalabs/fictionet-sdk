@@ -28,8 +28,7 @@ theorem AddressesHeld.step {p : PublicProfile} {before after : p.State} (held : 
     exact (congrArg AddressesHeld context).mpr (held.set_ip_addrs gives)
   | setRoutes _ _ _ ran => exact held.set_routes ran
   | _ =>
-    exact held.of_same (congrArg (·.addressing) kept) (congrArg (·.given_addrs) kept)
-      (congrArg (·.given_routes) kept)
+    exact held.of_same (congrArg (·.asked) kept)
 
 #print axioms AddressesHeld.start
 #print axioms AddressesHeld.step

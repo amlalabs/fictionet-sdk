@@ -57,13 +57,7 @@ def iface.InterfaceOf.configure
       fictionet_layer_ipmemoryMemoryInst self.stack addressing.v4 addressing.n4
       addressing.v6 addressing.n6 addressing.routing
   if b
-  then
-    ok (true,
-      {
-        self
-          with
-          cx := { self.cx with addressing }, changed := false, stack := s
-      })
+  then ok (true, { self with changed := false, stack := s })
   else ok (false, { self with stack := s })
 
 end fictionet_stack

@@ -61,11 +61,11 @@ with the permission to use 0.0.0.0, it is an address the interface shows after t
 theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicStepRow p)}
     (went : PublicStepsMade p rows m seen next) (made : call.IpSteps (rows.map (·.step)))
     (reached : PublicReached p before m) (shown : call.LowerShown seen)
-    (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) {row : PublicStepRow p}
+    (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.asked)) {row : PublicStepRow p}
     (listed : row ∈ rows) {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)} (is : row.step = ⟨.udp turn, calls⟩)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8}
     (unit_ : (request, wire) ∈ ipCallsUnits calls) (ready : request.initializing = false) :
-    before.ifaceState.stack.ip.host.config.any_ip = true ∨ HoldsNow after.ifaceState.cx.addressing request.source := by
+    before.ifaceState.stack.ip.host.config.any_ip = true ∨ HoldsNow after.ifaceState.cx.asked request.source := by
   have here : ⟨.udp turn, calls⟩ ∈ rows.map (·.step) := List.mem_map.mpr ⟨row, listed, is⟩
   obtain ⟨_, quiet⟩ := polled_of_turn shown made here
   have commits := PublicCall.commits_held call reached shown

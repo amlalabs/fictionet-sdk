@@ -49,7 +49,7 @@ theorem PublicPollQuiet.kept (quiet : PublicPollQuiet before after seen m.udp.lo
 
 /-- A step that shows nothing. -/
 theorem PublicPollKept.of_none (changed : after.ifaceState.changed = before.ifaceState.changed)
-    (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (addressing : after.ifaceState.cx.asked = before.ifaceState.cx.asked)
     (kept : SocketsKept before.sockets after.sockets)
     (stood : PublicTcpStood m before.sockets.tcp.host after.sockets.tcp.host [] := by exact .same rfl) :
     PublicPollKept before after [] m :=

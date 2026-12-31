@@ -97,7 +97,6 @@ fn route(v6: bool, net: Option<u8>, gateway: u8, ends: Option<Instant>) -> Route
     Route {
         cidr: Cidr::new(to, prefix).unwrap(),
         via_router: on_link(v6, gateway),
-        preferred_until: None,
         expires_at: ends,
     }
 }

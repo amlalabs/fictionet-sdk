@@ -34,11 +34,11 @@ private theorem route_of_router {cx : iface.context.Context} {selected : Option 
   exact ⟨r, there, leads.1, leads.2.2.2.2.2⟩
 
 /-- An address IP shows with `dst` in its network is one the program gave. -/
-private theorem given_of_shown {cx : iface.context.Context} (held : AddressesHeld cx) {c : Cidr4}
-    (shown : c ∈ requested4 cx.addressing) {dst : Nat} (shares : Shares false (c.address.val, c.«prefix».val) dst) :
+private theorem given_of_shown {cx : iface.context.Context} {c : Cidr4}
+    (shown : c ∈ requested4 cx.asked) {dst : Nat} (shares : Shares false (c.address.val, c.«prefix».val) dst) :
     ∃ given ∈ cx.given_addrs.list, InPrefix given dst := by
   obtain ⟨_, _, _, _, split, live, -⟩ := IpGiven.given_addrs_split_spec cx.given_addrs
-  cases Library.ok_inj (held.asGiven.symm.trans split)
+  cases Library.ok_inj (cx.asked_split.symm.trans split)
   rw [requested4, live] at shown
   obtain ⟨⟨address, len⟩, there, is⟩ := List.mem_filterMap.mp shown
   cases address <;> cases is
@@ -58,7 +58,7 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
   have lower := reached.lower
   have held := lower.held.context
   obtain ⟨addrs, rows, gateway⟩ := lower.routes_in_force clear
-  replace addrs : (ipHostView state.ifaceState.stack.ip.host).addresses4 = requested4 state.ifaceState.cx.addressing := by
+  replace addrs : (ipHostView state.ifaceState.stack.ip.host).addresses4 = requested4 state.ifaceState.cx.asked := by
     simpa [ipHostView, tablesView, liveAddrs4] using addrs
   replace rows : (ipHostView state.ifaceState.stack.ip.host).routes4 = rowsOf (routingOf state.ifaceState.cx) := by
     simpa [ipHostView, tablesView, liveRoutes4] using rows
@@ -73,7 +73,7 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
     selectRoute4_longest_of_mem (order := (ipHostView state.ifaceState.stack.ip.host).tried4) (rows := rowsOf (routingOf state.ifaceState.cx))
       (fun _ => mem_triedOrder.trans (by rw [rows])) address now
   have network {c : Cidr4} (inside : c ∈ (ipHostView state.ifaceState.stack.ip.host).addresses4)
-      (shares : Shares false (c.address.val, c.«prefix».val) dst) := given_of_shown held (addrs ▸ inside) shares
+      (shares : Shares false (c.address.val, c.«prefix».val) dst) := given_of_shown (addrs ▸ inside) shares
   have sizes : ∀ e ∈ (ipHostView state.ifaceState.stack.ip.host).addresses4, e.«prefix».val ≤ 32 :=
     fun e inside => Nat.not_lt.mp fun long => held.valid e (addrs ▸ inside) (.inl long)
   simp only [reachesOf, IpAdmissionView.reaches4, Bool.or_eq_true, Bool.and_eq_true] at found

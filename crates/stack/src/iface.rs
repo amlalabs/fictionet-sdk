@@ -8,9 +8,7 @@
 //! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames.
 
 use fictionet_core::Cidr;
-use fictionet_layer_ip::{
-    ADDRESSES, Cidr4, Cidr6, LENGTH_MAX, Memory as IpMemory, NO_CIDR4, NO_CIDR6,
-};
+use fictionet_layer_ip::{ADDRESSES, Cidr4, Cidr6, LENGTH_MAX, Memory as IpMemory};
 use fictionet_layer_link::{
     Arenas as LinkArenas, MIN_DEVICE_MTU, Medium as LinkMedium, Memory as LinkMemory,
     Sources as LinkSources, station_allowed,
@@ -73,14 +71,18 @@ pub struct Addressing {
 }
 
 impl Addressing {
-    /// No address and no route.
-    pub const NONE: Self = Self {
-        v4: [NO_CIDR4; IFACE_MAX_ADDR_COUNT],
-        n4: 0,
-        v6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-        n6: 0,
-        routing: Routing::NONE,
-    };
+    /// `addrs`, and `routes` routed over them.
+    fn of(addrs: &GivenAddrs, routes: &GivenRoutes) -> Self {
+        let (v4, n4, v6, n6) = addrs.split();
+        let routing = routes.routing(addrs);
+        Self {
+            v4,
+            n4,
+            v6,
+            n6,
+            routing,
+        }
+    }
 }
 
 /// A network interface: the link and IP of one device, whose reassembly arena
@@ -231,7 +233,6 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         Some(Self {
             now,
             cx: Context {
-                addressing: Addressing::NONE,
                 device_ip_mtu: mtu as u32,
                 ports: ports.into_stream(),
                 given_addrs: GivenAddrs::NONE,
@@ -252,8 +253,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// The addresses and routes the interface holds or takes at its next
     /// poll.
     #[must_use]
-    pub const fn addressing(&self) -> &Addressing {
-        &self.cx.addressing
+    pub fn addressing(&self) -> Addressing {
+        self.cx.addressing()
     }
 
     /// Applies `addressing` now; `false`, with nothing changed, when it
@@ -264,15 +265,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         if !self.stack.configure(&a.v4, a.n4, &a.v6, a.n6, &a.routing) {
             return false;
         }
-        self.cx.addressing = *addressing;
         self.changed = false;
         true
-    }
-
-    /// Replaces the addresses and routes; they apply at the next poll.
-    const fn set_addressing(&mut self, addressing: &Addressing) {
-        self.cx.addressing = *addressing;
-        self.changed = true;
     }
 
     /// Replaces the addresses with `cidrs`, now, with the routes routed
@@ -311,19 +305,13 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         let Some(addrs) = GivenAddrs::of(cidrs) else {
             return false;
         };
-        let (v4, n4, v6, n6) = addrs.split();
+        let addressing = Addressing::of(&addrs, &self.cx.given_routes);
+        let (n4, n6) = (addressing.n4, addressing.n6);
         if (n4 > ADDRESSES) | (n6 > ADDRESSES) | ((n6 > 0) & self.stack.link.ipv6_disabled()) {
             return false;
         }
-        let addressing = Addressing {
-            v4,
-            n4,
-            v6,
-            n6,
-            routing: self.cx.given_routes.routing(&addrs),
-        };
         // What the stack holds already is no change.
-        let held = !self.changed & (addressing == self.cx.addressing);
+        let held = !self.changed & (addressing == self.cx.addressing());
         if !held && !self.configure(&addressing) {
             return false;
         }
@@ -339,19 +327,11 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         let Some(list) = GivenRoutes::of(routes) else {
             return false;
         };
+        let before = self.cx.addressing();
         self.cx.given_routes = list;
-        let (v4, n4, v6, n6) = self.cx.given_addrs.split();
-        let routing = list.routing(&self.cx.given_addrs);
-        let addressing = Addressing {
-            v4,
-            n4,
-            v6,
-            n6,
-            routing,
-        };
         // What the stack holds or takes already is no change.
-        if addressing != self.cx.addressing {
-            self.set_addressing(&addressing);
+        if self.cx.addressing() != before {
+            self.changed = true;
         }
         true
     }
@@ -442,7 +422,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     pub(crate) fn routes_due(&mut self) {
         self.changed = false;
-        let a = self.cx.addressing;
+        let a = self.cx.addressing();
         let _ = self.stack.configure(&a.v4, a.n4, &a.v6, a.n6, &a.routing);
     }
 

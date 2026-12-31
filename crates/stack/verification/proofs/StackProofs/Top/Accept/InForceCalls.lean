@@ -1,4 +1,5 @@
 import IpLayer.Top.Runs.Addresses
+import StackProofs.Top.Accept.AddressingShown
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.ReadsStored
@@ -37,7 +38,7 @@ theorem inForce_poll_given6 {s : Settings} {after : p.State} {m : PublicModel p}
     {r : Records} (reached : PublicReached p after m) (medium : s.medium = m.base.medium)
     (records : RecordsOf n m r) (ticks : ∀ e ∈ m.linkLog.take n, ∃ t, e = .normal (.tick t))
     (ethernet : s.medium = .Ethernet) :
-    ∀ address ∈ shown6 after.ifaceState.cx.addressing, StackAccept.Given6 r.linkLog address := by
+    ∀ address ∈ shown6 after.ifaceState.cx.asked, StackAccept.Given6 r.linkLog address := by
   intro address shown
   rw [shown6_octets] at shown
   obtain ⟨nativeAddress, asked, rfl⟩ := List.mem_map.mp shown
@@ -52,7 +53,7 @@ theorem _root_.StackAccept.CallRan.given6_at_return {o : Offsets} {s : Settings}
     {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
     (c : CallRan o s n call m next seen entries calls items g r step) (ethernet : s.medium = .Ethernet) :
     ∀ a ∈ shown6 step.addressing, StackAccept.Given6 (r.and (recordsSeen seen items)).linkLog a := by
-  have shown : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj c.ran.shown.addressing
+  have shown : after.ifaceState.cx.asked = step.addressing := c.ran.shown.addressing_eq.symm
   rw [← shown]
   exact inForce_poll_given6 c.there c.holds.medium c.records c.starts.ticks ethernet
 
@@ -62,7 +63,7 @@ private theorem poll_requested_tables {im : IpMemory} {ifaceState : ifaceOn! lm 
     (installed : InstalledRoutesFrom ifaceState applied)
     (clear : ifaceState.changed = false)
     (limits : ifaceState.stack.ip.host.route_limits = (8#usize, 8#usize)) :
-    let a := ifaceState.cx.addressing
+    let a := ifaceState.cx.asked
     liveAddrs4 ifaceState.stack.ip = requested4 a ∧
       (IpLayerSend.configuredOf ifaceState.stack.ip.host.six).map (·.cidr) =
         (requested6 a).map IpLayerSend.cidr6Of ∧
@@ -71,7 +72,7 @@ private theorem poll_requested_tables {im : IpMemory} {ifaceState : ifaceOn! lm 
       liveRoutes6 ifaceState.stack.ip = a.routing.routes6.val.take a.routing.routes6_len.val := by
   have shown := held.addressing_of_clear clear
   rw [← shown] at installed
-  obtain ⟨asked4, asked6⟩ := InstalledContextRoutes.requested installed limits
+  obtain ⟨asked4, asked6⟩ := InstalledRoutesFrom.requested installed limits
   exact ⟨held.addrs4.trans (congrArg requested4 shown.symm),
     (IpLayerTop.configuredOf_cidrs _).trans
       (held.configured6.trans (congrArg (fun a => (requested6 a).map IpLayerSend.cidr6Of) shown.symm)),
@@ -83,7 +84,7 @@ theorem inForce_poll_ip {s : Settings} {after : p.State} {m : PublicModel p} {st
     (reached : PublicReached p after m) (ip : s.ip = m.base.ipCfg)
     (run : ControlRun s.ip (ipStart s) m.ipLog st) (clear : after.ifaceState.changed = false)
     (limits : after.ifaceState.stack.ip.host.route_limits = (8#usize, 8#usize)) :
-    let a := after.ifaceState.cx.addressing
+    let a := after.ifaceState.cx.asked
     st.addrs4 = requested4 a ∧ st.q.six.configured.map (·.cidr) =
       (requested6 a).map IpLayerSend.cidr6Of ∧ st.gateway4 = a.routing.gateway4 ∧
       st.routes4 = a.routing.routes4.val.take a.routing.routes4_len.val ∧
@@ -119,7 +120,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
   obtain ⟨st, run, _⟩ := control
   refine ⟨st, run, ?_⟩
   have sameRun : ControlRun s.ip (ipStart s) next.ipLog st := c.records.ipLog ▸ run
-  have asked : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj shown.addressing
+  have asked : after.ifaceState.cx.asked = step.addressing := shown.addressing_eq.symm
   have routes := congrArg Prod.snd c.there.lower.table_limits
   have settings := inForce_poll_ip c.there c.holds.ip sameRun (call.poll_clears_routes polled) routes
   rw [asked] at settings
@@ -130,13 +131,13 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
 theorem addressing_in_record {state : p.State} {m : PublicModel p} {s : Settings}
     {n : Nat} {clock : U64} {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) :
-    let a := state.ifaceState.cx.addressing
+    let a := state.ifaceState.cx.asked
     LinkNow s r fun q =>
       (∀ address, address ∈ q.state.addrs4.map Prod.snd ↔ address ∈ shown4 a) ∧
       (∀ address, address ∈ q.broadcasts ↔ address ∈ broadcasts4 a) ∧
       ∀ own ∈ q.state.nd.own, own.address.toList ∈ shown6 a := by
   let native := state.ifaceState.stack.link
-  let a := state.ifaceState.cx.addressing
+  let a := state.ifaceState.cx.asked
   have given := reached.lower.held.shown.1
   obtain ⟨now, _, related⟩ := reached.link_log_held
   have nativeRows : ∃ cs,
@@ -211,7 +212,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_link {o : Offsets} {s : Settings
       | _ => True := by
   obtain ⟨q, run, addressing⟩ := addressing_in_record c.there c.holds c.starts c.records
   have shown := c.ran.shown
-  have asked : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj shown.addressing
+  have asked : after.ifaceState.cx.asked = step.addressing := shown.addressing_eq.symm
   refine ⟨q, run, ?_⟩
   rw [asked] at addressing
   rw [shown.said] at poll ⊢
@@ -243,7 +244,7 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
     rw [shown.said] at quiet ⊢
     cases call
     case applyRoutes waits ran =>
-      rw [← Library.ok_inj shown.addressing]
+      rw [shown.addressing_eq]
       exact inForce_poll_ip reached ip run (due_routes_settle ((ite_eq_left waits).trans (StackEffect.apply_routes_ran waits ran).1))
         (congrArg Prod.snd reached.lower.table_limits)
     case setAnyIp on next _ ran =>

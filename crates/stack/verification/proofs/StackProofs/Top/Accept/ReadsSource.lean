@@ -28,7 +28,7 @@ theorem sourceReadTrue (o : Offsets) {s : Settings} {r : Records} {before after 
   cases call <;> simp only [shownBy, ProgramCall.reads.injEq, Reading.source.injEq, reduceCtorEq] at said
   case sourceFor asked given ran =>
     obtain ⟨rfl, rfl⟩ := said
-    have same : step.addressing = before.ifaceState.cx.addressing :=
+    have same : step.addressing = before.ifaceState.cx.asked :=
       (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans shown.addressing)).symm
     change SourceFor s r step.addressing asked given
     rw [same]

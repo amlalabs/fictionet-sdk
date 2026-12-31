@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
+public import FictionetStack.Groups.iface_context_Context_addressing
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_configure_loop0
 public section
@@ -50,11 +51,11 @@ def iface.InterfaceOf.routes_due
     Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
     Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   := do
+  let a ← iface.context.Context.addressing self.cx
   let (_, s) ←
     Stack.configure fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst self.stack self.cx.addressing.v4
-      self.cx.addressing.n4 self.cx.addressing.v6 self.cx.addressing.n6
-      self.cx.addressing.routing
+      fictionet_layer_ipmemoryMemoryInst self.stack a.v4 a.n4 a.v6 a.n6
+      a.routing
   ok { self with changed := false, stack := s }
 
 end fictionet_stack

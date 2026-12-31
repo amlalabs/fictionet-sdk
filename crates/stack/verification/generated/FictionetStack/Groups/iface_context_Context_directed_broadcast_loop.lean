@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetStack.Groups.iface_Addressing
+public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
+public import FictionetStack.Groups.iface_context_Context
 public import FictionetStack.Groups.iface_context_mask4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,26 +27,28 @@ namespace fictionet_stack
     Visibility: public -/
 @[rust_loop]
 def iface.context.Context.directed_broadcast_loop
-  (remote : Std.U32) (a : Array fictionet_layer_ip.Cidr4 8#usize)
-  (n : Std.Usize) (i : Std.Usize) :
+  (remote : Std.U32) (v4 : Array fictionet_layer_ip.Cidr4 8#usize)
+  (n4 : Std.Usize) (i : Std.Usize) :
   Result Bool
   := do
-  if i < n
+  let s ← lift (Array.to_slice v4)
+  let i1 := Slice.len s
+  if (i < n4) && (i < i1)
   then
-    let c ← Array.index_usize a i
+    let c ← Array.index_usize v4 i
     if c.prefix < 31#u8
     then
-      let i1 ← iface.context.mask4 c.prefix
-      let i2 ← lift (~~~ i1)
-      let i3 ← lift (c.address ||| i2)
-      if remote = i3
+      let i2 ← iface.context.mask4 c.prefix
+      let i3 ← lift (~~~ i2)
+      let i4 ← lift (c.address ||| i3)
+      if remote = i4
       then ok true
       else
-        let i4 ← i + 1#usize
-        iface.context.Context.directed_broadcast_loop remote a n i4
+        let i5 ← i + 1#usize
+        iface.context.Context.directed_broadcast_loop remote v4 n4 i5
     else
-      let i1 ← i + 1#usize
-      iface.context.Context.directed_broadcast_loop remote a n i1
+      let i2 ← i + 1#usize
+      iface.context.Context.directed_broadcast_loop remote v4 n4 i2
   else ok false
 partial_fixpoint
 
@@ -54,16 +57,8 @@ partial_fixpoint
     Visibility: public -/
 def iface.context.Context.directed_broadcast
   (self : iface.context.Context) (remote : Std.U32) : Result Bool := do
-  let s ← lift (Array.to_slice self.addressing.v4)
-  let i := Slice.len s
-  let n ←
-    if self.addressing.n4 < i
-    then ok self.addressing.n4
-    else
-      do
-      let s1 ← lift (Array.to_slice self.addressing.v4)
-      ok (Slice.len s1)
-  iface.context.Context.directed_broadcast_loop remote self.addressing.v4 n
-    0#usize
+  let (v4, n4, _, _) ←
+    fictionet_layer_ip.given.GivenAddrs.split self.given_addrs
+  iface.context.Context.directed_broadcast_loop remote v4 n4 0#usize
 
 end fictionet_stack

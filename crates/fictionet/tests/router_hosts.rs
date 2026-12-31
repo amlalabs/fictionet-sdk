@@ -241,7 +241,6 @@ fn default_v4_route(router: Ipv4Address) -> Route {
     Route {
         cidr: Cidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
         via_router: Address::from(router),
-        preferred_until: None,
         expires_at: None,
     }
 }
@@ -250,7 +249,6 @@ fn default_v6_route(router: Ipv6Address) -> Route {
     Route {
         cidr: Cidr::new(Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)), 0).unwrap(),
         via_router: Address::from(router),
-        preferred_until: None,
         expires_at: None,
     }
 }
@@ -1075,7 +1073,6 @@ fn any_ip_world() -> World {
             Route {
                 cidr: Cidr::new(Address::V4([198, 51, 100, 0]), 24).unwrap(),
                 via_router: Address::V4([10, 2, 0, 2]),
-                preferred_until: None,
                 expires_at: None,
             },
             Route {
@@ -1085,7 +1082,6 @@ fn any_ip_world() -> World {
                 )
                 .unwrap(),
                 via_router: Address::from(Ipv6Address::new(0xfd00, 2, 0, 0, 0, 0, 0, 2)),
-                preferred_until: None,
                 expires_at: None,
             },
         ],

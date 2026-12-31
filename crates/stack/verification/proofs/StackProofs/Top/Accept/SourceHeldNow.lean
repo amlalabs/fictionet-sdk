@@ -67,23 +67,23 @@ private theorem ipAddrOf_six (a : Std.Array U8 16#usize) : RfcFormIpReading.ipAd
 /-- IP's IPv4 addresses are the ones the interface shows. -/
 theorem table_four (reached : PublicReached p state m) :
     state.ifaceState.stack.ip.host.v4.val.take state.ifaceState.stack.ip.host.v4_len.val =
-      requested4 state.ifaceState.cx.addressing := by
+      requested4 state.ifaceState.cx.asked := by
   rw [reached.lower.held.addresses]
   refine Eq.trans ?_ reached.lower.held.addrs4
   simp [liveAddrs4]
 
 /-- IP has the IPv4 addresses the interface shows. -/
 theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize) :
-    IpHas state.ifaceState.stack.ip (.V4 a) ↔ HoldsNow state.ifaceState.cx.addressing (.V4 a) := by
+    IpHas state.ifaceState.stack.ip (.V4 a) ↔ HoldsNow state.ifaceState.cx.asked (.V4 a) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, -⟩ := at_.inv.addr4
   obtain ⟨has, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds4_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits (core.num.U32.from_be_bytes a))
-  have shown : table.val.take state.ifaceState.stack.ip.host.v4_len.val = requested4 state.ifaceState.cx.addressing := by
+  have shown : table.val.take state.ifaceState.stack.ip.host.v4_len.val = requested4 state.ifaceState.cx.asked := by
     cases Library.ok_inj read
     exact (congrArg (List.take _) (Slice.from_val ..)).trans (table_four reached)
   simp only [IpHas, run, ok.injEq, is, shown]
-  change _ ↔ ∃ c ∈ (requested4 state.ifaceState.cx.addressing).map _, _
+  change _ ↔ ∃ c ∈ (requested4 state.ifaceState.cx.asked).map _, _
   simp [valueOf, UScalar.eq_equiv, -List.map_take]
 
 /-- IP has the IPv6 addresses that the host of the rules holds after the record. -/
@@ -109,7 +109,7 @@ theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg)
 
 /-- An IPv6 address IP has is one the interface shows. -/
 private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U8 16#usize}
-    (has : IpHas state.ifaceState.stack.ip (.V6 a)) : HoldsNow state.ifaceState.cx.addressing (.V6 a) := by
+    (has : IpHas state.ifaceState.stack.ip (.V6 a)) : HoldsNow state.ifaceState.cx.asked (.V6 a) := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
   obtain ⟨found, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
@@ -132,7 +132,7 @@ private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U
 
 /-- An address IP has is one the interface shows. -/
 theorem holdsNow_of_ipHas (reached : PublicReached p state m) {a : addresses.Address}
-    (has : IpHas state.ifaceState.stack.ip a) : HoldsNow state.ifaceState.cx.addressing a := by
+    (has : IpHas state.ifaceState.stack.ip a) : HoldsNow state.ifaceState.cx.asked a := by
   cases a with
   | V4 a => exact (ipHas_four reached a).mp has
   | V6 a => exact ipHas_shown reached has
@@ -140,7 +140,7 @@ theorem holdsNow_of_ipHas (reached : PublicReached p state m) {a : addresses.Add
 /-- **IP has the addresses the interface shows**, but for an IPv6 one that is under test. -/
 theorem ipHas_iff (reached : PublicReached p state m) (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
     (a : addresses.Address) : IpHas state.ifaceState.stack.ip a ↔
-      HoldsNow state.ifaceState.cx.addressing a ∧ ¬ Tentative s r state.ifaceState.cx.addressing a := by
+      HoldsNow state.ifaceState.cx.asked a ∧ ¬ Tentative s r state.ifaceState.cx.asked a := by
   cases a with
   | V4 a => rw [ipHas_four reached]; exact ⟨fun has => ⟨has, nofun⟩, And.left⟩
   | V6 a =>
@@ -161,7 +161,7 @@ theorem ipHas_iff (reached : PublicReached p state m) (holds : HoldsSettings s m
 theorem own6_now (reached : PublicReached p state m) (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
     {a : Std.Array U8 16#usize}
     (own : IpNow s r fun st => (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true) :
-    HoldsNow state.ifaceState.cx.addressing (.V6 a) ∧ ¬ Tentative s r state.ifaceState.cx.addressing (.V6 a) := by
+    HoldsNow state.ifaceState.cx.asked (.V6 a) ∧ ¬ Tentative s r state.ifaceState.cx.asked (.V6 a) := by
   obtain ⟨_, run, own⟩ := own
   exact (ipHas_iff reached holds log _).mp ((ipHas_six reached holds.ip (log ▸ IpLayerTop.runs_any_start run.runs) a).mpr own)
 

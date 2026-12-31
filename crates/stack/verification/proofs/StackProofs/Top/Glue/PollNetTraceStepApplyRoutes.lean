@@ -19,7 +19,7 @@ theorem PublicCall.applyRoutes_steps {p : PublicProfile} {before : p.State} {mod
   obtain ⟨due, syncs⟩ := StackEffect.apply_routes_ran waits ran
   obtain ⟨link, ip, -, calls, adds, quiet, there⟩ := reached.routes_configured waits due
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  have follows := model.configured_follows before.ifaceState.cx.addressing (linkCallClock before.ifaceState.stack) link ip
+  have follows := model.configured_follows before.ifaceState.cx.asked (linkCallClock before.ifaceState.stack) link ip
     (owed := ⟨next.stack.ip⟩)
   have valid : PublicStepValid p before (· = []) (PublicCall.applyRoutes next told waits ran).IpSteps model _ _ := {
     follows, device, frames

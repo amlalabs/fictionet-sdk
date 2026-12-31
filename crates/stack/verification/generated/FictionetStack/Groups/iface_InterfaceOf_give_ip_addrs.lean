@@ -5,10 +5,10 @@ public import FictionetCore.Groups.addresses_Cidr
 public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
-public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
-public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetStack.Groups.iface_Addressing
+public import FictionetStack.Groups.iface_context_Context_addressing
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_Addressing_Insts_CoreCmpPartialEqAddressing_eq
 public import FictionetStack.Groups.iface_InterfaceOf_configure
@@ -62,26 +62,23 @@ def iface.InterfaceOf.give_ip_addrs
   match o with
   | none => ok (false, self)
   | some addrs =>
-    let (v4, n4, v6, n6) ← fictionet_layer_ip.given.GivenAddrs.split addrs
+    let addressing ← iface.Addressing.of addrs self.cx.given_routes
     let b ←
       fictionet_layer_link.Link.ipv6_disabled
         fictionet_layer_linkmemoryMemoryInst self.stack.link
-    if ((n4 > fictionet_layer_ip.ADDRESSES) || (n6 >
-      fictionet_layer_ip.ADDRESSES)) || ((n6 > 0#usize) && b)
+    if ((addressing.n4 > fictionet_layer_ip.ADDRESSES) || (addressing.n6 >
+      fictionet_layer_ip.ADDRESSES)) || ((addressing.n6 > 0#usize) && b)
     then ok (false, self)
     else
-      let r ←
-        fictionet_layer_ip.given.GivenRoutes.routing self.cx.given_routes addrs
+      let a ← iface.context.Context.addressing self.cx
       let b1 ←
-        iface.Addressing.Insts.CoreCmpPartialEqAddressing.eq
-          { v4, n4, v6, n6, routing := r } self.cx.addressing
+        iface.Addressing.Insts.CoreCmpPartialEqAddressing.eq addressing a
       if (¬ self.changed) && b1
       then ok (true, { self with cx := { self.cx with given_addrs := addrs } })
       else
         let (b2, self1) ←
           iface.InterfaceOf.configure fictionet_layer_linkmemoryMemoryInst
-            fictionet_layer_ipmemoryMemoryInst self
-            { v4, n4, v6, n6, routing := r }
+            fictionet_layer_ipmemoryMemoryInst self addressing
         if b2
         then
           ok (true,

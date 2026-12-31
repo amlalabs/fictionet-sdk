@@ -13,7 +13,6 @@ public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.iface_Addressing_NONE
 public import FictionetStack.Groups.iface_instant_to_ms
 public import FictionetStack.Groups.iface_link_of
 public import FictionetStack.Groups.iface_held_mtu
@@ -98,7 +97,6 @@ def iface.InterfaceOf.new
           now,
           cx :=
             {
-              addressing := iface.Addressing.NONE,
               device_ip_mtu := i1,
               ports := s,
               given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE,

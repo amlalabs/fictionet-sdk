@@ -58,7 +58,7 @@ private theorem broadcast_shares {size network a : Nat} (some_ : 0 < size) :
 /-- `directed_broadcast` answers yes exactly for the broadcast address of a network the interface is on. -/
 theorem directed_broadcast_iff {cx : iface.context.Context} {octets : Std.Array U8 4#usize} :
     iface.context.Context.directed_broadcast cx (core.num.U32.from_be_bytes octets) = ok true ↔
-      DirectedBroadcast cx.addressing (.V4 octets) := by
+      DirectedBroadcast cx.asked (.V4 octets) := by
   rw [directed_broadcast_eq, ok.injEq, List.any_eq_true]
   constructor
   · rintro ⟨c, mem, reads⟩
@@ -72,7 +72,7 @@ theorem directed_broadcast_iff {cx : iface.context.Context} {octets : Std.Array 
 theorem notBroadcast_of_active_ends {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {chosen : addresses.Address × Bool}
     (run : sockets.tcp_calls.active_ends lm.mem im.mem cx stack remote from_ = ok (.Ok chosen)) :
-    ¬ DirectedBroadcast cx.addressing remote.address := by
+    ¬ DirectedBroadcast cx.asked remote.address := by
   intro broadcast
   unfold sockets.tcp_calls.active_ends at run
   cases there : remote.address with
@@ -89,13 +89,13 @@ variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {cx : iface.co
 
 /-- A refusal by the last tests has its reason. -/
 private theorem refused_of_tests {source : addresses.Address} {e : sockets.tcp.ConnectError}
-    (sourced : ∀ found, Stack.source_for lm.mem im.mem stack remote.address = ok found → SourceFor s r cx.addressing remote.address found)
+    (sourced : ∀ found, Stack.source_for lm.mem im.mem stack remote.address = ok found → SourceFor s r cx.asked remote.address found)
     (nowhere : ∀ source, isV6 source = isV6 remote.address → Stack.reaches lm.mem im.mem stack source remote.address = ok false →
-      NoWay s r cx.addressing now source remote.address)
+      NoWay s r cx.asked now source remote.address)
     (chosen : from_.address = some source ∨
       from_.address = none ∧ Stack.source_for lm.mem im.mem stack remote.address = ok (some source))
     (run : StackEffect.endsFrom stack remote from_ source = ok (.Err e)) :
-    ConnectRefused o s r g cx.addressing now handle remote from_ e := by
+    ConnectRefused o s r g cx.asked now handle remote from_ e := by
   obtain ⟨bad, badRun, run⟩ := Library.bind_ok_inv run
   split at run
   next why =>
@@ -115,13 +115,13 @@ private theorem refused_of_tests {source : addresses.Address} {e : sockets.tcp.C
 interface shows. `sourced`: the stack chooses a source the text allows. `nowhere`: where the stack reaches no hop, IP has
 no way. -/
 theorem connectRefused_of_active_ends (mtu : s.mtu = cx.device_ip_mtu)
-    (sourced : ∀ found, Stack.source_for lm.mem im.mem stack remote.address = ok found → SourceFor s r cx.addressing remote.address found)
+    (sourced : ∀ found, Stack.source_for lm.mem im.mem stack remote.address = ok found → SourceFor s r cx.asked remote.address found)
     (nowhere : ∀ source, isV6 source = isV6 remote.address → Stack.reaches lm.mem im.mem stack source remote.address = ok false →
-      NoWay s r cx.addressing now source remote.address)
+      NoWay s r cx.asked now source remote.address)
     {e : sockets.tcp.ConnectError} (run : sockets.tcp_calls.active_ends lm.mem im.mem cx stack remote from_ = ok (.Err e)) :
-    ConnectRefused o s r g cx.addressing now handle remote from_ e := by
+    ConnectRefused o s r g cx.asked now handle remote from_ e := by
   have ends_ (run : StackEffect.endsOf stack remote from_ = ok (.Err e)) :
-      ConnectRefused o s r g cx.addressing now handle remote from_ e := by
+      ConnectRefused o s r g cx.asked now handle remote from_ e := by
     unfold StackEffect.endsOf at run
     split at run
     next asked =>

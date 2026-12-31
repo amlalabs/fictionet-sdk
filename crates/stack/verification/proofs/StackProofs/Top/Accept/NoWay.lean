@@ -24,7 +24,7 @@ variable {p : PublicProfile} {s : Settings} {state : p.State} {m : PublicModel p
 /-- **No way from `source` to `remote`**, when `reaches` says so of two addresses of one family. -/
 theorem no_way_of_reaches (reached : PublicReached p state m) (holds : StackAcceptJoin.HoldsSettings s m) (log : r.ipLog = m.ipLog)
     (family : isV6 source = isV6 remote) (no : Stack.reaches p.link.mem p.ip.mem state.ifaceState.stack source remote = ok false) :
-    NoWay s r state.ifaceState.cx.addressing state.ifaceState.stack.last_now.val source remote := by
+    NoWay s r state.ifaceState.cx.asked state.ifaceState.stack.last_now.val source remote := by
   suffices none_ : IpNow s r fun st => ∀ (tos : U8) hop, ¬ OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4
       st.routes6 st.q.paths state.ifaceState.stack.last_now.val (pathOf (ipAddrOf source) (ipAddrOf remote) tos.val) hop by
     obtain ⟨st, run, none_⟩ := none_

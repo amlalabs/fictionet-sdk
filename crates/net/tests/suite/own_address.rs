@@ -947,14 +947,12 @@ fn any_ip_destination_routed_to_own_address_stays_inside_the_host() {
                     )
                     .unwrap(),
                     via_router: own(true),
-                    preferred_until: None,
                     expires_at: None,
                 }
             } else {
                 Route {
                     cidr: Cidr::new(Address::V4([10, 99, 0, 0]), 16).unwrap(),
                     via_router: own(false),
-                    preferred_until: None,
                     expires_at: None,
                 }
             };
@@ -1016,7 +1014,6 @@ fn an_address_on_the_network_of_a_tentative_address_is_a_neighbor() {
         )
         .unwrap(),
         via_router: own(true),
-        preferred_until: None,
         expires_at: None,
     }])
     .unwrap();
@@ -1120,7 +1117,6 @@ fn oversized_ipv6_echo_request_from_own_address_earns_nothing_on_the_link() {
             )
             .unwrap(),
             via_router: own(true),
-            preferred_until: None,
             expires_at: None,
         }])
         .unwrap();
@@ -1319,7 +1315,6 @@ fn turning_any_ip_on_makes_a_waiting_error_due_at_once() {
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            preferred_until: None,
             expires_at: None,
         }])
         .unwrap();
@@ -1455,7 +1450,6 @@ fn a_long_reply_that_waits_stays_inside_once_its_destination_is_the_hosts() {
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            preferred_until: None,
             expires_at: None,
         }])
         .unwrap();
@@ -1532,13 +1526,11 @@ fn any_ip_source_to_own_destination_delivers_and_broadcast_source_is_refused() {
             Route {
                 cidr: Cidr::new(Address::V4([10, 99, 0, 0]), 16).unwrap(),
                 via_router: own(false),
-                preferred_until: None,
                 expires_at: None,
             },
             Route {
                 cidr: Cidr::new(Address::V4([10, 0, 0, 255]), 32).unwrap(),
                 via_router: own(false),
-                preferred_until: None,
                 expires_at: None,
             },
         ])
@@ -1625,7 +1617,6 @@ fn a_neighbor_address_is_no_source_inside_the_host() {
             net.set_routes(&[Route {
                 cidr: Cidr::new(neighbor, whole).unwrap(),
                 via_router: own(v6),
-                preferred_until: None,
                 expires_at: None,
             }])
             .unwrap();
@@ -1825,13 +1816,11 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                     Route {
                         cidr: Cidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
                         via_router: Address::V4([10, 0, 0, 2]),
-                        preferred_until: None,
                         expires_at: None,
                     },
                     Route {
                         cidr: Cidr::new(Address::V4([10, 99, 0, 3]), 32).unwrap(),
                         via_router: own(false),
-                        preferred_until: None,
                         expires_at: None,
                     },
                 ])
@@ -1841,7 +1830,6 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                     cidr: Cidr::new(Address::from(Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0, 0)), 0)
                         .unwrap(),
                     via_router: Address::from(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
-                    preferred_until: None,
                     expires_at: None,
                 }])
                 .unwrap();
@@ -1906,7 +1894,6 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                         cidr: Cidr::new(Address::from(Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0, 0)), 0)
                             .unwrap(),
                         via_router: Address::from(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
-                        preferred_until: None,
                         expires_at: None,
                     },
                     Route {
@@ -1916,7 +1903,6 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                         )
                         .unwrap(),
                         via_router: own(true),
-                        preferred_until: None,
                         expires_at: None,
                     },
                 ])
@@ -2037,7 +2023,6 @@ fn local_tcp_send_does_not_swallow_queued_udp_icmp_error() {
         net.set_routes(&[Route {
             cidr: Cidr::new(Address::V4([10, 99, 0, 3]), 32).unwrap(),
             via_router: own(false),
-            preferred_until: None,
             expires_at: None,
         }])
         .unwrap();
@@ -2140,7 +2125,6 @@ fn expiring_own_source_fragment_does_not_leak_onto_the_link() {
         net.set_routes(&[Route {
             cidr: Cidr::new(Address::V4([10, 99, 0, 3]), 32).unwrap(),
             via_router: own(false),
-            preferred_until: None,
             expires_at: None,
         }])
         .unwrap();
@@ -2218,7 +2202,6 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
     let route = |to: [u8; 4]| Route {
         cidr: Cidr::new(Address::V4([to[0], to[1], to[2], to[3]]), 32).unwrap(),
         via_router: own(false),
-        preferred_until: None,
         expires_at: None,
     };
     let mut late = Vec::new();
@@ -2326,7 +2309,6 @@ fn an_error_whose_route_expires_while_it_waits_does_not_reach_the_link() {
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            preferred_until: None,
             expires_at: Some(Instant::from_millis(now + 100)),
         }])
         .unwrap();
@@ -2409,7 +2391,6 @@ fn an_error_to_a_source_the_host_takes_in_does_not_reach_the_link() {
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            preferred_until: None,
             expires_at: Some(Instant::from_millis(now + 100)),
         }])
         .unwrap();
@@ -2478,7 +2459,6 @@ fn a_reassembly_that_times_out_for_a_source_the_host_takes_in_does_not_reach_the
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            preferred_until: None,
             expires_at: Some(Instant::from_millis(ends + 1)),
         }])
         .unwrap();
@@ -2711,7 +2691,6 @@ fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> V
     let route = |via_router| Route {
         cidr: Cidr::new(peer, whole).unwrap(),
         via_router,
-        preferred_until: None,
         expires_at: None,
     };
     net.set_routes(&[route(router)]).unwrap();

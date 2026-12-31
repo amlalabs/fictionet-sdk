@@ -94,7 +94,7 @@
 //! | Packets of up to 1500 [`packet_bytes`](crate::Limits::packet_bytes), the default, to put back together | about 7,200 |
 //! | Tables of a fixed size, such as the routes and the path MTUs | about 4,700 |
 //!
-//! The network value itself takes about 11,200 bytes more, wherever you keep it. These
+//! The network value itself takes about 10,100 bytes more, wherever you keep it. These
 //! numbers are for a 64-bit computer; on a 32-bit chip they are a little smaller.
 //!
 //! The ICMP messages are answers to `ping`, for example, that wait to be sent. While all

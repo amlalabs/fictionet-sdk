@@ -51,7 +51,7 @@ def EmptySixFitAddressing (deviceMtu : U32) (addressing : iface.Addressing) : Pr
 
 /-- An interface context carries empty static routes and table-fitting IPv6 addresses. -/
 def EmptySixFitContext (cx : iface.context.Context) : Prop :=
-  EmptySixFitAddressing cx.device_ip_mtu cx.addressing
+  EmptySixFitAddressing cx.device_ip_mtu cx.asked
 
 /-- Any addressing with zero IPv6 addresses (`n6 = 0`) satisfies `SixFitAddressing`
 at every device MTU. -/
@@ -76,7 +76,7 @@ theorem SixFitBounds.of_sameSixRoom {im : IpMemory}
     rw [hSame.mtu]
     exact hFit.mtu (by rw [← hSame.six]; exact hne)
 
-/-- `InterfaceOf.new` starts with `EmptySixFitContext` (`Addressing.NONE` has
+/-- `InterfaceOf.new` starts with `EmptySixFitContext` (`noAddressing` has
 empty static routes and `n6 = 0`). -/
 theorem emptySixFitContext_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
@@ -88,7 +88,7 @@ theorem emptySixFitContext_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {
   refine ⟨emptyContextRoutes_of_iface_new ifaceNew, ?_⟩
   apply sixFitAddressing_of_n6_zero
   rw [hAddr]
-  simp [iface.Addressing.NONE]
+  simp [StackEffect.noAddressing]
 
 /-- `InterfaceOf.new` initializes `s.stack.ip.host.six.len = 0#usize` and
 `s.stack.ip.host.address_limits.2 = 4#usize`, establishing `SixFitBounds`

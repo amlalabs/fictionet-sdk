@@ -61,7 +61,7 @@ no IPv6 address, when the interface has no addressing yet and no route was given
 theorem tested_set_ip_addrs {s next : ifaceOn! lm im} {answer : Bool} {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {h : LinkCrossed} (run : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s testedCidrs = ok (answer, next))
     (six : 1280 ≤ s.stack.link.device_mtu.val) (rel : LinkConfigRel c₀ s.stack.link l h)
-    (none_ : s.cx.addressing = iface.Addressing.NONE) (clock : s.stack.last_now = s.stack.link.now)
+    (none_ : s.cx.asked = StackEffect.noAddressing) (clock : s.stack.last_now = s.stack.link.now)
     (empty : s.stack.link.nd.own_len = 0#usize)
     (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE) (idle : IpLayerTop.Idle s.stack.ip) :
     answer = true ∧ TestsAddress next.stack.link ∧ IpLayerTop.Idle next.stack.ip ∧
@@ -84,7 +84,7 @@ theorem tested_set_ip_addrs {s next : ifaceOn! lm im} {answer : Bool} {c₀ : _r
   cases Library.ok_inj routed
   rcases taken with ⟨⟨-, holds⟩, -⟩ | ⟨-, configured⟩
   · rw [none_] at holds
-    exact absurd (congrArg (·.n6) holds) (by simp [iface.Addressing.NONE])
+    exact absurd (congrArg (·.n6) holds) (by simp [StackEffect.noAddressing])
   unfold iface.InterfaceOf.configure at configured
   obtain ⟨⟨taken, stack⟩, ran, configured⟩ := Library.bind_ok_inv configured
   cases taken with

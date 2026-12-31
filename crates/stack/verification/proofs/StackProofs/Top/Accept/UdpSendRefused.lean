@@ -29,7 +29,7 @@ private theorem refused_of_ends (stands : StandsWith o s n before m g r) (valid 
     {ends : addresses.Address × SourceCheck}
     (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row to_ len = ok (.Ok ends))
     (refused : udpMayGo before.ifaceState.stack row.bootstrap to_.remote.address ends = ok false) :
-    DatagramRefused s r' g before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val handle len.val to_
+    DatagramRefused s r' g before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle len.val to_
       .Unaddressable := by
   obtain ⟨source, check⟩ := ends
   have address := (udp_row_names stands minted selected.selected read).1
@@ -48,7 +48,7 @@ private theorem refused_of_ends (stands : StandsWith o s n before m g r) (valid 
       ((hop_iff_reaches stands.reached stands.holds log (sameFamily_iff.mp family)).imp fun _ is => is.imp_right fun same has =>
         Bool.false_ne_true (Library.ok_inj (none_.symm.trans ((stands.reached.reaches_eq _ _).trans (congrArg ok (same.mp has))))))
   have named (at_ : to_.local = some source ∨ g.bound handle = some source) :
-      DatagramRefused s r' g before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val handle len.val to_ .Unaddressable := by
+      DatagramRefused s r' g before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle len.val to_ .Unaddressable := by
     refine .source source at_ (.inr (away.imp unspecified_iff.mpr fun missing => ?_))
     rw [ipHas_iff stands.reached stands.holds log, not_and_not_right] at missing
     exact (Classical.em _).elim (fun held => .inr (missing held)) .inl
@@ -71,7 +71,7 @@ theorem datagramRefused_of_ends_now (stands : StandsWith o s n before m g r)
     (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64) (log : r'.ipLog = m.ipLog)
     (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
     (now : UdpEndsNow p.udp before.sockets.udp before.ifaceState.stack slot entry.df_mode to_ len (.Err why)) :
-    DatagramRefused s r' g before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val handle len.val to_ why := by
+    DatagramRefused s r' g before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle len.val to_ why := by
   cases now with
   | noRow _ missing => exact (udp_row_there stands.reached selected.selected missing).elim
   | source read found refused =>

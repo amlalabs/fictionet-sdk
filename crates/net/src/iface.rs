@@ -110,7 +110,6 @@ const fn given_route_of(route: Route) -> GivenRoute {
     GivenRoute {
         cidr: route.cidr,
         via_router: route.via_router,
-        preferred_until: micros_of(route.preferred_until),
         expires_at: micros_of(route.expires_at),
     }
 }
@@ -120,7 +119,6 @@ const fn route_of(route: GivenRoute) -> Route {
     Route {
         cidr: route.cidr,
         via_router: route.via_router,
-        preferred_until: instant_of(route.preferred_until),
         expires_at: instant_of(route.expires_at),
     }
 }

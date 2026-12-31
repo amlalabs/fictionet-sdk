@@ -139,7 +139,6 @@ fn accept_next_hop_of_one_datagram() {
     net.set_routes(&[Route {
         cidr: Cidr::new(v4([198, 51, 100, 0]), 24).unwrap(),
         via_router: v4([192, 0, 2, 7]),
-        preferred_until: None,
         expires_at: None,
     }])
     .unwrap();
@@ -240,7 +239,6 @@ fn accept_next_hop_of_every_frame() {
                     .map(|&(to, p, via, expires)| Route {
                         cidr: Cidr::new(v4(to), p).unwrap(),
                         via_router: v4(via),
-                        preferred_until: None,
                         expires_at: expires.map(Instant::from_millis),
                     })
                     .collect();

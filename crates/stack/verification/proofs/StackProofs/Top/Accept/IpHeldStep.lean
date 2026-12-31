@@ -26,15 +26,15 @@ already, IP had only those before (`held`). -/
 theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {cidrs : Slice fictionet_core.addresses.Cidr} {next : p.Iface}
     (ran : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, next))
-    (held : InterfaceHolds before.ifaceState next.cx.addressing →
-      HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) :
-    HeldIn next.stack.ip (heldBy next.cx.addressing) := by
-  rcases set_ip_addrs_run ran with ⟨no, -⟩ | ⟨no, -⟩ | ⟨-, a, mid, _, configured, addressing, rfl⟩ |
-    ⟨-, clear, _, rfl⟩
+    (held : InterfaceHolds before.ifaceState next.cx.asked →
+      HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.asked)) :
+    HeldIn next.stack.ip (heldBy next.cx.asked) := by
+  rcases set_ip_addrs_run ran with ⟨no, -⟩ | ⟨no, -⟩ | ⟨-, a, mid, _, configured, rfl, addressing⟩ |
+    ⟨-, clear, _, rfl, same⟩
   · cases no
   · cases no
   rotate_left
-  · exact held ⟨clear, rfl⟩
+  · rw [same]; exact held ⟨clear, same⟩
   obtain ⟨bounds, _, frames⟩ := ipNativeUnifiedRel_commitReadback (reached_ip reached)
   have held := HeldIn.installed (p := p) (public_configure_accepted bounds frames configured)
   rw [← addressing] at held
@@ -44,10 +44,10 @@ theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : Publ
 theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
     (reached : PublicReached p before m) {seen : List (PublicObservation p)} (shown : call.LowerShown seen) :
     ∀ change, .evolved (.commit change) ∈ PublicObservation.ipSteps seen →
-      RulesHeldIn (heldBy after.ifaceState.cx.addressing) change.addrs4 change.six := by
+      RulesHeldIn (heldBy after.ifaceState.cx.asked) change.addrs4 change.six := by
   intro change here
   have polled (quiet : ∃ prior, PublicPollQuiet before after seen prior call.Tells) :
-      RulesHeldIn (heldBy after.ifaceState.cx.addressing) change.addrs4 change.six := by
+      RulesHeldIn (heldBy after.ifaceState.cx.asked) change.addrs4 change.six := by
     obtain ⟨_, quiet⟩ := quiet
     obtain ⟨_, _, _, _, timed, due, same, -, rfl⟩ := quiet.commitOfRoutes change here
     have held := HeldIn.installed (timed.routes_due_installed due)
@@ -67,10 +67,10 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
 /-- **After every public call** IP has only addresses the interface shows. -/
 theorem HeldIn.step {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)}
-    (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing))
-    (reached : PublicReached p before m) (addresses : AddressesHeld before.ifaceState.cx)
+    (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.asked))
+    (reached : PublicReached p before m)
     (valid : call.Valid p m next seen) (there : PublicReached p after next) (saw : call.Saw m next seen) :
-    HeldIn after.ifaceState.stack.ip (heldBy after.ifaceState.cx.addressing) := by
+    HeldIn after.ifaceState.stack.ip (heldBy after.ifaceState.cx.asked) := by
   by_cases gave : ∃ asked, shownBy call = .addresses asked true
   · obtain ⟨asked, gave⟩ := gave
     cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at gave
@@ -81,9 +81,9 @@ theorem HeldIn.step {before after : p.State} {call : PublicCall p before after} 
       rw [told.kept.addressing]
       exact (set_ip_addrs_held reached gives fun _ => held).carried told.reached there told.follows.base told.follows.ipLog
         fun change here => nomatch (give_ip_addrs_applies gives).symm.trans (told.kept.commitOfRoutes change here).1
-  · have same : heldBy after.ifaceState.cx.addressing = heldBy before.ifaceState.cx.addressing := by
+  · have same : heldBy after.ifaceState.cx.asked = heldBy before.ifaceState.cx.asked := by
       funext v6
-      rw [call.addresses_after addresses v6]
+      rw [call.addresses_after v6]
       split
       · exact absurd ⟨_, ‹_›⟩ gave
       · rfl

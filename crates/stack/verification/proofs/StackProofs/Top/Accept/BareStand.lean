@@ -123,7 +123,7 @@ private theorem MarkedOrOwed.carried (owed : MarkedOrOwed before m) (untested : 
     (bare : m.base.medium = .Ip) (reached : PublicReached p before m) (there : PublicReached p after next)
     (follows : m.Follows seen next)
     (commits : ∀ change, .evolved (.commit change) ∈ PublicObservation.ipSteps seen →
-      CommitAsked after.ifaceState.cx.addressing change)
+      CommitAsked after.ifaceState.cx.asked change)
     (fresh : ∀ a ∈ heldAddrs6 after.ifaceState.stack.link, a ∉ heldAddrs6 before.ifaceState.stack.link →
       (∀ report, .linkAddress report ∉ (PublicObservation.ipSteps seen).flatMap (ipNativeRoutedBelow m.base.ipCfg)) ∧
         ∀ cs, LinkRuns m cs → cs.state.nd.owedUp.length + (PublicObservation.linkSteps seen).countP (·.request6.isSome) ≤ 16) :
@@ -152,13 +152,13 @@ private theorem MarkedOrOwed.carried (owed : MarkedOrOwed before m) (untested : 
 
 /-- With the same addresses at the interface Link has the same. -/
 private theorem held_same (reached : PublicReached p before m) (there : PublicReached p after next)
-    (same : heldBy after.ifaceState.cx.addressing true = heldBy before.ifaceState.cx.addressing true) :
+    (same : heldBy after.ifaceState.cx.asked true = heldBy before.ifaceState.cx.asked true) :
     a ∈ heldAddrs6 after.ifaceState.stack.link → a ∈ heldAddrs6 before.ifaceState.stack.link := by
   rw [there.lower.held.shown.1.addrs6, reached.lower.held.shown.1.addrs6]
   intro held
   obtain ⟨cidr, here, rfl⟩ := List.mem_map.mp held
   have here := List.mem_map_of_mem (f := fun c : fictionet_layer_ip.Cidr6 => (c.address.val, c.«prefix».val)) here
-  change _ ∈ heldBy after.ifaceState.cx.addressing true at here
+  change _ ∈ heldBy after.ifaceState.cx.asked true at here
   rw [same] at here
   obtain ⟨old, here, is⟩ := List.mem_map.mp here
   exact List.mem_map.mpr ⟨old, here, UScalar.eq_of_val_eq (congrArg Prod.fst is)⟩
@@ -187,7 +187,7 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
     (there : PublicReached p after next) (follows : m.Follows seen next) (saw : call.Saw m next seen)
     (bare : m.base.medium = .Ip) : BareStand after next := by
   have commits : ∀ change, .evolved (.commit change) ∈ PublicObservation.ipSteps seen →
-      CommitAsked after.ifaceState.cx.addressing change := by
+      CommitAsked after.ifaceState.cx.asked change := by
     obtain ⟨⟨_, ran⟩, -⟩ := run_step call reached
     rw [← ran.shown.addressing_eq]
     exact commits_asked reached saw ran.shown
@@ -230,8 +230,8 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
     cases Library.ok_inj (gives.symm.trans gives')
     obtain ⟨_, _, _, _, _, ⟨⟨-, pulled⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) told.reached tells
     exact pulled.2
-  · have same : heldBy after.ifaceState.cx.addressing true = heldBy before.ifaceState.cx.addressing true := by
-      rw [call.addresses_after reached.lower.held.context true]
+  · have same : heldBy after.ifaceState.cx.asked true = heldBy before.ifaceState.cx.asked true := by
+      rw [call.addresses_after true]
       split
       · exact absurd ⟨_, ‹_›⟩ accepted
       · rfl
@@ -251,7 +251,7 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
 /-- **IP has each IPv6 address that the interface shows**, between two calls on bare IP. -/
 theorem BareStand.has (stand : BareStand state m) (reached : PublicReached p state m) {s : Settings}
     (ip : s.ip = m.base.ipCfg) {address : Std.Array U8 16#usize}
-    (shown : HoldsNow state.ifaceState.cx.addressing (.V6 address)) : IpHas state.ifaceState.stack.ip (.V6 address) := by
+    (shown : HoldsNow state.ifaceState.cx.asked (.V6 address)) : IpHas state.ifaceState.stack.ip (.V6 address) := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
   have runs := at_.runsInit
   have cidrs := ((reached_ip reached).in_force runs).addresses6.trans reached.lower.held.configured6

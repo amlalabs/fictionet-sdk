@@ -397,7 +397,7 @@ theorem Stands.ran {before after : p.State} {m : PublicModel p}
   obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged, wasAnswered⟩ := at_.crossed.upper
   refine ⟨done.next m after.ifaceState.stack.ip, done.seen shown, publicStepSeen_follows dev ordinary nextLog ledgerKept,
     ?_, ?_, ?_, ?_, ?_, frame.limit,
-    ⟨.of_normal frame.changed (congrArg (·.addressing) frame.context)
+    ⟨.of_normal frame.changed (congrArg (·.asked) frame.context)
       (by rw [seen, publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [seen, publicStepSeen_linkSteps dev]; exact left.normal)
       (by rw [seen, publicStepSeen_udps dev]; exact ⟨_, crossing⟩)

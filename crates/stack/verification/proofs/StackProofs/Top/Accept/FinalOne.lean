@@ -55,7 +55,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
   have with_ := c.stood.with_.step (keepsProgram call one) c.saw c.ordered c.low c.there c.ran c.items tells placed
     (tcpClock g step)
   have tcp := c.stood.tcp.step shows tells
-  have ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.saw
+  have ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.ordered.valid c.there c.saw
   { with_
     settings := c.stood.settings.step c.ran.shown tells
     starts := c.starts

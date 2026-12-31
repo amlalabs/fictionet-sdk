@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.iface_Addressing
+public import FictionetStack.Groups.iface_context_Context_addressing
 public import FictionetStack.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,6 +48,6 @@ def iface.InterfaceOf.addressing
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) :
   Result iface.Addressing
   := do
-  ok self.cx.addressing
+  iface.context.Context.addressing self.cx
 
 end fictionet_stack

@@ -144,7 +144,6 @@ pub const fn route(port: usize, to: Cidr, via: Address) -> (usize, Route) {
     let route = Route {
         cidr: to,
         via_router: via,
-        preferred_until: None,
         expires_at: None,
     };
     (port, route)

@@ -25,7 +25,7 @@ theorem routing_routers6 {P : U128 → Prop} (own : List fictionet_core.addresse
     replace each := each r (by simp)
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
     generalize done.foldl (routeStep own all) given.Routing.NONE = table at gateway rows
-    obtain ⟨⟨net, len⟩, via, pref, expires⟩ := r
+    obtain ⟨⟨net, len⟩, via, expires⟩ := r
     cases net <;> cases via <;> simp only [routeStep]
     case V4.V4 => split_ifs <;> exact ⟨gateway, rows⟩
     case V4.V6 | V6.V4 => exact ⟨gateway, rows⟩

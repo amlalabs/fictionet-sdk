@@ -75,7 +75,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   messages : MessagesStand state m g
   cause : CauseStand g r
   stale : StaleHeld state m g.stale
-  ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.addressing)
+  ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.asked)
   assigned : m.base.medium = .Ethernet → AssignedStand state m
   bare : m.base.medium = .Ip → BareStand state m
   routers : RoutersStand m

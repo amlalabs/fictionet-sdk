@@ -199,7 +199,6 @@ fn a_gateway_whose_lookup_gives_its_place_up_stays_in_use() {
     routes.extend(ROUTERS.map(|router| Route {
         cidr: Cidr::new(behind(router), 48).unwrap(),
         via_router: Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, router)),
-        preferred_until: None,
         expires_at: None,
     }));
     net.set_routes(&routes).unwrap();

@@ -81,7 +81,7 @@ structure BareIpLoopbackConfigured (arenas : lm.Arenas) (ipArenas : im.Arenas) (
   ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s0 bareIpLoopbackCidrs = ok (true, next)
   nowEq : next.now = stamp
   changedFalse : next.changed = false
-  addressingEq : next.cx.addressing = bareIpLoopbackAddressing
+  addressingEq : next.cx.asked = bareIpLoopbackAddressing
   deviceMtu : next.cx.device_ip_mtu = 1500#u32
   mediumIp : next.stack.link.medium = .Ip
   receiveLimit : next.stack.link.receive_limit = core.num.Usize.MAX
@@ -207,9 +207,9 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
       noUsed, noOwn⟩
   -- Execute `Stack.configure` on `s0.stack` with `bareIpLoopbackAddressing`.
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
-  have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+  have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing StackEffect.noAddressing; rfl
   have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
-    unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+    unfold bareIpLoopbackAddressing StackEffect.noAddressing; rfl
   have hostReset : ({ (clocked s0.stack).ip.host with v4_len := 0#usize } : StackHost im) = (clocked s0.stack).ip.host := by
     rw [← has4]
   let broadcasts := Array.repeat 4#usize 0#u32
@@ -330,12 +330,12 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
       (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp.2) written)
       (thenOk (empty_prefix_arr _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   let next : ifaceOn! lm im :=
-    { s0 with cx := { s0.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := nextStack }
+    { s0 with changed := false, stack := nextStack }
   have ifaceCfg : iface.InterfaceOf.configure lm.mem im.mem s0 bareIpLoopbackAddressing = ok (true, next) := by
     unfold iface.InterfaceOf.configure; exact thenOk stackCfg rfl
-  obtain ⟨given, setRun⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
+  obtain ⟨given, setRun, asked⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
     (iface_new_given_routes make) ifaceCfg
-  refine ⟨s0, { next with cx := { next.cx with given_addrs := given } }, make, setRun, f.nowEq, rfl, rfl, mtu,
+  refine ⟨s0, { next with cx := { next.cx with given_addrs := given } }, make, setRun, f.nowEq, rfl, asked, mtu,
     by change outStack.link.medium = _; rw [copyLink]; exact hLinkAdv.1,
     by change outStack.link.receive_limit = _; rw [copyLink]; exact hLinkAdv.2.1,
     by change outStack.link.device_mtu = _; rw [copyLink]; exact hLinkAdv.2.2.1,

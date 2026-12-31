@@ -115,11 +115,11 @@ theorem messages_answered {before after : p.State} {call : PublicCall p before a
   obtain ⟨now, clock, at_, -⟩ := ran.shown.device
   rw [StackEffect.impl_now_eq] at clock
   cases Library.ok_inj clock
-  have same : held = heldBy before.ifaceState.cx.addressing false := by
+  have same : held = heldBy before.ifaceState.cx.asked false := by
     have shown := ran.shown.addressing
     rw [StackEffect.addressing_eq] at shown
     rw [show held = heldBy step.addressing false from rfl, ← Library.ok_inj shown]
-    exact congrArg (fun cx : iface.context.Context => heldBy cx.addressing false) (sends_context call (ran.shown.said ▸ sent))
+    exact congrArg (fun cx : iface.context.Context => heldBy cx.asked false) (sends_context call (ran.shown.said ▸ sent))
   have read := fun {rx tx} => run_lists (rx := rx) (tx := tx) ordered ran
   have said := ran.shown.said
   obtain ⟨-, _, _, order, native, -, wrote, refused⟩ := ran
@@ -138,7 +138,7 @@ theorem messages_answered {before after : p.State} {call : PublicCall p before a
     rw [at_, poll_clock rest.reached.lower.ready run prepared, read, same]
     rw [read, same] at plain
     rw [read, List.length_map] at few
-    have packets : ∀ f ∈ frames, AsksAnswer g (heldBy before.ifaceState.cx.addressing false) most f.val := fun f member =>
+    have packets : ∀ f ∈ frames, AsksAnswer g (heldBy before.ifaceState.cx.asked false) most f.val := fun f member =>
       (plain _ (List.mem_map_of_mem member)).imp_right And.left
     obtain ⟨asked, owed, _, answers, at_⟩ := poll_answers prepared rest trace packets
       (fun f member other => ((plain _ (List.mem_map_of_mem member)).resolve_left other).2) few

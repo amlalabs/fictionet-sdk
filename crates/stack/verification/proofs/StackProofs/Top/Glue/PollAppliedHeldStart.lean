@@ -43,7 +43,7 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : ifaceOn! lm im}
     (new : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
-    AppliedHeld s iface.Addressing.NONE := by
+    AppliedHeld s StackEffect.noAddressing := by
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s new
   obtain ⟨_, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback
   obtain ⟨_, _, _, addresses, broadcasts, _, _, own, _⟩ := link_new_initial_fields _ _ _ _ _ _ made
@@ -54,19 +54,19 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
     link := by
       rw [link]
       constructor <;> simp [LinkEffect.advancedLink, LinkAddress4.held4, addresses, broadcasts, own, heldAddrs6, LinkAddress6.held6, directedOf, requested4,
-        requested6, iface.Addressing.NONE]
+        requested6, StackEffect.noAddressing]
     addrs4 := by
       rw [← Library.ok_inj whole] at front
-      simpa [liveAddrs4, requested4, iface.Addressing.NONE, Array.val_to_slice] using front
+      simpa [liveAddrs4, requested4, StackEffect.noAddressing, Array.val_to_slice] using front
     configured6 := by
       rw [ipConfiguredCidrs6, ← IpLayerTop.configuredOf_cidrs, ← ip.six.configured]
-      simp [IpLayerBuild.initialWholeState, RfcFormIpReading.ipSixOf, requested6, iface.Addressing.NONE]
-    gateway4 := by simp [liveGateway4, ip.cfgEq, initStackIpConfig, iface.Addressing.NONE, given.Routing.NONE]
+      simp [IpLayerBuild.initialWholeState, RfcFormIpReading.ipSixOf, requested6, StackEffect.noAddressing]
+    gateway4 := by simp [liveGateway4, ip.cfgEq, initStackIpConfig, StackEffect.noAddressing, given.Routing.NONE]
     context := .new new
     addresses := by rw [facts.addressingNone]
     routing := fun _ => by rw [facts.addressingNone]
-    taken := fun ran => none_taken (by simpa only [iface.Addressing.NONE] using ran)
-    fits := by constructor <;> simp [iface.Addressing.NONE] }
+    taken := fun ran => none_taken (by simpa only [StackEffect.noAddressing] using ran)
+    fits := by constructor <;> simp [StackEffect.noAddressing] }
 
 #print axioms AppliedHeld.start
 

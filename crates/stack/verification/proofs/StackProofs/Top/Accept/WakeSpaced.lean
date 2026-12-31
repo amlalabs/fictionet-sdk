@@ -41,7 +41,7 @@ private theorem ipv4_octets {octets : List UInt8} (four : octets.length = 4) :
   exact (beNat_of_wire_length octets 4 four).symm
 
 private theorem wake_addressing (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    WakeArm step fun _ _ => step.addressing = before.ifaceState.cx.addressing := by
+    WakeArm step fun _ _ => step.addressing = before.ifaceState.cx.asked := by
   have shown := c.ran.shown
   unfold WakeArm
   rw [shown.said]

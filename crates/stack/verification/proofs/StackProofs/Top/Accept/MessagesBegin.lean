@@ -40,7 +40,7 @@ structure Rested (g : Program) (most : Nat) (state : p.State) (m : PublicModel p
 private theorem Rested.answering (rest : Rested g most start m) {timestamp eff : time.Instant} {timed : p.Iface}
     {next : PublicModel p} (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))
     (lower : PublicLowerReached p timed next) :
-    timed.stack.link.owed_up_len = 0#usize ∧ Answering g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most
+    timed.stack.link.owed_up_len = 0#usize ∧ Answering g eff.micros.val (heldBy start.ifaceState.cx.asked false) most
       (g.got.map (·.2)) [] timed.stack start.sockets := by
   obtain ⟨-, -, ip⟩ := advance_time_fields advance
   have link : timed.stack.link = start.ifaceState.stack.link := by cases maintenanceClock_iff.mp ⟨eff, advance⟩ <;> rfl
@@ -75,7 +75,7 @@ theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instan
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg)
     (sync : FirstSocketSync p.tcp p.udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)
         synced) :
-    ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most (g.got.map (·.2)) []
+    ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.asked false) most (g.got.map (·.2)) []
       ⟨cfg, start.dev, synced⟩ next := by
   have laws := public_poll_step_laws p
   obtain ⟨_, mid, _, _, seen, -, -⟩ := public_poll_clock_ran laws advance routes rest.reached
@@ -85,7 +85,7 @@ theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instan
   obtain ⟨silent, answering⟩ := rest.answering advance there.lower
   have first {set : p.Sockets} {n} (ran : PublicQuiet p ((start.withIface timed).withSockets (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)) ⟨timed, start.dev, set⟩ mid n (PublicSynced p ⟨timed, start.dev, set⟩))
       (rows : UdpTableAged p.udp (clockedSockets start.sockets timed.stack.last_now timed.clockMicros).udp set.udp) :
-      ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most (g.got.map (·.2)) []
+      ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.asked false) most (g.got.map (·.2)) []
         ⟨timed, start.dev, set⟩ next := by
     obtain ⟨_, next, _, _, saw, synced, _⟩ := ran
     have base := saw.follows.base.trans seen.follows.base

@@ -3,6 +3,7 @@ import FictionetStack
 import CoreProofs.Lemmas.Loop.For
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Top.HostAddresses
+import StackProofs.Effect.Iface.AddressingRead
 
 /-! # What an interface's clock, addresses and test for a broadcast address read
 
@@ -62,7 +63,7 @@ theorem broadcastOf4_reads (destination : U32) (c : Cidr4) :
   rw [broadcastOf4, decide_eq_true_eq, IpLayerTop.broadcastOf4_iff]
   exact and_congr_right fun _ => ⟨congrArg BitVec.toNat, BitVec.eq_of_toNat_eq⟩
 
-private theorem broadcast_loop (remote : U32) (addrs : Array Cidr4 8#usize) (limit : Usize) (fits : limit.val ≤ 8) :
+private theorem broadcast_loop (remote : U32) (addrs : Array Cidr4 8#usize) (limit : Usize) :
     ∀ at_ : Usize, iface.context.Context.directed_broadcast_loop remote addrs limit at_ =
       ok (((addrs.val.take limit.val).drop at_.val).any (broadcastOf4 remote)) := by
   intro at_
@@ -72,10 +73,13 @@ private theorem broadcast_loop (remote : U32) (addrs : Array Cidr4 8#usize) (lim
   subst n
   rw [iface.context.Context.directed_broadcast_loop.eq_def]
   have size : addrs.val.length = 8 := addrs.property
-  by_cases inRange : at_ < limit
-  · have lt : at_.val < limit.val := inRange
-    obtain ⟨next, added, nextVal⟩ := Loop.loopIndex_next at_ limit inRange
+  have length : (Slice.len (Array.to_slice addrs)).val = 8 := by simp [Slice.len, Array.to_slice]
+  simp only [lift, Std.bind_ok, Bool.and_eq_true, decide_eq_true_eq]
+  by_cases inRange : at_ < limit ∧ at_ < Slice.len (Array.to_slice addrs)
+  · have lt : at_.val < limit.val := inRange.1
+    have inside : at_.val < (Slice.len (Array.to_slice addrs)).val := inRange.2
     have inList : at_.val < addrs.val.length := by omega
+    obtain ⟨next, added, nextVal⟩ := Loop.loopIndex_next at_ limit inRange.1
     obtain ⟨c, read, value⟩ := Library.ok_of_spec (Array.index_usize_spec addrs at_ (by simpa using by omega))
     have split : (addrs.val.take limit.val).drop at_.val = c :: (addrs.val.take limit.val).drop next.val := by
       rw [nextVal, List.drop_eq_getElem_cons (by rw [List.length_take]; omega), List.getElem_take, value]
@@ -90,45 +94,38 @@ private theorem broadcast_loop (remote : U32) (addrs : Array Cidr4 8#usize) (lim
       by_cases hit : remote = c.address ||| ~~~ m
       · have on := on.2 ⟨small, hit⟩
         rw [ite_eq_left small', maskRun, on]
-        simp only [lift, Std.bind_ok, ite_eq_left hit, Bool.true_or]
+        simp only [Std.bind_ok, ite_eq_left hit, Bool.true_or]
       · have on : broadcastOf4 remote c = false := Bool.eq_false_iff.2 fun h => hit (on.1 h).2
         rw [ite_eq_left small', maskRun, on]
-        simp only [lift, Std.bind_ok, ite_eq_right hit, Bool.false_or]
+        simp only [Std.bind_ok, ite_eq_right hit, Bool.false_or]
     · have small' : ¬ c.prefix < 31#u8 := small
       have on : broadcastOf4 remote c = false := Bool.eq_false_iff.2 fun h => small (on.1 h).1
       rw [ite_eq_right small', on, Bool.false_or]
   · have done : (addrs.val.take limit.val).drop at_.val = [] := by
       apply List.drop_eq_nil_of_le
-      have : ¬ at_.val < limit.val := inRange
+      have : ¬ (at_.val < limit.val ∧ at_.val < (Slice.len (Array.to_slice addrs)).val) := inRange
       rw [List.length_take]; omega
     rw [ite_eq_right inRange, done]; rfl
 
 /-- `directed_broadcast` answers yes exactly for the broadcast address of a requested network. -/
 theorem directed_broadcast_eq (cx : iface.context.Context) (remote : U32) :
     iface.context.Context.directed_broadcast cx remote =
-      ok ((requested4 cx.addressing).any (broadcastOf4 remote)) := by
-  unfold iface.context.Context.directed_broadcast requested4
-  have size : (Slice.len (Array.to_slice cx.addressing.v4)).val = 8 := by simp [Slice.len, Array.to_slice]
-  simp only [lift, Std.bind_ok]
-  by_cases less : cx.addressing.n4 < Slice.len (Array.to_slice cx.addressing.v4)
-  · have : cx.addressing.n4.val < 8 := size ▸ less
-    rw [ite_eq_left less, Std.bind_ok, broadcast_loop _ _ _ (by omega)]; rfl
-  · have : ¬ cx.addressing.n4.val < 8 := size ▸ less
-    have whole : cx.addressing.v4.val.length = 8 := cx.addressing.v4.property
-    rw [ite_eq_right less, Std.bind_ok, broadcast_loop _ _ _ (by omega), size,
-      List.take_of_length_le (by omega), List.take_of_length_le (by omega)]; rfl
+      ok ((requested4 cx.asked).any (broadcastOf4 remote)) := by
+  unfold iface.context.Context.directed_broadcast
+  rw [cx.asked_split, Std.bind_ok]
+  exact broadcast_loop _ _ _ 0#usize
 
 /-- The three reads at one state. -/
 structure PublicContextReads {im : IpMemory} (s : ifaceOn! lm im) : Prop where
   now : iface.InterfaceOf.now s = s.now
-  addressing : iface.InterfaceOf.addressing lm.mem im.mem s = ok s.cx.addressing
+  addressing : iface.InterfaceOf.addressing lm.mem im.mem s = ok s.cx.asked
   broadcast : ∀ remote, iface.context.Context.directed_broadcast s.cx remote =
-    ok ((requested4 s.cx.addressing).any (broadcastOf4 remote))
+    ok ((requested4 s.cx.asked).any (broadcastOf4 remote))
 
 /-- The reads hold at every interface state. -/
 theorem public_context_reads {im : IpMemory} (s : ifaceOn! lm im) : PublicContextReads s where
   now := rfl
-  addressing := rfl
+  addressing := StackEffect.addressing_eq s
   broadcast := directed_broadcast_eq s.cx
 
 #print axioms directed_broadcast_eq

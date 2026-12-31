@@ -246,7 +246,6 @@ fn accept_settings_routes() {
     let route = |n: u8| Route {
         cidr: Cidr::new(Address::V4([20, n, 0, 0]), 16).unwrap(),
         via_router: v4(9),
-        preferred_until: None,
         expires_at: None,
     };
     for count in 0..=12u8 {

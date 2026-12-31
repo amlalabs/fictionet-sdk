@@ -30,7 +30,7 @@ theorem PublicReached.addresses_given {p : PublicProfile} {before : p.State} {mo
   · refine ⟨model, [], .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inl ⟨holds, rfl, rfl, rfl⟩⟩,
       .nothing rfl (.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inl ⟨holds, rfl⟩⟩),
       reached.sameStack rfl rfl rfl ?_⟩
-    rw [← reached.lower.held.addressing_of_clear holds.1]
+    rw [← reached.lower.held.addressing_of_clear holds.1, ← holds.2, ← (set_ip_addrs_shown ran listed split routed).1]
     exact held
   · have run := native_interface_configure_of_run configured
     obtain ⟨link, ip, calls, adds, there⟩ := reached.configured run
@@ -39,9 +39,8 @@ theorem PublicReached.addresses_given {p : PublicProfile} {before : p.State} {mo
         cases answer with
         | false => exact held
         | true =>
-          have shown : mid.cx.addressing = ⟨v4, n4, v6, n6, routing⟩ := congrArg (·.cx.addressing) run.returned
           change AppliedHeld _ ⟨v4, n4, v6, n6, routing⟩
-          rw [← shown]
+          rw [← (set_ip_addrs_shown ran listed split routed).1]
           exact held)
     obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
     have follows := model.configured_follows (if answer then { v4, n4, v6, n6, routing } else model.applied)

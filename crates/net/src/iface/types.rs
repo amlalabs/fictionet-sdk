@@ -70,8 +70,6 @@ pub struct Route {
     pub cidr: Cidr,
     /// The router: an address on the network's own cable.
     pub via_router: Address,
-    /// Has no effect.
-    pub preferred_until: Option<Instant>,
     /// From when the route no longer counts. `None`: never.
     pub expires_at: Option<Instant>,
 }
@@ -83,7 +81,6 @@ impl Route {
         Self {
             cidr: Cidr::ANY_V4,
             via_router: Address::V4(gateway.octets()),
-            preferred_until: None,
             expires_at: None,
         }
     }
@@ -94,7 +91,6 @@ impl Route {
         Self {
             cidr: Cidr::ANY_V6,
             via_router: Address::V6(gateway.octets()),
-            preferred_until: None,
             expires_at: None,
         }
     }

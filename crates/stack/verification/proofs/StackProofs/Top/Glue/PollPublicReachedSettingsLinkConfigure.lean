@@ -7,6 +7,7 @@ import FictionetStack
 import StackProofs.Effect.SetLoopback
 import StackProofs.Effect.Stack.LinkLayer
 import StackProofs.Effect.Stack.New
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # A new interface, a configuration and the clock are sequences of link calls -/
 
@@ -46,7 +47,7 @@ theorem routes_due_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm i
     (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem im.mem before else ok before) = ok after)
     (ready : P before.stack.link) : P after.stack.link := by
   split at ran
-  · unfold iface.InterfaceOf.routes_due at ran
+  · rw [StackEffect.routes_due_eq] at ran
     obtain ⟨⟨_, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     exact stack_configure_keeps K configured ready

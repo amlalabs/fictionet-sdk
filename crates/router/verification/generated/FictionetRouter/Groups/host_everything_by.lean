@@ -34,7 +34,6 @@ def host.everything_by
       {
         cidr := fictionet_core.addresses.Cidr.ANY_V4,
         via_router := router,
-        preferred_until := none,
         expires_at := none
       }
   | fictionet_core.addresses.Address.V6 _ =>
@@ -42,7 +41,6 @@ def host.everything_by
       {
         cidr := fictionet_core.addresses.Cidr.ANY_V6,
         via_router := router,
-        preferred_until := none,
         expires_at := none
       }
 

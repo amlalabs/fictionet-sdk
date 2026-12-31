@@ -47,7 +47,7 @@ def ports : List (NewPort (Option (Slice U8))) := [some (none, portSet)]
 
 /-- One route to `10.0.1.0/24` via `10.0.0.2` on port `0`. -/
 def routes : List RouteBy :=
-  [(0#usize, ⟨⟨ipv4 10#u8 0#u8 1#u8 0#u8, 24#u8⟩, ipv4 10#u8 0#u8 0#u8 2#u8, none, none⟩)]
+  [(0#usize, ⟨⟨ipv4 10#u8 0#u8 1#u8 0#u8, 24#u8⟩, ipv4 10#u8 0#u8 0#u8 2#u8, none⟩)]
 
 /-- An empty 1500-octet packet slot. -/
 def emptySlot : memory.Slot 1500#usize :=
@@ -210,7 +210,7 @@ private theorem witness_are_sound_ok (sRoutes : Slice RouteBy)
   have hlt0 : 0#usize < Slice.len sRoutes := by
     show (0#usize : Usize).val < (Slice.len sRoutes).val; rw [Slice.len_val, hrlen]; decide
   have hidx : Slice.index_usize sRoutes 0#usize =
-      ok (0#usize, ⟨⟨ipv4 10#u8 0#u8 1#u8 0#u8, 24#u8⟩, ipv4 10#u8 0#u8 0#u8 2#u8, none, none⟩) := by
+      ok (0#usize, ⟨⟨ipv4 10#u8 0#u8 1#u8 0#u8, 24#u8⟩, ipv4 10#u8 0#u8 0#u8 2#u8, none⟩) := by
     have h0 : (0#usize : Usize).val = 0 := rfl
     simp [Slice.index_usize, h0, hsRoutes, routes]
   have hnge : ¬ (0#usize ≥ Slice.len sPorts) := by

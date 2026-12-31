@@ -16,7 +16,7 @@ namespace StackAccept
 
 variable {p : PublicProfile} {g : Program} {most : Nat} {start : p.State} {m : PublicModel p} {timestamp : time.Instant}
 
-local notation "held" => heldBy start.ifaceState.cx.addressing false
+local notation "held" => heldBy start.ifaceState.cx.asked false
 local notation "past" => g.got.map (·.2)
 
 theorem poll_answers {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}

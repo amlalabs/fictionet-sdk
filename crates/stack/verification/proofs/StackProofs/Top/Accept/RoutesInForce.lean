@@ -20,12 +20,12 @@ abbrev routingOf (cx : iface.context.Context) : given.Routing :=
 
 theorem _root_.StackGlue.Poll.PublicLowerReached.routes_in_force {p : PublicProfile} {i : p.Iface} {m : PublicModel p}
     (lower : PublicLowerReached p i m) (clear : i.changed = false) :
-    liveAddrs4 i.stack.ip = requested4 i.cx.addressing ∧ liveRoutes4 i.stack.ip = rowsOf (routingOf i.cx) ∧
+    liveAddrs4 i.stack.ip = requested4 i.cx.asked ∧ liveRoutes4 i.stack.ip = rowsOf (routingOf i.cx) ∧
       liveGateway4 i.stack.ip = (routingOf i.cx).gateway4 := by
   have held := lower.held
-  have rows := (InstalledContextRoutes.requested lower.installed (congrArg Prod.snd lower.table_limits)).1
-  have table : i.cx.addressing.routing = routingOf i.cx :=
-    Library.ok_inj (held.context.routed.symm.trans (IpGiven.given_routes_routing_spec _ _))
+  have rows := (InstalledRoutesFrom.requested lower.installed (congrArg Prod.snd lower.table_limits)).1
+  have table : i.cx.asked.routing = routingOf i.cx :=
+    Library.ok_inj (i.cx.asked_routed.symm.trans (IpGiven.given_routes_routing_spec _ _))
   rw [← table, held.addressing_of_clear clear]
   exact ⟨held.addrs4, rows, held.gateway4⟩
 

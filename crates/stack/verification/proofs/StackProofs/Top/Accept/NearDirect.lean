@@ -34,24 +34,24 @@ theorem path_v6 (source remote : Std.Array U8 16#usize) (tos : Nat) :
 
 /-- Every run of IP's record ends with the IPv4 addresses the interface shows. -/
 theorem shown_addresses4 (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
-    (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = requested4 state.ifaceState.cx.addressing := by
+    (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = requested4 state.ifaceState.cx.asked := by
   rw [log] at run
   rw [(StackAcceptJoin.settings_read reached ip run).addresses4, reached.lower.held.addrs4, reached.lower.held.addresses]
   rfl
 
 private theorem near_onLink6 (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
     (run : ControlRun s.ip (ipStart s) r.ipLog st) {source : addresses.Address} {remote : Std.Array U8 16#usize}
-    (near : OnNetworkFrom state.ifaceState.cx.addressing source (.V6 remote)) :
+    (near : OnNetworkFrom state.ifaceState.cx.asked source (.V6 remote)) :
     onLinkTo6 (st.hostConfig s.ip) (ipAddrOf (.V6 remote)) = true := by
   rw [log] at run
   have read := (StackAcceptJoin.settings_read reached ip run).addresses6
   change _ = ipConfiguredCidrs6 state.ifaceState.stack.ip at read
   have applied := reached.lower.held
-  have shown : requested6 state.ifaceState.cx.addressing = requested6 m.applied :=
+  have shown : requested6 state.ifaceState.cx.asked = requested6 m.applied :=
     (congrArg requested6 applied.addresses).trans rfl
   rw [applied.configured6, ← shown] at read
   obtain ⟨_, member, -, same⟩ := near
-  change _ ∈ (requested6 state.ifaceState.cx.addressing).map (fun e => (e.address.val, e.«prefix».val)) at member
+  change _ ∈ (requested6 state.ifaceState.cx.asked).map (fun e => (e.address.val, e.«prefix».val)) at member
   obtain ⟨cidr, given, rfl⟩ := List.mem_map.mp member
   refine onLinkTo6_of_configured (cidr := IpLayerSend.cidr6Of cidr) (read ▸ List.mem_map_of_mem given) ?_
   simp only [Host.Whole.onPrefix6, IpLayerSend.cidr6Of, beq_iff_eq]
@@ -63,7 +63,7 @@ private theorem near_onLink6 (reached : PublicReached p state m) (ip : s.ip = m.
 /-- **A remote on a network of the source** is its own first hop. -/
 theorem near_direct (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
     (run : ControlRun s.ip (ipStart s) r.ipLog st) {source remote : addresses.Address} (family : isV6 source = isV6 remote)
-    (near : OnNetworkFrom state.ifaceState.cx.addressing source remote) {tos : Nat} :
+    (near : OnNetworkFrom state.ifaceState.cx.asked source remote) {tos : Nat} :
     let path := pathOf (ipAddrOf source) (ipAddrOf remote) tos
     direct (st.hostConfig s.ip) path.ipv6 path.source path.destination = true := by
   cases remote with

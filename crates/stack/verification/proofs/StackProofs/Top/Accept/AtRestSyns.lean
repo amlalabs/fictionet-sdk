@@ -28,7 +28,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 /-- When the connection of a dial is over, there is a cause. -/
 private theorem no_syn_of_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (dialled : d ∈ g.dials) (over : Over codeOffsets s r d.nm) :
-    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    NoSyn codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr (limit_passed stood rest.clock dialled over ?_ clock (Nat.le_refl _)))
   obtain ⟨same, outside⟩ := not_or.mp none_
   have := stood.with_.heard d dialled (K := fun _ => True) (.of_none outside)
@@ -37,7 +37,7 @@ private theorem no_syn_of_over (stood : Stood codeOffsets s n state m g r) (rest
 
 /-- **The SYN of every dial went out after it, or there is a reason.** -/
 theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
-    ∀ d ∈ g.dials, SynGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    ∀ d ∈ g.dials, SynGone codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   intro d dialled
   obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled
   by_cases over : ended (proj (entries log)) = true
@@ -67,7 +67,7 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
 
 /-- **The SYN of every dial on bare IP went again in time, or there is a reason.** -/
 theorem syn_again_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
-    ∀ d ∈ g.dials, SynAgain codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    ∀ d ∈ g.dials, SynAgain codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   intro d dialled bare quiet silent last went
   by_cases over : Over codeOffsets s r d.nm
   · exact .inr (.inr (no_syn_of_over stood rest dialled over))

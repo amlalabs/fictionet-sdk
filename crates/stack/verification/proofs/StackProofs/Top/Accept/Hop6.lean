@@ -20,8 +20,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
 /-- The call named no such router. -/
 theorem CallRan.routersStand (c : CallRan o s n call m next seen entries calls items g r step) : RoutersStand next :=
   have given := c.stood.with_.settings.given
-  c.stood.routers.step c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown c.stood.settings.addresses
-    (given.routes ▸ given.routers)
+  c.stood.routers.step c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown (given.routes ▸ given.routers)
 
 /-- **In a call**, at the moment IP asked Link for the hop. -/
 theorem CallRan.hop6 (c : CallRan o s n call m next seen entries calls items g r step)

@@ -197,7 +197,7 @@ private theorem default_routes_loop_ok (like : fictionet_core.addresses.Address)
     have rest : list.val.drop i.val = route :: list.val.drop (i.val + 1) := by
       rw [isRoute]; exact List.drop_eq_getElem_cons _
     rw [rest, List.countP_cons]
-    obtain ⟨⟨net, width⟩, via, _, _⟩ := route
+    obtain ⟨⟨net, width⟩, via, _⟩ := route
     have width_ : width = 0#u8 ↔ width.val = 0 := u8_zero width
     cases net <;> cases via <;> cases like <;>
       simp only [bind_ok, CidrFacts.address_eq, CidrFacts.length_eq, isDefault, sameFamily, width_] <;> split <;> step* <;>
@@ -244,7 +244,7 @@ private theorem routing_loop_ok (given_ : given.GivenRoutes) (own : given.GivenA
       obtain ⟨n, counted, one⟩ := default_routes_ok given_ x.via_router
       simp only [hlt, ↓reduceIte, hxr, bind_ok, holds_ok own, counted, hi2r]
       clear ih counted
-      rcases x with ⟨⟨addr, pl⟩, via, pu, ea⟩
+      rcases x with ⟨⟨addr, pl⟩, via, ea⟩
       cases ea <;> cases addr <;> cases via <;>
         simp [routeStep, expiry, micros_to_ms_ok, lift, route_count, u8_zero, one]
       all_goals

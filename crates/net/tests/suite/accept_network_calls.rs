@@ -170,7 +170,6 @@ fn accept_network_calls_routes() {
     let route = |n: u8| Route {
         cidr: cidr(172, 16, n, 0, 24),
         via_router: v4(200 + n),
-        preferred_until: n.is_multiple_of(2).then(|| ms(i64::from(n))),
         expires_at: n.is_multiple_of(3).then(|| ms(1_000_000)),
     };
     let nine: Vec<Route> = (1..=9).map(route).collect();

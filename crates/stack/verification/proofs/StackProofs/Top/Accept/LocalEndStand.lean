@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.AddressesShown
 import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Glue.PollAddressesHeld
+import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Accept.OpensAway
 
 /-! # Specified local addresses on TCP's record and IP's commits
@@ -38,7 +39,7 @@ private theorem not_unspecified_of_run {a : addresses.Address} (run : sockets.ud
 
 /-- Every address held by a valid interface context is specified. -/
 theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : AddressesHeld cx) {a : addresses.Address}
-    (holds : HoldsNow cx.addressing a) : ¬ Unspecified a := by
+    (holds : HoldsNow cx.asked a) : ¬ Unspecified a := by
   cases a with
   | V4 octets =>
     obtain ⟨_, mem, eq⟩ := holds

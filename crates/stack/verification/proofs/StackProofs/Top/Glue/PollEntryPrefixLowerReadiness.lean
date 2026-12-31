@@ -12,6 +12,7 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! Pure native `LowerStackReady` preservation across the constructors
 (`Stack.new`, `InterfaceOf.new`) and the full pre-egress poll prefix
@@ -138,7 +139,7 @@ theorem routes_due_keeps_ready
     LowerStackReady self'.stack ∧
     self'.stack.last_now = self.stack.last_now ∧
     self'.now = self.now := by
-  unfold iface.InterfaceOf.routes_due at hRoutes
+  rw [StackEffect.routes_due_eq] at hRoutes
   obtain ⟨⟨_, st'⟩, hCfg, hRoutes⟩ := Library.bind_ok_inv hRoutes
   cases Library.ok_inj hRoutes
   obtain ⟨hr, hl⟩ := stack_configure_keeps_ready hCfg hReady

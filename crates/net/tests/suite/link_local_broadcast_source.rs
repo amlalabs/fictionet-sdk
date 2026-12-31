@@ -146,7 +146,6 @@ fn taken_in(destination: [u8; 4]) -> bool {
     net.set_routes(&[Route {
         cidr: Cidr::new(Address::V4(destination), 32).unwrap(),
         via_router: Address::V4(HOST),
-        preferred_until: None,
         expires_at: None,
     }])
     .unwrap();

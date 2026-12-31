@@ -234,7 +234,7 @@ theorem bare_ip_loopback_configured_interface_quiet
   subst caps
   have hMtu0 : before.cx.device_ip_mtu = 1500#u32 := by
     refine Eq.trans ?_ deviceMtu
-    rcases set_ip_addrs_run setIpAddrsCall with ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
+    rcases set_ip_addrs_run setIpAddrsCall with ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, _, _, _, configured, rfl, -⟩ | ⟨-, -, _, rfl, -⟩
     · cases h
     · cases h
     · obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
@@ -348,9 +348,9 @@ theorem bare_ip_loopback_configured_interface_quiet
       bareIpLoopbackAddressing.v6 bareIpLoopbackAddressing.n6 bareIpLoopbackAddressing.routing =
       ok (true, next) := by
     have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
-    have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+    have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing StackEffect.noAddressing; rfl
     have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
-      unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+      unfold bareIpLoopbackAddressing StackEffect.noAddressing; rfl
     have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost im) = s.ip.host := by
       rw [← hIp0Fields.2.2.2.2.2.2.1]
     have emptyRt := install_routes_none_id h s.last_now hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1
@@ -417,13 +417,12 @@ theorem bare_ip_loopback_configured_interface_quiet
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
       (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1.2) written)
       (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl))))))
-  let cx1 := { before.cx with addressing := bareIpLoopbackAddressing }
   obtain ⟨given, hIface1Eq⟩ : ∃ given, after =
-      { before with cx := { cx1 with given_addrs := given }, changed := false, stack := next } := by
+      { before with cx := { before.cx with given_addrs := given }, changed := false, stack := next } := by
     have hCall : iface.InterfaceOf.configure lm.mem im.mem before bareIpLoopbackAddressing =
-        ok (true, { before with cx := cx1, changed := false, stack := next }) := by
+        ok (true, { before with changed := false, stack := next }) := by
       unfold iface.InterfaceOf.configure; exact thenOk hCfgRun rfl
-    obtain ⟨given, hSet⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses newCall).1
+    obtain ⟨given, hSet, -⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses newCall).1
       (iface_new_given_routes newCall) hCall
     exact ⟨given, congrArg Prod.snd (Result.ok_injective (setIpAddrsCall.symm.trans hSet))⟩
   have hDueMax : out.link.due = core.num.U64.MAX ∧ out.link.arp_due = core.num.U64.MAX := by

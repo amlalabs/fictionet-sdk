@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.WaitsKept
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # From one public call into the next poll
 
@@ -90,7 +91,7 @@ theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p
   have still : WaitsEntered Before timed.stack (clockedSockets ss timed.stack.last_now timed.clockMicros) :=
     ⟨count ▸ stands.marked, ⟨_, waits⟩, .inl waits⟩
   split at routes
-  · unfold iface.InterfaceOf.routes_due at routes
+  · rw [StackEffect.routes_due_eq] at routes
     obtain ⟨⟨applied, _⟩, configured, routes⟩ := Library.bind_ok_inv routes
     cases Library.ok_inj routes
     cases applied with

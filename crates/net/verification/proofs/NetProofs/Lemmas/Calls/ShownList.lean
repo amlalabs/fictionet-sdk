@@ -11,12 +11,11 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- A route as the user reads it: its network, its router, and its two
-optional times. -/
+/-- A route as the user reads it: its network, its router, and when it
+expires, if it does. -/
 def shownRoute (route : fictionet_layer_ip.given.GivenRoute) : fictionet_net.iface.types.Route :=
   { cidr := route.cidr
     via_router := route.via_router
-    preferred_until := route.preferred_until.map fun micros => { micros }
     expires_at := route.expires_at.map fun micros => { micros } }
 
 theorem instant_of_eq (t : Option I64) : fictionet_net.iface.instant_of t = ok (t.map fun micros => { micros }) := by

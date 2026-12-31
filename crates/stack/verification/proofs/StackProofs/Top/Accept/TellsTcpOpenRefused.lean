@@ -48,7 +48,7 @@ theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p bef
     {r' : Records} (log : r'.ipLog = m.ipLog) {step : Step} (clock : step.now = before.ifaceState.now.micros.val)
     (addressing : iface.InterfaceOf.addressing p.link.mem p.ip.mem before.ifaceState = ok step.addressing) :
     TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err e)) := by
-  have shown : step.addressing = before.ifaceState.cx.addressing :=
+  have shown : step.addressing = before.ifaceState.cx.asked :=
     (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans addressing)).symm
   refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
   rw [shown, clock, ← StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead]

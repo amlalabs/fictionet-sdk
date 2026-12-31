@@ -121,10 +121,10 @@ private theorem request_ipv6 {asked : fictionet_interface_datagrams.IpSend U32 U
 
 /-- **What IP asked Link for in a call**, for TCP over IPv4, it asked with an address that the interface shows. -/
 private theorem asked_with_address (c : CallRan o s n call m next seen entries calls items g r step)
-    (same : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing) {pair : Lookup.Pair HostForm.Address}
+    (same : after.ifaceState.cx.asked = before.ifaceState.cx.asked) {pair : Lookup.Pair HostForm.Address}
     {why : StackBoundary.SendRefusal} {hop : List UInt8}
     (refused : IpRefused m.base.ipCfg (PublicObservation.ipSteps seen) why pair hop) {a : BitVec 32}
-    (v4 : pair.remoteSocket.address = .v4 a) : heldBy after.ifaceState.cx.addressing false ≠ [] ∧ hop.length = 4 := by
+    (v4 : pair.remoteSocket.address = .v4 a) : heldBy after.ifaceState.cx.asked false ≠ [] ∧ hop.length = 4 := by
   obtain ⟨e, there, asked, bytes, tos, above, tcp, -, remote, down, -⟩ := refused
   obtain ⟨st, runs, now⟩ := reached_rules c.stood.with_.reached
   have held := (heldIn_rules now.addresses4 now.addresses6).1 (same ▸ c.stood.ipHeld)
@@ -138,7 +138,7 @@ private theorem asked_with_address (c : CallRan o s n call m next seen entries c
 
 /-- **What IP asked Link for in a poll**, for TCP over IPv6, it asked with an address that Link has assigned after it. -/
 private theorem asked_with_address6 (c : CallRan o s n call m next seen entries calls items g r step)
-    (same : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (same : after.ifaceState.cx.asked = before.ifaceState.cx.asked)
     (quiet : ∀ e ∈ PublicObservation.linkSteps seen, e.request6 = none) {pair : Lookup.Pair HostForm.Address}
     {why : StackBoundary.SendRefusal} {hop : List UInt8}
     (refused : IpRefused m.base.ipCfg (PublicObservation.ipSteps seen) why pair hop) {a : BitVec 128}
@@ -205,7 +205,7 @@ private theorem never_dropped (c : CallRan o s n call m next seen entries calls 
 /-- **An IPv4 hop that Link refused in a poll** it had looked up in vain, when the interface shows an IPv4 address. -/
 private theorem refused_in_poll (c : CallRan o s n call m next seen entries calls items g r step)
     (normal : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e) {hop : List UInt8} (four : hop.length = 4)
-    (some_ : heldBy after.ifaceState.cx.addressing false ≠ []) {bytes : Nat}
+    (some_ : heldBy after.ifaceState.cx.asked false ≠ []) {bytes : Nat}
     (refused : LinkRefused m.base.linkCfg (PublicObservation.linkSteps seen) .localNetwork hop bytes) :
     LookupLost s (r.and (recordsSeen seen items)).linkLog hop := by
   obtain ⟨past, later, q, cs, log, setters, -, within, ran, runs, ⟨shown, -⟩, refused⟩ :=

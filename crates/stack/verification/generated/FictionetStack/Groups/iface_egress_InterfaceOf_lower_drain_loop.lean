@@ -5,7 +5,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_is_full
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.iface_Addressing
+public import FictionetStack.Groups.iface_context_Context
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step

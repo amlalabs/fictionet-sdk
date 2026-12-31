@@ -117,7 +117,7 @@ theorem asks_of_ends (stands : StandsWith o s n before m g r) (valid : Addresses
     (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row to_ len = ok (.Ok (loc, check)))
     (goes : check = .Unspecified ∨ udpStackHolds before.ifaceState.stack loc = true) :
     g.asksSource handle to_ = some loc ∨
-      g.asksSource handle to_ = none ∧ SourceFor s r' before.ifaceState.cx.addressing to_.remote.address (some loc) := by
+      g.asksSource handle to_ = none ∧ SourceFor s r' before.ifaceState.cx.asked to_.remote.address (some loc) := by
   have asked := asked_family found
   obtain ⟨_, _, _, state⟩ := stands.reached.udp.carrier.rows
   have found := udpSendEnds_taken found

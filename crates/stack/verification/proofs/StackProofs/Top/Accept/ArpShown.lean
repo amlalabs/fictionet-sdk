@@ -33,7 +33,7 @@ private theorem shown4_eq (addressing : iface.Addressing) :
 /-- An address Link's rules hold at a reached state is one the interface shows. -/
 private theorem held_shown (reached : PublicReached p before m) {now : U64} {cs : LinkConfigState}
     (reads : EthernetReads { (unlimitedStack before.ifaceState.stack).link with now } cs) :
-    ∀ x ∈ cs.state.addrs4, x.2 ∈ shown4 before.ifaceState.cx.addressing := by
+    ∀ x ∈ cs.state.addrs4, x.2 ∈ shown4 before.ifaceState.cx.asked := by
   intro x mem
   obtain ⟨a, native, rfl⟩ := List.mem_map.mp (reads.addrs4.mem_iff.mp mem)
   change a ∈ LinkAddress4.held4 before.ifaceState.stack.link at native
@@ -45,7 +45,7 @@ private theorem held_shown (reached : PublicReached p before m) {now : U64} {cs 
 private theorem replies_shown (reached : PublicReached p before m) (saw : call.Saw m next seen)
     (valid : call.Valid p m next seen) (there : PublicReached p after next) (shown : StepOf call step) (g : Program)
     (medium : MediumHeld before s) (ethernet : s.medium = .Ethernet)
-    (same : heldBy after.ifaceState.cx.addressing false = heldBy before.ifaceState.cx.addressing false) :
+    (same : heldBy after.ifaceState.cx.asked false = heldBy before.ifaceState.cx.asked false) :
     ∀ w, .frame w ∈ (linkConfigRfc m.base.linkCfg).madeDown (PublicObservation.linkSteps seen) →
       (w.drop 12).take 2 = [8, 6] → (w.drop 20).take 2 = [0, 2] → (w.drop 28).take 4 ∈ shown4 step.addressing := by
   have ether := reached.bareIp
@@ -71,8 +71,8 @@ theorem arp_shown {entries : List (PublicDeviceEntry p.D)} {calls : List (Public
     s.medium = .Ethernet → ∀ frame ∈ step.wrote, ∀ a, saysOurs frame = some a →
       a ∈ (heldBy step.addressing false).map Prod.fst := by
   intro ethernet frame wrote a claims
-  have same : heldBy after.ifaceState.cx.addressing false = heldBy before.ifaceState.cx.addressing false := by
-    have addresses := call.addresses_after reached.lower.held.context false
+  have same : heldBy after.ifaceState.cx.asked false = heldBy before.ifaceState.cx.asked false := by
+    have addresses := call.addresses_after false
     cases call with
     | setIpAddrs =>
       rw [(run_lists (rx := []) (tx := []) ordered ran ordered.valid.device).2] at wrote

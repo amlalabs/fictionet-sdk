@@ -21,7 +21,7 @@ theorem set_ip_addrs_shown {im : IpMemory} {before next : ifaceOn! lm im} {cidrs
     (listed : given.GivenAddrs.of cidrs = ok (some addrs))
     (split : given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
     (routed : given.GivenRoutes.routing before.cx.given_routes addrs = ok routing) :
-    next.cx.addressing = ⟨v4, n4, v6, n6, routing⟩ ∧
+    next.cx.asked = ⟨v4, n4, v6, n6, routing⟩ ∧
       (¬ InterfaceHolds before ⟨v4, n4, v6, n6, routing⟩ →
         Stack.configure lm.mem im.mem before.stack v4 n4 v6 n6 routing = ok (true, next.stack)) := by
   rcases set_ip_addrs_made ran with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, mid, listed', split', -, routed', taken, rfl⟩
@@ -30,9 +30,10 @@ theorem set_ip_addrs_shown {im : IpMemory} {before next : ifaceOn! lm im} {cidrs
   cases Library.ok_inj (split.symm.trans split')
   cases Library.ok_inj (routed.symm.trans routed')
   rcases taken with ⟨holds, -, rfl⟩ | ⟨-, configured⟩
-  · exact ⟨holds.2.symm, fun other => absurd holds other⟩
+  · exact ⟨StackEffect.addressingOf_iff.mpr ⟨split, routed⟩, fun other => absurd holds other⟩
   have run := native_interface_configure_of_run configured
-  exact ⟨congrArg (·.cx.addressing) run.returned, fun _ => run.native⟩
+  have routes : mid.cx.given_routes = before.cx.given_routes := congrArg (·.cx.given_routes) run.returned
+  exact ⟨StackEffect.addressingOf_iff.mpr ⟨split, routes ▸ routed⟩, fun _ => run.native⟩
 
 /-- A list that is taken leaves no routes that wait for a poll. -/
 theorem give_ip_addrs_applies {im : IpMemory} {before next : ifaceOn! lm im}

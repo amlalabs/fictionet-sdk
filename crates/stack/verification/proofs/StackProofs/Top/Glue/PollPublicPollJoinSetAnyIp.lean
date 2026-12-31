@@ -95,7 +95,7 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   · change out.last_now ≤ _; rw [clock]; exact at_.maxTime
   · change _ = ok out.last_now; rw [clock]; exact at_.timeRead
   · have installed := at_.installed
-    unfold InstalledRoutesFrom InstalledContextRoutes at installed ⊢
+    unfold InstalledRoutesFrom at installed ⊢
     simp only [PublicModel.configured] at installed ⊢
     rw [ip]; exact installed
 

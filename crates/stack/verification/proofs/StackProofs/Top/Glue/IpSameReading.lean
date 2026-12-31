@@ -179,9 +179,7 @@ theorem InstalledRoutesFrom.of_same {before after : ifaceOn! lm im} {applied : i
   have rows6 := keep.liveRoutes6_eq
   unfold liveRoutes4 at rows4
   unfold liveRoutes6 at rows6
-  unfold InstalledRoutesFrom InstalledContextRoutes at *
-  simp only at installed ⊢
-  rw [rows4, rows6, count4, count6, limits]
-  exact installed
+  unfold InstalledRoutesFrom at *
+  rwa [rows4, rows6, count4, count6, limits]
 
 end StackGlue.Poll

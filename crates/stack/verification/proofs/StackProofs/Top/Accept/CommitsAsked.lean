@@ -1,4 +1,5 @@
 import IpLayer.Top.Runs.Addresses
+import StackProofs.Top.Accept.AddressingShown
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
@@ -41,7 +42,7 @@ theorem _root_.StackGlue.Poll.PublicLowerReached.commitAsked {before : p.Iface} 
   have addresses : before.stack.ip.host.address_limits.1 = 4#usize := congrArg (·.1.1) limits
   have routes : before.stack.ip.host.route_limits = (8#usize, 8#usize) := congrArg (·.2) limits
   have ran : iface.InterfaceOf.configure p.link.mem p.ip.mem before asked =
-      ok (true, { before with cx := { before.cx with addressing := asked }, changed := false, stack := out }) := by
+      ok (true, { before with changed := false, stack := out }) := by
     simp [iface.InterfaceOf.configure, native]
   have installed := public_configure_accepted bounds owed ran
   obtain ⟨-, -, post, -, len4, len6, routes4, routes6, -⟩ := iface_configure_accepted_readback bounds owed ran
@@ -66,7 +67,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     (shown : StepOf call step) :
     ∀ change, .evolved (.commit change) ∈ PublicObservation.ipSteps seen → CommitAsked step.addressing change := by
   intro change here
-  rw [← Library.ok_inj shown.addressing]
+  rw [shown.addressing_eq]
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
   case poll | pollEgress | pollIngressSingle | applyRoutes =>
@@ -82,7 +83,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     rcases set_ip_addrs_made gives with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
     · cases no
     obtain ⟨shown, native⟩ := set_ip_addrs_shown gives listed split routed
-    change CommitAsked next.cx.addressing _
+    change CommitAsked next.cx.asked _
     rw [context, shown]
     rw [shown] at other
     exact reached.lower.commitAsked fits.1 (native other)

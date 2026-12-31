@@ -53,7 +53,7 @@ theorem again_due_sent (stood : Stood codeOffsets s n state m g r) (rest : AtRes
     (dialled : d ∈ g.dials) (quiet : g.got.length = d.got) (outside : Outside s r d) (runs : ¬ Over codeOffsets s r d.nm)
     (went : (synTimes s r g d).max? = some last) (sent : LastSynSent s r d) :
     BackedOff codeOffsets s r clock (max last 0) d ∨
-      NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d ∨
+      NoSyn codeOffsets s r g False state.ifaceState.cx.asked clock d ∨
       SynRetryDeferred state m r d := by
   obtain ⟨cs, c, log, named, reads, now, took, x, last_, notHeld⟩ := sent
   have current {P : Inc fictionet_interface_datagrams.IcmpMessage →

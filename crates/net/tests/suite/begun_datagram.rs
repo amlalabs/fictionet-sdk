@@ -44,7 +44,6 @@ fn route(via_router: Address, until: Option<i64>) -> Route {
     Route {
         cidr: peer.unwrap(),
         via_router,
-        preferred_until: None,
         expires_at: until.map(Instant::from_millis),
     }
 }

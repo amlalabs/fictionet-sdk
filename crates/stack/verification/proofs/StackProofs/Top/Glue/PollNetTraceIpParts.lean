@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollReceiveLoopRefine
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
+import StackProofs.Effect.Iface.Asked
 
 /-! # Which step of a poll made which call of IP
 
@@ -98,10 +99,10 @@ def stackCall {im : IpMemory} (op : IpOp) (before after : stackOn! lm im) : IpCa
 /-- The configure, when the interface was marked, with the settings it owes and IP's answer. -/
 def RoutesSteps (timed cfg : p.Iface) (steps : Steps) : Prop :=
   if timed.changed then
-    ∃ accepted, Stack.configure p.link.mem p.ip.mem timed.stack timed.cx.addressing.v4 timed.cx.addressing.n4 timed.cx.addressing.v6
-        timed.cx.addressing.n6 timed.cx.addressing.routing = ok (accepted, cfg.stack) ∧
-      steps = [⟨.routes, [stackCall (.configure timed.cx.addressing.v4 timed.cx.addressing.n4 timed.cx.addressing.v6
-        timed.cx.addressing.n6 timed.cx.addressing.routing accepted) timed.stack cfg.stack]⟩]
+    ∃ accepted, Stack.configure p.link.mem p.ip.mem timed.stack timed.cx.asked.v4 timed.cx.asked.n4 timed.cx.asked.v6
+        timed.cx.asked.n6 timed.cx.asked.routing = ok (accepted, cfg.stack) ∧
+      steps = [⟨.routes, [stackCall (.configure timed.cx.asked.v4 timed.cx.asked.n4 timed.cx.asked.v6
+        timed.cx.asked.n6 timed.cx.asked.routing accepted) timed.stack cfg.stack]⟩]
   else steps = []
 
 /-- `Stack.set_acquiring4`: IP is told so on Ethernet, and on bare IP that no address is acquired,

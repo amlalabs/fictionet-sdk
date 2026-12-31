@@ -33,7 +33,7 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       ¬ CarriesFirst s.medium data.2 d.toFlow ((iss.toNat + 1) % 2 ^ 32) (g.gave d.handle))
     (outside : ¬ WentInside s r d fun packet =>
       CarriesFirst .Ip packet d.toFlow ((iss.toNat + 1) % 2 ^ 32) (g.gave d.handle)) :
-    Stopped codeOffsets s r clock d ∨ Unsent codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    Stopped codeOffsets s r clock d ∨ Unsent codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, live, ends, answers, some_, given⟩ := text
   have current {P : Inc fictionet_interface_datagrams.IcmpMessage →
       List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop} (is : P c log) :

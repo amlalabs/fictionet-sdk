@@ -27,14 +27,7 @@ def iface.route_of
   (route : fictionet_layer_ip.given.GivenRoute) :
   Result iface.types.Route
   := do
-  let o ← iface.instant_of route.preferred_until
-  let o1 ← iface.instant_of route.expires_at
-  ok
-    {
-      cidr := route.cidr,
-      via_router := route.via_router,
-      preferred_until := o,
-      expires_at := o1
-    }
+  let o ← iface.instant_of route.expires_at
+  ok { cidr := route.cidr, via_router := route.via_router, expires_at := o }
 
 end fictionet_net

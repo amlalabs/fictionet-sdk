@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.iface_Addressing
+public import FictionetStack.Groups.iface_context_Context
 public import FictionetStack.Groups.Lookups
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

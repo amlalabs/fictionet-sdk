@@ -22,7 +22,7 @@ and IP. Nothing is set at Link. -/
 theorem PublicReached.routes_configured {p : PublicProfile} {before : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) (pending : before.ifaceState.changed = true) {next : p.Iface}
     (ran : iface.InterfaceOf.routes_due p.link.mem p.ip.mem before.ifaceState = ok next) :
-    let a := before.ifaceState.cx.addressing
+    let a := before.ifaceState.cx.asked
     ∃ link ip, NativeInterfaceConfigureRun before.ifaceState next a true true ∧
       IpCallsRan [⟨.configure a.v4 a.n4 a.v6 a.n6 a.routing true, before.ifaceState.stack.last_now,
         before.ifaceState.stack.ip, next.stack.ip⟩] m.owed.ip next.stack.ip ∧
@@ -41,7 +41,7 @@ theorem PublicReached.routes_configured {p : PublicProfile} {before : p.State} {
   have clock := (routes_due_clock ((ite_eq_left pending).trans ran)).1
   exact ⟨link, ip, run, calls, adds, {
     changed := fun _ => pending
-    addressing := congrArg (·.cx.addressing) run.returned
+    addressing := congrArg (·.cx.asked) run.returned
     noIpSetting := by rw [ipRead]; exact adds.noIpSetting
     linkNormal := by rw [linkRead]; exact linkIs ▸ linkEvNormal_map_normal own
     commitOfRoutes := by

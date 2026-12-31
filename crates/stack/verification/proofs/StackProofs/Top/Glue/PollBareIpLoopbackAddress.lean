@@ -65,7 +65,7 @@ private def cidrs : Array Cidr4 8#usize :=
 /-- One local IPv4 host address and empty route and IPv6 lists for the
 bare-IP loopback exchange: what the interface's `set_ip_addrs` makes of `bareIpLoopbackCidrs`. -/
 def bareIpLoopbackAddressing : iface.Addressing :=
-  { iface.Addressing.NONE with v4 := cidrs, n4 := 1#usize }
+  { StackEffect.noAddressing with v4 := cidrs, n4 := 1#usize }
 
 /-- The bare-IP loopback's one address, `192.0.2.1/32`, as `set_ip_addrs` takes it. -/
 def bareIpLoopbackCidrs : Slice fictionet_core.addresses.Cidr :=
@@ -118,27 +118,32 @@ theorem bare_ip_loopback_cidrs_split :
     have all := List.eq_replicate_iff.mpr ⟨size, rest6⟩
     rw [List.drop_zero] at all
     rw [all]
-    simp [bareIpLoopbackAddressing, iface.Addressing.NONE]
+    simp [bareIpLoopbackAddressing, StackEffect.noAddressing]
   rw [eq4, eq6] at split
   exact ⟨a, of, split⟩
 
 /-- An interface that has no addressing and no routes given, and accepts `bareIpLoopbackAddressing` accepts
 `bareIpLoopbackCidrs` from `set_ip_addrs`, as that `configure` with the list kept beside it. -/
 theorem bare_ip_loopback_set_ip_addrs {im : IpMemory} {s mid : ifaceOn! lm im}
-    (none_ : s.cx.addressing = iface.Addressing.NONE)
+    (none_ : s.cx.asked = StackEffect.noAddressing)
     (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE)
     (configured : iface.InterfaceOf.configure lm.mem im.mem s bareIpLoopbackAddressing = ok (true, mid)) :
     ∃ a, iface.InterfaceOf.give_ip_addrs lm.mem im.mem s bareIpLoopbackCidrs =
-      ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
+      ok (true, { mid with cx := { mid.cx with given_addrs := a } }) ∧
+      StackEffect.addressingOf a mid.cx.given_routes = bareIpLoopbackAddressing := by
   obtain ⟨a, of, split⟩ := bare_ip_loopback_cidrs_split
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
       fictionet_layer_ip.given.Routing.NONE = bareIpLoopbackAddressing := by
-    unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+    unfold bareIpLoopbackAddressing StackEffect.noAddressing; rfl
+  have routes := congrArg (·.given_routes) (StackEffect.iface_configure_context configured).choose_spec.2
   refine ⟨a, set_ip_addrs_of_takes of split ⟨by decide, by decide, by intro h; simp at h⟩
-    (given ▸ IpGiven.routing_none a) (.inr ⟨fun holds => ?_, shape.symm ▸ configured⟩)⟩
+    (given ▸ IpGiven.routing_none a) (.inr ⟨fun holds => ?_, shape.symm ▸ configured⟩), ?_⟩
+  rotate_left
+  · rw [← shape, routes, given]
+    exact StackEffect.addressingOf_iff.mpr ⟨split, IpGiven.routing_none a⟩
   have same := holds.2
   rw [none_] at same
-  exact absurd (congrArg (·.n4) same) (by simp [iface.Addressing.NONE])
+  exact absurd (congrArg (·.n4) same) (by simp [StackEffect.noAddressing])
 
 /-- `InterfaceOf.new` gives no routes. -/
 theorem iface_new_given_routes {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}

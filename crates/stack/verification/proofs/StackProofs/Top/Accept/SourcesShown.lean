@@ -27,11 +27,11 @@ variable {p : PublicProfile}
 theorem sources_shown {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} (reached : PublicReached p before m) (valid : call.Valid p m next seen)
     (there : PublicReached p after next) (low : call.LowerShown seen)
-    (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) {past items : List UdpItem}
+    (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.asked)) {past items : List UdpItem}
     (old : UdpItemsOf m.udp.log past) (all : UdpItemsOf next.udp.log (past ++ items)) :
     ∀ request wire, .down (.unit request wire) ∈ passedIn items → request.initializing = false →
       before.ifaceState.stack.ip.host.config.any_ip = true ∨
-        HoldsNow after.ifaceState.cx.addressing request.source := by
+        HoldsNow after.ifaceState.cx.asked request.source := by
   intro request wire passed ready
   obtain ⟨_, _, crossedOld, endsOld, -⟩ := reached.crossed.upper
   obtain rfl := old.crossed_eq crossedOld

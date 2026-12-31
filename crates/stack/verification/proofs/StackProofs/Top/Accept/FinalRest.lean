@@ -27,7 +27,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat}
 
 theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program} {r : Records} {clock : Int}
     (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
-    NothingLeft codeOffsets s r g False False state.ifaceState.cx.addressing clock where
+    NothingLeft codeOffsets s r g False False state.ifaceState.cx.asked clock where
   syns d dialled := by simpa only [or_self] using And.intro (syn_gone_at_rest stood rest d dialled) (syn_again_at_rest stood rest d dialled)
   stream := by simpa only [or_self] using stream_at_rest stood rest
   connections := by simpa only [or_self] using connections_at_rest stood rest
@@ -75,7 +75,7 @@ theorem CallRan.lower_rest (c : CallRan codeOffsets s n call m next seen entries
 rest at that time. -/
 theorem CallRan.now_or_rest (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due => due = some from_ ∨
-      (AtRest before (msOf from_) ∧ step.addressing = before.ifaceState.cx.addressing ∧
+      (AtRest before (msOf from_) ∧ step.addressing = before.ifaceState.cx.asked ∧
         r.and (recordsSeen seen items) = r) := by
   have reached := c.stood.with_.reached
   have table := c.stood.with_.table.ready

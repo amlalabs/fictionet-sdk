@@ -120,7 +120,7 @@ structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arena
     iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
   ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem im.mem iface0 bareIpLoopbackCidrs = ok (true, iface1)
-  addressing : iface1.cx.addressing = bareIpLoopbackAddressing
+  addressing : iface1.cx.asked = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
   mediumIp : iface1.stack.link.medium = .Ip
@@ -403,7 +403,7 @@ structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas) (ipArenas : im.Aren
     iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
   ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem im.mem iface0 bareIpLoopbackCidrs = ok (true, iface1)
-  addressing : iface1.cx.addressing = bareIpLoopbackAddressing
+  addressing : iface1.cx.asked = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
   mediumIp : iface1.stack.link.medium = .Ip

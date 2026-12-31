@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Effect.Stack.IsIpMedium
 import StackProofs.Effect.Time.TotalMicros
 import FictionetStack.Groups.iface_InterfaceOf_new
+import StackProofs.Effect.Iface.Asked
 
 /-! Base-case interface and network invariants from `InterfaceOf::new` and
 `Stack::new` covering both Ethernet and bare-IP media, arbitrary initial clock,
@@ -294,7 +295,7 @@ structure InitialIfaceFacts {im : IpMemory} {D : Type}
   devEq : dev' = dev
   nowEq : s.now = now
   changedFalse : s.changed = false
-  addressingNone : s.cx.addressing = iface.Addressing.NONE
+  addressingNone : s.cx.asked = StackEffect.noAddressing
   ifaceInvariants : PollIfaceInvariants s
   turnFirst : s.stack.turn = fictionet_core.layer.Turn.First
   isIpMedium : Stack.is_ip_medium lm.mem im.mem s.stack = ok (isIpMediumBool s.stack.link.medium)
@@ -329,7 +330,7 @@ theorem iface_new_initial_facts {im : IpMemory} {ipArenas : im.Arenas} {packetBy
     { devEq := rfl
       nowEq := rfl
       changedFalse := rfl
-      addressingNone := rfl
+      addressingNone := StackEffect.addressingOf_none
       ifaceInvariants :=
         { lastNowLeMax := by dsimp only; rw [hNow]; exact hMsMax
           clockMicros := by dsimp only; rw [hNow]; exact hMicros

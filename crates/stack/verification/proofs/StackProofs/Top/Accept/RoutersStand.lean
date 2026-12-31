@@ -1,12 +1,12 @@
 import IpLayer.Top.Given.Routers6
 import IpLayer.Top.Runs.Routers6
 import LinkLayer.Top.RouterTold
+import StackProofs.Top.Accept.AddressingShown
 import StackProofs.Top.Accept.BelowCrossed
 import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.GivenHeld
 import StackProofs.Top.Accept.IpHeld
 import StackProofs.Top.Accept.MadeAsAsked
-import StackProofs.Top.Glue.PollPublicAddressesHeld
 
 /-! # Each IPv6 router that IP is told of is neither `::` nor `::1`
 
@@ -62,7 +62,7 @@ private theorem told_router (stand : RoutersStand m) (reached : PublicReached p 
 /-- **Every public call keeps it.** -/
 theorem RoutersStand.step {call : PublicCall p before after} {step : Step} (stand : RoutersStand m)
     (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
-    (saw : call.Saw m next seen) (shown : StepOf call step) (held : AddressesHeld before.ifaceState.cx)
+    (saw : call.Saw m next seen) (shown : StepOf call step)
     (permitted : ∀ r ∈ before.ifaceState.cx.given_routes.list, ¬ NotForRouters r.via_router) : RoutersStand next where
   bound := follows.base ▸ stand.bound
   named e here := by
@@ -74,8 +74,8 @@ theorem RoutersStand.step {call : PublicCall p before after} {step : Step} (stan
         have := PublicCall.keeps_routers call permitted r inside
         rw [is] at this
         exact Nat.lt_of_not_le fun small => this (.inl small)
-    rw [← Library.ok_inj ((held.step call).routed.symm.trans (IpGiven.given_routes_routing_spec _ _)),
-      Library.ok_inj shown.addressing] at table
+    rw [← Library.ok_inj ((iface.context.Context.asked_routed _).symm.trans (IpGiven.given_routes_routing_spec _ _)),
+      ← shown.addressing_eq] at table
     constructor
     · rintro change rfl router is
       rw [(commits_asked reached saw shown change here).gateway6, IpLayerSend.routerOf] at is

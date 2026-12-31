@@ -206,7 +206,6 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
     let route = GivenRoute {
         cidr: Cidr::ANY_V4,
         via_router: Address::V4([10, 0, 0, 254]),
-        preferred_until: None,
         expires_at: None,
     };
     for answer in [iface.set_routes(&[route]), iface.set_routes(&[route; 9])] {
@@ -268,7 +267,6 @@ fn set_routes_connect_and_the_receive_limit_keep_what_was_given() {
     let route = GivenRoute {
         cidr: Cidr::ANY_V4,
         via_router: Address::V4([10, 0, 0, 254]),
-        preferred_until: None,
         expires_at: None,
     };
     assert!(iface.routes().is_empty());
@@ -292,7 +290,6 @@ fn one_route(held: &[GivenRoute], route: &GivenRoute) -> bool {
     held.len() == 1
         && held[0].cidr == route.cidr
         && held[0].via_router == route.via_router
-        && held[0].preferred_until.is_none()
         && held[0].expires_at.is_none()
 }
 
@@ -395,7 +392,6 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         let route = GivenRoute {
             cidr: Cidr::ANY_V4,
             via_router: Address::V4([10, 0, 0, 254]),
-            preferred_until: None,
             expires_at: None,
         };
 
@@ -630,7 +626,6 @@ fn poll_at_says_now_after_new_addresses() {
     assert!(iface.set_routes(&[GivenRoute {
         cidr: Cidr::ANY_V4,
         via_router: four(3),
-        preferred_until: None,
         expires_at: None,
     }]));
     let now = Instant::from_millis(7);

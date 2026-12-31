@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReceiveLoop
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # The steps before the egress loop make the calls listed for them -/
 
@@ -76,7 +77,7 @@ theorem routes_steps {timed cfg : p.Iface}
   unfold RoutesSteps
   by_cases owed : timed.changed = true
   · simp only [ite_eq_left owed] at run ⊢
-    unfold iface.InterfaceOf.routes_due at run
+    rw [StackEffect.routes_due_eq] at run
     obtain ⟨⟨accepted, stack⟩, configured, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := Library.ok_inj run

@@ -47,7 +47,7 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
   | .pollIngressSingle timestamp _ _ _ => PollIngressSingleSteps p before timestamp steps
   | .setIpAddrs cidrs answer .. => SetAddrsSteps before.ifaceState before.sockets cidrs answer steps
   | .applyRoutes .. =>
-    let a := before.ifaceState.cx.addressing
+    let a := before.ifaceState.cx.asked
     steps = own (.configure a.v4 a.n4 a.v6 a.n6 a.routing true)
   | .setAnyIp on .. => steps = own (.setAnyIp on)
   | .setReassemblyTimeout timeout answer .. => steps = own (.setReassembly (StackEffect.millis timeout) answer)

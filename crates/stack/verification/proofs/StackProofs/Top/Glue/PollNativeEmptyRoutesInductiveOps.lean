@@ -38,7 +38,7 @@ def EmptyRouting (routing : fictionet_layer_ip.given.Routing) : Prop :=
 
 /-- An interface context carries only empty static IPv4 and IPv6 route tables. -/
 def EmptyContextRoutes (cx : iface.context.Context) : Prop :=
-  EmptyRouting cx.addressing.routing
+  EmptyRouting cx.asked.routing
 
 /-- An empty `liveRoutes6` slice implies `routes6_len = 0#usize` because the
 backed IPv6 route table has fixed capacity 8. -/
@@ -81,7 +81,7 @@ theorem ip_arrive_keeps_empty_routes {im : IpMemory}
     IpNativeEmptyRoutes ip' :=
   hEmpty.of_sameRouteLens (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ha)).settled
 
-/-- `InterfaceOf.new` starts with empty context routing (`Addressing.NONE`). -/
+/-- `InterfaceOf.new` starts with empty context routing (`noAddressing`). -/
 theorem emptyContextRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
@@ -91,7 +91,7 @@ theorem emptyContextRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {
   have hAddr := (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).addressingNone
   unfold EmptyContextRoutes EmptyRouting
   rw [hAddr]
-  simp [iface.Addressing.NONE, fictionet_layer_ip.given.Routing.NONE]
+  simp [StackEffect.noAddressing, fictionet_layer_ip.given.Routing.NONE]
 
 /-- `InterfaceOf.new` starts with empty IPv4 and IPv6 static route tables on `s.stack.ip`. -/
 theorem ipNativeEmptyRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}

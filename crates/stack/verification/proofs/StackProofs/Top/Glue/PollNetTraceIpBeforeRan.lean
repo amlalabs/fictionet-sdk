@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # A poll up to its egress loop makes the calls listed for it
 
@@ -27,7 +28,7 @@ theorem routes_keep_medium {timed cfg : p.Iface}
   | true =>
     rw [owed] at run
     change iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed = ok cfg at run
-    unfold iface.InterfaceOf.routes_due at run
+    rw [StackEffect.routes_due_eq] at run
     obtain ⟨⟨accepted, _⟩, configured, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     cases accepted with

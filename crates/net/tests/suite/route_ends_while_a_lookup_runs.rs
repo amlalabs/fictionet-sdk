@@ -31,7 +31,6 @@ fn route(to: Address, prefix: u8, gateway: u8, ends: Option<Instant>) -> Route {
     Route {
         cidr: Cidr::new(to, prefix).unwrap(),
         via_router: Address::V4([10, 0, 0, gateway]),
-        preferred_until: None,
         expires_at: ends,
     }
 }

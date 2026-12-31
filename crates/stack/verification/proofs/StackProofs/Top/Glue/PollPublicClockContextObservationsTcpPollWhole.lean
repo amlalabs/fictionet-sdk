@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollClosingSweep
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # A whole public poll keeps the TCP table ready -/
 
@@ -43,7 +44,7 @@ theorem routes_due_clock {timed cfg : ifaceOn! lm im}
     (run : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) :
     cfg.stack.last_now = timed.stack.last_now ∧ cfg.stack.link.medium = timed.stack.link.medium := by
   split at run
-  · unfold iface.InterfaceOf.routes_due at run
+  · rw [StackEffect.routes_due_eq] at run
     obtain ⟨⟨applied, stack⟩, configured, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     obtain ⟨refused, accepted⟩ := stack_configure_return_fields configured

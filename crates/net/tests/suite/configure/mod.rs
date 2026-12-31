@@ -184,7 +184,6 @@ fn route(family: Family, router: u8) -> Route {
     Route {
         cidr: Cidr::new(far(family), prefix).unwrap(),
         via_router: near(family, router),
-        preferred_until: None,
         expires_at: None,
     }
 }

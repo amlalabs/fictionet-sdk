@@ -4,6 +4,8 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Effect.Iface.Asked
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # The two steps that begin every poll
 
@@ -36,8 +38,8 @@ The mark is cleared when `configure` refuses too. -/
 inductive MaintenanceRoutes (timed : ifaceOn! lm im) : ifaceOn! lm im → Prop
   | none (unchanged : timed.changed = false) : MaintenanceRoutes timed timed
   | configured {applied : Bool} {out : stackOn! lm im} (pending : timed.changed = true)
-      (configure : Stack.configure lm.mem im.mem timed.stack timed.cx.addressing.v4 timed.cx.addressing.n4
-        timed.cx.addressing.v6 timed.cx.addressing.n6 timed.cx.addressing.routing = ok (applied, out)) :
+      (configure : Stack.configure lm.mem im.mem timed.stack timed.cx.asked.v4 timed.cx.asked.n4
+        timed.cx.asked.v6 timed.cx.asked.n6 timed.cx.asked.routing = ok (applied, out)) :
       MaintenanceRoutes timed { timed with changed := false, stack := out }
 
 /-- The clamped milliseconds are the stack's clock also when they did not advance. -/
@@ -93,7 +95,7 @@ theorem maintenanceRoutes_iff {timed configured : ifaceOn! lm im} :
   · intro run
     split at run
     · rename_i pending
-      unfold iface.InterfaceOf.routes_due at run
+      rw [StackEffect.routes_due_eq] at run
       obtain ⟨⟨_, _⟩, configure, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact .configured pending configure
@@ -104,6 +106,6 @@ theorem maintenanceRoutes_iff {timed configured : ifaceOn! lm im} :
     cases run with
     | none unchanged => simp only [unchanged, Bool.false_eq_true, ↓reduceIte]
     | configured pending configure =>
-      simp only [pending, ↓reduceIte, iface.InterfaceOf.routes_due, configure, Std.bind_ok, Std.uncurry_apply_pair]
+      simp only [pending, ↓reduceIte, StackEffect.routes_due_eq, configure, Std.bind_ok, Std.uncurry_apply_pair]
 
 end StackGlue.Poll

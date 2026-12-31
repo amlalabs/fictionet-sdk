@@ -25,7 +25,7 @@ private theorem configured_here (reached : PublicReached p state m) {view : IpHo
     (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view)
     {source : U128} {addr : fictionet_layer_ip.Cidr6} (here : addr ∈ view.addresses6.configured)
     (named : addr.address = source) :
-    HoldsNow state.ifaceState.cx.addressing (.V6 (core.num.U128.to_be_bytes source)) := by
+    HoldsNow state.ifaceState.cx.asked (.V6 (core.num.U128.to_be_bytes source)) := by
   obtain ⟨_, _, shape⟩ := reads.addresses6
   rw [shape] at here
   have held := reached.lower.held
@@ -37,10 +37,10 @@ private theorem configured_here (reached : PublicReached p state m) {view : IpHo
     have wire := congrArg Prod.fst same
     exact (UScalar.eq_of_val_eq (natBytes16_inj _ _ cidr.address.hBounds addr.address.hBounds wire)).trans named
   refine ⟨(cidr.address.val, cidr.prefix.val), ?_, ?_⟩
-  · have sameTable : requested6 state.ifaceState.cx.addressing = requested6 m.applied := by
+  · have sameTable : requested6 state.ifaceState.cx.asked = requested6 m.applied := by
       rw [held.addresses]
       rfl
-    change (cidr.address.val, cidr.prefix.val) ∈ (requested6 state.ifaceState.cx.addressing).map _
+    change (cidr.address.val, cidr.prefix.val) ∈ (requested6 state.ifaceState.cx.asked).map _
     rw [sameTable]
     exact List.mem_map_of_mem inside
   · simp [valueOf, AddressOctets.u128_from_to, address]
@@ -52,9 +52,9 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
     (from_ : x.2.source = .V6 (core.num.U128.to_be_bytes source))
     (to_ : x.2.to_.remote.address = .V6 (core.num.U128.to_be_bytes destination))
     (named : source ≠ 0#u128) :
-    (∃ from_, GoesFrom s r state.ifaceState.cx.addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
+    (∃ from_, GoesFrom s r state.ifaceState.cx.asked x.2 from_ ∧ WaitsForHop s r (msOf clock)
         (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
-      Tentative s r state.ifaceState.cx.addressing x.2.source := by
+      Tentative s r state.ifaceState.cx.asked x.2.source := by
   obtain ⟨t, at_, small⟩ := time_of_ms clock
   have rested : AtRest state t.val := at_.symm ▸ rest
   have reached := stood.with_.reached
@@ -102,9 +102,9 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
 /-- The IPv6 head that stays queued at rest waits for a hop or for its source. -/
 theorem datagrams_left6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (head : waiting r slot = x :: others) (six : isV6 x.2.source = true) :
-    (∃ from_, GoesFrom s r state.ifaceState.cx.addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
+    (∃ from_, GoesFrom s r state.ifaceState.cx.asked x.2 from_ ∧ WaitsForHop s r (msOf clock)
         (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
-      Tentative s r state.ifaceState.cx.addressing x.2.source := by
+      Tentative s r state.ifaceState.cx.asked x.2.source := by
   obtain ⟨family, unnamed⟩ := stood.datagramSources.head head
   cases source : x.2.source with
   | V4 => rw [source] at six; cases six

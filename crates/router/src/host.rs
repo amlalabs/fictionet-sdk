@@ -32,7 +32,6 @@ const fn everything_by(router: Address) -> Route {
             Address::V6(_) => Cidr::ANY_V6,
         },
         via_router: router,
-        preferred_until: None,
         expires_at: None,
     }
 }

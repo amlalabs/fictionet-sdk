@@ -73,7 +73,7 @@ private def zeroKey : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
 
 /-- The default route, through 10.0.0.1. -/
 private def defaultRoute : fictionet_layer_ip.given.GivenRoute :=
-  ⟨⟨.V4 (Array.repeat 4#usize 0#u8), 0#u8⟩, .V4 (Array.make 4#usize [10#u8, 0#u8, 0#u8, 1#u8]), none, none⟩
+  ⟨⟨.V4 (Array.repeat 4#usize 0#u8), 0#u8⟩, .V4 (Array.make 4#usize [10#u8, 0#u8, 0#u8, 1#u8]), none⟩
 
 private def oneRoute : Slice fictionet_layer_ip.given.GivenRoute := Slice.from [defaultRoute] (by scalar_tac)
 
@@ -96,15 +96,16 @@ private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : Public
     (by simp [oneRoute, Slice.length]) (by simp [oneRoute, defaultRoute, IpGiven.RefusedGateway]; decide)
   obtain ⟨addressing, addrs, _⟩ := StackEffect.iface_new_addresses start.ifaceNew
   rcases StackEffect.iface_set_routes_made ran with
-    ⟨-, refused, -⟩ | ⟨-, _, _, _, _, _, _, changed, made, -, routed, same, rfl⟩
+    ⟨-, refused, -⟩ | ⟨-, _, changed, made, same, rfl⟩
   · cases Library.ok_inj (listed.symm.trans refused)
   · cases Library.ok_inj (listed.symm.trans made)
-    rw [start.iface, addrs, IpGiven.given_routes_routing_spec, holds] at routed
     refine Bool.eq_true_of_not_eq_false fun kept => ?_
-    have unrouted := congrArg (·.routing.gateway4) (same.mp kept).2
-    rw [start.iface, addressing, ← Library.ok_inj routed] at unrouted
+    have routed := (IpGiven.given_routes_routing_spec _ _).symm.trans
+      (iface.context.Context.asked_routed { fresh.ifaceState.cx with given_routes := list })
+    have unrouted := (congrArg (·.gateway4) (Library.ok_inj routed)).trans (congrArg (·.routing.gateway4) (same.mp kept).2)
+    rw [holds, start.iface, addressing, addrs] at unrouted
     simp [oneRoute, defaultRoute, IpGiven.routeStep, fictionet_layer_ip.given.GivenAddrs.list,
-      fictionet_layer_ip.given.GivenAddrs.NONE, fictionet_layer_ip.given.Routing.NONE, iface.Addressing.NONE] at unrouted
+      fictionet_layer_ip.given.GivenAddrs.NONE, fictionet_layer_ip.given.Routing.NONE, StackEffect.noAddressing] at unrouted
     exact absurd unrouted (by decide)
 
 /-- Its time leaves what a poll owes. -/

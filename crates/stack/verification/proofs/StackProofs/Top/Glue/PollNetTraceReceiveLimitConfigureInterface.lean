@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativePublicConfigure
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # `InterfaceOf.configure` and the deferred entry under any receive limit -/
 
@@ -42,7 +43,7 @@ theorem interface_routes_due_unbounded {before after : ifaceOn! lm im}
     (run : iface.InterfaceOf.routes_due lm.mem im.mem before = ok after) :
     iface.InterfaceOf.routes_due lm.mem im.mem (unboundedInterface before) = ok (unboundedInterface after) ∧
       after.stack.link.receive_limit = before.stack.link.receive_limit := by
-  unfold iface.InterfaceOf.routes_due at run ⊢
+  rw [StackEffect.routes_due_eq] at run ⊢
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
   obtain ⟨same, kept⟩ := stack_configure_unbounded configured
   obtain rfl := (Library.ok_inj run).symm

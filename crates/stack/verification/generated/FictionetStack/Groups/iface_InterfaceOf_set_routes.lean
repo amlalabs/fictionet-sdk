@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
 public import FictionetLayerIp.Groups.given_GivenRoute
 public import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
-public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 public import FictionetLayerLink.Groups.Kept
+public import FictionetStack.Groups.iface_context_Context_addressing
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_Addressing_Insts_CoreCmpPartialEqAddressing_eq
-public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,22 +59,20 @@ def iface.InterfaceOf.set_routes
   match o with
   | none => ok (false, self)
   | some list =>
-    let (v4, n4, v6, n6) ←
-      fictionet_layer_ip.given.GivenAddrs.split self.cx.given_addrs
-    let routing ←
-      fictionet_layer_ip.given.GivenRoutes.routing list self.cx.given_addrs
+    let before ← iface.context.Context.addressing self.cx
+    let a ←
+      iface.context.Context.addressing { self.cx with given_routes := list }
     let b ←
       core.cmp.PartialEq.ne.trait_default
-        iface.Addressing.Insts.CoreCmpPartialEqAddressing
-        { v4, n4, v6, n6, routing } self.cx.addressing
+        iface.Addressing.Insts.CoreCmpPartialEqAddressing a before
     if b
     then
-      let self1 ←
-        iface.InterfaceOf.set_addressing fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst
-          { self with cx := { self.cx with given_routes := list } }
-          { v4, n4, v6, n6, routing }
-      ok (true, self1)
+      ok (true,
+        {
+          self
+            with
+            cx := { self.cx with given_routes := list }, changed := true
+        })
     else ok (true, { self with cx := { self.cx with given_routes := list } })
 
 end fictionet_stack

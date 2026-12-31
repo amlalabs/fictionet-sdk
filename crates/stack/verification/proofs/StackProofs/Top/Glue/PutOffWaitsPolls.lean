@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
 import StackProofs.Top.Glue.PollReturnsPullLeft
 import StackProofs.Top.Glue.PutOffWaitsLower
 import StackProofs.Top.Glue.SocketsInStep
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # What IP put off, Link still waits for: a configuration and the polls
 
@@ -79,7 +80,7 @@ theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s ti
   refine .mono (off := False) ?_ False.elim
   rw [← advance_time_link advance, ← advance_time_keeps_ip advance] at held
   split at routes
-  · unfold iface.InterfaceOf.routes_due at routes
+  · rw [StackEffect.routes_due_eq] at routes
     obtain ⟨⟨_, _⟩, configured, routes⟩ := Library.bind_ok_inv routes
     cases Library.ok_inj routes
     exact configure held configured

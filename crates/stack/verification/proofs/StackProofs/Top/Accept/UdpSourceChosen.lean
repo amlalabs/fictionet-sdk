@@ -89,7 +89,7 @@ private theorem unicast_of_host {held : List fictionet_layer_ip.Cidr4} {c : fict
 theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
     (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
     (picked : UdpSourceFor state.ifaceState.stack remote (some source)) :
-    SourceFor s r state.ifaceState.cx.addressing remote (some source) := by
+    SourceFor s r state.ifaceState.cx.asked remote (some source) := by
   obtain ⟨shown, tested⟩ := (ipHas_iff reached holds log source).mp (ipHas_of_picked reached picked)
   refine ⟨family_of_picked picked, shown, tested, ?_⟩
   cases remote with
@@ -107,11 +107,11 @@ theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : Address
     rw [Array.val_to_slice, table_four reached] at exact_ near
     have value : valueOf (.V4 (core.num.U32.to_be_bytes a)) = a.val := congrArg UScalar.val (UdpLayerRfc.from_to_u32 a)
     -- The candidate chosen is `d`, on the network of `remote`.
-    suffices ∃ d ∈ requested4 state.ifaceState.cx.addressing, d.address.bv = a.bv ∧
+    suffices ∃ d ∈ requested4 state.ifaceState.cx.asked, d.address.bv = a.bv ∧
         Shares false (d.address.val, d.prefix.val) (core.num.U32.from_be_bytes octets).val by
       obtain ⟨d, held, same, on⟩ := this
       exact ⟨_, List.mem_map_of_mem held, (congrArg BitVec.toNat same).trans value.symm, on⟩
-    by_cases own : ∃ x ∈ (requested4 state.ifaceState.cx.addressing).map
+    by_cases own : ∃ x ∈ (requested4 state.ifaceState.cx.asked).map
         fun c => (⟨c.address.bv, c.prefix.val⟩ : FictionetSpec.Ip.Ip4Candidate),
         FictionetSpec.Ip.validUnicast4 x.address ∧ x.address = (core.num.U32.from_be_bytes octets).bv
     · have chosen := exact_ own
@@ -127,7 +127,7 @@ theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : Address
 
 theorem noSource_of_none (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
     (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog) (none_ : UdpSourceFor state.ifaceState.stack remote none) :
-    ∀ c ∈ heldBy state.ifaceState.cx.addressing (isV6 remote),
+    ∀ c ∈ heldBy state.ifaceState.cx.asked (isV6 remote),
       isV6 remote = true ∧ NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1) := by
   cases remote with
   | V4 octets =>
@@ -152,7 +152,7 @@ theorem noSource_of_none (reached : PublicReached p state m) (valid : AddressesH
     have may := valid.valid6 c among
     unfold IpLayerTop.NotForHosts6 at may
     have reads := UdpLayerRfc.from_to_u128 c.address
-    have shows : HoldsNow state.ifaceState.cx.addressing (.V6 (core.num.U128.to_be_bytes c.address)) :=
+    have shows : HoldsNow state.ifaceState.cx.asked (.V6 (core.num.U128.to_be_bytes c.address)) :=
       ⟨_, shown, by simp only [valueOf, reads]⟩
     by_contra not_
     have held := (ipHas_iff reached holds log (.V6 (core.num.U128.to_be_bytes c.address))).mpr

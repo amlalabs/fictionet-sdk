@@ -99,7 +99,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
       tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer }
   let m : PublicModel p :=
-    { base, applied := start.fresh.cx.addressing, linkTarget := 0#u64, linkLog := events, linkEvents := []
+    { base, applied := start.fresh.cx.asked, linkTarget := 0#u64, linkLog := events, linkEvents := []
       ipLog := [], ipEvents := [], tcpLog := [], tcpEvents := [], udpRows := udp.udpRows, udp := udp.history, accepted := [],
         ended := []
       owed := .start start.fresh.stack.ip }
@@ -169,7 +169,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
           timeRead := by rw [clockEq, nowEq]; exact facts.ifaceInvariants.clockMicros
           installed := by
             have routes := installedContextRoutes_of_iface_new start.ifaceNew
-            unfold InstalledRoutesFrom InstalledContextRoutes
+            unfold InstalledRoutesFrom
             simp only [ipEq]
             exact routes
           owed := ⟨ipEq.symm⟩

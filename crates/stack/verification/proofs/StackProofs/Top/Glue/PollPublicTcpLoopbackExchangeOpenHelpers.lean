@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackHeld
+import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollTcpRowReads
 import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Top.Calls.Reads
@@ -282,34 +283,14 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
   rcases hSlot with rfl | rfl <;> rfl
 
 theorem loopback_active_ends (cx : iface.context.Context)
-    (hAddr : cx.addressing = bareIpLoopbackAddressing) (len : stack.ip.host.v4_len = 1#usize)
+    (hAddr : cx.asked = bareIpLoopbackAddressing) (len : stack.ip.host.v4_len = 1#usize)
     (head : stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     sockets.tcp_calls.active_ends lm.mem im.mem cx stack ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (loopbackIpv4Addr, false)) := by
   have hDir : iface.context.Context.directed_broadcast cx bareIpLoopbackCidr.address = ok false := by
-    unfold iface.context.Context.directed_broadcast
-    rw [hAddr]
-    have hLen : (Array.to_slice bareIpLoopbackAddressing.v4).len = 8#usize := rfl
-    have hN4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
-    simp only [lift, Std.bind_ok, hLen, hN4, show (1#usize : Usize) < 8#usize by decide, ↓reduceIte]
-    rw [iface.context.Context.directed_broadcast_loop]
-    simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
-    have hIdx0 : Array.index_usize bareIpLoopbackAddressing.v4 0#usize = ok bareIpLoopbackCidr := by
-      obtain ⟨c, hc, hval⟩ := Library.ok_of_spec
-        (Array.index_usize_spec bareIpLoopbackAddressing.v4 0#usize (by decide))
-      have hcEq : c = bareIpLoopbackCidr := by
-        have h0 : bareIpLoopbackAddressing.v4.val[0]? = some bareIpLoopbackCidr := by
-          unfold bareIpLoopbackAddressing; rfl
-        have hget : bareIpLoopbackAddressing.v4.val[0]? = some c := by
-          rw [List.getElem?_eq_getElem (by decide)]; exact congrArg some hval.symm
-        exact Option.some.inj (hget.symm.trans h0)
-      rwa [hcEq] at hc
-    have hNotLt : ¬ (bareIpLoopbackCidr.prefix < 31#u8) := by unfold bareIpLoopbackCidr; decide
-    rw [hIdx0, Std.bind_ok, ite_eq_right hNotLt,
-      StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok]
-    rw [iface.context.Context.directed_broadcast_loop]
-    simp
+    rw [directed_broadcast_eq, hAddr]
+    rfl
   unfold sockets.tcp_calls.active_ends loopbackIpv4Addr
   simp only [lift, Std.bind_ok, loopback_ipv4_u32, hDir, Bool.false_eq_true, ↓reduceIte]
   have hUnspec : sockets.udp_calls.unspecified (.V4 loopbackIpv4Octets) = ok false := by

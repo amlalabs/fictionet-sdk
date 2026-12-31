@@ -25,7 +25,7 @@ private theorem begun_applied {timed cfg : ifaceOn! lm im}
   cases waits : timed.changed with
   | false => rw [waits] at routes; cases Library.ok_inj routes; exact waits
   | true =>
-    rw [waits] at routes
+    rw [waits, ite_eq_left rfl, StackEffect.routes_due_eq] at routes
     obtain ⟨_, _, routes⟩ := Library.bind_ok_inv routes
     cases Library.ok_inj routes
     rfl

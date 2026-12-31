@@ -35,7 +35,7 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     (goes : udpMayGo before.ifaceState.stack row.bootstrap to_.remote.address (loc, check) = ok true)
     {octets : List U8} (length : octets.length = len.val) :
     QueuedAs s r' (datagramOf ⟨slot, to_, row.port, octets, entry.hop_limit, entry.df_mode, loc, check⟩) g
-      before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val handle octets to_ := by
+      before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle octets to_ := by
   have asked := asked_family found
   have asks := asks_of_ends stands valid minted log selected read found (udpMayGo_held goes)
   have permitted := udp_row_permitted stands minted selected read

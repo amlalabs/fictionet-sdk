@@ -44,7 +44,7 @@ private theorem datagrams_left4_held (stood : Stood codeOffsets s n state m g r)
 /-- The IPv4 head that stays queued at rest waits for a hop. -/
 theorem datagrams_left4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (head : waiting r slot = x :: others) (four : isV6 x.2.source = false) :
-    (∃ from_, GoesFrom s r state.ifaceState.cx.addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
+    (∃ from_, GoesFrom s r state.ifaceState.cx.asked x.2 from_ ∧ WaitsForHop s r (msOf clock)
         (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
       WaitsByAnyIp s r (msOf clock) x.2 := by
   obtain ⟨family, unnamed⟩ := stood.datagramSources.head head

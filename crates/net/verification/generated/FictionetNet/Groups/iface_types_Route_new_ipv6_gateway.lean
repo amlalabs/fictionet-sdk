@@ -33,7 +33,6 @@ def iface.types.Route.new_ipv6_gateway
     {
       cidr := fictionet_core.addresses.Cidr.ANY_V6,
       via_router := (fictionet_core.addresses.Address.V6 a),
-      preferred_until := none,
       expires_at := none
     }
 

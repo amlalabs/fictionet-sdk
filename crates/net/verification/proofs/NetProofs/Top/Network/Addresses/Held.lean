@@ -31,16 +31,10 @@ theorem standing_next (standing : Standing n) (ran : nativeNetwork.setIpAddrs p 
 
 /-- The addresses of the interface are those of the list the program reads. -/
 theorem holdsNow_iff {shown : Slice Cidr} (standing : Standing n) (asked : nativeNetwork.ipAddrs p n = ok shown) :
-    HoldsNow n.iface.core.cx.addressing address ↔ ∃ cidr ∈ shown.val, cidr.address = address := by
+    HoldsNow n.iface.core.cx.asked address ↔ ∃ cidr ∈ shown.val, cidr.address = address := by
   obtain ⟨_, _, _, _, _, _, stood⟩ := standing
-  obtain ⟨list, again, given⟩ := StackEffect.interface_ip_addrs_reads n.iface.core
+  obtain ⟨list, again, held⟩ := heldBy_asked n.iface.core
   obtain rfl : list = shown := Library.ok_inj (again.symm.trans asked)
-  obtain ⟨four, six⟩ := split_takes stood.settings.addresses.asGiven
-  have held : heldBy n.iface.core.cx.addressing (isV6 address) = askedOf list.val (isV6 address) := by
-    rw [given]
-    cases isV6 address
-    · exact (congrArg (List.map _) four).trans (fours_asked _)
-    · exact (congrArg (List.map _) six).trans (sixes_asked _)
   unfold HoldsNow
   rw [held]
   constructor
@@ -53,7 +47,7 @@ theorem holdsNow_iff {shown : Slice Cidr} (standing : Standing n) (asked : nativ
 
 /-- After the call they are those of its list. -/
 theorem given_iff (standing : Standing n) (ran : nativeNetwork.setIpAddrs p n cidrs = ok (.Ok (), next)) :
-    HoldsNow next.iface.core.cx.addressing address ↔ ∃ cidr ∈ cidrs.val, cidr.address = address := by
+    HoldsNow next.iface.core.cx.asked address ↔ ∃ cidr ∈ cidrs.val, cidr.address = address := by
   have after := standing_next standing ran
   obtain ⟨_, asked, same⟩ := addresses_shown ran
   rw [holdsNow_iff after asked, same]

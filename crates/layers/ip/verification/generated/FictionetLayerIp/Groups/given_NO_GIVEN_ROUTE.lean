@@ -30,7 +30,6 @@ def given.NO_GIVEN_ROUTE : given.GivenRoute :=
   {
     cidr := fictionet_core.addresses.Cidr.ANY_V4,
     via_router := (fictionet_core.addresses.Address.V4 a),
-    preferred_until := none,
     expires_at := none
   }
 

@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Iface.AddressingSame
+import StackProofs.Effect.Iface.Asked
 import Library
 
 /-! # What the interface's own calls do to its context -/
@@ -22,55 +23,47 @@ theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Opt
     {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : ifaceOn! lm im}
     (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
-    s.cx.addressing = iface.Addressing.NONE ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
+    s.cx.asked = StackEffect.noAddressing ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
       s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, _⟩ := iface_new_some_iff.mp ran
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨addressingOf_none, rfl, rfl⟩
 
-/-- `configure` writes the addressing it was given when the stack accepts it, and only that; when the
-stack refuses, the context stays. -/
+/-- `configure` asks the stack to take the addressing it was given, and leaves the context. -/
 theorem iface_configure_context {s next : ifaceOn! lm im} {addressing : iface.Addressing} {answer : Bool}
     (ran : iface.InterfaceOf.configure lm.mem im.mem s addressing = ok (answer, next)) :
     ∃ stack, Stack.configure lm.mem im.mem s.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6 addressing.routing =
-        ok (answer, stack) ∧ next.cx = if answer then { s.cx with addressing } else s.cx := by
+        ok (answer, stack) ∧ next.cx = s.cx := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨installed, stack⟩, configured, ran⟩ := Library.bind_ok_inv ran
   cases installed <;>
     (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨stack, configured, rfl⟩)
 
-/-- `set_routes` refuses the list and keeps the interface, or holds the routes and the addressing made again from them
-and the addresses given. The next poll has an addressing to apply when one waited already or this one is another. -/
+/-- `set_routes` refuses the list and keeps the interface, or holds the routes. The next poll has an addressing to apply
+when one waited already or the routes ask for another. -/
 theorem iface_set_routes_made {s next : ifaceOn! lm im}
     {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes lm.mem im.mem s routes = ok (answer, next)) :
     (answer = false ∧ fictionet_layer_ip.given.GivenRoutes.of routes = ok none ∧ next = s) ∨
-      answer = true ∧ ∃ list v4 n4 v6 n6 routing changed,
-      fictionet_layer_ip.given.GivenRoutes.of routes = ok (some list) ∧
-      fictionet_layer_ip.given.GivenAddrs.split s.cx.given_addrs = ok (v4, n4, v6, n6) ∧
-      fictionet_layer_ip.given.GivenRoutes.routing list s.cx.given_addrs = ok routing ∧
-      (changed = false ↔ s.changed = false ∧ { v4, n4, v6, n6, routing } = s.cx.addressing) ∧
-      next = { s with
-        cx := { s.cx with given_routes := list, addressing := { v4, n4, v6, n6, routing } }, changed } := by
-  unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing at ran
+      answer = true ∧ ∃ list changed, fictionet_layer_ip.given.GivenRoutes.of routes = ok (some list) ∧
+      (changed = false ↔ s.changed = false ∧ next.cx.asked = s.cx.asked) ∧
+      next = { s with cx := { s.cx with given_routes := list }, changed } := by
+  unfold iface.InterfaceOf.set_routes iface.context.Context.addressing at ran
   obtain ⟨given, made, ran⟩ := Library.bind_ok_inv ran
   cases given with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact .inl ⟨rfl, made, rfl⟩
   | some list =>
-    obtain ⟨⟨v4, n4, v6, n6⟩, split, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨routing, routed, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨other, compares, same⟩ := addressing_other { v4, n4, v6, n6, routing } s.cx.addressing
+    simp only [addressing_of_eq, Std.bind_ok] at ran
+    obtain ⟨other, compares, same⟩ := addressing_other (addressingOf s.cx.given_addrs list) s.cx.asked
     rw [compares, Std.bind_ok] at ran
     cases other with
     | false =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-      exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, s.changed, made, split, routed, by simp [same.mp rfl],
-        by rw [same.mp rfl]⟩
+      exact .inr ⟨rfl, list, s.changed, made, by simp [same.mp rfl], rfl⟩
     | true =>
-      simp only [↓reduceIte, Std.bind_ok] at ran
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-      exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, true, made, split, routed, by simp [← same], rfl⟩
+      exact .inr ⟨rfl, list, true, made, by simp [← same], rfl⟩
 
 /-- A list of routes that `GivenRoutes::of` does not take is refused, with the interface as it was. -/
 theorem iface_set_routes_none {s : ifaceOn! lm im} {routes : Slice fictionet_layer_ip.given.GivenRoute}

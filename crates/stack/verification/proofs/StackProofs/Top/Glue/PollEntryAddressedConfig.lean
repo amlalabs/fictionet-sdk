@@ -1,4 +1,3 @@
-import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollTcpTransportChoice
@@ -7,6 +6,7 @@ import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! Entry replay under the same configuration and transport API as egress. -/
 
@@ -41,7 +41,7 @@ theorem advance_time_keeps_context
 
 theorem routes_due_keeps_context {before after : ifaceOn! lm im}
     (run : iface.InterfaceOf.routes_due lm.mem im.mem before = ok after) : after.cx = before.cx := by
-  unfold iface.InterfaceOf.routes_due at run
+  rw [StackEffect.routes_due_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   rfl
@@ -52,7 +52,7 @@ theorem due_routes_settle {timed configured : ifaceOn! lm im}
     configured.changed = false := by
   split at run
   next =>
-    unfold iface.InterfaceOf.routes_due at run
+    rw [StackEffect.routes_due_eq] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     rfl

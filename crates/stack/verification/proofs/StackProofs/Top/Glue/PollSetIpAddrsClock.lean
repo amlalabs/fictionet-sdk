@@ -23,7 +23,7 @@ theorem give_ip_addrs_now {im : IpMemory} {before given : ifaceOn! lm im} {cidrs
     {answer : Bool}
     (gives : iface.InterfaceOf.give_ip_addrs lm.mem im.mem before cidrs = ok (answer, given)) : given.now = before.now := by
   rcases set_ip_addrs_run gives with
-    ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
+    ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, rfl, -⟩ | ⟨-, -, _, rfl, -⟩
   · rfl
   · exact StackEffect.iface_configure_keeps_now configured
   · exact (StackEffect.iface_configure_keeps_now configured :)

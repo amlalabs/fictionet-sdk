@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
 import StackProofs.Top.Glue.PollEgressState
+import StackProofs.Effect.Iface.AddressingRead
 
 /-! # The interface's setters and reads return -/
 
@@ -40,7 +41,7 @@ theorem PublicAsk.readAnyIp_returns : (PublicAsk.readAnyIp : PublicAsk p).Return
 
 theorem PublicAsk.readNow_returns : (PublicAsk.readNow : PublicAsk p).Returns before := ⟨_, rfl⟩
 
-theorem PublicAsk.readAddressing_returns : (PublicAsk.readAddressing : PublicAsk p).Returns before := ⟨_, rfl⟩
+theorem PublicAsk.readAddressing_returns : (PublicAsk.readAddressing : PublicAsk p).Returns before := ⟨_, StackEffect.addressing_eq _⟩
 
 /-- The lists kept read back on every list (IP's I3). -/
 theorem PublicAsk.readIpAddrs_returns : (PublicAsk.readIpAddrs : PublicAsk p).Returns before := by
@@ -68,17 +69,14 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
     · rw [not_or] at why
       obtain ⟨_, kept, -⟩ := taken (Nat.not_lt.mp why.1) fun r inside group => why.2 ⟨r, inside, group⟩
       exact ⟨_, kept⟩
-  unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing
+  unfold iface.InterfaceOf.set_routes iface.context.Context.addressing
   rw [listed, Std.bind_ok]
   cases made with
   | none => exact ⟨_, _, rfl⟩
   | some list =>
-    obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec before.ifaceState.cx.given_addrs
-    obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing list
-        before.ifaceState.cx.given_addrs = ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
     obtain ⟨other, compares, -⟩ := StackEffect.addressing_other
-      { v4, n4, v6, n6, routing } before.ifaceState.cx.addressing
-    simp only [split, routed, compares, Std.bind_ok, Std.uncurry_apply_pair]
+      (StackEffect.addressingOf before.ifaceState.cx.given_addrs list) before.ifaceState.cx.asked
+    simp only [StackEffect.addressing_of_eq, compares, Std.bind_ok]
     cases other <;> exact ⟨_, _, rfl⟩
 
 /-- Any address, on either medium. -/

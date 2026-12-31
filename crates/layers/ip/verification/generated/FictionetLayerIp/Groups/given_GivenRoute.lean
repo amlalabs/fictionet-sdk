@@ -26,7 +26,6 @@ namespace fictionet_layer_ip
 structure given.GivenRoute where
   cidr : fictionet_core.addresses.Cidr
   via_router : fictionet_core.addresses.Address
-  preferred_until : Option Std.I64
   expires_at : Option Std.I64
 
 /-- [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenRoute}::clone]:

@@ -22,6 +22,7 @@ import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PublicCallSets
 import StackProofs.Top.Glue.SocketsInStep
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # Between two public calls no lookup is put off, and the lookups come last
 
@@ -129,7 +130,7 @@ private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
     cfg.stack.lookups = s.stack.lookups := by
   refine Eq.trans ?_ (congrArg (·.lookups) (iface_advance_time_stack advance))
   split at routes
-  · unfold iface.InterfaceOf.routes_due at routes
+  · rw [StackEffect.routes_due_eq] at routes
     obtain ⟨⟨_, _⟩, ran, routes⟩ := Library.bind_ok_inv routes
     cases Library.ok_inj routes
     exact configured ran

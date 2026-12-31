@@ -53,7 +53,7 @@ private theorem holder_of_held (names : UdpNamesHeld before g) {address : Option
 theorem bindRefused_of_run (stands : StandsWith o s n before m g r) (valid : AddressesHeld before.ifaceState.cx)
     (minted : handle.tag ≠ 0#u64) (table : UdpBindTable before read copied)
     (ran : sockets.udp_calls.UdpSockets.bind p.udp copied handle endpoint = ok (.Err e, now)) {r' : Records}
-    (log : r'.ipLog = m.ipLog) : BindRefused s r' g before.ifaceState.cx.addressing handle endpoint e := by
+    (log : r'.ipLog = m.ipLog) : BindRefused s r' g before.ifaceState.cx.asked handle endpoint e := by
   have kept := table.aged.rows.names p.storage.udpLayer.rows
   have names : UdpNamesHeld (before.withUdp copied) g := stands.names.same kept ⟨rfl, rfl, rfl, rfl⟩
   have same := table.row_of handle

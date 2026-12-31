@@ -20,7 +20,7 @@ theorem addresses_tested (standing : Standing n) (ran : nativeNetwork.setIpAddrs
     (six : ¬ IsIpv4 cidr.address) (new : ∀ old ∈ before.val, old.address ≠ cidr.address) : Unusable next cidr.address := by
   have after := standing_next standing ran
   refine unusable_of_lacks after (any_ip_kept standing ran off) ?_
-  have absent : ¬ HoldsNow n.iface.core.cx.addressing cidr.address := fun here =>
+  have absent : ¬ HoldsNow n.iface.core.cx.asked cidr.address := fun here =>
     have ⟨old, inside, is⟩ := (holdsNow_iff standing asked).mp here
     new old inside is
   obtain ⟨_, _, _, _, _, _, stood⟩ := standing

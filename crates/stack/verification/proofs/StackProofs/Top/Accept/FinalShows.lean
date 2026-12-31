@@ -64,7 +64,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   anyIp := (onlyAsked c.low c.ran.shown items).anyIp
   timeout := (onlyAsked c.low c.ran.shown items).timeout
   noTimeout := (refusedRight c.stood.with_.reached c.stood.with_.holds.medium call c.ran.shown).noTimeout
-  addresses := c.stood.settings.addrs.shown c.stood.settings.addresses c.ran.shown
+  addresses := c.stood.settings.addrs.shown c.ran.shown
   noAddresses := c.noAddresses
   noRoutes := routesRefused call c.ran.shown
   station := (onlyAsked c.low c.ran.shown items).station

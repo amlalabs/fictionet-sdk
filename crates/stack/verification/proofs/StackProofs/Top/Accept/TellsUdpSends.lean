@@ -30,22 +30,22 @@ theorem tellsCall_send {call : PublicCall p before after} (send : onUdpSend (sho
     (refused : ∀ {denied : Denied → Prop} {n : Nat} {m : PublicModel p} {g : Program} {r : Records},
       StandsWith o s n before m g r →
       call.UdpCallsOf m (.ran [] []) →
-      ∃ told, TellsUdp s r before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val denied [] [] g told
+      ∃ told, TellsUdp s r before.ifaceState.cx.asked before.ifaceState.stack.last_now.val denied [] [] g told
         (shownBy call) ∧
         DraftAsPlaced after.sockets told (shownBy call))
     (queued : ∀ {denied : Denied → Prop} {n : Nat} {m : PublicModel p} {g : Program} {r r' : Records} {sent : PublicUdpSend},
       StandsWith o s n before m g r → sends sent → r'.ipLog = m.ipLog →
-      ∃ told, TellsUdp s r' before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val denied
+      ∃ told, TellsUdp s r' before.ifaceState.cx.asked before.ifaceState.stack.last_now.val denied
         [datagramOf sent] [] g told (shownBy call) ∧
         DraftAsPlaced after.sockets told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw _ _ shown read
-  have addressing : step.addressing = before.ifaceState.cx.addressing :=
+  have addressing : step.addressing = before.ifaceState.cx.asked :=
     Library.ok_inj ((same ▸ shown.addressing).symm.trans (public_context_reads _).addressing)
   have clock : before.ifaceState.stack.last_now.val = msOf step.now := by
     rw [shown.clock_after, same]
     exact StackAcceptJoin.last_now_eq_msOf stands.reached.lower.maxTime stands.reached.lower.timeRead
   obtain ⟨noTcp, told, udp, placed⟩ : PublicObservation.tcps seen = [] ∧
-      ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val
+      ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.asked before.ifaceState.stack.last_now.val
         step.denied (acceptedIn items)
         (udpCalls (ordinaryIn items)) g told (shownBy call) ∧ DraftAsPlaced after.sockets told (shownBy call) := by
     rcases saw.send_seen send with ⟨rfl, none_⟩ | made

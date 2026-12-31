@@ -37,7 +37,7 @@ theorem dial_path {c : Inc fictionet_interface_datagrams.IcmpMessage} (ends : c.
 /-- **A source that IP does not have** is not shown by the interface, or is under test. -/
 theorem source_unsent (stood : Stood codeOffsets s n state m g r) {a : addresses.Address}
     (no : NotHeld s r (RfcFormIpReading.ipAddrOf a)) :
-    ¬ HoldsNow state.ifaceState.cx.addressing a ∨ Tentative s r state.ifaceState.cx.addressing a := by
+    ¬ HoldsNow state.ifaceState.cx.asked a ∨ Tentative s r state.ifaceState.cx.asked a := by
   refine or_iff_not_imp_left.mpr fun shown => ?_
   have shown := not_not.mp shown
   cases a with
@@ -54,7 +54,7 @@ theorem source_unsent (stood : Stood codeOffsets s n state m g r) {a : addresses
 /-- **A remote with no first hop** is on no network of the source: there it is its own first hop. -/
 theorem no_hop_unsent (stood : Stood codeOffsets s n state m g r) (family : isV6 d.source = isV6 d.remote.address)
     (leaves : ¬ StaysHere s r now (d.path r).destination) (no : ¬ ∃ hop, GoesTo s r now (d.path r) hop) :
-    ¬ OnNetworkFrom state.ifaceState.cx.addressing d.source d.remote.address := by
+    ¬ OnNetworkFrom state.ifaceState.cx.asked d.source d.remote.address := by
   obtain ⟨st, run, -⟩ := StackAcceptJoin.ip_controlled stood.with_.reached stood.with_.records stood.with_.holds
   exact fun near => no ⟨_, st, run, fun keeps => leaves ⟨st, run, keeps⟩,
     .onLink (near_direct stood.with_.reached stood.with_.holds.ip stood.with_.records.ipLog run family near)⟩

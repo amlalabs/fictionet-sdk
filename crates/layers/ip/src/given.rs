@@ -24,9 +24,6 @@ pub struct GivenRoute {
     pub cidr: Cidr,
     /// The router it is reached through.
     pub via_router: Address,
-    /// Until when the route is preferred; `None` for ever. Kept, never
-    /// read: IP prefers no route over another.
-    pub preferred_until: Option<i64>,
     /// When the route expires; `None` for never.
     pub expires_at: Option<i64>,
 }
@@ -35,7 +32,6 @@ pub struct GivenRoute {
 pub const NO_GIVEN_ROUTE: GivenRoute = GivenRoute {
     cidr: Cidr::ANY_V4,
     via_router: Address::V4([0; 4]),
-    preferred_until: None,
     expires_at: None,
 };
 

@@ -46,7 +46,6 @@ fn route(to: [u8; 4], prefix: u8, by: [u8; 4]) -> Route {
     Route {
         cidr: cidr(to, prefix),
         via_router: Ipv4Address::from(by).into(),
-        preferred_until: None,
         expires_at: None,
     }
 }

@@ -24,6 +24,8 @@ import FictionetStack.Groups.iface_InterfaceOf_routes_due
 import FictionetStack.Groups.iface_InterfaceOf_acquisition_poll
 import FictionetStack.Groups.iface_InterfaceOf_poll
 import FictionetStack.Groups.iface_InterfaceOf_poll_medium
+import StackProofs.Effect.Iface.Asked
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! Time clamping, route configuration, IPv6 cache sync, IPv4 acquisition
 framing, and top-level poll dispatch over the typed poll relation. -/
@@ -215,8 +217,8 @@ theorem routes_due_related
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     {applied : Bool} {s' : stackOn! lm im} {control : Control}
     {joined : Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (hcfg : Stack.configure lm.mem im.mem self.stack self.cx.addressing.v4 self.cx.addressing.n4
-      self.cx.addressing.v6 self.cx.addressing.n6 self.cx.addressing.routing = ok (applied, s'))
+    (hcfg : Stack.configure lm.mem im.mem self.stack self.cx.asked.v4 self.cx.asked.n4
+      self.cx.asked.v6 self.cx.asked.n6 self.cx.asked.routing = ok (applied, s'))
     (related : Related self ss control joined) :
     iface.InterfaceOf.routes_due lm.mem im.mem self = ok { self with changed := false, stack := s' } ∧
     (applied = false → s' = self.stack) ∧
@@ -230,8 +232,7 @@ theorem routes_due_related
          joined.upper.second_number, s'.turn, joined.upper.holder⟩,
        joined.pending⟩ := by
   have hrun : iface.InterfaceOf.routes_due lm.mem im.mem self = ok { self with changed := false, stack := s' } := by
-    unfold iface.InterfaceOf.routes_due
-    rw [hcfg, Std.bind_ok]
+    rw [StackEffect.routes_due_eq, hcfg, Std.bind_ok]
     rfl
   have hprops := stack_configure_return_fields hcfg
   refine ⟨hrun, hprops.1, hprops.2,

@@ -92,7 +92,7 @@ private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (d
 
 /-- **The first text of every answered dial went out, or there is a reason.** -/
 theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
-    ∀ d ∈ g.dials, StreamGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    ∀ d ∈ g.dials, StreamGone codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   intro d dialled window answered room gave single inside
   have outside : Outside s r d := .of_none inside
   obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled

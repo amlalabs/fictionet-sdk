@@ -26,7 +26,7 @@ theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
     (went : (synTimes s r g d).max? = some last) :
     clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes s r g d).length - 1) + 1) ∨
       BackedOff codeOffsets s r clock (max last 0) d ∨
-        NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+        NoSyn codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, over | ⟨_, begun⟩⟩ := stood.with_.dial_now dialled
   · exact (runs ⟨cs, c, log, named, reads, now, took, over⟩).elim
   have current {P : Inc fictionet_interface_datagrams.IcmpMessage →

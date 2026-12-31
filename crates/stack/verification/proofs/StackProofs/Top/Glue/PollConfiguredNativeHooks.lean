@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import LinkLayer.Top.Form.Ethernet.Rel
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! Derived static hook premises (`TcpActiveNetworkHooks`, `UdpActiveNetworkHooks`)
 and unconditional `pollBeforeEgress` medium preservation for configured poll
@@ -151,7 +152,7 @@ theorem routes_due_keeps_medium {im : IpMemory}
     {s s' : ifaceOn! lm im}
     (run : iface.InterfaceOf.routes_due lm.mem im.mem s = ok s') :
     s'.stack.link.medium = s.stack.link.medium := by
-  unfold iface.InterfaceOf.routes_due at run
+  rw [StackEffect.routes_due_eq] at run
   obtain ⟨⟨applied, st'⟩, hcfg, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   cases applied with

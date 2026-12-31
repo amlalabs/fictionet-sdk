@@ -30,7 +30,7 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     {T : PollClock} (dev : after.dev = before.dev)
     (limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (changed : after.ifaceState.changed = before.ifaceState.changed)
-    (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (addressing : after.ifaceState.cx.asked = before.ifaceState.cx.asked)
     (at_ : PublicPollAt p after m) (holds : extra m) (time : after.ifaceState.stack.last_now = T.now := by rfl)
     (kept : SocketsKept before.sockets after.sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩)
     (stood : PublicTcpStood m before.sockets.tcp.host after.sockets.tcp.host [] := by exact .same rfl)

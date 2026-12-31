@@ -6,14 +6,12 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Effect.Iface.RoutesDue
 
-/-! # Addressing staged now and committed by a poll
+/-! # What an accepted configuration leaves to read
 
-1. `iface_set_addressing_exact`: `InterfaceOf.set_addressing` stages the request with `changed = true` and leaves the
-   device, the sockets, the stack and the installed routes.
-2. `DeferredPollCommitAccepted` and `DeferredPollCommitRefused`: a poll commits the staged request, or refuses it and
-   keeps the installed routes.
-3. `iface_configure_accepted_readback`: what an accepted `InterfaceOf.configure` leaves to read. -/
+`public_poll_route_commit_and_keep`: a poll applies the addressing owed once and keeps the routes it installed.
+`iface_configure_accepted_readback`: what an accepted `InterfaceOf.configure` leaves to read. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -109,7 +107,7 @@ private theorem poll_before_egress_route_commit_and_keep
       rw [← hRoutes]; exact ⟨hCtx, hct⟩
     | true =>
       simp only [hct, ↓reduceIte] at hRoutes
-      unfold iface.InterfaceOf.routes_due at hRoutes
+      rw [StackEffect.routes_due_eq] at hRoutes
       pop2 hRoutes; cases Library.ok_inj hRoutes; exact ⟨hCtx, rfl⟩
   refine ⟨eff, timed, cfg, hAdv, hRoutes, hCtx, hChgT, hIpT, hCfgFields.2, ?_⟩
   pop hPre
@@ -167,74 +165,8 @@ theorem public_poll_route_commit_and_keep {driver : device.Device D}
   exact ⟨hLoopCx.trans hPreCx, hLoopC.trans hPreC,
     eff, timed, cfg, hAdv, hRoutes, hCtxT, hChgT, hIpT, hCfgChg, hPreR.trans hLoopR⟩
 
-/-- Exact effect of a native `InterfaceOf.set_addressing` call: it records the
-requested `Addressing`, marks `changed = true`, and leaves `stack`, `now`,
-`cx.device_ip_mtu`, and installed routes untouched. -/
-theorem iface_set_addressing_exact {before after : ifaceOn! lm im}
-    {addressing : iface.Addressing}
-    (h : iface.InterfaceOf.set_addressing lm.mem im.mem before addressing = ok after) :
-    after = { before with cx := { before.cx with addressing }, changed := true } ∧
-    after.cx.addressing = addressing ∧
-    after.cx.device_ip_mtu = before.cx.device_ip_mtu ∧
-    after.changed = true ∧
-    after.stack = before.stack ∧
-    after.now = before.now ∧
-    SameSettled before.stack.ip after.stack.ip := by
-  unfold iface.InterfaceOf.set_addressing at h
-  cases Library.ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, SameSettled.refl _⟩
-
-/-- Commit-point and end-of-poll data for an accepted deferred `routes_due`
-update inside `InterfaceOf.poll`. Retains the commit-point state `cfg` with full
-`IpNativePostCommit` (including IPv6 address installation fields) and ties
-`after`'s installed route table directly to the accepted request. -/
-structure DeferredPollCommitAccepted
-    (before timed cfg after : ifaceOn! lm im) : Prop where
-  wasChanged : before.changed = true
-  timedCx : timed.cx = before.cx
-  timedIp : timed.stack.ip = before.stack.ip
-  routesDue : iface.InterfaceOf.routes_due lm.mem im.mem timed = ok cfg
-  stackCfg : Stack.configure lm.mem im.mem timed.stack before.cx.addressing.v4 before.cx.addressing.n4
-    before.cx.addressing.v6 before.cx.addressing.n6 before.cx.addressing.routing = ok (true, cfg.stack)
-  cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
-  postCommit : IpNativePostCommit (clocked timed.stack) before.cx.addressing.v6 before.cx.addressing.n6
-    before.cx.addressing.routing cfg.stack
-  routesKept : SameSettled cfg.stack.ip after.stack.ip
-  installedRoutes : InstalledContextRoutes after
-  routes4LenEq : after.stack.ip.host.routes4_len.val =
-    effectiveRouteCount before.cx.addressing.routing.routes4_len
-      before.stack.ip.host.route_limits.1
-  routes6LenEq : after.stack.ip.host.routes6_len.val =
-    effectiveRouteCount before.cx.addressing.routing.routes6_len
-      before.stack.ip.host.route_limits.2
-  liveRoutes4Eq : liveRoutes4 after.stack.ip =
-    before.cx.addressing.routing.routes4.val.take after.stack.ip.host.routes4_len.val
-  liveRoutes6Eq : liveRoutes6 after.stack.ip =
-    before.cx.addressing.routing.routes6.val.take after.stack.ip.host.routes6_len.val
-  routeLimitsEq : after.stack.ip.host.route_limits = before.stack.ip.host.route_limits
-  afterCx : after.cx = before.cx
-  afterChanged : after.changed = false
-
-/-- Commit-point and end-of-poll data for a refused deferred `routes_due` update
-inside `InterfaceOf.poll`. Keeps both the unchanged installed route table and
-the retained requested context visible with `after.changed = false`. -/
-structure DeferredPollCommitRefused
-    (before timed cfg after : ifaceOn! lm im) : Prop where
-  wasChanged : before.changed = true
-  timedCx : timed.cx = before.cx
-  timedIp : timed.stack.ip = before.stack.ip
-  routesDue : iface.InterfaceOf.routes_due lm.mem im.mem timed = ok cfg
-  stackCfg : Stack.configure lm.mem im.mem timed.stack before.cx.addressing.v4 before.cx.addressing.n4
-    before.cx.addressing.v6 before.cx.addressing.n6 before.cx.addressing.routing = ok (false, cfg.stack)
-  cfgStackEq : cfg.stack = timed.stack
-  cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
-  routesUnchanged : SameSettled before.stack.ip after.stack.ip
-  afterCx : after.cx = before.cx
-  afterChanged : after.changed = false
-
-
 /-- Direct readback for a completed `InterfaceOf.configure` call (`applied = true`)
-retaining full `IpNativePostCommit`, `InstalledContextRoutes`, and capped route counts. -/
+retaining full `IpNativePostCommit`, `InstalledRoutesFrom`, and capped route counts. -/
 theorem iface_configure_accepted_readback {before after : ifaceOn! lm im}
     {addressing : iface.Addressing} {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.stack.ip)
@@ -242,9 +174,9 @@ theorem iface_configure_accepted_readback {before after : ifaceOn! lm im}
     (ran : iface.InterfaceOf.configure lm.mem im.mem before addressing = ok (true, after)) :
     Stack.configure lm.mem im.mem before.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6
       addressing.routing = ok (true, after.stack) ∧
-    after = { before with cx := { before.cx with addressing }, changed := false, stack := after.stack } ∧
+    after = { before with changed := false, stack := after.stack } ∧
     IpNativePostCommit (clocked before.stack) addressing.v6 addressing.n6 addressing.routing after.stack ∧
-    InstalledContextRoutes after ∧
+    InstalledRoutesFrom after addressing ∧
     after.stack.ip.host.routes4_len.val =
       effectiveRouteCount addressing.routing.routes4_len before.stack.ip.host.route_limits.1 ∧
     after.stack.ip.host.routes6_len.val =
@@ -265,15 +197,11 @@ theorem iface_configure_accepted_readback {before after : ifaceOn! lm im}
     have hStackEq : after.stack = stack := by rw [hAfter]
     rw [← hStackEq] at hCfg hAfter
     obtain ⟨post, _⟩ := stack_configure_native_readback bounds owed hCfg
-    have hAddrEq : after.cx.addressing = addressing := by rw [hAfter]
     exact ⟨hCfg, hAfter, post,
-      ⟨by rw [hAddrEq, post.aux.routeLimitsEq]; exact post.routes4LenEq,
-       by rw [hAddrEq, post.aux.routeLimitsEq]; exact post.routes6LenEq,
-       by rw [hAddrEq]; exact post.routes4Eq,
-       by rw [hAddrEq]; exact post.routes6Eq⟩,
+      ⟨by rw [post.aux.routeLimitsEq]; exact post.routes4LenEq,
+       by rw [post.aux.routeLimitsEq]; exact post.routes6LenEq, post.routes4Eq, post.routes6Eq⟩,
       post.routes4LenEq, post.routes6LenEq, post.routes4Eq, post.routes6Eq, post.aux.routeLimitsEq⟩
 
-#print axioms iface_set_addressing_exact
 #print axioms iface_configure_accepted_readback
 
 end StackGlue.Poll

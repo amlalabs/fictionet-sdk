@@ -34,8 +34,6 @@ theorem stack_copies {link : core.clone.Clone lm.State} {ip : core.clone.Clone i
   have hi := ipCopies x.ip
   simp [Stack.Insts.CoreCloneClone.clone, hl, hi]
 
-theorem addressing_copies : Copies iface.Addressing.Insts.CoreCloneClone := fun _ => rfl
-
 theorem instant_copies : Copies time.Instant.Insts.CoreCloneClone := fun _ => rfl
 
 theorem tcp_handle_copies : Copies sockets.TcpHandle.Insts.CoreCloneClone := fun _ => rfl
@@ -54,10 +52,7 @@ theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
   have hr := IpClone.given_routes_copies x.given_routes
   dsimp only [fictionet_layer_ip.given.GivenAddrs.Insts.CoreCloneClone] at ha
   dsimp only [fictionet_layer_ip.given.GivenRoutes.Insts.CoreCloneClone] at hr
-  have hg : iface.Addressing.Insts.CoreCloneClone.clone x.addressing = ok x.addressing :=
-    addressing_copies x.addressing
-  simp [iface.context.Context.Insts.CoreCloneClone.clone, EntropyProofs.clone_spec, ha, hr, hg,
-    lift]
+  simp [iface.context.Context.Insts.CoreCloneClone.clone, EntropyProofs.clone_spec, ha, hr, lift]
 
 /-- A clone of the interface is the interface, when a clone of its stack is the stack. -/
 theorem interface_copies {stack : core.clone.Clone (stackOn! lm im)} (copies : Copies stack) :

@@ -31,7 +31,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
       ended (proj (entries log)) = false ∧ c.pair = d.toFlow.pair ∧ ourSyns (proj (entries log)) ≠ [] ∧
         ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true →
           Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
-    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    NoSyn codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, live, ends, some_, held⟩ := lost
   have current {P : Inc fictionet_interface_datagrams.IcmpMessage →
       List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop} (is : P c log) :

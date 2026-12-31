@@ -56,7 +56,7 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
     first, -, gave⟩ := public_tcp_connect_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨held, once, runs⟩ := stands.opens_once (early := []) made.grew table stands.reached.tcpLive stands.table.named made minted row read
     split rfl (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) gave
-  have addressing : step.addressing = before.ifaceState.cx.addressing :=
+  have addressing : step.addressing = before.ifaceState.cx.asked :=
     (Library.ok_inj ((public_context_reads _).addressing.symm.trans shown.addressing)).symm.trans
       (by rw [context])
   have away : ¬ NoRemote remote.address := fun no =>

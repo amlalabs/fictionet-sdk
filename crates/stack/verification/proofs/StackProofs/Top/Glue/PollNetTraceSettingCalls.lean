@@ -78,8 +78,8 @@ def AddressesGiven (before : p.Iface) (cidrs : Slice fictionet_core.addresses.Ci
 /-- Putting the routes that wait in force, before the sockets hear of it: the configuration a poll would make first. -/
 def RoutesGiven (before : p.State) (next : p.Iface) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   ∃ link ip, ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now)
-      before.ifaceState.stack next.stack before.ifaceState.cx.addressing true link ip ∧
-    n = m.configured before.ifaceState.cx.addressing (linkCallClock before.ifaceState.stack) link ip ⟨next.stack.ip⟩ ∧
+      before.ifaceState.stack next.stack before.ifaceState.cx.asked true link ip ∧
+    n = m.configured before.ifaceState.cx.asked (linkCallClock before.ifaceState.stack) link ip ⟨next.stack.ip⟩ ∧
     seen = configurationSeen link ip ∧ PublicPollQuiet before (before.withIface next) seen m.udp.log.sends
 
 /-- `sync_sockets` from the sockets of `before`, with the interface's stack at `stack`: nothing when they hold its

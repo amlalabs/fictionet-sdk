@@ -43,7 +43,7 @@ theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (a
     · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩
     · exact .inr ⟨aligned.link, next, aligned.clock⟩
   · have installed := at_.installed
-    unfold InstalledRoutesFrom InstalledContextRoutes at installed ⊢
+    unfold InstalledRoutesFrom at installed ⊢
     simp only [PublicModel.lowerWent] at installed ⊢
     exact installed
 

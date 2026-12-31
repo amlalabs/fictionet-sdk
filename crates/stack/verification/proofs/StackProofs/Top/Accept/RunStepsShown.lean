@@ -51,7 +51,7 @@ theorem run_step {before after : p.State} (call : PublicCall p before after) {m 
     call.ordered reached fun _ => public_call_steps call reached
   obtain ⟨clock, read, device⟩ := run_device call reached ordered.order ordered.native
   refine ⟨⟨⟨shownBy call, clock.micros.val, readIn calls, wroteIn calls, refusedIn calls, deniedBy call,
-    after.ifaceState.cx.addressing⟩, ?_, ?_⟩, next, there⟩
+    after.ifaceState.cx.asked⟩, ?_, ?_⟩, next, there⟩
   · exact ⟨rfl, ⟨clock, read, rfl, device⟩, rfl, StackEffect.addressing_eq _⟩
   · exact ⟨entries, calls, ordered.order, ordered.native, rfl, rfl, rfl⟩
 

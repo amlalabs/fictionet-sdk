@@ -37,7 +37,7 @@ local notation "Memory" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 /-- The host that a poll routes for holds the addresses that the interface shows. -/
 theorem InPoll.nets (here : InPoll before m seen k at_ next) :
     netsOf (ipAdmissionView at_.ifaceState.stack.ip.host).addresses4 =
-      heldBy before.ifaceState.cx.addressing false := by
+      heldBy before.ifaceState.cx.asked false := by
   have held := here.reached.lower.held
   have addresses := held.addrs4
   rw [← held.addressing_of_clear here.applied, here.context] at addresses

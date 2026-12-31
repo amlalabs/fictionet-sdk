@@ -1,5 +1,6 @@
 import LinkLayer.Top.Address6
 import LinkLayer.Top.AssignedKept
+import StackProofs.Top.Accept.AddressingShown
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.LinkOctets
@@ -46,9 +47,9 @@ theorem _root_.StackGlue.Poll.AddressesGiven.adds {before given : p.Iface} {cidr
     (gave : AddressesGiven before cidrs true given m mid taking)
     (gives : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before cidrs = ok (true, given)) {e : LinkConfigEv}
     (here : e ∈ PublicObservation.linkSteps taking) : ∃ time ip,
-      ConfigurationAdds m.base.linkCfg m.linkLog time before.stack given.stack given.cx.addressing true
+      ConfigurationAdds m.base.linkCfg m.linkLog time before.stack given.stack given.cx.asked true
         (PublicObservation.linkSteps taking) ip ∧
-      FitsTables before.stack.link given.cx.addressing := by
+      FitsTables before.stack.link given.cx.asked := by
   rcases gave with ⟨-, -, -, rfl⟩ |
     ⟨_, _, _, _, _, _, listed, split, fits, routed, ⟨-, -, -, rfl⟩ | ⟨-, link, ip, adds, -, rfl⟩⟩
   · cases here
@@ -62,8 +63,8 @@ theorem address_event_given (there : PublicReached p after next) (follows : m.Fo
     (sets : SetsAddress (linkEventOf e)) :
     (∃ asked, shownBy call = .addresses asked true) ∧ ¬ LinkEvNormal e ∧
       ∃ time given link ip, e ∈ link ∧ ConfigurationAdds m.base.linkCfg m.linkLog time before.ifaceState.stack given
-        after.ifaceState.cx.addressing true link ip ∧
-      FitsTables before.ifaceState.stack.link after.ifaceState.cx.addressing := by
+        after.ifaceState.cx.asked true link ip ∧
+      FitsTables before.ifaceState.stack.link after.ifaceState.cx.asked := by
   have direct : ¬ LinkEvNormal e := by
     rintro ⟨own, rfl⟩
     have plain := there.link_own_sets_nothing (own := own) (follows.linkLog ▸ List.mem_append_right _ here)
@@ -108,7 +109,7 @@ private theorem address_event_asked (there : PublicReached p after next)
       ConfigurationAdds m.base.linkCfg m.linkLog time before.ifaceState.stack given step.addressing true link ip ∧
       FitsTables before.ifaceState.stack.link step.addressing := by
   obtain ⟨e, here, rfl⟩ := List.mem_map.mp is
-  rw [← Library.ok_inj shown.addressing, shown.said]
+  rw [shown.addressing_eq, shown.said]
   obtain ⟨accepted, direct, time, given, link, ip, adds⟩ := address_event_given there follows saw here sets
   exact ⟨accepted, e, time, given, link, ip, rfl, direct, adds⟩
 

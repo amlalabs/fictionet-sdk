@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # `configure` returns from every reached state
 
@@ -188,11 +189,10 @@ theorem PublicReached.stack_configure_returns (reached : PublicReached p before 
 /-- The configuration an interface owes returns. -/
 theorem PublicReached.routes_due_returns (reached : PublicReached p before m) :
     ∃ next, iface.InterfaceOf.routes_due p.link.mem p.ip.mem before.ifaceState = ok next := by
-  obtain ⟨⟨_, _⟩, run⟩ := reached.stack_configure_returns before.ifaceState.cx.addressing.v4
-    before.ifaceState.cx.addressing.n4 before.ifaceState.cx.addressing.v6 before.ifaceState.cx.addressing.n6
-    before.ifaceState.cx.addressing.routing
-  unfold iface.InterfaceOf.routes_due
-  rw [run, Std.bind_ok, uncurry_apply_pair]
+  obtain ⟨⟨_, _⟩, run⟩ := reached.stack_configure_returns before.ifaceState.cx.asked.v4
+    before.ifaceState.cx.asked.n4 before.ifaceState.cx.asked.v6 before.ifaceState.cx.asked.n6
+    before.ifaceState.cx.asked.routing
+  rw [StackEffect.routes_due_eq, run, Std.bind_ok, uncurry_apply_pair]
   exact ⟨_, rfl⟩
 
 /-- An interface takes or refuses any list from every reached state: `of`, `split` and `routing`

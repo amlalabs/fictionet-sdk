@@ -5,6 +5,8 @@ import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollStackConstructorConfigured
 import FictionetStack.Groups.iface_InterfaceOf_routes_due
+import StackProofs.Effect.Iface.Asked
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # The configuration generation of the stack
 
@@ -107,7 +109,7 @@ theorem iface_configure_preserves_config_gen_marked {s s' : ifaceOn! lm im}
   obtain ⟨⟨b, st'⟩, hSt, hTail⟩ := Library.bind_ok_inv hCfg
   have hM := stack_configure_preserves_config_gen_marked hBefore hSt
   change (if b = true then
-      ok (true, { s with cx := { s.cx with addressing := addr }, changed := false, stack := st' })
+      ok (true, { s with changed := false, stack := st' })
     else ok (false, { s with stack := st' })) = ok (applied, s') at hTail
   cases b with
   | false =>
@@ -119,26 +121,17 @@ theorem iface_configure_preserves_config_gen_marked {s s' : ifaceOn! lm im}
     obtain ⟨_, rfl⟩ := hTail
     exact hM
 
-/-- Public `InterfaceOf.set_addressing` leaves `stack` (and its marked
-`config_gen`) untouched while setting `changed = true` and replacing
-`cx.addressing`. -/
-theorem iface_set_addressing_fields {s s' : ifaceOn! lm im} {addr : iface.Addressing}
-    (hSet : iface.InterfaceOf.set_addressing lm.mem im.mem s addr = ok s') :
-    s' = { s with cx := { s.cx with addressing := addr }, changed := true } := by
-  unfold iface.InterfaceOf.set_addressing at hSet
-  exact (Library.ok_inj hSet).symm
-
 /-- `InterfaceOf.routes_due` clears `changed`, applies `Stack.configure` to
-`cx.addressing`, and preserves `StackConfigGenMarked`. -/
+`cx.asked`, and preserves `StackConfigGenMarked`. -/
 theorem iface_routes_due_preserves_config_gen_marked {s s' : ifaceOn! lm im}
     (hBefore : StackConfigGenMarked s.stack.config_gen)
     (hDue : iface.InterfaceOf.routes_due lm.mem im.mem s = ok s') :
     s'.changed = false ∧ s'.cx = s.cx ∧ s'.now = s.now ∧
     ∃ applied,
-      Stack.configure lm.mem im.mem s.stack s.cx.addressing.v4 s.cx.addressing.n4
-        s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (applied, s'.stack) ∧
+      Stack.configure lm.mem im.mem s.stack s.cx.asked.v4 s.cx.asked.n4
+        s.cx.asked.v6 s.cx.asked.n6 s.cx.asked.routing = ok (applied, s'.stack) ∧
       StackConfigGenMarked s'.stack.config_gen := by
-  unfold iface.InterfaceOf.routes_due at hDue
+  rw [StackEffect.routes_due_eq] at hDue
   obtain ⟨⟨applied, st'⟩, hCfg, hTail⟩ := Library.bind_ok_inv hDue
   cases Library.ok_inj hTail
   exact ⟨rfl, rfl, rfl, applied, hCfg, stack_configure_preserves_config_gen_marked hBefore hCfg⟩

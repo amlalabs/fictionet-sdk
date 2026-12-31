@@ -23,7 +23,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
   {r : Records} {step : Step}
 
 theorem CallRan.source_assigned (c : CallRan o s n call m next seen entries calls items g r step)
-    (same : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (same : after.ifaceState.cx.asked = before.ifaceState.cx.asked)
     (quiet : ∀ e ∈ PublicObservation.linkSteps seen, e.request6 = none)
     {past later : List IpNativeRoutedEv} (split : PublicObservation.ipSteps seen = past ++ later) {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix (m.ipLog ++ past) st) {a : U128}

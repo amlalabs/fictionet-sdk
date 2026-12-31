@@ -99,9 +99,9 @@ theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : address
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool}
     {slot : Usize} {port : U16}
     (run : sockets.tcp_calls.active_ends lm.mem im.mem cx stack remote from_ = ok (.Ok (source, drawn)))
-    (holds : Stack.source_for lm.mem im.mem stack remote.address = ok (some source) → HoldsNow cx.addressing source)
+    (holds : Stack.source_for lm.mem im.mem stack remote.address = ok (some source) → HoldsNow cx.asked source)
     (chosen : drawn = true → port ≠ 0#u16) (fixed : drawn = false → port = from_.port) :
-    ConnectsTo cx.addressing remote from_ (.OpenActive slot source port remote.address remote.port) := by
+    ConnectsTo cx.asked remote from_ (.OpenActive slot source port remote.address remote.port) := by
   obtain ⟨address, family, rfl⟩ := active_ends_chosen run
   refine ⟨slot, source, port, rfl, ?_, family, ?_, fun asked => fixed (decide_eq_false asked)⟩
   · cases named : from_.address <;> rw [named] at address

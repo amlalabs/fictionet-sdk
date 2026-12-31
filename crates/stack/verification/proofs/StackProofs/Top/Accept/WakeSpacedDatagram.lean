@@ -48,11 +48,11 @@ first hop of that path is one from each source the datagram may go from. -/
 theorem datagram_waits_at_rest (stood : Stood codeOffsets s n state m g r) {from_ clock : Int}
     (rest : AtRest state (msOf clock)) {slot : Usize} {x : Nat × Datagram} {others : List (Nat × Datagram)}
     (first : waiting r slot = x :: others) {hop : List UInt8}
-    (source : ∃ a, GoesFrom s r state.ifaceState.cx.addressing x.2 a ∧ HasSource s r (ipAddrOf a))
-    (goes : ∀ a, GoesFrom s r state.ifaceState.cx.addressing x.2 a → HasSource s r (ipAddrOf a) →
+    (source : ∃ a, GoesFrom s r state.ifaceState.cx.asked x.2 a ∧ HasSource s r (ipAddrOf a))
+    (goes : ∀ a, GoesFrom s r state.ifaceState.cx.asked x.2 a → HasSource s r (ipAddrOf a) →
       GoesTo s r (msOf from_) (pathOf (ipAddrOf a) (ipAddrOf x.2.to_.remote.address) 0) hop) :
     ∃ path, WaitsForHop s r (msOf clock) path ∧ ∀ other, GoesTo s r (msOf from_) path other →
-      ∀ a, GoesFrom s r state.ifaceState.cx.addressing x.2 a → HasSource s r (ipAddrOf a) →
+      ∀ a, GoesFrom s r state.ifaceState.cx.asked x.2 a → HasSource s r (ipAddrOf a) →
         GoesTo s r (msOf from_) (pathOf (ipAddrOf a) (ipAddrOf x.2.to_.remote.address) 0) other := by
   have specified {a} := not_unspecified_of_holdsNow stood.with_.reached.lower.held.context (a := a)
   obtain ⟨a, goesFrom, has⟩ := source

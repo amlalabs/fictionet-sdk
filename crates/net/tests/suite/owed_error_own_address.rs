@@ -62,7 +62,6 @@ fn an_owed_error_goes_to_the_host_once_it_holds_the_destination() {
     net.set_routes(&[Route {
         cidr: Cidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
         via_router: Address::V4([10, 0, 0, 254]),
-        preferred_until: None,
         expires_at: None,
     }])
     .unwrap();
@@ -108,7 +107,6 @@ fn an_error_for_the_host_behind_one_that_waits_is_due_until_it_is_delivered() {
         let route = |to: [u8; 4], len, via_router| Route {
             cidr: Cidr::new(Address::V4(to), len).unwrap(),
             via_router,
-            preferred_until: None,
             expires_at: None,
         };
         net.set_routes(&[

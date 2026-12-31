@@ -85,7 +85,7 @@ private abbrev default4 : given.GivenRoute → Bool :=
   IpGiven.isDefault (.V4 (Array.repeat 4#usize 0#u8))
 
 private theorem isDefault_v4 (via : Std.Array U8 4#usize) : IpGiven.isDefault (.V4 via) = default4 := by
-  funext ⟨⟨net, _⟩, router, _, _⟩
+  funext ⟨⟨net, _⟩, router, _⟩
   cases net <;> cases router <;> rfl
 
 /-- One of the routes `all` goes at the end of the rows, or is their only default route and stands in no row. -/
@@ -100,7 +100,7 @@ private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (all :
     obtain ⟨z, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := table.routes4_len) (y := 1#usize) (by scalar_tac))
     rw [IpGiven.succ_ok _ room] at run
     rw [Library.ok_inj run, value]; rfl
-  obtain ⟨⟨net, len⟩, via, pref, expires⟩ := r
+  obtain ⟨⟨net, len⟩, via, expires⟩ := r
   cases net <;> cases via <;> simp only [IpGiven.routeStep, rowOf, room, ↓reduceIte]
   case V4.V4 net via =>
     split_ifs with default
@@ -152,7 +152,7 @@ private theorem holds_routing (own : List fictionet_core.addresses.Cidr) {all : 
 private theorem rowOf_reads {r : given.GivenRoute} {row : routes.Route4} (is : rowOf r = some row) :
     row.prefix_len = r.cidr.length ∧ row.gateway.val = valueOf r.via_router ∧
       row.expires_at = IpGiven.expiry r.expires_at := by
-  obtain ⟨⟨net, len⟩, via, pref, expires⟩ := r
+  obtain ⟨⟨net, len⟩, via, expires⟩ := r
   cases net <;> cases via <;> cases is
   exact ⟨rfl, rfl, rfl⟩
 
@@ -170,7 +170,7 @@ private theorem never_expires {now : Nat} (soon : now < U64.max) : now < (IpGive
 private theorem matches_iff {r : given.GivenRoute} {row : routes.Route4} (is : rowOf r = some row) {clock : Int}
     (soon : clock.toNat / 1000 < U64.max) (dst : U32) :
     routeMatches4 (clock.toNat / 1000) dst.bv (toSpecRoute4 row) ↔ Leads clock dst.val r := by
-  obtain ⟨⟨net, len⟩, via, pref, expires⟩ := r
+  obtain ⟨⟨net, len⟩, via, expires⟩ := r
   cases net <;> cases via <;> cases is
   rename_i net via
   have live : clock.toNat / 1000 < (IpGiven.expiry expires).val ↔

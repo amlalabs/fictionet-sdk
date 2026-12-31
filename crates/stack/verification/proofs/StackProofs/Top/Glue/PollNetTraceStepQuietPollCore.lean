@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinParts
 /-! # Quiet Link and IP event predicate for public poll steps
 
 Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`), or in
-what new addresses tell the sockets and IP, leaves `cx.addressing` unchanged, never turns a clean
+what new addresses tell the sockets and IP, leaves `cx.asked` unchanged, never turns a clean
 `changed = false` interface dirty, emits no IP setting event and only normal Link
 events, and attributes every IP configuration commit to a deferred `routes_due` call.
 Such a configuration has the addresses Link holds, so it sets nothing there.
@@ -65,7 +65,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
     (seen : List (PublicObservation p)) (prior : List PublicUdpSend)
     (told : Prop := SocketsMarked after.sockets) : Prop where
   changed : after.ifaceState.changed = true → before.ifaceState.changed = true
-  addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing
+  addressing : after.ifaceState.cx.asked = before.ifaceState.cx.asked
   noIpSetting : ∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)
   linkNormal : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e
   /-- A commit is that of the deferred configuration, which ran at a reached state with the addressing owed, on the
@@ -75,7 +75,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
     ∃ (timed : p.State) (m : PublicModel p) (configured : p.Iface),
       PublicReached p timed m ∧
       iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed.ifaceState = ok configured ∧
-      timed.ifaceState.cx.addressing = before.ifaceState.cx.addressing ∧
+      timed.ifaceState.cx.asked = before.ifaceState.cx.asked ∧
       timed.ifaceState.stack.last_now = after.ifaceState.stack.last_now ∧
       ch = commitOf (clocked timed.ifaceState.stack) configured.stack
   noUserCall : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
@@ -87,7 +87,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {prior : List PublicUdpSend} {told : Prop}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
-    (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (haddr : after.ifaceState.cx.asked = before.ifaceState.cx.asked)
     (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvSetsNothing e)
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
     (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed)
@@ -109,7 +109,7 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
 theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {prior : List PublicUdpSend} {told : Prop}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
-    (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (haddr : after.ifaceState.cx.asked = before.ifaceState.cx.asked)
     (hip : PublicObservation.ipSteps seen = [])
     (hlink : PublicObservation.linkSteps seen = [])
     (heard : SocketsMarked before.sockets ∨ ¬ PublicUnheard seen → told)

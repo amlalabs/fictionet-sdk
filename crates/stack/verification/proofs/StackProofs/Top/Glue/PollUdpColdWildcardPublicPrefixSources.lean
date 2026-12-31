@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollBuilderOrderInit
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # Valid UDP sources at the first socket sync
 
@@ -104,7 +105,7 @@ theorem IpNativeUnifiedRel.first_poll_sources
     exact ⟨timedValid, [], by simpa using timedIp⟩
   | true =>
     simp only [changed, ↓reduceIte] at routes
-    unfold iface.InterfaceOf.routes_due at routes
+    rw [StackEffect.routes_due_eq] at routes
     obtain ⟨⟨applied, stack⟩, wrote, routes⟩ := Library.bind_ok_inv routes
     cases Library.ok_inj routes
     exact timedIp.stack_configure_sources timedValid wrote

@@ -94,16 +94,16 @@ theorem tcpSockets_connect_keeps_addressing_and_mtu
     {h : sockets.TcpHandle} {remote : addresses.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote ep = ok (res, ts', i')) :
-    i'.cx.device_ip_mtu = i.cx.device_ip_mtu ∧ i'.cx.addressing = i.cx.addressing :=
+    i'.cx.device_ip_mtu = i.cx.device_ip_mtu ∧ i'.cx.asked = i.cx.asked :=
   have moved := StackEffect.tcpSockets_connect_frame run
-  ⟨congrArg (·.cx.device_ip_mtu) moved, congrArg (·.cx.addressing) moved⟩
+  ⟨congrArg (·.cx.device_ip_mtu) moved, congrArg (·.cx.asked) moved⟩
 
 /-- `EmptySixFitContext` is preserved whenever `device_ip_mtu` and `addressing`
 are unchanged. -/
 theorem emptySixFitContext_of_eq {cx cx' : iface.context.Context}
     (hCtx : EmptySixFitContext cx)
     (hMtu : cx'.device_ip_mtu = cx.device_ip_mtu)
-    (hAddr : cx'.addressing = cx.addressing) :
+    (hAddr : cx'.asked = cx.asked) :
     EmptySixFitContext cx' := by
   unfold EmptySixFitContext
   rw [hMtu, hAddr]

@@ -157,7 +157,6 @@ impl Ours {
             let route = Route {
                 cidr: Cidr::new(address(to), len).expect("a prefix"),
                 via_router: address(via),
-                preferred_until: None,
                 expires_at: None,
             };
             (port, route)

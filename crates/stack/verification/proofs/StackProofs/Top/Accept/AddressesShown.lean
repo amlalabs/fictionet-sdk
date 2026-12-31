@@ -6,8 +6,8 @@ import StackProofs.Effect.Iface.Addresses
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicContextKept
-import StackProofs.Top.Glue.PollPublicAddressesHeld
 import StackProofs.Top.Glue.PollSetIpAddrsShown
+import StackProofs.Top.Accept.AddressingShown
 import StackProofs.Top.Accept.GivenAsked
 
 /-! # The interface shows the addresses the program gave
@@ -15,12 +15,9 @@ import StackProofs.Top.Accept.GivenAsked
 `SettingsAsked.addresses`: after a `set_ip_addrs` that answers yes the interface shows the addresses of
 the call, each family in the order given, and after every other call the ones it showed before.
 
-`AddrsHeld.shown` says it for one public call and every step it shows (`StepOf`), from a state whose interface
-holds the addresses it was given (`AddressesHeld`) and a ledger that knows them (`AddrsHeld`). `AddrsHeld.start` gives it when the stack is made and `AddrsHeld.step`
+`AddrsHeld.shown` says it for one public call and every step it shows (`StepOf`), from a ledger that knows the addresses
+of the interface before it (`AddrsHeld`). `AddrsHeld.start` gives it when the stack is made and `AddrsHeld.step`
 after every public call, for every ledger `Program.after` gives.
-
-`set_routes` makes the interface's addressing again from the addresses it was given last, which `AddressesHeld`
-says it still holds.
 
 The other fields of `SettingsAsked` are NOT proved here. -/
 
@@ -45,21 +42,20 @@ theorem SettingsAsked.addressesShown {s : Settings} {g : Program} {r more : Reco
 
 /-- The ledger knows the addresses the interface holds. -/
 structure AddrsHeld (cx : iface.context.Context) (g : Program) : Prop where
-  known : g.addrs = heldBy cx.addressing
+  known : g.addrs = heldBy cx.asked
 
 variable {p : PublicProfile}
 
 /-- **The addresses after one public call.** The interface shows those of a `set_ip_addrs` that answered yes, and
 after every other call the ones before. -/
-theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State} (call : PublicCall p before after)
-    (held : AddressesHeld before.ifaceState.cx) :
-    ∀ v6, heldBy after.ifaceState.cx.addressing v6 = (match shownBy call with
+theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State} (call : PublicCall p before after) :
+    ∀ v6, heldBy after.ifaceState.cx.asked v6 = (match shownBy call with
       | .addresses asked true => askedOf asked v6
-      | _ => heldBy before.ifaceState.cx.addressing v6) := by
+      | _ => heldBy before.ifaceState.cx.asked v6) := by
   have kept := call.context_kept
   cases call with
   | setIpAddrs cidrs answer next _ ran =>
-    change ∀ v6, heldBy next.cx.addressing v6 = _
+    change ∀ v6, heldBy next.cx.asked v6 = _
     obtain ⟨given, gives, context⟩ := set_ip_addrs_context ran
     rw [context]
     rcases set_ip_addrs_made gives with
@@ -84,7 +80,7 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
             cases Library.ok_inj (listed'.symm.trans listed)
             exact same
         intro family
-        show heldBy given.cx.addressing family = askedOf cidrs.val family
+        show heldBy given.cx.asked family = askedOf cidrs.val family
         rw [(set_ip_addrs_shown gives listed split routed).1]
         cases family
         · simp only [heldBy, Bool.false_eq_true, ↓reduceIte]
@@ -94,25 +90,20 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
           rw [six, taken]
           exact sixes_asked cidrs.val
   | setRoutes routes answer next ran =>
-    change ∀ v6, heldBy next.cx.addressing v6 = heldBy before.ifaceState.cx.addressing v6
-    rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, split, -, -, rfl⟩
+    change ∀ v6, heldBy next.cx.asked v6 = heldBy before.ifaceState.cx.asked v6
+    rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, -, -, rfl⟩
     · exact fun _ => rfl
-    · cases Library.ok_inj (held.asGiven.symm.trans split)
-      exact fun _ => rfl
-  | _ => exact fun _ => congrArg (heldBy ·.addressing _) kept
-
-/-- What a step shows of the addresses is what the interface holds after the call. -/
-theorem StepOf.addressing_eq {before after : p.State} {call : PublicCall p before after} {step : Step}
-    (shown : StepOf call step) : step.addressing = after.ifaceState.cx.addressing :=
-  (Library.ok_inj shown.addressing).symm
+    · have routed (a : iface.Addressing) (routing) (v6) : heldBy { a with routing } v6 = heldBy a v6 := rfl
+      exact fun v6 => (congrArg (heldBy · v6) (before.ifaceState.cx.asked_routes _)).trans (routed ..)
+  | _ => exact fun _ => congrArg (heldBy ·.asked _) kept
 
 /-- **The clause for one public call.** -/
 theorem AddrsHeld.shown {before after : p.State} {call : PublicCall p before after} {g : Program} {step : Step}
-    (held : AddressesHeld before.ifaceState.cx) (ledger : AddrsHeld before.ifaceState.cx g)
+    (ledger : AddrsHeld before.ifaceState.cx g)
     (shown : StepOf call step) : AddressesShown g step := by
   intro v6
   rw [shown.addressing_eq, shown.said, ledger.known]
-  exact call.addresses_after held v6
+  exact call.addresses_after v6
 
 /-- **After every public call** the ledger knows the addresses the interface holds. -/
 theorem AddrsHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
@@ -128,7 +119,7 @@ theorem AddrsHeld.start {initial : p.State} (start : PublicNetStart p initial) {
   refine ⟨?_⟩
   rw [none_, same, made.1]
   funext v6
-  cases v6 <;> simp [heldBy, iface.Addressing.NONE]
+  cases v6 <;> simp [heldBy, StackEffect.noAddressing]
 
 #print axioms AddrsHeld.shown
 #print axioms AddrsHeld.step

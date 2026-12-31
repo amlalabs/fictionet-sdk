@@ -27,7 +27,6 @@ namespace fictionet_net
 structure iface.types.Route where
   cidr : fictionet_core.addresses.Cidr
   via_router : fictionet_core.addresses.Address
-  preferred_until : Option fictionet_stack.time.Instant
   expires_at : Option fictionet_stack.time.Instant
 
 /-- [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::Route}::clone]:

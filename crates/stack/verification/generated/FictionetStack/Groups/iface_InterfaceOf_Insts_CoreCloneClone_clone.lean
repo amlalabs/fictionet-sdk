@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
-public import FictionetStack.Groups.iface_context_Context_Insts_CoreCloneClone_clone
+public import FictionetStack.Groups.iface_context_Context
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.iface_InterfaceOf
 public section

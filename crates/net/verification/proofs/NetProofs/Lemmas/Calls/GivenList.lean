@@ -17,7 +17,6 @@ times in microseconds. -/
 def givenRoute (route : fictionet_net.iface.types.Route) : fictionet_layer_ip.given.GivenRoute :=
   { cidr := route.cidr
     via_router := route.via_router
-    preferred_until := route.preferred_until.map (·.micros)
     expires_at := route.expires_at.map (·.micros) }
 
 theorem micros_of_eq (t : Option time.Instant) : fictionet_net.iface.micros_of t = ok (t.map (·.micros)) := by

@@ -79,7 +79,6 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     net.set_routes(&ROUTERS.map(|router| Route {
         cidr: Cidr::new(behind(router), 48).unwrap(),
         via_router: link_local(router),
-        preferred_until: None,
         expires_at: None,
     }))
     .unwrap();

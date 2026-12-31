@@ -14,14 +14,14 @@ namespace StackAccept
 program gave.** -/
 theorem _root_.StackGlue.Poll.PublicLowerReached.hasSettings {p : PublicProfile} {face : p.Iface} {m : PublicModel p}
     (reached : PublicLowerReached p face m) (clear : face.changed = false) :
-    HasSettings face.stack (heldBy face.cx.addressing false) face.cx.given_routes.list := by
+    HasSettings face.stack (heldBy face.cx.asked false) face.cx.given_routes.list := by
   have held := reached.held
   have addresses := held.addrs4
   have gateway := held.gateway4
   have broadcasts := held.link.broadcasts
-  have rows := (InstalledContextRoutes.requested reached.installed (congrArg Prod.snd reached.table_limits)).1
+  have rows := (InstalledRoutesFrom.requested reached.installed (congrArg Prod.snd reached.table_limits)).1
   rw [← held.addressing_of_clear clear] at addresses gateway broadcasts rows
-  have table := Library.ok_inj ((IpGiven.given_routes_routing_spec _ _).symm.trans held.context.routed)
+  have table := Library.ok_inj ((IpGiven.given_routes_routing_spec _ _).symm.trans face.cx.asked_routed)
   exact {
     held := by rw [addresses]; rfl
     sizes := addresses ▸ fun e there => Nat.le_of_not_lt fun long => held.context.valid e there (.inl long)

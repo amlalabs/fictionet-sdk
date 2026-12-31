@@ -199,9 +199,9 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
       next.turn = .First ∧ BareIpLoopbackLowerIdle next ∧
       next.link.receive_limit = core.num.Usize.MAX ∧ Stack.sync_link_due lm.mem im.mem next = ok next := by
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
-  have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+  have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing StackEffect.noAddressing; rfl
   have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
-    unfold bareIpLoopbackAddressing iface.Addressing.NONE
+    unfold bareIpLoopbackAddressing StackEffect.noAddressing
     rfl
   have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost im) = s.ip.host := by
     rw [← fresh.host4Empty]
@@ -432,7 +432,7 @@ theorem bare_ip_loopback_interface_configure (room : StackEffect.LinkRoom arenas
       iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize ⟨[], none⟩ stamp =
         ok (some s, ⟨[], none⟩) ∧
       iface.InterfaceOf.give_ip_addrs lm.mem im.mem s bareIpLoopbackCidrs = ok (true, next) ∧
-      next.cx.addressing = bareIpLoopbackAddressing ∧ next.cx.device_ip_mtu = 1500#u32 ∧
+      next.cx.asked = bareIpLoopbackAddressing ∧ next.cx.device_ip_mtu = 1500#u32 ∧
       next.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.stack.link.medium = .Ip ∧
       next.stack.ip.host.v4_len = 1#usize ∧
       next.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
@@ -450,14 +450,12 @@ theorem bare_ip_loopback_interface_configure (room : StackEffect.LinkRoom arenas
     bare_ip_loopback_stack_configure s.stack _ rfl
       (bare_ip_loopback_fresh s sources ports ipv4Ids stamp make mtu).after_clock
   have configured : iface.InterfaceOf.configure lm.mem im.mem s bareIpLoopbackAddressing =
-      ok (true, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack }) := by
+      ok (true, { s with changed := false, stack }) := by
     unfold iface.InterfaceOf.configure
     exact thenOk setup rfl
-  obtain ⟨kept, setRun⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
+  obtain ⟨kept, setRun, asked⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
     (iface_new_given_routes make) configured
-  let installed : ifaceOn! lm im :=
-    { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := stack }
-  refine ⟨s, { installed with cx := { installed.cx with given_addrs := kept } }, make, setRun, rfl, mtu, localSource, medium, one, head, copiedHead, limits,
+  refine ⟨s, { s with cx := { s.cx with given_addrs := kept }, changed := false, stack }, make, setRun, asked, mtu, localSource, medium, one, head, copiedHead, limits,
     (iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s make).nowEq, rfl, generation,
     noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩
 

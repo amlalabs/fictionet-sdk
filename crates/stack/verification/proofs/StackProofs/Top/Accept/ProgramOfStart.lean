@@ -45,7 +45,7 @@ theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : M
     {m : PublicModel p} (made : p.InitialModel start m) (reached : PublicReached p state m) :
     ProgramOf codeOffsets s state { limit := s.receiveLimit, now := s.started } {} := by
   have held : SettingsHeld state { limit := s.receiveLimit, now := s.started } := .start run.asked made reached
-  have noAddress : state.ifaceState.cx.addressing = iface.Addressing.NONE := by
+  have noAddress : state.ifaceState.cx.asked = StackEffect.noAddressing := by
     rw [start.iface]; exact (StackEffect.iface_new_addresses start.ifaceNew).1
   have fields := socket_set_new_fields start.socketsNew
   have noTcpNamed : ∀ h e, ¬ TcpNamed state.sockets h e := by
@@ -89,10 +89,10 @@ theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : M
       limit := held.limit
       anyIp := held.anyIp
       now := ⟨state.ifaceState.now, StackEffect.interface_now_eq _, by rw [made.now]; exact run.asked.started⟩
-      addrs := ⟨_, rfl, by
+      addrs := ⟨_, StackEffect.addressing_eq _, by
         rw [noAddress]
         funext v6
-        cases v6 <;> simp [heldBy, iface.Addressing.NONE]⟩
+        cases v6 <;> simp [heldBy, StackEffect.noAddressing]⟩
       given := held.givenOf
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }

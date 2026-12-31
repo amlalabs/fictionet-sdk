@@ -2,6 +2,8 @@ import IpLayer.Top.Given.Lists
 import IpLayer.Top.Given.Split
 import IpLayer.Top.HostAddresses
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Effect.GivenReads
+import StackProofs.Effect.Iface.Asked
 
 /-! # The addresses a program gives, as IP holds them and as the text reads them
 
@@ -40,6 +42,17 @@ theorem split_takes {a : given.GivenAddrs} {v4 n4 v6 n6}
   obtain ⟨_, _, _, _, ran, four, -, -, six, -⟩ := IpGiven.given_addrs_split_spec a
   cases Library.ok_inj (ran.symm.trans split)
   exact ⟨four, six⟩
+
+/-- The addresses an interface is asked for are those of the list it reads back, by family. -/
+theorem heldBy_asked {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory} (on : ifaceOn! lm im) :
+    ∃ cidrs, iface.InterfaceOf.ip_addrs lm.mem im.mem on = ok cidrs ∧ ∀ v6, heldBy on.cx.asked v6 = askedOf cidrs.val v6 := by
+  obtain ⟨cidrs, read, given_⟩ := StackEffect.interface_ip_addrs_reads on
+  obtain ⟨four, six⟩ := split_takes on.cx.asked_split
+  refine ⟨cidrs, read, fun v6 => ?_⟩
+  rw [given_]
+  cases v6
+  · exact (congrArg (List.map _) four).trans (fours_asked _)
+  · exact (congrArg (List.map _) six).trans (sixes_asked _)
 
 /-- The list `GivenAddrs::of` keeps is the one given. -/
 theorem given_list {cidrs : Slice fictionet_core.addresses.Cidr} {addrs : given.GivenAddrs}

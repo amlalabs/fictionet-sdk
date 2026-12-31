@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Top.Glue.PollPublicPollEquations
+import StackProofs.Effect.Iface.RoutesDue
 
 /-! # The polls that read no frame keep what every IP call outside a frame keeps
 
@@ -48,7 +49,7 @@ private theorem ConfigureKeepsIp.routes_due (configure : ConfigureKeepsIp lm im 
     (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem im.mem before else ok before) = ok after) :
     IpKept P before.stack.ip after.stack.ip := by
   split at ran
-  · unfold iface.InterfaceOf.routes_due at ran
+  · rw [StackEffect.routes_due_eq] at ran
     obtain ⟨⟨_, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
     have kept := configure _ _ _ _ _ _ _ _ configured
     cases Library.ok_inj ran

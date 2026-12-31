@@ -17,11 +17,11 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 /-- The oldest datagram of a slot waits for the next hop of its path, or for its source. -/
 theorem datagrams_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ slot x others, waiting r slot = x :: others →
-      (∃ from_, GoesFrom s r state.ifaceState.cx.addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
+      (∃ from_, GoesFrom s r state.ifaceState.cx.asked x.2 from_ ∧ WaitsForHop s r (msOf clock)
           (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
-        Tentative s r state.ifaceState.cx.addressing x.2.source ∨
-        (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy state.ifaceState.cx.addressing true) ≠ [] ∧
-          ∀ c ∈ heldBy state.ifaceState.cx.addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
+        Tentative s r state.ifaceState.cx.asked x.2.source ∨
+        (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy state.ifaceState.cx.asked true) ≠ [] ∧
+          ∀ c ∈ heldBy state.ifaceState.cx.asked true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
         WaitsByAnyIp s r (msOf clock) x.2 := by
   intro slot x others head
   cases family : isV6 x.2.source with

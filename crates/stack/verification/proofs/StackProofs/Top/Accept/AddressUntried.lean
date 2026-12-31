@@ -20,7 +20,7 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {a : Std.Arra
 
 /-- **An address that the interface did not show** is untried after the call that gives it. -/
 theorem set_ip_addrs_untried (reached : PublicReached p state m) (ethernet : m.base.medium = .Ethernet)
-    (new : ¬ HoldsNow state.ifaceState.cx.addressing (.V6 a)) {cidrs : Slice fictionet_core.addresses.Cidr} {next : p.Iface}
+    (new : ¬ HoldsNow state.ifaceState.cx.asked (.V6 a)) {cidrs : Slice fictionet_core.addresses.Cidr} {next : p.Iface}
     {told : p.Sockets} (ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.ip.mem p.tcp p.udp state.ifaceState cidrs state.sockets =
       ok (true, next, told)) : Untried (core.num.U128.from_be_bytes a) next.stack.link := by
   have start : Untried (core.num.U128.from_be_bytes a) state.ifaceState.stack.link := by

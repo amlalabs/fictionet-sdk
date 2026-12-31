@@ -65,7 +65,7 @@ private theorem spares_marked (stand : AssignedStand before m) (reached : Public
     (there : PublicReached p (before.withIface given) mid)
     (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
     (gives : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, given))
-    (held : HeldIn given.stack.ip (heldBy given.cx.addressing)) {st : IpEvolvedState}
+    (held : HeldIn given.stack.ip (heldBy given.cx.asked)) {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix mid.ipLog st)
     (marked : Marked st.q.six (natBytes 16 a.val)) : ∀ e ∈ PublicObservation.linkSteps taking, Spares (ip6Of a) e := by
   have follows := gave.follows
@@ -75,7 +75,7 @@ private theorem spares_marked (stand : AssignedStand before m) (reached : Public
   | directRequest6 =>
     cases is
     obtain ⟨_, _, adds, -⟩ := gave.adds gives here
-    have there_ : a ∈ (requested6 given.cx.addressing).map (·.address) := by
+    have there_ : a ∈ (requested6 given.cx.asked).map (·.address) := by
       have now := (reached_ip there).in_force (by rw [follows.base]; exact runs)
       obtain ⟨entry, inside, named, -⟩ := marked
       obtain ⟨e, same, shown⟩ := ((heldIn_rules now.addresses4 now.addresses6).1 held).sixes _ (List.mem_map_of_mem inside)
@@ -141,7 +141,7 @@ private theorem AssignedStand.taken (stand : AssignedStand before m) (reached : 
     (there : PublicReached p (before.withIface given) mid)
     (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
     (gives : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, given))
-    (held : HeldIn given.stack.ip (heldBy given.cx.addressing)) (ethernet : m.base.medium = .Ethernet) :
+    (held : HeldIn given.stack.ip (heldBy given.cx.asked)) (ethernet : m.base.medium = .Ethernet) :
     AssignedStand (before.withIface given) mid where
   told := reached.given_owes_no_report ethernet stand.told gives
   assigned st runs a marked := by
@@ -152,7 +152,7 @@ private theorem AssignedStand.taken (stand : AssignedStand before m) (reached : 
 
 theorem AssignedStand.step {call : PublicCall p before after} (stand : AssignedStand before m)
     (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
-    (saw : call.Saw m next seen) (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing))
+    (saw : call.Saw m next seen) (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.asked))
     (ethernet : m.base.medium = .Ethernet) : AssignedStand after next where
   told := call.owes_no_report reached ethernet stand.told
   assigned st runs a marked := by

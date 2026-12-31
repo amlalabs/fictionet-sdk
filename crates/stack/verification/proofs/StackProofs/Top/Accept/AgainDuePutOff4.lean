@@ -22,7 +22,7 @@ theorem put_off_again_bare (stood : Stood codeOffsets s n state m g r) (rest : A
     (dialled : d ∈ g.dials) (bare : s.medium = .Ip) (runs : ¬ Over codeOffsets s r d.nm)
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId d.nm)) :
-    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+    NoSyn codeOffsets s r g False state.ifaceState.cx.asked clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, over | ⟨ends, _⟩⟩ := stood.with_.dial_now dialled
   · exact (runs ⟨cs, c, log, named, reads, now, took, over⟩).elim
   have current : ConnectionNow codeOffsets s r d.nm fun c' _ => c' = c :=

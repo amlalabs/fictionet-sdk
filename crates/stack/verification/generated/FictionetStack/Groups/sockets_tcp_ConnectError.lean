@@ -6,7 +6,7 @@ public import FictionetCore.Groups.addresses_Endpoint
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
-public import FictionetStack.Groups.iface_Addressing
+public import FictionetStack.Groups.iface_context_Context
 public import FictionetStack.Groups.iface_context_Context_directed_broadcast_loop
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
 public import FictionetStack.Groups.Lookups
