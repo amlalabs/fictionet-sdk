@@ -1,3 +1,4 @@
+import DnsEngine.Record.Resolver.OwnMemory
 import DnsEngine.Top.Resolver.Answered
 import DnsEngine.Top.Resolver.BuildReturns
 import DnsEngine.Top.Resolver.Calls
@@ -14,6 +15,7 @@ import DnsEngine.Top.Resolver.Reply
 import DnsEngine.Top.Resolver.RoundTrip
 import DnsEngine.Top.Resolver.SendUdp
 import DnsEngine.Top.Resolver.Wakes
+import DnsEngine.Top.Responder.Names
 import StatementPin
 
 /-! The pins of the release theorems about a DNS resolver: for each file that has a part of their text, the hash of the definitions they rest
@@ -350,3 +352,75 @@ DnsEngine.Top.Resolver.QueryWire 18246838298361463509
 -/
 #guard_msgs in
 #statement_pin DnsQueryWire.query_wire_rfc
+
+/-! What the premises of these theorems are met by: the memories that a program can give, and every `Name` that it can have. -/
+
+/--
+info: DnsEngine.Record.Build 14222084269887555361
+DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.OwnMemory 6346186829573369787
+DnsEngine.Record.Responder.Arena 5291432709762058162
+-/
+#guard_msgs in
+#statement_pin DnsResolver.sliceMemory_lawful
+
+/--
+info: DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.OwnMemory 17598017301910437931
+DnsEngine.Record.Responder.Arena 5291432709762058162
+-/
+#guard_msgs in
+#statement_pin DnsResolver.arrayMemory_lawful
+
+/--
+info: DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.OwnMemory 13580475565551646116
+DnsEngine.Record.Responder.Arena 5291432709762058162
+-/
+#guard_msgs in
+#statement_pin DnsResolver.owned_lawful
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Responder.Names 12537480268812390181
+-/
+#guard_msgs in
+#statement_pin DnsResponderNames.root_ok
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Responder.Names 15923382488067895950
+-/
+#guard_msgs in
+#statement_pin DnsResponderNames.from_text_ok
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 8222237149028035507
+DnsEngine.Top.Responder.Names 12642732706322961591
+-/
+#guard_msgs in
+#statement_pin DnsResponderNames.from_wire_ok
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Responder.Names 5361875970257465475
+-/
+#guard_msgs in
+#statement_pin DnsResponderNames.with_case_ok
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Responder.Names 8158185401053728906
+-/
+#guard_msgs in
+#statement_pin DnsResponderNames.clone_ok
