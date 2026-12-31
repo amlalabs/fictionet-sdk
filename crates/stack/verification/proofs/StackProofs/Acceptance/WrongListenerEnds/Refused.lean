@@ -23,7 +23,12 @@ abbrev still (s : Settings) (call : ProgramCall) : Step where
   read := []
   wrote := []
   refused := []
-  addressing := iface.Addressing.NONE
+  addressing := {
+    v4 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4
+    n4 := 0#usize
+    v6 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
+    n6 := 0#usize
+    routing := fictionet_layer_ip.given.Routing.NONE }
 
 def handle : sockets.TcpHandle := ⟨1#u64, 0#u32⟩
 def anywhere : sockets.ListenEndpoint := ⟨none, 80#u16⟩
