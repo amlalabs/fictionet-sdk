@@ -20,14 +20,14 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next at_ : PublicModel p} {seen part : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-/-- The times on IP's record after a first part of the call. -/
-private theorem CallRan.ip_times_in (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (within : part <+: seen) (follows : m.Follows part at_) : IpTimes s at_.ipLog (msOf step.now) := by
+/-- No time on IP's record after a first part of the call is later than the call. -/
+private theorem CallRan.ip_latest_in (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (within : part <+: seen) (follows : m.Follows part at_) : (ipRules s).latest at_.ipLog ≤ msOf step.now := by
   obtain ⟨_, rfl⟩ := within
   have times := c.ipTimesAfter
   rw [c.stood.with_.records.ipLog, PublicObservation.ipSteps, List.filterMap_append, ← List.append_assoc] at times
   rw [follows.ipLog]
-  exact ⟨(latest_append .. ▸ le_max_left ..).trans times.latest, times.rise.of_append⟩
+  exact (latest_append .. ▸ le_max_left ..).trans times.latest
 
 /-- **`CallShows.stations6`** -/
 theorem CallRan.stationsRight6 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
@@ -55,12 +55,12 @@ theorem CallRan.stationsRight6 (c : CallRan codeOffsets s n call m next seen ent
   rw [row.before.base.linkRel, medium] at link
   have ticks : turn.iface.stack.last_now.val = msOf step.now := by rw [msOf, Nat.min_eq_left soon.le, is]
   have early : turn.iface.stack.last_now.val < U64.max := by omega
-  obtain ⟨latest, rise⟩ := c.ip_times_in first follows
-  rw [ipRules_code, c.stood.with_.holds.ip, ← follows.base] at latest rise
+  have latest := c.ip_latest_in first follows
+  rw [ipRules_code, c.stood.with_.holds.ip, ← follows.base] at latest
   have calm := listed.calm c.stood.with_.reached _ (List.mem_map_of_mem inside) turn states (by rw [← follows.base]; exact medium)
   rw [← follows.base] at calm
   exact frame.station6 at_ ((congrArg (·.2.1) starts.apart).trans starts.settled) (at_.lower.medium.trans medium) link
-    (follows.base ▸ c.stood.routers.bound) rise (ticks ▸ latest) early is
+    (follows.base ▸ c.stood.routers.bound) (ticks ▸ latest) early is
     (fun some_ => (clock.1 some_).trans (callTime_eq_val_of_lt_max early))
     (by rw [c.ran.shown.addressing_eq, show turn.iface.cx = after.ifaceState.cx from congrArg (·.1) starts.apart])
     (c.routes_kept (c.is_poll (by simp [wrote])) starts).symm c.stood.with_.settings.given.routers

@@ -24,6 +24,12 @@ theorem OfNeither.notTcp {b : List UInt8} (neither : OfNeither b) : NotTcp b := 
   refine neither.imp (.imp_right fun other tcp => other.1 ?_) (.imp_right And.left)
   rw [carried6, tcp]; rfl
 
+/-- What an IPv6 packet of these carries: the Next Header (octet 6), or the one of a Fragment header (44) right after it. -/
+theorem OfNeither.carries6 {b : List UInt8} (neither : OfNeither b) (six : byteAt b 0 / 16 = 6) :
+    let carried := if byteAt b 6 = 44 then byteAt b 40 else byteAt b 6
+    carried ≠ 6 ∧ carried ≠ 17 :=
+  (neither.resolve_right fun four => by have := four.1.2; omega).2
+
 variable {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {f : StackBoundary.Frame}
 
 /-- Each frame of an answer over IPv4 has the protocol of the answer. -/

@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.BelowCrossed
 import StackProofs.Top.Accept.HeardInFrames
 import StackProofs.Top.Accept.IpHeld
 import StackProofs.Top.Accept.LinkRefusal
+import StackProofs.Top.Accept.NoticesCrossed
 import StackProofs.Top.Accept.UnsentFits
 import StackProofs.Top.Control.PublicRecord
 import StackProofs.Top.Glue.PollSegmentsPlaced
@@ -25,49 +26,11 @@ namespace StackAccept
 
 variable {p : PublicProfile} {state state' : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
 
-/-! ## The MTU that Link tells -/
-
-private def mtuTook : Machines.Calls.Took (fictionet_interface_packets.ToIp (Slice U8))
-    fictionet_interface_datagrams.SendRefusal → Option Nat
-  | .record (.Parameters l) => some l.link_mtu.val
-  | _ => none
-
-private def mtuToldUp : Machines.Calls.Told (fictionet_interface_packets.ToIp (Slice U8))
-    fictionet_interface_packets.LinkAnswer fictionet_interface_datagrams.SendRefusal → Option Nat
-  | .record (.Parameters l) => some l.link_mtu.val
-  | _ => none
-
-/-- IP leaves no record of the link's parameters. -/
-private theorem parameters_taken (reached : PublicReached p state m) {l : fictionet_interface_packets.LinkParameters} :
-    .offered (.Parameters l) ∉ m.ipEvents := by
-  intro left
-  obtain ⟨past, later, split⟩ := List.append_of_mem left
-  obtain ⟨_, _, _, _, _, _, at_⟩ := reached.ipRel.1
-  obtain ⟨_, _, log, -, -, busy⟩ := at_.passed.left past _ later split
-  obtain ⟨_, _, _, no⟩ := busy fun e inside => reached.covered e (log ▸ List.mem_append_left _ inside)
-  exact no
-
-/-- Each MTU that Link told, IP took, in the same order. -/
-private theorem mtus_crossed (reached : PublicReached p state m) :
-    (m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg)).filterMap (fun b => (parametersIn b).map (·.linkMtu)) =
-      (m.linkLog.flatMap (linkConfigRfc m.base.linkCfg).up).filterMap mtuUp := by
-  have link := reached.crossed.lower.lower
-  rw [m.base.linkRfc] at link
-  refine (congrArg _ reached.crossed.ip.below).trans ?_
-  rw [tookBelow_filterMap (g := mtuTook)
-    (by intro _ x; rcases x with (_ | _ | _ | _) | _ <;> first | rfl | (rename_i packet; cases packet <;> rfl))
-    (fun _ => ⟨rfl, rfl, rfl⟩) _ _ (fun b left => by cases b <;> first | rfl | exact (parameters_taken reached left).elim)]
-  refine Eq.trans ?_ (forall₂_filterMap (f := mtuToldUp) (fun x y read => ?_) link.up)
-  · rw [reached.crossed.lower.linked.up, List.filterMap_map]
-    exact List.filterMap_congr fun x _ => by rcases x with (_ | _ | _ | _) | _ <;> rfl
-  · rcases x with (packet | _ | _ | _) | answer | _ <;> first | (cases read; rfl) | (cases packet <;> cases read <;> rfl) |
-      (cases answer <;> cases read <;> rfl)
-
 /-- **IP goes by the MTU that Link told**, if both went by the same at first. -/
 theorem mtu_crossed (reached : PublicReached p state m) :
     linkMtuTold m.base.linkCfg.vars₀.linkMtu (m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg)) =
       toldMtu m.base.linkCfg m.linkLog := by
-  rw [toldMtu_eq, linkMtuTold, ← mtus_crossed reached, ← List.map_filterMap, List.foldl_map]
+  rw [toldMtu_eq, linkMtuTold, parameters_crossed reached]
 
 /-! ## A stretch in which Link reads no frame -/
 

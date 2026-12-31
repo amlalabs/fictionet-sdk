@@ -46,14 +46,14 @@ private theorem told_owed (step : LinkConfigStep c q e q') (told : .parameters p
 abbrev toldMtu (c : _root_.Link.Calls.Config) (log : List LinkConfigEv) : Nat :=
   mtuTold c.vars₀.linkMtu (log.flatMap (linkConfigRfc c).up)
 
-/-- The MTU of the link's parameters, where they go up. -/
-def mtuUp : _root_.Link.Calls.Up → Option Nat
-  | .parameters p => some p.linkMtu
+/-- The link's parameters, where they go up. -/
+def parametersUp : _root_.Link.Calls.Up → Option StackBoundary.LinkParameters
+  | .parameters p => some p
   | _ => none
 
-/-- It is the last of them that IPv6 can use. -/
-theorem toldMtu_eq : toldMtu c log = ((log.flatMap (linkConfigRfc c).up).filterMap mtuUp).foldl
-    (fun mtu told => if 1280 ≤ told then told else mtu) c.vars₀.linkMtu := by
+/-- It is that of the last of them that IPv6 can use. -/
+theorem toldMtu_eq : toldMtu c log = ((log.flatMap (linkConfigRfc c).up).filterMap parametersUp).foldl
+    (fun mtu p => if 1280 ≤ p.linkMtu then p.linkMtu else mtu) c.vars₀.linkMtu := by
   rw [toldMtu]
   generalize c.vars₀.linkMtu = mtu
   induction log.flatMap (linkConfigRfc c).up generalizing mtu with

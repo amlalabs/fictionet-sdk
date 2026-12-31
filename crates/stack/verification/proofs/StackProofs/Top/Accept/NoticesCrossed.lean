@@ -1,6 +1,6 @@
 import IpLayer.Top.Runs.RouterTold6
-import LinkLayer.Lemmas.Nd.InOrder
 import LinkLayer.Top.Mtu.Ipv6Up
+import LinkLayer.Top.RouterListed
 import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Control.PublicRecord
@@ -9,10 +9,10 @@ import StackProofs.Top.Glue.PollNetTraceReached
 /-! # IP hears all that Link tells it, in order
 
 What Link's rules tell IP of its own accord, IP's rules take: that a next hop did not answer (`silent_crossed`), and the
-parameters of the link, so that both go by the same last router (`router_crossed`). -/
+parameters of the link (`parameters_crossed`), so that both go by the same last router (`router_crossed`). -/
 
 open Aeneas.Std Machines Machines.Calls
-open IpLayerTop StackGlue.Poll LinkLayerForm LinkLayerNdRecv
+open IpLayerTop StackGlue.Poll LinkLayerForm
 open FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -39,32 +39,41 @@ theorem silent_crossed (reached : PublicReached p state m) {hop : List UInt8}
   rw [same, silent]
   exact told
 
-/-- **The router that IP heard of last** is the one that Link named last. -/
-theorem router_crossed (reached : PublicReached p state m)
-    (rise : TimesRise (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog) :
-    routerTold (m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg)) =
-      lastRouter (m.linkLog.flatMap (linkConfigRfc m.base.linkCfg).up) := by
+/-- IP leaves no record of the link's parameters. -/
+private theorem parameters_taken (reached : PublicReached p state m) {l : fictionet_interface_packets.LinkParameters} :
+    .offered (.Parameters l) ∉ m.ipEvents := by
+  intro left
+  obtain ⟨past, later, split⟩ := List.append_of_mem left
+  obtain ⟨_, _, _, _, _, _, at_⟩ := reached.ipRel.1
+  obtain ⟨_, _, log, -, -, busy⟩ := at_.passed.left past _ later split
+  obtain ⟨_, _, _, no⟩ := busy fun e inside => reached.covered e (log ▸ List.mem_append_left _ inside)
+  exact no
+
+/-- **The parameters that IP took are those that Link told**, in the same order. -/
+theorem parameters_crossed (reached : PublicReached p state m) :
+    (m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg)).filterMap parametersIn =
+      (m.linkLog.flatMap (linkConfigRfc m.base.linkCfg).up).filterMap parametersUp := by
   have link := reached.crossed.lower.lower.up
   rw [m.base.linkRfc] at link
   have same (l : fictionet_interface_packets.LinkParameters) :
       RfcFormIpReading.ipLinkParametersOf l = _root_.Link.Calls.linkParametersOf l := by
     rw [RfcFormIpReading.ipLinkParametersOf, StackAcceptJoin.sixteen_octets]; rfl
-  refine congrArg (fun told : List StackBoundary.LinkParameters => told.getLast?.bind (·.router)) ?_
-  change (m.ipLog.flatMap (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).below).filterMap _ = _
-  rw [reached.crossed.ip.below, tookBelow_filterMap (g := fun
+  refine (congrArg _ reached.crossed.ip.below).trans ?_
+  rw [tookBelow_filterMap (g := fun
     | .record (fictionet_interface_packets.ToIp.Parameters l) => some (RfcFormIpReading.ipLinkParametersOf l)
-    | _ => none) (fun _ x => by rcases x with ((_ | _ | _) | _ | _ | _) | _ <;> rfl) (fun _ => ⟨rfl, rfl, rfl⟩) fun b left => ?_]
-  · refine Eq.trans ?_ (forall₂_filterMap (f := fun
-      | .record (fictionet_interface_packets.ToIp.Parameters l) => some (RfcFormIpReading.ipLinkParametersOf l)
-      | _ => none) (fun x y read => ?_) link)
-    · rw [reached.crossed.lower.linked.up, List.filterMap_map]
-      exact List.filterMap_congr fun x _ => by rcases x with (_ | _ | _ | _) | _ <;> rfl
-    · rcases x with ((_ | _ | _) | _ | _ | _) | (_ | _ | _ | _) | _ <;> cases read <;>
-        first | rfl | exact congrArg some (same _)
-  · obtain ⟨_, _, is⟩ := List.append_of_mem left
-    obtain ⟨_, _, -, kept, control, -⟩ := reached.ip_left rise _ _ _ is
-    obtain ⟨p, runs⟩ := kept.allowed
-    obtain ⟨_, _, -, -, control⟩ := control p runs
-    rcases b with (_ | _ | _) | _ | _ | _ <;> first | rfl | exact control.elim
+    | _ => none) (fun _ x => by rcases x with ((_ | _ | _) | _ | _ | _) | _ <;> rfl) (fun _ => ⟨rfl, rfl, rfl⟩) _ _
+    fun b left => by cases b <;> first | rfl | exact (parameters_taken reached left).elim]
+  refine Eq.trans ?_ (forall₂_filterMap (f := fun
+    | .record (fictionet_interface_packets.ToIp.Parameters l) => some (RfcFormIpReading.ipLinkParametersOf l)
+    | _ => none) (fun x y read => ?_) link)
+  · rw [reached.crossed.lower.linked.up, List.filterMap_map]
+    exact List.filterMap_congr fun x _ => by rcases x with (_ | _ | _ | _) | _ <;> rfl
+  · rcases x with ((_ | _ | _) | _ | _ | _) | (_ | _ | _ | _) | _ <;> cases read <;>
+      first | rfl | exact congrArg some (same _)
+
+/-- **The router that IP heard of last** is the one that Link named last. -/
+theorem router_crossed (reached : PublicReached p state m) :
+    routerTold (m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg)) = routerNamed m.base.linkCfg m.linkLog :=
+  congrArg (·.getLast?.bind (·.router)) (parameters_crossed reached)
 
 end StackAccept

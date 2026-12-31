@@ -41,7 +41,6 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 Link named last. -/
 theorem _root_.StackGlue.Poll.PublicReached.hop6_right (reached : PublicReached p state m)
     (clear : state.ifaceState.changed = false)
-    (rise : TimesRise (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog)
     (latest : (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).latest m.ipLog ≤ now.val)
     (soon : now.val < U64.max) (is : now.val = clock.toNat / 1000)
     (timed : HasRoutes state.ifaceState.stack.ip → state.ifaceState.stack.ip.host.now.val = now.val)
@@ -50,8 +49,8 @@ theorem _root_.StackGlue.Poll.PublicReached.hop6_right (reached : PublicReached 
     (alone : (core.num.U128.from_be_bytes da).val / 2 ^ 120 ≠ 255)
     (silent : ∀ via : Std.Array U8 16#usize, .unreachable (via.val.map _root_.Link.ofWire) true ∈
       m.linkLog.flatMap (LinkLayerForm.linkConfigRfc m.base.linkCfg).up → failed (.V6 via))
-    (last : ∀ hop : U128, LinkLayerNdRecv.lastRouter (m.linkLog.flatMap (LinkLayerForm.linkConfigRfc m.base.linkCfg).up) =
-      some (FictionetSpec.Ip.natBytes 16 hop.val) → listed hop.val) :
+    (last : ∀ hop : U128, LinkLayerForm.routerNamed m.base.linkCfg m.linkLog = some (FictionetSpec.Ip.natBytes 16 hop.val) →
+      listed hop.val) :
     ∃ hop : U128, head.requested.next_hop = .V6 (core.num.U128.to_be_bytes hop) ∧
       NextHop6 (heldBy state.ifaceState.cx.asked true) state.ifaceState.cx.given_routes.list failed listed clock (.V6 da)
         hop.val := by
@@ -80,7 +79,7 @@ theorem _root_.StackGlue.Poll.PublicReached.hop6_right (reached : PublicReached 
       _root_.Link.Calls.Up.unreachable (FictionetSpec.Ip.natBytes 16 (core.num.U128.from_be_bytes via).val) true ∈ _ := told
     rw [IpLayerWire.u128_from_be_bytes_wire] at told
     exact silent _ told
-  · refine last _ ((router_crossed reached rise).symm.trans ?_)
+  · refine last _ ((router_crossed reached).symm.trans ?_)
     rw [← router6_told rfl at_.runs.runsAny, at_.inv.six.router, IpLayerSend.routerOf, ite_eq_right some_]
 
 /-- To a group the hop is the group. -/

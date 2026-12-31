@@ -20,6 +20,10 @@ namespace LinkLayerForm
 variable {lm : _root_.Link.Calls.LinkMemory} {c₀ : _root_.Link.Calls.Config} {s start : lm.State} {l : List LinkConfigEv}
   {h : LinkCrossed} {cs : LinkConfigState} {t now : U64} {router : List UInt8}
 
+/-- The router in the last parameters that the log hands up. -/
+def routerNamed (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) : Option (List UInt8) :=
+  ((l.flatMap (linkConfigRfc c₀).up).filterMap parametersUp).getLast?.bind (·.router)
+
 /-- On Ethernet the router IP was told of last is listed, when the parameters wait for no place. -/
 private theorem told_listed (ethernet : c₀.bareIp = false)
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) : ToldListed c₀.maxOwedUp cs.state.nd := by
@@ -39,7 +43,9 @@ private theorem told_in_order (runs : Machines.Rfc.Runs (fun x => x = linkConfig
   | @snoc _ q _ e _ step ih =>
     rw [List.flatMap_append, List.flatMap_singleton]
     cases e with
-    | normal | directAddress4 | directRequest6 => exact ih.step (c := effectiveConfig c₀ q) step.1
+    | normal => exact ih.step (c := effectiveConfig c₀ q) step.1
+    | directAddress4 | directRequest6 =>
+      exact (List.append_nil _).symm ▸ ih.tells (step_moves (c := effectiveConfig c₀ q) step.1 nofun).tells
     | directSetIpv4Broadcasts | directSetAddress => obtain rfl := step; exact (List.append_nil _).symm ▸ ih
     | directLearn4 => obtain ⟨-, rfl⟩ := step; exact (List.append_nil _).symm ▸ ih
 
@@ -60,7 +66,7 @@ private theorem calm_owes (settled : LinkSettled t start (LinkEffect.advancedLin
 /-- **The router in the last parameters that Link handed up is on its Default Router List**, with lifetime left at `t`. -/
 theorem LinkConfigRel.router_listed (rel : LinkConfigRel c₀ { s with now } l h) (bound : c₀.configuredMtuBound = true)
     (calm : LinkCalm t s) (early : t.val < U64.max)
-    (named : lastRouter (l.flatMap (linkConfigRfc c₀).up) = some router) :
+    (named : routerNamed c₀ l = some router) :
     ∃ cs a till, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ a.toList = router ∧
       cs.state.nd.routers a = some till ∧ t.val < till := by
   obtain ⟨cs, body⟩ := rel
@@ -74,7 +80,7 @@ theorem LinkConfigRel.router_listed (rel : LinkConfigRel c₀ { s with now } l h
       · exact absurd (local_.listed _ there) (by decide)
       · exact absurd (room.symm.trans full) (by simp)
     · refine Option.map_eq_some_iff.mp (last.symm.trans (.trans ?_ named))
-      rw [lastRouter, lastRouter, parametersIn, List.filterMap_append, ← parametersIn, ← parametersIn, silent, List.append_nil]
+      rw [lastRouter, parametersIn, List.filterMap_append, ← parametersIn, ← parametersIn, silent, List.append_nil]; rfl
   obtain ⟨till, there⟩ := Option.isSome_iff_exists.mp
     ((listed a told).resolve_right fun full => absurd (room.symm.trans full.2) (by simp))
   refine ⟨cs, a, till, body.runs, is, there, ?_⟩
@@ -89,7 +95,7 @@ theorem LinkConfigRel.router_listed (rel : LinkConfigRel c₀ { s with now } l h
 
 /-- The router that Link named last is no group. -/
 theorem LinkConfigRel.last_router_single (rel : LinkConfigRel c₀ s l h) (bound : c₀.configuredMtuBound = true) {hop : U128}
-    (last : lastRouter (l.flatMap (linkConfigRfc c₀).up) = some (ip6Of hop).toList) : hop.val / 2 ^ 120 ≠ 255 := by
+    (last : routerNamed c₀ l = some (ip6Of hop).toList) : hop.val / 2 ^ 120 ≠ 255 := by
   obtain ⟨_, body⟩ := rel
   obtain ⟨p, told, named⟩ := Option.bind_eq_some_iff.mp last
   obtain ⟨u, there, is⟩ := List.mem_filterMap.mp (List.mem_of_getLast? told)

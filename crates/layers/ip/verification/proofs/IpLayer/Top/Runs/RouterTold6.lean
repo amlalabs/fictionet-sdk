@@ -1,6 +1,6 @@
 import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Form.TableMoves
-import IpLayer.Top.Runs.Setting
+import IpLayer.Top.Runs.LinkMtuTold
 
 /-! # IP goes by the router that the link named last
 
@@ -15,16 +15,12 @@ namespace IpLayerTop
 
 variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
-/-- The link's parameters, among what comes up. -/
-def parametersOf (told : List Whole.Below) : List StackBoundary.LinkParameters :=
-  told.filterMap fun | .linkParameters l => some l | _ => none
-
 /-- The router in the last parameters. -/
-def routerTold (told : List Whole.Below) : Option (List UInt8) := (parametersOf told).getLast?.bind (·.router)
+def routerTold (told : List Whole.Below) : Option (List UInt8) := (told.filterMap parametersIn).getLast?.bind (·.router)
 
 /-- A step that takes parameters goes on with their router, any other with the one it had. -/
 private theorem step_router6 (step : IpNativeRoutedStep c₀ st e st') :
-    (parametersOf (ipNativeRoutedBelow c₀ e) = [] ∧ st'.q.six.router = st.q.six.router) ∨
+    ((ipNativeRoutedBelow c₀ e).filterMap parametersIn = [] ∧ st'.q.six.router = st.q.six.router) ∨
       ∃ l, ipNativeRoutedBelow c₀ e = [.linkParameters l] ∧ st'.q.six.router = l.router := by
   cases e with
   | orderedExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact .inl ⟨rfl, rfl⟩
@@ -78,10 +74,9 @@ theorem router6_told {e4₀ : List Cidr4} {g4 : List Aeneas.Std.U32} {g6 : List 
     obtain ⟨-, -, -, -, -, -, -, ⟨six, -⟩, -⟩ := start
     exact (congrArg (·.router) six).trans none_
   | snoc _ step ih =>
-    rw [List.flatMap_append, List.flatMap_singleton, routerTold, parametersOf, List.filterMap_append,
-      ← parametersOf, ← parametersOf]
+    rw [List.flatMap_append, List.flatMap_singleton, routerTold, List.filterMap_append]
     rcases step_router6 step with ⟨silent, same⟩ | ⟨l, below, is⟩
     · rw [silent, List.append_nil, same, ih, routerTold]
-    · rw [below, is]; simp [parametersOf]
+    · rw [below, is]; simp [parametersIn]
 
 end IpLayerTop

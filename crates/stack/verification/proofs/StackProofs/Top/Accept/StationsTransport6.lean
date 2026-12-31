@@ -60,7 +60,6 @@ theorem TransportFrame.station6 (made : TransportFrame turn request head room pa
     (link : configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu .Ethernet True (unlimitedStack turn.iface.stack).link
       m.linkLog m.linkEvents)
     (bound : m.base.linkCfg.configuredMtuBound = true)
-    (rise : TimesRise (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog)
     {s : Settings} {g : Program} {r more : Records} {step : Step} {before : List (List U8)} {now : U64}
     (latest : (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).latest m.ipLog ≤ now.val)
     (soon : now.val < U64.max) (is : now.val = step.now.toNat / 1000)
@@ -71,9 +70,8 @@ theorem TransportFrame.station6 (made : TransportFrame turn request head room pa
     (number : request.protocol = 6#u8 ∨ request.protocol = 17#u8)
     (silent : ∀ via : Std.Array U8 16#usize, .unreachable (via.val.map _root_.Link.ofWire) true ∈
       m.linkLog.flatMap (linkConfigRfc m.base.linkCfg).up → Failed s (r.and more) (g.sent.map Prod.snd ++ before) (.V6 via))
-    (listed : 1280 ≤ m.base.mtu.val → ∀ hop : U128,
-      LinkLayerNdRecv.lastRouter (m.linkLog.flatMap (linkConfigRfc m.base.linkCfg).up) =
-      some (natBytes 16 hop.val) → Listed s r more step.now hop.val)
+    (listed : 1280 ≤ m.base.mtu.val → ∀ hop : U128, routerNamed m.base.linkCfg m.linkLog = some (natBytes 16 hop.val) →
+      Listed s r more step.now hop.val)
     (ipv6 : word frame 12 = 0x86dd) {dst : addresses.Address} (v6 : isV6 dst = true)
     (to_ : octetsOf dst = (frame.drop 38).take 16) : RightStation6 s g r more step before frame dst := by
   obtain ⟨typed, inside, pad, is_, holds⟩ := made.framed.carries made.header made.holds
@@ -125,7 +123,7 @@ theorem TransportFrame.station6 (made : TransportFrame turn request head room pa
     simp [first, station, octetsOf]
   next alone =>
     obtain ⟨hop, there, right⟩ := reached.hop6_right (failed := Failed s (r.and more) (g.sent.map Prod.snd ++ before))
-      (listed := fun hop => Listed s r more step.now hop ∧ hop / 2 ^ 120 ≠ 255) clear rise latest soon is timed from_ goal
+      (listed := fun hop => Listed s r more step.now hop ∧ hop / 2 ^ 120 ≠ 255) clear latest soon is timed from_ goal
       made.header alone silent fun hop last => ⟨listed six hop last, rel.last_router_single bound (by
         rw [last, LinkLayerState.ip6Of_toList, bytes16, IcmpChecksum.natBytes_wire]; rfl)⟩
     obtain ⟨right, single⟩ := (routes ▸ addressing ▸ right).single routers alone

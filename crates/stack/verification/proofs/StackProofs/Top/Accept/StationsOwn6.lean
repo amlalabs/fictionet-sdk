@@ -8,7 +8,6 @@ On Ethernet a lower step writes a frame of Link's own or one of a message that I
 TCP or UDP (`PublicReached.lower_neither6`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open IpLayerOwedSource (carried6)
 open StackGlue.Poll
 
 set_option autoImplicit false
@@ -29,11 +28,9 @@ theorem _root_.StackGlue.Poll.PublicReached.lower_neither6 (reached : PublicReac
     (fun _ member _ => List.mem_map_of_mem (f := fun row => (row.address.val, row.link.val)) member) reached.front
   · rcases next ipv6 with is | is <;> simp [upperOf, is]
   · have six := (own.resolve_left fun four => absurd (ipv6.symm.trans (carries four.hop four.long).1.typed) (by decide)).1.2
-    have same : upperOf write.operation.emitted.val = carried6 f.bytes := by
-      unfold upperOf
-      rw [show 20 = 14 + 6 from rfl, show 54 = 14 + 40 from rfl, reads, reads]; rfl
-    rw [same]
-    exact (neither.resolve_right fun four => by have := four.1.2; omega).2
+    unfold upperOf
+    rw [show 20 = 14 + 6 from rfl, show 54 = 14 + 40 from rfl, reads, reads]
+    exact neither.carries6 six
 
 #print axioms PublicReached.lower_neither6
 
