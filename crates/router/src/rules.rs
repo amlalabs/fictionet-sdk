@@ -103,8 +103,12 @@ pub enum Refusal {
 ///   packet they are about. The limit above counts them as that port's.
 /// - What a rule changes in a packet that it refuses is forgotten.
 /// - An IPv4 sender can ask for a way of its own through named routers (a source route).
-///   The hop you see is where that leads. To allow none of it, drop the IPv4 packets with
-///   option 131 or 137 in their [`octets`](Packet::octets).
+///   Until the packet leaves, [`Packet::destination`] and [`Packet::flow`] still show the
+///   destination that arrived in its IP header (which may be one of the router's own
+///   addresses), while the packet can go on to another address taken from the source-route
+///   option and written into the header as it leaves. The [`Hop`] given to
+///   [`routed`](Self::routed) is where that leads. To allow none of it, drop IPv4 packets
+///   that carry option 131 or 137 in their [`octets`](Packet::octets).
 pub trait Rule {
     /// Sees a packet before the router looks up where it goes. Change its destination here.
     ///

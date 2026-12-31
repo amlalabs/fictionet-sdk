@@ -56,7 +56,11 @@ impl<'a> Packet<'a> {
         flows::addresses_with(self.octets, self.changed).0
     }
 
-    /// The address it is for.
+    /// The address it is for, from its IP header (or the flow set by a rule).
+    ///
+    /// For an IPv4 packet with a source route, this is still the destination that arrived in
+    /// the IP header (often one of the router's own addresses), even though the packet may
+    /// go on to another address from the source-route option when it leaves.
     #[must_use]
     pub fn destination(&self) -> Address {
         flows::addresses_with(self.octets, self.changed).1

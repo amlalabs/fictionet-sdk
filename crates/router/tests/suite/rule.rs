@@ -75,6 +75,87 @@ fn a_source_route_leads_no_guest_into_the_local_network() {
     }
 }
 
+/// Whether `octets` is an IPv4 packet carrying a loose (131) or strict (137)
+/// source route option.
+fn has_ipv4_source_route(octets: &[u8]) -> bool {
+    if octets.len() < 20 || (octets[0] >> 4) != 4 {
+        return false;
+    }
+    let header_len = usize::from(octets[0] & 0x0f) * 4;
+    if header_len <= 20 || header_len > octets.len() {
+        return false;
+    }
+    let mut at = 20;
+    while at < header_len {
+        match octets[at] {
+            0 => break,
+            1 => at += 1,
+            131 | 137 => return true,
+            _ => {
+                if at + 1 >= header_len {
+                    break;
+                }
+                let len = usize::from(octets[at + 1]);
+                if len < 2 || at + len > header_len {
+                    break;
+                }
+                at += len;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn a_rule_can_read_and_drop_ipv4_source_routes() {
+    let own = [10, 0, 1, 1];
+    let mut seen_destinations = Vec::new();
+    let mut seen_hops = Vec::new();
+    let drop_source_routes = |packet: &mut Packet<'_>, hop: &mut Hop| {
+        if has_ipv4_source_route(packet.octets()) {
+            seen_destinations.push(packet.destination());
+            seen_hops.push(*hop);
+            return Err(Refusal::Drop);
+        }
+        Ok(())
+    };
+    let mut r = gateway(drop_source_routes);
+
+    // Loose, strict, and loose after NOP + Record Route.
+    let loose = around(&[131, 7, 4], HOME, &[]);
+    let strict = around(&[137, 7, 4], HOME, &[]);
+    let after_other = around(&[1, 7, 7, 8, 1, 2, 3, 4, 131, 7, 4], HOME, &[]);
+    for options in [&loose, &strict, &after_other] {
+        let p = with_options(GUEST, own, options, 9);
+        assert_eq!(r.answers(GUESTS, &p), []);
+    }
+    assert_eq!(r.router.counts(GUESTS).unwrap().refused, 3);
+
+    // Plain IPv4, IPv4 with another option whose payload contains 131/137, and
+    // IPv6 all pass untouched.
+    let plain = packet4(GUEST, HOME, 60, 0, 9);
+    assert_eq!(r.answers(GUESTS, &plain), [(LAN, one_hop_on(&plain))]);
+    let record_only = with_options(GUEST, HOME, &[7, 7, 8, 131, 137, 0, 1], 9);
+    let sent = r.answers(GUESTS, &record_only);
+    assert!(matches!(&sent[..], [(LAN, f)] if f[16..20] == HOME));
+    let v6_packet = packet6(B6, A6, 100, 9);
+    assert_eq!(
+        r.answers(GUESTS, &v6_packet),
+        [(LAN, one_hop_on(&v6_packet))]
+    );
+
+    drop(r);
+    // Before the packet leaves, Packet::destination still reports the arriving
+    // IP header destination (the router's own address), while Hop already names
+    // the next address from the source route.
+    assert_eq!(seen_destinations, [v4(own), v4(own), v4(own)]);
+    let to_home = Hop::Port {
+        port: LAN,
+        address: v4(HOME),
+    };
+    assert_eq!(seen_hops, [to_home, to_home, to_home]);
+}
+
 /// Guests send only from their own addresses.
 struct GuestsAreGuests;
 
