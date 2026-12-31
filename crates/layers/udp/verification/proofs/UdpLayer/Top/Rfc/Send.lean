@@ -1,6 +1,7 @@
 import UdpLayer.Effect.SendOf
 import UdpLayer.Effect.Emit
 import UdpLayer.Lemmas.Rfc.Notation
+import UdpLayer.Top.LengthAllowed
 import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.First
 import UdpLayer.Record.Build.IpSend
@@ -20,8 +21,7 @@ constant behind. It passes the RFC acceptance test
 
 * `send_rfc` (send). `prepare` drops, from the fronts of the send queues
   it reaches, exactly the datagrams it may not send, each one whose source
-  `source_ok` refuses or for which `rfc/udp`'s `SendFits` fails (RFC 768,
-  RFC 791 3.1, RFC 8200 3, RFC 1122 3.3.3, with the layer's `MMS_S`); then it
+  `source_ok` refuses; then it
   gives none exactly when every send queue is empty, or the first datagram
   of the next socket with one (round robin from `turn`). Its SEND asks IP for
   protocol 17 with the TOS and TTL the entry carries, to the entry's
@@ -30,14 +30,22 @@ constant behind. It passes the RFC acceptance test
   holds for a host that has it), and its length is that of the datagram
   `rfc/udp`'s `layout` makes of the queued data, the entry's Source Port and
   its destination port, which
-  fits (`SendFits`). `emit` on an output of that length writes exactly that
+  fits (`SendFits`; RFC 768, RFC 791 3.1, RFC 8200 3). `emit` on an output of that length writes exactly that
   datagram with the Checksum field `transmittedChecksum (computedChecksum A
   ...)` over the addresses `A` it gave IP: never zero, never omitted, and an
   allowed encoding (`Udp.Encodes`).
 
 What the statement assumes, beyond the storage reading back: each queued
-datagram to send lies inside its queue's octets and is a send
-(`Entry::Outbound`, `txInv`).
+datagram to send lies inside its queue's octets, is no longer than the Length
+fields can say, and is a send (`Entry::Outbound`, `txInv`). UDP's calls keep
+that from `Udp::new` on (`udp_meets_rfc_refits`).
+
+This theorem doesn't limit what UDP hands IP to the size IP takes, only to what
+the Length field can say: UDP doesn't know the other size. RFC 1122 3.3.3 is
+said and proved of the whole stack (`StackAccept.RecordsHold.udpSizes`): a
+datagram goes in one packet that its destination takes, unless the host
+fragments and the socket lets it (`InOnePiece`), and the socket of one that is
+too long is told (`EachTold`).
 
 Not covered here: IP options on a send (the shared `IpSend<(), ()>` carries
 none). -/
@@ -94,15 +102,7 @@ structure SendDrop (b : Bootstrap) (n : Usize) (lay lay1 : Udp X M P R AD) (i : 
   refused : ((unspecOf m.entry && acquiringOf b) = false ∧
       source_ok m.local m.remote lay.source4 lay.source6 = ok false ∨
     (unspecOf m.entry && acquiringOf b) = true ∧
-      (bootOf m.entry = false ∨ ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst lay.rows n m) ∨
-    ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
-      req.destination.isV4 = (match (generalizing := false) m.remote with
-        | .V4 _ => true | .V6 _ => false) →
-      req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
-      req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
-      f.mmsS = (match (generalizing := false) m.remote with
-        | .V4 _ => lay.size4_max.val | .V6 _ => lay.size6_max.val) →
-      ¬ Udp.Host.SendFits f req)
+      (bootOf m.entry = false ∨ ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst lay.rows n m))
 
 /-- The datagram `h` `prepare` gives: the front entry `m` (Source Port `sp`,
 source check `sc`, `tos`, hop limit `hl`, `df`) of the send queue of the
@@ -155,8 +155,7 @@ structure SendGiven (b : Bootstrap) (n : Usize) (lay lay1 : Udp X M P R AD) (now
     req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) →
     req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
     req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
-    f.mmsS = (match m.remote with
-      | .V4 _ => lay.size4_max.val | .V6 _ => lay.size6_max.val) →
+    f.mmsS = Udp.Host.lengthLimit req.destination.isV4 0 →
     Udp.Host.SendFits f req)
   /-- Its length. -/
   length : h.len.val = (Udp.layout ⟨sp.val, m.port.val,
@@ -213,8 +212,6 @@ theorem send_rfc_core
   have ht1 := hpo.turn
   have hs4 := hpo.source4
   have hs6 := hpo.source6
-  have hz4 := hpo.size4_max
-  have hz6 := hpo.size6_max
   have hse1 := hpo.send_error
   have hsea1 := hpo.send_error_at
   have had1 := hpo.addresses
@@ -230,15 +227,14 @@ theorem send_rfc_core
     have hne := hun.nonempty
     have hmet := hun.metas
     have hmm := hun.front
-    rcases hun.refused with ⟨hu, huns⟩ | ⟨hu, hbo | hbs | hnf⟩
-    · refine Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := ?_ }⟩
-      rcases unsendable_rfc ({ mem with BOOTSTRAP := ok b }) self m huns with h1 | h1
-      · exact Or.inl ⟨hu, h1⟩
-      · exact Or.inr (Or.inr h1)
-    · exact Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inl ⟨hu, Or.inl hbo⟩) }⟩
-    · exact Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inl ⟨hu, Or.inr hbs⟩) }⟩
-    · refine Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := Or.inr (Or.inr ?_) }⟩
-      exact fits_false_rfc m self.size4_max self.size6_max (fun h1 => by rw [hnf] at h1; simp at h1)
+    refine Or.inr ⟨at', s, met, m, { below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm, refused := ?_ }⟩
+    refine hun.refused.imp (fun ⟨hu, huns⟩ => ⟨hu, ?_⟩) id
+    obtain ⟨_, judged, iff_⟩ := sendable_spec ({ mem with BOOTSTRAP := ok b }) self m
+    obtain rfl := Library.ok_inj (huns.symm.trans judged)
+    obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote self.source4 self.source6
+    cases c with
+    | false => exact hc
+    | true => exact absurd (iff_.2 (.inr hc)) Bool.false_ne_true
   · obtain ⟨⟨at', s, met, m⟩, i, rq, hch'⟩ := hm
     try dsimp only at hch'
     have hch := hch'.chosen
@@ -259,7 +255,7 @@ theorem send_rfc_core
     have hst' := hst hne'
     have hmeq : m = met.val[s.tx.start.val]'hst' := by
       rw [List.getElem?_eq_getElem hst', Option.some.injEq] at hmm; exact hmm.symm
-    obtain ⟨hfit, sp, sc, tos, hl, df, hent⟩ := hk 0 (by omega) m
+    obtain ⟨hfit, hallowed, sp, sc, tos, hl, df, hent⟩ := hk 0 (by omega) m
       (by rw [Nat.add_zero, Nat.mod_eq_of_lt hst']; exact hmm)
     obtain ⟨v4, v6, hsa⟩ := haddrs
     set ad : UdpEffect.AddressLists := { v4 := v4, v6 := v6, any_ip := false } with haddef
@@ -269,14 +265,8 @@ theorem send_rfc_core
     have hg6 := hsa.v6
     have hsrcs := hsa.sources
     obtain ⟨l, -, sends⟩ := UdpEffect.send_of_outbound i
-    have hfam : fits_family m.remote m.len self1.size4_max self1.size6_max = ok true := by
-      rcases hcase with ⟨-, hsend, -⟩ | ⟨-, -, hf, -⟩
-      · exact ((sendable_iff ({ mem with BOOTSTRAP := ok b }) self1 m true hsend).1 rfl).2
-      · exact hf
-    have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
-      obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len self1.size4_max self1.size6_max
-      rw [hfam, Result.ok.injEq] at hb2
-      exact hb2v hb2.symm
+    have hallowed : LengthAllowed m.remote m.len := hallowed
+    have hsmall := hallowed.small
     have hHv : HEADER.val = 8 := UdpLayerSend.header_val
     have ihv : i.val = 8 + m.len.val := by
       obtain ⟨i', hi', hiv'⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
@@ -316,7 +306,7 @@ theorem send_rfc_core
               AcqRow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n sp ∧
               (∀ f : Udp.Host.SendFacts, f.bootstrap = true →
                 Udp.Host.SourceOk f (hostAddr src) (hostAddr m.remote)))) := by
-      rcases hcase with ⟨hu, hsend, addrR, haddrR, hrq⟩ | ⟨hu, hbs, -, hrq⟩
+      rcases hcase with ⟨hu, hsend, addrR, haddrR, hrq⟩ | ⟨hu, hbs, hrq⟩
       · rw [hent] at hrq
         rw [sends, Result.ok.injEq] at hrq
         have hus : unspecified_source ({ mem with BOOTSTRAP := ok b } :
@@ -400,17 +390,7 @@ theorem send_rfc_core
         payload := hpay, front := hmm, entry := hent, tos := rfl, hop_limit := rfl, df_mode := rfl,
         destination := rfl, source := hgoal, fits := ?_, length := ?_, emits := ⟨AA, ?_, ?_⟩ }⟩
     · intro f req h1 h2 h3 h4 h5 h6 hroute h7
-      rw [hz4, hz6] at hfam
-      revert h1 h7 hfam
-      rcases m.remote with a | a <;> intro hfam h1 h7
-      · obtain ⟨b3, hb3, hb3v⟩ := UdpLayerSend.fits_family_rfc (.V4 a) m.len self.size4_max
-          self.size6_max f req h1 h2 h3 hroute h4 h5 h6 h7
-        rw [hfam, Result.ok.injEq] at hb3
-        exact hb3v.1 hb3.symm
-      · obtain ⟨b3, hb3, hb3v⟩ := UdpLayerSend.fits_family_rfc (.V6 a) m.len self.size4_max
-          self.size6_max f req h1 h2 h3 hroute h4 h5 h6 h7
-        rw [hfam, Result.ok.injEq] at hb3
-        exact hb3v.1 hb3.symm
+      exact (lengthAllowed_iff (h1.trans (by cases m.remote <;> rfl)) h2 h3 hroute h4 h5 h7).1 hallowed
     · show i.val = _
       rw [Udp.layout_eq, List.length_append, Udp.length_headerBytes, octs_length, hdatalen, ihv]
       rfl
@@ -518,8 +498,7 @@ theorem send_arm_iff (b : Bootstrap) (n : Usize) (self self1 : Udp X M P R AD) (
         req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) →
         req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
         req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
-        f.mmsS = (match m.remote with
-          | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
+        f.mmsS = Udp.Host.lengthLimit req.destination.isV4 0 →
         Udp.Host.SendFits f req) ∧
       h.len.val = (Udp.layout ⟨sp.val, m.port.val,
         octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0).length ∧
@@ -593,15 +572,7 @@ theorem send_rfc (b : Bootstrap)
                   ¬ (bootstrap_send .Acquiring m.local m.remote = ok true ∧
                     ∃ j s, j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) ∧ s.port = sp ∧
                       sp ≠ 0#u16 ∧ s.bootstrap = .Acquiring)) ∨
-              ((∃ sp tos hl df, m.entry = .Outbound sp .Revoked tos hl df) ∧ b = .Acquiring) ∨
-              ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
-                req.destination.isV4 = (match (generalizing := false) m.remote with
-                  | .V4 _ => true | .V6 _ => false) →
-                req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
-                req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
-                f.mmsS = (match (generalizing := false) m.remote with
-                  | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
-                ¬ Udp.Host.SendFits f req)
+              ((∃ sp tos hl df, m.entry = .Outbound sp .Revoked tos hl df) ∧ b = .Acquiring))
       | some h => h.requested.protocol.val = Udp.protocolNumber.toNat ∧
           ∃ i s met pay m sp sc tos hl df, i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows i = ok (some s) ∧
             s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
@@ -629,8 +600,7 @@ theorem send_rfc (b : Bootstrap)
               req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) →
               req.data.length = m.len.val → req.options = [] → req.srcPort < 65536 →
               req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
-              f.mmsS = (match m.remote with
-                | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
+              f.mmsS = Udp.Host.lengthLimit req.destination.isV4 0 →
               Udp.Host.SendFits f req) ∧
             h.len.val = (Udp.layout ⟨sp.val, m.port.val,
               octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0).length ∧
@@ -684,13 +654,13 @@ theorem send_rfc (b : Bootstrap)
   · rcases h3 with hall | ⟨i, s, met, m, hd⟩
     · exact Or.inl hall
     · refine Or.inr ⟨i, s, met, m, hd.below, hd.row, hd.nonempty, hd.metas, hd.front, ?_⟩
-      rcases hd.refused with ⟨hu, hso⟩ | ⟨hu, hbn⟩ | hnf
+      rcases hd.refused with ⟨hu, hso⟩ | ⟨hu, hbn⟩
       · refine Or.inl ⟨fun ⟨⟨sp, tos, hl, df, he⟩, hacq⟩ => ?_, hso⟩
         have hx' := (hU m.entry).2 ⟨⟨sp, tos, hl, df, Or.inl he⟩, hacq⟩
         rw [hu] at hx'
         cases hx'
       · cases hbo : bootOf m.entry
-        · exact Or.inr (Or.inr (Or.inl (hUr _ hu hbo)))
+        · exact Or.inr (Or.inr (hUr _ hu hbo))
         · have hbn' : ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m := by
             rcases hbn with h | h
             · rw [hbo] at h; cases h
@@ -699,7 +669,6 @@ theorem send_rfc (b : Bootstrap)
           · rw [bootstrap_send_eq, Result.ok.injEq] at hbs; exact hbs
           · rw [he]
             exact (acqAt_iff _).1 hrow
-      · exact Or.inr (Or.inr (Or.inr hnf))
   · obtain ⟨hp, hgiven⟩ := h3
     exact ⟨hp, (send_arm_iff mem b n self self1 now h).2
       ((sendGiven_witness_iff mem b n self self1 now h).1 hgiven)⟩

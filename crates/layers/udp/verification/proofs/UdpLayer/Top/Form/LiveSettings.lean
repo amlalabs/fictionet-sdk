@@ -2,8 +2,8 @@ import UdpLayer.Top.LayerFacts
 
 /-! # The settings a call may change
 
-The interface's addresses, the host's other addresses and the sizes (`UdpLiveCfg`), and the facts `rfc/udp` reads once
-they are set (`effectiveConfigFacts`). -/
+The interface's addresses and the host's other addresses (`UdpLiveCfg`), and the facts `rfc/udp` reads once they are set
+(`effectiveConfigFacts`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
 open UdpLayerSim UdpLayerRfc
@@ -17,19 +17,14 @@ structure UdpLiveCfg where
   s4 : U32
   s6 : U128
   addrs : UdpEffect.AddressLists
-  z4 : Usize
-  z6 : Usize
 
 def UdpLiveCfg.ofCfg (c : Cfg) : UdpLiveCfg :=
-  { s4 := c.s4, s6 := c.s6, addrs := c.addrs, z4 := c.z4, z6 := c.z6 }
-
-def UdpLiveCfg.withSizes (live : UdpLiveCfg) (z4 z6 : Usize) : UdpLiveCfg :=
-  { live with z4 := z4, z6 := z6 }
+  { s4 := c.s4, s6 := c.s6, addrs := c.addrs }
 
 def cfgWithLive (c₀ : Cfg) : Option UdpLiveCfg → Cfg
   | none => c₀
   | some live =>
-      { c₀ with s4 := live.s4, s6 := live.s6, addrs := live.addrs, z4 := live.z4, z6 := live.z6 }
+      { c₀ with s4 := live.s4, s6 := live.s6, addrs := live.addrs }
 
 /-- Update `hostAddresses`, `host` and `sendFacts` in `Udp.Host.Facts` to live `c`. -/
 def factsWithLive (facts₀ : Udp.Host.Facts) (c : Cfg) : Udp.Host.Facts :=

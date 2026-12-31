@@ -13,14 +13,12 @@ set_option autoImplicit false
 
 namespace UdpLayerSim
 
-/-- The configuration: the interface's addresses and sizes (`source4`,
-`source6`, `MMS_S` of each family), the RFC 6056 ephemeral-port key, and the
-host's other addresses (`Udp.addresses`). -/
+/-- The configuration: the interface's addresses (`source4`, `source6`), the
+RFC 6056 ephemeral-port key, and the host's other addresses
+(`Udp.addresses`). -/
 structure Cfg where
   s4 : U32
   s6 : U128
-  z4 : Usize
-  z6 : Usize
   ephemeralKey : Std.Array U8 32#usize
   addrs : UdpEffect.AddressLists
   boot : Bootstrap
@@ -42,8 +40,8 @@ def hostAddressesOf (c : Cfg) : List Udp.Host.Address :=
   | true => listedAddressesOf c ++ (everyUnicast ()).map toAddress
 
 /-- The host view configured for `c`: `GET_SRCADDR` returns `c.s4` or `c.s6`
-when nonzero; `GET_MAXSIZES` returns `(65515, c.z4)` for IPv4 and
-`(65535, c.z6)` for IPv6. -/
+when nonzero. UDP does not ask for `GET_MAXSIZES`; the sizes here are the most
+that the Length field can say. -/
 def hostViewOf (c : Cfg) : Udp.Host.HostView where
   addresses := hostAddressesOf c
   services :=
@@ -52,14 +50,12 @@ def hostViewOf (c : Cfg) : Udp.Host.HostView where
           if c.s4 = 0#u32 then none else some (toAddress (.V4 (core.num.U32.to_be_bytes c.s4)))
         else
           if c.s6 = 0#u128 then none else some (toAddress (.V6 (core.num.U128.to_be_bytes c.s6)))
-      getMaxSizes := fun _ remote _ =>
-        if remote.isV4 then (Udp.Host.lengthLimit true 0, c.z4.val)
-        else (Udp.Host.lengthLimit false 0, c.z6.val) }
+      getMaxSizes := fun _ remote _ => (Udp.Host.lengthLimit remote.isV4 0, Udp.Host.lengthLimit remote.isV4 0) }
 
 /-- The send facts configured for `c`, with `boots` the receive ports that
 hold the bootstrap permission: the host's addresses, whether a port of
-`boots` is the send's source port, `GET_SRCADDR`'s choice, first-hop `MMS_S`
-for the destination's family, and the configured IP-options limit. -/
+`boots` is the send's source port, `GET_SRCADDR`'s choice, the Length field's
+limit for the destination's family, and the configured IP-options limit. -/
 def sendFactsOf (c : Cfg) (_ports : List Udp.Host.ReceivePort) (boots : List Udp.Host.ReceivePort)
     (req : Udp.Host.SendRequest) : Udp.Host.SendFacts where
   hostAddresses := hostAddressesOf c
@@ -70,7 +66,7 @@ def sendFactsOf (c : Cfg) (_ports : List Udp.Host.ReceivePort) (boots : List Udp
       if c.s4 = 0#u32 then none else some (toAddress (.V4 (core.num.U32.to_be_bytes c.s4)))
     else
       if c.s6 = 0#u128 then none else some (toAddress (.V6 (core.num.U128.to_be_bytes c.s6)))
-  mmsS := if req.destination.isV4 then c.z4.val else c.z6.val
+  mmsS := Udp.Host.lengthLimit req.destination.isV4 0
   localFragmentation := false
   maxOptions := some 0
 

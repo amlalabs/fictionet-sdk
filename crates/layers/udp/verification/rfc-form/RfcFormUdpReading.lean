@@ -297,8 +297,6 @@ def udpReading :
             dfMode := StackBoundary.DfMode.ofBool r.dont_fragment
             checksumOff := r.checksum_off }
     | .call (.Query (.SrcAddr r t), _) => .query (.srcAddr (udpToAddress r) ⟨t.bv⟩)
-    | .call (.Query (.MaxSizes l r t), _) =>
-        .query (.maxSizes (udpToAddress l) (udpToAddress r) ⟨t.bv⟩)
     | .call (.Query (.Advise p l r t), _) =>
         .query (.advise p (udpToAddress l) (udpToAddress r) ⟨t.bv⟩)
     | .call (.Receive hd, out) => .receive (udpHandlePort ups hd) (some out.length)
@@ -330,8 +328,6 @@ def udpReading :
         u = .result (.send (.refused (udpSendRefusalOf r)))
     | .answer (some (.Reply (.SrcAddr l)), _) =>
         u = .result (.reply (.srcAddr (l.map udpToAddress)))
-    | .answer (some (.Reply (.MaxSizes r s)), _) =>
-        u = .result (.reply (.maxSizes r.val s.val))
     | .answer (some (.Reply (.Advise p l r t)), _) =>
         u = .result (.reply (.advise p (udpToAddress l) (udpToAddress r) ⟨t.bv⟩))
     | .answer (some (.Received _ none), _) => u = .result (.received none)
@@ -432,9 +428,11 @@ def udpHostAddresses (source4 : U32) (source6 : U128) (other4 : List U32) (other
   (other6.filter (· != 0#u128)).map (fun x => udpToAddress (.V6 (core.num.U128.to_be_bytes x)))
 
 /-- `Udp.Host.Facts` determined purely from the UDP layer's constructor
-configuration (never from `s₀`). -/
+configuration (never from `s₀`). UDP keeps no size of a path, and nothing
+asks it for one: both sizes are the most that the Length field can say
+(`Facts.Coherent`). -/
 noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
-    (other4 : List U32) (other6 : List U128) (size4Max size6Max : Usize)
+    (other4 : List U32) (other6 : List U128)
     (ephemeralKey : Std.Array U8 32#usize) (sockets : Sockets)
     (drawFn : Std.Array U8 32#usize → U64 → Aeneas.Std.Result U32) : Udp.Host.Facts where
   sockets := sockets
@@ -454,7 +452,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
         else
           if source6 = 0#u128 then none
           else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
-      mmsS := if req.destination.isV4 then size4Max.val else size6Max.val
+      mmsS := lengthLimit req.destination.isV4 0
       localFragmentation := false
       maxOptions := some 0 }
   host :=
@@ -467,9 +465,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
             else
               if source6 = 0#u128 then none
               else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
-          getMaxSizes := fun _ remote _ =>
-            if remote.isV4 then (Udp.Host.lengthLimit true 0, size4Max.val)
-            else (Udp.Host.lengthLimit false 0, size6Max.val) } }
+          getMaxSizes := fun _ remote _ => (lengthLimit remote.isV4 0, lengthLimit remote.isV4 0) } }
   ephemeral := { range := Udp.Ephemeral.Range.whole, algorithm := .simple }
   ephemeralDraw := fun k _ _ => by
     classical

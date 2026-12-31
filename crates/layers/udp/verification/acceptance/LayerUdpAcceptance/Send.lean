@@ -25,9 +25,9 @@ def exTx : Queue (Slice Meta) (Slice U8) :=
 /-- A socket bound to port 1234 with the datagram queued. -/
 def sock1234 : Sock := UdpBuild.socket 1234#u16 emptyTx exTx
 
-/-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
+/-- The interface's IPv4 address is 192.0.2.1. -/
 def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock1234) noAddrs 1500#usize 1500#usize (chosen := 0#usize) (source4 := 3221225985#u32))
+  (UdpBuild.udp (some sock1234) noAddrs (chosen := 0#usize) (source4 := 3221225985#u32))
 
 theorem send_queues : ∀ i s, i.val < (1#usize).val → oneRow.row sendLayer.rows i = ok (some s) →
     s.waiting = 0#usize ∧ (txInv (refS Meta) (refS U8) s.tx) := by
@@ -45,7 +45,7 @@ theorem send_queues : ∀ i s, i.val < (1#usize).val → oneRow.row sendLayer.ro
   subst hk0
   simp [sock1234, exTx, sl, Slice.length] at hmm
   subst hmm
-  simp [exMeta, sock1234, exTx, sl, Slice.length]
+  simp [exMeta, sock1234, exTx, sl, Slice.length, dst4, Udp.Host.Address.isV4, Udp.Host.lengthLimit, Udp.headerLen]
 
 /-- The worked datagram may be sent: its source is the interface's address. -/
 theorem ex_source_ok :

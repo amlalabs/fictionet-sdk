@@ -39,10 +39,8 @@ structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : S
   /-- The chosen source is IP's `GET_SRCADDR`. -/
   chosen_source : (facts.sendFacts ports boots req).chosenSource =
     facts.host.services.getSrcAddr req.destination (req.tos.getD 0)
-  /-- `MMS_S` is IP's `GET_MAXSIZES` for the resolved source. -/
-  mms_s : ∀ src, sendSource (facts.sendFacts ports boots req) req = some src →
-    (facts.sendFacts ports boots req).mmsS =
-      (facts.host.services.getMaxSizes src req.destination (req.tos.getD 0)).2
+  /-- The only size is what the Length field can say: the size of a path is IP's to judge. -/
+  mms_s : (facts.sendFacts ports boots req).mmsS = lengthLimit req.destination.isV4 0
 
 /-- `Facts.Coherent`, by name. -/
 @[mk_iff coherentView_fields]

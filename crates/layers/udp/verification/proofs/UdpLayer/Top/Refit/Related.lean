@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.SendQueues
 import UdpLayer.Top.Carried
 import UdpLayer.Top.Form.RetainedLaws
 import UdpLayer.Top.Form.Sizes
@@ -13,6 +14,7 @@ keep it (`RefitRel.carries`), and so do `Udp::refit` (`RefitRel.calls`) and new 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim
 open Machines.Storage (RowsGrown)
 open Machines Machines.Calls Udp.Host
+open scoped UdpLayerRfc
 
 set_option autoImplicit false
 
@@ -162,9 +164,12 @@ theorem RefitRel.told (rel : RefitRel mem c₀ c facts s log history)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) :
     (∀ event ∈ log, KeepsSettings event) ∧
       ∃ q, Rfc.Runs (udpConfiguredInit facts) (UdpConfiguredEvent.step facts c) log q ∧ Tied mem s.rows q.res.udp ∧
-        q.res.udp.sockets.map (·.octets) = octetsNow facts.sockets (log.map .configured) := by
+        q.res.udp.sockets.map (·.octets) = octetsNow facts.sockets (log.map .configured) ∧
+        ∀ slot socket, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows slot = ok (some socket) →
+          txInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst socket.tx := by
   obtain ⟨settings, _, _, _, _, _, _, _, related⟩ := rel
   have run := (holds related).1
-  exact ⟨settings, _, run, related.tied rows, octets_of_run (runs_retained run)⟩
+  exact ⟨settings, _, run, related.tied rows, octets_of_run (runs_retained run),
+    fun _ _ => related.sim.send_queues rows⟩
 
 end UdpLayerTop

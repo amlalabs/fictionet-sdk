@@ -82,7 +82,9 @@ and poll early, late or not at all. After every call:
 
 - **What it does is allowed.** Everything the link, IP, UDP and TCP layers did
   is allowed by their RFCs, at the settings the program asked for, apart from the
-  [departures](#the-rfc-rules-and-where-we-depart) we list.
+  [departures](#the-rfc-rules-and-where-we-depart) we list. UDP's
+  own theorem asks only that the length field can say how long a datagram is.
+  That it is no longer than its destination takes is proved of the whole stack.
 - **The packets are the real ones.** The frames that the RFC rules are checked
   on are the ones the device gave and took in that call. On Ethernet, an IPv4
   packet from an address of the interface to a single host goes to a hardware

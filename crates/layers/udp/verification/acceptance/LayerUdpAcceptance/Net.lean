@@ -42,9 +42,8 @@ def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
 def defaultConfig : memory.Config := UdpBuild.config 1#usize
 
 /-- `net`'s real default UDP host configuration: IPv4 source `10.0.0.1`
-(`0x0a000001`), no IPv6 source, `MMS_S = 1480/1460` (MTU 1500), the ephemeral
-ports' key all zero. -/
-def defaultHost : memory.HostConfig := UdpBuild.hostConfig 167772161#u32 0#u128 1480#usize 1460#usize
+(`0x0a000001`), no IPv6 source, the ephemeral ports' key all zero. -/
+def defaultHost : memory.HostConfig := UdpBuild.hostConfig 167772161#u32 0#u128
 
 /-- One-row arena holding the unbound socket `sock0`. -/
 def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) Ads := UdpBuild.arenas (some sock0) noAddrs
@@ -52,11 +51,11 @@ def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) Ads
 /-- The initial empty UDP layer built by `Udp.new` on `defaultConfig`,
 `defaultHost`, `defaultArenas`. -/
 def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
+  (UdpBuild.udp (some sock0) noAddrs (source4 := 167772161#u32))
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
 def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
+  (UdpBuild.udp (some sock53Top) noAddrs (source4 := 167772161#u32))
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
   refine ⟨RowsLaw.of_chain _ oneRow_law, ?_, ?_⟩

@@ -69,7 +69,7 @@ private def dynamicOwnFacts : Facts where
       bootstrap := boots.any (fun p => p.port == req.srcPort),
       ownsSourcePort := decide (req.srcPort = 0) || ports.any (fun p => p.port == req.srcPort),
       chosenSource := if req.destination.isV4 then some host4 else some host6,
-      mmsS := if req.destination.isV4 then 1480 else 1240,
+      mmsS := lengthLimit req.destination.isV4 0,
       localFragmentation := false,
       }
   host := dualHostView
@@ -101,14 +101,11 @@ private theorem dynamicOwnFacts_coherent : dynamicOwnFacts.Coherent := by
       draw_valid := fun _ _ _ => validAlg2Draw_valid, send := fun ports boots req => ?_ }
   refine { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_buffer := rfl,
            max_options := rfl, owns_source_port := ?_, bootstrap := rfl, no_route := fun _ => Or.inl rfl,
-           chosen_source := rfl, mms_s := ?_ }
-  · rintro (h0 | ⟨p, hp, hpp⟩)
-    · simp [dynamicOwnFacts, h0]
-    · simp only [dynamicOwnFacts, Bool.or_eq_true, List.any_eq_true, beq_iff_eq]
-      exact Or.inr ⟨p, hp, hpp⟩
-  · intro _ _
-    simp only [dynamicOwnFacts, dualHostView]
-    cases req.destination.isV4 <;> rfl
+           chosen_source := rfl, mms_s := rfl }
+  rintro (h0 | ⟨p, hp, hpp⟩)
+  · simp [dynamicOwnFacts, h0]
+  · simp only [dynamicOwnFacts, Bool.or_eq_true, List.any_eq_true, beq_iff_eq]
+    exact Or.inr ⟨p, hp, hpp⟩
 
 /-- An event from `q` that comes with the facts `facts` (`Ev.Factual`), and
 that `RunStep` takes to `q'`. -/

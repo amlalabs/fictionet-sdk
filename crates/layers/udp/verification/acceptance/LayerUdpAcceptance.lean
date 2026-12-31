@@ -75,17 +75,11 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
           have := List.mem_of_getElem? hmm
           simpa [sl] using this
         subst hm1
-        rcases huns with ⟨-, hs⟩ | ⟨⟨-, hboot⟩, -⟩ | ⟨-, hboot⟩ | hs
+        rcases huns with ⟨-, hs⟩ | ⟨⟨-, hboot⟩, -⟩ | ⟨-, hboot⟩
         · rw [ex_source_ok] at hs
           exact Bool.noConfusion (Result.ok_injective hs)
         · cases hboot
         · cases hboot
-        · apply hs { hostAddresses := [], ownsSourcePort := true, chosenSource := none, route := [], mmsS := 1500 }
-            { srcPort := 1234, destination := .v4 [198, 51, 100, 2] rfl, dstPort := 53,
-              data := [97, 98, 99] } rfl rfl rfl (by decide) (by decide) rfl rfl rfl
-          simp [Udp.Host.SendFits, Udp.Datagram.Fits, Udp.Host.lengthLimit,
-            Udp.Host.effectiveOptionLen, Udp.Host.paddedOptionLen, Udp.Host.routingHeaderLen,
-            Udp.headerLen, Udp.maxLength, Udp.Host.Address.isV4]
     · obtain ⟨-, i, s, met, pay, m, sp, sc, tos, hl, df, hi, hrow, -, hmet, -, hmm, hent, -, -, -, -, -,
         -, -, A, -, hall⟩ := hm
       rw [hrows1] at hrow
@@ -112,8 +106,8 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
 /-- Non-vacuity witness: one socket of `net`'s real default sizes (8 `Meta`
-entries, 8192-byte rx and tx payload buffers, IPv4 source `10.0.0.1`, MTU 1500
-`MMS_S = 1480/1460`) satisfies EVERY hypothesis of `UdpLayerTop.udp_meets_rfc`. -/
+entries, 8192-byte rx and tx payload buffers, IPv4 source `10.0.0.1`, MTU 1500)
+satisfies EVERY hypothesis of `UdpLayerTop.udp_meets_rfc`. -/
 theorem net_default_8192_meets_rfc :
     type_of% (UdpLayerTop.udp_meets_rfc memOne (lawfulS Meta) (lawfulS U8) oneRow_lawful
       defaultConfig defaultHost defaultArenas initLayer udp_new_net_default) :=

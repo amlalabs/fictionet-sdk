@@ -23,7 +23,8 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- UDP meets `rfc/udp` in every run of its calls with `Udp::refit` and new sockets among them. After every step the
 table has the sockets of the run, and each has the octets asked for by its last `Udp::refit` that was done, or those
-it had when it was given to `Udp::new`, or none if it was made in the run. -/
+it had when it was given to `Udp::new`, or none if it was made in the run. And each send queue is as `send_rfc` assumes
+(`txInv`): no datagram waits that is longer than the Length fields can say, whichever call queued it. -/
 theorem udp_meets_rfc_refits
     (metas : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -35,7 +36,7 @@ theorem udp_meets_rfc_refits
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
     let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
-    let facts := Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max host.ephemeral_key
+    let facts := Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.ephemeral_key
       (socketsMade mem arenas.rows) ephemeral_draw
     ∃ Rel, Rel s₀ [] [] ∧
       MeetsRfc
@@ -50,7 +51,9 @@ theorem udp_meets_rfc_refits
         Rel { s with rows } (log ++ .replicate added.length .grow) history) ∧
       ∀ s log history, Rel s log history → (∀ event ∈ log, KeepsSettings event) ∧
         ∃ q, Rfc.Runs (udpConfiguredInit facts) (UdpConfiguredEvent.step facts c) log q ∧ Tied mem s.rows q.res.udp ∧
-          q.res.udp.sockets.map (·.octets) = octetsNow (socketsMade mem arenas.rows) (log.map .configured) := by
+          q.res.udp.sockets.map (·.octets) = octetsNow (socketsMade mem arenas.rows) (log.map .configured) ∧
+          ∀ slot socket, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows slot = ok (some socket) →
+            txInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst socket.tx := by
   intro v4 v6 s4 facts
   have made := udp_new_made mem config host arenas s₀ start
   have ok := rows_ok rows

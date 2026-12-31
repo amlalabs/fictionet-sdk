@@ -130,8 +130,13 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
     is that of the final destination.  At the originating node, that address
     will be in the last element of the Routing header; at the recipient(s), that
     address will be in the Destination Address field of the IPv6 header.");
-  - uses IP's `GET_SRCADDR` as `chosenSource` and `GET_MAXSIZES`'s `MMS_S` as
-    `mmsS` for the resolved source (RFC 1122 3.3.3, 3.4, 4.1.4). -/
+  - uses IP's `GET_SRCADDR` as `chosenSource` (RFC 1122 3.4, 4.1.4);
+  - has as `mmsS` the most that the Length field can say, and not IP's
+    MMS_S. This UDP does not ask for the size of a path, so its rules do not
+    say that a datagram is no longer than MMS_S (RFC 1122 3.3.3), nor than
+    the PMTU estimate when it may not be fragmented (RFC 1191 6.2). IP
+    judges that when UDP hands it the datagram, and refuses one that is too
+    long. Of the whole host the stack's statement says it (`InOnePiece`). -/
 def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.addresses = facts.hostAddresses ∧
   (∀ s ∈ facts.sockets, HoldsLeast s.octets ∧ s.port = none) ∧
@@ -150,8 +155,7 @@ def Facts.Coherent (facts : Facts) : Prop :=
     f.bootstrap = boots.any (fun p => p.port == req.srcPort) ∧
     (req.options = [] → f.route = [] ∨ f.routeSegmentsLeft = 0) ∧
     f.chosenSource = facts.host.services.getSrcAddr req.destination (req.tos.getD 0) ∧
-    ∀ src, sendSource f req = some src →
-      f.mmsS = (facts.host.services.getMaxSizes src req.destination (req.tos.getD 0)).2
+    f.mmsS = lengthLimit req.destination.isV4 0
 
 /-- An event at UDP's sides:
 * `step`: an event of `rfc/udp` carried out in one step (arrivals, ICMP
@@ -161,9 +165,9 @@ def Facts.Coherent (facts : Facts) : Prop :=
 * `take`: an application's send validated against `SendAllowed` and queued at
   the socket `slot`, whose queue is long enough, reporting `reportedSource`;
 * `send`: a queued send handed to IP under `rfc/udp`'s send rule;
-* `failSend`: a queued send that can no longer be sent (e.g., after IP's
-  MMS_S decreased, RFC 1191 6.2 / RFC 8201 5.2), popped and refused
-  up to the application under `rfc/udp`'s send rule;
+* `failSend`: a queued send that can no longer be sent (its source is no
+  longer the host's, RFC 1122 4.1.3.6), popped and refused up to the
+  application under `rfc/udp`'s send rule;
 * `failEnded`: a queued send whose bootstrap permission ended
   (`Taken.ended`), popped and refused up to the application under
   `rfc/udp`'s send rule with that permission off;
@@ -298,8 +302,8 @@ def nextSockets {Message : Type} (sockets : Sockets) : Event Message → Sockets
   (while `rfc/udp` itself keeps RFC 1122 4.1.3.1 as `SHOULD` verbatim), so
   closed-port ICMP Port Unreachable (consequence D8) follows from `Udp.Host.form`.
 * Queued `.take` validates that the send and `rep` are currently allowed by
-  `SendAllowed`; if a queued send no longer fits, `.failSend` pops and refuses
-  it rather than deadlocking `q.sending` (RFC 1191 6.2; RFC 8201 5.2). -/
+  `SendAllowed`; if a queued send may no longer go, `.failSend` pops and refuses
+  it rather than deadlocking `q.sending`. -/
 def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
   | .step e r, q' =>
       (∀ reason, e = .sendError reason → q.errors.length < q.host.sent) ∧
