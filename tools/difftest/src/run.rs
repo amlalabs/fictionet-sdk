@@ -10,6 +10,7 @@ use crate::link::{Direction, Impairment, Link};
 use crate::monitor::{Event, Monitor, Violation};
 use crate::stack::{Stack, TcpOptions, TcpState};
 use crate::vm::Vm;
+use crate::wrong_octet;
 
 /// The peer's side of a scenario, as both kinds of peer read it.
 #[derive(Debug, Clone)]
@@ -54,6 +55,16 @@ pub struct Plan {
     pub one_frame_per_poll: bool,
 }
 
+impl Plan {
+    /// The connection's ports: the stack under test's, and the peer's.
+    const fn ports(&self) -> (u16, u16) {
+        match (self.subject.role, self.peer.role) {
+            (Role::Connect(remote, local), _) => (local, remote.port()),
+            (Role::Listen(port), Role::Connect(_, local) | Role::Listen(local)) => (port, local),
+        }
+    }
+}
+
 /// What a run gave.
 #[derive(Debug, Default)]
 pub struct Outcome {
@@ -95,9 +106,6 @@ pub struct Outcome {
     pub peer_last_poll_at: Option<i64>,
     /// See [`Outcome::peer_last_poll_at`].
     pub peer_send_queue: Option<usize>,
-    /// The first wrong octet the peer's application read, done or not
-    /// (`None` too: a peer that does not say).
-    pub peer_wrong_octet: Option<WrongOctet>,
 }
 
 impl Outcome {
@@ -618,14 +626,29 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
     runner.outcome.open_error = app.open_error.take();
     runner.outcome.subject = app.report().cloned();
     runner.outcome.peer = peer.report();
-    runner.outcome.peer_wrong_octet = peer.wrong_octet();
     runner.outcome.elapsed_us = now;
-    let mut monitor = Monitor::default();
-    monitor.check(&runner.outcome.events);
-    runner.outcome.flat_backoff = monitor.flat_backoff(crate::scenarios::SUBJECT_V4);
-    stalls(&mut monitor, &runner.outcome, now);
-    runner.outcome.violations = monitor.violations;
+    let wrong = [app.wrong_octet(), peer.wrong_octet()];
+    broken_rules(plan, &mut runner.outcome, wrong);
     runner.outcome
+}
+
+/// The rules each end broke in `o`, with whose fault the first wrong octet is
+/// that the stack under test handed on, and that the peer did.
+fn broken_rules(plan: &Plan, o: &mut Outcome, wrong: [Option<WrongOctet>; 2]) {
+    let mut monitor = Monitor::default();
+    monitor.check(&o.events);
+    o.flat_backoff = monitor.flat_backoff(crate::scenarios::SUBJECT_V4);
+    stalls(&mut monitor, o, o.elapsed_us);
+    o.violations = monitor.violations;
+    let (subject, peer) = plan.ports();
+    let ends = [
+        (Direction::Out, (subject, peer)),
+        (Direction::In, (peer, subject)),
+    ];
+    for ((reader, ports), wrong) in ends.into_iter().zip(wrong) {
+        let found = wrong.map(|w| wrong_octet::judge(&o.events, reader, ports, &w));
+        o.violations.extend(found);
+    }
 }
 
 /// At the limit, [`stalled`] on each side.

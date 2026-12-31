@@ -63,6 +63,7 @@ pub mod udp_close;
 pub mod udp_short;
 pub mod vm;
 pub mod wire;
+pub mod wrong_octet;
 
 /// Fictionet's stack (`fictionet-net`) as a [`stack::Stack`].
 pub mod ours {

@@ -583,8 +583,8 @@ pub struct Cell {
     /// or the harness itself, whose broken rules are the test.
     pub peer: Option<Kind>,
     /// What failed with Fictionet as the peer of another stack, where it is
-    /// not known whose fault it is: neither end broke a MUST rule, or the
-    /// other stack did and Fictionet handed on a wrong octet.
+    /// not known whose fault it is: neither end broke a MUST rule, or it
+    /// handed on a wrong octet and the segments do not settle why.
     pub unsettled: Vec<String>,
     /// Whether the harness failed, and the stack under test never ran.
     pub is_harness_failure: bool,
@@ -759,15 +759,19 @@ fn judged(
 fn unsettled(cell: &Cell, scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
     let is_ours = cell.peer == Some(Kind::Ours) && !cell.pairing.subject_is_ours();
     if !is_ours || cell.peer_failed() {
-        Vec::new()
-    } else if cell.violations.iter().any(Violation::must) {
-        let wrong = outcome.peer_wrong_octet.into_iter();
-        wrong
-            .map(|w| scenarios::peer_wrong_octet(w.offset))
-            .collect()
-    } else {
-        scenarios::shortfall(scenario, outcome)
+        return Vec::new();
     }
+    let mut found = Vec::new();
+    if !cell.violations.iter().any(Violation::must) {
+        found = scenarios::shortfall(scenario, outcome);
+        // The segments settle that one, or give the note below.
+        let read = outcome.peer.as_ref().and_then(|r| r.bad);
+        found.retain(|p| Some(p) != read.map(scenarios::peer_wrong_octet).as_ref());
+    }
+    let notes = cell.peer_violations.iter();
+    let open = notes.filter(|v| v.rule == "wrong-octet-unsettled");
+    found.extend(open.map(|v| v.detail.clone()));
+    found
 }
 
 /// The cell of one run of `scenario`.

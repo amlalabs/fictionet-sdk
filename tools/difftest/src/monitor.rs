@@ -85,6 +85,8 @@ impl Violation {
                 | "told"
                 | "short-buffer"
                 | "read-after-end"
+                | "wrong-octet-sent"
+                | "wrong-octet-unsettled"
         )
     }
 }
