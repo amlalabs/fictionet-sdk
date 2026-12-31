@@ -71,7 +71,7 @@ theorem waiter_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn
     exact (waiter_flush_row_reset laws flush).trans (.of_vacant laws slot rfl)
   | opened _ _ _ _ flush _ slot _ opened =>
     exact (waiter_flush_row_reset laws flush).trans (.of_token laws slot rfl
-      (.inr (congrArg (·.2.1) ((TcpEffect.open_passive_waiter opened).2 rfl))))
+      (.inr (congrArg (·.2.1) ((TcpEffect.open_passive_waiter opened).2 rfl).1)))
   | failed _ _ _ _ flush _ slot _ failed _ =>
     obtain rfl := (TcpEffect.open_passive_waiter failed).1 _ rfl
     exact (waiter_flush_row_reset laws flush).trans (.of_token laws slot rfl (.inl ⟨rfl, rfl⟩))
@@ -95,9 +95,9 @@ theorem waiter_host_open_active (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
     first
     | exact .of_vacant laws (by assumption) rfl
     | exact .of_token laws (by assumption) rfl (.inr (congrArg (·.2.1)
-        ((TcpEffect.open_active_with_mtu_waiter (by assumption)).2 _ rfl)))
+        (congrArg (·.1) ((TcpEffect.open_active_with_mtu_named (by assumption)).2 _ rfl))))
     | exact .of_token laws (by assumption) rfl (.inl (by
-        have same := (TcpEffect.open_active_with_mtu_waiter (by assumption)).1 _ rfl
+        have same := (TcpEffect.open_active_with_mtu_named (by assumption)).1 _ rfl
         subst same; exact ⟨rfl, rfl⟩))
 
 theorem waiterKept_host_release (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}

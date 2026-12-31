@@ -2,6 +2,8 @@ import FictionetLayerTcp.Groups.Tcp_take_predicted_state_ack
 import FictionetLayerTcp.Groups.Tcp_take
 import FictionetLayerTcp.Groups.Tcp_take_predicted
 import FictionetLayerTcp.Groups.Tcp_take_unfiled
+import TcpLayer.Effect.Tcp.CeOf
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
 
 /-! # The translated take equation -/
 
@@ -12,14 +14,22 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- The definitional equation of the translated call. -/
+/-- TCP's test that a segment is not marked Congestion Experienced. -/
+private theorem unmarked_eq (traffic : U8) : (traffic &&& 3#u8 != 3#u8) = !ceOf traffic := by
+  rw [← traffic_ce, bne, beq_eq_decide]
+
+/-- `Tcp::take` as the translation writes it, with the test of the traffic class read as `ceOf`. -/
 theorem Tcp.take_eq
-    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns) (now : Std.U64) :
-    fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _}
+        (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+        (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+        (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns) (traffic : U8)
+        (now : Std.U64) (mtu : U32) :
+    fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns traffic now mtu =
       ((do
       let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
       let i := Slice.len bytes
-      if i >= 20#usize
+      if !ceOf traffic && (i >= 20#usize)
       then
         let w0 ← be32 bytes 0#usize
         let i1 ← w0 >>> 16#i32
@@ -53,7 +63,7 @@ theorem Tcp.take_eq
             Tcp.find_filed memoryMemoryInst self1 network source_port
               destination_port
           match o with
-          | none => Tcp.take_unfiled memoryMemoryInst self1 network bytes syns now1
+          | none => Tcp.take_unfiled memoryMemoryInst self1 network bytes syns traffic now1 mtu
           | some «at» =>
             let (o1, self2) ←
               Tcp.take_predicted memoryMemoryInst self1 «at» bytes seq_wire ack_wire
@@ -61,14 +71,27 @@ theorem Tcp.take_eq
             match o1 with
             | none =>
               Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
-                false now1 0#u32 (Lookup.Found «at»)
+                traffic now1 mtu (Lookup.Found «at»)
             | some taken => ok (taken, self2)
         else
-          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-            now1 0#u32 Lookup.Unlooked
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns traffic
+            now1 mtu Lookup.Unlooked
       else
-        Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-          now1 0#u32 Lookup.Unlooked
-      ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+        Tcp.take_general_looked memoryMemoryInst self1 network bytes syns traffic
+          now1 mtu Lookup.Unlooked
+      ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
+  unfold fictionet_layer_tcp.Tcp.take
+  simp only [lift, bind_ok, unmarked_eq]
+  rfl
+
+/-- A segment marked Congestion Experienced takes the general path. -/
+theorem Tcp.take_marked {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) {traffic : U8}
+    (now : U64) (mtu : U32) (marked : ceOf traffic = true) :
+    fictionet_layer_tcp.Tcp.take mem s network bytes syns traffic now mtu =
+      takeGeneral mem s network bytes syns traffic now mtu := by
+  rw [Tcp.take_eq]
+  simp only [marked, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 end TcpEffect

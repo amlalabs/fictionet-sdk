@@ -21,16 +21,16 @@ namespace TcpLayerSentFrame
 
 /-- What `sent` keeps of a row, the state and the receive side. -/
 private abbrev holderOf {B E : Type} (row : conn.Conn B E) :
-    (U64 × Bool × ring.Ring B × ring.Ring B × Numbering) × conn.State × Received :=
-  ((row.generation, row.orphaned, row.send_buffer, row.recv_buffer, numbering row), row.incarnation.state, received row)
+    (U64 × Bool × ring.Ring B × ring.Ring B × conn.Reset × Numbering) × conn.State × Received :=
+  ((row.generation, row.orphaned, row.send_buffer, row.recv_buffer, row.reset, numbering row), row.incarnation.state, received row)
 
 theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row next : conn.Conn B E} {built : output.Built} {now : U64}
     (run : output.Conn.sent iR iM eR eM row built now = ok next) :
-    (next.generation, next.orphaned, next.send_buffer, next.recv_buffer, numbering next) =
-        (row.generation, row.orphaned, row.send_buffer, row.recv_buffer, numbering row) ∧
+    (next.generation, next.orphaned, next.send_buffer, next.recv_buffer, next.reset, numbering next) =
+        (row.generation, row.orphaned, row.send_buffer, row.recv_buffer, row.reset, numbering row) ∧
       (next.incarnation.state = row.incarnation.state ∨
         (row.incarnation.state = .SynReceived ∧ next.incarnation.state = .FinWait1) ∨
         (row.incarnation.state = .Established ∧ next.incarnation.state = .FinWait1) ∨

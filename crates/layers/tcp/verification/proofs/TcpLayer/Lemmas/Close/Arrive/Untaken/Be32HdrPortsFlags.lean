@@ -38,14 +38,14 @@ open TcpLayerScoreboard (ok_of_spec ok_inj bind_ok_inv)
 /-! # Phase 3 (close): arrival dispatch helpers & queue-full `Arrived.Untaken`
 
 Provides the shared arrival-ingress helpers for Phase 3 (`IsPhase3Arrival`):
-* Datagram unpacking (`dg_addresses_ok`, `dg_datagram_ok`, `ce_of_ok`,
-  `below_transport_eq`, `arrive_ready_of_take_with_ce`).
+* Datagram unpacking (`dg_addresses_ok`, `dg_datagram_ok`,
+  `below_transport_eq`, `arrive_ready_of_take`).
 * Segment decoding & `find_for` (`decode_ok_hdr_facts`, `seg_of_spec`,
   `find_for_congr_ok`, `find_for_conn_ends`).
-* Phase 3 fast-path bypass (`take_with_ce_phase3_to_general`): every
+* Phase 3 fast-path bypass (`take_phase3_to_general`): every
   `IsPhase3Arrival` either fails the `FIN = 0` header check or fails
-  `row.state = .Established`, so `Tcp.take_with_ce` always falls straight
-  into `Tcp.take_general` on observationally identical rows.
+  `row.state = .Established`, so `Tcp.take` always falls straight
+  into `TcpEffect.takeGeneral` on observationally identical rows.
 * Queue-full backpressure (`arrive_phase3_untaken`): when `s.owed_len` equals
   the owed arena capacity and `row_would_owe_reset = true`, proves
   `ArriveObl` via the Form 2 Option C `.offered` disjunct (`OwesPrepare`,
@@ -257,7 +257,7 @@ theorem find_for_conn_ends (mem : memory.Memory M Bf Rn Rw Ow)
     have hst := matches_peer_listener_is_listen (TcpLayerFindFor.answers_row hrow answers)
     rw [hst] at hft; exact False.elim hft
 
-/-! ## Phase 3 fast-path bypass: `Tcp.take_with_ce` → `Tcp.take_general` -/
+/-! ## Phase 3 fast-path bypass: `Tcp.take` → `TcpEffect.takeGeneral` -/
 
 theorem be32_hdr_ports_flags (bytes : Slice U8) (h20 : 20 ≤ bytes.length)
     (decoded : fictionet_proto_tcp.segment.Decoded)

@@ -38,14 +38,14 @@ private theorem flags_of_matches {item : Owed} {entry : QueuedReply} (same : Owe
 
 /-- A SYN between the sockets of a pair that waits in the ring goes to that pair. -/
 private theorem pair_of_syn {item : Owed} {entry : QueuedReply} (same : OwedItemMatches item entry)
-    (ports : ∀ a seg bs, entry = .reply a seg bs →
+    (ports : ∀ a diffserv seg bs, entry = .reply a diffserv seg bs →
       seg.header.srcPort = a.seg.header.dstPort ∧ seg.header.dstPort = a.seg.header.srcPort)
     {pair : Lookup.Pair Address} (syn : SynBetween pair (queuedSegment entry)) : entry.pair = pair := by
   obtain ⟨source, destination, sourcePort, destinationPort, -⟩ := syn
   unfold OwedItemMatches at same
   cases entry with
-  | reply a seg bs =>
-    obtain ⟨here, there⟩ := ports a seg bs rfl
+  | reply a diffserv seg bs =>
+    obtain ⟨here, there⟩ := ports a diffserv seg bs rfl
     simp only [queuedSegment, header_of_encodes same.encodes, here, there] at *
     simp only [QueuedReply.pair, Arriving.pair, source, destination, sourcePort, destinationPort]
   | conn =>
@@ -71,7 +71,7 @@ theorem no_syn_queued {Secret : Type} {cfgOf : Secret → NamedConfig} {secret :
     have below := length ▸ (List.getElem?_eq_some_iff.mp at_).1
     obtain ⟨item, _, read, here, same⟩ := places k below
     cases at_.symm.trans here
-    have ports a seg bs (is : entry = .reply a seg bs) := reply_ports reads held (is ▸ reply)
+    have ports a diffserv seg bs (is : entry = .reply a diffserv seg bs) := reply_ports reads held (is ▸ reply)
     have is := (pair_of_matches same ports).symm.trans (pair_of_syn same ports syn)
     rw [flags_of_matches same] at flags
     exact none_ ⟨k, below, item, read, flags, endsToPair_inj is⟩

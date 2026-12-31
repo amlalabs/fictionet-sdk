@@ -11,14 +11,14 @@ import TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep
 /-!
 # A non-SYN segment to a LISTEN row: the two runs of the confirm hook
 
-`take_general` runs `open_cookie_listener` on the LISTEN row it found before
+`takeGeneral` runs `open_cookie_listener` on the LISTEN row it found before
 the row takes the segment (RFC 4987 §3.6). With a cookie key it either seats
 the connection the cookie stood for (`OpenCookieListenerRun.seated`) or leaves
 the host as it was. The two cases:
 
 * `ListenFront`: what the arrival reads (the relation,
   the segment, the LISTEN row `find_for` names, the take's answer).
-* `ListenRun`: the front of the take, `take_general` on `s0` after the clock
+* `ListenRun`: the front of the take, `takeGeneral` on `s0` after the clock
   step, the row ticked into `s2`.
 * The seated case is `CookieSeatStep`
   (`TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep`), stated from after the
@@ -49,12 +49,14 @@ structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn) : Prop where
   rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
+  addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA)
   net_of : network_of srcA dstA = ok (some net)
+  data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes
   dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
   syns_eq : syns_of dg = ok syns
   ign : syn_ignored decoded.fields.flags syns net = ok false
@@ -93,21 +95,21 @@ structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
   below_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
     .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn)
   take_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-    Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+    Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
     Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')
 
 /-- The front of the take on the LISTEN row: the clock step to `eff`, the take
-as `take_general` on `s0` (rows-equivalent to the clocked host), the segment
+as `takeGeneral` on `s0` (rows-equivalent to the clocked host), the segment
 `sg` the row reads, and the row's tick, which leaves it open in `s2`. The
 confirm hook runs on `s2` next. -/
 structure ListenRun (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : Aeneas.Std.U32) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
-    (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded) (at_ : Usize)
+    (traffic : U8) (decoded : fictionet_proto_tcp.segment.Decoded) (at_ : Usize)
     (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg) : Prop where
   clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff })
   equiv : TcpRowsEquiv mem s0 { s with clock := eff }
-  take : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (r, final) →
-    Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, final)
+  take : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu = ok (r, final) →
+    Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, final)
   seg : arrive.seg_of decoded (Slice.len bytes) = ok sg
   tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2)
 

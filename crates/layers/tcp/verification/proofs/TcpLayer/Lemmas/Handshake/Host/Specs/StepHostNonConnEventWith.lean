@@ -72,7 +72,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hevok : ∀ post cs,
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
       EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR,
+            tcpEndpointConfig.diffserv⟩))
     (hport_in_use : ∀ t aw la, he = .refused t aw la .portInUse →
       ∀ post cs,
         HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
@@ -549,6 +550,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
           · clock_same
+            case resets => exact (·.append (.of_none rfl (by cases he <;> first | rfl | exact absurd rfl (hnc _ _))))
           · clock_rest
             case clock_lt_far => show eff.val < seq.FAR.val; rw [heff]; exact hRel.clock_inv.max_call_lt_far now
             case non_decreasing => exact hnd'

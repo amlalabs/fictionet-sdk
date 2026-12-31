@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import TcpLayer.Top.Join.ResolutionArrival
 
@@ -44,7 +44,7 @@ theorem tick_run_of_slots {before after : Tcp M Bf Rn Rw Ow} {current : conn.Con
     exact tick
 
 private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {syns : Syns} {now : U64} {ce : Bool} {mtu : U32}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {syns : Syns} {now : U64} {traffic : U8} {mtu : U32}
     {out : Arrived} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
     (laws : TcpStorageLaws mem) (selected : SlotSome mem s slot row) (opening : row.incarnation.state = .SynSent)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -52,7 +52,7 @@ private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Networ
     (matched : MatchesPeerConn row net decoded.fields.source_port decoded.fields.destination_port)
     (tick : TickRun bR bM eR eM row (TcpLayerStepClock.effNow s now) current)
     (kept : current.incarnation.state = .SynSent)
-    (take : Tcp.take_with_mtu mem s net bytes syns ce now mtu = ok (out, after)) :
+    (take : Tcp.take mem s net bytes syns traffic now mtu = ok (out, after)) :
     ∀ i, i ≠ slot → (rowOps).row after.rows i = (rowOps).row s.rows i := by
   have onHost : ∀ {host : Tcp M Bf Rn Rw Ow}, ReadsAs mem s.rows host.rows →
       TcpLayerFlow.OneConnection mem host.rows net decoded.fields.source_port decoded.fields.destination_port ∧
@@ -63,7 +63,7 @@ private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Networ
   cases segmentRoute_of_take laws take with
   | @general host final _ _ _ _ start _ named took rows =>
     obtain ⟨one, onSlot⟩ := onHost start
-    have lookup := named decoded slot row decode one onSlot matched
+    have lookup := (named decoded decode one).trans (TcpLayerFlow.find_for_of_matched laws.rows one onSlot matched)
     cases looked_to_run mem took with
     | dropped bad => cases Library.ok_inj (decode.symm.trans bad)
     | ignored _ _ _ => exact fun j _ => (congrArg (fun rows => (rowOps).row rows j) rows.symm).trans (start.2 j)
@@ -86,7 +86,8 @@ private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Networ
       exact ((stored j).trans (ite_eq_right outside)).trans (start.2 j)
   | @predicted host final j _ _ _ _ _ _ _ _ _ _ start named _ took _ =>
     obtain ⟨one, onSlot⟩ := onHost start
-    obtain rfl := Option.some.inj (Library.ok_inj (named decoded slot row decode one onSlot matched))
+    obtain rfl := Option.some.inj (Library.ok_inj
+      ((named decoded decode one).trans (TcpLayerFlow.find_for_of_matched laws.rows one onSlot matched)))
     obtain ⟨_, _, read, edit⟩ := laws.rows.1 host.rows j
     obtain ⟨_, _, _, atRow⟩ := onSlot
     obtain rfl := Library.ok_inj (read.symm.trans atRow)

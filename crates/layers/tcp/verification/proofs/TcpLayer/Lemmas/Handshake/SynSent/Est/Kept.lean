@@ -312,9 +312,8 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
       keepAliveNow, reportsOn, diffservNow, ttlNow, settingsNow, settings_estBurst,
       openedPassively, TcpLayerTopHandshakeEstRxTrace.lastCall_estBurst] using h
   · -- settings_reads
-    simpa only [Fld.holds, synAckInc_entries, synAckInc_start, tsOfferSetting, challengeLimitNow,
-      challengeIntervalNow, settingsNow, settings_estBurst,
-      TcpLayerTopHandshakeEstRxTrace.lastCall_estBurst] using h
+    simp only [Fld.holds, synAckInc_entries]
+    exact settingsReads_of_append (by unfold estBurst; cases rtt <;> cases urg <;> simp [Entry.setting]) rfl h
   · -- pair_eq
     exact h
   · -- listening_eq
@@ -340,9 +339,9 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
   · -- sent_le_now
     simpa only [Fld.holds, synAckInc_proto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]
       using h
-  · intro four notTw hasFin released
+  · intro four hasFin released
     rw [synAckInc_entries]
-    exact (h four notTw hasFin released).append rfl
+    exact (h four hasFin released).append rfl
   · -- invalid_ack_sync
     simp only [Fld.holds] at h ⊢
     intro hft rb k

@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc.ReopenCarriedTransport
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed

@@ -86,7 +86,7 @@ theorem step_fresh_open_active_row_match
   intro f off
   cases f <;> try exact absurd off (by decide)
   case orphan_release =>
-    intro _ _ hasFin _
+    intro _ hasFin _
     exact (hasFin hr'_sfin).elim
   case in_names =>
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
@@ -236,7 +236,8 @@ theorem step_fresh_open_active_row_match
     rw [hinc_log]
     simp [uc, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
       lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
-      conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS_eq]
+      conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS_eq, listenerDiffserv, prefixes, prefixesAux,
+      listenerSet]
   case retrans_sync =>
     exact fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
   case window_probe_sync =>

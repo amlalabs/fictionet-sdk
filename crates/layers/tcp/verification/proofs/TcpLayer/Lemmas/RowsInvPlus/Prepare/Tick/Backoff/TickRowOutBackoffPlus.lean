@@ -450,7 +450,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
       (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer four)
-      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => by
+        rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (quiet e he).2.1)
       (recordsFit := fun cs' => cs' = records)

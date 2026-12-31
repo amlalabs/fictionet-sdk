@@ -1,5 +1,3 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynSlotRoute
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynWake
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -18,7 +16,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynSent.Compose.SynSentUnsentAckControlOnly
 import FictionetLayerTcp
@@ -51,7 +49,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 import TcpLayer.Lemmas.Handshake.SynSent.Compose.ZeroMssTaken
@@ -60,6 +58,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive.Records.ArriveSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
+import TcpLayer.Inv.FreeToAnswer
 
 /-! # The connected `SYN-SENT` arrival from `SynSentProcessGuard`
 
@@ -129,6 +128,7 @@ theorem connected_synSent_of_process
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -155,6 +155,7 @@ theorem connected_synSent_of_process
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem

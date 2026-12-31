@@ -115,7 +115,7 @@ theorem lost_unsent_step
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
         TcpLayerTopTimersRowUnsentCond.SentIn (slotRecordId at_ row) es' ∧
         TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
-        TcpLayerTopRowsInvPlus.SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+        TcpLayerTopRowsInvPlus.SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   have rel := H.toRel
   have rel' := H'.toRel
@@ -262,9 +262,7 @@ theorem lost_unsent_step
   have clockB : ClockInv mem laws config key cookieKey deviceMtu S2 (L ++ esB) := by
     refine P.clock.frame [.log] ?_ ?_
     · clock_same
-      case resets =>
-        exact fun dated => OwedResets.append
-          (fun e member => dated e (by simp [member])) (.of_none rfl)
+      case resets => exact fun _ => hci.log_owes.append (.of_none rfl)
     · clock_rest
       case non_decreasing => exact hndB
       case clock_eq => exact hlatB.symm
@@ -429,7 +427,8 @@ theorem lost_unsent_step
           rcases he with rfl | rfl <;> intro hc <;> cases hc⟩,
         recordId_eq stepB⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
-  refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B hRows rowsB fun old => P.skips ?_⟩
+  refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B hRows rowsB fun old => P.skips ?_,
+    fun _ => .of_noSyn, fun _ => .of_noSyn⟩
   · obtain rfl | here := List.mem_cons.mp here
     · refine ⟨P.fits.trans ?_, P.plain⟩
       rw [out1.proto, pathLimit, List.foldl_append]

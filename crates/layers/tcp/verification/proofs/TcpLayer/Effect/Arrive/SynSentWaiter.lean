@@ -71,8 +71,8 @@ private theorem syn_handshake_waiter {row next : conn.Conn B E} {mss : Option U1
     have ecnSame : waiter (synSentEcnInput (synSentAfterAgree heardRow agreed ack) seg.flags ack) =
         waiter (synSentAfterAgree heardRow agreed ack) := rfl
     exact ⟨refreshMark.trans (ecnMark.trans (afterAgree.1.trans (agreeMark.trans (inputMark.trans heardHeld)))),
-      (refresh_cold_mask_same_waiter refresh).trans (ecnSame.trans
-        (afterAgree.2.trans ((agree_same_waiter agree).trans heardMark)))⟩
+      (congrArg (·.1) (refresh_cold_mask_named refresh)).trans (ecnSame.trans
+        (afterAgree.2.trans ((congrArg (·.1) (agree_named agree)).trans heardMark)))⟩
 
 /-- What the row learns of the peer's SYN does not move it on. -/
 theorem syn_handshake_state {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8}
@@ -123,24 +123,24 @@ theorem arrive_syn_sent_keeps_marker
     Keeps next row ∧ (next.incarnation.state ≠ .Closed → next.incarnation.wait_v6 = row.incarnation.wait_v6) := by
   have moved {shaken input : conn.Conn B E} {ack : Bool}
       (handshake : SynSentHandshake iR iM eR eM row mss scaling sack seg shift ack shaken)
-      (same : waiter input = waiter shaken) (opened : input.incarnation.state ≠ .Closed)
-      (past : input.incarnation.state ≠ .Listen)
+      (same : waiter input = waiter shaken) (opened : Paired input.incarnation.state)
       (fin : input.incarnation.send.fin = shaken.incarnation.send.fin)
       (front : input.recv_buffer.start = shaken.recv_buffer.start)
-      (numbered : numbering input = numbering shaken) :
+      (numbered : numbering input = numbering shaken)
+      (reset : input.reset = shaken.reset := by rfl) :
       Keeps input row ∧ input.incarnation.wait_v6 = row.incarnation.wait_v6 := by
     obtain ⟨kept, marked⟩ := syn_handshake_waiter handshake opening
-    have live : shaken.incarnation.state ≠ .Closed := by rw [syn_handshake_state handshake, opening]; nofun
-    have beforeOpen : ¬ Synchronized shaken.incarnation.state := fun over =>
-      over.2.2.1 ((syn_handshake_state handshake).trans opening)
-    have change := Keeps.of_live same live opened past fin (fun over => (beforeOpen over).elim)
-      (congrArg UScalar.val front).le (.of_quiet (congrArg (·.1) numbered) past fun _ => numbered)
+    have before := (syn_handshake_state handshake).trans opening
+    have change := Keeps.of_live (opens := fun _ => False) same (by rw [before]; exact ⟨nofun, nofun⟩) opened fin
+      (fun over => (over.2.2.1 before).elim) (congrArg UScalar.val front).le
+      (congrArg (·.2.2.2.2) numbered) (fun _ => (congrArg resetEnds reset).symm.trans)
+      (.of_quiet (congrArg (·.1) numbered) opened.2 fun _ => numbered)
     exact ⟨change.trans kept, congrArg (·.2.1) (same.trans marked)⟩
   have afterAck {shaken offered final : conn.Conn B E} {ack : U64}
       (handshake : SynSentHandshake iR iM eR eM row mss scaling sack seg shift true shaken)
       (kept : Keeps offered (synSentSynAckedInput shaken seg ack)) (tail : Keeps final offered) :
       Keeps final row ∧ (final.incarnation.state ≠ .Closed → final.incarnation.wait_v6 = row.incarnation.wait_v6) := by
-    obtain ⟨early, mark⟩ := moved (input := synSentSynAckedInput shaken seg ack) handshake rfl nofun nofun rfl rfl rfl
+    obtain ⟨early, mark⟩ := moved (input := synSentSynAckedInput shaken seg ack) handshake rfl ⟨nofun, nofun⟩ rfl rfl rfl
     have late := tail.trans kept
     exact ⟨late.trans early, fun live => (late.active_waits ⟨nofun, nofun, nofun, nofun⟩ live).trans mark⟩
   cases (arrive_syn_sent_effect iR iM eR eM row mss scaling sack seg bytes shift _).mp run with
@@ -156,9 +156,9 @@ theorem arrive_syn_sent_keeps_marker
     have kept := (offer_window_waiter offer).trans (HolderKept.trans (by keeps_row) (syn_acked_waiter syn))
     exact afterAck handshake kept (textKeeps text)
   | @syn_received _ shaken _ edge _ _ _ _ _ _ handshake _ refresh _ =>
-    obtain ⟨early, mark⟩ := moved (input := synSentSynReceivedInput shaken seg.window edge) handshake rfl nofun nofun rfl rfl rfl
+    obtain ⟨early, mark⟩ := moved (input := synSentSynReceivedInput shaken seg.window edge) handshake rfl ⟨nofun, nofun⟩ rfl rfl rfl
     have later := refresh_cold_mask_waiter refresh
-    have waited := congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+    have waited := congrArg (·.1.2.1) (refresh_cold_mask_named refresh)
     exact ⟨later.trans early, fun _ => waited.trans mark⟩
 
 theorem arrive_syn_sent_waiter_of_text

@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Reset.TcpTopInvPlusOfObsEq
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Inv.FreeToAnswer
 
 /-! # The second no-row exit over the carried relation, read through the flow table
 
@@ -44,12 +45,12 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {ce : Bool}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
+    (syns : syns_of dg = ok sy) (mark : dg.traffic_class = traffic)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
@@ -62,13 +63,14 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
+    (resume : ∀ r next, TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu = ok (r, next) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := next.flows } next)
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (free : FreeToAnswer mem after (.Upward (.Transport proto dg)) := by assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
         TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
@@ -87,8 +89,9 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
   · obtain ⟨sf, arrived, obs⟩ := resume r next run
     have plus := TcpTopInvPlus.of_step same.1 (recordsStep_of_rowsSame same.2.1 same.2.2.1
       same.2.2.2.1 same.2.2.2.2.1 same.2.2.2.2.2.1 same.2.2.2.2.2.2) records
-    have rowsKept : TcpLayerTopJoin.RowsKept mem after sf :=
-      .of_reads (obs.2.1.trans same.2.1) fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j))
+    have rowsKept : TcpLayerTopJoin.RowsKept mem after sf fun _ => True :=
+      TcpLayerTopJoin.RowsRel.of_reads (fun _ => .refl) (obs.2.1.trans same.2.1) fun j =>
+        .inl ((obs.2.2 j).trans (same.2.2.1 j))
     have retired : TcpLayerTopJoin.RetiresWaits mem after sf (events ++ suffix) :=
       .of_stable (.of_reads (fun _ _ => rfl) (obs.2.1.trans same.2.1)
         fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j)))
@@ -108,8 +111,9 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
     obtain ⟨sf, arrived, obs⟩ := resume .Untaken next run
     have plus := TcpTopInvPlus.of_step same.1 (recordsStep_of_rowsSame same.2.1 same.2.2.1
       same.2.2.2.1 same.2.2.2.2.1 same.2.2.2.2.2.1 same.2.2.2.2.2.2) records
-    have rowsKept : TcpLayerTopJoin.RowsKept mem after sf :=
-      .of_reads (obs.2.1.trans same.2.1) fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j))
+    have rowsKept : TcpLayerTopJoin.RowsKept mem after sf fun _ => True :=
+      TcpLayerTopJoin.RowsRel.of_reads (fun _ => .refl) (obs.2.1.trans same.2.1) fun j =>
+        .inl ((obs.2.2 j).trans (same.2.2.1 j))
     have retired : TcpLayerTopJoin.RetiresWaits mem after sf events :=
       .of_stable (.of_reads (fun _ _ => rfl) (obs.2.1.trans same.2.1)
         fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j)))

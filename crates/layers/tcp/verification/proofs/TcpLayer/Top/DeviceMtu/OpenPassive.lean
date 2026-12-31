@@ -85,7 +85,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
   obtain ⟨s_fl, hfl, heq_fl, -⟩ :=
     TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_ (Or.inr ⟨row, hrow_s, hrst⟩)
   have ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt,
-      hi_row, hi_gen, hi_ck, _, hi_am, hi_dev, _⟩ := heq_fl
+      hi_row, hi_gen, hi_ck, _, hi_dev, _⟩ := heq_fl
   have hgen_fl : s_fl.generation = s.generation := hi_gen
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_fl.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -255,7 +255,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
       rw [hinc_log]
       simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow,
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq,
-        conn.DEFAULT_CHALLENGE_LIMIT_eq, conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS]
+        conn.DEFAULT_CHALLENGE_LIMIT_eq, conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS,
+        listenerDiffserv, prefixes, prefixesAux, listenerSet]
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>
@@ -302,7 +303,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     exact fresh_open_dynamicClockInv rel.clock_inv heff heq_fl rfl hcnt' hslot_cases hthl rfl rfl
       (by rw [hr'_now]; exact Nat.le_trans (rel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _))
       (.of_free (by rw [hr'_ecn, conn.EcnState.OFF_eq]))
-      (FreshIsnClock.of_no_four fun hft => by rw [hr'_st] at hft; exact hft)
+      (FreshIsnClock.of_no_four fun hft => by rw [hr'_st] at hft; exact hft) (by log_owes_kept)
   have hhq' : HostQueueInv mem laws s' (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [hdyn_proj]
     have hr'_repp : row'.reports.pending = false := by rw [hr'_rep]; exact hrep0

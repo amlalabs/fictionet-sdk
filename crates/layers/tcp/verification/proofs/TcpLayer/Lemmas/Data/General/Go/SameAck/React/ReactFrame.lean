@@ -62,7 +62,7 @@ open TcpLayerTopDataGeneralGoLog (procInc BurstEntry)
 
 /-! # The same-ACK slice with its reaction entries (`TcpLayerTopDataGeneralGoSameAckReact`)
 
-The host step of `Tcp.take_general` on the same-ACK slice, against the
+The host step of `TcpEffect.takeGeneral` on the same-ACK slice, against the
 record's log with the arrival and the reaction the run records appended: a
 third duplicate ACK starts fast retransmit (`lossSuffix`), and a duplicate
 ACK that starts none can still change cwnd, ssthresh or the ECN reduction

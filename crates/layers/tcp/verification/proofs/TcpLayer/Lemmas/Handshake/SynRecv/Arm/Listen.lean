@@ -141,12 +141,12 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
@@ -167,8 +167,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now b = ok (.Done, s'))
     -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -177,7 +176,8 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     {c' : conn.Conn Bf Rn}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
     (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
@@ -225,11 +225,6 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   rw [passive_reset_reports_eq] at hreport
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   have hspec := (F.take_spec hsr false present ecr hmarks hwr).2 (fun h0 => by cases h0.2)
-  have hrm : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      listeningRow 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => (h0.2 rfl).elim⟩
   have waits := (congrArg TcpEffect.thenWaits hopen).trans ((TcpEffect.thenWaits_ok _ _).trans
     (congrArg (fun r => ok (arrive.Reply.None, r)) (waitedRow_syn (row := listeningRow)
       ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr)))))
@@ -271,11 +266,11 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         exact hcold
       · rw [clock, ← listenerEq]
         exact disposition
-    obtain ⟨sfT, take, hobsT⟩ := (hspec .None _ 0#u8 none waits hrm).1 rfl
+    obtain ⟨sfT, take, hobsT⟩ := (hspec .None _ waits).1 rfl
     have landed := TcpLayerFlow.relStep_of_flowsObs hobsT <| finish _ listeningRow F.clock2
       (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed]) F.advice_owed
       { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-        key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2,
+        key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, 
         device_mtu := F.device_mtu2, turn := F.turn, deferred_mask := F.deferred_mask, deferred_at := F.deferred_at,
         count := F.back_count _, other := F.back_other _, at_row := F.back_at _ } rfl
     exact ⟨_, _, htake_arr _ _ take, landed.1, landed.2.1, landed.2.2.1, landed.2.2.2,
@@ -284,9 +279,10 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     simpa only [reportsNew, ↓reduceIte] using hreport
   clear hreport
   subst reports
-  obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ 0#u8 none waits hrm).1 rfl
+  obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ waits).1 rfl
   have landed := TcpLayerFlow.relStep_of_flowsObs hobsT <|
-    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2) rs' hrel hR hRows hNB
+    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation)
+    (hs'_ck := F.cookies2) (hs'_dev := F.device_mtu2) rs' hrel hR hRows hNB
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
@@ -299,12 +295,12 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
@@ -325,8 +321,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now b = ok (.Done, s'))
     -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -335,7 +330,8 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     {c' : conn.Conn Bf Rn}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
     (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
@@ -366,12 +362,12 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
@@ -392,8 +388,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now b = ok (.Done, s'))
     -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -402,7 +397,8 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     {c' : conn.Conn Bf Rn}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
     (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)

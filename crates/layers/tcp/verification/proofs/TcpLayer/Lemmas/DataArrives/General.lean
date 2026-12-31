@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.Timers.WaitedStill
 
 /-! # The general path takes a segment with text on an ESTABLISHED row
 
-`general_row_takes_data`: `arrive_row_with` on an ESTABLISHED row whose clock the tick
+`general_row_takes_data`: `arrive_row_with_mtu` on an ESTABLISHED row whose clock the tick
 moved up to `clock` when behind it, for a segment with ACK alone among the control bits (PSH aside), no
 options, at RCV.NXT, acknowledging SND.UNA, with text that fits the window and the free
 buffer: `arrive_open`'s own header prediction takes it, and the row it answers is the row
@@ -25,7 +25,7 @@ namespace TcpLayerDataArrives
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
+theorem general_row_takes_data {mtu : U32} (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
     {window : U16} {clock : U64} {key : Std.Array U8 32#usize} {micros : Std.U64}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {twOffers : Bool}
@@ -45,11 +45,11 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     (fitsRoom : bytes.length - 20 ≤
       ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val)
     (wake : clock.val < b.timers.wake.val) :
-    ∃ a, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    ∃ a, arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { b with now := rowTime b clock } key micros decoded sg bytes net sp
             dp
-        false twOffers clock = ok (.None, a) ∧
+        false twOffers clock mtu = ok (.None, a) ∧
       DataTaken laws b (bytes.val.drop 20) window clock a := by
   set c : conn.Conn Bf Rn := { b with now := rowTime b clock } with hc
   have st : c.incarnation.state = .Established := state

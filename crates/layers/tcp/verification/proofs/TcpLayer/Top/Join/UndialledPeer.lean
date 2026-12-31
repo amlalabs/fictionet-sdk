@@ -42,7 +42,7 @@ private theorem reply_of_undialled (reads : HostReads cfgOf secret tolPpm tcpEnd
   obtain ⟨e, logged, made⟩ := List.mem_flatMap.mp there
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp logged
   have rule := reads.2.1 i _ at_
-  have reply {a : Arriving} {r : Segment} {bs : Bytes} (is_ : item = .reply a.destination a.source bs)
+  have reply {a : Arriving} {r : Segment} {bs : Bytes} {diffserv} (is_ : item = .reply a.destination a.source diffserv bs)
       (below : .segment a.source a.destination a.s ∈ e.below) (accepted : a.Accepted) (encodes : ReplyOk a (some (r, bs)))
       (answers : a.seg.header.flags.rst = false ∧ (r.header.flags.rst = true ∨
         a.seg.header.flags.ack = false ∧ r.header.flags.ack = true)) :
@@ -87,8 +87,8 @@ private theorem reply_of_undialled (reads : HostReads cfgOf secret tolPpm tcpEnd
     | some out =>
       obtain ⟨-, -, heard, -, form⟩ := answer
       exact reply (List.mem_singleton.mp made) (List.mem_singleton_self _) accepted encodes ⟨heard, .inl form.2.2.2.1⟩
-  | cookie t a out =>
-    obtain ⟨-, accepted, encodes, -, -, -, -, _, _, -, -, form⟩ := rule
+  | cookie t a diffserv out =>
+    obtain ⟨-, accepted, encodes, -, -, -, -, _, _, -, -, form, -⟩ := rule
     exact reply (List.mem_singleton.mp made) (List.mem_singleton_self _) accepted encodes
       ⟨form.bare_syn.2.2.1, .inr ⟨form.bare_syn.2.1, by rw [form.flags]; rfl⟩⟩
   | _ => cases made

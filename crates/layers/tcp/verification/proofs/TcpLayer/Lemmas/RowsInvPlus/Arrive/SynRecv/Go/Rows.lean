@@ -72,7 +72,7 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
@@ -80,7 +80,7 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -93,14 +93,13 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     segIn.ip.localAddress = tcpToAddr dstA →
     segIn.facts.returnRoute = none →
-    segIn.facts.ce = ce →
+    segIn.facts.ce = (TcpEffect.ceOf traffic) →
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
     (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
     ∀ wr : Bool,
     (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -110,12 +109,13 @@ def GoRowRecovery (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (reply, c') →
     -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
     -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
-    (ce' = true → ce = true) →
-    (row.incarnation.agreed.ecn = .On → ce' = ce) →
+    (ce' = true → TcpEffect.ceOf traffic = true) →
+    (row.incarnation.agreed.ecn = .On → ce' = (TcpEffect.ceOf traffic)) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -164,7 +164,7 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
@@ -172,7 +172,7 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -185,14 +185,13 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     segIn.ip.localAddress = tcpToAddr dstA →
     segIn.facts.returnRoute = none →
-    segIn.facts.ce = ce →
+    segIn.facts.ce = (TcpEffect.ceOf traffic) →
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
     (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
     ∀ wr : Bool,
     (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -202,12 +201,13 @@ def GoRowReads (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : 
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (reply, c') →
     -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
     -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
-    (ce' = true → ce = true) →
-    (row.incarnation.agreed.ecn = .On → ce' = ce) →
+    (ce' = true → TcpEffect.ceOf traffic = true) →
+    (row.incarnation.agreed.ecn = .On → ce' = (TcpEffect.ceOf traffic)) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =

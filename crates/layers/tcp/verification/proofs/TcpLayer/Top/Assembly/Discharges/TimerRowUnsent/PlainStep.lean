@@ -93,7 +93,7 @@ theorem plain_unsent_step
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
         TcpLayerTopTimersRowUnsentCond.SentIn (slotRecordId at_ row) es' ∧
         TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
-        TcpLayerTopRowsInvPlus.SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+        TcpLayerTopRowsInvPlus.SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   have hRows := hRowsP.1
   have rel' := H'.toRel
@@ -167,6 +167,6 @@ theorem plain_unsent_step
     have kept := sized cs tx more hR
     rw [is] at kept
     exact fits_of_kept hR ((names_after P.step _).mp P.matched.in_names) hcs_nm kept.2 P.fits,
-    .of_slot P.step hR P.reads hRows P.rows P.skips⟩
+    .of_slot P.step hR P.reads hRows P.rows P.skips, fun _ => .of_noSyn, fun _ => .of_noSyn⟩
 
 end TcpLayerTopAssemblyDischarges

@@ -47,7 +47,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Due.Keep.PreludeStep
@@ -76,7 +76,7 @@ import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -129,7 +129,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -158,15 +158,14 @@ open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_f
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep sackUsed_ce_back recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step)
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take_with_ce decode_received_ok_hdr_facts
+open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
-  take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
-open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
-  take_general_open_after_kept_tick_closed)
+  take_general_open_ticked fin_bit_u8_of_nat flags_fin_of_u8)
+open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
 open TcpLayerTopCloseArriveDuePlus (peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
@@ -229,9 +228,9 @@ theorem openData_classified_step_records
     (hrun : arrive.Conn.arrive_open_general_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row0 sg bytes (runSack row0 decoded sg (dgCeBit dg))
-      (runSackLen row0 decoded sg (dgCeBit dg))
-      (if sackUsed row0 decoded sg (dgCeBit dg) then dgCeBit dg else false) =
+      row0 sg bytes (runSack row0 decoded sg (TcpEffect.ceOf dg.traffic_class))
+      (runSackLen row0 decoded sg (TcpEffect.ceOf dg.traffic_class))
+      (if sackUsed row0 decoded sg (TcpEffect.ceOf dg.traffic_class) then TcpEffect.ceOf dg.traffic_class else false) =
         ok (arrive.Reply.None, final))
     (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
@@ -291,7 +290,7 @@ theorem openData_classified_step_records
   obtain ⟨hrecv, hrep, hsr, hsrcp, hdstp⟩ := takeSeg_facts hdec hseg
   let segSpec : Segment := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   let arv : Arrival := dgArrival dg net segSpec
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have hloc_port : arv.segment.header.dstPort = inc.pair.localSocket.port := by
     rw [← hpair_eq]; change segSpec.header.dstPort = _; rw [hdstp]; unfold endsToPair; rw [hdp_eq]
   have hrem_port : arv.segment.header.srcPort = inc.pair.remoteSocket.port := by
@@ -308,15 +307,17 @@ theorem openData_classified_step_records
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨hunicast, hdis_f⟩
-  have hce' : (if sackUsed row0 decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true →
+  have hce' : (if sackUsed row0 decoded sg (TcpEffect.ceOf dg.traffic_class) = true then TcpEffect.ceOf dg.traffic_class
+      else false) = true →
       arv.ce = true := by
-    intro hc; change dgCeBit dg = true
+    intro hc; change TcpEffect.ceOf dg.traffic_class = true
     split at hc
     · exact hc
     · exact absurd hc Bool.false_ne_true
   have hce_back' : arv.ce = true → row0.agreed.ecn = .On →
-      (if sackUsed row0 decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true :=
-    fun hc hecn => sackUsed_ce_back row0 decoded sg (dgCeBit dg) hc hecn
+      (if sackUsed row0 decoded sg (TcpEffect.ceOf dg.traffic_class) = true then TcpEffect.ceOf dg.traffic_class else
+          false) = true :=
+    fun hc hecn => sackUsed_ce_back row0 decoded sg (TcpEffect.ceOf dg.traffic_class) hc hecn
   -- Prepare row-table update on `s.rows` at slot `at_` with `final`.
   obtain ⟨_, back, erow, emut⟩ := laws.rows.1 s.rows at_
   have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row0) := by
@@ -517,7 +518,7 @@ theorem openData_classified_step_records
         ⟨oldRec, hrec0.retry⟩
         (fun hn _ => hrto_far (hnow_row.symm.trans hn)) env hgo hrun
         hsr hflags hverd (by rw [hnow_row]; exact hact) hbytes hrep
-        (TcpLayerTopCloseArriveClosingGo.runSack_arg row0 decoded sg (dgCeBit dg) (by
+        (TcpLayerTopCloseArriveClosingGo.runSack_arg row0 decoded sg (TcpEffect.ceOf dg.traffic_class) (by
           have h1 := TcpLayerArrive.has_ack sg.flags
           rw [TcpLayerHas.has_eq] at h1
           exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout

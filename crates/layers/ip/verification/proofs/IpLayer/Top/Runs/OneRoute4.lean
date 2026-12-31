@@ -370,12 +370,12 @@ theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6
       fun e inside => told e (List.mem_append_left _ inside)).step (sameHost4_of_runs one two)
       (quiet _ here) (told _ here) last last'
 
-/-- **Every run of such a record gives a path the same first hops.** -/
+/-- **Every run of such a record gives a path the same first hops**, also when the host counts `address` as its own. -/
 theorem same_hops (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s) (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t)
     (quiet : ∀ e ∈ log, e.leavesRoute = false)
-    (told : ∀ e ∈ log, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ e) {now : Nat}
-    (first : OrderedFirstHopWithStatic (s.hostConfig c₀) s.tried4 s.tried6 s.q.paths now k hop) :
-    OrderedFirstHopWithStatic (t.hostConfig c₀) t.tried4 t.tried6 t.q.paths now k hop := by
+    (told : ∀ e ∈ log, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ e) {now : Nat} {address : TakenAddress}
+    (first : OrderedFirstHopWithStatic (hostConfigTaking (s.hostConfig c₀) address) s.tried4 s.tried6 s.q.paths now k hop) :
+    OrderedFirstHopWithStatic (hostConfigTaking (t.hostConfig c₀) address) t.tried4 t.tried6 t.q.paths now k hop := by
   obtain ⟨_, keeps, keeps'⟩ := ipNativeRoutedRuns_route4_det one two quiet told
   have host := sameHost4_of_runs one two
   rw [← host.host, ← host.tried4, ← (ipNativeRoutedRuns_tried_det one two).2]

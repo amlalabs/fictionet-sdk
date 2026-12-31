@@ -46,8 +46,8 @@ theorem overflow_none_congr {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf 
   | mapped _ _ _ _ _ => cases hr
   | noRoute k sl e sy d sm um => exact .noRoute (cookies.trans k) (slot sl) e sy d sm um
   | noBucket k sl e sy d rm sa um => exact .noBucket (cookies.trans k) (slot sl) e sy d rm sa um
-  | queued _ _ _ _ _ _ _ _ _ => cases hr
-  | full _ _ _ _ _ _ _ _ _ => cases hr
+  | queued _ _ _ _ _ _ _ _ _ _ => cases hr
+  | full _ _ _ _ _ _ _ _ _ _ => cases hr
 
 /-- The clocked host of a call that found no row (any host with the rows,
 key and last cookie time of `s` with its clock stepped to `eff`) gets no

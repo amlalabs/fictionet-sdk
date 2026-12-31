@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.OweKeepAlive
+import TcpLayer.Inv.TopInv.ListenerDiffserv
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Timers.Waits
@@ -414,22 +415,23 @@ abbrev RowSettingsRead {M B E : Type} (row : conn.Conn B E) (tr : List (Entry M)
   row.settings.offer_timestamps = (Settings.read {} tr).timestamps ∧
   row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig tr ∧
   row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig tr ∧
-  row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs
+  row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs ∧
+  row.settings.listener_tos.val = 4 * listenerDiffserv tr
 
 theorem RowSettingsRead.of_log_reads {M B E : Type} {row next : conn.Conn B E}
     {tr es : List (Entry M)} (old : RowSettingsRead row tr)
     (same : next.settings = row.settings)
     (defaults : Settings.read {} es = Settings.read {} tr)
-    (configured : settingsNow tcpEndpointConfig es = settingsNow tcpEndpointConfig tr) :
-    RowSettingsRead next es := by
+    (configured : settingsNow tcpEndpointConfig es = settingsNow tcpEndpointConfig tr)
+    (listener : listenerDiffserv es = listenerDiffserv tr) : RowSettingsRead next es := by
   unfold RowSettingsRead
-  rw [same, defaults]
+  rw [same, defaults, listener]
   unfold challengeLimitNow challengeIntervalNow
   rw [configured]
   exact old
 
 /-- Entries without a successful SET call keep the future Timestamps offer,
-challenge ACK settings and the FIN-WAIT-2 interval. -/
+challenge ACK settings, the FIN-WAIT-2 interval and the listener's Diffserv field. -/
 theorem settingsReads_append_noSettings {M : Type} (a a' : Agreed) (r r' : Bool)
     (tr es : List (Entry M)) (h : ∀ e ∈ es, e.setting = false) :
     tsOfferSetting a' (tr ++ es) r' = tsOfferSetting a tr r ∧
@@ -437,12 +439,14 @@ theorem settingsReads_append_noSettings {M : Type} (a a' : Agreed) (r r' : Bool)
     challengeIntervalNow tcpEndpointConfig (tr ++ es) =
       challengeIntervalNow tcpEndpointConfig tr ∧
     (settingsNow tcpEndpointConfig (tr ++ es)).finTimeoutMs =
-      (settingsNow tcpEndpointConfig tr).finTimeoutMs := by
+      (settingsNow tcpEndpointConfig tr).finTimeoutMs ∧
+    listenerDiffserv (tr ++ es) = listenerDiffserv tr := by
   have defaults : Settings.read {} (tr ++ es) = Settings.read {} tr := by
     rw [Settings.read_append, Settings.read_of_noSettings _ _ h]
   have configured := settingsNow_append_noSettings tr es h
   exact ⟨congrArg Settings.timestamps defaults, congrArg Settings.challengeLimit configured,
-    congrArg Settings.challengeIntervalMs configured, congrArg Settings.finTimeoutMs configured⟩
+    congrArg Settings.challengeIntervalMs configured, congrArg Settings.finTimeoutMs configured,
+    listenerDiffserv_append_noSettings tr es h⟩
 
 /-- An ACK owed for RCV.NXT itself: its serial window is the offered window. -/
 theorem owedWindow_self (x e : Nat) (h : e - x ≤ 1073741824) :

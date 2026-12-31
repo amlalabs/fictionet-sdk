@@ -37,8 +37,9 @@ private theorem Ready.of_closed {old row : conn.Conn B E} (closed : row.incarnat
   refine ⟨⟨.of_rest fun _ => over, fun taken => nomatch closed.symm.trans taken⟩, .of_rest fun _ => over, ?_⟩
   rintro (is | ⟨is, -⟩) <;> cases closed.symm.trans is
 
-private theorem listeners_steps (laws : TcpStorageLaws mem) : ArriveSteps mem True key micros now (Ready now) (Taken key micros now) where
-  refl _ steady := ⟨steady, .refl, id⟩
+private theorem listeners_steps (laws : TcpStorageLaws mem) :
+    ArriveSteps mem True key micros now (fun _ => Ready now) (fun _ => Taken key micros now) where
+  refl _ _ steady := ⟨steady, .refl, id⟩
   trans first second steady :=
     have ⟨mid, stays, listens⟩ := first steady
     have ⟨last, stays', listens'⟩ := second mid
@@ -48,7 +49,7 @@ private theorem listeners_steps (laws : TcpStorageLaws mem) : ArriveSteps mem Tr
     have ⟨mid, stays, listens⟩ := ready steady
     (taken mid).imp_right (.imp (·.trans stays) (.imp_left listens))
   clocked _ steady := ⟨⟨steady.settled, fun taken => { steady.paced taken with }⟩, .frame .refl, id⟩
-  ticked {row next} run steady := by
+  ticked {_ row next} run steady := by
     obtain ⟨settled, stays⟩ := ((TcpRowKept.«fictionet_layer_tcp.output.Conn.tick» (seat := default) run).number.settled.resolve_left id)
       steady.settled
     cases due : TcpEffect.tickWakeDue row now with
@@ -65,9 +66,9 @@ private theorem listeners_steps (laws : TcpStorageLaws mem) : ArriveSteps mem Tr
       | time_wait_close _ _ closed => exact Ready.of_closed (TcpEffect.state_of_close_row closed) steady
       | fin_wait_2_deleted _ late | idle_closed _ late | timers _ late => cases due.symm.trans late
   seated alone := (alone trivial).elim
-  flushed _ steady := ⟨⟨steady.settled, fun taken => { steady.paced taken with }⟩, .frame .refl, id⟩
-  ended _ closed := .of_closed closed
-  segment _ ticked run settle steady := by
+  flushed _ _ steady := ⟨⟨steady.settled, fun taken => { steady.paced taken with }⟩, .frame .refl, id⟩
+  ended _ closed _ := .of_closed closed
+  segment _ _ ticked run settle steady := by
     obtain ⟨settled, stays | ⟨listens, took⟩⟩ := settled_of_segment (bufLaw laws) steady.settled steady.paced (ticked trivial) run settle
     · exact ⟨settled, .inl stays⟩
     · exact ⟨settled, .inr ⟨.inl listens, took⟩⟩
@@ -82,7 +83,7 @@ private theorem listeners_steps (laws : TcpStorageLaws mem) : ArriveSteps mem Tr
       exact (number.settled.resolve_left id steady.settled).imp_right fun stays => .inl (stays.still id id)
     exact ⟨fun i row slot => (kept.back i row slot).imp fun _ held => ⟨held.1, one held.1 slot⟩,
       fun i old slot => (kept.forth i old slot).imp fun _ held => ⟨held.1, one slot held.1⟩, kept.count⟩
-  reported {row next last message _ _ _ _ effect} _ run kept gone steady := by
+  reported {_ row next last message _ _ _ _ effect} _ run kept gone steady := by
     have number := (TcpRowKept.«fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote» (seat := default) run).number
     cases effect with
     | Kept | Advise => exact kept nofun ▸ (number.settled.resolve_left id steady.settled).imp_right .inl
@@ -96,6 +97,6 @@ theorem listeners_taken (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn 
     (run : (tcpTakes mem).arrive before now b = ok (answer, after)) :
     RowsRel mem (fun _ => Taken before.key before.micros (TcpLayerStepClock.effNow before now)) before after :=
   have steps := listeners_steps laws
-  steps.arrive laws (fun _ => one) (.of_rows (fun _ _ => steps.refl _) rfl) run
+  steps.arrive laws (fun _ => one) (.of_rows steps.refl rfl) run
 
 end TcpLayerTopJoin

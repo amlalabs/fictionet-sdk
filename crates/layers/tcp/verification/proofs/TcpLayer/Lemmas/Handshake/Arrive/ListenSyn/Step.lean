@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.Numbered
-import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
+import TcpLayer.Lemmas.Handshake.Listen.RowReads
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import FictionetLayerTcp
@@ -44,12 +44,11 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeGeneral
-import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Handshake.DeviceMss
 import TcpLayer.Lemmas.Handshake.Listen.MssUsable
-import TcpLayer.Lemmas.Handshake.Listen.SynByte
+import TcpLayer.Lemmas.Handshake.Listen.TakeOfSyn
 import TcpLayer.Lemmas.Handshake.Listen.ListenWithMtuAccept
 import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuNeZero
 import TcpLayer.Lemmas.Cookie.ConfirmQuiet
@@ -84,47 +83,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 1: Stepping `Tcp.arrive` for `Listen + SYN → SynReceived` -/
 
-/-- `accept_syn` on a SYN whose MSS option is usable (above the Timestamps
-allowance when both sides stamp, RFC 9293 section 3.7.1) agrees a positive
-send MSS. -/
-theorem accept_syn_send_mss_ne_zero {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
-    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (sg : arrive.Seg) (ends : conn.Ends)
-    (now : U64)
-    (h : user.Conn.accept_syn iR iM eR eM row mss window_scale sack_permitted sg ends now = ok row')
-    (_usable : mss.any (fun m => decide (flooredMss m.val + 20 ≤
-      synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false) :
-    row'.agreed.send_mss ≠ 0#u64 :=
-  TcpLayerDispatch.accept_syn_ne_zero iR iM eR eM row row' mss window_scale sack_permitted sg ends now h
-
-/-- A usable initial SYN takes the ordinary acceptance path and stamps the
-row with the offset derived from its endpoints. -/
-theorem listen_initial_syn_of_accept {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    {row accepted : conn.Conn B E} {key : Array U8 32#usize}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
-    {now : U64} {offset : U32}
-    (off : ts_offset key ends = ok offset)
-    (unmapped : mapped_peer ends = ok false)
-    (noRst : (seg.flags &&& arrive.RST) = 0#u8)
-    (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
-    (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
-    (run : user.Conn.accept_syn iR iM eR eM row decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends now = ok accepted)
-    (usable : decoded.options.mss.any (fun m => decide (flooredMss m.val + 20 ≤
-      synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false) :
-    listen iR iM eR eM row key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends now =
-        ok (.None, { accepted with incarnation.send_cold.ts_offset := listenOffset accepted offset }) := by
-  have nonzero := accept_syn_send_mss_ne_zero iR iM eR eM row accepted _ _ _ seg ends now run usable
-  rw [(listen_spec iR iM eR eM row key decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted seg ends now).2.2.1 _ off unmapped noRst noAck syn noFin, run, bind_ok]
-  simp only [nonzero, ↓reduceIte]
-
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
@@ -132,7 +90,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -159,7 +117,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         urgent := UInt16.ofNat decoded.fields.urgent.val })
     (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ∃ (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
       (sg : arrive.Seg) (ends : conn.Ends) (numbered : Tcp M Bf Rn Rw Ow),
@@ -192,17 +150,9 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation ∧ s2.cookies = s.cookies ∧
-      s2.cookie_ack_mtu = s.cookie_ack_mtu ∧ s2.device_mtu = s.device_mtu ∧
+      s2.device_mtu = s.device_mtu ∧
       row'.agreed.send_mss ≠ 0#u64 ∧
       ∃ taken seated, TcpLayerSynNumbered.Numbered mem s2 numbered at_ taken seated := by
-  have hnot_est : ∀ j rj,
-      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
-      SlotSome mem s j rj → rj.state ≠ .Established := by
-    intro j rj hf hs
-    rw [hfind] at hf; obtain rfl := Option.some.inj (ok_inj hf)
-    obtain ⟨_, _, _, h1⟩ := hslot; obtain ⟨_, _, _, h2⟩ := hs
-    obtain rfl := Option.some.inj (ok_inj (h1.symm.trans h2))
-    rw [hlis]; intro hc; cases hc
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
     simpa [Slice.length, tcpOcts] using h1
@@ -218,34 +168,17 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff, s0, hclk, heq0, hreach⟩ : ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
-      ∀ r s', TcpLayerTakeGeneral.Found mem s0 net bytes decoded sg syns ce eff deviceMtu
+      ∀ r s', TcpLayerTakeGeneral.Found mem s0 net bytes decoded sg syns traffic eff deviceMtu
           (Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port) r s' →
-        Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') := by
-    by_cases hz : deviceMtu = 0#u32
-    · obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-        decoded seg hRel hnot_est (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (by simp [hlis])) hrec_raw hseg_hdr
-      refine ⟨eff, s0, hclk, heq0, fun r s' found => ?_⟩
-      have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
-        TcpLayerStepClock.step_clock_at_clock mem heq0.2.2.2.2.2.2.2.2.2.2.2.1
-      have ceSplit : Tcp.take_with_ce mem s net bytes syns ce now =
-          (if ce then Tcp.take_with_ce mem s net bytes syns true now
-           else Tcp.take mem s net bytes syns now) := by
-        cases ce
-        · simp only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte]
-        · rfl
-      rw [hmtu, hz, TcpEffect.Tcp.take_with_mtu_zero, ceSplit, htk_eq]
-      subst hz
-      exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg found)
-    · obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-      refine ⟨eff, { s with clock := eff }, hclk, tcpRowsEquiv_refl mem _, fun r s' found => ?_⟩
-      obtain ⟨-, b, hb, hsynb⟩ := TcpLayerListenMtu.syn_byte_of_received hrec_raw hsyn
-      rw [TcpEffect.Tcp.take_with_mtu_general mem s net bytes syns ce now s.device_mtu
-        (by rw [hmtu]; exact hz) (Or.inr ⟨b, hb, hsynb⟩), hmtu]
-      exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept hclk hdec hsg hign_sg found)
+        Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') := by
+    obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
+    refine ⟨eff, { s with clock := eff }, hclk, tcpRowsEquiv_refl mem _, fun r s' found => ?_⟩
+    rw [hmtu, TcpLayerListenMtu.take_of_syn mem s net syns traffic now deviceMtu hrec_raw hsyn]
+    exact TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hsg hign_sg found)
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0, hdev0, -⟩⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, hdev0, -⟩⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   obtain ⟨ends, hends, hel, her, hen⟩ := ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨cs_w, -, hrows_w, hnb_w, -⟩ := hRel.witness
@@ -386,9 +319,11 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_row1 :
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key s0.micros decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
+        row1 s0.key s0.micros decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+            (TcpEffect.ceOf traffic)
         (TcpEffect.rowSynOffer row1 sg) eff deviceMtu = ok (.None, row_ts) :=
-    TcpLayerListenMtu.listener_row_reads_with_mtu _ _ _ _ row1 s0.key decoded sg bytes net ce eff deviceMtu ends hends
+    TcpLayerListenMtu.listener_row_reads _ _ _ _ row1 s0.key decoded sg bytes net (TcpEffect.ceOf traffic) eff
+        deviceMtu ends hends
       hlis hwk_far le_rfl (TcpLayerListenMtu.accepted_still laws (accepted := row') hacc_syn) hl_ok
   have hrep_idem : (if row_ts.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     change (if row'.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed
@@ -408,7 +343,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       have owed : true = s0.reports_owed := ok_inj hrep_idem
       dsimp only [final, s0_ticked]
       rw [← owed]
-  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Row at_, final) := by
+  have htake_ok : Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (.Row at_, final) := by
     apply hreach
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s0_ticked at_ net
       decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss deviceMtu row1
@@ -429,7 +364,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr := htake_arr (.Row at_) final htake_ok
   refine ⟨eff, ts_off, s2, row', sg, ends, final, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
     (by cases net <;> exact hen), (by rwa [← hk0]), hacc_syn, ho0, hos0, hol0, hk0, ht0, hrep0, hadv0,
-    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0, hck0, ham0, hdev0, nonzero,
+    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0, hck0, hdev0, nonzero,
     row_ts, seated, numbered⟩
   · dsimp only [s2]
     rw [hrow_b2 at_]

@@ -8,6 +8,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.PullUp
 import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
+import TcpLayer.Inv.OrphansShut
 
 /-! Read the local resolution trace against the native connection rows. -/
 
@@ -51,7 +52,7 @@ theorem tcp_resolution_unblocked
     (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
     ∃ next, (tcpTakes mem).LayerInst.unblocked s = ok next ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next log h := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips, leads⟩ := related
   obtain ⟨next, run, kept⟩ := TcpLayerTopRowsInvPlusHost.unblocked_step_plus base
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
@@ -59,7 +60,8 @@ theorem tcp_resolution_unblocked
   have stable : ClearsWaits mem s next [] := .of_stable (.of_unblocked laws (fun _ => rfl) (fun marked row => by
     obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq marked row
     rw [shaped]) run)
-  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame stable, lost, skips⟩
+  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame stable, lost, skips,
+    leads.of_same_log rows.1.unique_tcb frame.pairs⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
     (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders
     (by simpa only [List.append_nil] using named.opened)
@@ -151,7 +153,7 @@ theorem waiting_v6_extends_resolution_trace
       OnTime r log (events ++ [.resolution (.waiting token.val record)])
         (r.clock log now) (r.clock log now) := by
   have before_ := related
-  obtain ⟨ready, named, waits, trace, _, accounted, held, lost, _⟩ := related
+  obtain ⟨ready, named, waits, trace, _, accounted, held, lost, _, leads⟩ := related
   obtain ⟨marked, next, waited, deferred, events, kept, atTime, onTime, effect⟩ :=
     tcp_waiting_plus prepareKeeps token before prepared ready
   have noResolution := resolutions_of_ordinary ready kept (quiet := rfl)
@@ -161,9 +163,10 @@ theorem waiting_v6_extends_resolution_trace
     obtain ⟨_, _, chosen⟩ := TcpLayerTopTimersBurstHost.prepare_retry_flight_spec now start.toRel prepared
     exact (chosen hd rfl).imp_right fun ⟨i, row, selected, present, ready⟩ =>
       ⟨i, row, selected, present, ready.live⟩
-  have holders : HoldersKept mem offered next :=
-    .of_waiting laws (chosen.imp_right fun ⟨i, row, selected, present, _⟩ => ⟨i, row, selected, present⟩)
+  have rows :=
+    RowsRel.of_waiting laws (chosen.imp_right fun ⟨i, row, selected, present, _⟩ => ⟨i, row, selected, present⟩)
       waited deferred
+  have holders : HoldersKept mem offered next := rows.mono fun _ _ _ => (·.1)
   have unwaiting := unwaiting_of_resolutions noResolution
   have recordWait (record : Option Nat)
       (stillAccounted : WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record)))
@@ -179,7 +182,9 @@ theorem waiting_v6_extends_resolution_trace
         exact (named.opened.of_quiet ready.kept kept.toRel (by simp [tookAbove]) atTime).of_hostless rfl)
     refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted, stillHeld,
       (lost.append (.of_crossed rfl ready.kept kept.kept (by simp))).append (by simp [LossesDue, LossDue]),
-      (before_.skips_of_silent kept).resolution⟩
+      (before_.skips_of_silent kept).resolution,
+      leads.free.of_rows before_.pairsOnce (rows.mono fun _ _ _ => (·.2)),
+      (before_.leads_of_silent kept (leads.free.of_rows before_.pairsOnce (rows.mono fun _ _ _ => (·.2)))).syns.append .of_noSyn⟩
     rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
     exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
   have timed (record : Option Nat)
@@ -237,7 +242,7 @@ theorem waiting_v6_extends_resolution_trace
     have same : next.rows = offered.rows := by simpa only [selected] using effect
     have stillHeld : WaitersHeld mem next (log ++ events ++ [.resolution (.waiting token.val none)]) :=
       (held.of_rowsKept unwaiting (.of_rows same) (.of_rows same)).of_rowsKept (by simp)
-        (.refl next) (.of_rows rfl)
+        (RowsKept.refl (opens := fun _ => False) next) (.of_rows rfl)
     have keptWait := recordWait none (WaitersAccounted.of_same_rows same accounted) stillHeld
     exact ⟨marked, next, events, none, waited, deferred,
       ⟨(fun _ eq => by cases eq), noResolution, by simp⟩, keptWait, timed none keptWait⟩

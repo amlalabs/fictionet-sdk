@@ -316,7 +316,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
@@ -324,7 +324,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
     (F : TcpLayerTopHandshakeSynRecvFront.SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes
-      syns ce segIn decoded seg at_ row eff s0 s2 back2 sg ends)
+      syns traffic segIn decoded seg at_ row eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

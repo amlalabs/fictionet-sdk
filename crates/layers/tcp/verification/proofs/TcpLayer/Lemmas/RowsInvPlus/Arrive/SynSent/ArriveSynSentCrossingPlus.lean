@@ -1,6 +1,5 @@
 import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -29,7 +28,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Row
@@ -81,7 +80,7 @@ open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken (toAddr dg_addresses_ok dg_datagram_ok
   accepted_syn_transport_unicast below_transport_eq decode_ok_hdr_facts decode_received_ok_hdr_facts
   seg_of_spec SameRows find_for_congr_ok NetMatches find_for_conn_ends
-  be32_hdr_ports_flags take_with_ce_phase3_to_general_received take_with_ce_no_match_eq)
+  be32_hdr_ports_flags take_phase3_to_general take_no_match_eq)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusProc TcpLayerTopDataPhaseSelectPlus
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
@@ -138,11 +137,8 @@ theorem arrive_synSent_crossing_taken_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentCrossingGuard mem row decoded) :
     TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
-  refine arrive_selected_of_general_step_unicast_taken_plus H target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
+  refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
+  intro proto dg src dst net bytes sy traffic base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, network, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -199,7 +195,7 @@ theorem arrive_synSent_crossing_taken_plus
   have nativeAt : nativeClock.val = t := by rw [clockAtMax, baseRel.clock_inv.clock_eq]; exact clock
   let x : Rx := crossingRx { row with now := nativeClock } t (tcpOcts bytes.val)
     (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -262,8 +258,8 @@ theorem arrive_synSent_crossing_taken_plus
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := nativeClock } (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing mem laws base net bytes sy
-      ce effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
+    TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing (mtu := deviceMtu) mem laws base net bytes sy
+      traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
       quietAtClock far unaLimit una noAck noRst synSet room positive shiftBound readsWindow
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, _, nowAfter, _, _, _, reportsAfter, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts

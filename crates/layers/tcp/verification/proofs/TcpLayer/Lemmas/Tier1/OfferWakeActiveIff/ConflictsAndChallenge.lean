@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff.ReportsAndUrgent
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,7 @@ theorem connect_conflicts_loop_iff
               exact ⟨j, by omega, hjc, hjs, r, hr, h1, h2, h3⟩
         | some r =>
           dsimp only
-          obtain ⟨se, hse_eq, hse_iff⟩ := same_ends_iff r.incarnation.ends ends
+          obtain ⟨se, hse_eq, hse_iff⟩ := TcpEffect.same_ends_spec r.incarnation.ends ends
           cases hst : r.incarnation.state
           all_goals
             simp only [bind_ok, hse_eq]

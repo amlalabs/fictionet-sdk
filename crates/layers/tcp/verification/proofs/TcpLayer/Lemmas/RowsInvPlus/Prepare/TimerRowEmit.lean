@@ -71,9 +71,9 @@ import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.SegmentKept
 import TcpLayer.Lemmas.Flight.GrownCalls
 import TcpLayer.Effect.Tcp.LayerThenGrows
-import TcpLayer.Lemmas.Sack.SkipsReported
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -124,14 +124,14 @@ theorem timer_row_written_told
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' ∧
-      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨s'', out', row, row', hemit, hout'_len, hslot, hslot'', hcnt_eq, hother_eq,
     hwr, hsent, hcore, hs''_clk, hs''_key, hs''_owed, hs''_os, hs''_ol, hs''_dm, hs''_da,
-    hs''_ro, hs''_ao, _, hs''_ck, hs''_am, hs''_dev, hs''_turn⟩ :=
+    hs''_ro, hs''_ao, _, hs''_ck, hs''_dev, hs''_turn⟩ :=
     TcpLayerTopTimersRowEmit.emit_row_exec_spec now hd at_ out rel prep selected rel' hout
   have ⟨_, _, _, hr0_at⟩ := hslot0
   have ⟨_, _, _, hr_at⟩ := hslot
@@ -708,7 +708,9 @@ theorem timer_row_written_told
   refine ⟨s'', out', evs, hemit, hout'_len,
     by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
     ⟨row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩,
-    .of_slot hStep hR hR' hRows hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl)⟩
+    .of_slot hStep hR hR' hRows hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl), fun free =>
+      .one (free.synLeads hq hslot ready0.live hpair_eq),
+    fun waits => .one (waits.passes hR hq selected hslot ready0.live hpair_eq)⟩
 
 /-- `Layer.emit` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
 theorem timer_row_emit_told
@@ -729,7 +731,7 @@ theorem timer_row_emit_told
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' ∧
-      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   intro m r
   obtain ⟨_, out', es', write, len, kept, atTime, onTime, told, skips⟩ :=
     timer_row_written_told res now hd at_ H prep selected H' out hout

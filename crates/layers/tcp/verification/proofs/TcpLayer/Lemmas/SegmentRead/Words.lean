@@ -41,7 +41,6 @@ structure HeaderWords (bytes : Slice U8) (sp dp window : U16) (seqWire ackWire w
   flags : UScalar.cast .U8 (i4 &&& 255#u32) &&& (arrive.SYN ||| arrive.RST ||| arrive.FIN |||
     arrive.URG ||| arrive.ECE ||| arrive.CWR ||| arrive.ACK) = arrive.ACK
   window_eq : UScalar.cast .U16 (w3 &&& 65535#u32) = window
-  noSyn : ∃ f : U8, Slice.index_usize bytes 13#usize = ok f ∧ f &&& arrive.SYN = 0#u8
 
 theorem shift_ok (x : U32) (j : I32) (low : 0 ≤ j.val) (high : j.val < 32) :
     ∃ y, x >>> j = ok y := by
@@ -161,7 +160,7 @@ theorem data_words {net : fictionet_proto_tcp.segment.Network} {sp dp window : U
     intro x _
     have : x.val < 256 := x.bv.isLt
     simp [Nat.mod_eq_of_lt this]
-  refine ⟨w0, w3, w4, i1, i3, i4, ⟨h0, h1, h2, h3, h4, r1, r3, r4, ?_, ?_, ?_, ?_, ?_, ?_⟩, long, sum, textEq⟩
+  refine ⟨w0, w3, w4, i1, i3, i4, ⟨h0, h1, h2, h3, h4, r1, r3, r4, ?_, ?_, ?_, ?_, ?_⟩, long, sum, textEq⟩
   · apply UScalar.eq_of_val_eq
     rw [UScalar.cast_val_eq, e1, v0]
     simp only [UScalarTy.numBits]
@@ -184,17 +183,6 @@ theorem data_words {net : fictionet_proto_tcp.segment.Network} {sp dp window : U
     rw [UScalar.cast_val_eq, UScalar.val_and]
     change (w3.val &&& (2 ^ 16 - 1)) % 2 ^ 16 = _
     rw [Nat.and_two_pow_sub_one_eq_mod, v3, p16]; omega
-  · have inside : 13 < bytes.val.length := by omega
-    obtain ⟨f, run, fv⟩ := ok_of_spec (Slice.index_usize_spec bytes 13#usize (by simpa using inside))
-    have fe : f = bytes.val[13]! := by
-      rw [fv]; simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem inside]
-    refine ⟨f, run, ?_⟩
-    rw [arrive.SYN_eq]
-    rcases octet with e | e
-    · rw [show f = 16#u8 from UScalar.eq_of_val_eq (by rw [fe]; exact e)]
-      decide
-    · rw [show f = 24#u8 from UScalar.eq_of_val_eq (by rw [fe]; exact e)]
-      decide
 
 /-- Header prediction's sum over the pseudo-header and the header words, then over the text,
 folds to zero on a segment whose checksum the RFC decoder passed. -/

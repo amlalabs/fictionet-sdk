@@ -35,7 +35,6 @@ abbrev Tcp.fresh (rows : Rw) (owed : Ow) (key : Array Std.U8 32#usize) :
     owed_behind := 0#usize
     cookies := none
     cookie_sent_at := none
-    cookie_ack_mtu := 0#u32
     generation := 0#u64
     turn := 0#usize
     prepared := .Nothing
@@ -122,7 +121,6 @@ theorem Tcp.new_eq
                   key,
                   cookies := none,
                   cookie_sent_at := none,
-                  cookie_ack_mtu := 0#u32,
                   generation := 0#u64,
                   turn := 0#usize,
                   prepared := Prepared.Nothing,

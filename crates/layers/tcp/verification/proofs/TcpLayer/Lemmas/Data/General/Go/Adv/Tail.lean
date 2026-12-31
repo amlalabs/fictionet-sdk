@@ -485,17 +485,13 @@ theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}
   have quiet := matched.release_orphaned.2
   have sameEnd : final.incarnation.ended = c.incarnation.ended :=
     endTail.trans ((TcpLayerOuter.ack_with_no_end quiet run).trans quiet.symm)
-  have notTw : c.state ≠ .TimeWait := by
-    rcases env.state with state | state | state | state | state | state <;>
-      rw [state] <;> exact conn.State.noConfusion
   have fin : final.send.fin = c.send.fin := by rw [send, finAck]
   have setting := settingTail.trans (congrArg conn.Settings.fin_timeout_ms settingsAck)
   have owner := ownerTail.trans ownerAck
   refine ⟨⟨owner, sameEnd, fin⟩, ?_⟩
-  intro _ _ hasFin released
+  intro _ hasFin released
   rw [log]
-  exact (matched.orphan_release four notTw (fin ▸ hasFin) (owner ▸ released)).append
-    setting
+  exact (matched.orphan_release four (fin ▸ hasFin) (owner ▸ released)).append setting
 
 #print axioms go_tail_keep
 

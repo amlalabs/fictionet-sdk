@@ -1,6 +1,7 @@
 import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
+import TcpLayer.Lemmas.Handshake.Open.OwedPair
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator.RowMatch
 import TcpLayer.Lemmas.Frame.DeviceMssSync
@@ -116,6 +117,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
+    (gone : ∀ i other, SlotSome mem s i other →
+      TcpEffect.resetEnds other.reset ≠ some { network := net, local_port := lp, remote_port := rp })
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
@@ -153,7 +156,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck, ⟨-, hi_am, hi_dev, -⟩⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck,
+      ⟨-, hi_dev, -⟩⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -760,6 +764,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => dsimp only [s']; rw [hi_clk]; exact hclk_le
+            case resets => exact fun before => owes_of_active before hRel.host_queue.owed_match hnet gone
           · clock_rest
             case clock_lt_far => dsimp only [s']; rw [hi_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case non_decreasing => exact hnd'

@@ -31,7 +31,7 @@ theorem given_of_unit {config : TcpHostConfig} {deviceMtu : U32} {key : Std.Arra
     · cases e <;> cases limited <;>
       cases below ▸ List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self _⟩
     · cases d with
-      | reply => obtain ⟨rfl, rfl, -, -, rfl⟩ := read; rfl
+      | reply => obtain ⟨rfl, rfl, -, -, -, rfl⟩ := read; rfl
       | conn _ _ x =>
         cases x with
         | segment => obtain ⟨rfl, rfl, -, -, -, -, -, -, rfl⟩ := read; rfl

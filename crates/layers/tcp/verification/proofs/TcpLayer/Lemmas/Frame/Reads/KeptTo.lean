@@ -455,7 +455,8 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
     challengeIntervalNow tcpEndpointConfig (entries inc'.log) =
       challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     (settingsNow tcpEndpointConfig (entries inc'.log)).finTimeoutMs =
-      (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
+      (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs ∧
+    listenerDiffserv (entries inc'.log) = listenerDiffserv (entries inc.log)
 
 /-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
 def Obs.Kept (deviceMtu : Aeneas.Std.U32) (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)

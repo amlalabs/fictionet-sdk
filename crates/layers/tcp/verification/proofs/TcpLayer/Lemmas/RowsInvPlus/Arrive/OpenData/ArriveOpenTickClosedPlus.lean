@@ -50,7 +50,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Due.Keep.PreludeStep
@@ -79,7 +79,7 @@ import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -131,7 +131,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueClosedPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueListenerResetPlus
@@ -146,6 +146,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRowObs
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Conn.V6Arrival
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,7 +172,7 @@ open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_f
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep sackUsed_ce_back recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step)
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take_with_ce decode_received_ok_hdr_facts
+open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
@@ -179,9 +180,8 @@ open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue idle_close_contro
 open TcpLayerTopCloseArriveOpenDueClose (due_controlOnly open_after_closing_tick_lookup)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
-  take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
-open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
-  take_general_open_after_kept_tick_closed)
+  take_general_open_ticked fin_bit_u8_of_nat flags_fin_of_u8)
+open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
 open TcpLayerTopCloseArriveDuePlus (peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
@@ -214,7 +214,7 @@ theorem finish_after_closing_tick_listener_plus
     (now clock startNow : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : arrive.Seg} {sy : Syns} {traffic : U8}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (offerRead : OfferTimestampsRead deviceMtu laws)
@@ -222,7 +222,7 @@ theorem finish_after_closing_tick_listener_plus
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (syns : syns_of dg = ok sy)
-    (_hce : TcpEffect.dgCe dg = ce)
+    (mark : dg.traffic_class = traffic)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
@@ -241,33 +241,34 @@ theorem finish_after_closing_tick_listener_plus
     (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, final) →
+    (publicRun : ∀ r final, TcpEffect.takeGeneral mem starting net bytes sy traffic startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final)
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem starting clock (.Upward (.Transport proto dg)) := by assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
         TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
       s l h now (.Upward (.Transport proto dg)) := by
-  have resume (r native) (run : Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, native)) :
+  have resume (r native) (run : TcpEffect.takeGeneral mem starting net bytes sy traffic startNow deviceMtu = ok (r, native)) :
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := native.flows } native ∧ TcpLayerTopJoin.RowsKept mem after sf := by
+        TcpObsEq mem { sf with flows := native.flows } native ∧ TcpLayerTopJoin.RowsKept mem after sf fun _ => True := by
     obtain ⟨sf, arrived, obs⟩ := publicRun r native run
     exact ⟨sf, arrived, obs, keep_observed_rows
       (TcpLayerTopJoin.rowsKept_after_take_tick laws advance decode segment admitted find tick run) obs⟩
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   -- The confirm hook on the listener the second lookup named, before any arm
   -- (`lib.rs` runs it before the owed-ring check): seated, or quiet.
-  rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg) (syns := sy)
+  rcases TcpLayerCookieListenSplit.confirm_cases laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
     exact TcpLayerCookieListenSplit.arriveOblPlus_of_seatOut
-      (TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) seat addresses network data syns
+      (TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (traffic := traffic) seat addresses network data syns
         decode segment admitted unicast advance (.moved find tick next) slot listens
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) clockAfter
         prior.toRel reads0 rows0 nb0 due0 seated)
@@ -282,8 +283,11 @@ theorem finish_after_closing_tick_listener_plus
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← clockBefore]; exact priorOnTime
+  have answers : FreeToAnswer mem after (.Upward (.Transport proto dg)) := by
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((step_clock_eq mem starting startNow).symm.trans advance)
+    exact free.after_step laws tick
   exact TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (deviceMtu := deviceMtu)
-    startNow clock sy ce advance decode segment admitted find tick next slot listens
+    startNow clock sy traffic advance decode segment admitted find tick next slot listens
     prior.clock_inv.owed_len_le
     (fun ignore => finish_open_due_listener_ignored_plus now clock startNow proto dg
         addresses network data syns decode segment admitted unicast advance find tick
@@ -293,14 +297,14 @@ theorem finish_after_closing_tick_listener_plus
       exact finish_open_due_untaken_plus now _ rel (fullBefore full) prepare
         (offeredControl (fullBefore full) (by simp [noRst])) arrived obs prior atNow onNow)
     (fun noRst ackSet room => finish_open_due_listener_reset_ack_plus (v6ev := v6ev) now clock startNow proto dg
-        addresses network data syns decode segment admitted unicast advance find tick
+        addresses network data syns mark decode segment admitted unicast advance find tick
         next slot listens noRst ackSet room clockAfter clockBefore prior priorAt priorOnTime resume)
     (fun noRst noAck synSet noFin usable => finish_open_due_listener_accept_plus (v6ev := v6ev) now clock startNow
           proto dg addresses network data syns decode segment admitted unicast advance find tick
           next slot listens noRst noAck synSet noFin usable clockAfter clockBefore prior priorAt
           priorOnTime resume)
     (fun noRst noAck synSet noFin rejected room => finish_open_due_listener_zero_mss_plus (v6ev := v6ev) offerRead
-      now clock startNow proto dg addresses network data syns decode segment admitted unicast
+      now clock startNow proto dg addresses network data syns mark decode segment admitted unicast
       advance find tick next slot listens noRst noAck synSet noFin rejected room clockAfter
       clockBefore prior priorAt priorOnTime resume)
     quiet
@@ -309,13 +313,14 @@ theorem finish_after_closing_tick_listener_plus
 (listener ignored, listener full-queue untaken, listener ACK reset, listener zero-MSS SYN reset,
 listener usable-MSS SYN accept, closed-port full-queue untaken, closed-port `<RST>` drop, and
 closed-port non-`<RST>` reset), generalized over `start` / `startNow` / `TcpObsEq` and the start
-log so it serves both `ce = true` and `ce = false` (`take_route` + `fold`) identically and any
+log so it serves both `TcpEffect.ceOf traffic = true` and `TcpEffect.ceOf traffic = false` (`take_route` + `fold`)
+identically and any
 four-tuple row whose tick closed it (open-data, `CLOSING`, `LAST-ACK`). -/
 theorem finish_open_after_closing_tick_plus
     {s start after : Tcp M Bf Rn Rw Ow} {l events L0 : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (offerRead : OfferTimestampsRead deviceMtu laws)
@@ -332,9 +337,9 @@ theorem finish_open_after_closing_tick_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce)
+      SlotSome mem start i row ∧ dg.traffic_class = traffic)
     (startTarget : TargetsRow mem start b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
+    (publicRun : ∀ r final, TcpEffect.takeGeneral mem start net bytes sy traffic startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
@@ -356,7 +361,8 @@ theorem finish_open_after_closing_tick_plus
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem start (effNow start startNow) b := by assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
         TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length)) s l h now b := by
@@ -405,12 +411,13 @@ theorem finish_open_after_closing_tick_plus
       atTime onTime publicRun
       (fun full noRst => controlOf proto dg src dst decoded seg inputEq addresses network data
         decode segment full noRst)
-  · cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start startNow)
+  · have answers := free.after_step laws tick
+    cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
+    · have resume (r next) (run : TcpEffect.takeGeneral mem after net bytes sy traffic (effNow start startNow)
           deviceMtu = ok (r, next)) :
           ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
             TcpObsEq mem { sf with flows := next.flows } next := by
-        apply publicRun r next; rw [restart ce (.inl resetFlag)]; exact run
+        apply publicRun r next; rw [restart traffic (.inl resetFlag)]; exact run
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus_obs now (effNow start startNow)
         proto dg addresses network data decode syns hce keep broadcastFree unmatched clockAfter
         clockMatch kept atTime onTime resume fun full => ?_
@@ -418,7 +425,7 @@ theorem finish_open_after_closing_tick_plus
       refine ⟨prepare ?_, controlOf proto dg src dst decoded seg inputEq addresses network data
         decode segment fs resetFlag⟩
       rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
-    · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
+    · obtain ⟨owed, view, raw⟩ := receiveReset traffic resetFlag
       obtain ⟨sf, arrived, obs⟩ := publicRun .Closed { after with owed := owed } raw
       exact finish_open_due_closed_rst_plus now (effNow start startNow) proto dg addresses network data
         decode segment broadcastFree resetFlag unmatched view clockAfter clockMatch kept atTime onTime
@@ -431,7 +438,7 @@ theorem arrive_open_tick_closed_plus
     {s start after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (offerRead : OfferTimestampsRead deviceMtu laws)
@@ -451,7 +458,9 @@ theorem arrive_open_tick_closed_plus
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (sRecords : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (sTarget : TargetsRow mem s b i row hasFin)
-    (startRel : TcpTopRel mem laws config key cookieKey deviceMtu start (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) h)
+    (startRel : TcpTopRel mem laws config key cookieKey deviceMtu start
+        (l ++ (if TcpEffect.ceOf traffic then [] else
+        [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) h)
     (effEq : effNow start startNow = effNow s now)
     (observed : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
@@ -461,9 +470,9 @@ theorem arrive_open_tick_closed_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce)
+      SlotSome mem start i row ∧ dg.traffic_class = traffic)
     (startTarget : TargetsRow mem start b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
+    (publicRun : ∀ r final, TcpEffect.takeGeneral mem start net bytes sy traffic startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
@@ -485,7 +494,8 @@ theorem arrive_open_tick_closed_plus
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem start (effNow start startNow) b := by assumption) :
     TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
   have v6b := v6ev
   clear v6ev

@@ -132,7 +132,7 @@ theorem TcpEventMtuOpenRel.step_open_active
       TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl s1 :=
     ⟨s1, TcpEffect.flush_resets_first_none none1, TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1⟩
   have ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt,
-      hi_row, hi_gen, hi_ck, _, hi_am, hi_dev, _⟩ := heq_fl
+      hi_row, hi_gen, hi_ck, _, hi_dev, _⟩ := heq_fl
   have hgen_fl : s_fl.generation = s.generation := hi_gen
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_fl.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -249,6 +249,8 @@ theorem TcpEventMtuOpenRel.step_open_active
       (by rw [hr'_now])
       (.of_free (by rw [hr'_ecn, conn.EcnState.OFF_eq]))
       (FreshIsnClock.of_due hr'_isn)
+      fun before => TcpLayerTopHandshakeOpen.owes_of_active before rel.host_queue.owed_match hnet fun _ _ slot =>
+        (TcpLayerTopRowsInvPlusHost.ResetsGone.of_flush laws (TcpEffect.flush_resets_first_none none_)).pair laws slot
   have hhq' : HostQueueInv mem laws s' (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [hdyn_proj]
     have heq_fl' : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl { s with clock := s'.clock } := by

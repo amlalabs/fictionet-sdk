@@ -132,7 +132,7 @@ private theorem listen_fresh (lw : PoolProofs.Lawful iR iM) {key : Array U8 32#u
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact .inl same
   obtain ⟨accepted, accept, run⟩ := Library.bind_ok_inv run
   obtain ⟨i, stamped, run⟩ := Library.bind_ok_inv run
-  have waits := And.intro (TcpEffect.accept_syn_with_mtu_same_waiter accept).2.1
+  have waits := And.intro (TcpEffect.accept_syn_with_mtu_named accept).2.1
     (And.intro (TcpLayerSynNumbered.accepted_waits lw accept).1
       (accept_syn_with_mtu_retrans_and_repair _ _ _ _ lw _ _ _ _ _ _ _ _ _ listens accept).2.2.1)
   split at run

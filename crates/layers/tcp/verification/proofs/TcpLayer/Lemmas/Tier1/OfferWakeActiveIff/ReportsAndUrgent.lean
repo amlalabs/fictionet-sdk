@@ -543,10 +543,13 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
   · rewrite [conn.Conn.set_tos_eq] at h_tos
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with settings.tos := tos &&& 252#u8 }
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM
+      { c with settings.tos := tos &&& 252#u8, settings.listener_tos := TcpEffect.listenerTos c tos }
     rw [hmask, bind_ok] at h_tos
     obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame
-      { c with settings.tos := tos &&& 252#u8, incarnation.cold_mask := mask }
+      { c with
+        settings.tos := tos &&& 252#u8, settings.listener_tos := TcpEffect.listenerTos c tos
+        incarnation.cold_mask := mask }
     rw [← ok_inj h_tos, frame]
   · simp only [TcpEffect.send_of_with_eq] at h_send
     obtain ⟨⟨src, dst⟩, _, h_send⟩ := bind_ok_inv h_send

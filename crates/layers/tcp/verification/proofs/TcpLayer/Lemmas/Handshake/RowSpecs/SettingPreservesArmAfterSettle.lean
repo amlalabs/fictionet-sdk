@@ -53,7 +53,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 Reusable thin `*_spec` lemmas (named projections only) for:
 * `ends_of_spec`, `arrive.seg_of_spec`,
-* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`,
+* `dg_addresses_spec`, `dg_datagram_spec`,
 * `open_passive_spec`, `listen_spec`,
 * `take_falls_to_general_of_not_estab` (for all Phase 1 arrivals not hitting an
   `Established` row),
@@ -142,10 +142,6 @@ theorem dg_datagram_spec (d : fictionet_interface_datagrams.Datagram (Slice U8))
       (UScalar.cast .Usize d.«end»), DatagramsEffect.datagram_datagram_eq d, ?_⟩
   rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
-theorem ce_of_spec (_network : fictionet_proto_tcp.segment.Network)
-    (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
-
 /-! ## `TcpRowsEquiv` and `TcpTopRel` transport across row-equivalent hosts -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -165,7 +161,6 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
   (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
   s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookieSentAt = s.cookieSentAt ∧
-  s0.cookie_ack_mtu = s.cookie_ack_mtu ∧
   s0.device_mtu = s.device_mtu ∧ s0.micros = s.micros
 
 theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
@@ -201,17 +196,13 @@ theorem TcpRowsEquiv.cookieSentAt {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tc
     (h : TcpRowsEquiv mem s0 s) : s0.cookieSentAt = s.cookieSentAt :=
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem TcpRowsEquiv.cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
-    (h : TcpRowsEquiv mem s0 s) : s0.cookie_ack_mtu = s.cookie_ack_mtu :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
 theorem TcpRowsEquiv.device_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.device_mtu = s.device_mtu :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem TcpRowsEquiv.micros {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.micros = s.micros :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) (j : Usize) :
@@ -221,7 +212,7 @@ theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn
 
 theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}

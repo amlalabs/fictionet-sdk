@@ -33,9 +33,9 @@ private theorem run_timers_resting (rel : TcpRel mem laws config key cookieKey d
     (fun rel held offered => held.comp (prepare_rows rel offered) fun _ _ _ _ => .trans)
     fun _ _ ⟨_, _, chosen, _⟩ held put =>
       held.comp (deferred_rows laws chosen.toRel.clock_inv.row_now_le put) fun _ _ _ _ => .trans
-  refine ((rows_resting rel (.of_unblocked laws steps.refl steps.walked letGo)).comp drained fun _ _ _ _ => .trans).comp
+  refine ((rows_resting rel (.of_unblocked laws (steps.refl 0#usize) steps.walked letGo)).comp drained fun _ _ _ _ => .trans).comp
     (rows_resting relDrained (walk (RowsRel mem (fun _ => RestKept (runsLaw laws)) _)
-    (steps.rows (.of_unblocked laws steps.refl steps.walked told) (rows_of_step_clock clock))
+    (steps.rows (.of_unblocked laws (steps.refl 0#usize) steps.walked told) (rows_of_step_clock clock))
     fun _ _ _ _ step held => ?_)) fun _ _ _ _ => .trans
   unfold TcpEffect.timersAt at step
   obtain ⟨⟨slot, _⟩, read, step⟩ := Library.bind_ok_inv step

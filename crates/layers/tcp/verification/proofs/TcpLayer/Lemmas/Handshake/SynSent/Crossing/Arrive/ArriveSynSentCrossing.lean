@@ -1,6 +1,5 @@
 import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import RfcFormTcpHeldReadings
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -28,7 +27,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Row
@@ -104,11 +103,8 @@ theorem arrive_synSent_crossing
       SynSentCrossingGuard mem row decoded)
     (rowOk : (CrossingRowOk cookieKey deviceMtu)) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
+  intro proto dg src dst net bytes sy traffic base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseH clock selected
   have baseRel := baseH.toRel
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
@@ -180,7 +176,7 @@ theorem arrive_synSent_crossing
     exact clock
   let x : Rx := crossingRx { row with now := nativeClock } t (tcpOcts bytes.val)
     (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -250,8 +246,8 @@ theorem arrive_synSent_crossing
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := nativeClock } (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing mem laws base net bytes sy
-      ce effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
+    TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing (mtu := deviceMtu) mem laws base net bytes sy
+      traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
       quietAtClock far unaLimit una noAck noRst synSet room positive shiftBound readsWindow
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, _, nowAfter, _, _, _, reportsAfter,
       -⟩ :=

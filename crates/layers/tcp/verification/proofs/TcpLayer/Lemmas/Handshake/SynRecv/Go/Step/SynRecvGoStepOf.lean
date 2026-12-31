@@ -509,7 +509,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     cases hEcn : row.incarnation.agreed.ecn with
     | On =>
       rw [hceOn hEcn]
-      cases rxInWin ({ row with now := eff } : conn.Conn Bf Rn) seg <;> cases ce <;> rfl
+      cases rxInWin ({ row with now := eff } : conn.Conn Bf Rn) seg <;> cases TcpEffect.ceOf ce <;> rfl
     | Off => simp
   have hkeep := (TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_ack_armed (c := ({ row with now := eff } : conn.Conn Bf Rn)) (x := x)
     (m := segIn.ip) (l' := l) (clock' := s.clock.val) hsr timedSlot hm1.butKarn env env.phase env.una_iss

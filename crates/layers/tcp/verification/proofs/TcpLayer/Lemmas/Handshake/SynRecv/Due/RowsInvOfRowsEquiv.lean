@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
@@ -211,13 +211,13 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Pure Aeneas `TcpRowsEquiv` transfer across an open tick (`closed = false`):
 if `tick_row_for_take mem s0 slot eff = ok (false, after)` and `after0` is
 `TcpRowsEquiv` to `after` with `current` quiet at `eff`, then any run of
-`Tcp.take_general_with_mtu mem after0 net bytes sy ce eff mtu = ok (res, final_after)`
-induces `Tcp.take_general_with_mtu mem s0 net bytes sy ce eff mtu = ok (res, final_s0)` with
-`TcpRowsEquiv mem final_s0 final_after`, at any MTU (`take_general` is MTU 0). -/
+`TcpEffect.takeGeneral mem after0 net bytes sy traffic eff mtu = ok (res, final_after)`
+induces `TcpEffect.takeGeneral mem s0 net bytes sy traffic eff mtu = ok (res, final_s0)` with
+`TcpRowsEquiv mem final_s0 final_after`. -/
 theorem take_general_obsEq_of_open_tick
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s0 after after0 final_after : Tcp M Bf Rn Rw Ow}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {eff : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {slot : Usize} {res : Arrived} {mtu : U32}
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
@@ -233,8 +233,8 @@ theorem take_general_obsEq_of_open_tick
       ok (some slot))
     (htick_after0 : ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after)
-    (htg_after0 : Tcp.take_general_with_mtu mem after0 net bytes sy ce eff mtu = ok (res, final_after)) :
-    ∃ final_s0, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff mtu = ok (res, final_s0) ∧
+    (htg_after0 : TcpEffect.takeGeneral mem after0 net bytes sy traffic eff mtu = ok (res, final_after)) :
+    ∃ final_s0, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff mtu = ok (res, final_s0) ∧
       TcpRowsEquiv mem final_s0 final_after := by
   obtain ⟨after1, htick1, hobs1⟩ := htick_after0
   have hafter0_clk : Tcp.step_clock mem after0 eff = ok (eff, after0) := by
@@ -246,7 +246,7 @@ theorem take_general_obsEq_of_open_tick
       ⟨hobs.2.2.2.2.2.2.2.2.2.2.2.2.1, hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
     exact find_for_congr_ok mem hrowsSame net _ _ hfind_after
   have hobsA : TcpRowsEquiv mem after after1 := tcpRowsEquiv_symm hobs1
-  cases TcpLayerTakeGeneral.to_run_with_mtu mem htg_after0 with
+  cases TcpLayerTakeGeneral.to_run mem htg_after0 with
   | dropped clock decode => cases Result.ok_injective (hdec.symm.trans decode)
   | ignored clock decode seg ignore =>
     cases Result.ok_injective (hdec.symm.trans decode)
@@ -267,7 +267,7 @@ theorem take_general_obsEq_of_open_tick
       obtain ⟨confirmed, confirmA, equivConfirm⟩ :=
         TcpLayerCookieCongr.open_cookie_listener_of_rowsEquiv laws hobsA confirm
       obtain ⟨final_s0, atRow0, equiv⟩ := TcpLayerTakeGeneral.atRow_of_rowsEquiv laws equivConfirm atRow
-      exact ⟨final_s0, TcpLayerTakeGeneral.of_run_with_mtu mem
+      exact ⟨final_s0, TcpLayerTakeGeneral.of_run mem
         (.kept hs0_clk hdec hseg hign (.row hfind_s0 htick_s0 confirmA atRow0)), equiv⟩
     | gone find tick =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))

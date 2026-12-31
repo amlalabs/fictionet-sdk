@@ -21,7 +21,7 @@ import TcpLayer.Effect.Cookie.SentAt
 /-! # The frame of `ClockInv`
 
 `ClockInv` reads the host's key, call log, clock, owed ring, turn, row table
-deferred mark, cookie codec, the stashed cookie MTU and the device MTU, and that the
+deferred mark, cookie codec and the device MTU, and that the
 resets it queues for segments are dated (`resets`, which `clock_same` closes for concrete events that
 queue none). `ClockPart` names those parts and `ClockPart.Same` says a step keeps one; `ClockFld.reads` lists the parts each field of `ClockInv`
 reads. `ClockInv.frame` then gives the invariant after a step from the one
@@ -50,15 +50,15 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 read by the fields that only bound something by the clock. -/
 inductive ClockPart where
   | key | log | resets | clock | clockLe | owed | owedLen | owedStart | turn | count | rows
-  | deferredMask | deferredAt | cookies | cookieSentAt | cookieAckMtu | deviceMtu
+  | deferredMask | deferredAt | cookies | cookieSentAt | deviceMtu
   deriving DecidableEq
 
 /-- The fields of `ClockInv`. -/
 inductive ClockFld where
-  | key_eq | non_decreasing | owed_resets | clock_eq | host_time_le
+  | key_eq | non_decreasing | log_owes | clock_eq | host_time_le
   | owed_cap_pos | owed_cap_ok | owed_room | owed_len_le | owed_start_lt
   | turn_bound | deferred_clock | row_now_le | row_ecn_hold_clock | row_fresh_isn
-  | clock_lt_far | cookie_key_sync | cookie_ack_mtu_zero | device_mtu_eq | device_mtu_range
+  | clock_lt_far | cookie_key_sync | device_mtu_eq | device_mtu_range
   deriving DecidableEq
 
 section
@@ -71,7 +71,7 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) : ClockPart → Prop
   | .key => s'.key = s.key
   | .log => l' = l
-  | .resets => OwedResets l → OwedResets l'
+  | .resets => LogOwes l → LogOwes l'
   | .clock => s'.clock = s.clock
   | .clockLe => s.clock.val ≤ s'.clock.val
   | .owed => s'.owed = s.owed
@@ -85,14 +85,13 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
   | .deferredAt => s'.deferred_at = s.deferred_at
   | .cookies => s'.cookies = s.cookies
   | .cookieSentAt => s'.cookieSentAt = s.cookieSentAt
-  | .cookieAckMtu => s'.cookie_ack_mtu = s.cookie_ack_mtu
   | .deviceMtu => s'.device_mtu = s.device_mtu
 
 /-- The parts field `f` reads. -/
 def ClockFld.reads : ClockFld → List ClockPart
   | .key_eq => [.key]
   | .non_decreasing => [.log]
-  | .owed_resets => [.resets]
+  | .log_owes => [.resets]
   | .clock_eq => [.log, .clock]
   | .host_time_le => [.log, .clockLe]
   | .owed_cap_pos | .owed_cap_ok | .owed_room => [.owed]
@@ -103,7 +102,6 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .row_now_le | .row_ecn_hold_clock | .row_fresh_isn => [.rows, .clockLe]
   | .clock_lt_far => [.clock]
   | .cookie_key_sync => [.cookies]
-  | .cookie_ack_mtu_zero => [.cookieAckMtu]
   | .device_mtu_eq => [.deviceMtu]
   | .device_mtu_range => []
 
@@ -114,7 +112,7 @@ variable (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U
 def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld → Prop
   | .key_eq => s.key = key
   | .non_decreasing => NonDecreasing l
-  | .owed_resets => OwedResets l
+  | .log_owes => LogOwes l
   | .clock_eq => s.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   | .host_time_le => ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   | .owed_cap_pos => 0 < ((owedLaw laws).view s.owed).length
@@ -130,7 +128,6 @@ def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld �
   | .row_fresh_isn => ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
   | .clock_lt_far => s.clock.val < seq.FAR.val
   | .cookie_key_sync => s.cookies = tcpCodecs cookieKey
-  | .cookie_ack_mtu_zero => s.cookie_ack_mtu = 0#u32
   | .device_mtu_eq => s.device_mtu = deviceMtu
   | .device_mtu_range => deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)
 
@@ -151,7 +148,7 @@ theorem ClockInv.field (h : ClockInv mem laws config key cookieKey deviceMtu s l
     ∀ f : ClockFld, f.holds mem laws config key cookieKey deviceMtu s l
   | .key_eq => h.key_eq
   | .non_decreasing => h.non_decreasing
-  | .owed_resets => h.owed_resets
+  | .log_owes => h.log_owes
   | .clock_eq => h.clock_eq
   | .host_time_le => h.host_time_le
   | .owed_cap_pos => h.owed_cap_pos
@@ -166,7 +163,6 @@ theorem ClockInv.field (h : ClockInv mem laws config key cookieKey deviceMtu s l
   | .row_fresh_isn => h.row_fresh_isn
   | .clock_lt_far => h.clock_lt_far
   | .cookie_key_sync => h.cookie_key_sync
-  | .cookie_ack_mtu_zero => h.cookie_ack_mtu_zero
   | .device_mtu_eq => h.device_mtu_eq
   | .device_mtu_range => h.device_mtu_range
 
@@ -174,7 +170,7 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws config key coo
     ClockInv mem laws config key cookieKey deviceMtu s l where
   key_eq := h .key_eq
   non_decreasing := h .non_decreasing
-  owed_resets := h .owed_resets
+  log_owes := h .log_owes
   clock_eq := h .clock_eq
   host_time_le := h .host_time_le
   owed_cap_pos := h .owed_cap_pos
@@ -189,7 +185,6 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws config key coo
   row_fresh_isn := h .row_fresh_isn
   clock_lt_far := h .clock_lt_far
   cookie_key_sync := h .cookie_key_sync
-  cookie_ack_mtu_zero := h .cookie_ack_mtu_zero
   device_mtu_eq := h .device_mtu_eq
   device_mtu_range := h .device_mtu_range
 
@@ -203,7 +198,7 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
     forall_eq_or_imp, forall_eq, ClockPart.Same] at hs <;> dsimp only [ClockFld.holds] at h ⊢
   case key_eq => rw [hs]; exact h
   case non_decreasing => rw [hs]; exact h
-  case owed_resets => exact hs h
+  case log_owes => exact hs h
   case clock_eq => rw [hs.1, hs.2]; exact h
   case host_time_le =>
     rw [hs.1]
@@ -227,7 +222,6 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
   case row_fresh_isn => exact fun i row hslot => (h i row (slots hs.1 hslot)).clock_mono hs.2
   case clock_lt_far => rw [hs]; exact h
   case cookie_key_sync => rw [hs]; exact h
-  case cookie_ack_mtu_zero => rw [hs]; exact h
   case device_mtu_eq => rw [hs]; exact h
   case device_mtu_range => exact h
 
@@ -270,7 +264,7 @@ macro "clock_same" : tactic =>
   `(tactic| (intro p hp; cases p <;>
     first
     | exact absurd hp (by decide)
-    | (clear hp; dsimp only [ClockPart.Same]; try first | with_reducible (first | rfl | assumption) | owed_resets_kept)))
+    | (clear hp; dsimp only [ClockPart.Same]; try first | with_reducible (first | rfl | assumption) | log_owes_kept)))
 
 /-- After `refine hc.frame changed ?_ ?_`, on the second goal: one goal per
 touched field, named by the field, stated as `ClockFld.holds` unfolded. -/

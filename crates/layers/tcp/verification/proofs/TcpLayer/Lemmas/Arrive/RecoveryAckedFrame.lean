@@ -93,6 +93,7 @@ theorem sample_from_ack_storage_frame (x d : conn.Conn B E) (stamps : Option (U3
     AckStorageFrame full x d := by
   obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps _ ack h
   rw [e]
+  rfl
 
 theorem sample_from_ack_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (una ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
@@ -200,12 +201,13 @@ theorem recovery_acked_storage_frame (x d : conn.Conn B E)
   cases hr : x.incarnation.congestion.recovery with
   | Fast =>
     cases hp : x.incarnation.congestion.repair with
-    | Partial => rw [h2 hr hp]
+    | Partial => rw [h2 hr hp]; rfl
     | Sack =>
       obtain ⟨_, _, _, rfl, _⟩ := sack_recovery_changes iR iM eR eM x d (h3 hr hp)
       rfl
   | None | Timeout =>
     rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]
+    rfl
 
 theorem recovery_acked_frame (x d : conn.Conn B E)
     (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :
@@ -237,7 +239,7 @@ theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
 theorem init_recovery_budget_ack_frame (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x ∧
-      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
+      TcpEffect.named d = TcpEffect.named x := by
   unfold arrive.Conn.init_recovery_budget at h
   obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
   have hfin : f = x.incarnation.send.fin := by
@@ -264,7 +266,7 @@ theorem cap_successive_loss_ack_frame (x d : conn.Conn B E) (una cwnd thresh : U
     (h : arrive.Conn.cap_successive_loss iR iM eR eM x una cwnd thresh = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
-      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
+      TcpEffect.named d = TcpEffect.named x := by
   unfold arrive.Conn.cap_successive_loss at h
   split at h
   · rw [← ok_inj h]

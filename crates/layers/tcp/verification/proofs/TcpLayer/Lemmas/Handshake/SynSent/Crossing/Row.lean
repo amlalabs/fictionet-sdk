@@ -49,7 +49,7 @@ positive (section 3.7.1); the zero case is `arrive_syn_sent_zeroMss_bare_spec`.
   update of the row `agree` returns (`c2`), with `heard` and `agree` named;
 * `arrive_syn_sent_crossing_facts`: the same row against the SYN-SENT row it
   comes from (state, sequence variables, timers, buffers);
-* `take_general_synSent_crossing`: the host's `take_general` writing that row.
+* `take_general_synSent_crossing`: the host's `takeGeneral` writing that row.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -643,17 +643,17 @@ theorem crossing_waits_not {B E : Type}
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans run')
   exact waitedRow_syn (una'.trans (una.trans iss.symm))
 
-/-! ## The host's `take_general` -/
+/-! ## The host's `takeGeneral` -/
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A crossing `<SYN>` on a quiet SYN-SENT row whose SYN was sent: the host's
-`take_general` writes the row `arrive_syn_sent` returns (the one
+`takeGeneral` writes the row `arrive_syn_sent` returns (the one
 `arrive_syn_sent_crossing_spec` describes), with no reply. -/
-theorem take_general_synSent_crossing
+theorem take_general_synSent_crossing {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock v : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -684,7 +684,7 @@ theorem take_general_synSent_crossing
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
         row.agreed.receive_shift = ok (.None, after) ∧
-      Tcp.take_general mem s net bytes sy ce now =
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := clock
           rows := rows_final
@@ -703,7 +703,7 @@ theorem take_general_synSent_crossing
     positive hshift window_read
   obtain ⟨_, _, _, arrival⟩ := arrival
   obtain ⟨rows_final, take, count, read, other⟩ :=
-    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
+    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy traffic
       now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
       (fun ackSet => absurd (noAck.symm.trans ackSet) Bool.false_ne_true) room positive arrival
   rw [crossing_waits_not _ _ _ _ (c := { row with now := clock }) sameUna noAck noRst synSet room positive hshift arrival] at read

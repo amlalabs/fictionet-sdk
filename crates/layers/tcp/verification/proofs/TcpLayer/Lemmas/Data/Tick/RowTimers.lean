@@ -80,22 +80,22 @@ theorem row_ticked (lwE : PoolProofs.Lawful eR eM) (ready : Timed lawful row)
     exact .inr ⟨⟨ready.sent, ready.send_ring, ready.recv_ring, ready.mss, ready.rtt_config, ready.rtt⟩,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩⟩
 
-/-- The timers of the take bring nothing to read. -/
-theorem ticked_empty (run : TickRun iR iM eR eM row now next) : TcpEffect.StaysEmpty row next := by
+/-- The timers of the take bring nothing to read, and leave the sockets of the row. -/
+theorem ticked_leaves (run : TickRun iR iM eR eM row now next) : TcpEffect.TimersLeave row next := by
   unfold TickRun at run
   dsimp only at run
   split at run
-  · have kept := TcpEffect.tick_empty run
+  · have kept := TcpEffect.tick_leaves run
     exact kept
   · subst run
-    exact id
+    exact ⟨id, rfl⟩
 
-/-- Nor do the timers in the row's own arrival. -/
+/-- The timers in the row's own arrival bring nothing to read either. -/
 theorem row_ticked_empty (run : rowTick iR iM eR eM row now = ok next) : TcpEffect.StaysEmpty row next := by
   unfold rowTick at run
   dsimp only at run
   split at run
-  · have kept := TcpEffect.tick_empty run
+  · have kept := (TcpEffect.tick_leaves run).empty
     exact kept
   · obtain rfl := Library.ok_inj run
     exact id

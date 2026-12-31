@@ -20,7 +20,6 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Ring.CopyIntoFree
 import TcpLayer.Effect.Tcp.Be32
 import TcpLayer.Effect.Tcp.EndsOf
-import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -537,26 +536,6 @@ theorem tick_row_for_take_owed {mem : memory.Memory M Bf Rn Rw Ow}
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s idx now b s1).mp h with
   | vacant => exact ⟨rfl, rfl⟩
   | live => exact ⟨rfl, rfl⟩
-
-theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b := by
-  rcases a with ⟨na, la, ra⟩
-  rcases b with ⟨nb, lb, rb⟩
-  simp only [TcpEffect.same_ends_eq] at h
-  split at h
-  · simp at h
-  rename_i hports
-  have hp : la = lb ∧ ra = rb := by
-    by_cases h1 : la = lb
-    · by_cases h2 : ra = rb
-      · exact ⟨h1, h2⟩
-      · exfalso; apply hports; simp [h1, h2]
-    · exfalso; apply hports; simp [h1]
-  obtain ⟨rfl, rfl⟩ := hp
-  cases na <;> cases nb <;> simp only [Bool.and_eq_true, decide_eq_true_eq, ok.injEq] at h
-  · obtain ⟨h1, h2⟩ := h; subst h1 h2; rfl
-  · cases h
-  · cases h
-  · obtain ⟨h1, h2⟩ := h; subst h1 h2; rfl
 
 theorem take_predicted_opt_4tuple (bytes : Slice U8) (doff : Usize)
     (agreed : conn.Agreed) (paws : Option (U32 × U32) → Result Bool)

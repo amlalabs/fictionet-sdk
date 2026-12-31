@@ -2,6 +2,8 @@ import FictionetLayerTcpCounted.Tcp_resets_before_answer
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.ResetsBeforeAnswer
+import TcpWork.Calls.CookieTcpConfirmsCookie
+import TcpWork.Calls.TcpFindFiled
 import TcpWork.Calls.TcpFindFor
 import TcpWork.Calls.TcpFlushResetsFirst
 import TcpWork.Calls.TcpResetsFirst
@@ -9,8 +11,8 @@ import TcpWork.Hosts.HeldSteps
 
 /-! # The work of `Tcp.resets_before_answer`
 
-The row of the segment found and ticked, and two scans of the `n` rows for the resets that leave before the answer. The
-rows stay within what a row step costs. -/
+The row of the segment found and ticked, and found again if the timers ended its connection; a cookie checked; and two
+scans of the `n` rows for the resets that leave before the answer. The rows stay within what a row step costs. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -45,7 +47,7 @@ variable (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) (endpoints : fictionet_inter
 theorem Tcp.resets_before_answer.work
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (rw : ArriveRowWork mem P F K L) (hh : RowsHeld mem P n self.rows) :
-    Bounded (Tcp.resets_before_answer mem self now endpoints segment) (21 * n.val + 260) := by
+    Bounded (Tcp.resets_before_answer mem self now endpoints segment) (36 * n.val + 1110) := by
   have r_clock := @rule_clock _ _ _ _ _ mem P n
   have r_tick := @rule_tick _ _ _ _ _ mem P n F K L laws rw
   unfold Tcp.resets_before_answer

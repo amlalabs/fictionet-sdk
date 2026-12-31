@@ -83,7 +83,6 @@ theorem send_refused_live_step
     {te : fictionet_interface_streams.tcp.TcpError} (hte_eq : tcp_error_of e = ok te)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
-    (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
     ∃ es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Refused te, []) ∧

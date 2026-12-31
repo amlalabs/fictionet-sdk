@@ -79,13 +79,13 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -103,8 +103,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     -- The reset ring has room or the row would owe no reset.
     (wr : Bool)
@@ -116,7 +115,8 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     (act : RxAction) (throttled off : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
@@ -211,7 +211,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have hF_gen := F.generation
-  have H := synRecv_nonProcess_step_plus (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
+  have H := synRecv_nonProcess_step_plus (hs'_ck := F.cookies2) (hs'_dev := F.device_mtu2)
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act false
       rs.queued none throttled)
     (m := segIn.ip)

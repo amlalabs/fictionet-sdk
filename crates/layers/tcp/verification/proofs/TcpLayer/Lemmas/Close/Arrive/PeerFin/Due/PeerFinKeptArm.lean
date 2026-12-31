@@ -61,12 +61,12 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- After a tick that kept the selected open data row (`closed = false`, the
-slot holding `row1` in an open data state), `Tcp.take_general` continues on
+slot holding `row1` in an open data state), `TcpEffect.takeGeneral` continues on
 `row1`: the `TakeOut` of the four open data states, with no reset owed. -/
-theorem take_general_open_after_kept_tick
+theorem take_general_open_after_kept_tick {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -79,7 +79,7 @@ theorem take_general_open_after_kept_tick
     (hslot : SlotSome mem s2 i row1)
     (hst : IsOpenDataState row1.state) :
     ∃ (back2 : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (present : Bool) (ecr : U32),
-      TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row1 back2 ends false present ecr ∧
+      TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg i s2 row1 back2 ends false present ecr ∧
       (∀ final : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some final)) =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows ∧
@@ -95,23 +95,23 @@ theorem take_general_open_after_kept_tick
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have hout : TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row1 back2 ends false
+  have hout : TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg i s2 row1 back2 ends false
       present ecr := by
     cases hstEq : row1.state with
     | Established =>
-      exact TcpLayerTopCloseArriveFinTake.take_general_established_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArriveFinTake.take_general_established_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row1 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | FinWait1 =>
-      exact TcpLayerTopCloseArriveFinTake.take_general_finWait1_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArriveFinTake.take_general_finWait1_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row1 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | FinWait2 =>
-      exact TcpLayerTopCloseArriveFinTake.take_general_finWait2_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArriveFinTake.take_general_finWait2_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row1 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | CloseWait =>
-      exact TcpLayerTopCloseArrivePeerFin.take_general_closeWait_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArrivePeerFin.take_general_closeWait_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row1 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | _ => rw [hstEq] at hst; exact False.elim hst
@@ -122,10 +122,10 @@ theorem take_general_open_after_kept_tick
 
 /-- After a kept tick, the arrival that leaves the row neither `Closed` nor
 `Listen` with no reply writes the row back at slot `i`. -/
-theorem take_general_open_after_kept_tick_row
+theorem take_general_open_after_kept_tick_row {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row1 final : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -137,13 +137,12 @@ theorem take_general_open_after_kept_tick_row
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } i now1 = ok (false, s2))
     (hslot : SlotSome mem s2 i row1)
     (hst : IsOpenDataState row1.state)
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key s2.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row1 sg) now1 mtu =
+        ok (arrive.Reply.None, final)) :
+    ∃ rows_final, TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s2 with
           rows := rows_final
           reports_owed := final.reports.pending || s2.reports_owed }) ∧
@@ -153,61 +152,9 @@ theorem take_general_open_after_kept_tick_row
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j) := by
   obtain ⟨back2, ends, present, ecr, hout, hrows⟩ :=
-    take_general_open_after_kept_tick mem laws s net bytes sy ce now now1 hdec hseg hign hfind
+    take_general_open_after_kept_tick mem laws s net bytes sy traffic now now1 hdec hseg hign hfind
       hclk htick hslot hst
-  obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    final 0#u64 0#u64 arrive.RST
-  have hmarksF : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst final tos final.hop_limit :=
-    ⟨fun hc => (by rcases hc with hc | hc; exact absurd hc hfinal.1; exact absurd hc hfinal.2),
-      fun _ => ⟨htos, rfl⟩⟩
-  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final tos final.hop_limit harr hmarksF).1 rfl
-  obtain ⟨hcnt, hat, hother⟩ := hrows final
-  exact ⟨back2 (some final), htake, hcnt, hat, hother⟩
-
-/-- After a kept tick, an arrival that closes the row (`<RST>`) with no reply
-writes the closed row back at slot `i`. -/
-theorem take_general_open_after_kept_tick_closed
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row1 final : conn.Conn Bf Rn}
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hign : syn_ignored sg.flags sy net = ok false)
-    (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i))
-    (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
-    (htick : Tcp.tick_row_for_take mem { s with clock := now1 } i now1 = ok (false, s2))
-    (hslot : SlotSome mem s2 i row1)
-    (hst : IsOpenDataState row1.state)
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key s2.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
-        ok (.Row i, { s2 with
-          rows := rows_final
-          reports_owed := final.reports.pending || s2.reports_owed }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j) := by
-  obtain ⟨back2, ends, present, ecr, hout, hrows⟩ :=
-    take_general_open_after_kept_tick mem laws s net bytes sy ce now now1 hdec hseg hign hfind
-      hclk htick hslot hst
-  have hmarksF : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst final 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun hn => False.elim (hn.1 hfinal)⟩
-  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final 0#u8 none harr hmarksF).1 rfl
+  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final harr).1 rfl
   obtain ⟨hcnt, hat, hother⟩ := hrows final
   exact ⟨back2 (some final), htake, hcnt, hat, hother⟩
 
@@ -244,12 +191,12 @@ def PeerFinDeferredControl (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas
 public take on `start` stepped the clock and ticked slot `i` (`closed = false`)
 to `after`, whose slot `i` holds `current` in the row's state, with the tick's
 events, records and timing. What remains is the peer-`<FIN>` segment on
-`current` (`arrive_row_with` ticks `current` again at the same clock, then runs
+`current` (`arrive_row_with_mtu` ticks `current` again at the same clock, then runs
 the RFC 9293 3.10.7.4 checks). -/
 def PeerFinKeptArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
@@ -266,9 +213,9 @@ def PeerFinKeptArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem { s with rows := rows } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce) →
+      SlotSome mem { s with rows := rows } i row ∧ dg.traffic_class = traffic) →
     TargetsRow mem { s with rows := rows } b i row true →
-    (∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+    (∀ r final, TcpEffect.takeGeneral mem { s with rows := rows } net bytes sy traffic now deviceMtu =
         ok (r, final) →
       Tcp.arrive_ready mem s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
@@ -296,6 +243,5 @@ end Arms
 
 #print axioms take_general_open_after_kept_tick
 #print axioms take_general_open_after_kept_tick_row
-#print axioms take_general_open_after_kept_tick_closed
 
 end TcpLayerTopCloseArrivePeerFinDue

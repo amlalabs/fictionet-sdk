@@ -73,7 +73,7 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws _ inv.toRel.hostInv reads
     rows notBefore due still
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, allowed.2.2.2.1,
-      by cases aside <;> owed_resets_kept, fun _ kept => kept.append (by cases aside <;> simp)⟩
+      by cases aside <;> log_owes_kept, fun _ kept => kept.append (by cases aside <;> simp)⟩
     (by
       rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single, time, ← clock]
       exact (Nat.max_self _).symm)
@@ -93,8 +93,8 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
     show _ = max (callTime 0#u64) _
     simp [callTime]
   have named := base.named.of_quiet (·.toRel) (lasting_settledBefore l) after quiet
-    (RowsKept.refl s).holders timed
-  have done := step_base kept base (base.of_rowsKept named (by cases aside <;> rfl) (.refl s) (.of_rows rfl))
+    (RowsKept.refl (opens := fun _ => False) s).holders base.leads.free timed
+  have done := step_base kept base (base.of_rowsKept named.1 named.2.1 (by cases aside <;> rfl) (.refl s) (.of_rows rfl))
   simp only [List.map_cons, List.map_nil, List.append_nil] at done
   exact done
 

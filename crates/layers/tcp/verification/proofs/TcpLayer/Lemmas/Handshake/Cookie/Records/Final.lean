@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 /-!
 # The final row's own records after a seated cookie confirmation
 
-RFC 4987 section 3.6 with RFC 9293 section 3.10.7.4: one `take_general`
+RFC 4987 section 3.6 with RFC 9293 section 3.10.7.4: one `takeGeneral`
 seats the connection a SYN cookie stood for on a LISTEN row and takes its
 confirming <ACK> `y` on the SYN-RECEIVED go path; the final row `c'` is
 ESTABLISHED and the record's last log is `openInc ..` (the listener's log,

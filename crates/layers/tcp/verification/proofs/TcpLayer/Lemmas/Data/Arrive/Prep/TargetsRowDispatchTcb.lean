@@ -51,7 +51,7 @@ open TcpLayerAcceptable (ok_of_spec)
 
 Provides the shared ingress plumbing for `MeetsRfc.arrive` (`IsPhase2Arrival`:
 decoded, non-ignored `Transport` segment targeting an open data row with `FIN = false`):
-* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`: exact correspondence
+* `dg_addresses_spec`, `dg_datagram_spec`: exact correspondence
   between `DatagramSharedASliceU8.{addresses, datagram}`, `network_of`, `ce_of`,
   and `RfcFormTcpReading.tcpReading.below`.
 * `find_for_some_open_ends`: `Tcp.find_for = ok (some at_)` on an open data row
@@ -105,10 +105,6 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
   obtain ⟨src, dst, net, a, n, s, t, -, f⟩ := TcpLayerDatagram.dg_typed_addresses d
   exact ⟨src, dst, net, a, n, s, t, f⟩
 
-theorem ce_of_spec (_network : fictionet_proto_tcp.segment.Network)
-    (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
-
 /-! ## `ActiveRowInc` -> `Lookup.Dispatch ... (.tcb inc.pair)` -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -155,7 +151,6 @@ theorem targetsRow_dispatch_tcb
   ⟨hnd, rfl, active_open_tcb_mem_held hR hact hopen⟩
 
 #print axioms dg_addresses_spec
-#print axioms ce_of_spec
 #print axioms active_open_tcb_mem_held
 #print axioms targetsRow_dispatch_tcb
 end TcpLayerTopDataArrivePrep

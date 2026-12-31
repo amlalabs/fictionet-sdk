@@ -203,36 +203,11 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
         rw [listen_proto_take_nil inc hproto] at inflight
         simp [IcmpError.seqInFlight, sndState, withPrefix, withPrefixAux, SndState.init] at inflight
     · simpa [cs', hn] using readCurrent
-  have hkept_pre (k : Nat) : kept cs (log.take k) = kept cs' (log.take k) := by
-    unfold kept
-    apply List.flatMap_congr
-    intro n _
-    unfold keptAt
-    by_cases hn : n = nm
-    · subst n
-      simp only [cs', ↓reduceIte, hcs_nm]
-      by_cases early : (subLog nm (log.take k)).length < totalOwn init
-      · rw [current_append_left init [inc] early, current_append_left init [inc'] early]
-      · have later : totalOwn init ≤ (subLog nm (log.take k)).length := by omega
-        have enough : (subLog nm (log.take k)).length - totalOwn init ≤ inc.own.length := by
-          have bound := hle_pre k
-          rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound
-          omega
-        rw [current_append_right init [inc] (by simp) later,
-          current_append_right init [inc'] (by simp) later]
-        have sameLog : inc'.carried ++ inc'.own.take ((subLog nm (log.take k)).length - totalOwn init) =
-            inc.carried ++ inc.own.take ((subLog nm (log.take k)).length - totalOwn init) := by
-          simp [inc', List.take_append_of_le_length enough]
-        simp only [current, sameLog]
-        have e0 := listen_proto_take_nil inc hproto ((subLog nm (log.take k)).length - totalOwn init)
-        cases awaitsAt nm (log.take k) with
-        | none => rfl
-        | some w =>
-          dsimp only
-          rw [e0]
-          have start (a : Agreed) : phase a [] = .start := rfl
-          simp [start]
-    · simp [cs', hn]
+  have hkept_pre (k : Nat) : TcpLayerCookie.KeptAlike cs cs' (log.take k) :=
+    .of_last hcs_nm (ite_eq_left rfl) (fun _ other => ite_eq_right other) rfl (by
+      have bound := hle_pre k
+      rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound
+      exact List.take_append_of_le_length (by omega))
   have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} {ck : Option Cookie.Keyed} :
       EvOk (cfgOf secret).host.mmsSAtOpen cs (log.take k) e d ck → EvOk (cfgOf secret).host.mmsSAtOpen cs' (log.take k) e d ck :=
     evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k) (hkept_pre k)

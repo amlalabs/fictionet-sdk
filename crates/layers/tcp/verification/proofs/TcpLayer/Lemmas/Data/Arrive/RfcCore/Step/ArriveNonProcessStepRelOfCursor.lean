@@ -232,7 +232,6 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
     (hended : row'.incarnation.ended = row.incarnation.ended := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
     (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption)
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
@@ -430,6 +429,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
+      case resets => exact (·.append (.of_refused hne))
     · clock_rest
       case clock_lt_far => rw [hs'_clk]; exact hclk.call_max_lt_far now
       case non_decreasing => exact hnd'

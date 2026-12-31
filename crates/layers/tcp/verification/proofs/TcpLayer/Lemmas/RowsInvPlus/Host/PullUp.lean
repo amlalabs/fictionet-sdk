@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.OrphansShut
 
 /-! # TcpLayerTopRowsInvPlusHost: pull: the rows witness after a pull up, pull_core_plus and pull_step_plus -/
 
@@ -350,7 +351,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es ++ [.upperRefusal t'])
       (h ++ [.up (.record x), .above (.refusal why)]) := by
     have hf := TcpLayerTopCloseFrame.frame laws config hPlus'.toRel hstep_refl
-      ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1, by owed_resets_kept,
+      ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1, by log_owes_kept,
         fun _ => (·.append)⟩
       hclk_eq hPlus'.clock_inv.clock_lt_far (by simpa [pulled, List.append_assoc] using hk')
     simpa [pulled, List.append_assoc] using hf

@@ -82,21 +82,21 @@ theorem owedReply_encodes (o : Owed) :
   show 20 + (WireRoundTrip.optionAreaOf (owedOptions o)).length + 0 ≤ _
   cases o.ends.network <;> simp [TcpSegmentRfc.netOf, maxSegmentLen] <;> omega
 
-/-- An owed item with no Diffserv and no TTL of its own matches its logged
-reply to an arrival from its remote address to its local one. -/
+/-- An owed item with no TTL of its own matches its logged reply, of its Diffserv field, to an arrival from its
+remote address to its local one. -/
 theorem owedItemMatches_reply (o : Owed) (arr : HostForm.Arriving)
-    (htos : o.tos = 0#u8) (hhop : o.hop_limit = none)
+    {diffserv : Nat} (htos : o.tos.val = 4 * diffserv) (hhop : o.hop_limit = none)
     (hdest : arr.destination = match o.ends.network with
       | .V4 l _ => AddressesRoutes.Address.v4 l.bv
       | .V6 l _ => AddressesRoutes.Address.v6 l.bv)
     (hsrc : arr.source = match o.ends.network with
       | .V4 _ r => AddressesRoutes.Address.v4 r.bv
       | .V6 _ r => AddressesRoutes.Address.v6 r.bv) :
-    OwedItemMatches o (.reply arr (owedReplySeg o) (owedReplyBytes o)) := by
+    OwedItemMatches o (.reply arr diffserv (owedReplySeg o) (owedReplyBytes o)) := by
   unfold OwedItemMatches
   dsimp only
   refine {
-    destination := hdest, source := hsrc, zero_tos := htos, no_hop_limit := hhop, source_port := rfl
+    destination := hdest, source := hsrc, tos := htos, no_hop_limit := hhop, source_port := rfl
     destination_port := rfl, sequence := rfl, acknowledgment := rfl, flags := rfl, window := rfl
     urgent := rfl, payload := rfl, options := rfl, bytes := ?_, encodes := ?_ }
   · have h := (encode_sent (TcpSegmentRfc.netOf o.ends.network) (owedReplyBase o)).symm

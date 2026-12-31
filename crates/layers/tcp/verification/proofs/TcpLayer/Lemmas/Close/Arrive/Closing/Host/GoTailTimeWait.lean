@@ -54,7 +54,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveClosingHost
 
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut seg_stamps_none seg_stamps_some with_state_self)
 
 /-! # Phase 3 (close): CLOSING -> TIME-WAIT through the actual take path
@@ -74,17 +74,17 @@ sets them.
 
 This module follows the LAST-ACK pieces (`TcpLayerTopCloseArriveLastAckFinish`):
 
-* `take_general_closing_spec`: `Tcp.take_general` past `find_for` for a
+* `take_general_closing_spec`: `TcpEffect.takeGeneral` past `find_for` for a
   CLOSING row (the `TakeOut` shape of `take_general_lastAck_spec`).
 * `arrive_text_timeWait_spec`, `go_tail_timeWait`: the `Go` tail on the row
   `after_ack` put in TIME-WAIT keeps the TIME-WAIT entry (`TwEntered`).
 * `closing_arrive_row_timeWait`: the native CLOSING arrival with an
   in-window, in-range ACK covering our FIN; `arrive_ack_with` answers `Go`
-  with the TIME-WAIT row, and the actual `arrive_row_with` answers no reply
+  with the TIME-WAIT row, and the actual `arrive_row_with_mtu` answers no reply
   with the row in TIME-WAIT.
 * `take_general_closing_row`: the selected CLOSING row at the host clock
   is written back (in TIME-WAIT, or still CLOSING) by the actual
-  `Tcp.take_general`.
+  `TcpEffect.takeGeneral`.
 * `closing_take_general_timeWait`: the same call with the row's record:
   the protocol log after the arrival is in TIME-WAIT with its anchor at the
   arrival, and the written row meets `time_wait_exact` against it
@@ -93,18 +93,18 @@ This module follows the LAST-ACK pieces (`TcpLayerTopCloseArriveLastAckFinish`):
   action of such an arrival.
 * `closing_arrive_row_stay`, `closing_take_general_stay`: an in-range ACK
   that does not cover our FIN leaves the row CLOSING, written back by the
-  actual `Tcp.take_general`.
+  actual `TcpEffect.takeGeneral`.
 -/
 
-/-! ## `Tcp.take_general` for a CLOSING row -/
+/-! ## `TcpEffect.takeGeneral` for a CLOSING row -/
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `Tcp.take_general` for a segment selecting a CLOSING row. -/
-theorem take_general_closing_spec (mem : memory.Memory M Bf Rn Rw Ow)
+/-- `TcpEffect.takeGeneral` for a segment selecting a CLOSING row. -/
+theorem take_general_closing_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
@@ -122,7 +122,7 @@ theorem take_general_closing_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
-    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+    TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
 #print axioms take_general_closing_spec
@@ -378,14 +378,14 @@ theorem closing_recv_fin {Bf Rn : Type}
 
 /-- **The selected CLOSING row is written back**: the actual decoded arrival
 selects a CLOSING row at the host clock with no timer due, and
-`arrive_row_with` answers no reply with a row `final` neither CLOSED nor
+`arrive_row_with_mtu` answers no reply with a row `final` neither CLOSED nor
 LISTEN (TIME-WAIT, or still CLOSING). Then
-`Tcp.take_general` answers `.Row i` with the host at the row's clock whose
+`TcpEffect.takeGeneral` answers `.Row i` with the host at the row's clock whose
 slot `i` holds `final`, every other slot kept. -/
-theorem take_general_closing_row
+theorem take_general_closing_row {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row final : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -398,13 +398,13 @@ theorem take_general_closing_row
     (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+      (TcpEffect.rowSynOffer row sg) row.now mtu =
+        ok (arrive.Reply.None, final)) :
+    ∃ rows_final, TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := row.now
           rows := rows_final
@@ -443,19 +443,10 @@ theorem take_general_closing_row
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have hout := take_general_closing_spec mem laws s net bytes sy ce now row.now
+  have hout := take_general_closing_spec (mtu := mtu) mem laws s net bytes sy traffic now row.now
     decoded sg i s2 row back2 ends false present ecr hclk hdec hseg hign hmarks hfind
     htick emut2 hcl hends (fun _ => hreset)
-  obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    final 0#u64 0#u64 arrive.RST
-  have hmarksF : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst final tos final.hop_limit :=
-    ⟨fun hc => (by rcases hc with hc | hc; exact absurd hc hfinal.1; exact absurd hc hfinal.2),
-      fun _ => ⟨htos, rfl⟩⟩
-  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final tos final.hop_limit harr hmarksF).1 rfl
+  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final harr).1 rfl
   refine ⟨back2 (some final), htake, ecount2.trans ecount, ?_, ?_⟩
   · rw [eread2]; simp
   · intro j hj

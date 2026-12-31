@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Conn.ResetTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -115,7 +116,6 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s0.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s0.device_mtu = s.device_mtu := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s0 l h := by
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := fun i r => by
@@ -201,11 +201,12 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
     (item : Owed)
     (hnet : HostForm.network arr.pair = some net_r)
     (hitem_net : endsToPair item.ends = arr.pair)
-    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none)
+    {traffic : U8} (hitem_tos : item.tos = traffic &&& 252#u8) (hitem_hop : item.hop_limit = none)
+    (service : arr.s.ip.diffserv = traffic.val / 4 := by first | rfl | assumption)
     (hitem_mss : item.syn_mss = 0#u16 := by first | rfl | assumption) :
     ∃ (r : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes),
       HostForm.ReplyOk arr (some (r, bs)) ∧
-      OwedItemMatches item (.reply arr r bs) ∧
+      OwedItemMatches item (.reply arr arr.s.ip.diffserv r bs) ∧
       r.header.srcPort = arr.seg.header.dstPort ∧
       r.header.dstPort = arr.seg.header.srcPort ∧
       r.header.seq = UInt32.ofNat item.seq.val ∧
@@ -279,15 +280,16 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
       rw [← hsrc, ← hdst] at hnet
       exact Option.some.inj hnet
   have hrep_ok : HostForm.ReplyOk arr (some (r, bs)) := ⟨net_r, hnet, henc⟩
-  have hmatch : OwedItemMatches item (.reply arr r bs) := by
+  have hmatch : OwedItemMatches item (.reply arr arr.s.ip.diffserv r bs) := by
     unfold OwedItemMatches
     dsimp only
     refine {
-      destination := hsrc.symm, source := hdst.symm, zero_tos := (by simp [hitem_tos])
+      destination := hsrc.symm, source := hdst.symm, tos := ?_
       no_hop_limit := hitem_hop, source_port := ?_, destination_port := ?_, sequence := ?_
       acknowledgment := ?_, flags := ?_, window := rfl, urgent := rfl, payload := rfl
       options := (by rw [owedOptions_reset hitem_mss]; rfl), bytes := ?_, encodes := ?_
     }
+    · rw [hitem_tos, service, TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hsp]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hdp]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw]
@@ -336,7 +338,6 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hR : TcpTopRel mem laws config key cookieKey deviceMtu s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
-    (hs'_am : s_a.cookie_ack_mtu = s_b.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s_a.device_mtu = s_b.device_mtu := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }

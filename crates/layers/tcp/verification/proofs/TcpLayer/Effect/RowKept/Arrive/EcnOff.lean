@@ -12,6 +12,6 @@ namespace TcpRowKept
 
 theorem «TcpEffect.ecnOffIf» {B E : Type} {off : Bool} {row : conn.Conn B E} :
     PlainKept (_root_.TcpEffect.ecnOffIf off row) row := fun plain =>
-  ⟨plain.offers, plain.enabled, by cases off; exacts [plain.agreed, rfl], plain.lives, plain.reset⟩
+  ⟨plain.offers, plain.enabled, by cases off; exacts [plain.agreed, rfl], plain.lives, plain.listener, plain.reset⟩
 
 end TcpRowKept

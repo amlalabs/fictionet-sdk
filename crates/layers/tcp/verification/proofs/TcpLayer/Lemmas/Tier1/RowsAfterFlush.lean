@@ -48,11 +48,14 @@ theorem ResetsTaken.trans {a b c : Tcp M Bf Rn Rw Ow} (first : ResetsTaken mem a
       · obtain rfl := Option.some.inj (Library.ok_inj (mid.symm.trans read))
         exact .inr ⟨d', read', flushed_flushed d' ▸ last⟩
 
-theorem ResetsTaken.owesNone {j : Usize} (step : ResetsTaken mem s t) (none_ : OwesNone mem s j) : OwesNone mem t j :=
-  fun c read => by
-  rcases step.row j with same | ⟨d, -, after⟩
-  · exact none_ c (same ▸ read)
-  · obtain rfl := Option.some.inj (Library.ok_inj (after.symm.trans read)); rfl
+/-- A row after the step is the row before it, or that row with its reset taken. -/
+theorem ResetsTaken.back {j : Usize} {c : conn.Conn Bf Rn} (step : ResetsTaken mem s t) (slot : SlotSome mem t j c) :
+    ∃ old, SlotSome mem s j old ∧ (c = old ∨ c = flushed old) := by
+  obtain ⟨count, counted, inside, read⟩ := slot
+  rcases step.row j with same | ⟨d, before, after⟩
+  · exact ⟨c, ⟨count, step.count.symm.trans counted, inside, same.symm.trans read⟩, .inl rfl⟩
+  · exact ⟨d, ⟨count, step.count.symm.trans counted, inside, before⟩,
+        .inr (Option.some.inj (Library.ok_inj (read.symm.trans after)))⟩
 
 /-- The rows keep their states and their sockets, so no pair of sockets comes into use. -/
 theorem ResetsTaken.no_conflict (laws : TcpStorageLaws mem) (step : ResetsTaken mem s t) {count : Usize}

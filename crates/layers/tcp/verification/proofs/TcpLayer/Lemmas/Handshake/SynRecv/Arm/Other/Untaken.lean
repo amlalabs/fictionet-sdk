@@ -37,7 +37,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 RFC 9293 §3.10.7.4 (fifth check, SYN-RECEIVED): an unacceptable ACK is
 answered with a reset. When the host's reset ring is full and the row would
-owe one (`Tcp.row_would_owe_reset`), `Tcp.take_general` leaves the segment
+owe one (`Tcp.row_would_owe_reset`), `TcpEffect.takeGeneral` leaves the segment
 `Untaken` (`SynRecvFront.take_spec`): only the clock steps and the row's clock
 moves to it. `ArriveObl`'s second disjunct holds: the host owes resets
 (`OwesPrepare`), the segment is one only the control path reads
@@ -113,12 +113,12 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hslot : SlotSome mem s at_ row)
@@ -142,8 +142,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -223,7 +222,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
       key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.count2, other := F.other2, at_row := F.at2,
-      cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2, device_mtu := F.device_mtu2 }
+      cookies := F.cookies2, device_mtu := F.device_mtu2 }
   obtain ⟨hRel2, rows2, nb2, due2⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup F.reports_owed F.advice_owed hle (Nat.le_refl _)
   exact ⟨.Done, sfT, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
@@ -237,12 +236,12 @@ theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hslot : SlotSome mem s at_ row)
@@ -266,8 +265,7 @@ theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness

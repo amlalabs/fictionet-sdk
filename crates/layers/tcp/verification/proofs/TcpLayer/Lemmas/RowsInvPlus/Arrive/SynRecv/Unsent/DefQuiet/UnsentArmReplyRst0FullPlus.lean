@@ -82,12 +82,12 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hslot : SlotSome mem s at_ row)
@@ -101,14 +101,14 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hrstF : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hackF : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff })) :
     QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
@@ -125,21 +125,15 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
   -- The take: the row's step, then the full ring drops the reset.
   have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
     fun h0 => by cases h0.2
-  have hmarksR : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1' (row.tos &&& 252#u8) row.hop_limit := by
-    have hst1 : c1'.incarnation.state = .SynReceived := hsr
-    refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
-    rw [hst1] at h0
-    rcases h0 with h0 | h0 <;> cases h0
   have hfull3 : s3'.owed_len = Slice.len ((owedLaw laws).view s3'.owed) := hfull
   obtain ⟨o, howe, hview⟩ := TcpLayerTopHandshakeSynRecvUnsentArms.owe_with_ts_full laws s3' hfull3 ends (.Reset 0#u32) (row.tos &&& 252#u8)
     row.hop_limit present (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
   obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks (fun _ => hwr)).2 hnot_full
-    (.Reset 0#u32) c1' (row.tos &&& 252#u8) row.hop_limit
+    (.Reset 0#u32) c1'
     (by rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := c1')
-      ((hrows.1.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]) hmarksR).2
-    { s3' with owed := o } (fun h0 => by cases h0) howe
+      ((hrows.1.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))])).2 nofun
+    (TcpLayerTopHandshakeSynRecvTake.resetFields_live mem nofun (by change row.state ≠ _; rw [hsr]; nofun)
+      (by change row.state ≠ _; rw [hsr]; nofun)) howe
   have harr := htake_arr _ _ htake
   -- The host owes resets.
   have hlen_eq : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
@@ -200,7 +194,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
       key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.back_count c1', other := F.back_other c1',
-      at_row := F.back_at c1', cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2, device_mtu := F.device_mtu2 }
+      at_row := F.back_at c1', cookies := F.cookies2, device_mtu := F.device_mtu2 }
   obtain ⟨hRel3, rows3, nb3, due3⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup hrep F.advice_owed hle (Nat.le_refl _)
   obtain ⟨hRel4, rows4, nb4, due4⟩ := tcpTopRel_of_owed_view_eq_with

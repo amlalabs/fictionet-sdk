@@ -31,11 +31,10 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
-import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Lemmas.Calls.TakePredictedStateAckBadSum
@@ -78,13 +77,13 @@ copied the payload into one row's free receive space and kept its live bytes. -/
 theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (now eff : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
+    (now eff : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (decErr : fictionet_proto_tcp.segment.DecodeError)
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr))
     (hclk : Tcp.step_clock mem s now = ok (eff, { s with clock := eff })) :
     ∃ s_out : Tcp M Bf Rn Rw Ow,
-      Tcp.take mem s net bytes syns now = ok (.Dropped, s_out) ∧
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (.Dropped, s_out) ∧
       (TcpRowsEquiv mem s_out { s with clock := eff } ∨
         ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
           (back : Option (conn.Conn Bf Rn) → Rw),
@@ -102,7 +101,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           s_out = { s with clock := eff, rows := back (some { row with recv_buffer := r_buf }) }) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
-      Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 =>
+      TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu = ok (.Dropped, s0) := fun s0 hcs0 =>
     TcpLayerTakeGeneral.of_run mem (.dropped (TcpLayerStepClock.step_clock_at_clock mem hcs0) hdec)
   have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by
     obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
@@ -141,9 +140,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
   have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
   have hbne_u16 : ∀ a b : U16, a ≠ b → (a != b) = true := fun a b h => by simp [bne_iff_ne, h]
   rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_cnt, hcnt⟩ net
-      (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns now,
+      (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns traffic now,
     TcpLayerFlow.takeWith_of_clock _ hclk]
-  unfold TcpLayerFlow.takeAfterClock
+  by_cases marked : TcpEffect.ceOf traffic = true
+  · rw [TcpLayerFlow.takeAfterClock_marked _ marked, htg_drop _ rfl]
+    exact ⟨_, rfl, Or.inl (tcpRowsEquiv_refl mem s1)⟩
+  rw [Bool.not_eq_true] at marked
+  simp only [TcpLayerFlow.takeAfterClock, marked, Bool.not_false, Bool.true_and, decide_eq_true_eq]
   -- A predicted path answer other than `Row` leaves the host `take_predicted` gave.
   have hafter := TcpLayerFlow.afterPredicted_of_not_row (self1 := { s with clock := eff }) laws.rows hcnt
     (taken := Arrived.Dropped) (fun _ => nofun)
@@ -214,7 +217,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, (fun j => by
             rw [hrow_b j]; by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm
-            · simp [hja, s1]), rfl, rfl, rfl, rfl, rfl, rfl⟩
+            · simp [hja, s1]), rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
           exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
@@ -233,7 +236,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
             ∀ (st_v : conn.State) (m_fin : Result (conn.Fin × Bool)) (m_idl : Result (conn.Idle × Bool))
               (A : conn.Fin → Bool → conn.Idle → Bool → Bool → Result (Option Arrived × Tcp M Bf Rn Rw Ow))
               (K : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)),
-              (∀ st, K (none, st) = Tcp.take_general mem st net bytes syns false eff) →
+              (∀ st, K (none, st) = TcpEffect.takeGeneral mem st net bytes syns traffic eff deviceMtu) →
               row.state = st_v →
               (∃ b1, m_fin = ok (row.send.fin, b1)) →
               (∃ b2, m_idl = ok (row.idle, b2)) →
@@ -256,13 +259,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           simp only [bind_ok]
           rw [hK]
           exact htg_drop _ rfl
-        -- Helper to close any non-fast branch where `if false then ... else take_general` fires
+        -- Helper to close any non-fast branch where `if false then ... else takeGeneral` fires
         have hfalse_close : ∀ (st_v : conn.State) (fin_v : conn.Fin) (idl_v : conn.Idle),
             row.state = st_v → row.send.fin = fin_v → row.idle = idl_v →
             ∃ s_out,
-              Tcp.take_general mem
+              TcpEffect.takeGeneral mem
                 { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some { row with incarnation.state := st_v, incarnation.idle := idl_v, incarnation.send := { row.send with fin := fin_v } }) }
-                net bytes syns false eff = ok (.Dropped, s_out) ∧
+                net bytes syns traffic eff deviceMtu = ok (.Dropped, s_out) ∧
               (TcpRowsEquiv mem s_out s1 ∨
                 ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
                   (back : Option (conn.Conn Bf Rn) → Rw),
@@ -288,7 +291,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
         have hfive_drop : (row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .CloseWait ∨
               row.state = .Closing ∨ row.state = .LastAck) →
             ∀ (K : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)),
-              (∀ st, K (none, st) = Tcp.take_general mem st net bytes syns false eff) →
+              (∀ st, K (none, st) = TcpEffect.takeGeneral mem st net bytes syns traffic eff deviceMtu) →
               (∀ st, K (some .Dropped, st) = ok (.Dropped, st)) →
               ∃ s_out, Aeneas.Std.bind (Tcp.take_predicted_state_ack mem
                   { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some row) } at_ bytes eff) K =
@@ -331,7 +334,8 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           obtain rfl := (ok_inj hrd2).symm
           obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 row
           have heq2 : TcpRowsEquiv mem { s1 with rows := back2 (some row) } s1 := by
-            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt_b, fun j => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt_b, fun j => ?_, rfl,
+                rfl, rfl, rfl, rfl⟩
             rw [hget2 j, hrow_b j]
             by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm

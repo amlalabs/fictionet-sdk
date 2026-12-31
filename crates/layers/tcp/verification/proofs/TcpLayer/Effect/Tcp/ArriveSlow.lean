@@ -1,5 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_arrive_slow
-import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpLayer.Effect.Tcp.Take
 
 /-! # `Tcp::arrive_slow`, the one place proofs read it
 
@@ -41,12 +41,11 @@ theorem Tcp.arrive_slow_eq
             else
               let network ← transport_network d.endpoints
               let syns ← source_syns d.source_class
-              let i ← lift (d.traffic_class &&& 3#u8)
               let s ←
                 fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
                   { d with delivery := dd }
               let (_, self1) ←
-                Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8) now
+                Tcp.take memoryMemoryInst self network s syns d.traffic_class now
                   mtu
               ok (fictionet_core.layer.Arrival.Done, self1)
           else

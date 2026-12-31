@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Handshake.DeviceMms
+import TcpLayer.Effect.Conn.ResetTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -676,7 +677,7 @@ theorem call_abort_records
         dsimp only
         obtain ⟨_, _, _, _, _, _, _, hds, httl, _⟩ := hm.settings_sync
         refine {
-          source := hnet_info.local_address, destination := hnet_info.remote_address, diffserv := ?_, ttl := ?_
+          source := hnet_info.local_address, destination := hnet_info.remote_address, tos := ?_, ttl := ?_
           source_port := ?_, destination_port := ?_, sequence := ?_, acknowledgment := ?_
           flags := ?_, window := ?_, urgent := ?_, payload := ?_, options := ?_, bytes := ?_
           dont_fragment := ?_, ect := ?_, encodes := ?_
@@ -684,8 +685,8 @@ theorem call_abort_records
         · have hds1 : diffservNow tcpEndpointConfig tr1 = diffservNow tcpEndpointConfig (entries inc.log) := by
             unfold diffservNow settingsNow
             rw [show tr1 = entries inc.log ++ [Entry.user t .abort] from rfl, Settings.read_append]; rfl
-          change tos'.val / 4 = diffservNow tcpEndpointConfig tr1
-          rw [hds1, hds]; exact tos_mask_div4 r.tos
+          change tos'.val = 4 * diffservNow tcpEndpointConfig tr1
+          rw [hds1, hds]; exact TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask r.tos
         · intro v hv
           have httl1 : ttlNow tcpEndpointConfig tr1 = ttlNow tcpEndpointConfig (entries inc.log) := by
             unfold ttlNow settingsNow

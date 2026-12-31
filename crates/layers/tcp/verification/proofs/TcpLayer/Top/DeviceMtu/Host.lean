@@ -247,7 +247,7 @@ def MtuHostRules (receiveBytes : Nat → Usize) (key : Std.Array U8 32#usize)
     EvOk (tcpNamedConfigOf receiveBytes (evMtu i) key).host.mmsSAtOpen cs (log.take i) e
       (tcpNamedConfigOf receiveBytes (evMtu i) key).host.dropListenSynFin
       ((tcpCookieTags cookieKey).map fun tag =>
-        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu i) key).host.mmsR⟩)) ∧
+        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu i) key).host.mmsR, tcpEndpointConfig.diffserv⟩)) ∧
   IncHostOpenOk log cs ∧
   (∀ i nm₁ nm₂ p, nm₁ ≠ nm₂ →
     p ∈ (recordAt cs (log.take i) nm₁).tcbs →
@@ -269,11 +269,12 @@ theorem mtuHostRules_const_iff (receiveBytes : Nat → Usize) (key : Std.Array U
       HostRules (tcpNamedConfigOf receiveBytes m key).host.mmsSAtOpen log cs
         (tcpNamedConfigOf receiveBytes m key).host.dropListenSynFin
         ((tcpCookieTags cookieKey).map fun tag =>
-          ⟨tag, (tcpNamedConfigOf receiveBytes m key).host.mmsR⟩) := by
+          ⟨tag, (tcpNamedConfigOf receiveBytes m key).host.mmsR, tcpEndpointConfig.diffserv⟩) := by
   unfold MtuHostRules HostRules
   have hck : ((tcpCookieTags cookieKey).map fun tag => tag) =
       ((tcpCookieTags cookieKey).map fun tag =>
-        (⟨tag, (tcpNamedConfigOf receiveBytes m key).host.mmsR⟩ : Cookie.Keyed)).map Cookie.Keyed.tag := by
+        (⟨tag, (tcpNamedConfigOf receiveBytes m key).host.mmsR, tcpEndpointConfig.diffserv⟩ : Cookie.Keyed)).map
+            Cookie.Keyed.tag := by
     cases tcpCookieTags cookieKey <;> rfl
   rw [hck]
 
@@ -310,13 +311,15 @@ theorem evOk_mtu_indep_non_listen_cookie (receiveBytes : Nat → Usize) (key : S
     (cookieKey : Option TcpCookieKey) (m₁ m₂ : U32)
     (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)) (e : HostEv Msg)
     (hNotListen : ∀ t nm a r, e ≠ .listen t nm a r)
-    (hNotCookie : ∀ t a r, e ≠ .cookie t a r) :
+    (hNotCookie : ∀ t a diffserv r, e ≠ .cookie t a diffserv r) :
     EvOk (tcpNamedConfigOf receiveBytes m₁ key).host.mmsSAtOpen cs pre e
       (tcpNamedConfigOf receiveBytes m₁ key).host.dropListenSynFin
-      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf receiveBytes m₁ key).host.mmsR⟩) ↔
+      ((tcpCookieTags cookieKey).map fun tag =>
+          ⟨tag, (tcpNamedConfigOf receiveBytes m₁ key).host.mmsR, tcpEndpointConfig.diffserv⟩) ↔
     EvOk (tcpNamedConfigOf receiveBytes m₂ key).host.mmsSAtOpen cs pre e
       (tcpNamedConfigOf receiveBytes m₂ key).host.dropListenSynFin
-      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf receiveBytes m₂ key).host.mmsR⟩) := by
+      ((tcpCookieTags cookieKey).map fun tag =>
+          ⟨tag, (tcpNamedConfigOf receiveBytes m₂ key).host.mmsR, tcpEndpointConfig.diffserv⟩) := by
   cases e with
   | conn nm x => simp only [EvOk, tcpNamedConfigOf, tcpLocalConfigOf]
   | closed t a reply => simp only [EvOk]
@@ -324,7 +327,7 @@ theorem evOk_mtu_indep_non_listen_cookie (receiveBytes : Nat → Usize) (key : S
   | ignored t a => simp only [EvOk]
   | discarded t src dst s err => simp only [EvOk]
   | refused t l la why => simp only [EvOk]
-  | cookie t a reply => exact absurd rfl (hNotCookie t a reply)
+  | cookie t a diffserv reply => exact absurd rfl (hNotCookie t a diffserv reply)
   | cookieHeld t a => simp only [EvOk]; cases tcpCookieTags cookieKey <;> simp
   | dropped t a cause => cases cause; simp only [EvOk]; cases tcpCookieTags cookieKey <;> simp
 
@@ -402,7 +405,7 @@ theorem mtuHostReads_snoc_fresh_conn {receiveBytes : Nat → Usize} {key : Std.A
       (fun n => if n = nm then [inc] else cs n) log (.conn nm x)
       (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.dropListenSynFin
       ((tcpCookieTags cookieKey).map fun tag =>
-        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR⟩))
+        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR, tcpEndpointConfig.diffserv⟩))
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).tcbs →
@@ -487,7 +490,7 @@ theorem mtuHostReads_snoc_fresh_conn {receiveBytes : Nat → Usize} {key : Std.A
         (fun n hn => by simp [tsForNewAt, cs', show n ≠ nm from fun he => hfresh (he ▸ mem_names_take hn)])
         (fun n y heq => by subst heq; simp [tsForNewAt, cs', show n ≠ nm from fun he => hfresh (he ▸ mem_names_of_getElem?_conn hi)])
         (fun n y heq => by subst heq; simp [cs', show n ≠ nm from fun he => hfresh (he ▸ mem_names_of_getElem?_conn hi)])
-        (TcpLayerCookie.kept_eq_of_current (cs' := cs') (cs := cs) fun n named => by
+        (TcpLayerCookie.KeptAlike.of_current (cs := cs') (cs' := cs) fun n named => by
           simp [cs', show n ≠ nm from fun he => hfresh (he ▸ mem_names_take named)]).symm
         (hev_all i e hi)
     · have heq : i = log.length := by

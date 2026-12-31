@@ -49,6 +49,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.TimersKept
 import TcpLayer.Lemmas.PeerFirstSyn
+import TcpLayer.Lemmas.Calls.HeldSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -166,7 +167,6 @@ theorem arrive_process_step_rel_with
     (refused : x.d.action ≠ .process → row'.state ≠ .SynReceived → CountKept row row')
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -278,11 +278,19 @@ theorem arrive_process_step_rel_with
   have hlat' : r.latest (l ++ es) = t :=
     hlat_gen es l hle_l (fun e he => by
       rw [← hxt']; exact time_burst (p := inc.pair) (m := m) hrest e he) (List.cons_ne_nil _ _)
+  have later : x.seg.isInitialSyn = true → x.d.action = .process → x.d.activeOpen = true := by
+    obtain ⟨burst, whole, -⟩ := burst
+    obtain ⟨_, -, -, was⟩ := (hR.1 nm hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
+    obtain ⟨_, -, -, grown⟩ := (hR'.1 nm ((hnames_eq nm).mpr hmatch0.in_names)).2.2.2.2.2.2.2.2 inc' (by rw [hcs'_nm]; simp)
+    refine TcpLayerCalls.activeOpen_of_held was (whole ▸ grown) hmatch0.not_ended ?_
+    rw [← HostCalls.Uniq.recordAt_tcbs (hR.1 nm hmatch0.in_names) (by rw [hcs_nm]; simp),
+      TcpLayerTopHandshakeArriveDispatch.recordAt_tcb hR hRows hslot hft]
+    exact List.cons_ne_nil _ _
   have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
-      case resets => exact fun before => before.append (.cons (.of_none rfl) (internalConnEvs_owe_nothing hrest))
+      case resets => exact fun before => before.append (.cons (.of_received later) (internalConnEvs_owe_nothing hrest))
     · clock_rest
       case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
       case non_decreasing => exact hnd'

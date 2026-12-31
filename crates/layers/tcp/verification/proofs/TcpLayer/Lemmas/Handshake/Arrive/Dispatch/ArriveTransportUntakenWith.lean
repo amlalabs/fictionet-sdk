@@ -1,6 +1,4 @@
-import TcpLayer.Lemmas.Handshake.Cookie.Stash.RouteNone
 import TcpLayer.Step.Handshake.Arrive.Cookie.SeatStep
-import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
@@ -33,6 +31,7 @@ import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.StepHostNonConnWithRec
+import TcpLayer.Lemmas.Handshake.Arrive.ListenerOwesReset
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
@@ -289,29 +288,8 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
       | true => exfalso; have := hrst_iff.mpr h1; simp [noRst] at this
     rw [TcpLayerRowWouldOweReset.listen_eq mem hrow_at hlis noRst] at hrwor
     have hack_t : seg.header.flags.ack = true := hack_iff.mp (ok_inj hrwor)
-    refine ⟨cs, hreads, Or.inr (Or.inl (Or.inl ⟨by rw [hph_hdr]; exact hrst_f,
-      by rw [hph_hdr]; exact hack_t, ?_, ?_⟩))⟩
-    · intro p hp heqs
-      obtain ⟨j, rj, hsj, hft, hpeq⟩ := (mem_held_tcbs_iff hreads hrows p).mp hp
-      have hp_pair : endsToPair rj.ends =
-          ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
-           ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
-        rw [hpeq]
-        obtain ⟨h1, h2, h3, h4⟩ := heqs
-        rw [hph_hdr, hseg_hdr] at h3 h4
-        cases p with
-        | mk ls rs => cases ls; cases rs; simp only at h1 h2 h3 h4; subst h1 h2 h3 h4; rfl
-      exact hnoc j rj hsj ((matchesPeerConn_iff_endsToPair rj srcA dstA net _ _ hnet_of).mpr ⟨hft, hp_pair⟩)
-    · let w : Lookup.Awaits AddressesRoutes.Address :=
-        ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
-      refine ⟨w, (mem_held_listening_iff hreads hrows w).mpr ⟨at_, row, hslot, hlis, rfl⟩, ?_, ?_⟩
-      · dsimp only [w]; rw [hph_hdr, hseg_hdr, hlis_m.2.1]
-      · have htk_w := ((matchesPeerListen_iff_takes row srcA dstA net
-          decoded.fields.source_port decoded.fields.destination_port hnet_of).mp hlis_m).2
-        unfold Lookup.Awaits.takes at htk_w
-        cases ha_w : w.address with
-        | none => exact Or.inl rfl
-        | some a => exact Or.inr (congrArg some (htk_w.2.1 a ha_w))
+    exact mayOweReset_of_listenerTakes hreads hrows hnet_of (by rw [hph_hdr, hseg_hdr]) (by rw [hph_hdr, hseg_hdr])
+      (by rw [hph_hdr]; exact hrst_f) (by rw [hph_hdr]; exact hack_t) hslot ⟨hlis_m, hnoc⟩
 
 /-- An arrival the host does not take keeps the row table and the witness `cs` (`RowsSameAt`). -/
 theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
@@ -319,7 +297,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -345,7 +323,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -355,7 +333,8 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey deviceMtu s cs) s l h now
       (.Upward (.Transport proto dg)) := by
-  obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := TcpLayerCookieStash.take_with_mtu_route_none now net bytes syns ce decoded seg hRel hdec hfind
+  obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_none now net bytes syns traffic
+      decoded seg hRel hfind
     hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
@@ -402,17 +381,17 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
       · exact (hnone1 rfl j rj ⟨n2, hn2, hj_lt, hrj⟩).2 hl
   have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
   obtain ⟨next, htk, hview, hshape⟩ : ∃ next : Tcp M Bf Rn Rw Ow,
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Untaken, next) ∧
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (.Untaken, next) ∧
       (owedLaw laws).view next.owed = (owedLaw laws).view s0.owed ∧
       next = { s0 with owed := next.owed } := by
     rcases hans eff s0 sg hclk heq0_full hsg with hov | ⟨s2, hov, hview, hshape⟩
     · refine ⟨s0, ?_, rfl, rfl⟩
-      refine htk_eq _ _ ?_
-      exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept hclk0 hdec hsg hign_sg
+      rw [hRel.clock_inv.device_mtu_eq, htk_eq]
+      exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
         (.untaken hfind0 hov ((owedLaw laws).as_ref _) hfull0))
     · refine ⟨s2, ?_, hview, hshape⟩
-      refine htk_eq _ _ ?_
-      exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept hclk0 hdec hsg hign_sg (.cookie hfind0 hov))
+      rw [hRel.clock_inv.device_mtu_eq, htk_eq]
+      exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg (.cookie hfind0 hov))
   have hctrl : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]

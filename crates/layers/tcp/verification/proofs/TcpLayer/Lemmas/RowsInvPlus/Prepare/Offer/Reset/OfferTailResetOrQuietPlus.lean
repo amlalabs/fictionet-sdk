@@ -270,10 +270,6 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     · clock_same
       case key => change s2.key = s.key; rw [h2_key, hs1_key]
       case cookies => change s2.cookies = s.cookies; rw [h2_ck]; unfold s1 stepped; split <;> rfl
-      case cookieAckMtu =>
-        change s2.cookie_ack_mtu = s.cookie_ack_mtu
-        obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe2
-        rw [h]; show s1.cookie_ack_mtu = s.cookie_ack_mtu; unfold s1 stepped; split <;> rfl
       case deviceMtu =>
         change s2.device_mtu = s.device_mtu
         obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe2

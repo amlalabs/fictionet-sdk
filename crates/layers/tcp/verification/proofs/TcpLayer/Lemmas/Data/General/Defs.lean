@@ -33,10 +33,10 @@ import TcpLayer.Lemmas.Frame.Host.Due
 * `tcpTopRel_of_obsEq`: `TcpTopRel` moves from `b` to `a` when `TcpObsEq a b`.
 * `GeneralTake mem s b now`: the arrival `b` at `now` is a `Transport`
   datagram over a network, and either its IP header carries CE (then
-  `take_with_ce` runs `take_general`), or, from some host observationally
-  equal to the clock-stepped one, whatever `Tcp.take_general` answers is
+  `Tcp.take` runs `takeGeneral`), or, from some host observationally
+  equal to the clock-stepped one, whatever `TcpEffect.takeGeneral` answers is
   also what `Tcp.take` answers, ending in a host observationally equal to
-  `take_general`'s end once its flow table is put back (a fast-path answer
+  `takeGeneral`'s end once its flow table is put back (a fast-path answer
   may have filed the row).
   The fast-path module proves `GeneralTake` for every Phase 2 arrival.
 -/
@@ -72,7 +72,7 @@ theorem TcpObsEq.refl (mem : memory.Memory M Bf Rn Rw Ow)
     (a : Tcp M Bf Rn Rw Ow) : TcpObsEq mem a a :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
-/-- The arrival `b` at `now` goes through `Tcp::take_general`. -/
+/-- The arrival `b` at `now` goes through `takeGeneral`. -/
 def GeneralTake (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) (now : U64) : Prop :=
   ∃ proto dg src dst net bytes sy,
@@ -81,12 +81,13 @@ def GeneralTake (mem : memory.Memory M Bf Rn Rw Ow)
     network_of src dst = ok (some net) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
     syns_of dg = ok sy ∧
-    (TcpEffect.dgCe dg = true ∨
-      (TcpEffect.dgCe dg = false ∧
+    (TcpEffect.ceOf dg.traffic_class = true ∨
+      (TcpEffect.ceOf dg.traffic_class = false ∧
         ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
-          ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
-              (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
-            ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧
+          ∀ arr sg, TcpEffect.takeGeneral mem s0 net bytes sy dg.traffic_class
+              (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)
+              s.device_mtu = ok (arr, sg) →
+            ∃ sf, Tcp.take mem s net bytes sy dg.traffic_class now s.device_mtu = ok (arr, sf) ∧
               TcpObsEq mem { sf with flows := sg.flows } sg))
 
 set_option hygiene false in

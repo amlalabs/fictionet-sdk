@@ -24,7 +24,8 @@ namespace TcpRowKept
 /-- ECN is agreed only where the row uses it. -/
 theorem «TcpEffect.synSentEcnInput» {B E : Type} {row : conn.Conn B E} {flags : U8} {ack : Bool} :
     PlainKept (TcpEffect.synSentEcnInput row flags ack) row := fun plain =>
-  ⟨plain.offers, plain.enabled, by simp [TcpEffect.synSentEcnInput, plain.enabled, plain.agreed], plain.lives, plain.reset⟩
+  ⟨plain.offers, plain.enabled, by simp [TcpEffect.synSentEcnInput, plain.enabled, plain.agreed],
+    plain.lives, plain.listener, plain.reset⟩
 
 theorem «fictionet_layer_tcp.arrive.Conn.arrive_syn_sent»
     {B : Type}

@@ -166,7 +166,6 @@ theorem slotUpdate_again {s mid s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {main afte
     other := fun j apart => (second.other j apart).trans (first.other j apart).symm
     at_row := second.at_row
     cookies := second.cookies.trans first.cookies.symm
-    cookie_ack_mtu := second.cookie_ack_mtu.trans first.cookie_ack_mtu.symm
     device_mtu := second.device_mtu.trans first.device_mtu.symm }
 
 /-- The entries the probe step logs for the row's record, and the record it leaves. -/

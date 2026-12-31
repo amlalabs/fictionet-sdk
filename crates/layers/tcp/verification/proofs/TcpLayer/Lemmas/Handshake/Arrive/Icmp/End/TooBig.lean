@@ -503,7 +503,7 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
       case count => rw [step.count, clockRows]
       case resets =>
         rw [logSplit]
-        exact fun before => (before.append (.of_none rfl)).append (.of_hosts _ _)
+        exact fun before => (before.append (.of_none rfl)).append (.of_hosts _ _ (by cases current <;> simp [reductionTailTags, congestionTail, answers, opens]))
       case key => exact update.key_eq
       case owed => exact update.owed
       case owedLen => exact update.owed_len
@@ -512,7 +512,6 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
       case deferredMask => exact update.deferred_mask
       case deferredAt => exact update.deferred_at
       case cookies => exact update.cookies
-      case cookieAckMtu => exact update.cookie_ack_mtu
       case deviceMtu => exact update.device_mtu
     · clock_rest
       case clock_lt_far => rw [finalClock, heff]; exact hRel.clock_inv.max_call_lt_far now

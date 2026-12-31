@@ -52,7 +52,7 @@ theorem send_written_urgent_marker {row : conn.Conn B E} {count : Usize} {urgent
     answer.2.incarnation.wait_v6 = row.incarnation.wait_v6 := by
   cases (send_written_urgent_effect iR iM eR eM row count urgent answer).mp run
   case takenUrgent refresh =>
-    exact congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+    exact congrArg (·.1.2.1) (refresh_cold_mask_named refresh)
   all_goals rfl
 
 theorem send_written_urgent_keeps_waiter {row : conn.Conn B E} {count : Usize} {urgent : Bool}
@@ -87,7 +87,7 @@ theorem consume_marker {row out : conn.Conn B E} {count : Usize}
       simp only [lift, bind_ok] at remember
       split at remember
       · cases (consume_cold_effect iR iM eR eM _ _).mp remember
-        case past refresh => exact congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+        case past refresh => exact congrArg (·.1.2.1) (refresh_cold_mask_named refresh)
         case before => rfl
       · obtain rfl := Library.ok_inj remember
         rfl
@@ -212,9 +212,11 @@ private theorem close_prepared_keeps {row out : conn.Conn B E}
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
       exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+        (fun _ => by rw [state]; exact ⟨nofun, nofun⟩)
         (dial := by first | exact .of_same state.symm rfl | keeps_dial), fun _ => rfl⟩
     · obtain rfl := Library.ok_inj run
       exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+        (fun _ => by rw [state]; exact ⟨nofun, nofun⟩)
         (dial := by first | exact .of_same state.symm rfl | keeps_dial), fun _ => rfl⟩
   | _ =>
     simp only [closePrepared, state] at run
@@ -321,6 +323,22 @@ theorem release_application_shut {row out : conn.Conn B E} {now : U64} (side : S
       split <;> exact over
     · exact over
 
+/-- The reset that an ABORT leaves owed is that of the connection it ends. -/
+private theorem abort_prepared_reset {row : conn.Conn B E} {agreed : conn.Agreed} {send : conn.Sending}
+    {settings : conn.Settings} {reset : conn.Reset}
+    (run : abortPayload iR iM eR eM row = ok (agreed, send, settings, reset)) (ends : conn.Ends)
+    (owed : resetEnds reset = some ends) :
+    resetEnds row.reset = some ends ∨ Paired row.incarnation.state ∧ ends = row.incarnation.ends := by
+  unfold abortPayload at run
+  split at run
+  · rename_i sends
+    obtain ⟨queued, queue, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    refine .inr ⟨⟨fun state => ?_, fun state => ?_⟩, Option.some.inj (owed.symm.trans (queue_active_reset_frame queue).2)⟩ <;>
+      cases state ▸ sends
+  · cases Library.ok_inj run
+    exact .inl owed
+
 theorem abort_keeps_waiter {row : conn.Conn B E}
     {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.abort iR iM eR eM row = ok answer) : Keeps answer.2 row := by
@@ -333,7 +351,7 @@ theorem abort_keeps_waiter {row : conn.Conn B E}
     rw [ring_clear_eq] at clear
     obtain rfl := Library.ok_inj clear
     obtain rfl := abortPayload_send payload
-    exact .of_closed rfl rfl rfl rfl fun _ => rfl
+    exact .of_closed rfl rfl rfl rfl (fun _ => rfl) (reset := abort_prepared_reset payload)
 
 /-- ABORT can leave its marker only on the original row. -/
 theorem abort_marker {row : conn.Conn B E}

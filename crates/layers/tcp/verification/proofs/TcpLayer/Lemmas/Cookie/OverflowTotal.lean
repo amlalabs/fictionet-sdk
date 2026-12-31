@@ -128,37 +128,6 @@ theorem queue_owed_total {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
       rw [Slice.len_val]; omega
     exact ⟨_, (TcpEffect.queue_owed_effect mem s item _).mpr (.full hmut noRoom)⟩
 
-theorem persistent_listener_slot_total {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (port : U16) {n : Usize}
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
-    ∃ out, Tcp.persistent_listener_slot mem s network port = ok out := by
-  obtain ⟨out, search⟩ := Loop.LoopFirst.exists_of_step (n := n) (dflt := none) (start := 0#usize)
-    (Skip := TcpEffect.SlotSkip mem s.rows network port) (Hit := TcpEffect.SlotHit mem s.rows network port)
-    (fun j _ _ => by
-      obtain ⟨o, -, read, -⟩ := laws.1 s.rows j
-      cases o with
-      | none => exact .inl (.empty read)
-      | some row =>
-        cases lp : row.listener_port with
-        | none => exact .inl (.noPort read lp)
-        | some held =>
-          by_cases other : held = port
-          · subst other
-            cases orph : row.orphaned with
-            | true => exact .inl (.released read lp orph)
-            | false =>
-              by_cases st : row.incarnation.state = .Closed
-              · exact .inl (.closed read lp orph st)
-              · obtain ⟨b, hb⟩ : ∃ b, bound_to_peer row.bound network = ok b := by
-                  rw [TcpEffect.bound_to_peer_eq]
-                  cases row.bound <;> cases network <;> exact ⟨_, rfl⟩
-                cases b with
-                | true => exact .inr ⟨_, .holds read lp orph st hb⟩
-                | false => exact .inl (.unbound read lp orph st hb)
-          · exact .inl (.otherPort read lp other))
-  exact ⟨out, (TcpEffect.persistent_listener_slot_effect mem s network port out).mpr (.scan count search)⟩
-
 /-- `cookie_overflow` answers on a host with lawful storage and an owed ring
 inside its arena. -/
 theorem cookie_overflow_total {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -173,8 +142,8 @@ theorem cookie_overflow_total {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
   cases keyed : s.cookies with
   | none => exact ⟨_, (eff _).mpr (.noKey keyed)⟩
   | some codec =>
-    obtain ⟨slotOut, slot⟩ := persistent_listener_slot_total laws.rows s network
-      decoded.fields.destination_port count
+    obtain ⟨slotOut, slot⟩ := TcpEffect.persistent_listener_slot_total mem network
+      decoded.fields.destination_port s count fun i => (laws.rows.1 s.rows i).imp fun _ ⟨_, read, _⟩ => read
     cases slotOut with
     | none => exact ⟨_, (eff _).mpr (.unbound keyed slot)⟩
     | some at_ =>
@@ -198,12 +167,14 @@ theorem cookie_overflow_total {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
             cases reply? with
             | none => exact ⟨_, (eff _).mpr (.noBucket keyed slot endsOf syn dev small hsa unmapped)⟩
             | some reply =>
+              obtain ⟨_, listener, -, -, hit, -⟩ := TcpEffect.persistent_listener_slot_first mem network _ slot
               obtain ⟨⟨b, s1⟩, hq⟩ := queue_owed_total (laws := laws) s
-                (TcpEffect.Cookie.cookieOwed ends reply (TcpEffect.Cookie.advertisedOf route))
+                (TcpEffect.Cookie.cookieOwed ends reply (TcpEffect.Cookie.advertisedOf route)
+                  listener.settings.listener_tos)
                 hcap_ok hstart hlen
               cases b with
-              | true => exact ⟨_, (eff _).mpr (.queued keyed slot endsOf syn dev small hsa hq unmapped)⟩
-              | false => exact ⟨_, (eff _).mpr (.full keyed slot endsOf syn dev small hsa hq unmapped)⟩
+              | true => exact ⟨_, (eff _).mpr (.queued keyed slot endsOf syn dev small hsa hit.read hq unmapped)⟩
+              | false => exact ⟨_, (eff _).mpr (.full keyed slot endsOf syn dev small hsa hit.read hq unmapped)⟩
       · obtain ⟨mss?, hc⟩ := cookie_of_total (mem := mem) s ends seg now
         cases mss? with
         | none => exact ⟨_, (eff _).mpr (.stray keyed slot endsOf syn hc)⟩

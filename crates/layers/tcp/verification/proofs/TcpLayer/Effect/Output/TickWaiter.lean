@@ -57,11 +57,14 @@ local macro "timer_waiter" : tactic =>
 theorem close_row_of {row mid out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM mid = ok out) (generation : mid.generation = row.generation)
     (orphaned : mid.orphaned = row.orphaned) (received : mid.recv_buffer = row.recv_buffer)
-    (numbered : numbering mid = numbering row := by rfl) : Keeps out row := by
+    (reset : ∀ ends, resetEnds mid.reset = some ends → resetEnds row.reset = some ends ∨
+      Paired row.incarnation.state ∧ ends = row.incarnation.ends := by keeps_last_reset)
+    (numbered : numbering mid = numbering row := by rfl) :
+    Keeps out row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
   exact .of_closed (congrArg UScalar.val generation) orphaned rfl rfl (congrArg (·.len) received).trans
-    (congrArg (·.start.val) received).le (dial := .of_quiet (congrArg (·.1) numbered) nofun fun _ => numbered)
+    (congrArg (·.start.val) received).le reset (.of_quiet (congrArg (·.1) numbered) nofun fun _ => numbered)
 
 private theorem close_row_timer {row mid out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM mid = ok out) (held : Keeps out row) : TimerWaiter out row := by
@@ -78,8 +81,14 @@ private theorem activeResetStamps_same {stamps next : conn.Stamps} {present : Bo
     (run : activeResetStamps stamps = ok (next, present)) : stamps = next := by
   cases stamps <;> exact (Prod.mk.inj (Library.ok_inj run)).1
 
-private theorem queue_active_reset_waiter {row out : conn.Conn B E}
-    (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : TimerWaiter out row := by
+private theorem KeepAliveEligible.paired {state : conn.State} (may : KeepAliveEligible state) :
+    Paired state := by
+  rcases may with rfl | rfl | rfl <;> exact ⟨nofun, nofun⟩
+
+/-- An abort leaves the row owing a reset of its own connection, and else as it was. -/
+theorem queue_active_reset_frame {row out : conn.Conn B E}
+    (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) :
+    out = { row with reset := out.reset } ∧ resetEnds out.reset = some row.incarnation.ends := by
   rw [queue_active_reset_eq] at run
   simp only [lift, bind_ok] at run
   obtain ⟨⟨_, _⟩, same, run⟩ := Library.bind_ok_inv run
@@ -89,9 +98,9 @@ private theorem queue_active_reset_waiter {row out : conn.Conn B E}
   split at run
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
-    timer_waiter
+    exact ⟨rfl, rfl⟩
   · obtain rfl := Library.ok_inj run
-    timer_waiter
+    exact ⟨rfl, rfl⟩
 
 private theorem arm_idle_timer {row out : conn.Conn B E}
     (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : TimerWaiter out row := by
@@ -107,12 +116,12 @@ private theorem keep_alive_due_waiter {row : conn.Conn B E} {now : U64} {out : B
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok out) :
     TimerWaiter out.2 row := by
   cases (keep_alive_due_effect iR iM eR eM row now out).mp run with
-  | abort _ _ queue delete =>
+  | abort ready _ queue delete =>
     obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
-    have prior := queue_active_reset_waiter queue
-    refine close_row_timer close ?_
-    refine HolderKept.trans ?_ prior.1
-    exact close_row_of close rfl rfl rfl
+    obtain ⟨frame, owes⟩ := queue_active_reset_frame queue
+    rw [frame] at close
+    exact close_row_timer close (close_row_of close rfl rfl rfl fun _ owed =>
+      .inr ⟨ready.1.paired, Option.some.inj (owed.symm.trans owes)⟩)
   | owed | owedAck | restart => timer_waiter
 
 private theorem IdleDueRearm.waiter_eq {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
@@ -129,8 +138,8 @@ private theorem idle_due_waiter {row : conn.Conn B E} {now : U64} {out : Bool ×
   | rearm _ _ _ _ arm | answered _ _ _ _ arm => exact arm.waiter_eq
   | close _ _ _ _ _ _ _ _ close => exact close_row_timer close (close_row_of close rfl rfl rfl)
 
-theorem refresh_cold_mask_same_waiter {row out : conn.Conn B E}
-    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : waiter out = waiter row := by
+theorem refresh_cold_mask_named {row out : conn.Conn B E}
+    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : named out = named row := by
   obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
   obtain rfl := Library.ok_inj (run.symm.trans shaped)
   rfl
@@ -173,6 +182,7 @@ private theorem passive_back_to_listen_frame {row out : conn.Conn B E}
       listening := fun _ _ => rfl
       forward := fun past => (opening.elim past.2.2.1 past.2.2.2).elim
       front := Nat.zero_le _
+      pair := ⟨fun now => (now.2 rfl).elim, fun _ => .inl⟩
       dial := .of_passive rfl passive
     }, rfl⟩
 

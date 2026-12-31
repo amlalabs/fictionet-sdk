@@ -61,7 +61,7 @@ theorem wait_dated (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
     (starts : StartsWait e) : ∃ c, .base c ∈ more ∧ ∃ t, c.time = some t ∧ t ≤ e.time := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, reads, -, -⟩ := base.witness
-  have resets := base.clock_inv.owed_resets
+  have resets := base.clock_inv.log_owes.resets
   subst split
   have ordered := (reads.1 nm (mem_names_of_conn_mem (Uniq.mem_subLog (by
     rw [project_append, subLog_hostLog_append]; exact List.mem_append_right _ inside)))).2.2.2.2.2.2.1

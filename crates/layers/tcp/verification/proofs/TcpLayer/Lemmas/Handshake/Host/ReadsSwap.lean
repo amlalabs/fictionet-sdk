@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.OpensFrame
+import TcpLayer.Lemmas.Cookie.KeptAlike
 
 /-! # `HostReads` when a record's live log is read under another `Agreed`
 
@@ -186,26 +187,9 @@ theorem hardIcmpCloseOk_swap (hcs : cs nm = init ++ [L]) (hnp : NoProc L.proto)
     simp only [hn, ↓reduceIte]
     exact hcur
 
-theorem kept_swap (hcs : cs nm = init ++ [L]) (hnp : NoProc L.proto)
-    (pre : List (HostEv Message)) :
-    kept (swapCs cs nm init L a') pre = kept cs pre := by
-  unfold kept
-  apply List.flatMap_congr
-  intro n _
-  unfold keptAt swapCs
-  by_cases hn : n = nm
-  · subst hn
-    simp only [↓reduceIte, hcs]
-    rcases current_swap init L a' (subLog n pre).length with h | ⟨h1, h2⟩
-    · rw [h]
-    · rw [h1, h2]
-      cases awaitsAt n pre with
-      | none => rfl
-      | some w =>
-        dsimp only
-        rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed a' L.agreed
-          (noProc_prefix L hnp ((subLog n pre).length - totalOwn init))]
-  · simp only [hn, ↓reduceIte]
+theorem kept_swap (hcs : cs nm = init ++ [L]) (pre : List (HostEv Message)) :
+    TcpLayerCookie.KeptAlike cs (swapCs cs nm init L a') pre :=
+  .of_last hcs (ite_eq_left rfl) (fun _ other => ite_eq_right other) rfl rfl
 
 end Readings
 
@@ -219,7 +203,7 @@ theorem evOk_of_readings {mmsS : TcpProtoSpec.IpVersion → Nat} {cs1 cs2 : Nat 
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hhard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive →
       HardIcmpCloseOk cs2 pre n t passive)
-    (hkept : kept cs1 pre = kept cs2 pre) {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
+    (hkept : TcpLayerCookie.KeptAlike cs1 cs2 pre) {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
     EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   intro hev
   cases e with
@@ -275,19 +259,20 @@ theorem evOk_of_readings {mmsS : TcpProtoSpec.IpVersion → Nat} {cs1 cs2 : Nat 
     rwa [← hheld]
   | discarded t src dst s e' => exact hev
   | refused t l la why => exact hev
-  | cookie t a r =>
+  | cookie t a diffserv r =>
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev
-    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h8⟩
+    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept.kept],
+      by simpa only [hkept.service] using h8⟩
   | cookieHeld t a =>
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev
-    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
+    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept.kept], h7⟩
   | dropped t a why =>
     cases why with
     | mappedSyn =>
       unfold EvOk at hev ⊢
-      rwa [← hheld, ← hkept]
+      rwa [← hheld, ← hkept.kept]
 
 /-! ## The record's log list with the last log swapped -/
 
@@ -457,7 +442,7 @@ theorem hostReads_agreed_swap {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret
   -- EvOk
   · intro i e hi
     exact evOk_of_readings (hheld _).symm (fun n => (hrec _ n).symm) (fun n => (hts _ n).symm)
-      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hnp hh) (kept_swap a' hcs_nm hnp _).symm
+      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hnp hh) (kept_swap a' hcs_nm _)
       (hevok i e hi)
   -- IncHostOpenOk: refusals
   · intro i t l la hi

@@ -38,15 +38,15 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpSegmentRfc.Constants
 
-/-! # `Tcp::take`'s pure-ACK branch outside ESTABLISHED answers what `take_general` answers
+/-! # `Tcp::take`'s pure-ACK branch outside ESTABLISHED answers what `takeGeneral` answers
 
 `Tcp::take_predicted` hands a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING
 or LAST-ACK whose guard it turned away to `Tcp::take_predicted_state_ack`
 (crates/layers/tcp/src/lib.rs). `ack_state_route`: on octets `decode_received`
 accepts, from a host meeting the invariant, there is a host `s0`
 observationally equal to the clock-stepped host such that whatever
-`take_general` answers from `s0`, the branch answers the same arrival and a
-host observationally equal to `take_general`'s (flows aside), as
+`takeGeneral` answers from `s0`, the branch answers the same arrival and a
+host observationally equal to `takeGeneral`'s (flows aside), as
 `TcpLayerTopDataTakePredicted.take_route` states for `Tcp::take`. Where the branch
 declines, `s0` is the host it hands on; where it takes the ACK, `s0` is the
 clock-stepped host and the row is the one `arrive_open_general` writes
@@ -83,7 +83,8 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s1 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hq : HostQueueInv mem laws s l)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now1 : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (traffic : U8)
+    (unmarked : TcpEffect.ceOf traffic = false) (now1 : U64)
     (hs1rows : s1.rows = s.rows) (hs1clk : s1.clock = now1)
     (hs1rep : s1.reports_owed = s.reports_owed) (hs1adv : s1.advice_owed = s.advice_owed)
     (d : fictionet_proto_tcp.segment.Decoded)
@@ -119,13 +120,13 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     (hcnt1 : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
     {k : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)}
     {T : Result (Arrived × Tcp M Bf Rn Rw Ow)}
-    (hk_none : ∀ s2, k (none, s2) = Tcp.take_general mem s2 net bytes sy false now1)
+    (hk_none : ∀ s2, k (none, s2) = TcpEffect.takeGeneral mem s2 net bytes sy traffic now1 deviceMtu)
     (hk_some : ∀ a s2, k (some a, s2) = (do
       let s3 ← TcpLayerFlow.afterPredicted mem s1 net (UScalar.cast UScalarTy.U16 i1)
         (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ a s2
       ok (a, s3)))
     (htk : Std.bind (Tcp.take_predicted_state_ack mem { s1 with rows := back (some row) } at_ bytes now1) k = T) :
-    ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+    ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, TcpEffect.takeGeneral mem s0 net bytes sy traffic now1 deviceMtu = ok (arr, sg) →
       ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg := by
   have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
   -- the host the branch runs on reads as `s1`, and so does every host it declines on
@@ -141,13 +142,13 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨rfl, h.2.1.trans hobs1.2.1, fun j => (h.2.2 j).trans (hobs1.2.2 j)⟩
   have fall : ∀ s2, TcpObsEq mem s2 s1 → Tcp.take_predicted_state_ack mem { s1 with rows := back (some row) } at_
       bytes now1 = ok (none, s2) →
-      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, TcpEffect.takeGeneral mem s0 net bytes sy traffic now1 deviceMtu = ok (arr, sg) →
         ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg := by
     intro s2 h2 hcall
     refine ⟨s2, h2, fun arr sg h => ⟨sg, ?_, TcpObsEq.refl mem sg⟩⟩
     rw [← htk, hcall, bind_ok, hk_none, h]
   have fall' : ∀ r', r' = row → k (none, { s1 with rows := back2 (some r') }) = T →
-      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, TcpEffect.takeGeneral mem s0 net bytes sy traffic now1 deviceMtu = ok (arr, sg) →
         ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg := by
     intro r' hr' hk
     subst hr'
@@ -217,7 +218,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have hv0 : v = 0#u16 :=
     (TcpLayerTopHandshakeDiscardedHelpers.holds_value_iff_checksumOk net bytes hge hmax sum_hdr v hholds_all hv).mpr hck
   subst hv0
-  -- the branch writes the row: from here `take_general` runs from `s1` itself
+  -- the branch writes the row: from here `takeGeneral` runs from `s1` itself
   refine ⟨s1, TcpObsEq.refl mem s1, fun arr sg htg => ?_⟩
   obtain ⟨hsp, hdp, seg, text', hsg, htext', hseg_eq⟩ :=
     TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
@@ -244,7 +245,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have hfind_d : Tcp.find_for mem s1 net d.fields.source_port d.fields.destination_port = ok (some at_) := by
     rw [hsp, hdp]; exact hfind
   have hlu : seq.lift_seq row.incarnation.send.una seg.ack = ok ack := by rw [hsegk]; exact hlift_ack
-  obtain ⟨rep, X, hgen, hpost⟩ := take_general_ack_state_run mem laws s1 net bytes sy now1 d seg at_ row ack
+  obtain ⟨rep, X, hgen, hpost⟩ := take_general_ack_state_run mem laws s1 net bytes sy traffic unmarked now1 d seg at_ row ack
     arr sg hs1clk hdec hsg hflg' hlu hack_lt hfind_d hslot hst0 hquiet hfar hsack0 htg
   have hseqc : seq.wire row.incarnation.recv.next = ok seg.seq := by rw [hsegq, hseq_eq]; exact hwire
   have hpawsc : arrive.Conn.paws_rejects_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst

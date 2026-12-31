@@ -24,15 +24,17 @@ theorem arrive_time_wait_due_waits
     (deadline : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = true)
     (unicast : DestinationUnicast b)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
   have state := ((isTimeWaitDue_eq_true_iff row (TcpLayerStepClock.effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, same, observed, startTarget, publicRun⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now b H.toRel target state unicast
   obtain ⟨cs, reads, hRows, notBefore, due⟩ := H.witness
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  have free := free.of_same_rows (t := start) same
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl, rfl⟩
   have startSlot : SlotSome mem start i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := observed
     exact slot
@@ -85,7 +87,8 @@ theorem arrive_time_wait_with_waits
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
     (unicast : DestinationUnicast b)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
   by_cases due : TcpLayerTopCloseArrivalRoute.TimeWaitArrivalDue s row now
   · exact arrive_time_wait_due_waits now b H target due unicast prepare v6ev

@@ -24,7 +24,7 @@ variable {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0
 theorem Tcp.earliest_loop_rounds_le
     (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
     (t : Clause0_Rows) (t1 : Clause0_Owed) (i i1 behind : Std.Usize) (a : Array Std.U8 32#usize)
-    (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (cm : Std.U32) (i2 : Std.U64) (i3 : Std.Usize)
+    (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (i2 : Std.U64) (i3 : Std.Usize)
     (p : Prepared) (b : output.Built) (b1 b2 : Bool)
     (o2 : Option fictionet_interface_datagrams.TooBig) (cookieTick : Std.U32) (micros : Std.U64) (i4 : Std.U8) (i5 : Std.U64) (text_untimed : Bool) (i6 : Std.U64)
     (a1 : Array (Array Std.U16 4#usize) 256#usize)
@@ -38,7 +38,7 @@ theorem Tcp.earliest_loop_rounds_le
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r }) P)
     (hcount : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       ok count) :
-    Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 cm i2 i3 p b b1 b2 o2 cookieTick
+    Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 i2 i3 p b b1 b2 o2 cookieTick
       micros i4 i5 text_untimed i6 a1
         count wake «at»)
       ((count.val - «at».val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
@@ -52,7 +52,7 @@ theorem Tcp.earliest_loop_rounds_le
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
     have hstep : (count.val - «at».val) * (2 + P) = (count.val - nxt.val) * (2 + P) + (2 + P) :=
       Counted.mul_step (2 + P) hnxtv (by scalar_tac)
-    have IH : ∀ wake, Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 cm i2 i3 p b b1 b2
+    have IH : ∀ wake, Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 i2 i3 p b b1 b2
         o2 cookieTick micros i4 i5 text_untimed i6 a1 count wake nxt)
         ((count.val - nxt.val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
       fun wake => ih _ (by scalar_tac) wake nxt rfl

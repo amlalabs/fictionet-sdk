@@ -28,10 +28,11 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
     have same : row.incarnation.state = next := by
       cases state : row.incarnation.state <;> rw [state] at chosen <;>
         exact (Library.ok_pair_inj chosen).1
-    have live (entered : again = true) : row.incarnation.state ≠ .Closed := by
-      intro closed
-      rw [closed, entered] at chosen
-      cases (Library.ok_pair_inj chosen).2
+    have live (entered : again = true) : Paired row.incarnation.state := by
+      constructor <;>
+        (intro early
+         rw [early, entered] at chosen
+         cases (Library.ok_pair_inj chosen).2)
     subst next
     cases again
     · obtain rfl := Library.ok_inj run
@@ -45,21 +46,24 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
     obtain ⟨refreshed, refresh, run⟩ := Library.bind_ok_inv run
     have kept : Keeps refreshed row := (refresh_cold_mask_waiter refresh).trans
       (Keeps.of_same rfl rfl rfl id (fun _ => id) ⟨rfl, le_of_add after, le_refl _⟩)
-    have moved (live : refreshed.incarnation.state ≠ .Closed) {next : conn.Conn B E}
+    have moved (live : Paired refreshed.incarnation.state) {next : conn.Conn B E}
         (waiter : waiter next = waiter refreshed) (past : Synchronized next.incarnation.state)
         (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin)
         (forward : received refreshed ≤ received next)
         (front : next.recv_buffer.start = refreshed.recv_buffer.start)
-        (numbered : numbering next = numbering refreshed := by rfl) : Keeps next row :=
-      (Keeps.of_live waiter live past.1 past.2.1 fin (fun _ => ⟨past, forward⟩) (congrArg UScalar.val front).le
-        (.of_quiet (congrArg (·.1) numbered) past.2.1 fun _ => numbered)).trans kept
+        (numbered : numbering next = numbering refreshed := by rfl)
+        (reset : next.reset = refreshed.reset := by rfl) : Keeps next row :=
+      (Keeps.of_synced waiter live past fin forward (congrArg UScalar.val front).le (congrArg (·.2.2.2.2) numbered)
+        (fun _ => (congrArg resetEnds reset).symm.trans) (.of_quiet (congrArg (·.1) numbered) past.2.1 fun _ => numbered)).trans
+            kept
     cases state : refreshed.incarnation.state <;> rw [state] at run
     case SynReceived | Established =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
-      · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl ⟨nofun, nofun, nofun, nofun⟩ rfl (le_refl _) rfl)
+      · exact (arm_idle_waiter run).trans (moved (by rw [state]; exact ⟨nofun, nofun⟩) rfl ⟨nofun, nofun, nofun, nofun⟩
+            rfl (le_refl _) rfl)
       · obtain rfl := Library.ok_inj run
-        exact moved (by rw [state]; nofun) rfl ⟨nofun, nofun, nofun, nofun⟩ rfl (le_refl _) rfl
+        exact moved (by rw [state]; exact ⟨nofun, nofun⟩) rfl ⟨nofun, nofun, nofun, nofun⟩ rfl (le_refl _) rfl
     case FinWait1 =>
       obtain ⟨⟨fin, acked⟩, chosen, run⟩ := Library.bind_ok_inv run
       have sameFin : refreshed.incarnation.send.fin = fin := by
@@ -69,13 +73,14 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
       cases acked
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         split at run
-        · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl ⟨nofun, nofun, nofun, nofun⟩ rfl (le_refl _) rfl)
+        · exact (arm_idle_waiter run).trans (moved (by rw [state]; exact ⟨nofun, nofun⟩) rfl ⟨nofun, nofun, nofun,
+              nofun⟩ rfl (le_refl _) rfl)
         · obtain rfl := Library.ok_inj run
-          exact moved (by rw [state]; nofun) rfl ⟨nofun, nofun, nofun, nofun⟩ rfl (le_refl _) rfl
+          exact moved (by rw [state]; exact ⟨nofun, nofun⟩) rfl ⟨nofun, nofun, nofun, nofun⟩ rfl (le_refl _) rfl
       · exact (enter_time_wait_waiter (iR := iR) (iM := iM) (eR := eR) (eM := eM) run
-        (by change refreshed.incarnation.state ≠ _; rw [state]; nofun)).trans kept
+        (by change Paired refreshed.incarnation.state; rw [state]; exact ⟨nofun, nofun⟩)).trans kept
     case FinWait2 => exact (enter_time_wait_waiter (iR := iR) (iM := iM) (eR := eR) (eM := eM) run
-        (by change refreshed.incarnation.state ≠ _; rw [state]; nofun)).trans kept
+        (by change Paired refreshed.incarnation.state; rw [state]; exact ⟨nofun, nofun⟩)).trans kept
     all_goals
       obtain rfl := Library.ok_inj run
       exact kept

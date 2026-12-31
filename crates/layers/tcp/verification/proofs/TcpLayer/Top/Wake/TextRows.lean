@@ -23,7 +23,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- Each write of `prepare` to a row keeps the time its text waits from. -/
 theorem rest_steps (laws : TcpStorageLaws mem) {t : U64} : PrepareSteps mem t (RestKept (runsLaw laws)) where
-  refl := .refl
+  refl _ := .refl
   trans := .trans
   walked marked row := by
     unfold TcpLayerTopTimersDeferred.walkRow TcpLayerTopTimersDeferred.clrRow
@@ -34,7 +34,7 @@ theorem rest_steps (laws : TcpStorageLaws mem) {t : U64} : PrepareSteps mem t (R
     · exact .refl row
   ticked := .of_tick
   planned _ := .of_plan_row
-  reset row owes _ same := by
+  reset row owes same := by
     by_cases closed : row.incarnation.state = .Closed
     · exact .of_ended (by simp [TcpEffect.Opened, closed])
     · exact .of_frame {} fun _ _ waits => waits.of_frame (.imp_left (same closed).trans)

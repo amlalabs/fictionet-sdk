@@ -27,31 +27,32 @@ theorem RowsRel.and {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨row, late, one, SlotSome.unique same late ▸ two⟩
   count := first.count
 
-/-- `R` goes from step to step. -/
-structure RowSteps {B E : Type} (R : conn.Conn B E → conn.Conn B E → Prop) : Prop where
-  refl : ∀ row, R row row
-  trans : ∀ {a b c}, R a b → R b c → R a c
+/-- `R` of each place goes from step to step. -/
+structure RowSteps {B E : Type} (R : Usize → conn.Conn B E → conn.Conn B E → Prop) : Prop where
+  refl : ∀ i row, R i row row
+  trans : ∀ {i a b c}, R i a b → R i b c → R i a c
 
-theorem RowSteps.holder {B E : Type} : RowSteps (SameHolder (B := B) (E := E)) := ⟨.refl, .trans⟩
+theorem RowSteps.holder {B E : Type} {opens : Usize → conn.Ends → Prop} :
+    RowSteps fun i (old row : conn.Conn B E) => SameHolder old row (opens i) := ⟨fun _ => .refl, .trans⟩
 
 namespace RowSteps
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {origin before after : Tcp M Bf Rn Rw Ow}
+  {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {origin before after : Tcp M Bf Rn Rw Ow}
 
-theorem then_ (steps : RowSteps R) (held : RowsRel mem (fun _ => R) origin before)
-    (step : RowsRel mem (fun _ => R) before after) : RowsRel mem (fun _ => R) origin after :=
+theorem then_ (steps : RowSteps R) (held : RowsRel mem R origin before)
+    (step : RowsRel mem R before after) : RowsRel mem R origin after :=
   held.comp step fun _ _ _ _ => steps.trans
 
-theorem rows (steps : RowSteps R) (held : RowsRel mem (fun _ => R) origin before)
-    (same : after.rows = before.rows) : RowsRel mem (fun _ => R) origin after :=
-  steps.then_ held (.of_rows (fun _ => steps.refl) same)
+theorem rows (steps : RowSteps R) (held : RowsRel mem R origin before)
+    (same : after.rows = before.rows) : RowsRel mem R origin after :=
+  steps.then_ held (.of_rows steps.refl same)
 
 theorem write (steps : RowSteps R) (laws : TcpStorageLaws mem) {at_ : Usize} {old row : conn.Conn Bf Rn}
-    {back : Option (conn.Conn Bf Rn) → Rw} (held : RowsRel mem (fun _ => R) origin before)
+    {back : Option (conn.Conn Bf Rn) → Rw} (held : RowsRel mem R origin before)
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some old, back))
-    (written : after.rows = back (some row)) (one : R old row) : RowsRel mem (fun _ => R) origin after :=
-  steps.then_ held (.of_write laws select written (fun _ => steps.refl) one)
+    (written : after.rows = back (some row)) (one : R at_ old row) : RowsRel mem R origin after :=
+  steps.then_ held (.of_write laws select written steps.refl one)
 
 end RowSteps
 

@@ -43,8 +43,9 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
   let decl ← getLocalDeclFromUserName h.getId
   let some (_, lhs, _) := decl.type.eq? | throwError "expected a successful receive equation"
   let .const head _ := lhs.consumeMData.getAppFn | throwError "expected a receive operation"
-  let text ← `(tactic| (apply Keeps.of_text $(mkIdent `live) (front := ?_) (dial := ?_); assumption; rfl; rfl; rfl; rfl
-                        receive_moved; exact (write_start (by assumption)).le; keeps_dial))
+  let text ← `(tactic| (apply Keeps.of_text $(mkIdent `live) (front := ?_) (ends := ?_) (reset := ?_) (dial := ?_); assumption
+                        rfl; rfl; rfl; rfl; receive_moved; exact (write_start (by assumption)).le; rfl
+                        exact fun _ => id; keeps_dial))
   discard <| do
     if head == ``Aeneas.Std.Result.ok then
       evalTactic (← `(tactic| (
@@ -175,7 +176,7 @@ theorem arrive_open_with_syn_received_marker {row next : conn.Conn B E}
     cases (crossing_syn_ack_effect iR iM eR eM _ _ _).mp cross with
     | kept => exact marker
     | settled _ _ _ _ refresh =>
-      have same := congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+      have same := congrArg (·.1.2.1) (refresh_cold_mask_named refresh)
       have state := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ refresh).2.1
       exact marker.imp (same.trans ·) (fun ended => ended.imp (state.trans ·) (state.trans ·))
 

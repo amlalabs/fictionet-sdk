@@ -13,7 +13,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 import TcpLayer.Effect.Arrive.HandshakeWaiter
 
 /-! Helpers for passive SYN accept under `TcpEventMtuOpenRel`:
-1. `mtu_arrive_listen_syn_native`: runs native `Tcp.take_with_mtu` at any
+1. `mtu_arrive_listen_syn_native`: runs native `Tcp.take` at any
    nonzero live device MTU `curMtu = effectiveMtu initMtu dynLog ≠ 0#u32`,
    returning `accept_syn_with_mtu` at `curMtu`, exact state frames, and
    `receive_mss = TcpEffect.deviceMss (swapNet net) curMtu`.
@@ -40,14 +40,14 @@ section ListenSynHelpers
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Native listener SYN acceptance at any nonzero live `curMtu = effectiveMtu initMtu dynLog`:
-bypasses the `device_mtu = 0` fast path directly into `take_general_with_mtu` and returns
+bypasses the `device_mtu = 0` fast path directly into `takeGeneral` and returns
 the accepted `SynReceived` row with `receive_mss = deviceMss (swapNet net) curMtu`. -/
 theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {initMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {dynLog : List TcpDynamicMtuEv} {h : List LayerEvSettle}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpEventMtuOpenRel mem laws config key cookieKey initMtu s dynLog h)
@@ -77,7 +77,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
     (usableMss : ListenSynMssUsable
       (effectiveMtu initMtu dynLog) net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     let curMtu := effectiveMtu initMtu dynLog
     ∃ (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
@@ -111,7 +111,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation ∧ s2.cookies = s.cookies ∧
-      s2.cookie_ack_mtu = s.cookie_ack_mtu ∧ s2.device_mtu = s.device_mtu ∧
+      s2.device_mtu = s.device_mtu ∧
       row'.agreed.send_mss ≠ 0#u64 ∧
       row'.incarnation.agreed.receive_mss = TcpEffect.deviceMss (swapNet net) curMtu ∧
       seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -133,14 +133,12 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
   have hign_sg : syn_ignored sg.flags syns net = ok false := by rwa [gfl]
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hreach : ∀ r s', TcpLayerTakeGeneral.Found mem s0 net bytes decoded sg syns ce eff curMtu
+  have hreach : ∀ r s', TcpLayerTakeGeneral.Found mem s0 net bytes decoded sg syns traffic eff curMtu
       (Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port) r s' →
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') := by
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') := by
     intro r s' found
-    obtain ⟨-, b, hb, hsynb⟩ := TcpLayerListenMtu.syn_byte_of_received hrec_raw hsyn
-    rw [TcpEffect.Tcp.take_with_mtu_general mem s net bytes syns ce now s.device_mtu
-      (by rw [hmtu]; exact hcur_nz) (Or.inr ⟨b, hb, hsynb⟩), hmtu]
-    exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept hclk hdec hsg hign_sg found)
+    rw [hmtu, TcpLayerListenMtu.take_of_syn mem s net syns traffic now curMtu hrec_raw hsyn]
+    exact TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hsg hign_sg found)
   obtain ⟨ends, hends, hel, her, hen⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨cs_w, incMtu_w, -, hrows_w, -, hnb_w, -⟩ := rel.witness
@@ -266,7 +264,8 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_row1 :
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key s0.micros decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
+        row1 s0.key s0.micros decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+            (TcpEffect.ceOf traffic)
         (TcpEffect.rowSynOffer row1 sg) eff curMtu = ok (.None, row_ts) := by
     rw [TcpEffect.arrive_row_with_mtu_eq]
     refine TcpLayerAnswers.no_wait_answer ?_ (row := row_ts) hr'_text (.of_none hr'_fin)
@@ -297,7 +296,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
       have owed : true = s0.reports_owed := ok_inj hrep_idem
       dsimp only [final, s0_ticked]
       rw [← owed]
-  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Row at_, final) := by
+  have htake_ok : Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (.Row at_, final) := by
     apply hreach
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s0_ticked at_ net
       decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss curMtu row1
@@ -321,7 +320,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
     fun j diff => by
       rw [numbered.update.other j diff, hrow_b2 j, ite_eq_right diff]
       exact (hrow_b1 j).trans (ite_eq_right diff),
-    rfl, rfl, rfl, rfl, nonzero, hrmss, numbered.run⟩
+    rfl, rfl, rfl, nonzero, hrmss, numbered.run⟩
 
 private theorem idle_off_of_settings_local (ka ut : U64) :
     (if (ka &&& ut) = seq.FAR then conn.Idle.Off else .On) = conn.Idle.Off ↔
@@ -555,7 +554,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
     (hrid : slotRecordId at_ finalRow = slotRecordId at_ row)
     (hrowFacts : NumberedSynRow key row taken finalRow ends eff)
     (heff : eff.val = max s.clock.val (callTime now))
-    (hev_eq : ev = .host (.conn nm ⟨some pair', none, .entry (.received rx more)⟩))
+    (hev_eq : ev = .host (.conn nm ⟨some pair', none, .entry (.received rx more)⟩)) (apart : NoneOwed l pair')
     (hrx_t : rx.t = (tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)).clock l now)
     (finalOwed : s2.owed = s.owed) (finalOwedStart : s2.owed_start = s.owed_start)
     (finalOwedLen : s2.owed_len = s.owed_len) (finalKey : s2.key = s.key)
@@ -565,7 +564,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
     (finalClock : s2.clock = eff)
     (finalCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (finalCookies : s2.cookies = s.cookies) (finalAckMtu : s2.cookie_ack_mtu = s.cookie_ack_mtu)
+    (finalCookies : s2.cookies = s.cookies)
     (finalDeviceMtu : s2.device_mtu = s.device_mtu) :
     DynamicClockInv mem laws config key cookieKey curMtu s2 (l ++ [ev]) ∧
     HostQueueInv mem laws s2 (l ++ [ev]) := by
@@ -592,7 +591,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
   · refine .of_clockInv (clk.to_clockInv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_)
     · clock_same
       case clockLe => rw [finalClock]; exact hclk_le
-      case resets => exact fun before => before.append (.of_none (by rw [hev_eq]; rfl))
+      case resets => rw [hev_eq]; exact (·.opened rfl apart)
     · clock_rest
       case non_decreasing => exact hnd'
       case clock_eq =>

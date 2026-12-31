@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
@@ -34,7 +34,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Cookie.SentAt
 
@@ -290,7 +290,7 @@ theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm,
-    h.cookies.symm, h.cookieSentAt.symm, h.cookie_ack_mtu.symm, h.device_mtu.symm, h.micros.symm⟩
+    h.cookies.symm, h.cookieSentAt.symm, h.device_mtu.symm, h.micros.symm⟩
 
 theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
@@ -301,7 +301,7 @@ theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     TcpRowsEquiv mem { a with rows := rA } { b with rows := rB } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookieSentAt, h.cookie_ack_mtu, h.device_mtu,
+    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookieSentAt, h.device_mtu,
       h.micros⟩
 
 theorem row_would_owe_reset_equiv
@@ -309,14 +309,6 @@ theorem row_would_owe_reset_equiv
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) :
     Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg :=
   TcpLayerRowWouldOweReset.eq_of_row mem sg (hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_)
-
-theorem listen_syn_would_owe_reset_equiv
-    {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
-    (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
-    TcpEffect.synResetWithoutDevice mem a at_ sg mss =
-      TcpEffect.synResetWithoutDevice mem b at_ sg mss := by
-  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet
 at `eff` (`¬ (wake ≤ eff ∧ wake < FAR)` and `¬ (eff = FAR ∧ tw_at_far = true)`). -/

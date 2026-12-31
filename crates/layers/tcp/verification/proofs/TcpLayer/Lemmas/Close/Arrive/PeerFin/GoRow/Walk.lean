@@ -31,7 +31,6 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Conn.SetAck
-import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # The host fields through `arrive_text` (`TcpLayerTopCloseArrivePeerFinGoRowWalk`)
 

@@ -5,10 +5,12 @@ import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostOpenPassive
+import TcpLayer.Lemmas.Tier1.RowsAfterFlush
 
 /-! # Passive OPEN takes its place or keeps the rows -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpLayerTier1 (OwesNone)
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -77,7 +79,7 @@ theorem waiter_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn R
     (flush : Tcp.flush_row_reset mem s at_ = ok s1) : WaiterKept mem s s1 :=
   .of_rowsKept (rowsKept_flush_row_reset laws flush).1
 
-/-- The row an OPEN took, in the next generation of the host. -/
+/-- The row an OPEN took, in the next generation of the host, once the resets of its pair went to the queue. -/
 theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {g : U64} {call answer} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -88,6 +90,8 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
       ok (some old, back))
     (written : after.rows = back (some row)) (holder : TcpEffect.waiter row = (g.val, 0#u128, false))
     (listening : TcpEffect.ListenEmpty row) (front : row.recv_buffer.start = 0#usize)
+    (owes : OwesNone mem s1 at_) (same : row.reset = old.reset)
+    (alone : HasFourTuple row.state → ∀ {i owing}, SlotSome mem s1 i owing → TcpEffect.resetEnds owing.reset ≠ some row.ends)
     (answered : answer = .Named { row := at_, generation := g })
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     CallRows mem s after call answer := by
@@ -95,11 +99,16 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
   obtain ⟨_, _, read, edit⟩ := laws.rows.1 s1.rows at_
   obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans select))
   have mid := slotSome_of_read laws (counted.imp fun _ => count.trans) read
+  have none_ : TcpEffect.resetEnds row.reset = none := by rw [same, owes _ read]; rfl
   refine .opened answered ?_ ((kept.but at_).trans (.of_write laws select written))
-    ((slot_write laws select written).2.2 _ mid).2 holder listening front
-  have grown := TcpLayerScoreboard.add_ok _ _ _ next
-  rw [generation] at grown
-  exact grown
+    ((slot_write laws select written).2.2 _ mid).2 holder listening front none_ fun four i owing slot => ?_
+  · have grown := TcpLayerScoreboard.add_ok _ _ _ next
+    rw [generation] at grown
+    exact grown
+  · by_cases here : i = at_
+    · subst here
+      rw [((slot_write laws select written).2.1 _ slot).1, none_]; nofun
+    · exact alone four (((slot_write laws select written).1 i owing here).mp slot)
 
 /-- A new OPEN leaves all markers of existing records alone. -/
 theorem CallWaitersKept.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn Rw Ow}
@@ -132,9 +141,11 @@ theorem callRows_host_open_passive_with_markers (laws : TcpStorageLaws mem) {s s
       .after_stable stable gen (.of_rows (laws.rows.2.2.2 _ _ _ slot))⟩
   | opened _ _ _ _ flush next slot _ opened =>
     obtain ⟨kept, gen, count, stable⟩ := flush_row_reset_frame laws flush
-    have holder := (TcpEffect.open_passive_waiter opened).2 rfl
-    exact ⟨.of_open laws ⟨kept, gen, count⟩ next slot rfl holder
-      (TcpEffect.open_passive_listening opened).1 (TcpEffect.open_passive_listening opened).2 rfl counted,
+    have ⟨holder, same⟩ := (TcpEffect.open_passive_waiter opened).2 rfl
+    have ⟨listening, front, state⟩ := TcpEffect.open_passive_listening opened
+    exact ⟨.of_open laws ⟨kept, gen, count⟩ next slot rfl holder listening front
+      (TcpLayerTier1.resetsTaken_of_flush laws flush).2 same (fun four => by rw [conn.Conn.state, state] at four; exact four.elim)
+      rfl counted,
       CallWaitersKept.of_open laws stable gen next slot rfl holder⟩
   | failed _ _ _ _ flush _ slot _ failed _ =>
     obtain ⟨kept, gen, _, stable⟩ := flush_row_reset_frame laws flush

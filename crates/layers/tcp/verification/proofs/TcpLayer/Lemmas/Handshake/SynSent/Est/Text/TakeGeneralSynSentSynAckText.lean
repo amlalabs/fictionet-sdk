@@ -606,20 +606,20 @@ theorem synAck_after_facts {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The host's `take_general` for a quiet SYN-SENT row with a sent SYN, no
+/-- The host's `takeGeneral` for a quiet SYN-SENT row with a sent SYN, no
 peer FIN, no held runs, the early FIN marker at `FAR` and a well-formed
 receive ring, and a `<SYN,ACK>` with an acceptable ACK, no RST, a nonzero
 effective send MSS and URG, text or FIN: `arrive_syn_sent` runs `arrive_text`
 on the ESTABLISHED row of its steps and returns its row `after` with no
 reply (`synAck_after_facts` gives its facts), and that row is written back. -/
-theorem take_general_synSent_synAck_text
+theorem take_general_synSent_synAck_text {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock ack v : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -661,7 +661,7 @@ theorem take_general_synSent_synAck_text
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
         row.agreed.receive_shift = ok (.None, after) ∧
-      Tcp.take_general mem s net bytes sy ce now =
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := clock
           rows := rows_final
@@ -720,7 +720,7 @@ theorem take_general_synSent_synAck_text
     simp only [textual, ↓reduceIte]
     rw [textRun, bind_ok]
   obtain ⟨rows_final, take, count, slot, others⟩ :=
-    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
+    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy traffic
       now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
       (fun _ picked native => by
         rw [lifted] at native

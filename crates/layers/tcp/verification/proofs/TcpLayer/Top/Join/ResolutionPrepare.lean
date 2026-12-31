@@ -28,7 +28,7 @@ theorem wait_marker_of_walkRow {row : conn.Conn Bf Rn} {marked : Bool} :
   rw [shape]
 
 include laws in
-private theorem PrepareSteps.clear_if_needed {t : U64} (steps : PrepareSteps mem t R) {before after : Tcp M Bf Rn Rw Ow}
+theorem PrepareSteps.clear_if_needed {t : U64} (steps : PrepareSteps mem t R) {before after : Tcp M Bf Rn Rw Ow}
     {now : U64} (held : RowsRel mem (fun _ => R) origin before)
     (run : (if before.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem before now
       else ok before) = ok after) : RowsRel mem (fun _ => R) origin after ∧ after.clock = before.clock := by
@@ -38,7 +38,7 @@ private theorem PrepareSteps.clear_if_needed {t : U64} (steps : PrepareSteps mem
     split at run
     · have free : (tcpTakes mem).LayerInst.unblocked before = ok after :=
         ((TcpEffect.Tcp.layer_unblocked_eq ..).trans (ite_eq_left put_off)).trans run
-      exact ⟨steps.then_ held (.of_unblocked laws steps.refl steps.walked free),
+      exact ⟨steps.then_ held (.of_unblocked laws (steps.refl 0#usize) steps.walked free),
         by rw [TcpEffect.Tcp.layer_unblocked_frame free]⟩
     · cases Library.ok_inj run
       exact ⟨held, rfl⟩

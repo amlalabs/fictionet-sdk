@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.OpensFrame
+import TcpLayer.Lemmas.Cookie.KeptAlike
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopHandshakeHostLog
@@ -83,6 +84,8 @@ theorem hostReads_clean {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : T
     exact exactRead.symm.trans cleared
   · intro i e hi
     have hev0 := hev_all i e hi
+    have hk : TcpLayerCookie.KeptAlike cs' cs (log.take i) :=
+      .of_current fun n named => by rw [keptName n (mem_names_take named)]
     cases e with
     | conn nm x =>
       have hmem := mem_names_of_getElem?_conn hi
@@ -149,25 +152,20 @@ theorem hostReads_clean {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : T
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
     | refused _ _ _ _ => exact hev0
-    | cookie t a r =>
+    | cookie t a diffserv r =>
       unfold EvOk at hev0 ⊢
       obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev0
-      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
-        TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
-      exact ⟨h1, h2, h3, h4, by rwa [hheld], by rwa [hheld], by rwa [hk], h8⟩
+      exact ⟨h1, h2, h3, h4, by rwa [hheld], by rwa [hheld], by rwa [hk.kept],
+        by simpa only [hk.service] using h8⟩
     | cookieHeld t a =>
       unfold EvOk at hev0 ⊢
       obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev0
-      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
-        TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
-      exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk], h7⟩
+      exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk.kept], h7⟩
     | dropped t a why =>
       cases why with
       | mappedSyn =>
         unfold EvOk at hev0 ⊢
-        have hk : kept cs' (log.take i) = kept cs (log.take i) :=
-          TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
-        rw [hheld, hk]
+        rw [hheld, hk.kept]
         exact hev0
   · refine ⟨hopen_ok.1, fun i t0 l la hi => ?_⟩
     obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hopen_ok.2 i t0 l la hi

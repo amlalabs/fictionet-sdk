@@ -91,10 +91,11 @@ private theorem offer_gives_up (waits : Waits mem laws i row now eff s)
   simp only [TcpEffect.Tcp.offer_after_tick_eq, mutable₁, bind_ok, uncurry_apply_pair] at run₀
   obtain ⟨⟨⟨reported, advised⟩, row₁⟩, ticked, -⟩ := Library.bind_ok_inv run₀
   rw [offer_after_tick_tail mem _ i _ eff _ row₁ back₁ reported advised mutable₁ ticked] at run
-  obtain ⟨-, reset, owes⟩ | ⟨quiet, -⟩ := TcpLayerTopTimersTickReset.tick_reset prem
+  obtain ⟨-, ⟨-, reset⟩, owes⟩ | ⟨quiet, -⟩ := TcpLayerTopTimersTickReset.tick_reset prem
     (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row₁ _ ticks ticked).1
   swap
   · exact quiet up
+  have reset : row₁.reset ≠ .None := fun none_ => by rw [none_] at reset; cases reset
   obtain ⟨_, back₂, read₂, mutable₂⟩ := laws.rows.1 (back₁ (some row₁)) i
   cases Library.ok_inj (read₂.symm.trans
     (((laws.rows.2.1 _ i row back₁ mutable₁ row₁).2 i).trans (ite_eq_left rfl)))

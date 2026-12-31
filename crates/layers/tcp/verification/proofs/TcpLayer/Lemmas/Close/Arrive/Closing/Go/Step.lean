@@ -329,7 +329,7 @@ variable {M Bf Rn Rw Ow : Type}
 (RFC 9293 §3.10.7.4, fifth to eighth checks). The selected row `c` is
 CLOSE-WAIT (the peer's FIN taken, `hcwfin`), CLOSING or LAST-ACK (`OpenEnv`, the record's
 last log `inc`); the segment,
-decoded by `Tcp.take_general` from `bytes`, carries <ACK> without <RST> or
+decoded by `TcpEffect.takeGeneral` from `bytes`, carries <ACK> without <RST> or
 <SYN>, the receive test accepts it (`hverd`), the processing action is
 right for it (`hact`, the shared classifier's `ackStage`), it is not
 discarded at ingress (`hingress`), and its ports and local address are the

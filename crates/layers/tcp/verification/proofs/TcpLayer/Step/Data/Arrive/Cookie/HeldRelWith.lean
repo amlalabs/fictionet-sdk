@@ -223,7 +223,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
           (by dsimp only [arr]; rw [hseg_hdr, gfl]) hloc_eq hacc hdisc hnt hnl true
           (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR
         subst keyIs
-        exact okEv
+        exact okEv _
       · have hev : ev = .dropped t arr .mappedSyn := by dsimp only [ev]; rw [ite_eq_left syn]
         rw [hev]
         have hmapped : mappedSource arr.source = true := by
@@ -234,7 +234,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
           (by dsimp only [arr]; rw [hseg_hdr, gfl]) hmapped hloc_eq hacc hdisc hnt hnl true
           (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR
         subst keyIs
-        exact okEv)
+        exact okEv _)
     (fun _ _ _ hc => by dsimp only [ev] at hc; split at hc <;> cases hc)
     (by dsimp only [ev]; split <;> simp [arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
     (by dsimp only [ev]; split <;> simp [CallsEv.above, HostEv.above, tookAbove, answer])

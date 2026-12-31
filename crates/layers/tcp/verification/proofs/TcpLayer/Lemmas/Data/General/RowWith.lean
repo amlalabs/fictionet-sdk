@@ -19,11 +19,11 @@ import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Seq.Reached
 
-/-! # `arrive_row_with` on a synchronized row (`TcpLayerTopDataGeneralRowWith`)
+/-! # `arrive_row_with_mtu` on a synchronized row (`TcpLayerTopDataGeneralRowWith`)
 
 Spec lemmas, each the only place its function's body is unfolded:
 
-* `arrive_row_with_open_spec`: `arrive_row_with` steps the row's clock to
+* `arrive_row_with_open_spec`: `arrive_row_with_mtu` steps the row's clock to
   `now`, ticks it when a timer is due (`row1`), and when `row1` is in
   SYN-RECEIVED, ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING or
   LAST-ACK it runs `arrive_open_with` on `row1`.
@@ -45,7 +45,7 @@ variable {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The row `arrive_row_with` works on: its clock stepped to `now`, ticked
+/-- The row `arrive_row_with_mtu` works on: its clock stepped to `now`, ticked
 when a timer is due. -/
 def rowTick (row : conn.Conn B E) (now : U64) : Result (conn.Conn B E) :=
   let i := if now > row.now then now else row.now
@@ -53,17 +53,16 @@ def rowTick (row : conn.Conn B E) (now : U64) : Result (conn.Conn B E) :=
     output.Conn.tick bR bM eR eM { row with now := i } now
   else ok { row with now := i }
 
-/-- A state in which `arrive_row_with` hands the segment to `arrive_open_with`. -/
+/-- A state in which `arrive_row_with_mtu` hands the segment to `arrive_open_with`. -/
 def OpenWithState (st : conn.State) : Prop :=
   st = .SynReceived ∨ st = .Established ∨ st = .FinWait1 ∨ st = .FinWait2 ∨
     st = .CloseWait ∨ st = .Closing ∨ st = .LastAck
 
 /-- `arrive_row_with_mtu` at any device MTU on a row whose tick leaves it in a
 state `arrive_open_with` takes: the MTU is read only in LISTEN. -/
-theorem arrive_row_with_mtu_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
+theorem arrive_row_with_open_spec {mtu : U32} (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
-    (mtu : U32)
     (htick : rowTick bR bM eR eM row now = ok row1)
     (hst : OpenWithState row1.incarnation.state) :
     arrive_row_with_mtu bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now mtu =
@@ -77,17 +76,6 @@ theorem arrive_row_with_mtu_open_spec (row row1 : conn.Conn B E) (key : Std.Arra
   dsimp only at htick
   rw [htick, bind_ok]
   rcases hst with h | h | h | h | h | h | h <;> rw [h]
-
-/-- `arrive_row_with_mtu_open_spec` at MTU 0. -/
-theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
-    (htick : rowTick bR bM eR eM row now = ok row1)
-    (hst : OpenWithState row1.incarnation.state) :
-    arrive_row_with bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now =
-      TcpEffect.thenWaits (arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers) :=
-  arrive_row_with_mtu_open_spec bR bM eR eM row row1 key decoded seg bytes net sp dp ce twOffers now
-    0#u32 htick hst
 
 theorem arrive_open_with_open_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)

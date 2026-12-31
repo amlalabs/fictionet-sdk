@@ -43,7 +43,7 @@ namespace TcpLayerTopInv
 /-! # The 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `crates/layers/tcp`
 
 The frozen top-level invariant shared by all 4 parallel proof phases:
-* Phase 1 (`Handshake`): `TcpLayerTopHandshake` — `Tcp.new`, `take_general` dispatch,
+* Phase 1 (`Handshake`): `TcpLayerTopHandshake` — `Tcp.new`, `takeGeneral` dispatch,
   CLOSED/LISTEN/SYN-SENT/SYN-RECEIVED, `OpenActive`/`OpenPassive`/`Status`/`Set`.
 * Phase 2 (`Data`): `TcpLayerTopData` — hot `Tcp.take`, synchronized data/ACK/window/PAWS,
   `Send`/`Receive`, Reno/NewReno/CUBIC/SACK/ECN, `StreamOver`.
@@ -243,7 +243,7 @@ theorem settingsReads_of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {M :
     (h : ∀ e ∈ es, e.setting = false) (same : row'.settings = row.settings)
     (old : RowSettingsRead row tr) : RowSettingsRead row' (tr ++ es) :=
   old.of_log_reads same (by rw [Settings.read_append, Settings.read_of_noSettings _ _ h])
-    (settingsNow_append_noSettings tr es h)
+    (settingsNow_append_noSettings tr es h) (listenerDiffserv_append_noSettings tr es h)
 
 /-- The window the row would announce now (`window_offered` scaled for the window field)
 lies beyond the one it keeps: an ACK sent now is a window update (RFC 5681 section 4.2). -/

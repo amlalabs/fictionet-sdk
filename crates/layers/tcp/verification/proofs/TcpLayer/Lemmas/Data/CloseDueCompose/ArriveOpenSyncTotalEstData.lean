@@ -101,7 +101,7 @@ or any existing Phase 2/3/4 module:
 /-! ## Section 1: Shared fixed-tick helpers -/
 
 /-- A row at `now1` that is a fixed point of `TickRun`
-is also a fixed point of `arrive_row_with`'s internal `rowTick` — even when
+is also a fixed point of `arrive_row_with_mtu`'s internal `rowTick` — even when
 its persist timer is still reached (`wake ≤ now1`). -/
 theorem rowTick_of_tickRun_fixed {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -136,159 +136,6 @@ theorem rowTick_of_tickRun_fixed {B E : Type}
       exact hdue ⟨h0.1, h0.2⟩
     rw [hcond]
     simp
-
-variable {M Bf Rn Rw Ow : Type}
-
-/-- On an open data row that is a fixed point of `TickRun` at `effective`
-(with `base.clock ≤ effective`), `Tcp.take_general` runs the tick in place and
-writes back any non-closed, non-listen `arrive_row_with` result. -/
-theorem take_general_open_fixed_row
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (base : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (effective : U64)
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {at_ : Usize} {row final : conn.Conn Bf Rn}
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hign : syn_ignored sg.flags sy net = ok false)
-    (hfind : Tcp.find_for mem base net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some at_))
-    (hslot : SlotSome mem base at_ row)
-    (hopen : IsOpenDataState row.state)
-    (hclk_le : base.clock.val ≤ effective.val)
-    (hfar : effective.val < seq.FAR.val)
-    (hfixed : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row)
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key base.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
-    ∃ rows_final, Tcp.take_general mem base net bytes sy ce effective =
-        ok (.Row at_, { base with
-          clock := effective
-          rows := rows_final
-          reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
-          advice_owed := row.retrans.negative_advice_owed || base.advice_owed }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) := by
-  have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
-    rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_of_lt effective (by
-      have hmax : U64.max = 18446744073709551615 := U64.max_eq
-      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-      omega)]
-    by_cases hgt : effective > base.clock
-    · simp only [hgt, ↓reduceIte]
-    · have hnotlt : ¬ (base.clock.val < effective.val) := hgt
-      have heq : base.clock = effective := UScalar.eq_of_val_eq (by omega)
-      simp only [hgt, ↓reduceIte]
-      rw [← heq]
-  have hfind0 : Tcp.find_for mem { base with clock := effective } net
-      decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerFindFor.find_for_same hfind rfl
-  obtain ⟨n0, hcnt0, hlt0, hr0⟩ := hslot
-  obtain ⟨o0, back0, hrd0, hmut0⟩ := laws.rows.1 base.rows at_
-  rw [hr0] at hrd0
-  obtain rfl := TcpLayerArrive.ok_inj hrd0
-  have htick := tick_row_for_take_spec mem { base with clock := effective } at_ effective
-    row row back0 hmut0 hfixed
-  have hnotcl : (row.state = .Closed) ↔ False := ⟨(open_ne hopen).1, False.elim⟩
-  have htick' : Tcp.tick_row_for_take mem { base with clock := effective } at_ effective =
-      ok (false, raiseFlags row { base with clock := effective, rows := back0 (some row) }) := by
-    rcases open_cases hopen with hs | hs | hs | hs <;> simp only [hs] at htick ⊢ <;> exact htick
-  let s2 : Tcp M Bf Rn Rw Ow := raiseFlags row { base with clock := effective, rows := back0 (some row) }
-  obtain ⟨ecnt0, eread0⟩ := laws.rows.2.1 base.rows at_ row back0 hmut0 row
-  have hslot2 : SlotSome mem s2 at_ row := by
-    refine ⟨n0, ?_, hlt0, ?_⟩
-    · exact ecnt0.trans hcnt0
-    · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row)
-      rw [eread0]; simp
-  obtain ⟨rows_final, htake, hcntF, hatF, hotherF⟩ :=
-    take_general_open_after_kept_tick_row mem laws base net bytes sy ce effective effective
-      hdec hseg hign hfind0 hclk htick' hslot2 hopen harr hfinal
-  refine ⟨rows_final, htake, hcntF.trans ecnt0, hatF, fun j hj => ?_⟩
-  rw [hotherF j hj]
-  show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
-  rw [eread0]; simp only [hj, ↓reduceIte]
-
-/-- Closed-row (`<RST>`) counterpart of `take_general_open_fixed_row`. -/
-theorem take_general_open_fixed_closed
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (base : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (effective : U64)
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {at_ : Usize} {row final : conn.Conn Bf Rn}
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hign : syn_ignored sg.flags sy net = ok false)
-    (hfind : Tcp.find_for mem base net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some at_))
-    (hslot : SlotSome mem base at_ row)
-    (hopen : IsOpenDataState row.state)
-    (hclk_le : base.clock.val ≤ effective.val)
-    (hfar : effective.val < seq.FAR.val)
-    (hfixed : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row)
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key base.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed) :
-    ∃ rows_final, Tcp.take_general mem base net bytes sy ce effective =
-        ok (.Row at_, { base with
-          clock := effective
-          rows := rows_final
-          reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
-          advice_owed := row.retrans.negative_advice_owed || base.advice_owed }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final at_ = ok (some final) ∧
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) := by
-  have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
-    rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_of_lt effective (by
-      have hmax : U64.max = 18446744073709551615 := U64.max_eq
-      have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-      omega)]
-    by_cases hgt : effective > base.clock
-    · simp only [hgt, ↓reduceIte]
-    · have hnotlt : ¬ (base.clock.val < effective.val) := hgt
-      have heq : base.clock = effective := UScalar.eq_of_val_eq (by omega)
-      simp only [hgt, ↓reduceIte]
-      rw [← heq]
-  have hfind0 : Tcp.find_for mem { base with clock := effective } net
-      decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerFindFor.find_for_same hfind rfl
-  obtain ⟨n0, hcnt0, hlt0, hr0⟩ := hslot
-  obtain ⟨o0, back0, hrd0, hmut0⟩ := laws.rows.1 base.rows at_
-  rw [hr0] at hrd0
-  obtain rfl := TcpLayerArrive.ok_inj hrd0
-  have htick := tick_row_for_take_spec mem { base with clock := effective } at_ effective
-    row row back0 hmut0 hfixed
-  have htick' : Tcp.tick_row_for_take mem { base with clock := effective } at_ effective =
-      ok (false, raiseFlags row { base with clock := effective, rows := back0 (some row) }) := by
-    rcases open_cases hopen with hs | hs | hs | hs <;> simp only [hs] at htick ⊢ <;> exact htick
-  let s2 : Tcp M Bf Rn Rw Ow := raiseFlags row { base with clock := effective, rows := back0 (some row) }
-  obtain ⟨ecnt0, eread0⟩ := laws.rows.2.1 base.rows at_ row back0 hmut0 row
-  have hslot2 : SlotSome mem s2 at_ row := by
-    refine ⟨n0, ?_, hlt0, ?_⟩
-    · exact ecnt0.trans hcnt0
-    · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = ok (some row)
-      rw [eread0]; simp
-  obtain ⟨rows_final, htake, hcntF, hatF, hotherF⟩ :=
-    take_general_open_after_kept_tick_closed mem laws base net bytes sy ce effective effective
-      hdec hseg hign hfind0 hclk htick' hslot2 hopen harr hfinal
-  refine ⟨rows_final, htake, hcntF.trans ecnt0, hatF, fun j hj => ?_⟩
-  rw [hotherF j hj]
-  show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
-  rw [eread0]; simp only [hj, ↓reduceIte]
 
 end Helpers
 
@@ -644,6 +491,4 @@ end DataStillDue
 /-! ## Axiom checks -/
 
 #print axioms rowTick_of_tickRun_fixed
-#print axioms take_general_open_fixed_row
-#print axioms take_general_open_fixed_closed
 end TcpLayerTopDataCloseDueCompose

@@ -77,7 +77,7 @@ theorem syn_sent_or_cookie {past later : List (CallsEv Message)}
     (down : sent ∈ segmentsOf e.down) (syn : SynBetween pair sent) :
     ∃ k : Nat, (∃ who x tx more, (toHostLog later)[k]? = some (.conn who x) ∧ x.pair = some pair ∧ x.ev = .entry (.sent tx more) ∧
         tx.seg.header = parseHeader sent.2.2) ∨
-      ∃ t a reply, (toHostLog later)[k]? = some (.cookie t a reply) ∧ a.pair = pair := by
+      ∃ t a diffserv reply, (toHostLog later)[k]? = some (.cookie t a diffserv reply) ∧ a.pair = pair := by
   obtain ⟨_, run⟩ : ∃ last, owedFrom owed later = some last := by
     unfold owedState at before after
     rw [owedFrom_append, before] at after
@@ -124,10 +124,10 @@ theorem syn_sent_or_cookie {past later : List (CallsEv Message)}
       cases List.mem_singleton.mp down
       obtain ⟨-, -, -, -, form⟩ := answer
       cases form.2.2.2.2.1.symm.trans (reply_pair ok syn).1
-  | cookie _ a reply =>
-    obtain ⟨-, -, ok, -, -, -, -, _, _, -, -, form⟩ := rule
+  | cookie _ a _ reply =>
+    obtain ⟨-, -, ok, -, -, -, -, _, _, -, -, form, -⟩ := rule
     cases List.mem_singleton.mp down
-    exact .inr ⟨_, a, reply, place, (reply_pair ok syn).2 form.ports.1 form.ports.2⟩
+    exact .inr ⟨_, a, _, reply, place, (reply_pair ok syn).2 form.ports.1 form.ports.2⟩
   | _ => cases gives
 
 /-- **A SYN that goes down between the sockets of an OPEN is on the record of the OPEN**, while the record holds the
@@ -148,7 +148,7 @@ theorem syn_on_record {past later : List (CallsEv Message)}
       (toHostLog (past ++ later))[(toHostLog past).length + k]? = some ev := by
     rw [toHostLog_append, List.getElem?_append_right (Nat.le_add_right ..), Nat.add_sub_cancel_left, place]
   obtain ⟨named, held_⟩ := holds _ (Nat.le_add_right _ k)
-  rcases came with ⟨who, x, tx, more, place, ends, ev, header⟩ | ⟨_, a, _, place, rfl⟩
+  rcases came with ⟨who, x, tx, more, place, ends, ev, header⟩ | ⟨_, a, _, _, place, rfl⟩
   · by_cases own : who = nm
     · exact ⟨x, tx, more, own ▸ List.mem_of_getElem? (at_ place), ev, header⟩
     · rcases holds_of_syn reads (at_ place) ev (header ▸ syn.syn : tx.seg.header.flags.syn = true) ends with there | there

@@ -4,7 +4,7 @@ import TcpLayer.Effect.Seq.Reached
 
 /-! # `Tcp::tick_row_for_take`, the one place proofs read it
 
-`tick_row_for_take` is the tick `take_general` runs on the row a segment is
+`tick_row_for_take` is the tick `takeGeneral` runs on the row a segment is
 for before the segment arrives: it reads the row at `at_`, moves the row's
 clock to `max row.now now`, runs `Conn::tick` when the row's wake is reached
 (or at `now = FAR` with a TIME-WAIT deadline at `FAR`), writes the row back,

@@ -36,7 +36,7 @@ set_option autoImplicit false
 
 namespace TcpLayerQueue
 
-open TcpLayerTopInv (OwedRing)
+open TcpLayerTopInv (OwedRing owedAt ringAt)
 
 open TcpLayerArrive (bind_ok_inv ok_inj add_ok sub_ok)
 open TcpLayerAcceptable (ok_of_spec)

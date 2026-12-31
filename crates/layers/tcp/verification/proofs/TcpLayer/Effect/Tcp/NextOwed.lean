@@ -1,13 +1,13 @@
 import CoreProofs.Lemmas.Loop.Admissible
 import FictionetLayerTcp.Groups.Tcp_next_owed_loop
-import TcpLayer.Effect.Tcp.FollowsSameHost
+import TcpLayer.Effect.Tcp.FollowsSamePath
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Effect.Tcp.OwedWithin
 
 /-! # `Tcp::next_owed`, the one place proofs read it
 
-Chooses the first owed reply that does not wait. A reply to the remote address
-of an earlier one waits with that one. -/
+Chooses the first owed reply that does not wait. A reply on the path of an
+earlier one waits with that one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -19,30 +19,30 @@ namespace TcpEffect
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- Each reply from the chosen one on to the one that `behind` chooses goes to the remote address of an earlier one. -/
+/-- Each reply from the chosen one on to the one that `behind` chooses is on the path of an earlier one. -/
 structure PassesOver (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (behind : Usize) : Prop where
   ahead : (chosenOwed s).val ≤ (chosenOwed ({ s with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val
   inside : (chosenOwed s).val ≤ s.owed_len.val →
     (chosenOwed ({ s with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val ≤ s.owed_len.val
   follow : ∀ nth : Usize, (chosenOwed s).val ≤ nth.val →
     nth.val < (chosenOwed ({ s with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val →
-    Tcp.follows_same_host mem s nth = ok true
+    Tcp.follows_same_path mem s nth = ok true
 
 theorem PassesOver.refl (s : Tcp M Bf Rn Rw Ow) : PassesOver mem s s.owed_behind :=
   ⟨le_rfl, id, fun _ low high => absurd high (Nat.not_lt.mpr low)⟩
 
 /-- The chosen reply is passed over, and then others. -/
 theorem PassesOver.step {s : Tcp M Bf Rn Rw Ow} {behind : Usize} (below : chosenOwed s < s.owed_len)
-    (follows : Tcp.follows_same_host mem s (chosenOwed s) = ok true)
+    (follows : Tcp.follows_same_path mem s (chosenOwed s) = ok true)
     (rest : PassesOver mem { s with owed_behind := chosenOwed s } behind) : PassesOver mem s behind := by
   have set_ : s.deferred_mask &&& DEFERRED_OWED ≠ 0#u8 := fun clear =>
-    absurd (Tcp.follows_same_host_behind follows) (by rw [chosenOwed_first clear]; exact Nat.lt_irrefl 0)
+    absurd (Tcp.follows_same_path_behind follows) (by rw [chosenOwed_first clear]; exact Nat.lt_irrefl 0)
   have next : (chosenOwed ({ s with owed_behind := chosenOwed s } : Tcp M Bf Rn Rw Ow)).val = (chosenOwed s).val + 1 :=
     chosenOwed_behind set_ (Nat.lt_of_lt_of_le below (by scalar_tac))
   refine ⟨(Nat.le_succ _).trans (next.ge.trans rest.ahead), fun _ => rest.inside (next.trans_le below), fun nth low high => ?_⟩
   rcases Nat.eq_or_lt_of_le low with same | past
   · rwa [← UScalar.eq_of_val_eq same]
-  · exact Tcp.follows_same_host_same (a := { s with owed_behind := chosenOwed s }) (b := s) rfl rfl
+  · exact Tcp.follows_same_path_same (a := { s with owed_behind := chosenOwed s }) (b := s) rfl rfl
         (rest.follow nth (next.trans_le past) high)
 
 /-- What `next_owed` answers: the length of the reply it chose, or that every
@@ -52,7 +52,7 @@ inductive NextOwedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow
   | chosen {behind : Usize} {reply : Owed}
       (below : chosenOwed ({ s with owed_behind := behind } : Tcp M Bf Rn Rw Ow) < s.owed_len)
       (passed : PassesOver mem s behind)
-      (alone : Tcp.follows_same_host mem { s with owed_behind := behind }
+      (alone : Tcp.follows_same_path mem { s with owed_behind := behind }
         (chosenOwed ({ s with owed_behind := behind } : Tcp M Bf Rn Rw Ow)) = ok false)
       (read : Tcp.owed_at mem s (chosenOwed ({ s with owed_behind := behind } : Tcp M Bf Rn Rw Ow)) = ok reply) :
       NextOwedRun mem s (some (wireLen reply))
@@ -65,7 +65,7 @@ inductive NextOwedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow
 /-- The answer and the host's fields, as the loop gives them. -/
 private def parts (answer : Option Usize) (s : Tcp M Bf Rn Rw Ow) :=
   (answer, s.rows, s.owed, s.owed_start, s.owed_len, s.owed_behind, s.key, s.cookies,
-    s.cookie_sent_at, s.cookie_ack_mtu, s.generation, s.turn, s.prepared, s.built, s.reports_owed,
+    s.cookie_sent_at, s.generation, s.turn, s.prepared, s.built, s.reports_owed,
     s.advice_owed, s.too_big, s.device_mtu, s.micros, s.deferred_mask, s.deferred_at,
     s.text_untimed, s.clock, s.flows)
 
@@ -124,7 +124,7 @@ private theorem loop_rows (table : Rw) : ∀ (s : Tcp M Bf Rn Rw Ow) r, Tcp.next
     · rename_i below
       rw [bind_ok] at run
       obtain ⟨follows, asked, run⟩ := Library.bind_ok_inv run
-      rw [ite_eq_left below, bind_ok, Tcp.follows_same_host_same (a := s)
+      rw [ite_eq_left below, bind_ok, Tcp.follows_same_path_same (a := s)
         (b := { s with rows := table }) rfl rfl asked, bind_ok]
       split at run
       · rename_i wait; rw [ite_eq_left wait]; exact ih _ _ run
@@ -155,7 +155,7 @@ variable {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- The reply it chose is the first that was not deferred, and none before it
-goes to its address. -/
+takes its path. -/
 theorem NextOwedRun.reply {len : Usize} (ring : OwedRing lw s)
     (run : NextOwedRun mem s (some len) s') :
     ∃ reply, ChosenReply lw s' reply ∧ len = wireLen reply := by
@@ -163,7 +163,7 @@ theorem NextOwedRun.reply {len : Usize} (ring : OwedRing lw s)
   | @chosen behind reply below _ alone read =>
     have here := Tcp.owedAt_of_owed_at ring below read
     refine ⟨reply, ⟨below, here, fun earlier lt other at_ same => ?_⟩, rfl⟩
-    obtain ⟨_, asked, means⟩ := Tcp.follows_same_host_spec
+    obtain ⟨_, asked, means⟩ := Tcp.follows_same_path_spec
       (s := { s with owed_behind := behind }) ⟨ring.start_lt, ring.len_le⟩ below here
     obtain rfl := Library.ok_inj (alone.symm.trans asked)
     exact Bool.false_ne_true (means.mpr ⟨earlier, lt, other, at_, same⟩)
@@ -185,7 +185,7 @@ theorem Tcp.next_owed_first (ring : OwedRing lw s) (some_ : 0 < s.owed_len.val)
   obtain rfl := Option.some.inj (same.symm.trans read)
   rw [fictionet_layer_tcp.Tcp.next_owed, Tcp.next_owed_loop, Tcp.chosen_owed_eq, bind_ok,
     chosenOwed_first clear, ite_eq_left (show (0#usize) < s.owed_len from some_), bind_ok,
-    Tcp.follows_same_host_first ring some_, bind_ok]
+    Tcp.follows_same_path_first ring some_, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte,
     Tcp.owed_at_congr mem (a := { s with prepared := .Reset }) (b := s) rfl rfl, at_, bind_ok,
     owed_wire_len_eq]
@@ -204,7 +204,7 @@ theorem Tcp.next_owed_total (ring : OwedRing lw s) :
     split
     · rename_i below
       obtain ⟨reply, at_, here⟩ := Tcp.owed_at_spec ring below
-      obtain ⟨found, asked, means⟩ := Tcp.follows_same_host_spec ring below here
+      obtain ⟨found, asked, means⟩ := Tcp.follows_same_path_spec ring below here
       rw [bind_ok, asked, bind_ok]
       cases found with
       | false =>

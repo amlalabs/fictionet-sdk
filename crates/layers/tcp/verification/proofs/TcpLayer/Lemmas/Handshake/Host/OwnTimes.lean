@@ -57,16 +57,16 @@ theorem mem_toHostLog_of_own_time {recvCap : Nat → Usize} {key : Std.Array U8 
         change (some t0 : Option Nat) = some tb at htb; exact htb
       · obtain ⟨ce, hce, htce⟩ := ih hrest_own hmem
         exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
-    | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _ | deferred _ _ | pullReport _ _ _ | clockTick _
+    | flushAbort _ _ | sendReply _ _ _ _ _ | sendConnReply _ _ _ _ _ | deferred _ _ | pullReport _ _ _ | clockTick _
     | droppedReply _ | resolution _ =>
       simp only [toHostLog] at hb
       obtain ⟨ce, hce, htce⟩ := ih hrest_own hb
       exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
     | closedOwe _ _ _ _ => exact False.elim (by cases he_own.1)
-    | cookieOwe _ _ _ _ => exact False.elim (by cases he_own.1)
+    | cookieOwe _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | listenOwe _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | connRstOwe _ _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
-    | unsentReply _ _ _ _ _ => exact False.elim (by cases he_own.1)
+    | unsentReply _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentConnReply _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentSeg _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | pathLimited _ _ _ _ _ _ => exact False.elim (by cases he_own.1)

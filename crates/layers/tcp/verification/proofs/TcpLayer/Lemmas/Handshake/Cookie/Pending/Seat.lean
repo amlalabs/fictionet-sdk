@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Pending.Urgent
 /-!
 # The final record of a seated cookie confirmation owes nothing pending
 
-RFC 4987 §3.6 with RFC 9293 §3.10.7.4: one `take_general` seats the
+RFC 4987 §3.6 with RFC 9293 §3.10.7.4: one `takeGeneral` seats the
 connection a cookie <ACK> confirms on a LISTEN row and gives the seated
 SYN-RECEIVED row the <ACK>. The record's final log (`openOf`) is the
 listener's log, the rebuilt <SYN> and <SYN,ACK>, the <ACK> and its reactions

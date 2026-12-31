@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 
 /-! # `ConfirmQuiet` read on the host a call starts from
 
-`take_general` runs `open_cookie_listener` on the host its clock step and the
+`takeGeneral` runs `open_cookie_listener` on the host its clock step and the
 found row's tick left. Neither changes the host's cookie codec, so whether the
 hook can seat is read on the host the call starts from (`of_cookies`,
 `after_tick`), where the relation names the key.

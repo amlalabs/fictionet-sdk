@@ -26,7 +26,6 @@ import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Arrive.Text.NoText
 
-import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec

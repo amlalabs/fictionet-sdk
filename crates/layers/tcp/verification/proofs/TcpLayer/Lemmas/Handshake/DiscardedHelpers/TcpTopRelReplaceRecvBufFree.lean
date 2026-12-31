@@ -59,8 +59,8 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 Completes `ArriveObl` for EVERY `Upward (.Transport proto dg)` whose bytes fail
 TCP decoding (`segment.decode net bytes = ok (.Err decErr)`), including:
-* `ce = true` (`Tcp.take_with_ce` → `Tcp.take_general` → `Arrived.Dropped`, state unchanged up to clock)
-* `ce = false` slow-path fallthrough (`Tcp.take` → `Tcp.take_general` → `Arrived.Dropped`)
+* `ce = true` (`Tcp.take` → `TcpEffect.takeGeneral` → `Arrived.Dropped`, state unchanged up to clock)
+* `ce = false` slow-path fallthrough (`Tcp.take` → `TcpEffect.takeGeneral` → `Arrived.Dropped`)
 * `ce = false` fast-path pure-ACK (`text = 0`) bad-checksum rejection (`Arrived.Dropped`, rows unchanged)
 * `ce = false` fast-path data (`text > 0`) speculative `ring.Ring.copy_into_free` + bad-checksum
   rejection (`Arrived.Dropped`, touching ONLY free bytes of `row.recv_buffer.storage` while

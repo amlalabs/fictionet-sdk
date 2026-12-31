@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Top.Join.NamesStart
 import TcpLayer.Top.Join.ResolutionTrace
 import TcpLayer.Top.Join.TooBigFrame
+import TcpLayer.Inv.OrphansShut
 
 /-! The constructor and local notifications for the open TCP join. -/
 
@@ -24,7 +25,7 @@ theorem OpenResolutionRel.start {s : Tcp M Bf Rn Rw Ow}
     OpenResolutionRel mem laws config key cookieKey deviceMtu s [] [] :=
   ⟨initial, .start fun i row ⟨_, _, _, read⟩ => (untagged i row read).2,
     _, ResolutionTrace.empty, rfl, WaitersAccounted.empty fun i row ⟨_, _, _, read⟩ =>
-      (untagged i row read).1, .nil, List.forall_mem_nil _, fun _ _ _ named => (nomatch named)⟩
+      (untagged i row read).1, .nil, List.forall_mem_nil _, fun _ _ _ named => (nomatch named), .start initial.host_queue⟩
 
 variable {settled : Nat → Nat → Prop}
 
@@ -33,9 +34,9 @@ theorem OpenResolutionRelOf.with_too_big {s : Tcp M Bf Rn Rw Ow}
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (next : Option fictionet_interface_datagrams.TooBig) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled { s with too_big := next } log h := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips, leads⟩ := related
   exact ⟨base.with_too_big next, { named with }, waits, trace, agrees,
-    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl) (.of_rows rfl), lost, skips⟩
+    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl) (.of_rows rfl), lost, skips, { leads with }⟩
 
 theorem tcp_resolution_failed {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     (now : U64) (token : U128) (nonzero : token ≠ 0#u128)

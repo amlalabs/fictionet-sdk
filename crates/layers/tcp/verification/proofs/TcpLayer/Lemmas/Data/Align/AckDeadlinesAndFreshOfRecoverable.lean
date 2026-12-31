@@ -113,7 +113,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
           | ignored _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | discarded _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
-          | cookie _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | cookie _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | cookieHeld _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | dropped _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
         | queueReport n t0 rep =>
@@ -137,7 +137,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
             · exact ih hr hown_r hfrom_r
           · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
         | closedOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | cookieOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | cookieOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | listenOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | abortOwe _ _ _ _ _ | release _ _ _ =>
@@ -155,7 +155,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
                 subst hte
                 exact he_from t0 rfl
           · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
-        | unsentReply _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | unsentReply _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unsentConnReply _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unsentSeg _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | pathLimited _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
@@ -164,7 +164,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
         | hostRefused _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
         | localSetting _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
         | upperRefusal _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
-        | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
+        | flushAbort _ _ | sendReply _ _ _ _ _ | sendConnReply _ _ _ _ _
         | deferred _ _ | pullReport _ _ _ | clockTick _ | droppedReply _ | resolution _ =>
           simp only [toHostLog] at h; exact ih h hown_r hfrom_r
     exact hmem_ext ext hx hown hfrom

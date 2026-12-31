@@ -94,7 +94,7 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
   · rw [TcpLayerTopFrame.appendOwn_entries]
     exact pending
   · rw [TcpLayerTopFrame.appendOwn_entries]
-    exact .snoc_release matched.settings_reads.2.2.2
+    exact .snoc_release matched.settings_reads.2.2.2.1
 
 /-- Releasing an existing FIN-WAIT-2 row arms the deadline at that release. -/
 theorem release_finWait2_arming {l : List (CallsEv Msg)} {nm : Nat}
@@ -150,7 +150,7 @@ theorem release_finWait2_arming {l : List (CallsEv Msg)} {nm : Nat}
       rw [last, List.take_length, protocol]
       exact ⟨waiting, matched.not_ended⟩
   · rw [logEq, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-    exact matched.settings_reads.2.2.2.symm
+    exact matched.settings_reads.2.2.2.1.symm
   · rw [nativeRto, logEq, max_eq_left (Nat.le_of_lt earlier), rtoAtReaction, lastReaction]
     rw [List.take_of_length_le (by simp)]
     rw [TcpLayerTopHandshakeStatusSet.rtoAfter_snoc_user _ _ _ _ _ (by decide)]
@@ -181,9 +181,9 @@ theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : 
           dsimp only
           split <;> rfl
     case orphan_release =>
-      intro _ _ _ _
+      intro _ _ _
       rw [TcpLayerTopFrame.appendOwn_entries, ← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      exact .snoc_release matched.settings_reads.2.2.2
+      exact .snoc_release matched.settings_reads.2.2.2.1
     case listen_sync =>
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
       exact fun listening => (notListen listening).elim
@@ -332,7 +332,7 @@ private theorem release_prefix_step
   have nameEq : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId; rw [owned.1]
   have step := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (s' := after)
-    (hs'_ck := by simpa only [stepped] using write.cookies) (hs'_am := by simpa only [stepped] using write.cookie_ack_mtu) (hs'_dev := by simpa only [stepped] using write.device_mtu)
+    (hs'_ck := by simpa only [stepped] using write.cookies) (hs'_dev := by simpa only [stepped] using write.device_mtu)
     (xs := [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))])
     now clock nm.row row { row with now := clock } .release rel reads rows nb due clockEq slot
     notClosed owned.2
@@ -363,7 +363,7 @@ private theorem release_prefix_step
       refine ⟨release_same_state_match (rmi_now old rfl clock earlier) notListen bounds obligations, ?_⟩
       rw [appended]
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      exact .snoc_release old.settings_reads.2.2.2)
+      exact .snoc_release old.settings_reads.2.2.2.1)
     rfl (fun _ _ _ => .inr)
     (by simpa only [stepped] using write.generation)
   obtain ⟨atTime, host, related, witness⟩ := step
@@ -570,7 +570,7 @@ private theorem rel_of_release_close
   have observed := release_log_observation nm data rel.kept (t := t) (tail := []) (by simp) (by simp)
   exact TcpLayerTopCloseFrame.frame_with laws config host reads rows nb due
     (step_same host.clock_inv rows (Nat.le_refl _))
-    ⟨hostLog, owed, reported, defer, nd, fun _ => rel.clock_inv.owed_resets.append (.one trivial),
+    ⟨hostLog, owed, reported, defer, nd, fun _ => rel.clock_inv.log_owes.append (.of_none rfl),
       fun _ => (·.of_prefix.append)⟩
     (host.clock_inv.clock_eq.trans sameLatest.symm) host.clock_inv.clock_lt_far
     (observed.kept ⟨⟨cs, by rwa [hostLog], rows.timers_kept.of_prefix.append⟩, ⟨_, owed.trans resets⟩, ⟨_, reported.trans reports⟩, nd,

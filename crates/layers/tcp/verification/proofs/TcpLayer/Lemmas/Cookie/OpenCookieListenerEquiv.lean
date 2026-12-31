@@ -36,8 +36,6 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
       TcpRowsEquiv mem a' b' := by
   have cookies : a.cookies = b.cookies := hobs.cookies
   have sentAt : a.cookieSentAt = b.cookieSentAt := hobs.cookieSentAt
-  have cm : TcpEffect.confirmMtu a mtu = TcpEffect.confirmMtu b mtu := by
-    unfold TcpEffect.confirmMtu; rw [hobs.cookie_ack_mtu]
   have sameRow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j := hobs.row
   have quietA : TcpEffect.OpenCookieListenerRun mem a at_ network decoded sg syns now mtu a →
@@ -54,10 +52,10 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
       (cookie_of_congr cookies sentAt cookie))
   | noRoute key bits slot state readEnds cookie route =>
     exact quietA (.noRoute (cookies.trans key) bits ((sameRow at_).trans slot) state readEnds
-      (cookie_of_congr cookies sentAt cookie) (cm ▸ route))
+      (cookie_of_congr cookies sentAt cookie) route)
   | synIgnored key bits slot state readEnds cookie route ignored =>
     exact quietA (.synIgnored (cookies.trans key) bits ((sameRow at_).trans slot) state readEnds
-      (cookie_of_congr cookies sentAt cookie) (cm ▸ route) ignored)
+      (cookie_of_congr cookies sentAt cookie) route ignored)
   | vacant key bits slot state readEnds cookie route admitted slotMut =>
     exfalso
     obtain ⟨o, back, read, write⟩ := laws.rows.1 b.rows at_
@@ -81,8 +79,8 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨countB, rowsB⟩ := laws.rows.2.1 b.rows at_ listener back slotMut written
     refine ⟨{ a with rows := backA (some written) },
       TcpEffect.open_cookie_listener_of_run mem (.seated (cookies.trans key) bits
-        ((sameRow at_).trans slot) state readEnds (cookie_of_congr cookies sentAt cookie) (cm ▸ route)
-        admitted writeA (cm ▸ acceptSyn) room seatIss synAckEnd),
+        ((sameRow at_).trans slot) state readEnds (cookie_of_congr cookies sentAt cookie) route
+        admitted writeA acceptSyn room seatIss synAckEnd),
       TcpLayerTopHandshakeSynRecvDue.tcpRowsEquiv_with_rows hobs
         (countA.trans (hobs.count.trans countB.symm)) fun j => ?_⟩
     rw [rowsA j, rowsB j]

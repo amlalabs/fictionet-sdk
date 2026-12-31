@@ -38,7 +38,7 @@ theorem receive_answer (rows : RowsInv mem laws config key cookieKey deviceMtu s
       (receiveRefusal row = none →
         ∃ n, answer = .Received n ∧ n.val = min count.val row.recv_buffer.len.val)) := by
   have holds := slot.choose_spec.2.2
-  obtain ⟨given, after, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, found⟩ :=
+  obtain ⟨given, after, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, found⟩ :=
     TcpLayerTopDataUser.tcp_host_receive_spec mem laws t now who count (by
       intro other read
       rw [same, holds] at read

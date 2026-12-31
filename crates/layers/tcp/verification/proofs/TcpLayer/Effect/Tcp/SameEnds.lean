@@ -1,39 +1,29 @@
 import FictionetLayerTcp.Groups.same_ends
 
-/-! # `same_ends`, the one place proofs read it
+/-! # `same_addresses` and `same_ends`, the one place proofs read them
 
-Whether two ends are the same pair of sockets.
+They compare the addresses of two networks, and two ends of a connection. -/
 
-`same_ends_eq` states the call as the translation writes it. It is the only
-proof that unfolds `fictionet_layer_tcp.same_ends`.
--/
-
-open Aeneas Aeneas.Std Result ControlFlow Error
+open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- `same_ends` as the translation writes it. -/
-theorem same_ends_eq
-    (a : conn.Ends) (b : conn.Ends) :
-    fictionet_layer_tcp.same_ends a b =
-      ((do
-      if (a.local_port != b.local_port) || (a.remote_port != b.remote_port)
-      then ok false
-      else
-        match a.network with
-        | fictionet_proto_tcp.segment.Network.V4 s1 d1 =>
-          match b.network with
-          | fictionet_proto_tcp.segment.Network.V4 s2 d2 =>
-            ok ((s1 = s2) && (d1 = d2))
-          | fictionet_proto_tcp.segment.Network.V6 _ _ => ok false
-        | fictionet_proto_tcp.segment.Network.V6 s1 d1 =>
-          match b.network with
-          | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
-          | fictionet_proto_tcp.segment.Network.V6 s2 d2 =>
-            ok ((s1 = s2) && (d1 = d2))
-      ) : Result Bool) := rfl
+theorem same_addresses_spec (a b : fictionet_proto_tcp.segment.Network) :
+    ∃ same, same_addresses a b = ok same ∧ (same = true ↔ a = b) := by
+  unfold same_addresses
+  cases a <;> cases b <;> exact ⟨_, rfl, by simp⟩
+
+theorem same_ends_spec (a b : conn.Ends) : ∃ same, same_ends a b = ok same ∧ (same = true ↔ a = b) := by
+  obtain ⟨na, la, ra⟩ := a
+  obtain ⟨nb, lb, rb⟩ := b
+  obtain ⟨same, run, is⟩ := same_addresses_spec na nb
+  unfold same_ends
+  by_cases ports : la = lb ∧ ra = rb
+  · exact ⟨same, by simp [ports, run], by simp [ports, is]⟩
+  · exact ⟨false, by rw [ite_eq_left (by simp only [Bool.or_eq_true, bne_iff_ne]; tauto)],
+      ⟨nofun, fun all => absurd (conn.Ends.mk.inj all).2 ports⟩⟩
 
 end TcpEffect

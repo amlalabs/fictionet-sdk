@@ -351,6 +351,7 @@ def TcpRowKept.plainLeaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext
   let enabled := [row, ``fictionet_layer_tcp.conn.Incarnation.ecn, ``fictionet_layer_tcp.conn.EcnState.enabled]
   let agreed := [row, ``fictionet_layer_tcp.conn.Incarnation.agreed, ``fictionet_layer_tcp.conn.Agreed.ecn]
   let hop := [settings, ``fictionet_layer_tcp.conn.Settings.hop_limit]
+  let listener := [settings, ``fictionet_layer_tcp.conn.Settings.listener_tos]
   let reset := [``fictionet_layer_tcp.conn.Conn.reset]
   let olds ← [(offers, ``TcpRowKept.PlainRow.offers), (enabled, ``TcpRowKept.PlainRow.enabled),
     (agreed, ``TcpRowKept.PlainRow.agreed)].mapM fun (read, fact) => return (← TcpRowKept.field b read, fact)
@@ -364,8 +365,9 @@ def TcpRowKept.plainLeaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext
       else
         let some (_, fact) ← olds.findM? fun (y, _) => withReducible (isDefEq x y) | return false
         facts := facts.push (← mkAppM fact #[was])
-    unless ← withReducible (isDefEq (← TcpRowKept.field a hop) (← TcpRowKept.field b hop)) do return false
-    facts := facts.push (← mkAppM ``TcpRowKept.PlainRow.lives #[was])
+    for (read, fact) in [(hop, ``TcpRowKept.PlainRow.lives), (listener, ``TcpRowKept.PlainRow.listener)] do
+      unless ← withReducible (isDefEq (← TcpRowKept.field a read) (← TcpRowKept.field b read)) do return false
+      facts := facts.push (← mkAppM fact #[was])
     let owes ← TcpRowKept.field a reset
     if ← withReducible (isDefEq owes (mkConst ``fictionet_layer_tcp.conn.Reset.None)) then
       facts := facts.push (mkConst ``TcpRowKept.PlainReset.none_)

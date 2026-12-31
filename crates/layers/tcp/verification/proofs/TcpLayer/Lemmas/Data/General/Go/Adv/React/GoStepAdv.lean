@@ -139,7 +139,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
-    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    -- what `Tcp.take` furnishes and `GoStep` does traffic not carry
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -305,7 +305,7 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
-    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    -- what `Tcp.take` furnishes and `GoStep` does traffic not carry
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -472,7 +472,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     -- the ACK `arrive_ack_with` selects advances SND.UNA
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hadv : c.send.una.val < ack.val)
-    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    -- what `Tcp.take` furnishes and `GoStep` does traffic not carry
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hnet : network inc.pair = some net)
     (m : RecvMore) (hlocal : m.localAddress = net.localAddress)

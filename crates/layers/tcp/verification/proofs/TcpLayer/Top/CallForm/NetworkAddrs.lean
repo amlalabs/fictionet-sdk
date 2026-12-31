@@ -15,4 +15,9 @@ def remoteAddrOf : fictionet_proto_tcp.segment.Network → AddressesRoutes.Addre
   | .V4 _ r => .v4 r.bv
   | .V6 _ r => .v6 r.bv
 
+/-- Two networks with the same two addresses are one. -/
+theorem network_ext {a b : fictionet_proto_tcp.segment.Network} (local_ : localAddrOf a = localAddrOf b)
+    (remote : remoteAddrOf a = remoteAddrOf b) : a = b := by
+  cases a <;> cases b <;> simp_all [localAddrOf, remoteAddrOf, Aeneas.Std.UScalar.eq_equiv_bv_eq]
+
 end TcpLayerTop

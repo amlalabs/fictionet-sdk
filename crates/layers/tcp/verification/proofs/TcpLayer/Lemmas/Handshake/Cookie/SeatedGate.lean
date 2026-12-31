@@ -8,7 +8,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 /-!
 # The reset gate on the row a cookie confirmation seats
 
-After `open_cookie_listener` seats the connection, `take_general` reads the
+After `open_cookie_listener` seats the connection, `takeGeneral` reads the
 reset gate `row_would_owe_reset` on the seated row before it takes the
 confirmation (only when the owed ring is full).
 

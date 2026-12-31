@@ -54,7 +54,8 @@ theorem NamesOk.named {settled : Nat → Nat → Prop} {s : Tcp M Bf Rn Rw Ow} {
 abbrev HoldersKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
   RowsRel mem fun _ => HeldAs
 
-theorem RowsKept.holders {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) :
+theorem RowsKept.holders {opens : conn.Ends → Prop} {before after : Tcp M Bf Rn Rw Ow}
+    (kept : RowsKept mem before after opens) :
     HoldersKept mem before after :=
   kept.mono fun _ _ _ same => same.toHeldAs
 

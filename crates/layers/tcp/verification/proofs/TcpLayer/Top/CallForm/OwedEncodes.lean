@@ -491,11 +491,12 @@ structure QueueMatch {mem : memory.Memory M Bf Rn Rw Ow}
   entry : ∀ (k : Nat) (hk : k < q.length),
     let idx := (s.owed_start.val + k) % cap
     let o := (lw.view s.owed).val[idx]'(by show idx < (lw.view s.owed).length; rw [cap_eq]; exact Nat.mod_lt _ cap_pos)
-    ∃ a r bs, q[k] = .reply a r bs ∧
+    ∃ a diffserv r bs, q[k] = .reply a diffserv r bs ∧
       r = owedSentSeg o ∧
       bs = owedBytes o ∧
       a.destination = localAddrOf o.ends.network ∧
-      a.source = remoteAddrOf o.ends.network
+      a.source = remoteAddrOf o.ends.network ∧
+      o.tos.val = 4 * diffserv
   /-- Every queued item is a reset: it carries no MSS option (a closed port owes no cookie). -/
   syn_mss : ∀ (k : Nat), k < q.length → ∀ o : Owed,
     (lw.view s.owed).val[(s.owed_start.val + k) % cap]? = some o → o.syn_mss = 0#u16

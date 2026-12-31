@@ -500,6 +500,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (none_ := quiet_keeps_none sized)
+    (unanswered := by generalize reported = told, passiveHardIcmpAbandon row = left; cases told <;> cases left <;> rfl)
     (ie := cE) (cn := d)
     (timer := .none (passiveHardIcmpEntries_noTimer _ _ _ _ _))
     (paws := have used := rows.paws_used.of_last matched.in_names prior; ⟨used, used⟩)

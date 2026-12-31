@@ -6,6 +6,7 @@ import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
 import TcpLayer.Effect.Tcp.TakePredictedStateAckDeclined
 import TcpLayer.Effect.Tcp.TakePredictedDeclined
+import TcpLayer.Inv.OrphansShut
 
 /-! Successful header prediction writes only its selected row, through
 the ACK and text operations that preserve its resolution waiter. -/
@@ -46,6 +47,11 @@ private theorem PredictedRows.of_write (laws : TcpStorageLaws mem) {before after
 local macro_rules
   | `(tactic| keeps_front) => `(tactic| assumption)
 
+/-- The row that took the text is held as the row that `kept` speaks of. -/
+local macro "text_moved " live:term " from " kept:term : tactic => `(tactic|
+  (refine Keeps.of_text $live $kept ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+   rfl; rfl; rfl; rfl; receive_moved; keeps_front; rfl; exact fun _ => id; keeps_dial))
+
 open Lean Elab Tactic Meta in
 /-- Follow the already successful operation at the head of the equation.
 Use the smaller row-effect proof at each native row update. -/
@@ -68,12 +74,12 @@ local elab "predict_step " h:ident " from " source:ident
         | (have result := Library.ok_pair_inj $arg
            rw [← result.2]
            refine PredictedRows.of_write $saveTerm $readTerm rfl ?_ (fun opening => (by contradiction : False).elim)
-           first | assumption |
-             (apply Keeps.of_text $(mkIdent `live) (front := ?_) (dial := ?_); assumption; rfl; rfl; rfl; rfl;
-              receive_moved; exact le_rfl; keeps_dial) |
-             (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) |
-             (refine HolderKept.trans ?_ (by assumption)
-              exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id) (by receive_moved)) | keeps_row)))
+           first
+             | assumption
+             | text_moved $(mkIdent `live) from (by assumption)
+             | text_moved $(mkIdent `live) from (.refl _)
+             | (refine HolderKept.trans ?_ (by assumption)
+                exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id) (by receive_moved)))))
     else if headName == ``Bind.bind || headName == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let keep := match operation.getAppFn with
@@ -90,11 +96,10 @@ local elab "predict_step " h:ident " from " source:ident
           obtain ⟨_, step, $h:ident⟩ := Library.bind_ok_inv $arg
           split_pairs
           have kept := $(mkIdent frameName) step
-          have frame : Keeps _ $sourceTerm := kept.trans (by
-            first | assumption |
-            (apply Keeps.of_text $(mkIdent `live) (front := ?_) (dial := ?_); assumption; rfl; rfl; rfl; rfl;
-             receive_moved; exact le_rfl; keeps_dial) |
-            (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) | keeps_row))))
+          have frame : Keeps _ $sourceTerm := kept.trans (by first
+            | assumption
+            | text_moved $(mkIdent `live) from (by assumption)
+            | text_moved $(mkIdent `live) from (.refl _)))))
       else
         let opType ← inferType operation
         if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Sending)).isSome then

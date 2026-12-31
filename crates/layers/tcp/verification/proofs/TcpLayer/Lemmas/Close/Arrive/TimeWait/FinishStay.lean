@@ -41,7 +41,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Reset
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Stay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
@@ -56,7 +56,7 @@ import TcpLayer.Lemmas.Data.Rfc.HostRx.IncOkSnocReceivedHostOffer
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Host.TimeWait
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
@@ -182,7 +182,7 @@ theorem finish_tw_stay
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
   let net' := netSwap (TcpSegmentRfc.netOf net)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   let nmId : Nat := slotRecordId i row
   let xTag : Tagged Msg := { pair := some inc.pair, opens := none, ev := .entry (.received x m) }
   let es : List (CallsEv Msg) := [.host (.conn nmId xTag)]
@@ -395,6 +395,8 @@ theorem finish_tw_stay
   have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
+      case resets => exact (·.append (.of_received fun initial taken =>
+        nomatch initial.symm.trans (hnsyn_i.resolve_right (not_not.mpr taken))))
     · clock_rest
       case clock_lt_far => show now1.val < seq.FAR.val; rw [hnow1_clk]; exact hClk.call_lt_far now
       case non_decreasing =>

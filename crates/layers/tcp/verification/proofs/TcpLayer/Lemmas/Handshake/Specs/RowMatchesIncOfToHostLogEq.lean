@@ -22,6 +22,7 @@ import TcpLayer.Effect.Tcp.ConnectionLoop
 import TcpLayer.Effect.Tcp.ConnectConflicts
 import TcpLayer.Effect.Tcp.ConnectConflictsLoop
 import TcpLayer.Effect.Tcp.Connection
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -230,7 +231,7 @@ private theorem connect_conflicts_loop_spec
             subst hjeq; rw [ho] at hr; cases ok_inj hr
         | some row =>
           dsimp only
-          obtain ⟨b1, hb1, hb1_iff⟩ := same_ends_spec row.incarnation.ends ends
+          obtain ⟨b1, hb1, hb1_iff⟩ := TcpEffect.same_ends_spec row.incarnation.ends ends
           cases hst : row.incarnation.state with
           | Closed | Listen =>
             simp only [bind_ok, hb1, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hi1]

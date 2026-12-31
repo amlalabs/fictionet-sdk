@@ -173,7 +173,7 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case unacked_rx_le => exact seat_unacked_rx_le h
   case stream_closed => exact seat_stream_closed h
   case early_last_newest => exact seat_early_last_newest h
-  case orphan_release => exact fun _ _ hfin _ => absurd (show accepted.send.fin = .None from h.acc.fin) hfin
+  case orphan_release => exact fun _ hfin _ => absurd (show accepted.send.fin = .None from h.acc.fin) hfin
   case ka_owed_rxs_due => exact seat_ka_owed_rxs_due h
   case invalid_ack_sync => exact seat_invalid_ack_sync h
   case passive_binding_sync => exact seat_passive_binding_sync h

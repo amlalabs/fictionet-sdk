@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Handshake.Cookie.TakeMtu
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import TcpLayer.Lemmas.Handshake.Cookie.Path.Arrival
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep
@@ -16,8 +16,7 @@ gives the seated row the <ACK> in the same call. `seat_take`: the row takes it o
 path (`seated_arrival`: no reply, ESTABLISHED), a full owed ring does not
 refuse it (`seated_no_owed_reset`), and the take answers `Row at_` with the
 final row `c'` written back and its report flag noted
-(`take_general_with_mtu_seated_spec`; a confirmation carries no SYN, so the
-row step reads no MTU).
+(`take_general_confirmed_row_spec`).
 
 Native check (`cookie_seat_fact.rs`): in
 every seated confirmation (281,037 to 351,255 per run) the take answers
@@ -58,7 +57,7 @@ theorem lookup_parts {mem : memory.Memory M Bf Rn Rw Ow} {clocked after : Tcp M 
 theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {start clocked after : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
     {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     {row accepted seatedRow : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
@@ -88,7 +87,7 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         (back (some (TcpEffect.cookieSynAckSent seatedRow sent clock))) at_ =
         ok (some (TcpEffect.cookieSynAckSent seatedRow sent clock), back3) ∧
-      Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu =
+      TcpEffect.takeGeneral mem start net bytes syns traffic startNow deviceMtu =
         ok (.Row at_, { ({ after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) } :
             Tcp M Bf Rn Rw Ow) with
           rows := back3 (some c')
@@ -117,21 +116,18 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
   obtain ⟨sack, sackLen, ce', c', arrivesRow, -, opens, -, -, established⟩ :=
     TcpLayerCookieSeatedAck.seated_arrival run.listening accepted' run.seatIss run.synAckEnd acked rfl wf
       (TcpLayerCookieFinal.seated_wake run clock (Nat.le_refl _)) bits hrel after.key decoded bytes fit net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg)
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer c sg)
   -- the take
   obtain ⟨initial, closed, find, tick, select⟩ := lookup_parts lookup
   obtain ⟨present, ecr, marks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  obtain ⟨tos, hop, resetMarks⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.resetMarks_exists
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
   have noReset : Tcp.row_would_owe_reset mem { after with rows := back (some c) } at_ sg = ok false :=
     TcpLayerCookieSeatedAck.seated_no_owed_reset laws run.listening accepted' run.seatIss
       run.synAckEnd bits seatedAt
-  have taken := (TcpLayerCookieTake.take_general_with_mtu_seated_spec mem laws start net bytes syns ce
-    startNow clock deviceMtu decoded sg initial at_ clocked after { after with rows := back (some c) }
-    closed c back3 ends false present ecr advance dec seg ign
-    (TcpLayerCookieListenSplit.noSyn_of_confirmBits bits) marks find tick select confirm write3 st0 readEnds
-    (fun _ => noReset)).2 (fun h => Bool.false_ne_true h.2) .None c' tos hop arrivesRow resetMarks
+  have taken := (TcpLayerTopHandshakeSynRecvTake.take_general_confirmed_row_spec mem laws start net bytes syns traffic
+    startNow clock decoded sg initial at_ clocked after { after with rows := back (some c) }
+    closed c back3 ends false present ecr advance dec seg ign marks
+    find tick select confirm write3 st0 readEnds
+    (fun _ => noReset)).2 (fun h => Bool.false_ne_true h.2) .None c' arrivesRow
   exact ⟨sack, sackLen, ce', c', back3, opens, established, write3, taken.1 rfl⟩
 
 end TcpLayerCookieCompose

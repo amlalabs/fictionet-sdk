@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Handshake.TimersKept
 /-!
 # The calls-log events of a seated cookie confirmation
 
-RFC 4987 §3.6: one `take_general` that seats a cookie connection on a row in
+RFC 4987 §3.6: one `takeGeneral` that seats a cookie connection on a row in
 LISTEN and takes its confirming <ACK> logs, for the record `nm` on pair `p`,
 the rebuilt <SYN> `r`, the rebuilt <SYN,ACK> `s`, the <ACK> `y`
 (`TcpLayerCookieShape.openEvs`) and then the <ACK>'s reaction events `rest`

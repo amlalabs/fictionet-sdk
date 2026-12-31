@@ -37,7 +37,8 @@ theorem ack_state_route_rev_finWait1 {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s1 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hq : HostQueueInv mem laws s l)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now1 : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (traffic : U8)
+    (unmarked : TcpEffect.ceOf traffic = false) (now1 : U64)
     (hs1rows : s1.rows = s.rows) (hs1clk : s1.clock = now1)
     (hs1rep : s1.reports_owed = s.reports_owed) (hs1adv : s1.advice_owed = s.advice_owed)
     (d : fictionet_proto_tcp.segment.Decoded)
@@ -74,14 +75,14 @@ theorem ack_state_route_rev_finWait1 {mem : memory.Memory M Bf Rn Rw Ow}
     (hcnt1 : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
     {k : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)}
     {T : Result (Arrived × Tcp M Bf Rn Rw Ow)}
-    (hk_none : ∀ s2, k (none, s2) = Tcp.take_general mem s2 net bytes sy false now1)
+    (hk_none : ∀ s2, k (none, s2) = TcpEffect.takeGeneral mem s2 net bytes sy traffic now1 deviceMtu)
     (hk_some : ∀ a s2, k (some a, s2) = (do
       let s3 ← TcpLayerFlow.afterPredicted mem s1 net (UScalar.cast UScalarTy.U16 i1)
         (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ a s2
       ok (a, s3)))
     (htk : Std.bind (Tcp.take_predicted_state_ack mem { s1 with rows := back (some row) } at_ bytes now1) k = T) :
     ∀ arr sf, T = ok (arr, sf) →
-      ∃ s0 sg, TcpObsEq mem s0 s1 ∧ Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) ∧
+      ∃ s0 sg, TcpObsEq mem s0 s1 ∧ TcpEffect.takeGeneral mem s0 net bytes sy traffic now1 deviceMtu = ok (arr, sg) ∧
         TcpObsEq mem { sf with flows := sg.flows } sg := by
   ack_state_rev
 

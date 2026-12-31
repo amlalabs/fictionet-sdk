@@ -76,7 +76,7 @@ theorem receive_unchanged
       (.ReceiveRead nm count, data) (ans, out') s2 := by
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
+    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_dev'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   set q : HostQ := ((.ReceiveRead nm count, data) : HostQ)
   set row0 : conn.Conn Bf Rn := { row with now := at_ }

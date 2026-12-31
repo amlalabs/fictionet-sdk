@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -26,7 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
@@ -143,11 +142,8 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     have fresh0 := (rowsPlus0.reads hslot0 last0).syn_sent state
     exact ⟨fresh0.stamps_off, fresh0.unsent_ts_offer maxIss0⟩
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H target
-    (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_) (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
+    (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_)
+  intro proto dg src dst net bytes sy traffic base effective cs _ t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨_, packet, _, _, _, _, decoded, _,
     input, addr, network, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -201,7 +197,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       (notBefore.time_wait_only at_ row slot (by simp [ClosingTimerInactive, state])).2
     rw [twFar] at flag; cases flag
   obtain ⟨baseSeated, rowSeat, sb⟩ :=
-    seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)
+    seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := TcpEffect.ceOf traffic)
       baseRel reads rows notBefore due slot state maxIss
       quietAtClock noAck noRst synSet hRed
       (fun due inc hl => (((baseRecords.records at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
@@ -275,7 +271,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
           queued := ((receiveState inc.agreed inc.proto).map (·.queued)).getD []
           rstEcho := if spec.header.flags.rst then (spec.tsValues.map (·.2)).head? else none
           timestampOffer := TcpLayerUser.connSynTimestampOffer rowSeat } }
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -362,8 +358,8 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   obtain ⟨after, rowsFinal, ends, present, ecr, tos, item, reply', take, frame, count, atRow, other,
     ⟨cap, len, older, queuedItem⟩, endRead, marks, tosRead, replyRun, itemEnds, itemTos, itemHop,
     itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
-    take_general_synSent_unsent_zeroMss_bare mem laws base net bytes sy ce effective
-      decode segment notIgnored nativeFind slot state sb.state_eq sb.hop_eq sb.reports_eq
+    take_general_synSent_unsent_zeroMss_bare (mtu := deviceMtu) mem laws base net bytes sy traffic effective
+      decode segment notIgnored nativeFind slot state sb.reports_eq
       sb.retrans_eq clockAtMax oldClock quietAtClock far unaLimit
       ((sb.rows.syn_una_iss_sync at_ rowSeat sb.slot (by rw [sb.state_eq]; trivial)).1 (.inl sb.state_eq))
       textBound noAck noRst synSet
@@ -465,7 +461,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   obtain ⟨related, atTime, onTime, recStep⟩ := TcpLayerTopRowsInvPlusArriveSynSent.connRst_step_records_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (hs'_gen := by rw [frame]; exact sb.host_generation.symm)
-    (hs'_ck := by rw [frame]; exact sb.host_cookies.symm) (hs'_am := by rw [frame]; exact sb.host_cookie_ack_mtu.symm) (hs'_dev := by rw [frame]; exact sb.host_device_mtu.symm)
+    (hs'_ck := by rw [frame]; exact sb.host_cookies.symm) (hs'_dev := by rw [frame]; exact sb.host_device_mtu.symm)
     (more := rstMore inc x m) (item := item) (ow := true)
     sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
     openTcb pairNetwork rfl (fun _ _ => tsOfferSeat) stampEcho

@@ -84,13 +84,13 @@ theorem tcp_data_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i 
   have ready := quiet.sound
   obtain ⟨_, _, _, _, decodes, -, -, flagged, -⟩ := segment.segment
   obtain ⟨syns, arrive⟩ := arrive_of_take (mem := mem) (h := h) (now := now) (protocol := protocol)
-    carried.ends carried.delivery carried.single carried.noCe carried.octets
-    decodes (by rw [flagged])
+    carried.ends carried.delivery carried.single carried.octets
+    decodes (by rw [flagged]) host.noCookie
   obtain ⟨a, h', run, clock', count, readA, others, cookie, owed, taken⟩ :=
     TcpLayerDataArrives.host_takes_data laws (mtu := h.device_mtu) (syns := syns) row host.counted
-      (host.one net) host.noCookie quiet.sound quiet.sound.recvRing quiet.sound.edgeLimit state quiet.stamps quiet.early quiet.idle
-      quiet.keepAlive sending quiet.timers quiet.tx size fits short segment.ends segment.segment
-      segment.opened segment.some
+      (host.one net) (decide_eq_false carried.noCe) quiet.sound quiet.sound.recvRing
+      quiet.sound.edgeLimit state quiet.stamps quiet.early quiet.idle quiet.keepAlive sending
+      quiet.timers quiet.tx size fits short segment.ends segment.segment segment.opened segment.some
   have frame := taken.frame
   refine ⟨h', a, arrive _ _ run, ?_, clock', readA, ⟨count, others⟩, ?_⟩
   · refine ⟨?_, fun net' sp' dp' => one_after row readA others (by rw [frame]) (fun _ => by rw [state]; trivial)

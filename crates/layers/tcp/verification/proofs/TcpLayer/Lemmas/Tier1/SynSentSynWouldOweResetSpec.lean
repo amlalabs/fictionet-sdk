@@ -19,8 +19,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
-import TcpLayer.Effect.Tcp.SameEnds
-import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 import TcpLayer.Effect.Conn.SendingDataEnd
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimeWaitDue
@@ -207,43 +206,6 @@ theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNa
 theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
   TcpLayerHas.has_bit f _ 4 (by simp [arrive.ACK_eq])
 
-theorem same_ends_iff (a b : conn.Ends) :
-    ∃ r : Bool, same_ends a b = ok r ∧ (r = true ↔ a = b) := by
-  simp only [TcpEffect.same_ends_eq]
-  cases a with
-  | mk na lpa rpa =>
-    cases b with
-    | mk nb lpb rpb =>
-      by_cases hlp : lpa = lpb
-      · by_cases hrp : rpa = rpb
-        · subst hlp; subst hrp
-          simp only [bne_self_eq_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-          cases na with
-          | V4 s1 d1 =>
-            cases nb with
-            | V4 s2 d2 =>
-              refine ⟨decide (s1 = s2) && decide (d1 = d2), rfl, ?_⟩
-              simp [conn.Ends.mk.injEq, fictionet_proto_tcp.segment.Network.V4.injEq]
-            | V6 s2 d2 =>
-              exact ⟨false, rfl, by simp⟩
-          | V6 s1 d1 =>
-            cases nb with
-            | V4 s2 d2 =>
-              exact ⟨false, rfl, by simp⟩
-            | V6 s2 d2 =>
-              refine ⟨decide (s1 = s2) && decide (d1 = d2), rfl, ?_⟩
-              simp [conn.Ends.mk.injEq, fictionet_proto_tcp.segment.Network.V6.injEq]
-        · have hne : ((lpa != lpb) || (rpa != rpb)) = true := by
-            have : (rpa != rpb) = true := by simp [hrp]
-            rw [this, Bool.or_true]
-          rw [ite_eq_left hne]
-          refine ⟨false, rfl, by simp [hrp]⟩
-      · have hne : ((lpa != lpb) || (rpa != rpb)) = true := by
-          have : (lpa != lpb) = true := by simp [hlp]
-          rw [this, Bool.true_or]
-        rw [ite_eq_left hne]
-        refine ⟨false, rfl, by simp [hlp]⟩
-
 /-! ## Gap 1: R1 / R2 retransmission thresholds & MUST-37 zero-window probe exemption -/
 
 /-- RFC 9293 §3.8.3 MUST-23, SHLD-10 and §3.8.3 (c): the default SYN R2 threshold
@@ -318,15 +280,16 @@ leaves an effective send MSS of 0. -/
 theorem syn_sent_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
+    (net : fictionet_proto_tcp.segment.Network) (mtu : U32)
     (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
     (synSent : row.incarnation.state = .SynSent) (effective : U64)
     (sendMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row mss seg.stamps.isSome = ok effective) :
-    TcpEffect.synResetWithoutDevice mem tcp at_ seg mss =
+    Tcp.syn_would_owe_reset mem tcp at_ seg mss net mtu =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst && decide (effective = 0#u64)) := by
-  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
+  unfold Tcp.syn_would_owe_reset
   simp only [has_syn, bind_ok]
   cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
   | false => simp
@@ -337,9 +300,7 @@ theorem syn_sent_syn_would_owe_reset_spec
     | true => simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok]
-      have eta : ({ row with incarnation := { row.incarnation with state := .SynSent } } :
-          conn.Conn Bf Rn) = row := by rw [← synSent]
-      simp only [synSent, bind_ok, uncurry_apply_pair, ↓reduceIte, eta, core.option.Option.is_some, sendMss]
+      simp only [synSent, bind_ok, core.option.Option.is_some, sendMss]
 
 #print axioms syn_sent_syn_would_owe_reset_spec
 

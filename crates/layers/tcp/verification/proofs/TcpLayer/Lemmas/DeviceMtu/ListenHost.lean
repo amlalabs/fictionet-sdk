@@ -123,7 +123,7 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Nat → Usize} {key : Std.A
       (.conn nm ⟨some pair', none, .entry (.received rx more)⟩)
       (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.dropListenSynFin
       ((tcpCookieTags cookieKey).map fun tag =>
-        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR⟩))
+        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR, tcpEndpointConfig.diffserv⟩))
     (htime : ∀ a ∈ log, ∀ ta, a.time = some ta → ta ≤ rx.t)
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     let inc' : Inc Msg := { inc with
@@ -184,26 +184,11 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Nat → Usize} {key : Std.A
         rw [listen_proto_take_nil inc hproto] at inflight
         simp [IcmpError.seqInFlight, sndState, withPrefix, withPrefixAux, SndState.init] at inflight
     · rw [otherRec n hn]; exact readCurrent
-  have hkept_pre (k : Nat) : kept cs (log.take k) = kept cs' (log.take k) := by
-    unfold kept; apply List.flatMap_congr; intro n _; unfold keptAt
-    by_cases hn : n = nm
-    · subst n; rw [records, hcs_nm]
-      by_cases early : (subLog nm (log.take k)).length < totalOwn init
-      · rw [current_append_left init [inc] early, current_append_left init [inc'] early]
-      · have later : totalOwn init ≤ (subLog nm (log.take k)).length := by omega
-        have enough : (subLog nm (log.take k)).length - totalOwn init ≤ inc.own.length := by
-          have bound := hle_pre k; rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound; omega
-        rw [current_append_right init [inc] (by simp) later,
-          current_append_right init [inc'] (by simp) later]
-        have sameLog : inc'.carried ++ inc'.own.take ((subLog nm (log.take k)).length - totalOwn init) =
-            inc.carried ++ inc.own.take ((subLog nm (log.take k)).length - totalOwn init) := by
-          simp [inc', List.take_append_of_le_length enough]
-        simp only [current, sameLog]
-        have e0 := listen_proto_take_nil inc hproto ((subLog nm (log.take k)).length - totalOwn init)
-        cases awaitsAt nm (log.take k) with
-        | none => rfl
-        | some w => dsimp only; rw [e0]; have start (a : Agreed) : phase a [] = .start := rfl; simp [start]
-    · rw [otherRec n hn]
+  have hkept_pre (k : Nat) : TcpLayerCookie.KeptAlike cs cs' (log.take k) :=
+    .of_last hcs_nm records otherRec rfl (by
+      have bound := hle_pre k
+      rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound
+      exact List.take_append_of_le_length (by omega))
   have donorFrame : ∀ i n tag t, log[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' n) (subLog n (log.take i)).length).map
@@ -536,7 +521,7 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Nat → Usize} {key : Std.A
           (log.take log.length) (.conn nm x)
           (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.dropListenSynFin
           ((tcpCookieTags cookieKey).map fun tag =>
-            ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR⟩) := by
+            ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR, tcpEndpointConfig.diffserv⟩) := by
         rwa [List.take_length]
       simpa only [List.take_length] using hEv_pre log.length hev'
   · refine ⟨?_, ?_⟩

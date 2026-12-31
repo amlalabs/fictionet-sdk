@@ -87,7 +87,7 @@ theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -113,7 +113,7 @@ theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes deviceMtu)
     {cs : Nat → List (Inc Msg)}
@@ -122,7 +122,7 @@ theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowsSame
-    (arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
+    (arrive_transport_untaken_with now proto dg srcA dstA net bytes syns traffic segIn decoded seg
       hRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
       hreads hrows hnb hdue hans)
 
@@ -130,7 +130,7 @@ theorem arrive_listen_reset_full_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -154,16 +154,17 @@ theorem arrive_listen_reset_full_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) := by assumption) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
   TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ kept => kept.1)
-    (arrive_listen_reset_full_with (v6ev := fun _ => v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded
+    (arrive_listen_reset_full_with (v6ev := fun _ => v6ev) now proto dg srcA dstA net bytes syns traffic segIn decoded
     at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack addresses data synsRead
     unicast hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue)
 

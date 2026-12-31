@@ -17,11 +17,11 @@ namespace TcpLayerTop
 /-- The events such a host logs on its own at `t`. -/
 inductive OwnEvent (t : Nat) : CallsEv Msg → Prop
   | tick : OwnEvent t (.clockTick t)
-  | sent (a : TcpProtoSpec.HostForm.Arriving) (seg : TcpProtoSpec.Segment)
-      (octets : TcpProtoSpec.Bytes) : OwnEvent t (.sendReply t a seg octets)
-  | unsent (a : TcpProtoSpec.HostForm.Arriving) (seg : TcpProtoSpec.Segment)
+  | sent (a : TcpProtoSpec.HostForm.Arriving) (diffserv : Nat) (seg : TcpProtoSpec.Segment)
+      (octets : TcpProtoSpec.Bytes) : OwnEvent t (.sendReply t a diffserv seg octets)
+  | unsent (a : TcpProtoSpec.HostForm.Arriving) (diffserv : Nat) (seg : TcpProtoSpec.Segment)
       (octets : TcpProtoSpec.Bytes) (reason : IpRefusal) :
-      OwnEvent t (.unsentReply t a seg octets reason)
+      OwnEvent t (.unsentReply t a diffserv seg octets reason)
   | dropped : OwnEvent t (.droppedReply t)
 
 variable {M Bf Rn Rw Ow Secret : Type} {mem : memory.Memory M Bf Rn Rw Ow}

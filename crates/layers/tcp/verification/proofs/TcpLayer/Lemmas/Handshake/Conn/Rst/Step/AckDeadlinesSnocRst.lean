@@ -32,7 +32,7 @@ namespace TcpLayerTopHandshakeConnRstStep
 
 RFC 9293 §3.10.7.3 (SYN-SENT, first check) and §3.10.7.4 (SYN-RECEIVED, fifth
 check): "If the segment acknowledgment is not acceptable, form a reset segment
-<SEQ=SEG.ACK><CTL=RST> and send it." `Tcp.take_general` answers such a segment
+<SEQ=SEG.ACK><CTL=RST> and send it." `TcpEffect.takeGeneral` answers such a segment
 on the row in slot `at_` by queueing the reset on the host (`owe_with_ts`); the
 row keeps every field but `owes`.
 

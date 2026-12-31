@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Tcp.BringToFront
-import TcpLayer.Effect.Tcp.FollowsSameHost
+import TcpLayer.Effect.Tcp.FollowsSamePath
 import TcpLayer.Lemmas.Scoreboard.LostEdge
 
 /-! # A reply that is read stands within the ring
@@ -38,21 +38,21 @@ theorem Tcp.owed_at_within {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   exact size ▸ place_after_within placed
     (size.symm ▸ (TcpLayerScoreboard.slice_index_ok _ _ _ read).1)
 
-theorem Tcp.follows_same_host_within {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem Tcp.follows_same_path_within {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {nth : Usize} {follows : Bool} {n : Nat}
     (room : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places → places.length ≤ n)
-    (run : fictionet_layer_tcp.Tcp.follows_same_host mem s nth = ok follows) : nth.val < 2 * n := by
+    (run : fictionet_layer_tcp.Tcp.follows_same_path mem s nth = ok follows) : nth.val < 2 * n := by
   obtain ⟨_, read, -⟩ := Library.bind_ok_inv run
   obtain ⟨_, lent, -⟩ := Library.bind_ok_inv read
   exact Nat.lt_of_lt_of_le (Tcp.owed_at_within lent read) (Nat.mul_le_mul_left 2 (room _ lent))
 
-/-- A reply that follows another to its address is not the first. -/
-theorem Tcp.follows_same_host_behind {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+/-- A reply that follows another on its path is not the first. -/
+theorem Tcp.follows_same_path_behind {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {nth : Usize}
-    (run : fictionet_layer_tcp.Tcp.follows_same_host mem s nth = ok true) : 0 < nth.val := by
+    (run : fictionet_layer_tcp.Tcp.follows_same_path mem s nth = ok true) : 0 < nth.val := by
   by_contra first
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  rw [Tcp.follows_same_host_loop, ite_eq_right (show ¬ 0#usize < nth from first)] at run
+  rw [Tcp.follows_same_path_loop, ite_eq_right (show ¬ 0#usize < nth from first)] at run
   exact Bool.false_ne_true (Library.ok_inj run)
 
 theorem bring_to_front_within {start nth : Usize} {places brought : Slice Owed}

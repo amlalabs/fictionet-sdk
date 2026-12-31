@@ -79,7 +79,7 @@ theorem ArriveWithWaits.of_stable
 theorem RetiresWaits.of_synchronized_slot {at_ : Usize} {selected : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)}
     (slot : SlotSome mem s at_ selected) (synced : TcpEffect.Synchronized selected.incarnation.state)
-    (kept : RowsKept mem s next)
+    {opens : conn.Ends → Prop} (kept : RowsKept mem s next opens)
     (other : ∀ i, i ≠ at_ →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row next.rows i =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) :

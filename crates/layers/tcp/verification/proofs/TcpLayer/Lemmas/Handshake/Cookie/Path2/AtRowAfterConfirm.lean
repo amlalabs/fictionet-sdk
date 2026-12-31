@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 /-!
 # The row's take after the confirm hook, at any key
 
-`take_general` runs the confirm hook `open_cookie_listener` on the row the
+`takeGeneral` runs the confirm hook `open_cookie_listener` on the row the
 lookup named, then the row takes the segment (`TcpLayerTakeGeneral.AtRow` on
 the host the hook left). The hook leaves the host as it was, or seats the
 connection a cookie confirmation stood for on a LISTEN row (RFC 4987 §3.6).
@@ -30,15 +30,15 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- After the confirm hook on slot `at_`, the hook left the host as it was, or
 the row's take answered `Row at_`. -/
-theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
+theorem atRow_after_confirm {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (buf : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {s s3 s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {syns : Syns} {ce : Bool} {eff : U64} {r : Arrived}
-    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ net decoded sg syns eff 0#u32 = ok s3)
-    (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce eff 0#u32 r s') :
+    {syns : Syns} {traffic : U8} {eff : U64} {r : Arrived}
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ net decoded sg syns eff mtu = ok s3)
+    (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg traffic eff mtu r s') :
     s3 = s ∨ r = .Row at_ := by
   have run := TcpEffect.open_cookie_listener_to_run mem confirm
   cases run with
@@ -79,14 +79,11 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
       read
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem
       { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) } at_ net
-      decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32 _ read
+      decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss mtu _ read
       (by rw [synRecv]; nofun)
-    have noOpening : TcpEffect.synResetWithoutDevice mem
-        { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) } at_ sg
-        decoded.options.mss = ok false := by
-      rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ _ sg decoded.options.mss read
-        (by rw [synRecv]; nofun)]
-      simp only [synRecv, Bool.and_false]
+    have noOpening := TcpEffect.syn_would_owe_reset_quiet mem sg decoded.options.mss net mtu
+      (host := { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) }) read
+      (by rw [synRecv]; nofun) (by rw [synRecv]; nofun)
     cases atRow with
     | refused handoff' _ _ wouldReset =>
       rw [handoff] at handoff'
@@ -96,8 +93,7 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     | refusedSyn handoff' _ _ _ wouldReset =>
       rw [handoff] at handoff'
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj handoff')
-      rw [show TcpLayerTakeGeneral.handoffSlot none at_ = at_ from rfl,
-        TcpEffect.syn_would_owe_reset_at_zero, noOpening] at wouldReset
+      rw [show TcpLayerTakeGeneral.handoffSlot none at_ = at_ from rfl, noOpening] at wouldReset
       cases Library.ok_inj wouldReset
     | taken handoff' _ _ _ _ =>
       rw [handoff] at handoff'

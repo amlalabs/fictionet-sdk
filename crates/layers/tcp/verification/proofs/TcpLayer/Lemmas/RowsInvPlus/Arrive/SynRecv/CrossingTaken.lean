@@ -485,7 +485,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none) (hs'_gen := F.generation)
-      (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
+      (hs'_ck := F.cookies2) (hs'_dev := F.device_mtu2)
       (handoffIssued := Or.inr fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft hsent)
       (pawsKept := hok.paws (by rw [hst'']; trivial) (by rw [hst'']; nofun))
       (agreedKept := fun _ => hsame)

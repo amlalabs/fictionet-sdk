@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Late.AnsweredKept
 import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
@@ -99,7 +100,7 @@ theorem step_status_or_setting_conn_plus
     (hsettings_new : ∀ (tr : List (Entry Msg)),
       TcpLayerTopHandshakeStatusSet.SettingsMatch tr row →
       TcpLayerTopHandshakeStatusSet.SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) row')
-    (hreads_new : ∀ (tr : List (Entry Msg)),
+    (hreads_new : ∀ (tr : List (Entry Msg)), phase anyAgreed (proj tr) = rowPhase row →
       TcpLayerTopHandshakeStatusSet.SettingsReads tr row →
       TcpLayerTopHandshakeStatusSet.SettingsReads (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) row')
     (hbelow : tookBelow tcpReading h xs = [])
@@ -112,7 +113,6 @@ theorem step_status_or_setting_conn_plus
         TcpLayerTopStreamResendGate.R2Blocked row' clock := by exact fun _ _ _ => .inr)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -127,7 +127,7 @@ theorem step_status_or_setting_conn_plus
   let ev : CallsEv Msg := .host he
   have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
-  obtain ⟨hAt, _, related, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
+  obtain ⟨hAt, _, related, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck) (hs'_dev := hs'_dev)
     now eff i row row' uc H.toRel hR hRows hNB hDue heff hslot hne_cl owned hfields hcnt_eq
     (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
     hstep hts hnow_ge hnow_le
@@ -208,7 +208,8 @@ theorem step_status_or_setting_conn_plus
   have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rmi_snoc_status_or_setting hRows hslot hrm hstep owned hnow_ge huc hno'
       (hsettings_new (entries inc.log) hsm0)
-      (hreads_new (entries inc.log) hrm.settings_reads) hent_le
+      (hreads_new (entries inc.log)
+        ((TcpLayerTopDataAgreedIndep.phase_agreed_indep _ _ _).trans hrm.phase_eq) hrm.settings_reads) hent_le
   have hRec' : RecordsInv deviceMtu laws s' cs' := by
     refine recordsInv_step (row' := row') hRec hcnt_eq (fun j hj => by rw [hrow_eq j]; simp [hj])
       (fun n hn => by simp [cs', nm, hn]) hslot (by rw [hrow_eq i]; simp) ?_

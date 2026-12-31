@@ -406,13 +406,7 @@ theorem emit_obs_kept_all
     rw [hlist0] at hlt; cases hlt
   case settingsRead =>
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hentries]
-    have hlc : ∀ {α : Type} (f : UserCall → Option α),
-        lastCall (entries inc.log ++ [.sent tx more]) f = lastCall (entries inc.log) f :=
-      fun f => TcpLayerTopHandshakeSynRecvRstObsEnd.lastCall_snoc_sent (entries inc.log) tx more f
-    exact ⟨tsOfferSetting_snoc_other inc.agreed (entries inc.log) inc.start.isReopened _
-        (fun _ _ h => by cases h),
-      by simp only [challengeLimitNow, settingsNow, hlc],
-      by simp only [challengeIntervalNow, settingsNow, hlc], by simp only [settingsNow, Settings.read, hlc]⟩
+    exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
 
 end TouchedFields
 

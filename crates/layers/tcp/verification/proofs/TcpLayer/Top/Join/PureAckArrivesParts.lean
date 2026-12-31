@@ -7,7 +7,7 @@ import CoreProofs.Lemmas.RowsAgree
 
 /-! # Parts of the pure-ACK arrival theorem
 
-The arrival is `take_with_mtu`; the table after reads the new row at its place and the
+The arrival is `take`; the table after reads the new row at its place and the
 others as before; one connection per segment is kept; the octets to send lose those
 acknowledged; and the row after keeps the quiet clauses. -/
 
@@ -24,28 +24,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-! ## The arrival is `take_with_mtu` -/
+/-! ## The arrival is `take` -/
 
-theorem traffic_not_ce {t : U8} (noCe : t.val % 4 ≠ 3) : ¬ (t &&& 3#u8 = 3#u8) := by
-  intro e
-  apply noCe
-  have v := congrArg UScalar.val e
-  simp only [UScalar.val_and] at v
-  have : t.val &&& 3 = t.val % 4 := Nat.and_two_pow_sub_one_eq_mod t.val 2
-  simp_all
-
-/-- An acknowledgment in a unicast datagram to one address, not marked CE, reaches `take_with_mtu`. -/
+/-- An acknowledgment in a unicast datagram to one address reaches `take` of a host that sent no cookie. -/
 theorem arrive_of_take {h : Tcp M Bf Rn Rw Ow} {now : U64} {protocol : U8}
     {d : Datagram (Slice U8)} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     (ends : d.endpoints = match net with
       | .V4 source destination => .V4 source destination
       | .V6 source destination => .V6 source destination)
     (delivery : d.delivery = .Unicast) (single : destination_group d.endpoints = ok false)
-    (noCe : d.traffic_class.val % 4 ≠ 3) (octets : DatagramSharedASliceU8.datagram d = ok bytes)
+    (octets : DatagramSharedASliceU8.datagram d = ok bytes)
     {segment : TcpProtoSpec.Segment}
     (decoded : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .ok segment)
-    (ack : segment.header.flags.ack = true) :
-    ∃ syns, ∀ r h', (Tcp.take_with_mtu mem h net bytes syns false now h.device_mtu = ok (r, h') →
+    (ack : segment.header.flags.ack = true) (never : h.cookie_sent_at = none) :
+    ∃ syns, ∀ r h', (Tcp.take mem h net bytes syns d.traffic_class now h.device_mtu = ok (r, h') →
       (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
         h now (.Upward (.Transport protocol d)) = ok (.Done, h')) := by
   obtain ⟨syns, sourced⟩ : ∃ syns, source_syns d.source_class = ok syns := by
@@ -53,13 +45,11 @@ theorem arrive_of_take {h : Tcp M Bf Rn Rw Ow} {now : U64} {protocol : U8}
   refine ⟨syns, fun r h' take => ?_⟩
   have network : transport_network d.endpoints = ok net := by
     rw [ends]; cases net <;> rfl
-  have ce : decide (d.traffic_class &&& 3#u8 = 3#u8) = false := by
-    simp only [decide_eq_false_iff_not]; exact traffic_not_ce noCe
   obtain ⟨-, -, -, -, -, _, -, rfl⟩ := (TcpProtoSpec.Wire.decode_ok_iff ..).mp decoded
-  refine (TcpLayerTopHandshakeSpecs.arrive_of_ack octets ack).trans ?_
+  refine (TcpLayerTopHandshakeSpecs.arrive_of_ack never octets ack).trans ?_
   rw [TcpEffect.Tcp.arrive_ready_transport_eq, delivery]
-  simp only [single, network, sourced, octets, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [ce, take]
+  simp only [single, network, sourced, octets, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  rw [take]
   simp only [bind_ok]
   rfl
 

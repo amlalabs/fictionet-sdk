@@ -74,6 +74,7 @@ theorem handoff_final_witness
     (verdict : rx.d.verdict = .accept) (values : FirstOf agreed rx.seg)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu)
+    (apart : NoneOwed l priorDonor.pair)
     (actualClock : stepped.clock = clock) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
@@ -189,7 +190,7 @@ theorem handoff_final_witness
     ((congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same run.donor_generation)).symm ▸ donorBefore) timeWait
     (timeWait_empty reads rows timing donorActive.slot timeWait)
   have clockFinal := handoff_call_clock_inv run before.clock_inv rfl ⟨rfl, fun _ => rfl⟩ (le_refl _)
-    rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
+    rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold (wirePair ▸ apart)
   have queueFinal := handoff_host_queue run rows before.host_queue donorActive.slot listenerSlot donorActive.live
     (by rw [listenerState]; nofun) receiverReset receiverDeferred receiverAdvice receiverReports (rx := rx) (more := more) rfl
   obtain ⟨receipt, boundary, agreedBefore, priorLog⟩ :=
@@ -253,9 +254,9 @@ theorem handoff_final_witness
 /-- The public arrival commits both slot writes and chooses the number of the
 SYN,ACK. Its records witness carries the ordinary LISTEN acceptance across the
 native handoff marker. -/
-theorem public_handoff_of_accepted
+theorem public_handoff_of_accepted {traffic : U8}
     (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ beforeEvents) h)
-    (publicRun : ∀ result afterHost, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
+    (publicRun : ∀ result afterHost, TcpEffect.takeGeneral mem start net bytes syns traffic now deviceMtu =
       ok (result, afterHost) → Tcp.arrive_ready mem original now input = ok (.Done, afterHost))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -264,9 +265,9 @@ theorem public_handoff_of_accepted
     (findDonor : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
       ok (some donor))
     (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
-    (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
+    (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg (TcpEffect.ceOf traffic) clock
       previous next closed prepared accepted)
-    (native : TcpLayerTakeGeneral.AtRow mem stepped donor net bytes decoded seg ce clock stepped.device_mtu
+    (native : TcpLayerTakeGeneral.AtRow mem stepped donor net bytes decoded seg traffic clock stepped.device_mtu
       (.Row listener) whole)
     (numbered : TcpLayerSynNumbered.Numbered mem final whole listener accepted seated)
     (rx : Rx) (more : RecvMore)

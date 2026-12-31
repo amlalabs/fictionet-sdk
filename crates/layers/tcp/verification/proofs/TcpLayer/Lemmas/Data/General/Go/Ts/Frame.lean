@@ -28,7 +28,6 @@ import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
-import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataGeneralGo: the Timestamps frame through the text stage (tsKeep) -/
 

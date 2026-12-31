@@ -249,40 +249,21 @@ theorem listen_spec {B E : Type}
     (row : conn.Conn B E) (key : Std.Array U8 32#usize)
     (mss : Option U16) (window_scale : Option U8)
     (sack_permitted : fictionet_proto_tcp.segment.Permitted)
-    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) :
     ((seg.flags &&& arrive.RST) != 0#u8 →
-      listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) ∧
+      listen_with_mtu bR bM eR eM row key mss window_scale sack_permitted seg ends now mtu = ok (.None, row)) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) != 0#u8 →
-      listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.Reset seg.ack, row)) ∧
-    (∀ ts_off, ts_offset key ends = ok ts_off → mapped_peer ends = ok false →
-      (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) != 0#u8 →
-      (seg.flags &&& arrive.FIN) = 0#u8 →
-      listen bR bM eR eM row key mss window_scale sack_permitted seg ends now =
-        (do let accepted ← user.Conn.accept_syn bR bM eR eM row mss window_scale sack_permitted seg ends now
-            let stamped := { accepted with incarnation.send_cold :=
-              { accepted.send_cold with ts_offset := listenOffset accepted ts_off } }
-            if accepted.agreed.send_mss = 0#u64 then
-              let closed ← arrive.Conn.reset bR bM eR eM stamped
-              let reply ← arrive.reset_for seg
-              ok (reply, closed)
-            else ok (.None, stamped))) ∧
+      listen_with_mtu bR bM eR eM row key mss window_scale sack_permitted seg ends now mtu = ok (.Reset seg.ack, row)) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) != 0#u8) →
-      listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) := by
+      listen_with_mtu bR bM eR eM row key mss window_scale sack_permitted seg ends now mtu = ok (.None, row)) := by
   have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f =>
     TcpLayerHas.has_eq _ _
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro hrst; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst]
-  · intro hrst hack; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
-  · intro ts_off hts hmap hrst hack hsyn hfin
-    simp only [TcpEffect.listen_eq]
-    rw [hhas, bind_ok]
-    simp [hrst, hhas, hack, hsyn, hfin, hmap]
-    congr 1
-    funext accepted
-    cases h : accepted.settings.offer_timestamps <;> simp [listenOffset, h, hts]
+  refine ⟨?_, ?_, ?_⟩
+  · intro hrst; simp only [TcpEffect.listen_with_mtu_eq]; rw [hhas, bind_ok]; simp [hrst]
+  · intro hrst hack; simp only [TcpEffect.listen_with_mtu_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
   · intro hrst hack hdrop
-    simp only [TcpEffect.listen_eq]
+    simp only [TcpEffect.listen_with_mtu_eq]
     rw [hhas, bind_ok]
     rcases hdrop with hsyn | hfin
     · simp [hrst, hhas, hack, hsyn]
@@ -313,7 +294,8 @@ theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       simp only [hrst]
       obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at_ row back hmut row
-      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       rw [hrow' j]
       by_cases hja : j = at_
       · subst hja; simp [ho]

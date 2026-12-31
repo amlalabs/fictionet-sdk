@@ -425,9 +425,9 @@ private theorem u8_disjoint_or_val (a b : U8) (ha : a.val % 16 = 0) (hb : b.val 
 hands up with `d` carries the ECN Congestion Experienced codepoint `0b11`. -/
 theorem ce_of_spec
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (b : Bool)
-    (h : TcpEffect.dgCe d = b) :
+    (h : TcpEffect.ceOf d.traffic_class = b) :
     b = true ↔ d.traffic_class.val % 4 = 3 := by
-  subst h; simp [TcpEffect.dgCe]
+  subst h; simp [TcpEffect.ceOf]
 
 /-! ## 9. `ecn_syn_flags_rfc` (RFC 3168 §§6.1.1–6.1.2) -/
 

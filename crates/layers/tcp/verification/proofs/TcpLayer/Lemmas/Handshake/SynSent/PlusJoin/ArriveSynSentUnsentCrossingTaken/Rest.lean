@@ -1,5 +1,4 @@
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingWindowProbe
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -30,7 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Go.Take.ConnectionPortsOkSnocRx
 import TcpLayer.Lemmas.Data.General.Proc.Evs

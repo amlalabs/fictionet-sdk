@@ -97,8 +97,8 @@ theorem receive_in_place_plus
         (s2 := { s with clock := effNow s now, rows := back (some row') }) (now1 := effNow s now)
         (rowNow := row.now) related reads rows notBefore due clock slot owned closed named ends
         { clock := rfl, owed := rfl, start := rfl, len := rfl, key := rfl, turn := rfl, reports := rfl, advice := rfl
-          mask := rfl, deferred := rfl, count := counted, other := other, generation := rfl, cookies := rfl
-          cookieMtu := rfl, deviceMtu := rfl }
+          mask := rfl, deferred := rfl, count := counted, other := other, generation := rfl, cookies := rfl,
+          deviceMtu := rfl }
         (Nat.le_refl _) inClock
       cases ran with
       | given some_ least consumed octets =>
@@ -124,7 +124,7 @@ theorem receive_in_place_plus
       have live : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs (effNow s now) row.now
           { s with clock := effNow s now, rows := back (some row') } row init last :=
         ⟨related, reads, rows, notBefore, due, clock, slot, owned, closed, split, matched, positive, trace, time,
-          Nat.le_refl _, inClock, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, counted, other, rfl, rfl, rfl, rfl⟩
+          Nat.le_refl _, inClock, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, counted, other, rfl, rfl, rfl⟩
       cases ran with
       | given some_ least consumed octets =>
         obtain ⟨_, window, scale⟩ := receive_row rows slot

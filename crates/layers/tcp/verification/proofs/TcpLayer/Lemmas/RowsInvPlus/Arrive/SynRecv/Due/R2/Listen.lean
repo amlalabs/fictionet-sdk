@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 /-! # Route 10: the R2 return of a passive SYN-RECEIVED row to LISTEN, carried
 
@@ -115,18 +116,20 @@ theorem synRecv_due_r2_listen_receipt {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         RtoR2Hit row (effNow s now) ∧
         TcpLayerReturnsToListen.returnsToListen row = true) →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
         (fun next log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
           TcpLayerTopJoin.RetiresWaits mem s next (log.drop l.length))
         s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
-    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, _⟩ v6ev
+    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, _⟩ v6ev free
   obtain ⟨sg, wireSeg, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead,
     hrec_raw, hseg_hdr, hcontrol, _, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows,
     steppedReads, hfind_s0, hslot_s0, htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt,
-    hOT, hpublic, outcome, startRows, branch⟩ :=
+    hOT, hpublic, outcome, startRows, codec, branch⟩ :=
     synRecv_due_r2_after H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake
       hnoIdle hret hr2
+  have free := free.of_same_rows startRows codec.1 codec.2
   cases outcome with
   | closed current hst =>
     have priorSlot {j old} (other : j ≠ slot) (present : SlotSome mem s j old) : SlotSome mem after j old := by
@@ -151,7 +154,7 @@ theorem synRecv_due_r2_listen_receipt {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         (prepareTotal now H)
     refine TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => ?_)
       (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (v6ev := v6ev) prepare haddr hnet hbytes hdec hsg
-        hsy hign hign_sg hunicast hcontrol hs0_clk_eq
+        hsy ceRead hign hign_sg hunicast hcontrol hs0_clk_eq
         (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
         (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe
           hslot_s0 hsr hpassive hslot_after hlis hport hbound hfind_s0)
@@ -193,11 +196,12 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         RtoR2Hit row (effNow s now) ∧
         TcpLayerReturnsToListen.returnsToListen row = true) →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
-    hfind hslot hsr due v6ev
+    hfind hslot hsr due v6ev free
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
     (synRecv_due_r2_listen_receipt H prepareTotal proto dg src dst net bytes decoded sy slot row
-      haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr due v6ev)
+      haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr due v6ev free)
 
 end TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen

@@ -83,7 +83,7 @@ theorem receive_taken
   have C' := C
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
+    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_dev'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   set row0 : conn.Conn Bf Rn := { row with now := at_ }
   have hicmp := hrel.kept.allowed.2.2.2.2.1
@@ -649,8 +649,6 @@ theorem receive_taken
       intro oldFresh st
       have g := (oldFresh (hr_state ▸ st)).urgent_clear
       exact TcpLayerTopRowReads.synSent_of_same
-       
-       
         oldFresh (fun h0 => by rw [hsc]; exact h0) (fun h0 => by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact h0)
         (by rw [hr_state]) (by rw [hr_timers]) (by rw [show row1.recv = row.recv from by rw [hrow'_eq]])
         ((hurg0 g).trans g.symm) (by rw [hr_rnext]) (by rw [hr_redge]) (by rw [marker])

@@ -61,9 +61,10 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
-    (hsegIn_opts : segIn.ip.ipOptions = [])
     (hsourceMatch : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hsegIn_ret : segIn.facts.returnRoute = none)
+    (apart : NoneOwed l ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (hdisc_false : TcpProtoSpec.discardsSyn
       ({ segment := seg, broadcastDestination := segIn.facts.broadcastDestination,
          sourceValid := segIn.facts.sourceValid, more := segIn.facts.more,
@@ -108,7 +109,6 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s2.device_mtu = s.device_mtu := by first | rfl | assumption)
     (v6ev : TcpEffect.V6Device net deviceMtu) {s' : Tcp M Bf Rn Rw Ow} {taken seated : conn.Conn Bf Rn}
     (numbered : TcpLayerSynNumbered.Numbered mem s2 s' at_ taken seated) :
@@ -129,7 +129,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have accepted :=
     listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
       hRel hnet_of unmapped hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead
-      hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret hdisc_false hnotGroup
+      hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsourceMatch hsegIn_ret apart hdisc_false hnotGroup
       hloc_grp_false hbelow_eq usable eff ts_off s2 row' sg ends heff hsg_seq hsg_flags hsg_window
       hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed finalOwedStart finalOwedLen finalKey finalTurn
       finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected

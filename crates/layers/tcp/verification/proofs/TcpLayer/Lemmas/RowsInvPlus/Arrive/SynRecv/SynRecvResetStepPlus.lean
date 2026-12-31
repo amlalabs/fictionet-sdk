@@ -166,7 +166,6 @@ theorem synRecv_connRst_step_plus
       ok (some { row with now := n', owes := ow }))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -246,7 +245,7 @@ theorem synRecv_connRst_step_plus
     ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) stamp hold hack tsval] at hitem
   have hmatchR := hmatch'
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp _ hack tsval] at hmatchR
-  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (ow := ow)
+  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (ow := ow)
     hrel hR hRows hNB hDue hslot (Or.inr hsr) hcs_nm hmatch0 hph hnet hact
     (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
@@ -409,7 +408,6 @@ theorem synRecv_reset_step_plus
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
@@ -435,7 +433,7 @@ theorem synRecv_reset_step_plus
       if phase inc.agreed inc.proto = .synReceived then .refused else .aborted := by
     rw [hph0]; rfl
   obtain ⟨⟨hRel', hAt, hOT⟩, cs', hR', rows', nb', due', off, record⟩ :=
-    TcpLayerTopDataArriveRst.arrive_reset_step_with (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
+    TcpLayerTopDataArriveRst.arrive_reset_step_with (hs'_ck := hs'_ck) (hs'_dev := hs'_dev)
     (x := x) (m := m) (row' := row') (s' := s') (rep := .refused) (crep := .Refused) (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hrst hxt hb hfits hretRoute
     hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv

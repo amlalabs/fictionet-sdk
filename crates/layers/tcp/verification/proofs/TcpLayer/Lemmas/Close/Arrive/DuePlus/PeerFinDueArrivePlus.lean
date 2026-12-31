@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.FinPast
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,8 +73,7 @@ open TcpLayerTopCloseArriveClosingDueClose (lastAck_una_lt_max)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
-open TcpLayerTopCloseArrivePeerFinDue (PeerFinDeferredControl take_general_open_after_kept_tick_row
-  take_general_open_after_kept_tick_closed)
+open TcpLayerTopCloseArrivePeerFinDue (PeerFinDeferredControl take_general_open_after_kept_tick_row)
 open TcpLayerTopDataGeneralDefs (TcpObsEq tcpTopRel_of_obsEq)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopRecoverable (extendLast)
@@ -158,9 +158,9 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
-    {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {mtu : Aeneas.Std.U32},
+    {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
     SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true →
     IsOpenDataState row.state →
@@ -175,9 +175,9 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem { s with rows := rows } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce) →
+      SlotSome mem { s with rows := rows } i row ∧ dg.traffic_class = traffic) →
     TargetsRow mem { s with rows := rows } b i row true →
-    (∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now mtu =
+    (∀ r final, TcpEffect.takeGeneral mem { s with rows := rows } net bytes sy traffic now deviceMtu =
         ok (r, final) →
       Tcp.arrive_ready mem s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
@@ -219,7 +219,8 @@ theorem peerFin_due_arrive_plus
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have rel := relPlus.toRel
   have phase : IsPhase3Arrival mem s b :=
@@ -228,12 +229,13 @@ theorem peerFin_due_arrive_plus
     fun _ _ _ _ hm => hm.settings_reads.1
   refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
-  obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
+  obtain ⟨net, bytes, sy, ce, rows, startRel, same, startRowsPlus, startNb, startDue, observed,
     startTarget, publicRunMtu⟩ :=
     phase3_public_take_general_plus now b rel reads rowsPlus notBefore dueBefore
       selected.target (.inr ⟨openRow, rfl⟩)
       (fun h => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow) unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  have free := free.of_same_rows (t := start) same
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
   have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
       row.timers.wake.val < seq.FAR.val := due

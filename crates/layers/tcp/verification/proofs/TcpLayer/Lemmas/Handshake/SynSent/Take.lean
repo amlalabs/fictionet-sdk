@@ -19,7 +19,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.User.SynUnsent
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: host-step `*_spec` lemmas
@@ -31,7 +31,7 @@ for the host functions a segment for a `SynSent` row runs through:
 * `row_would_owe_reset_synSent_spec`: `Tcp.row_would_owe_reset` on a
   `SynSent` slot (RFC 9293 section 3.10.7.3, the unacceptable-ACK reset).
 * `syn_unsent_synSent_spec`: `user.Conn.syn_unsent` in `SynSent`.
-* `arrive_row_with_synSent_spec`: `arrive_row_with` on a `SynSent` row whose
+* `arrive_row_with_synSent_spec`: `arrive_row_with_mtu` on a `SynSent` row whose
   SYN has gone, whose clock is already `now`, and whose timers are not due
   runs `arrive.Conn.arrive_syn_sent` directly.
 -/
@@ -91,10 +91,10 @@ theorem syn_unsent_synSent_spec {B E : Type}
   unfold TcpEffect.synUnsent
   cases c.incarnation.isn <;> simp [state]
 
-/-! ## `arrive_row_with` on a quiet `SynSent` row -/
+/-! ## `arrive_row_with_mtu` on a quiet `SynSent` row -/
 
 /-- An issued SYN or an incoming ACK bypasses initial sequence seating. -/
-theorem arrive_row_with_synSent_without_seating {B E : Type}
+theorem arrive_row_with_synSent_without_seating {mtu : U32} {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
@@ -104,7 +104,7 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
     (hwake : seq.reached row.timers.wake now = ok false)
     (hst : row.state = .SynSent)
     (noSeating : row.send.iss.val < row.send.max.val ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true) :
-    arrive_row_with bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now =
+    arrive_row_with_mtu bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
         row.agreed.receive_shift) := by
@@ -125,7 +125,7 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
   cases ‹conn.Incarnation›
   dsimp only at hnow hwake hst
   subst hnow hst
-  simp only [TcpEffect.arrive_row_with_eq]
+  simp only [TcpEffect.arrive_row_with_mtu_eq]
   have hng : ∀ x : U64, ¬ (x > x) := fun x h => Nat.lt_irrefl _ h
   simp only [hng, ↓reduceIte, bind_ok]
   rw [hwake, bind_ok]
@@ -136,7 +136,7 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
   · simp only [noUnsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
   · simp [ack, bind_ok]
 
-theorem arrive_row_with_synSent_spec {B E : Type}
+theorem arrive_row_with_synSent_spec {mtu : U32} {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
@@ -145,7 +145,7 @@ theorem arrive_row_with_synSent_spec {B E : Type}
     (hnow : row.now = now)
     (hwake : seq.reached row.timers.wake now = ok false)
     (hst : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val) :
-    arrive_row_with bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now =
+    arrive_row_with_mtu bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
         row.agreed.receive_shift) :=

@@ -66,10 +66,6 @@ theorem FirstOwed.nth {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed m
   obtain ⟨_, places, read, at_⟩ := first
   exact ⟨places, read, by rwa [Nat.add_zero, Nat.mod_eq_of_lt (List.getElem?_eq_some_iff.mp at_).1]⟩
 
-variable {mem} in
-theorem FirstOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed mem s owed) : OwesReset mem s owed :=
-  ⟨0, first.1, first.nth⟩
-
 /-- The queue of the resets owed lies in its storage, and the chosen place is one of its places or the next. -/
 structure QueueStands (s : Tcp M Bf Rn Rw Ow) : Prop where
   inside : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places →
@@ -92,12 +88,12 @@ theorem QueueStands.of_ring {s : Tcp M Bf Rn Rw Ow}
     exact ⟨ring.start_lt, ring.len_le⟩
   chosen := chosen
 
-/-- `owed` is a reset that the layer below put off: it stands before the chosen place, and none before it goes to its remote
-address. One behind another to its address was not offered. -/
+/-- `owed` is a reset that the layer below put off: it stands before the chosen place, and none before it is on its path.
+One behind another on its path was not offered. -/
 def PutOffReset (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
   ∃ nth < (TcpEffect.chosenOwed s).val, OwedNth mem s nth owed ∧
     ∀ earlier < nth, ∀ other, OwedNth mem s earlier other →
-      TcpLayerTop.remoteAddrOf other.ends.network ≠ TcpLayerTop.remoteAddrOf owed.ends.network
+      pathOf other ≠ pathOf owed
 
 /-- The resets put off in `s'` were put off in `s`, if the queue of `s` stood. -/
 def ResetsKept (s s' : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -123,7 +119,7 @@ theorem ResetsKept.of_places {s s' : Tcp M Bf Rn Rw Ow} (chosen : TcpEffect.chos
       alone earlier lt other ((same earlier (lt.trans before) other).mpr there)⟩⟩
 
 /-- `owed` is the reset that is chosen: the first that was not put off, but for those behind
-another to their address. -/
+another on their path. -/
 def ChosenOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
   ∃ lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst, OwedRing lw s ∧ ChosenReply lw s owed

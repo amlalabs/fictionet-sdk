@@ -1,5 +1,4 @@
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -28,7 +27,7 @@ import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
@@ -102,7 +101,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
@@ -110,7 +109,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -127,8 +126,8 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : TcpEffect.dgCe dg = ce)
-    (hce_eq : segIn.facts.ce = ce)
+    (hce : dg.traffic_class = traffic)
+    (hce_eq : segIn.facts.ce = (TcpEffect.ceOf traffic))
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
@@ -139,8 +138,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     -- The row takes the segment.
     (wr : Bool)
@@ -152,10 +150,11 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (reply, c'))
-    (hce' : ce' = true → ce = true)
-    (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
+    (hce' : ce' = true → TcpEffect.ceOf traffic = true)
+    (hceOn : row.incarnation.agreed.ecn = .On → ce' = (TcpEffect.ceOf traffic))
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -278,7 +277,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -312,8 +311,8 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     -- The datagram and the layer's reading of it.
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hce : TcpEffect.dgCe dg = ce)
-    (hce_eq : segIn.facts.ce = ce)
+    (hce : dg.traffic_class = traffic)
+    (hce_eq : segIn.facts.ce = (TcpEffect.ceOf traffic))
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -344,21 +343,16 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val } := hspec.2.1
   obtain ⟨eff, s0, s2, back2, sg, ends, F⟩ := TcpLayerTopHandshakeSynRecvFrontStep.synRecv_front now dg
-    srcA dstA net bytes syns ce segIn decoded seg at_ row hRel hnet_of hdec hsyns hign hfind hslot hsr
+    srcA dstA net bytes syns traffic segIn decoded seg at_ row hRel hnet_of hdec hsyns hign hfind hslot hsr
     hwake hrec_raw hseg_hdr hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   -- The host answers `Done` with the take's state.
   have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerArriveSynMtu.arrive_ready_of_ceRoute (r := r)
-      (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
-        ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns, hign,
-          hfind, hslot, rfl⟩ (by rw [hsr]; nofun) (by rw [hsr]; nofun) (by rw [hsr]; nofun) hwake)
-      haddr hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
-    rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
+    exact TcpLayerTopCloseArriveUntaken.arrive_ready_of_take _ _ _ _ _ _ (r := r) haddr hnet_of hbytes hsyns hce
+        hRel.clock_inv.device_mtu_eq ht (hbcast_eq.symm.trans hnot_broadcast)
   -- The record's last log.
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
@@ -391,7 +385,8 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 timedSlot F.text_fit F.text_limit
+        { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row sg) hsr1 timedSlot
+            F.text_fit F.text_limit
     obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hrep := (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
@@ -412,7 +407,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 pending
+        { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row sg) hsr1 pending
     have hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =
@@ -478,7 +473,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
       now rel pos (prepareTotal now H)
   have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu) :=
     TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep
-  obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
+  obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, traffic, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
   obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (addrRead.symm.trans addresses))
@@ -498,7 +493,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     rw [← below]
     exact ⟨rfl, rfl, rfl⟩
   obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
+  have ceEq : input.facts.ce = TcpEffect.ceOf traffic := ceInput.trans (congrArg TcpEffect.ceOf ceRead)
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
@@ -506,7 +501,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
     exact (hRowsPlus.reads selected last).synrecv_max state
   exact synRecv_sent_quiet_dispatch now proto dg src dst net bytes
-    sy ce input decoded slot row H cs hR hRowsPlus hNB hDue
+    sy traffic input decoded slot row H cs hR hRowsPlus hNB hDue
     network decode syns ignore find selected state wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute hprep sent sendMax pending hgo goRecords

@@ -321,10 +321,6 @@ theorem dg_datagram_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
       (UScalar.cast .Usize d.end), DatagramsEffect.datagram_datagram_eq d, ?_⟩
   rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
-theorem ce_of_ok (_network : fictionet_proto_tcp.segment.Network)
-    (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
-
 /-! ### All-closed rows invariants -/
 
 def RowsLaw {Rw Bf Rn : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf Rn)) : Prop :=

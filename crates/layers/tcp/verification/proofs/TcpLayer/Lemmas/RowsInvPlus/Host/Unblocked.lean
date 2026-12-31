@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.OrphansShut
 
 /-! # TcpLayerTopRowsInvPlusHost: unblocked, release and refused -/
 

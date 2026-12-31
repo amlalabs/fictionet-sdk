@@ -38,17 +38,23 @@ theorem SkipsReported.append (skips : SkipsReported config key cookieKey deviceM
   obtain ⟨_, reads, rows, -⟩ := before.witness
   exact HostSackedSkipOk.append skips reads (TcpLayerTopRefusals.cleanStarts rows.1) quiet
 
+/-- The events of a step that hands nothing down hand nothing down. -/
+theorem nothing_down (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) h') (silent : downs h' = downs h) :
+    es.flatMap CallsEv.down = [] := by
+  have made := after.kept.down.length_eq
+  rw [silent, before.kept.down.length_eq, Rfc.madeDown, Rfc.madeDown, List.flatMap_append, List.length_append] at made
+  exact List.length_eq_zero_iff.mp (Nat.add_eq_left.mp made.symm)
+
 /-- A step that hands nothing down keeps it. -/
 theorem SkipsReported.of_silent (skips : SkipsReported config key cookieKey deviceMtu log)
     (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) h')
     (silent : downs h' = downs h) : SkipsReported config key cookieKey deviceMtu (log ++ es) := by
   obtain ⟨_, reads', -⟩ := after.witness
-  have made := after.kept.down.length_eq
-  rw [silent, before.kept.down.length_eq, Rfc.madeDown, Rfc.madeDown, List.flatMap_append, List.length_append] at made
   exact SkipsReported.append skips before
-    (sendsNoText_of_down reads' (fun e member => after.clock_inv.owed_resets e (List.mem_append_right _ member))
-      (List.length_eq_zero_iff.mp (Nat.add_eq_left.mp made.symm)))
+    (sendsNoText_of_down reads' (fun e member => after.clock_inv.log_owes.resets e (List.mem_append_right _ member))
+      (nothing_down before after silent))
 
 /-- A step of one row sends no reported text when the log of its connection shows none. -/
 theorem SkipsKept.of_slot {cs cs' : Nat → List (Inc Msg)} {time : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}

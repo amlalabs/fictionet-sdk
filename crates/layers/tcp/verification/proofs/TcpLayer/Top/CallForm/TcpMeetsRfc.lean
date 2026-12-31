@@ -22,7 +22,7 @@ import TcpLayer.Top.CallForm.PrepareClosed
 import TcpLayer.Top.CallForm.ClockLog
 import TcpLayer.Top.CallForm.ClosedStep
 import TcpLayer.Effect.Tcp.Constants
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.EndsOf
@@ -302,28 +302,19 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           let syns : Syns := if ((match dg.delivery with | .Unicast => false | _ => true)) || (match dg.source_class with | .Broadcast | .Anycast => true | _ => false)
             then Syns.Ignored else Syns.Taken
           have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
-          obtain ⟨ce, hce⟩ := ce_of_ok net dg
+          let traffic := dg.traffic_class
           let groupDest := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
           have discardGroup (group : groupDest = true) :
               (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
             refine arrive_closed_group hRows' hcl hqm proto dg hbytes haddr hnet_of ?_
             cases net <;> exact group
-          have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-              groupDest = false →
-              Tcp.take_with_ce mem s net bytes syns ce now = ok (r, s') →
-              ∃ c : U32, Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-                mem s now (.Upward (.Transport proto dg)) = ok (.Done, { s' with cookie_ack_mtu := c }) := by
-            intro r s' unicast ht
-            have hor := Bool.or_eq_false_iff.mp unicast
-            have hdeliv : dg.delivery = .Unicast := by
-              cases hd : dg.delivery <;> simp_all
-            have hgroup : TcpEffect.endpointsGroup dg.endpoints = false := by
-              rw [TcpLayerHost.endpoints_group_local net dg haddr hnet_of]
-              cases net <;> exact hor.2
-            exact arrive_closed_unicast hRows' hcl hqm proto dg hdeliv hgroup
-              (TcpEffect.network_of_addresses dg haddr hnet_of) hbytes hsyns hce ht
-          have htwc := take_with_ce_falls_to_general hRows' s n hcl net bytes syns ce now
+          have arrives (r : Arrived) (s' : Tcp M Bf Rn Rw Ow) (unicast : groupDest = false)
+              (general : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (r, s')) :
+              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+                s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+            arrive_closed_unicast hRows' hcl hqm proto dg haddr hnet_of hbytes hsyns (by cases net <;> exact unicast)
+              ((take_falls_to_general hRows' s n hcl net bytes syns traffic now).trans general)
           have hsrc_dst_net :
               (match fictionet_interface_datagrams.Datagram.endpoints dg with
                 | .V4 s d => TcpProtoSpec.Network.ipv4 d.bv s.bv
@@ -353,7 +344,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                           ce :=
                             decide ((fictionet_interface_datagrams.Datagram.traffic_class dg).val % 4 = 3)
                           returnRoute := none }
-                      ip := { localAddress := toAddrN dstA, ipOptions := [] } }) := by
+                      ip := { localAddress := toAddrN dstA, ipOptions := [], diffserv := dg.traffic_class.val / 4 } }) := by
             dsimp only [rd]
             simp only [← hsrc_eq, ← hdst_eq, hsrc_dst_net, hbytes_val]
             by_cases hc : dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.val.length <;> simp [hc]
@@ -372,17 +363,17 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                   ce :=
                     decide ((fictionet_interface_datagrams.Datagram.traffic_class dg).val % 4 = 3)
                   returnRoute := none }
-              ip := { localAddress := toAddrN dstA, ipOptions := [] } }
+              ip := { localAddress := toAddrN dstA, ipOptions := [], diffserv := dg.traffic_class.val / 4 } }
           obtain ⟨decR, hdec, hdec_post⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
           cases decR with
           | Err decErr =>
-            have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Dropped, sClk) :=
+            have htg : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (.Dropped, sClk) :=
               TcpLayerTakeGeneral.of_run mem (.dropped hsc hdec)
-            obtain ⟨cArr, harr⟩ : ∃ c : U32, (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
-                s now (.Upward (.Transport proto dg)) = ok (.Done, { sClk with cookie_ack_mtu := c }) := by
+            have harr : (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+                s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
               cases group : groupDest
-              · exact htake_arr .Dropped sClk group (htwc.trans htg)
-              · exact ⟨sClk.cookie_ack_mtu, discardGroup group⟩
+              · exact arrives .Dropped sClk group htg
+              · exact discardGroup group
             obtain ⟨errSpec, hrec_raw⟩ := hdec_post
             have hrec_raw' : TcpProtoSpec.Received (netOf net) (octsN bytes.val) (.drop errSpec) := by
               cases net <;> exact hrec_raw
@@ -415,8 +406,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                       ups, answer])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                       downs, answer])
-            exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-              topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
+            exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
+              ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
               (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
               (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
           | Ok decoded =>
@@ -456,16 +447,17 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
             have groupEq : TcpProtoSpec.discardsBroadcast arr.arrival = groupDest := rfl
             cases ingress : TcpProtoSpec.Lookup.discardsIngress arr.arrival with
             | true =>
-              obtain ⟨cArr, harr⟩ : ∃ c : U32, (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
-                  s now (.Upward (.Transport proto dg)) = ok (.Done, { sClk with cookie_ack_mtu := c }) := by
+              have harr :
+                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+                  s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
                 cases group : groupDest
                 · have hdisc : TcpProtoSpec.discardsSyn arr.arrival = true := by
                     simpa [TcpProtoSpec.Lookup.discardsIngress, groupEq, group] using ingress
                   rw [hdisc] at hign'
-                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, sClk) :=
+                  have htg : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (.Ignored, sClk) :=
                     TcpLayerTakeGeneral.of_run mem (.ignored hsc hdec hsg hign')
-                  exact htake_arr .Ignored sClk group (htwc.trans htg)
-                · exact ⟨sClk.cookie_ack_mtu, discardGroup group⟩
+                  exact arrives .Ignored sClk group htg
+                · exact discardGroup group
               let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .host (.ignored t arr)
               have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
                 nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht_ge
@@ -493,8 +485,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                         ups, answer])
                   (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                         downs, answer])
-              exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-                topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
+              exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
+                ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
                 (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                 (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
             | false =>
@@ -512,11 +504,11 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
               · -- Closed-port queue full: Untaken + OwesPrepare + controlOnly (Form 2 Option C)
                 have heq_full : sClk.owed_len = Slice.len (lw.view sClk.owed) :=
                   UScalar.eq_of_val_eq (by rw [Slice.len_val, hqm_clk.cap_eq, hsClk_len]; exact hfull)
-                have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, sClk) :=
+                have htg : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (.Untaken, sClk) :=
                   TcpLayerTakeGeneral.of_run mem
                     (.kept hsc hdec hsg hign' (.untaken hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) heq_full))
                 have howes := owes_or_held_closed hRows' hcl hqm hdef_s (hfull ▸ hqm.cap_pos) now
-                obtain ⟨cArr, harr⟩ := htake_arr .Untaken sClk unicast (htwc.trans htg)
+                have harr := arrives .Untaken sClk unicast htg
                 have hctrl : rfc.controlOnly l (rd.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
                   rw [hbelow_eq]
                   obtain ⟨cs, hreads, -⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd
@@ -536,8 +528,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                     (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove])
                     (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.up, ups])
                     (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.down, downs])
-                exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inr ⟨rfl, howes, hctrl, [tick],
-                  topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoqT, hprsT, hndT, hncT,
+                exact ⟨.Done, sClk, harr, trivial, Or.inr ⟨rfl, howes, hctrl, [tick],
+                  ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoqT, hprsT, hndT, hncT,
                     hclkA tick rfl, steppedRows, hk'⟩,
                   (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                   (fun _ => recov hncT hoqT hprsT hndT _)⟩⟩
@@ -563,12 +555,12 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                   TcpLayerDispatch.reset_for_spec sg seg hseg_seq hseg_flags hseg_text htext_lt
                 by_cases hrep_none : rep = .None
                 · subst hrep_none
-                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, sClk) :=
+                  have htg : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (.Closed, sClk) :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
                       (.closed hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) hne_full
                         hends hrep_fn
                         ((TcpEffect.owe_with_ts_effect mem _ _ _ _ _ _ _ _ _).mpr (.none rfl))))
-                  obtain ⟨cArr, harr⟩ := htake_arr .Closed sClk unicast (htwc.trans htg)
+                  have harr := arrives .Closed sClk unicast htg
                   have hrst_true : seg.header.flags.rst = true := by
                     cases hr : seg.header.flags.rst with
                     | true => rfl
@@ -608,8 +600,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                             ups, answer])
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                             downs, answer])
-                  exact ⟨.Done, { sClk with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-                    topRel_cookie_ack_mtu mem (s := sClk) cArr ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk,
+                  exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
+                    ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk,
                       hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, steppedRows, hk'⟩,
                     (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
@@ -619,11 +611,11 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                     | true => exact absurd (hrf_rst hr) hrep_none
                   obtain ⟨s', o, howe, ho_ends, ho_rep, hqm', hrows', hrep', hdef', hat', hs'c⟩ :=
                     owe_push_spec lw hqm_clk hlt_cap ends rep hrep_none ts_p 0#u32 ts_e arr hends_dest hends_src
-                      (TcpEffect.reset_for_not_advise hrep_fn)
-                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
+                      (traffic := traffic) rfl (TcpEffect.reset_for_not_advise hrep_fn)
+                  have htg : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
                       (.closed hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
-                  obtain ⟨cArr, harr⟩ := htake_arr .Closed s' unicast (htwc.trans htg)
+                  have harr := arrives .Closed s' unicast htg
                   have hrep_ok : TcpProtoSpec.HostForm.ReplyOk arr (some (owedSentSeg o, owedBytes o)) :=
                     ⟨netOf o.ends.network, by rw [ho_ends, hends_net]; exact hnet_pair _ _, owed_encodes o⟩
                   have hrst_ok : TcpProtoSpec.RstFormOk seg (owedSentSeg o) :=
@@ -640,7 +632,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                   have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
                     nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht_ge
                   have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [ev]) =
-                      some { replies := q ++ [.reply arr (owedSentSeg o) (owedBytes o)], aborts := [] } := by
+                      some { replies := q ++ [.reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o)], aborts := [] } := by
                     unfold TcpProtoSpec.HostCalls.owedState at hoq ⊢
                     rw [TcpProtoSpec.HostCalls.owedFrom_append, hoq]
                     rfl
@@ -664,8 +656,8 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove, answer])
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups, answer])
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
-                  exact ⟨.Done, { s' with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-                    topRel_cookie_ack_mtu mem (s := s') cArr ⟨q ++ [.reply arr (owedSentSeg o) (owedBytes o)],
+                  exact ⟨.Done, s', harr, trivial, Or.inl ⟨[ev],
+                    ⟨q ++ [.reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o)],
                       hrows' ▸ hcl_clk, hrep'.trans (hsClk_rep.trans hrep_s),
                       hdef_clk.imp hdef'.trans fun ⟨h1, _, h3⟩ =>
                         ⟨hdef'.trans h1, by have := hqm'.q_len; simp at this; omega, hat' ▸ h3⟩,

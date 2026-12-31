@@ -1,11 +1,12 @@
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Step.Handshake.Arrive.Cookie.ListenSeatedReturns
+import TcpLayer.Inv.OrphansShut
 
 /-!
 # `arrive` returns on a record without TCP's arrival evidence
 
-`tcp_meets_rfc_plus` takes TCP's arrival evidence (`tcpArrivalEvidence`): an
+`arrive_taken_or_left` takes TCP's arrival evidence (`tcpArrivalEvidence`): an
 IPv6 datagram comes from a device that carries IPv6 (RFC 8200 section 5). The
 evidence is read only where an arrival adds an IPv6 row (`RowMatchesInc.v6_device`).
 `tcp_arrive_returns_off_device`: under the invariant, on a record without the
@@ -27,7 +28,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (TcpTopInvPlus PairsFree)
 open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
@@ -65,7 +66,7 @@ theorem listen_syn_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usableMss : ListenSynMssUsable deviceMtu net row decoded) :
     ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  obtain ⟨ce, input, ceRead, -⟩ := arrive_transport_read mem proto dg h addresses network datagram
+  obtain ⟨traffic, input, ceRead, -⟩ := arrive_transport_read mem proto dg h addresses network datagram
     readSyns
   obtain ⟨seg, received, header, -⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -76,19 +77,20 @@ theorem listen_syn_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
   by_cases hmap : TcpEffect.mappedOf net = true
   · obtain ⟨cs, reads, rows, nb, due⟩ := rel.witness
     obtain ⟨final, -, taken, -⟩ :=
-      TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct (ce := ce) now proto dg addresses network
+      TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct (traffic := traffic) now proto dg addresses network
         datagram readSyns decode admitSyn unicast find selected listen rst ack syn fin hmap (.inr usableMss)
         rel reads rows nb due
-    exact ⟨final, TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s final now proto dg
-      addresses network datagram readSyns ceRead taken unicast⟩
+    exact ⟨final, TcpLayerTopCloseArriveUntaken.arrive_ready_of_take mem s final now proto dg addresses network datagram readSyns
+        ceRead rfl taken unicast⟩
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
   obtain ⟨_eff, _tsOff, _, _row', _sg, _ends, s2, -, arrived, -⟩ :=
-    TcpLayerTopHandshakeArriveListenSyn.arrive_listen_syn_step now proto dg net unmapped bytes syns ce
+    TcpLayerTopHandshakeArriveListenSyn.arrive_listen_syn_step now proto dg net unmapped bytes syns traffic
       decoded seg at_ row rel decode admitSyn find selected listen
       (by rw [flags]; exact rst) (by rw [flags]; exact ack) (by rw [flags]; exact syn)
       (by rw [flags]; exact fin) receivedWire header usableMss
-      (fun r s' taken => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take_with_mtu mem s s' now
-        proto dg addresses network datagram readSyns ceRead taken unicast)
+      (fun r s' taken => TcpLayerTopCloseArriveUntaken.arrive_ready_of_take mem s s' now proto dg addresses network
+      datagram readSyns
+        ceRead rfl taken unicast)
   exact ⟨s2, arrived⟩
 
 /-- Under the invariant, on a network the device does not carry, the lookup
@@ -117,15 +119,11 @@ module comment. -/
 theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (now : U64) (b : Bl)
-    (off : ¬ TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (off : ¬ TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (shut : OrphansShut mem s := by assumption) (free : PairsFree mem s := by assumption) :
     ∃ a s', (tcpTakes mem).arrive s now b = ok (a, s') := by
   classical
-  refine TcpLayerAnswers.arrive_returns_of_ready (fun {s l} H => ?_) tickDeferredReceiptPlus H
-  -- `prepare` returns under the invariant (as in `tcp_meets_rfc_plus`).
-  have prepareTotal : ∀ (now : U64), ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
-    intro now
-    obtain ⟨o, s', _, run, _⟩ := phaseFourTimersPlus.prepare_step now H
-    exact ⟨o, s', run⟩
+  refine TcpLayerAnswers.arrive_returns_of_ready (fun {s l} H free => ?_) tickDeferredReceiptPlus H shut free
   cases b with
   | ProbeDue p pn =>
     exact (off (by simp only [TcpProtoSpec.HostCalls.tcpArrivalEvidence])).elim
@@ -136,10 +134,10 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       by_contra stuck
       obtain ⟨a, s', arrived, -⟩ := TcpLayerTopRowsInvPlusArrive.arrive_transport_of_decoded_plus
         now proto dg H
-        (fun src dst net bytes sy ce input decErr =>
+        (fun src dst net bytes sy traffic input decErr =>
           fun time decode same address pair below wire finish =>
             (TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus now proto dg
-              src dst net bytes sy ce input decErr H time decode same address pair below wire finish).over.toPlus)
+              src dst net bytes sy traffic input decErr H time decode same address pair below wire finish).over.toPlus)
         (fun src dst net bytes d addresses network datagram decode unicast => by
           have offNet : ¬ TcpEffect.V6Device net deviceMtu := fun device =>
             off (TcpEffect.arrival_of_v6Device device addresses network)
@@ -153,7 +151,7 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
               (carry := fun _ _ _ kept => kept.1) (v6ev := fun seated => absurd seated seats) now proto dg src dst net bytes d H
               addresses network datagram decode unicast
               (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-                mem now H.toRel pos (prepareTotal now))
+                mem now H.toRel pos (prepare_total now H))
               (listenerTimestamp_of_rowMatchesInc H.toRel)
               (fun sy slot row readSyns admitSyn find selected listen rst ack syn fin usable =>
                 False.elim (stuck (by
@@ -177,13 +175,12 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
 
 /-- The translated arrival returns on every record under the TCP invariant. -/
 theorem tcp_arrive_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (now : U64) (b : Bl) :
+    (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (now : U64) (b : Bl)
+    (shut : OrphansShut mem s := by assumption) (free : PairsFree mem s := by assumption) :
     ∃ a s', (tcpTakes mem).arrive s now b = ok (a, s') := by
   by_cases evidence : tcpArrivalEvidence deviceMtu b
-  · have meets := tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-      mem laws config key
-    obtain ⟨a, s', run, _⟩ := meets.arrive now b inv evidence
-    exact ⟨a, s', run⟩
+  · obtain ⟨s', _, _, run, _⟩ := arrive_taken_or_left now b inv evidence
+    exact ⟨_, s', run⟩
   · exact tcp_arrive_returns_off_device inv now b evidence
 
 end TcpLayerTopAssemblyDischarges

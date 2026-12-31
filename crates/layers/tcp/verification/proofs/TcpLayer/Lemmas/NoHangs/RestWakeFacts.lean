@@ -1,7 +1,7 @@
 import TcpLayer.Lemmas.NoHangs.PullNothing
 import TcpLayer.Lemmas.NoHangs.WakeBound
 import TcpLayer.Lemmas.Late.UserTimeoutAhead
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 import CoreProofs.Lemmas.NoHangs
 
 /-! # The clock and the wake a rest leaves
@@ -17,7 +17,7 @@ is marked at the clock `max clock now` (`choose_len_facts`); a `pull` that
 finds nothing keeps all of it but the clock, which it moves to `now` at
 most (`pull_nothing_frame`). So `wake_bound` holds of the host the rest
 leaves. Its rows' plans exist: the rest keeps the invariant
-(`keepsRest_of_meetsRfc`), and the invariant gives every row a plan
+(`prepare_keeps`, `pull_step_plus`), and the invariant gives every row a plan
 (`planOf_total`). -/
 
 open Aeneas Aeneas.Std Result
@@ -61,12 +61,9 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   rw [hct] at hclk1_le hdef1
   have quiet := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel.toRel hprep
   -- The rest keeps the invariant, so the rows it leaves have plans.
-  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    mem laws config key
-  obtain ⟨_, _, _, hprep', rel1, _⟩ := hm.prepare now rel
-  rw [hprep] at hprep'
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hprep')
-  obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc hm ⟨l, h, rel⟩ ⟨s1, hprep, hpull⟩
+  obtain ⟨_, rel1⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
+  obtain ⟨_, _, _, pulled, rel', _⟩ := TcpLayerTopRowsInvPlusHost.pull_step_plus now rel1
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (hpull.symm.trans pulled)
   obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
   obtain ⟨hc1, hc2, ho, hol, hchosen, hdm, hda, hcnt', hrows⟩ :=
     pull_nothing_frame mem laws.rows count hcnt1 hpull

@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Inv.Slots
 /-!
 # `HostQueueInv` after a seated cookie confirmation
 
-One `take_general` seats a cookie connection on the LISTEN row `row` in slot
+One `takeGeneral` seats a cookie connection on the LISTEN row `row` in slot
 `at_` and takes its confirming <ACK> (RFC 4987 §3.6), leaving the final row
 `c'` there. It owes no reply: the owed ring, its start and length, the
 deferred mark and the negative-advice flag are as they were, and the host's

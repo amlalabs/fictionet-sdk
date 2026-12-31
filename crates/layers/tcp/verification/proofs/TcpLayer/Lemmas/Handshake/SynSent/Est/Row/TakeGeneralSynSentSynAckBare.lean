@@ -574,17 +574,17 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The host's `take_general` for a quiet SYN-SENT row with a sent SYN and a
+/-- The host's `takeGeneral` for a quiet SYN-SENT row with a sent SYN and a
 `<SYN,ACK>` with an acceptable ACK, no RST, a nonzero effective send MSS, and
 no URG, text or FIN: the row `arrive_syn_sent` returns (in ESTABLISHED, by
 `arrive_syn_sent_synAck_steps` and `synAck_offered_facts`) is written back
 with no reply. -/
-theorem take_general_synSent_synAck_bare
+theorem take_general_synSent_synAck_bare {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock ack v : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -624,7 +624,7 @@ theorem take_general_synSent_synAck_bare
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
         row.agreed.receive_shift = ok (.None, after) ∧
-      Tcp.take_general mem s net bytes sy ce now =
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := clock
           rows := rows_final
@@ -644,7 +644,7 @@ theorem take_general_synSent_synAck_bare
   rw [bare] at run
   simp only [Bool.false_eq_true, ↓reduceIte] at run
   obtain ⟨rows_final, take, count, slot, others⟩ :=
-    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
+    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy traffic
       now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
       (fun _ picked native => by
         rw [lifted] at native

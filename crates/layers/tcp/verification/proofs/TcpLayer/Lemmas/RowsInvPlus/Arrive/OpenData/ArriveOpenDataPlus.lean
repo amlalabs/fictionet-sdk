@@ -46,7 +46,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Due.Keep.PreludeStep
@@ -75,7 +75,7 @@ import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -128,13 +128,14 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataQuietArrivePlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataDueArrivePlus
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Inv.FreeToAnswer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -162,15 +163,14 @@ open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep sackUsed_ce_back reco
   tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step)
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopRowsInvPlusHost (TickEnds)
-open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take_with_ce decode_received_ok_hdr_facts
+open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
-  take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
-open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row
-  take_general_open_after_kept_tick_closed)
+  take_general_open_ticked fin_bit_u8_of_nat flags_fin_of_u8)
+open TcpLayerTopCloseArrivePeerFinDue (take_general_open_after_kept_tick_row)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
 open TcpLayerTopCloseArriveDuePlus (peerFin_due_tick_plus IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
@@ -221,7 +221,8 @@ theorem arrive_openData_plus
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (hslot : SlotSome mem s slot row)
     (hopen : IsOpenDataState row.state)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) := by assumption) :
     TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) ∨
       TickEnds mem row (effNow s now) ∧

@@ -402,7 +402,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
     (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
-    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    -- what `Tcp.take` furnishes and `GoStep` does traffic not carry
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -556,7 +556,7 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
-    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    -- what `Tcp.take` furnishes and `GoStep` does traffic not carry
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →

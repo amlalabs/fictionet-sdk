@@ -4,7 +4,6 @@ import TcpLayer.Top.Join.ResolutionArrival
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Close.Arrive.Fin.LastAckUnacked
 import TcpLayer.Lemmas.Timers.ProbeOwedLate
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveFreeOfRowTick
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -53,7 +52,7 @@ import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Total
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -136,8 +135,7 @@ open TcpLayerTopCloseArriveClosingGo (CloseGoStep close_state_closing close_stat
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
-open TcpLayerTopCloseArrivePeerFinDue (PeerFinDeferredControl take_general_open_after_kept_tick_row
-  take_general_open_after_kept_tick_closed)
+open TcpLayerTopCloseArrivePeerFinDue (PeerFinDeferredControl take_general_open_after_kept_tick_row)
 open TcpLayerTopDataGeneralDefs (TcpObsEq tcpTopRel_of_obsEq)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopRecoverable (extendLast)
@@ -183,7 +181,7 @@ theorem closing_due_kept_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {rows : Rw} {after1 : Tcp M Bf Rn Rw Ow} {cT0 : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs1 : Nat → List (Inc Msg)}
     (state : row.state = .Closing ∨ row.state = .LastAck)
@@ -198,12 +196,11 @@ theorem closing_due_kept_plus
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem { s with rows := rows } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
+      SlotSome mem { s with rows := rows } i row ∧ dg.traffic_class = traffic)
     (targetS : TargetsRow mem { s with rows := rows } b i row hasFin)
     (startFrame : SameRows mem rows s.rows)
-    {mtu : U32}
-    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce
-        now mtu = ok (r, final) →
+    (publicRun : ∀ r final, TcpEffect.takeGeneral mem { s with rows := rows } net bytes sy traffic
+        now deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now b = ok (.Done, sf) ∧
         TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final)
     (hstep : Tcp.step_clock mem { s with rows := rows } now =
@@ -256,9 +253,7 @@ theorem closing_due_kept_plus
     rw [effNow_val]
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
-  have hce_eq : ce = dgCeBit dg :=
-    hce.symm.trans (ce_of_eq_dgCeBit haddr hnet)
-  subst hce_eq
+  subst hce
   have state1 : cT0.state = .Closing ∨ cT0.state = .LastAck := curState ▸ state
   have h4t1 : HasFourTuple cT0.state := (IsCloseOrOpenState.of_closing state1).four
   have h4tA : HasFourTuple row.state := (IsCloseOrOpenState.of_closing state).four
@@ -313,7 +308,7 @@ theorem closing_due_kept_plus
   obtain ⟨hrecv, hrep, hsr, hsrcp, hdstp⟩ := takeSeg_facts hdec hseg
   let segSpec : Segment := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   let arv : Arrival := dgArrival dg net segSpec
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have hloc_port : arv.segment.header.dstPort = inc.pair.localSocket.port := by
     rw [← hpair_eq]; change segSpec.header.dstPort = _; rw [hdstp]; unfold endsToPair; rw [hdp_eq]
   have hrem_port : arv.segment.header.srcPort = inc.pair.remoteSocket.port := by
@@ -330,17 +325,19 @@ theorem closing_due_kept_plus
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
-  have hce' : (if sackUsed cT0 decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true →
+  have hce' : (if sackUsed cT0 decoded sg (TcpEffect.ceOf dg.traffic_class) = true then TcpEffect.ceOf dg.traffic_class
+      else false) = true →
       arv.ce = true := by
-    intro hc; change dgCeBit dg = true
+    intro hc; change TcpEffect.ceOf dg.traffic_class = true
     split at hc
     · exact hc
     · exact absurd hc Bool.false_ne_true
   have hce_back : arv.ce = true → cT0.agreed.ecn = .On →
-      (if sackUsed cT0 decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true := by
+      (if sackUsed cT0 decoded sg (TcpEffect.ceOf dg.traffic_class) = true then TcpEffect.ceOf dg.traffic_class else
+          false) = true := by
     intro hc hon
-    change dgCeBit dg = true at hc
-    have hused : sackUsed cT0 decoded sg (dgCeBit dg) = true := by
+    change TcpEffect.ceOf dg.traffic_class = true at hc
+    have hused : sackUsed cT0 decoded sg (TcpEffect.ceOf dg.traffic_class) = true := by
       unfold sackUsed; simp [hc, hon]
     simp only [hused, ↓reduceIte]; exact hc
   have hsync1 : TcpLayerTopCloseArriveTotal.SyncState cT0.state :=
@@ -348,31 +345,31 @@ theorem closing_due_kept_plus
       (fun hla => .inr (.inr (.inr (.inr (.inr hla)))))
   obtain ⟨final, hrun⟩ := TcpLayerTopCloseArriveTotal.arrive_open_general_with_sync_total_spec
     (mem := mem) (laws := laws) cT0 sg bytes
-    (runSack cT0 decoded sg (dgCeBit dg)) (runSackLen cT0 decoded sg (dgCeBit dg))
-    (if sackUsed cT0 decoded sg (dgCeBit dg) then dgCeBit dg else false)
+    (runSack cT0 decoded sg (TcpEffect.ceOf dg.traffic_class)) (runSackLen cT0 decoded sg (TcpEffect.ceOf dg.traffic_class))
+    (if sackUsed cT0 decoded sg (TcpEffect.ceOf dg.traffic_class) then TcpEffect.ceOf dg.traffic_class else false)
     hsync1 hwf1 (rows1.cold_mask_sound _ _ curSlot) (by omega) (by omega)
   have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    cT0 cT0 after1.key (micros := after1.micros) decoded sg bytes net decoded.fields.source_port
+    cT0 cT0 after1.key (mtu := deviceMtu) (micros := after1.micros) decoded sg bytes net decoded.fields.source_port
         decoded.fields.destination_port
-    (dgCeBit dg) (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1
+    (TcpEffect.ceOf dg.traffic_class) (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1
     (state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inr (.inl hcl))))))
       (fun hla => .inr (.inr (.inr (.inr (.inr (.inr hla)))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    cT0 decoded sg bytes (dgCeBit dg) (TcpEffect.rowSynOffer cT0 sg)
+    cT0 decoded sg bytes (TcpEffect.ceOf dg.traffic_class) (TcpEffect.rowSynOffer cT0 sg)
     (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer cT0 sg)
       (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state cT0 sg (close_state_ne state1).2.1))
     (Or.inl (close_state_ne state1).2.2.1)
     (IsCloseOrOpenState.of_closing state1).ne_synReceived
   dsimp only at hroute
-  have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key after1.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
-      (TcpEffect.rowSynOffer cT0 sg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf dg.traffic_class)
+      (TcpEffect.rowSynOffer cT0 sg) now1 deviceMtu =
         ok (arrive.Reply.None, TcpEffect.waitedRow final) := by
     rw [hrow_arr, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hcT0_far : cT0.now.val < seq.FAR.val :=
@@ -380,37 +377,12 @@ theorem closing_due_kept_plus
   have outcome := TcpLayerTopRowsInvPlusArriveOpenData.classify_general_plus (config.receive_bytes (slotRecordId i cT0)) key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun hcT0_far
-  -- The tick keeps the row open in CLOSING or LAST-ACK and the row arrival ticks it no
-  -- further (`rowTick cT0 now1 = ok cT0`), so the general path reads no MTU.
-  have keptRow : ∀ eff s1 decoded' sg', Tcp.step_clock mem start now = ok (eff, s1) →
-      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded') →
-      arrive.seg_of decoded' (Slice.len bytes) = ok sg' →
-      TcpLayerArriveSynMtu.RowKept mem s1 net decoded' eff := by
-    intro eff s1 decoded' sg' c decode' _
-    obtain rfl : decoded' = decoded := by
-      cases Result.ok_injective (decode'.symm.trans hdec); rfl
-    rw [hclk0] at c
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj c)
-    refine ⟨i, hfind0, fun b s2 tick => ?_⟩
-    rw [htick0] at tick
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
-    have nl : cT0.incarnation.state ≠ .Listen := by
-      rcases state1 with e | e <;> (change cT0.incarnation.state = _ at e; rw [e]; nofun)
-    have ntw : cT0.incarnation.state ≠ .TimeWait := by
-      rcases state1 with e | e <;> (change cT0.incarnation.state = _ at e; rw [e]; nofun)
-    obtain ⟨-, -, -, readCur⟩ := curSlot
-    exact ⟨rfl, cT0, readCur, nl, ntw, TcpLayerArriveSynMtu.arriveFree_of_rowTick mem hrowTick1 nl⟩
-  have nativeTake (afterF : Tcp M Bf Rn Rw Ow)
-      (run : Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF)) :
-      Tcp.take_general_with_mtu mem start net bytes sy (dgCeBit dg) now mtu = ok (.Row i, afterF) :=
-    TcpLayerTakeGeneral.of_run_with_mtu mem
-      (TcpLayerArriveSynMtu.run_row_kept laws keptRow (TcpLayerTakeGeneral.to_run mem run))
   -- one finisher for the plain relation and the carried one
   have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop),
       (∀ {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable} {l' : List (CallsEv Msg)} {h' : List LayerEv},
         TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b → Rel b l' h' → Rel a l' h') →
       ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
-      Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
+      TcpEffect.takeGeneral mem start net bytes sy dg.traffic_class now deviceMtu = ok (.Row i, afterF) →
       Rel afterF (L1 ++ es') (h ++ [.below b]) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now1.val es' →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
@@ -418,8 +390,7 @@ theorem closing_due_kept_plus
       ∃ s' es, Tcp.arrive_ready mem s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
     intro Rel xfer afterF es' htake hrelF hatF honF
-    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ (TcpLayerTakeGeneral.of_run_with_mtu mem
-      (TcpLayerArriveSynMtu.run_row_kept laws keptRow (TcpLayerTakeGeneral.to_run mem htake)))
+    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ htake
     refine ⟨sf, events ++ es', arrived, ?_, ?_, ?_⟩
     · exact xfer obs (by simpa only [L1, List.append_assoc] using hrelF :
         Rel afterF (l ++ (events ++ es')) (h ++ [.below b]))
@@ -437,16 +408,15 @@ theorem closing_due_kept_plus
     change row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck at state
     rcases state with equal | equal <;> rw [equal] <;> exact ⟨nofun, nofun, nofun, nofun⟩
   have finishWithWaits (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg))
-      (htake : Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF))
+      (htake : TcpEffect.takeGeneral mem start net bytes sy dg.traffic_class now deviceMtu = ok (.Row i, afterF))
       (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu afterF (L1 ++ es') (h ++ [.below b]))
       (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now1.val es')
       (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         L1 es' now1.val now1.val) :
       TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
-    have run := nativeTake afterF htake
-    obtain ⟨_, arrived, obs⟩ := publicRun _ _ run
+    obtain ⟨_, arrived, obs⟩ := publicRun _ _ htake
     have other := TcpLayerTopJoin.take_other_of_retained_tick laws hclk0 hdec hseg hign_seg hfind0 htick0
-      curSlot (close_state_ne state1).2.1 run
+      curSlot (close_state_ne state1).2.1 htake
     obtain ⟨final, events, finished, related, timed, onTime⟩ :=
       finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
         TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterF es' htake kept atTime onTime
@@ -490,8 +460,7 @@ theorem closing_due_kept_plus
     subst hc'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
-        bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
-        (Or.inl rfl)
+        bytes sy dg.traffic_class now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
     let xR : Rx := TcpLayerTopDataGeneralRx.openRx cT0 now1.val (tcpOcts bytes.val) arv .reset false
       rs.queued none
     have hb : tcpReading.below (downs h) (.record b) =
@@ -545,8 +514,7 @@ theorem closing_due_kept_plus
       ⟨_, _, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
-        bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
-        (Or.inr ⟨(close_state_ne state1).1, (close_state_ne state1).2.2.2⟩)
+        bytes sy dg.traffic_class now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
     let xN : Rx := TcpLayerTopDataGeneralRx.openRxWithThrottle cT0 now1.val (tcpOcts bytes.val) arv
       act false rs.queued none throttled
     have hb : tcpReading.below (downs h) (.record b) =
@@ -671,7 +639,7 @@ theorem closing_due_kept_plus
           hloc_port hrem_port (by simp [arv, dgArrival])
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd (by rw [hnow1]; exact hact)
           hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
-          (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
+          (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (TcpEffect.ceOf dg.traffic_class) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2)))
@@ -690,8 +658,7 @@ theorem closing_due_kept_plus
         rfl rfl rfl ecount' hother' hat'
       obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
         TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
-          bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
-          (Or.inr ⟨hout.not_closed, hout.not_listen⟩)
+          bytes sy dg.traffic_class now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
       let afterP : Tcp M Bf Rn Rw Ow := { after1 with
         rows := rows_final
         reports_owed := final.reports.pending || after1.reports_owed }
@@ -717,7 +684,7 @@ theorem closing_due_kept_plus
           rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch
           ⟨oldRec, hrec1.retry⟩
           (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd (by rw [hnow1]; exact hact) (by omega)
-          hrep (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
+          hrep (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (TcpEffect.ceOf dg.traffic_class) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
@@ -736,8 +703,9 @@ theorem closing_due_kept_plus
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) (runsLaw laws) cT0 sg (runSack cT0 decoded sg (dgCeBit dg))
-          (runSackLen cT0 decoded sg (dgCeBit dg)) env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
+          (bufLaw laws) (runsLaw laws) cT0 sg (runSack cT0 decoded sg (TcpEffect.ceOf dg.traffic_class))
+          (runSackLen cT0 decoded sg (TcpEffect.ceOf dg.traffic_class)) env.state env.cold env.send_buf
+              env.flight.planning env.sacked env.iss_lo
           (Nat.lt_of_le_of_lt env.iss_le_una hU2) env.iss_le_una env.una_le_max (le_of_lt env.max_lim) hU2
           env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
       rw [hgo] at hgo'
@@ -795,7 +763,7 @@ theorem closing_due_kept_plus
             (TcpLayerStepClock.effNow_of_le after1 now1 (by
               rw [hclk1]; exact TcpLayerStepClock.callTime_le _)).trans hclk1
           have hrun_fin : TcpLayerTopCloseArriveClosingLastAck.FinAckedRun mem cT0 decoded sg bytes
-              (dgCeBit dg) (arrivalClock after1 now1) := by
+              (TcpEffect.ceOf dg.traffic_class) (arrivalClock after1 now1) := by
             have hrow_eq : ({ cT0 with now := arrivalClock after1 now1 } : conn.Conn Bf Rn) = cT0 := by
               rw [harr_clk1, ← hnow1]
             refine ⟨hrst_f, by simpa only [hrow_eq] using hpass, hsyn_f, hack_f, ack, .None,
@@ -869,8 +837,8 @@ theorem closing_due_kept_plus
           rw [hclose.waited] at harr
           obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
             TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
-              bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot (.inr hla)
-              harr (Or.inl hclose.state)
+              bytes sy dg.traffic_class now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot (.inr hla)
+              harr
           obtain ⟨es, hrel', hat, htime, tupleL⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
             config key now1 b rel1 reads1 rows1 nb1 due1 hact1 hcs_eq hla (by rw [hclk1]) hL1.symm
             hb_eq haddr hnet hbytes

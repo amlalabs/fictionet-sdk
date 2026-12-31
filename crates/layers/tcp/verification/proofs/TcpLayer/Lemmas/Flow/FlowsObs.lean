@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.Arrive.Over
 
 /-! # The relations move to a host equal up to its flow table and row representation
 
-`take` can answer a host that equals `take_general`'s only up to the flow
+`take` can answer a host that equals `takeGeneral`'s only up to the flow
 table (the fast path files the row) and the row table's representation:
 `TcpObsEq mem { a with flows := f } b` (where `f` can only be `b.flows`). Neither `TcpTopRel` nor
 `TcpTopInvPlus` reads either, so each holds of `a` when it holds of `b`. -/

@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.OpensFrame
+import TcpLayer.Lemmas.Cookie.KeptAlike
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -52,7 +53,7 @@ theorem evOk_congr {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 :
     (hcurrent : ∀ n x, e = .conn n x →
       (current (cs1 n) (subLog n pre).length).map hardIcmpKey =
         (current (cs2 n) (subLog n pre).length).map hardIcmpKey)
-    (hkept : kept cs1 pre = kept cs2 pre)
+    (hkept : TcpLayerCookie.KeptAlike cs1 cs2 pre)
     {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
     EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   intro hev
@@ -125,19 +126,20 @@ theorem evOk_congr {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 :
     rwa [← hheld]
   | discarded t src dst s e' => exact hev
   | refused t l la why => exact hev
-  | cookie t a r =>
+  | cookie t a diffserv r =>
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev
-    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h8⟩
+    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept.kept],
+      by simpa only [hkept.service] using h8⟩
   | cookieHeld t a =>
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev
-    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
+    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept.kept], h7⟩
   | dropped t a why =>
     cases why with
     | mappedSyn =>
       unfold EvOk at hev ⊢
-      rwa [← hheld, ← hkept]
+      rwa [← hheld, ← hkept.kept]
 
 /-! ## `hostReads_snoc_fresh_conn`: append `.conn nm x` for fresh `nm ∉ names log` -/
 
@@ -265,7 +267,7 @@ theorem hostReads_snoc_fresh_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
         have hn_mem : n ∈ names log := mem_names_of_getElem?_conn hi
         have hne : n ≠ nm := fun he => hfresh (he ▸ hn_mem)
         simp [cs', hne]
-      · exact (TcpLayerCookie.kept_eq_of_current (cs' := cs') (cs := cs) (fun n named => by
+      · exact (TcpLayerCookie.KeptAlike.of_current (cs := cs') (cs' := cs) (fun n named => by
           have hne : n ≠ nm := fun he => hfresh (he ▸ mem_names_take named)
           simp [cs', hne])).symm
       · exact hev_all i e hi

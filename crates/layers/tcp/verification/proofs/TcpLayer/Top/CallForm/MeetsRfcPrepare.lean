@@ -82,8 +82,8 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
     cases offers with
     | @reply o requested chosen prepared reset request settled =>
       have ring := ticked.queue.ring
-      obtain ⟨a, seg, octets, same, oldest⟩ := ticked.queue.chosen chosen
-      obtain ⟨_, requested', source, destination, protocol, length_⟩ := send_of_owed_facts o
+      obtain ⟨a, diffserv, seg, octets, same, oldest⟩ := ticked.queue.chosen chosen
+      obtain ⟨_, requested', source, destination, protocol, tos, length_⟩ := send_of_owed_facts o
       obtain rfl := Library.ok_inj (request.symm.trans requested')
       have short : (owedLen o).val ≤ TcpProtoSpec.maxIpPayload := by
         cases stamped : o.ts_present <;>
@@ -93,20 +93,20 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
           emit_closed ring chosen prepared reset settled room
         have sent := ticked.replyLeft (now := now)
           (xs := [.down (.unit requested out'.val)]) chosen.below gone
-          (.sent a seg octets) (by simp [TcpProtoSpec.HostCalls.owedStep, oldest])
+          (.sent a diffserv seg octets) (by simp [TcpProtoSpec.HostCalls.owedStep, oldest])
           ⟨rfl, rfl, rfl⟩
           (.cons ⟨source.trans same.destination.symm, destination.trans same.source.symm, protocol,
-            length_.trans size.symm, written.trans same.encoded.symm⟩ .nil)
-        exact ⟨s'', out', _, emit, size, sent, (OwnEvent.sent a seg octets).at_,
+            tos ▸ same.tos, length_.trans size.symm, written.trans same.encoded.symm⟩ .nil)
+        exact ⟨s'', out', _, emit, size, sent, (OwnEvent.sent a diffserv seg octets).at_,
           fun _ => sent.elim fun _ host => host.recoverable _⟩
       · obtain ⟨s'', unsent, gone⟩ := unsent_closed ring chosen prepared settled why
         have dropped := ticked.replyLeft (now := now)
           (xs := [.down (.request requested), .unsent why])
-          chosen.below gone (.unsent a seg octets (ipRefusalN why))
+          chosen.below gone (.unsent a diffserv seg octets (ipRefusalN why))
           (by simp [TcpProtoSpec.HostCalls.owedStep, oldest]) ⟨rfl, rfl, rfl⟩
           (.cons ⟨source.trans same.destination.symm, destination.trans same.source.symm, protocol,
-            by rw [length_, same.encoded, owedBytes_len]⟩ .nil)
-        exact ⟨s'', _, unsent, dropped, (OwnEvent.unsent a seg octets _).at_,
+            tos ▸ same.tos, by rw [length_, same.encoded, owedBytes_len]⟩ .nil)
+        exact ⟨s'', _, unsent, dropped, (OwnEvent.unsent a diffserv seg octets _).at_,
           fun _ => dropped.elim fun _ host => host.recoverable _⟩
       · obtain ⟨s'', e, deferred, own, waits⟩ := ticked.deferred (now := now) hclock chosen prepared
           settled fun waits => (ready.fresh waits).1

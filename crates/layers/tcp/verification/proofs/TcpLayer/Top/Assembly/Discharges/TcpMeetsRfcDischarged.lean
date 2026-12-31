@@ -75,6 +75,7 @@ import TcpLayer.Top.Join.ReceiveStep
 import TcpLayer.Top.Join.StrictMeets
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Inv.FreeToAnswer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,7 +87,7 @@ open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
-open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus PairsFree
   ArriveOblPlus)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -129,85 +130,6 @@ namespace TcpLayerTopAssemblyDischarges
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-section CloseDuePlusWire
-
-variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
-
-/-- Phase-3 `CloseArrivalInputs` composer over `TcpTopInvPlus` wiring
-`TcpLayerTopCloseArriveDuePlus.{closing_due_arrive_plus, lastAck_due_arrive_plus,
-peerFin_arrival_plus_of_residuals}` and `TcpLayerTopCloseArrivePeerFinResidual.peerFinGoInputsResidual_holds`,
-eliminating `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`,
-`lastAckFinAckedLog`, `timerTickRecordInputs`, and `timerTickDeferredReceipt`, and shrinking
-`PeerFinGoInputs` to nothing. -/
-theorem closeInputs_plus_of_duePlus
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferredPlus : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl),
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      IsPhase3Arrival mem s b →
-      TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
-      TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b := by
-  intro s l h now b hRelPlus h3 v6ev
-  obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
-  have hprep : 0 < s.owed_len.val → OwesReply mem s now :=
-    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      now hRelPlus.toRel pos (prepareTotalPlus now hRelPlus)
-  have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
-    fun _ _ _ _ hm => hm.settings_reads.1
-  exact
-    { time_wait_due := fun _ _ _ selected state due =>
-        TcpLayerTopCloseArriveTwLeaves.time_wait_due_full (v6ev := v6ev) hRelPlus.toRel hprep hoffer selected
-          state due
-      time_wait_stay :=
-        TcpLayerTopCloseTwStay.time_wait_stay (twRowFacts_of_tcpTopInvPlus hRelPlus b)
-      time_wait_retransmit := fun _ _ _ sel htw => by
-        obtain ⟨_, _, _, _, _, _, hact⟩ := sel.active
-        exact hact.2.2.2.tw_retransmit_clear htw
-      time_wait_timestamp := fun _ _ _ _ _ _ _ act => act.2.2.2.settings_reads.1
-      time_wait_challenge := fun _ row _ _ htw => by
-        obtain ⟨cs, hR, hRowsPlus, hNb, hDue⟩ := hRelPlus.witness
-        have four : HasFourTuple row.state := by rw [htw]; trivial
-        exact ⟨cs, hR, hRowsPlus.1, hNb, hDue, fun _ act =>
-          ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2.1,
-            ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2 (config.receive_bytes _) key⟩⟩
-      prepare_owed := hprep
-      closing := fun i row hasFin sel hcl => by
-        exact closing_due_arrive_plus (v6ev := v6ev) hprep
-          TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel (.inl hcl)
-          (fun _ => deferredPlus)
-          (fun hdef _ =>
-            TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
-              (h := h) reads rowsPlus
-              (fun selected _ last =>
-                (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus selected last).unheld_deferred)
-              sel.target (by rw [hcl]; trivial) hdef)
-      last_ack := fun i row hasFin sel hla => by
-        exact lastAck_due_arrive_plus (v6ev := v6ev) hprep
-          TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel hla
-      peer_fin := fun i row sel hopen => by
-        exact peerFin_arrival_plus_of_residuals (v6ev := v6ev) hprep peerFinGoInputsResidual_holds
-          TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
-          TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds
-          (by
-            intro _ _ h' _ _ _ _ input selected openRow defDue _
-            obtain ⟨cs, reads, rowsPlus, nb, due⟩ := input.witness
-            exact TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
-              (h := h') reads rowsPlus
-              (fun slot _ last =>
-                (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus slot last).unheld_deferred)
-              selected.target
-              (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple openRow) defDue)
-          b hRelPlus sel hopen
-          (fun _ => deferredPlus) }
-
-end CloseDuePlusWire
-
 section CanonicalTopTheorem
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
@@ -216,13 +138,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 4: The host meets its RFC spec -/
-
-/-- A related host always answers `prepare`. -/
-theorem prepare_total {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
-  obtain ⟨o, s', _, run, _⟩ := phaseFourTimersPlus.prepare_step now rel
-  exact ⟨o, s', run⟩
 
 /-- Every arrival a related host meets, by the kind of segment. -/
 theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey deviceMtu :=
@@ -256,52 +171,10 @@ theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey 
 theorem arrive_taken_or_left {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64) (b : Bl)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (evidence : tcpArrivalEvidence deviceMtu b) :
+    (evidence : tcpArrivalEvidence deviceMtu b)
+    (shut : OrphansShut mem s := by assumption) (free : PairsFree mem s := by assumption) :
     TcpLayerAnswers.TakenOrLeft mem laws config key cookieKey deviceMtu s l h now b :=
   arrive_taken_or_left_of_leaves prepare_total arriveMatchedLeaves tickDeferredReceiptPlus now b rel evidence
-
-/-- **The TCP host meets its RFC spec on `TcpTopInvPlus`**: the relation
-`tcp_meets_rfc_strict` keeps without the names the host gave, so facts about it (the
-bridges the driven stack takes of TCP) can be stated and used. It is of every call but RECEIVE
-and over the form with every name settled; `tcp_meets_rfc_strict` is of all calls. -/
-theorem tcp_meets_rfc_plus
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem)
-    (config : TcpHostConfig) (key : Std.Array U8 32#usize) :
-    MeetsRfc
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-        mem)
-      ({ call := fun s now q =>
-           match q.1 with
-           | .SendWritten nm _ urgent => do
-             let (room, back) ← stream.Tcp.send_room mem s nm
-             let s₁ := match room with
-               | none => back none
-               | some (a, b) =>
-                 back (some (TcpProtoSpec.HostCalls.writtenOver a q.2.val,
-                   TcpProtoSpec.HostCalls.writtenOver b (q.2.val.drop a.val.length)))
-             let (ans, s') ← Tcp.host_call mem s₁ now (.SendWritten nm (Slice.len q.2) urgent)
-             ok ((ans, []), s')
-           | .ReceiveRead nm count => do
-             let (a, b) ← stream.Tcp.readable mem s nm
-             let (ans, s') ← Tcp.host_call mem s now (.ReceiveRead nm count)
-             ok ((ans, a.val ++ b.val), s')
-           | c => do
-             let (ans, s') ← Tcp.host_call mem s now c
-             ok ((ans, []), s')
-         admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q ∧ ¬ TcpLayerTopJoin.IsReceive q } :
-        Api (Tcp M Bf Rn Rw Ow)
-          (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
-          (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-      (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
-      TcpProtoSpec.HostCalls.tcpReading
-      TcpProtoSpec.maxIpPayload
-      TcpProtoSpec.HostCalls.tcpBack
-      (fun _ _ => True)
-        (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
-        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) :=
-  tcp_meets_rfc_plus_of_matched_arrive_leaves mem laws config key
-    arriveMatchedLeaves tickDeferredReceiptPlus phaseFourTimersPlus
 
 /-- **The TCP host meets its RFC spec, RECEIVE included, with no name settled but those `settled`
 says**: a RECEIVE on a name the host still holds is not answered with "connection does not exist".
@@ -313,14 +186,14 @@ theorem tcp_meets_rfc_strict (laws : TcpStorageLaws mem) (config : TcpHostConfig
       tcpReading TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
       (TcpLayerTopJoin.WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu))
       (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) :=
-  TcpLayerTopJoin.meets_strict (laws := laws) (fun rel => rel.toRel) lasting
-    (tcp_meets_rfc_plus mem laws config key)
+  TcpLayerTopJoin.meets_strict lasting
+    (fun now b rel evidence => by
+      obtain ⟨s', es, ev, run, ⟨after, _⟩, timed, onTime, how⟩ := arrive_taken_or_left now b rel.1 evidence rel.2.1.released rel.2.2
+      exact ⟨s', es, ev, run, after, timed, onTime, how.imp_right fun ⟨is, held, control, _⟩ => ⟨is, held, control⟩⟩)
     TcpLayerTopJoin.receive_meets
 
 end CanonicalTopTheorem
 
-#print axioms closeInputs_plus_of_duePlus
-#print axioms tcp_meets_rfc_plus
 #print axioms tcp_meets_rfc_strict
 
 end TcpLayerTopAssemblyDischarges

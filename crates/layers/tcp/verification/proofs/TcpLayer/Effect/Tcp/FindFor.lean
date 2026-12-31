@@ -447,13 +447,6 @@ theorem find_for_same {s s' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segm
     (sameRows : s'.rows = s.rows) : Tcp.find_for mem s' net sp dp = r :=
   (find_for_of_rows sameRows net sp dp).trans find
 
-/-- Hosts with the same row table answer the same, for the listener-only scan too. -/
-theorem find_for_with_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s.rows)
-    (first : Bool) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
-    Tcp.find_for_with first mem s' net sp dp = Tcp.find_for_with first mem s net sp dp := by
-  unfold Tcp.find_for_with
-  rw [sameRows]
-
 /-- Where the row count fails, two hosts whose counts agree fail alike. -/
 theorem find_for_with_of_count_fails {s s' : Tcp M Bf Rn Rw Ow}
     (sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =

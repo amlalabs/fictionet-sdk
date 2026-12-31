@@ -10,10 +10,10 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 
 /-! # A held cookie confirmation, over the relation (RFC 4987 §3.6)
 
-The step starts where `take_general`'s second lookup found nothing: on the
+The step starts where `takeGeneral`'s second lookup found nothing: on the
 host `B` the relation holds of, clocked to `eff`, `find_for` answers none and
 `cookie_overflow` answers `Dropped` (`held`). Both no-row exits of
-`take_general` reach it: the plain one (`B` the host before the call) and the
+`takeGeneral` reach it: the plain one (`B` the host before the call) and the
 one after the tick closed the row the first lookup found (`B` the host the
 tick left, already at `eff`). Nothing is sent and the host is only clocked;
 the log gains `HostEv.cookieHeld t a` at the call's time.

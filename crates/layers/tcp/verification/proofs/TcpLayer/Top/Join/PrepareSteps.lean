@@ -25,18 +25,19 @@ theorem offerTime_val (s : Tcp M Bf Rn Rw Ow) (now : U64) : (offerTime s now).va
 
 /-- How planning a segment at the time `t` or taking an owed reset changes a row. -/
 structure OfferPlanSteps (mem : memory.Memory M Bf Rn Rw Ow) (t : U64)
-    (R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop extends RowSteps R where
+    (R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop extends RowSteps (fun _ => R) where
   /-- A segment is planned only for a row that owes one. -/
   planned : ∀ {row out key micros built next result}, row.owes = true → plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built t = ok (result, out, next) → R row out
   /-- The reset a row owes is taken from it. A CLOSED row then owes nothing. -/
-  reset : ∀ row owes reset, (row.incarnation.state ≠ .Closed → owes = row.owes) → R row { row with owes, reset }
+  reset : ∀ row owes, (row.incarnation.state ≠ .Closed → owes = row.owes) → R row { row with owes, reset := .None }
 
-theorem OfferPlanSteps.markers {t : U64} : OfferPlanSteps mem t (fun old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) where
-  toRowSteps := ⟨fun _ => rfl, fun first second => second.trans first⟩
+theorem OfferPlanSteps.markers {t : U64} :
+    OfferPlanSteps mem t (fun old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) where
+  toRowSteps := ⟨fun _ _ => rfl, fun first second => second.trans first⟩
   planned _ := TcpEffect.plan_row_marker
-  reset _ _ _ _ := rfl
+  reset _ _ _ := rfl
 
 /-- `R` also holds across the timer and deferral writes of `prepare`. -/
 structure PrepareSteps (mem : memory.Memory M Bf Rn Rw Ow) (t : U64)
@@ -46,11 +47,11 @@ structure PrepareSteps (mem : memory.Memory M Bf Rn Rw Ow) (t : U64)
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row t = ok out → R row out
 
-theorem PrepareSteps.holders {t : U64} : PrepareSteps mem t SameHolder where
+theorem PrepareSteps.holders {t : U64} : PrepareSteps mem t (SameHolder · ·) where
   toOfferPlanSteps :=
     { toRowSteps := .holder
       planned := fun _ run => .of_waiter (TcpEffect.plan_row_waiter run)
-      reset := fun _ _ _ _ => .of_waiter (by keeps_row) }
+      reset := fun _ _ _ => .of_waiter (by keeps_row) }
   walked := .of_walk
   ticked run := .of_waiter (TcpEffect.tick_waiter run)
 

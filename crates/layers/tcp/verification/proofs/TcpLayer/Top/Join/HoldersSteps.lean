@@ -217,7 +217,8 @@ theorem RunsKept.of_refused (laws : TcpStorageLaws mem) {now : U64}
       | some row =>
         obtain ⟨limited, cut, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, _, _, shaped, _⟩ := TcpLayerTopTimersBurst.segment_limit_written cut
-        have same : HeldFront row limited := (SameHolder.of_waiter (by rw [shaped]; keeps_row)).toHeldFront
+        have same : HeldFront row limited :=
+            (SameHolder.of_waiter (opens := fun _ => False) (by rw [shaped]; keeps_row)).toHeldFront
         split at run
         · obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
           obtain rfl := Library.ok_inj run

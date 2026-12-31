@@ -65,7 +65,7 @@ theorem hostReads_append_listen {Secret : Type}
     (hev : ∀ j x, xs[j]? = some x →
       EvOk (cfgOf secret).host.mmsSAtOpen (Function.update cs nm (init ++ [opened inc p a (xs.map Tagged.ev)]))
         (log ++ (xs.take j).map (HostEv.conn nm)) (.conn nm x) (cfgOf secret).host.dropListenSynFin
-        (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩))
+        (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR, cfg.diffserv⟩))
     -- The opened log.
     (hlive : ended (opened inc p a (xs.map Tagged.ev)).proto = false)
     (hok : (opened inc p a (xs.map Tagged.ev)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
@@ -100,7 +100,7 @@ theorem hostReads_append_listen {Secret : Type}
       EvOk (cfgOf secret).host.mmsSAtOpen cs (log.take k) e d ck → EvOk (cfgOf secret).host.mmsSAtOpen cs' (log.take k) e d ck :=
     fun k => evOk_congr_keyed (fun n => (hrec_pre k n).symm) (fun n => (hts_pre k n).symm)
       (hardIcmp_opened_pre hcs hcs' hother hproto htot k)
-      (kept_opened_pre hcs hcs' hother hproto htot k).symm
+      (kept_opened_pre hcs hcs' hother htot k)
   have donor : ∀ i n (tag : Tagged M) u, i + 1 < log.length → log[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed u .handOff)) →
       (current (cs' n) (subLog n (log.take i)).length).map
@@ -157,7 +157,7 @@ theorem hostReads_append_listen {Secret : Type}
       · rwa [hother recipient equal] at readIss
   have handoffs := TcpLayerTopFrameToListen.handOffsOk_append_same frameHandoffs complete ordinary
     (fun _ _ => rfl) (fun _ _ => rfl)
-  have keyed : ((cookies.map fun tag => (⟨tag, (cfgOf secret).host.mmsR⟩ : Cookie.Keyed)).map
+  have keyed : ((cookies.map fun tag => (⟨tag, (cfgOf secret).host.mmsR, cfg.diffserv⟩ : Cookie.Keyed)).map
       Cookie.Keyed.tag) = cookies := by
     cases cookies <;> rfl
   refine ⟨?_, ?_, incHostOpenOk_opened hopen_ok hcs hcs' hother hproto htot hcall,

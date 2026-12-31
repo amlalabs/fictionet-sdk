@@ -45,7 +45,8 @@ theorem held_text_waits_step (rel : TcpRel mem laws config key cookieKey deviceM
         obtain ⟨_, again, _, after, timed, onTime⟩ := held_text_waits_plus now untimed base
         obtain rfl := Library.ok_inj (run.symm.trans again)
         exact ⟨_, after, timed, onTime,
-          (WithNames.of_quiet TcpTopInvPlus.toRel lasting ⟨base, names⟩ after nofun kept.holders timed).2⟩
+          names.of_quiet lasting base.toRel.kept after.toRel.kept after.toRel.only_logged nofun kept.holders
+            (names.opened.of_quiet base.toRel.kept after.toRel nofun timed)⟩
     exact ⟨s', es, run, kept, by simpa [TcpRel] using after, timed, onTime⟩
 
 /-- So the relation goes on with the same history. -/

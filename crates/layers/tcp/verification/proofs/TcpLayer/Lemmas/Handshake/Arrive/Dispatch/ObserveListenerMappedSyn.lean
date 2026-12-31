@@ -68,7 +68,8 @@ theorem observe_listener_mapped_syn {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           RowsInv mem laws config key cookieKey deviceMtu s cs l →
           EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l)
             (.dropped (form.clock l now) arr .mappedSyn) true
-            ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩)) := by
+            ((tcpCookieTags cookieKey).map fun tag =>
+                ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR, tcpEndpointConfig.diffserv⟩)) := by
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
@@ -83,7 +84,8 @@ theorem observe_listener_mapped_syn {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩) :=
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR,
+            tcpEndpointConfig.diffserv⟩) :=
     fun cs reads rows => by
       have taken : awaits.takes arr.pair := by
         rw [pair]

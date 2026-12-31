@@ -324,9 +324,6 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             case cookieSentAt =>
               obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
               rfl
-            case cookieAckMtu =>
-              obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
-              rfl
             case deviceMtu =>
               obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
               rfl

@@ -1,11 +1,11 @@
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
 import TcpWork.Calls.TcpArriveReady
 import TcpWork.Calls.TcpResetsBeforeAnswer
-import FictionetLayerTcpCounted.asks_to_open
+import FictionetLayerTcpCounted.Tcp_may_open
 
 /-! # The work of `Takes::arrive`
 
-A segment that asks to open waits for the resets owed for its pair (`resets_before_answer`), and is left if they have no
+A segment that may open a connection waits for the resets owed for its pair (`resets_before_answer`), and is left if they have no
 room; anything else is taken at once (`arrive_ready`). -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -28,7 +28,7 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
     (hL : belowLen below ≤ L) :
     Bounded (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       memoryMemoryInst self now below)
-      (11 * belowLen below + 41 * n.val + 4 * K + 18 * F + 5200) := by
+      (11 * belowLen below + 57 * n.val + 4 * K + 18 * F + 6060) := by
   have dlen := DatagramsWork.datagram_run_len
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
   bound_walk

@@ -34,7 +34,7 @@ theorem arriveObl_of_seated_after_tick {cookieKey : Option TcpCookieKey} {device
     {s start clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow clock : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {sy : Syns} {ce : Bool} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {bytes : Slice U8} {sy : Syns} {traffic : U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sg : arrive.Seg} {at_ : Usize} {row : conn.Conn Bf Rn}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -57,14 +57,15 @@ theorem arriveObl_of_seated_after_tick {cookieKey : Option TcpCookieKey} {device
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (publicRun : ∀ r final,
-      Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
+      TcpEffect.takeGeneral mem start net bytes sy traffic startNow deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem start clock (.Upward (.Transport proto dg)) := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
-    seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
+    seatOut_of_datagram (v6ev := v6ev) (traffic := traffic) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
       decode segment admitted unicast advance lookup slot listens takes clockAfter prior reads rows
       notBefore due seated
   exact TcpLayerTopCloseArriveTwListener.finish_after_listener now clock _ clockBefore priorAt

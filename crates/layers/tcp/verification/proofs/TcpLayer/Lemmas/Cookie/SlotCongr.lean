@@ -29,28 +29,10 @@ theorem persistent_listener_slot_congr {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j)
     {out : Option Usize} (h : Tcp.persistent_listener_slot mem s1 network port = ok out) :
     Tcp.persistent_listener_slot mem s2 network port = ok out := by
-  have skip : ∀ j, TcpEffect.SlotSkip mem s1.rows network port j →
-      TcpEffect.SlotSkip mem s2.rows network port j := by
-    intro j skip
-    cases skip with
-    | empty read => exact .empty ((rows j).trans read)
-    | noPort read listener => exact .noPort ((rows j).trans read) listener
-    | otherPort read listener other => exact .otherPort ((rows j).trans read) listener other
-    | released read listener orphaned => exact .released ((rows j).trans read) listener orphaned
-    | closed read listener kept state => exact .closed ((rows j).trans read) listener kept state
-    | unbound read listener kept state bound =>
-      exact .unbound ((rows j).trans read) listener kept state bound
-  cases (TcpEffect.persistent_listener_slot_effect mem s1 network port out).mp h with
-  | scan hc search =>
-    refine (TcpEffect.persistent_listener_slot_effect mem s2 network port out).mpr
-      (.scan (count.trans hc) ?_)
-    cases search with
-    | hit start below before hit =>
-      cases hit with
-      | holds read listener kept state bound =>
-        exact .hit start below (fun j a b => skip j (before j a b))
-          (.holds ((rows _).trans read) listener kept state bound)
-    | none all => exact .none (fun j a b => skip j (all j a b))
+  have same := funext rows
+  obtain ⟨found, search⟩ := (TcpEffect.persistent_listener_slot_effect mem s1 network port out).mp h
+  exact (TcpEffect.persistent_listener_slot_effect mem s2 network port out).mpr
+    (.scan (count.trans found) (by rwa [same]))
 
 /-- Two hosts with the same cookie key and the same last cookie time answer
 the same `cookie_of`. -/

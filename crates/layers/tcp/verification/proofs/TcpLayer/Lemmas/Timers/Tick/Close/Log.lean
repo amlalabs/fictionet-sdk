@@ -74,10 +74,15 @@ theorem closeEv_sizeQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (
     (closeEv nm p e).sizeQuiet = true := by
   cases e <;> rfl
 
-/-- Close-time events queue no reset. -/
-theorem closeEvs_resets {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address} {es : List (Entry Msg)} :
-    OwedResets (es.map (closeEv nm p)) :=
-  List.forall_mem_map.mpr fun e _ => by cases e <;> trivial
+/-- Close-time events queue no reset, and open nothing. -/
+theorem closeEvs_resets {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address} {es : List (Entry Msg)}
+    (quiet : ∀ e ∈ es, answers (closeEv nm p e) = false) : QueuesResets (es.map (closeEv nm p)) :=
+  ⟨List.forall_mem_map.mpr fun e _ => by cases e <;> trivial,
+    List.all_eq_true.mpr (List.forall_mem_map.mpr fun e member => congrArg Bool.not (quiet e member))⟩
+
+theorem closeEntry_unanswered {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address} {e : Entry Msg} (close : CloseEntry t e) :
+    answers (closeEv nm p e) = false := by
+  rcases close with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
 
 theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) :
     ∀ E : List (Entry Msg),

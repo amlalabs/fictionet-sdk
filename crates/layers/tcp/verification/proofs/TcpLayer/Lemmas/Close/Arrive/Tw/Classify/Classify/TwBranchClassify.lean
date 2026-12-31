@@ -122,7 +122,7 @@ theorem tw_branch_classify
     (haow : arrive.Conn.arrive_open_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row2 decoded seg bytes (dgCeBit dg) offers = ok (arrive.Reply.None, c'))
+      row2 decoded seg bytes (TcpEffect.ceOf dg.traffic_class) offers = ok (arrive.Reply.None, c'))
     (h2g : TwPre2GHyp row inc seg segSpec) :
     ∃ x : Rx,
       x.t = now1.val ∧
@@ -285,7 +285,7 @@ theorem tw_branch_classify
   obtain ⟨sk', skl', ce', hred, hce_of, hce_to⟩ := tw_reduce_ce
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row2 decoded seg bytes (dgCeBit dg) offers ordinary
+    row2 decoded seg bytes (TcpEffect.ceOf dg.traffic_class) offers ordinary
     (Or.inl (by rw [hc1_st]; intro h; cases h))
     (by rw [hc1_st]; exact conn.State.noConfusion)
   rw [hred] at haow

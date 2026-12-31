@@ -416,7 +416,7 @@ theorem deferred_r2_abort_branch
     (timer := .of_no_text (by cases fresh <;> rfl) hft (by cases fresh <;> rfl))
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
     (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (hsilent e he).2.1)
-    (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
+    (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => TcpLayerTopTimersTickCloseLog.closeEntry_unanswered (hE e member))
     (stillReopen := fun live => (live hstClosed).elim)
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff
       (TcpLayerTopTimersTickCloseLog.no_handoff_of_close_projection

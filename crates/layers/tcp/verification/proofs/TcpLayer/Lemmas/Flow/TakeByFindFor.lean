@@ -14,9 +14,10 @@ import TcpLayer.Lemmas.Data.Take.Predicted.Decode
 (`find_filed`) and, when the table names none, by the scan (`take_unfiled`),
 filing the row when the predicted path took the segment. With one connection per
 segment the table names the row the scan names (`find_filed_find_for`), so
-`take` is: step the clock, read the header words, and for a predicted header
+`take` is: step the clock and, for a segment not marked Congestion Experienced,
+read the header words, and for a predicted header
 look the row up with `find_for`, run `take_predicted` on it, and hand everything
-it declines to `take_general`, as before the table. The one difference is
+it declines to `takeGeneral`, as before the table. The one difference is
 the host's table after a predicted path answer (`afterPredicted`), which `file` alone
 writes (`file_flows`).
 
@@ -25,10 +26,11 @@ writes (`file_flows`).
 nothing, and the lookup is the one the path makes for the segment's ports,
 since a declined `take_predicted` leaves every row as it was
 (`take_predicted_declined_rows`) and the decoded ports are the ones `take` read
-(`predicted_seg`). So the general path reads as `take_general` throughout.
+(`predicted_seg`). So the general path reads as `takeGeneral` throughout.
 
 * `takeWith fast`: `take` with its header-predicted branch given as `fast`;
   `takeAfterClock` is the part after the clock step (`takeWith_of_clock`).
+* `takeAfterClock_marked`: a marked segment takes the general path.
 * `take_eq_takeWith`: `take` is `takeWith filedPredicted` (no premise).
 * `takeAfterClock_filed_scan`: under one connection per segment, over lawful
   rows with a count, on a stepped host, the two branches agree.
@@ -54,12 +56,12 @@ abbrev PredictedBranch (M Bf Rn Rw Ow : Type) : Type :=
     Result (Arrived × Tcp M Bf Rn Rw Ow)
 
 /-- `take` after its clock step: the header words, then `fast` for a
-header-predicted segment, `take_general` otherwise. -/
+header-predicted segment, `takeGeneral` otherwise. -/
 def takeAfterClock (fast : PredictedBranch M Bf Rn Rw Ow) (mem : memory.Memory M Bf Rn Rw Ow)
     (self1 : Tcp M Bf Rn Rw Ow) (now1 : U64) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) : Result (Arrived × Tcp M Bf Rn Rw Ow) := do
+    (bytes : Slice U8) (syns : Syns) (traffic : U8) (mtu : U32) : Result (Arrived × Tcp M Bf Rn Rw Ow) := do
   let i := Slice.len bytes
-  if i >= 20#usize
+  if !TcpEffect.ceOf traffic && (i >= 20#usize)
   then
     let w0 ← be32 bytes 0#usize
     let i1 ← w0 >>> 16#i32
@@ -91,31 +93,31 @@ def takeAfterClock (fast : PredictedBranch M Bf Rn Rw Ow) (mem : memory.Memory M
     then
       fast self1 now1 source_port destination_port seq_wire ack_wire w3 w4 data_offset
         header_len flags window
-    else Tcp.take_general mem self1 net bytes syns false now1
-  else Tcp.take_general mem self1 net bytes syns false now1
+    else TcpEffect.takeGeneral mem self1 net bytes syns traffic now1 mtu
+  else TcpEffect.takeGeneral mem self1 net bytes syns traffic now1 mtu
 
 /-- `take`, with its header-predicted branch `fast`. -/
 def takeWith (fast : PredictedBranch M Bf Rn Rw Ow) (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (now : U64) : Result (Arrived × Tcp M Bf Rn Rw Ow) := do
+    (syns : Syns) (traffic : U8) (now : U64) (mtu : U32) : Result (Arrived × Tcp M Bf Rn Rw Ow) := do
   let stepped ← Tcp.step_clock mem s now
-  takeAfterClock fast mem stepped.2 stepped.1 net bytes syns
+  takeAfterClock fast mem stepped.2 stepped.1 net bytes syns traffic mtu
 
 /-- The native header-predicted branch: the table, then the scan. -/
 def filedPredicted (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) : PredictedBranch M Bf Rn Rw Ow :=
+    (bytes : Slice U8) (syns : Syns) (traffic : U8) (mtu : U32) : PredictedBranch M Bf Rn Rw Ow :=
   fun self1 now1 source_port destination_port seq_wire ack_wire w3 w4 data_offset header_len
       flags window => do
     let o ← Tcp.find_filed mem self1 net source_port destination_port
     match o with
     | none =>
-      Tcp.take_unfiled mem self1 net bytes syns now1
+      Tcp.take_unfiled mem self1 net bytes syns traffic now1 mtu
     | some «at» =>
       let (o1, self2) ←
         Tcp.take_predicted mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
           window now1
       match o1 with
-      | none => Tcp.take_general_looked mem self2 net bytes syns false now1 0#u32 (.Found «at»)
+      | none => Tcp.take_general_looked mem self2 net bytes syns traffic now1 mtu (.Found «at»)
       | some taken => ok (taken, self2)
 
 /-- The host after the predicted path answered `taken` on the row at `at_`: the
@@ -134,51 +136,60 @@ def afterPredicted (mem : memory.Memory M Bf Rn Rw Ow) (self1 : Tcp M Bf Rn Rw O
     | _ => ok self2
 
 /-- The header-predicted branch read through the scan: `find_for`, then
-`take_predicted` on the row it names, everything declined to `take_general`. -/
+`take_predicted` on the row it names, everything declined to `takeGeneral`. -/
 def scanPredicted (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) : PredictedBranch M Bf Rn Rw Ow :=
+    (bytes : Slice U8) (syns : Syns) (traffic : U8) (mtu : U32) : PredictedBranch M Bf Rn Rw Ow :=
   fun self1 now1 source_port destination_port seq_wire ack_wire w3 w4 data_offset header_len
       flags window => do
     let o ← Tcp.find_for mem self1 net source_port destination_port
     match o with
-    | none => Tcp.take_general mem self1 net bytes syns false now1
+    | none => TcpEffect.takeGeneral mem self1 net bytes syns traffic now1 mtu
     | some «at» =>
       let (o1, self2) ←
         Tcp.take_predicted mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
           window now1
       match o1 with
-      | none => Tcp.take_general mem self2 net bytes syns false now1
+      | none => TcpEffect.takeGeneral mem self2 net bytes syns traffic now1 mtu
       | some taken =>
         let self3 ← afterPredicted mem self1 net source_port destination_port «at» taken self2
         ok (taken, self3)
 
 /-- `take` is `takeWith` of its own header-predicted branch. -/
-theorem take_eq_takeWith (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64) :
-    Tcp.take mem s net bytes syns now = takeWith (filedPredicted mem net bytes syns) mem s net bytes syns now := by
+theorem take_eq_takeWith {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8) (now : U64) :
+    Tcp.take mem s net bytes syns traffic now mtu =
+      takeWith (filedPredicted mem net bytes syns traffic mtu) mem s net bytes syns traffic now mtu := by
   rw [TcpEffect.Tcp.take_eq]
   unfold takeWith takeAfterClock
   rw [TcpLayerStepClock.step_clock_eq, bind_ok, bind_ok]
   simp only [uncurry_apply_pair]
   have unlooked := fun net bytes syns =>
     TcpLayerTakeGeneralLooked.general_unlooked mem (TcpLayerStepClock.stepped s now)
-      (TcpLayerStepClock.effNow s now) net bytes syns false 0#u32 (TcpLayerStepClock.stepped_clock s now)
-  simp only [Tcp.take_general, unlooked]
+      (TcpLayerStepClock.effNow s now) net bytes syns traffic (mtu := mtu) (TcpLayerStepClock.stepped_clock s now)
+  simp only [TcpEffect.takeGeneral, unlooked]
   rfl
 
 /-- `takeWith` once the clock has stepped. -/
-theorem takeWith_of_clock {mem : memory.Memory M Bf Rn Rw Ow} {s s1 : Tcp M Bf Rn Rw Ow}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now now1 : U64}
+theorem takeWith_of_clock {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow} {s s1 : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8} {now now1 : U64}
     (fast : PredictedBranch M Bf Rn Rw Ow) (stepped : Tcp.step_clock mem s now = ok (now1, s1)) :
-    takeWith fast mem s net bytes syns now = takeAfterClock fast mem s1 now1 net bytes syns := by
+    takeWith fast mem s net bytes syns traffic now mtu = takeAfterClock fast mem s1 now1 net bytes syns traffic mtu := by
   unfold takeWith
   rw [stepped, bind_ok]
 
+/-- A segment marked Congestion Experienced takes the general path. -/
+theorem takeAfterClock_marked {mem : memory.Memory M Bf Rn Rw Ow} {s1 : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8} {now1 : U64}
+    {mtu : U32} (fast : PredictedBranch M Bf Rn Rw Ow) (marked : TcpEffect.ceOf traffic = true) :
+    takeAfterClock fast mem s1 now1 net bytes syns traffic mtu =
+      TcpEffect.takeGeneral mem s1 net bytes syns traffic now1 mtu := by
+  simp [takeAfterClock, marked]
+
 /-- Two branches that agree on the clock-stepped host give the same `takeAfterClock`. -/
-theorem takeAfterClock_congr {mem : memory.Memory M Bf Rn Rw Ow} {s1 : Tcp M Bf Rn Rw Ow}
-    {now1 : U64} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+theorem takeAfterClock_congr {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow} {s1 : Tcp M Bf Rn Rw Ow}
+    {now1 : U64} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {f g : PredictedBranch M Bf Rn Rw Ow} (same : f s1 now1 = g s1 now1) :
-    takeAfterClock f mem s1 now1 net bytes syns = takeAfterClock g mem s1 now1 net bytes syns := by
+    takeAfterClock f mem s1 now1 net bytes syns traffic mtu = takeAfterClock g mem s1 now1 net bytes syns traffic mtu := by
   unfold takeAfterClock
   rw [same]
 
@@ -212,11 +223,11 @@ theorem find_filed_ok {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow
       (.table count o counted (Or.inl nonempty) lookup)⟩
 
 /-- The general path given the row a declined `take_predicted` ran on is
-`take_general` on the host it left, when the scan names that row for the
+`takeGeneral` on the host it left, when the scan names that row for the
 segment's ports. -/
-private theorem declined_general {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem declined_general {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {s1 s2 : Tcp M Bf Rn Rw Ow} {now1 : U64} {at_ : Usize}
     {w0 seq_wire ack_wire w3 w4 i1 i3 i4 : U32} {header_len : Usize}
     (hw0 : be32 bytes 0#usize = ok w0) (hsq : be32 bytes 4#usize = ok seq_wire)
@@ -229,15 +240,15 @@ private theorem declined_general {mem : memory.Memory M Bf Rn Rw Ow}
     (declined : Tcp.take_predicted mem s1 at_ bytes seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3)
       header_len (UScalar.cast .U8 (i4 &&& 255#u32)) (UScalar.cast .U16 (w3 &&& 65535#u32)) now1 =
       ok (none, s2)) :
-    Tcp.take_general_looked mem s2 net bytes syns false now1 0#u32 (.Found at_) =
-      Tcp.take_general mem s2 net bytes syns false now1 := by
+    Tcp.take_general_looked mem s2 net bytes syns traffic now1 mtu (.Found at_) =
+      TcpEffect.takeGeneral mem s2 net bytes syns traffic now1 mtu := by
   obtain ⟨kept, counted, rows⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem laws s1 at_
     bytes seq_wire ack_wire w3 w4 _ header_len _ _ now1 s2 declined
   have clock2 : s2.clock = now1 := by
     have same := congrArg Tcp.clock kept
     rw [← clock]; exact same
-  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked mem s2 now1 net bytes syns false clock2]
-  refine TcpLayerTakeGeneralLooked.looked_found mem s2 net bytes syns false now1 0#u32 at_ ?_
+  rw [← TcpLayerTakeGeneralLooked.general_unlooked mem s2 now1 net bytes syns traffic clock2]
+  refine TcpLayerTakeGeneralLooked.looked_found mem s2 net bytes syns traffic now1 mtu at_ ?_
   intro d decoded
   obtain ⟨hsp, hdp, -⟩ := TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d decoded w0 seq_wire
     ack_wire w3 i1 i3 i4 header_len hw0 hsq hak hw3 hi1 hi3 hi4 hhl
@@ -247,8 +258,8 @@ private theorem declined_general {mem : memory.Memory M Bf Rn Rw Ow}
 /-- With one connection per segment, over lawful rows with a count, on a
 host whose clock is `now1`, the native branch read at `take`'s header words
 is the branch through the scan. -/
-private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw Ow}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+private theorem filedPredicted_eq_scanPredicted {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {s1 : Tcp M Bf Rn Rw Ow} {now1 : U64}
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
@@ -259,10 +270,10 @@ private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw 
     (hi1 : w0 >>> 16#i32 = ok i1) (hi3 : w3 >>> 28#i32 = ok i3) (hi4 : w3 >>> 16#i32 = ok i4)
     (hw4 : be32 bytes 16#usize = ok w4)
     (hhl : UScalar.cast .Usize i3 * 4#usize = ok header_len) :
-    filedPredicted mem net bytes syns s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
+    filedPredicted mem net bytes syns traffic mtu s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
         seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3) header_len (UScalar.cast .U8 (i4 &&& 255#u32))
         (UScalar.cast .U16 (w3 &&& 65535#u32)) =
-      scanPredicted mem net bytes syns s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
+      scanPredicted mem net bytes syns traffic mtu s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
         seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3) header_len (UScalar.cast .U8 (i4 &&& 255#u32))
         (UScalar.cast .U16 (w3 &&& 65535#u32)) := by
   obtain ⟨n, counted⟩ := counted
@@ -285,8 +296,8 @@ private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw 
     refine Library.bind_congr_of_ok (fun o found => ?_)
     cases o with
     | none =>
-      rw [TcpLayerTakeGeneralLooked.take_general_eq_looked mem s1 now1 net bytes syns false clock]
-      refine TcpLayerTakeGeneralLooked.looked_missing mem s1 net bytes syns false now1 0#u32 ?_
+      rw [← TcpLayerTakeGeneralLooked.general_unlooked mem s1 now1 net bytes syns traffic clock]
+      refine TcpLayerTakeGeneralLooked.looked_missing mem s1 net bytes syns traffic now1 mtu ?_
       intro d decoded
       obtain ⟨hsp', hdp', -⟩ := TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d decoded w0 seq_wire
         ack_wire w3 i1 i3 i4 header_len hw0 hsq hak hw3 hi1 hi3 hi4 hhl
@@ -305,17 +316,17 @@ private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw 
 /-- With one connection per segment, over lawful rows with a count, on a
 host whose clock is `now1`, `take` after its clock step through the native
 branch is the same through the scan. -/
-theorem takeAfterClock_filed_scan {mem : memory.Memory M Bf Rn Rw Ow}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+theorem takeAfterClock_filed_scan {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {s1 : Tcp M Bf Rn Rw Ow} {now1 : U64}
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
     (one : ∀ sp dp, OneConnection mem s1.rows net sp dp) (clock : s1.clock = now1) :
-    takeAfterClock (filedPredicted mem net bytes syns) mem s1 now1 net bytes syns =
-      takeAfterClock (scanPredicted mem net bytes syns) mem s1 now1 net bytes syns := by
+    takeAfterClock (filedPredicted mem net bytes syns traffic mtu) mem s1 now1 net bytes syns traffic mtu =
+      takeAfterClock (scanPredicted mem net bytes syns traffic mtu) mem s1 now1 net bytes syns traffic mtu := by
   have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
   unfold takeAfterClock
-  by_cases long : Slice.len bytes >= 20#usize
+  by_cases long : (!TcpEffect.ceOf traffic && (Slice.len bytes >= 20#usize)) = true
   · simp only [long, ↓reduceIte]
     simp only [hlift, bind_ok]
     refine Library.bind_congr_of_ok (fun w0 hw0 => ?_)
@@ -329,17 +340,18 @@ theorem takeAfterClock_filed_scan {mem : memory.Memory M Bf Rn Rw Ow}
     refine Library.bind_congr_of_ok (fun header_len hhl => ?_)
     congr 1
     exact filedPredicted_eq_scanPredicted laws counted one clock hw0 hsq hak hw3 hi1 hi3 hi4 hw4 hhl
-  · simp only [long, ↓reduceIte]
+  · simp only [long, ↓reduceIte, Bool.false_eq_true]
 
 /-- `take` through the scan: with one connection per segment, over lawful
 rows with a count, `take` is `takeWith scanPredicted`. -/
-theorem take_by_find_for {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+theorem take_by_find_for {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (net : fictionet_proto_tcp.segment.Network)
     (one : ∀ sp dp, OneConnection mem s.rows net sp dp)
-    (bytes : Slice U8) (syns : Syns) (now : U64) :
-    Tcp.take mem s net bytes syns now = takeWith (scanPredicted mem net bytes syns) mem s net bytes syns now := by
+    (bytes : Slice U8) (syns : Syns) (traffic : U8) (now : U64) :
+    Tcp.take mem s net bytes syns traffic now mtu =
+      takeWith (scanPredicted mem net bytes syns traffic mtu) mem s net bytes syns traffic now mtu := by
   obtain ⟨eff, stepped, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [take_eq_takeWith, takeWith_of_clock _ stepped, takeWith_of_clock _ stepped]
   exact takeAfterClock_filed_scan laws counted one rfl

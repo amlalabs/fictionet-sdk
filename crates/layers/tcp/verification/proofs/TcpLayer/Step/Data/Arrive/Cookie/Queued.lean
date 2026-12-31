@@ -1,8 +1,9 @@
 import TcpLayer.Effect.Cookie.CookieOverflow
 import TcpLayer.Effect.Cookie.Issue
+import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Dispatch.PersistentSlot
+import TcpLayer.Lemmas.Dispatch.FirstKeeper
 import TcpLayer.Lemmas.Queue.OwedReply
 import TcpLayer.Lemmas.Queue.QueueOwedExact
 
@@ -11,12 +12,12 @@ import TcpLayer.Lemmas.Queue.QueueOwedExact
 A bare <SYN> that no row takes, on a host with a cookie key, for a port a
 live connection keeps from its passive OPEN, gets the cookie <SYN,ACK> of
 `CookieCodec::syn_ack`, queued on the owed ring with no record
-(`Tcp::cookie_overflow`, outcome `queued`); `take_general` answers `Cookie`.
-The host form logs it as `CallsEv.cookieOwe t a reply bytes`, which reads as
-`HostEv.cookie t a (reply, bytes)` and appends the reply to the owed queue.
+(`Tcp::cookie_overflow`, outcome `queued`); `takeGeneral` answers `Cookie`.
+The host form logs it as `CallsEv.cookieOwe t a diffserv reply bytes`, which reads as
+`HostEv.cookie t a diffserv (reply, bytes)` and appends the reply to the owed queue.
 
 * `overflow_cookie`: `cookie_overflow` answers `Cookie` only as `queued`.
-* `take_general_cookie_queued`: `take_general` then answers `Cookie` with
+* `take_general_cookie_queued`: `takeGeneral` then answers `Cookie` with
   the host `queue_owed` left.
 * `cookie_item`: the item queued: no Diffserv, TTL or Timestamps of its
   own, the advertised MSS, SYN and ACK, SEG.SEQ+1 acknowledged.
@@ -25,7 +26,7 @@ The host form logs it as `CallsEv.cookieOwe t a reply bytes`, which reads as
 * `cookie_synAckOk`: the logged reply is the spec's `Cookie.SynAckOk` for
   the <SYN>, with the form's tag `tcpCookieTag` of the host's key.
 * `cookie_evOk`: the host form's rule for the event
-  (`HostForm.EvOk (.cookie t a (reply, bytes))`).
+  (`HostForm.EvOk (.cookie t a diffserv (reply, bytes))`).
 
 The step at the top relation needs the relation to carry the cookie key
 (unit T0); these are the parts below it.
@@ -53,25 +54,26 @@ theorem overflow_cookie {mem : memory.Memory M Bf Rn Rw Ow} {s s2 : Tcp M Bf Rn 
     {network : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {now : U64} {mtu : U32}
     (h : cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (some .Cookie, s2)) :
-    ∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends) (route : U64)
+    ∃ (codec : cookie.CookieCodec) (at_ : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends) (route : U64)
       (reply : fictionet_proto_tcp.segment.Outgoing),
       s.cookies = some codec ∧
       Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok (some at_) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) ∧
       ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       TcpEffect.Cookie.synOnly seg = arrive.SYN ∧
       conn.device_mss network mtu = ok route ∧ ¬ route < 4#u64 ∧
       cookie.CookieCodec.syn_ack codec ends seg.seq (peerMssOf network decoded)
         (advertisedOf route) now = ok (some reply) ∧
-      Tcp.queue_owed mem s (cookieOwed ends reply (advertisedOf route)) = ok (true, s2) := by
+      Tcp.queue_owed mem s (cookieOwed ends reply (advertisedOf route) row.settings.listener_tos) = ok (true, s2) := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded seg now mtu _).mp h with
-  | queued keyed slot endsOf syn deviceMss room synAck queue =>
-    exact ⟨_, _, _, _, _, keyed, slot, endsOf, syn, deviceMss, room, synAck, queue⟩
+  | queued keyed slot endsOf syn deviceMss room synAck row queue =>
+    exact ⟨_, _, _, _, _, _, keyed, slot, row, endsOf, syn, deviceMss, room, synAck, queue⟩
 
-/-- A <SYN> answered with a cookie: `take_general` answers `Cookie`, and the
+/-- A <SYN> answered with a cookie: `takeGeneral` answers `Cookie`, and the
 host is what `cookie_overflow` left. -/
 theorem take_general_cookie_queued {mem : memory.Memory M Bf Rn Rw Ow}
     {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {now eff : U64} {mtu : U32}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
@@ -81,13 +83,13 @@ theorem take_general_cookie_queued {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff mtu =
       ok (some .Cookie, s2)) :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Cookie, s2) :=
-  TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode seg keep (.cookie find overflow))
+    TcpEffect.takeGeneral mem s network bytes syns traffic now mtu = ok (.Cookie, s2) :=
+  TcpLayerTakeGeneral.of_run mem (.kept clock decode seg keep (.cookie find overflow))
 
 /-- The item a cookie <SYN,ACK> is queued as. -/
-theorem cookie_item (ends : conn.Ends) (isn : U32) (adv : U16) (sequence : U32) :
-    let o := cookieOwed ends (synAckOf ends isn adv sequence) adv
-    o.tos = 0#u8 ∧ o.hop_limit = none ∧ o.ts_present = false ∧ o.syn_mss = adv ∧
+theorem cookie_item (ends : conn.Ends) (isn : U32) (adv : U16) (sequence : U32) (tos : U8) :
+    let o := cookieOwed ends (synAckOf ends isn adv sequence) adv tos
+    o.tos = tos ∧ o.hop_limit = none ∧ o.ts_present = false ∧ o.syn_mss = adv ∧
       o.ends = ends ∧ o.seq = sequence ∧ o.ack = core.num.U32.wrapping_add isn 1#u32 ∧
       o.flags = 18#u8 := by
   have hfl := TcpEffect.Cookie.synAckOf_flags ends isn adv sequence
@@ -95,18 +97,18 @@ theorem cookie_item (ends : conn.Ends) (isn : U32) (adv : U16) (sequence : U32) 
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | exact hfl
 
 /-- The queued cookie item matches its logged reply. -/
-theorem cookieOwed_matches (ends : conn.Ends) (isn : U32) (adv : U16) (sequence : U32)
-    (arr : Arriving)
+theorem cookieOwed_matches (ends : conn.Ends) (isn : U32) (adv : U16) (sequence : U32) {tos : U8}
+    {diffserv : Nat} (service : tos.val = 4 * diffserv) (arr : Arriving)
     (hdest : arr.destination = match ends.network with
       | .V4 l _ => AddressesRoutes.Address.v4 l.bv
       | .V6 l _ => AddressesRoutes.Address.v6 l.bv)
     (hsrc : arr.source = match ends.network with
       | .V4 _ r => AddressesRoutes.Address.v4 r.bv
       | .V6 _ r => AddressesRoutes.Address.v6 r.bv) :
-    let o := cookieOwed ends (synAckOf ends isn adv sequence) adv
-    OwedItemMatches o (.reply arr (owedReplySeg o) (owedReplyBytes o)) := by
-  obtain ⟨htos, hhop, -⟩ := cookie_item ends isn adv sequence
-  exact owedItemMatches_reply _ arr htos hhop hdest hsrc
+    let o := cookieOwed ends (synAckOf ends isn adv sequence) adv tos
+    OwedItemMatches o (.reply arr diffserv (owedReplySeg o) (owedReplyBytes o)) := by
+  obtain ⟨same, hhop, -⟩ := cookie_item ends isn adv sequence tos
+  exact owedItemMatches_reply _ arr ((congrArg UScalar.val same).trans service) hhop hdest hsrc
 
 /-- The bucket `bucketOf` picks from a table is the spec's `Cookie.bucket`. -/
 theorem bucketOf_bucket (network : fictionet_proto_tcp.segment.Network) (mss : U16) (b : U32)
@@ -199,7 +201,7 @@ the <SYN> `syn` at the host's clock `now`, with the tag `tcpCookieTag` of the
 host's key: the cookie `issue` made is the spec's token of the pair, the
 peer's ISN, the epoch and the bucket of the peer's MSS (`encode_token`). -/
 theorem cookie_synAckOk (codec : cookie.CookieCodec) (ends : conn.Ends) (sg : arrive.Seg)
-    (peerMss adv : U16) (now : U64) (sequence : U32) (syn : Segment) (mmsR : Nat)
+    (peerMss adv : U16) (tos : U8) (now : U64) (sequence : U32) (syn : Segment) (mmsR : Nat)
     (hsyn : TcpEffect.Cookie.synOnly sg = arrive.SYN)
     (hfl : syn.header.flags = Flags.ofNat sg.flags.val)
     (hseq : syn.header.seq = UInt32.ofNat sg.seq.val)
@@ -208,11 +210,11 @@ theorem cookie_synAckOk (codec : cookie.CookieCodec) (ends : conn.Ends) (sg : ar
     (hpeer : peerMss.val = Cookie.peerMss (TcpSegmentRfc.netOf ends.network) syn)
     (issue : cookie.CookieCodec.issue codec ends sg.seq peerMss now = ok (some sequence))
     (hadv : adv ≠ 0#u16) (hmms : adv.val + 20 ≤ mmsR) :
-    let o := cookieOwed ends (synAckOf ends sg.seq adv sequence) adv
+    let o := cookieOwed ends (synAckOf ends sg.seq adv sequence) adv tos
     Cookie.SynAckOk (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) mmsR now.val syn
       (owedReplySeg o) := by
   intro o
-  obtain ⟨-, -, hts, hmss, -, hosq, hoack, hofl⟩ := cookie_item ends sg.seq adv sequence
+  obtain ⟨-, -, hts, hmss, -, hosq, hoack, hofl⟩ := cookie_item ends sg.seq adv sequence tos
   have hadvv : adv.val ≠ 0 := fun h => hadv (UScalar.eq_of_val_eq h)
   have hadv_lt : adv.val < 65536 := by scalar_tac
   have hloc : UInt16.ofNat ends.local_port.val = UInt16.ofBitVec ends.local_port.bv := by
@@ -268,11 +270,12 @@ theorem cookie_synAckOk (codec : cookie.CookieCodec) (ends : conn.Ends) (sg : ar
     rw [owedOptions_cookie hts (by rw [hmss]; exact hadv), hmss]
 
 /-- The host form's rule for a <SYN> answered with a cookie (`HostForm.EvOk
-(.cookie t a (reply, bytes))`): the segment arrived for this host's address
+(.cookie t a diffserv (reply, bytes))`): the segment arrived for this host's address
 and decodes, is not discarded at ingress, no TCB and no record in LISTEN
 takes its pair (`hnt`, `hnl`, what `find_for` answering none reads as), a
 live connection's passive OPEN keeps its port (`persistent_slot_kept`), the
-reply encodes, and it is the `Cookie.SynAckOk` of the form's tag at `t`. -/
+reply encodes, it is the `Cookie.SynAckOk` of the form's tag at `t`, and its Diffserv field is
+that of the first listener that keeps the port (`service`, `firstKeeper_diffserv`). -/
 theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
@@ -284,7 +287,7 @@ theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
     (codec : cookie.CookieCodec) {at_ : Usize}
     (hends : ends_of net sp dp = ok ends)
     (hslot : Tcp.persistent_listener_slot mem s net dp = ok (some at_))
-    (arr : Arriving) (t mmsR : Nat) (reply : Segment) (bytes : Bytes)
+    (arr : Arriving) (t mmsR unset diffserv : Nat) (reply : Segment) (bytes : Bytes)
     (hpair : arr.pair = endsToPair ends)
     (hnet : network arr.pair = some (TcpSegmentRfc.netOf ends.network))
     (hloc : arr.s.ip.localAddress = arr.destination) (hacc : arr.Accepted)
@@ -294,16 +297,61 @@ theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
     (henc : Encodes (TcpSegmentRfc.netOf ends.network) reply bytes)
     (hok : Cookie.SynAckOk (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) mmsR t
       arr.seg reply)
+    (service : (firstKeeper cs (toHostLog l) arr.pair).map (listenerDiffservAt unset cs (toHostLog l)) =
+      some diffserv)
     (dropSynFin : Bool) :
-    EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.cookie t arr (reply, bytes)) dropSynFin
-      (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
+    EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l)
+      (.cookie t arr diffserv (reply, bytes)) dropSynFin (some ⟨tcpCookieTag codec.key, mmsR, unset⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with
       k | ⟨lw, mem_lw, takes⟩
     · rw [hpair]; exact k
     · exact absurd (hpair ▸ takes) (hnl lw mem_lw)
-  exact ⟨hloc, hacc, ⟨_, hnet, henc⟩, hdisc, hnt, hnl, kept, ⟨tcpCookieTag codec.key, mmsR⟩,
-    TcpSegmentRfc.netOf ends.network, rfl, hnet, hok⟩
+  exact ⟨hloc, hacc, ⟨_, hnet, henc⟩, hdisc, hnt, hnl, kept, ⟨tcpCookieTag codec.key, mmsR, unset⟩,
+    TcpSegmentRfc.netOf ends.network, rfl, hnet, hok, service⟩
+
+/-- The peer's MSS the cookie reads (`peerMssOf`: the first MSS option the
+decoder kept, else the RFC 9293 default) is the spec's `Cookie.peerMss` of
+the segment (its first MSS option, else the default). -/
+theorem peerMss_of_rep (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    (ends : conn.Ends) (hends : ends_of net sp dp = ok ends)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : Segment)
+    (hrep : TcpSegmentRfc.Rep decoded.options seg.options) :
+    (peerMssOf net decoded).val = Cookie.peerMss (TcpSegmentRfc.netOf ends.network) seg := by
+  have hmss := hrep.mss
+  have hvals : seg.mssValues = seg.options.filterMap TcpSegmentRfc.mssOf := by
+    unfold Segment.mssValues
+    congr 1
+  unfold Cookie.peerMss
+  rw [hvals, List.headD_eq_head?_getD]
+  rw [TcpEffect.ends_of_eq] at hends
+  cases net with
+  | V4 a b =>
+    cases Library.ok_inj hends
+    cases hm : decoded.options.mss with
+    | none =>
+      rw [hm] at hmss
+      simp only [Option.map_none] at hmss
+      rw [← hmss]
+      simp [peerMssOf, TcpEffect.Cookie.defaultPeerMss, core.option.Option.unwrap_or,
+        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V4_eq, hm]
+    | some m =>
+      rw [hm] at hmss
+      rw [← hmss]
+      simp [peerMssOf, core.option.Option.unwrap_or, hm]
+  | V6 a b =>
+    cases Library.ok_inj hends
+    cases hm : decoded.options.mss with
+    | none =>
+      rw [hm] at hmss
+      simp only [Option.map_none] at hmss
+      rw [← hmss]
+      simp [peerMssOf, TcpEffect.Cookie.defaultPeerMss, core.option.Option.unwrap_or,
+        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V6_eq, hm]
+    | some m =>
+      rw [hm] at hmss
+      rw [← hmss]
+      simp [peerMssOf, core.option.Option.unwrap_or, hm]
 
 end TcpLayerStepCookieQueued
 
@@ -313,11 +361,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The second no-row exit (`lib.rs` 1489): the tick closed the row the
 first lookup found, the second lookup found nothing on the host `after` the
-tick left, and `cookie_overflow` queued a cookie there: `take_general`
+tick left, and `cookie_overflow` queued a cookie there: `takeGeneral`
 answers `Cookie` with the host `cookie_overflow` left. -/
 theorem take_general_cookie_queued_gone {mem : memory.Memory M Bf Rn Rw Ow}
     {s s1 after s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32} {at_ : Usize}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {now eff : U64} {mtu : U32} {at_ : Usize}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
@@ -330,18 +378,18 @@ theorem take_general_cookie_queued_gone {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (overflow : cookie.Tcp.cookie_overflow mem after network decoded sg eff mtu =
       ok (some .Cookie, s2)) :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Cookie, s2) :=
-  TcpLayerTakeGeneral.of_run_with_mtu mem
+    TcpEffect.takeGeneral mem s network bytes syns traffic now mtu = ok (.Cookie, s2) :=
+  TcpLayerTakeGeneral.of_run mem
     (.kept clock decode seg keep (.goneCookie find tick findAgain overflow))
 
-/-- `take_general` answers `Cookie` only at one of the two no-row exits: on
+/-- `takeGeneral` answers `Cookie` only at one of the two no-row exits: on
 the host `after` that the lookup found nothing on (the clocked host itself,
 or the host the tick left once it closed the row the first lookup found),
-`cookie_overflow` queued a cookie and left the host `take_general` answers. -/
+`cookie_overflow` queued a cookie and left the host `takeGeneral` answers. -/
 theorem take_general_cookie_inv {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {mtu : U32}
-    (h : Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Cookie, s')) :
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {now : U64} {mtu : U32}
+    (h : TcpEffect.takeGeneral mem s network bytes syns traffic now mtu = ok (.Cookie, s')) :
     ∃ (eff : U64) (s1 after : Tcp M Bf Rn Rw Ow) (decoded : fictionet_proto_tcp.segment.Decoded)
       (sg : arrive.Seg),
       Tcp.step_clock mem s now = ok (eff, s1) ∧
@@ -354,7 +402,7 @@ theorem take_general_cookie_inv {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.find_for mem after network decoded.fields.source_port
         decoded.fields.destination_port = ok none ∧
       cookie.Tcp.cookie_overflow mem after network decoded sg eff mtu = ok (some .Cookie, s') := by
-  have run := (TcpLayerTakeGeneral.take_general_with_mtu_effect mem s network bytes syns ce now mtu _ _).mp h
+  have run := (TcpLayerTakeGeneral.take_general_effect mem s network bytes syns traffic now mtu _ _).mp h
   cases run with
   | kept clock decode seg keep found =>
     cases found with

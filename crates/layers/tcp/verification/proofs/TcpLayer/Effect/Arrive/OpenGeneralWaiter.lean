@@ -73,7 +73,7 @@ private theorem time_wait_again_waiter {row next : conn.Conn B E} {flags : U8} {
     Keeps next row := by
   cases (time_wait_again_effect iR iM eR eM row flags seq len next).mp run with
   | skip | not_at_next => keeps_row
-  | restarted state _ _ _ _ _ _ enter => exact enter_time_wait_waiter enter (by rw [state]; nofun)
+  | restarted state _ _ _ _ _ _ enter => exact enter_time_wait_waiter enter (by rw [state]; exact ⟨nofun, nofun⟩)
 
 private theorem arrive_ack_with_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {out : arrive.Step}
@@ -202,7 +202,7 @@ private theorem acknowledge_syn_marker {row next : conn.Conn B E} {seq : U32} {o
     next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
   cases (ack_of_syn_effect iR iM eR eM row seq offered ack next).mp run with
   | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
-    exact congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+    exact congrArg (·.1.2.1) (refresh_cold_mask_named refresh)
 
 private theorem syn_received_ack_marker {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {step : arrive.Step}

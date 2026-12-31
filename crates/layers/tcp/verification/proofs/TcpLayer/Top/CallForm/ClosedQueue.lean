@@ -16,12 +16,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTop
 
-/-- The reset `o` answers the arrival `a` with the segment `seg` in `octets`. -/
-structure ClosedReply (o : Owed) (a : Arriving) (seg : Segment) (octets : Bytes) : Prop where
+/-- The reset `o` answers the arrival `a` with the segment `seg` in `octets`, with the Diffserv field `diffserv`. -/
+structure ClosedReply (o : Owed) (a : Arriving) (diffserv : Nat) (seg : Segment) (octets : Bytes) : Prop where
   segment : seg = owedSentSeg o
   encoded : octets = owedBytes o
   destination : a.destination = localAddrOf o.ends.network
   source : a.source = remoteAddrOf o.ends.network
+  tos : o.tos.val = 4 * diffserv
   reset : o.syn_mss = 0#u16
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -35,27 +36,30 @@ theorem QueueMatch.ring (queued : QueueMatch lw cap s q) : OwedRing lw s :=
 /-- Each owed reply is the log's at the same place. -/
 theorem QueueMatch.item (queued : QueueMatch lw cap s q) {k : Nat} (inside : k < s.owed_len.val)
     {o : Owed} (read : owedAt lw s k = some o) :
-    ∃ a seg octets, q[k]? = some (.reply a seg octets) ∧ ClosedReply o a seg octets := by
+    ∃ a diffserv seg octets, q[k]? = some (.reply a diffserv seg octets) ∧
+      ClosedReply o a diffserv seg octets := by
   have inside : k < q.length := queued.q_len ▸ inside
   rw [owedAt, ringAt, queued.cap_eq] at read
-  obtain ⟨a, seg, octets, same, segment, encoded, destination, source⟩ := queued.entry k inside
+  obtain ⟨a, diffserv, seg, octets, same, segment, encoded, destination, source, tos⟩ := queued.entry k inside
   have reset := queued.syn_mss k inside o read
   obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp read
-  exact ⟨a, seg, octets, by rw [List.getElem?_eq_getElem inside, same],
-    segment, encoded, destination, source, reset⟩
+  exact ⟨a, diffserv, seg, octets, by rw [List.getElem?_eq_getElem inside, same],
+    segment, encoded, destination, source, tos, reset⟩
 
-/-- The chosen reply is the oldest the log holds to its address. -/
+/-- The chosen reply is the oldest the log holds to its address, from the same address with the same type of service. -/
 theorem QueueMatch.chosen (queued : QueueMatch lw cap s q) {o : Owed}
     (chosen : ChosenReply lw s o) :
-    ∃ a seg octets, ClosedReply o a seg octets ∧ takeOldestTo a.source q =
-      some (.reply a seg octets, q.eraseIdx (TcpEffect.chosenOwed s).val) := by
-  obtain ⟨a, seg, octets, at_, same⟩ := queued.item chosen.below chosen.read
-  refine ⟨a, seg, octets, same, takeOldestTo_of_first at_ fun k lt _ otherAt => ?_⟩
+    ∃ a diffserv seg octets, ClosedReply o a diffserv seg octets ∧ takeOldestTo (a.destination, a.source, diffserv) q =
+      some (.reply a diffserv seg octets, q.eraseIdx (TcpEffect.chosenOwed s).val) := by
+  obtain ⟨a, diffserv, seg, octets, at_, same⟩ := queued.item chosen.below chosen.read
+  refine ⟨a, diffserv, seg, octets, same, takeOldestTo_of_first at_ fun k lt _ otherAt => ?_⟩
   obtain ⟨other, read⟩ := queued.ring.some k
-  obtain ⟨_, _, _, there, reply⟩ := queued.item (lt.trans chosen.below) read
+  obtain ⟨_, _, _, _, there, reply⟩ := queued.item (lt.trans chosen.below) read
   obtain rfl := Option.some.inj (otherAt.symm.trans there)
-  exact fun equal => chosen.alone k lt other read
-    (reply.source.symm.trans (equal.trans same.source))
+  refine fun way => chosen.alone k lt other read (Prod.ext ?_ (UScalar.eq_of_val_eq ?_))
+  · exact TcpLayerTop.network_ext (reply.destination.symm.trans ((congrArg (·.1) way).trans same.destination))
+      (reply.source.symm.trans ((congrArg (·.2.1) way).trans same.source))
+  · exact reply.tos.trans ((congrArg (4 * ·.2.2) way).trans same.tos.symm)
 
 /-- The queue without the chosen reply matches the log's without it. -/
 theorem QueueMatch.taken (queued : QueueMatch lw cap s q)
@@ -68,15 +72,15 @@ theorem QueueMatch.taken (queued : QueueMatch lw cap s q)
   have length_ : (q.eraseIdx (TcpEffect.chosenOwed s).val).length = len.val := by
     rw [List.length_eraseIdx_of_lt (queued.q_len ▸ below), queued.q_len]
     omega
-  have item (k : Nat) (inside : k < len.val) : ∃ o a seg octets,
+  have item (k : Nat) (inside : k < len.val) : ∃ o a diffserv seg octets,
       (lw.view owed).val[(start.val + k) % cap]? = some o ∧
-      (q.eraseIdx (TcpEffect.chosenOwed s).val)[k]? = some (.reply a seg octets) ∧
-      ClosedReply o a seg octets := by
+      (q.eraseIdx (TcpEffect.chosenOwed s).val)[k]? = some (.reply a diffserv seg octets) ∧
+      ClosedReply o a diffserv seg octets := by
     have read := taken.others k inside
     rw [ringAt, size] at read
     obtain ⟨o, here⟩ := queued.ring.some (if k < (TcpEffect.chosenOwed s).val then k else k + 1)
-    obtain ⟨a, seg, octets, at_, same⟩ := queued.item (by split <;> omega) here
-    refine ⟨o, a, seg, octets, read.trans here, ?_, same⟩
+    obtain ⟨a, diffserv, seg, octets, at_, same⟩ := queued.item (by split <;> omega) here
+    refine ⟨o, a, diffserv, seg, octets, read.trans here, ?_, same⟩
     rw [List.getElem?_eraseIdx]
     split at at_ <;> rename_i side <;> simpa only [side, ↓reduceIte] using at_
   exact
@@ -87,12 +91,12 @@ theorem QueueMatch.taken (queued : QueueMatch lw cap s q)
       len_le := by have := queued.len_le; dsimp only; omega
       q_len := length_
       entry := fun k inside => by
-        obtain ⟨o, a, seg, octets, read, at_, same⟩ := item k (length_ ▸ inside)
+        obtain ⟨o, a, diffserv, seg, octets, read, at_, same⟩ := item k (length_ ▸ inside)
         obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp read
-        exact ⟨a, seg, octets, (List.getElem?_eq_some_iff.mp at_).2,
-          same.segment, same.encoded, same.destination, same.source⟩
+        exact ⟨a, diffserv, seg, octets, (List.getElem?_eq_some_iff.mp at_).2,
+          same.segment, same.encoded, same.destination, same.source, same.tos⟩
       syn_mss := fun k inside o read => by
-        obtain ⟨_, _, _, _, here, _, same⟩ := item k (length_ ▸ inside)
+        obtain ⟨_, _, _, _, _, here, _, same⟩ := item k (length_ ▸ inside)
         obtain rfl := Option.some.inj (here.symm.trans read)
         exact same.reset }
 

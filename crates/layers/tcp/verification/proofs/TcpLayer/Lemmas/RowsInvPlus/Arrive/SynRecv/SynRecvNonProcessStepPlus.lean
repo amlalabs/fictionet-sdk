@@ -151,7 +151,6 @@ theorem synRecv_nonProcess_step_plus
       | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -179,7 +178,7 @@ theorem synRecv_nonProcess_step_plus
   have syn : row.send.una = row.send.iss := (hRows.syn_una_iss_sync at_ row hslot hft).1 (.inr hsr)
   rw [waitedRow_syn (row := row') syn] at hs'_at
   obtain ⟨hRel', hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
-    TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (hs'_ck := hs'_ck) (hs'_am := hs'_am)
+    TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor (nx := row.send.next) (hs'_ck := hs'_ck)
       (hs'_dev := hs'_dev) (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag) (persisted := .of_eq rfl)
       (wakes := (·.of_frame))
       (started := fun _ _ _ _ acked => absurd (congrArg UScalar.val syn).symm acked.ne)

@@ -158,9 +158,8 @@ theorem deferred_row_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {
     refine hci.frame [.key, .log, .clock, .clockLe, .owed, .owedLen, .owedStart, .turn, .count, .rows, .deferredMask, .deferredAt] ?_ ?_
     · clock_same
       case resets =>
-        exact fun before => before.append (.of_none (by unfold deferredRowSteps; split <;> rfl))
+        exact fun before => before.append (by unfold deferredRowSteps; split <;> exact .of_none rfl)
       case cookies => change s1.cookies = s.cookies; unfold s1 stepped; split <;> rfl
-      case cookieAckMtu => change s1.cookie_ack_mtu = s.cookie_ack_mtu; unfold s1 stepped; split <;> rfl
       case deviceMtu => change s1.device_mtu = s.device_mtu; unfold s1 stepped; split <;> rfl
       case cookieSentAt => change s1.cookieSentAt = s.cookieSentAt; unfold s1 stepped; split <;> rfl
     · clock_rest

@@ -1,4 +1,5 @@
 import TcpLayer.Top.Join.RowsKept
+import TcpLayer.Inv.OrphansShut
 
 /-! # The IPv6 resolution waiters of the host's rows
 
@@ -32,8 +33,8 @@ theorem WaitersAccounted.of_same_rows {before after : Tcp M Bf Rn Rw Ow}
   simpa only [SlotSome, same] using present
 
 /-- The row frame of a step carries the log's account of the waiters. -/
-theorem WaitersAccounted.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
-    (accounted : WaitersAccounted (mem := mem) before waits) (kept : RowsKept mem before after) :
+theorem WaitersAccounted.of_rowsKept {opens : conn.Ends → Prop} {before after : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
+    (accounted : WaitersAccounted (mem := mem) before waits) (kept : RowsKept mem before after opens) :
     WaitersAccounted (mem := mem) after waits := by
   intro i row present marked
   obtain ⟨old, slot, same⟩ := kept.back i row present

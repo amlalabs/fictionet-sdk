@@ -107,7 +107,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         cases f
         case key_eq => rfl
         case non_decreasing => exact .nil
-        case owed_resets => exact .nil
+        case log_owes => exact .nil
         case clock_eq => rfl
         case host_time_le => exact fun _ hm => by simp [toHostLog] at hm
         case owed_cap_pos => exact howed_pos
@@ -128,7 +128,6 @@ theorem tcp_new_inv_keyed_with_planning_flight
           exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
         case clock_lt_far => dsimp only [ClockFld.holds]; rewrite [seq.FAR_eq]; decide
         case cookie_key_sync => rfl
-        case cookie_ack_mtu_zero => rfl
         case device_mtu_eq => rfl
         case device_mtu_range => exact range
       host_queue :=

@@ -50,7 +50,6 @@ theorem arrive_ready_answer_done {M B E R O : Type}
         · obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
           obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
           obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-          obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
           obtain ⟨⟨_, _⟩, _, finish⟩ := Library.bind_ok_inv finish
           exact done finish
         · obtain ⟨⟨_, _⟩, _, finish⟩ := Library.bind_ok_inv finish

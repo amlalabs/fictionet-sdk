@@ -7,7 +7,6 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
 import TcpLayer.Effect.Tcp.TakeUnfiled
-import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Queue.OwedKeeps
@@ -51,9 +50,9 @@ private theorem confirm_cookie_keeps {s t : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 
 private theorem at_row_keeps {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {traffic : U8} {eff : U64}
     {mtu : U32} {r : Arrived} {t : Tcp M Bf Rn Rw Ow}
-    (run : AtRow mem h at_ network bytes decoded sg ce eff mtu r t) (held : P h) : P t := by
+    (run : AtRow mem h at_ network bytes decoded sg traffic eff mtu r t) (held : P h) : P t := by
   cases run with
   | refused | refusedSyn => exact ko.frame _ _ held rfl rfl rfl rfl
   | taken _ _ _ hand arrive =>
@@ -101,15 +100,15 @@ private theorem cookie_overflow_keeps {s : Tcp M Bf Rn Rw Ow} {network : fiction
     {x : Option Arrived} {t : Tcp M Bf Rn Rw Ow}
     (h : cookie.Tcp.cookie_overflow mem s network decoded sg now mtu = ok (x, t)) (held : P s) : P t := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded sg now mtu (x, t)).mp h with
-  | queued _ _ _ _ _ _ _ q => exact queue ((TcpEffect.queue_owed_effect mem _ _ _).mp q) held
-  | full _ _ _ _ _ _ _ q => exact queue ((TcpEffect.queue_owed_effect mem _ _ _).mp q) held
+  | queued _ _ _ _ _ _ _ _ q => exact queue ((TcpEffect.queue_owed_effect mem _ _ _).mp q) held
+  | full _ _ _ _ _ _ _ _ q => exact queue ((TcpEffect.queue_owed_effect mem _ _ _).mp q) held
   | _ => exact ko.frame _ _ held rfl rfl rfl rfl
 
 private theorem found_keeps {s t : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns}
-    {ce : Bool} {eff : U64} {mtu : U32} {look : Result (Option Usize)} {r : Arrived}
-    (found : Found mem s network bytes decoded sg syns ce eff mtu look r t) (held : P s) : P t := by
+    {traffic : U8} {eff : U64} {mtu : U32} {look : Result (Option Usize)} {r : Arrived}
+    (found : Found mem s network bytes decoded sg syns traffic eff mtu look r t) (held : P s) : P t := by
   cases found with
   | untaken _ overflow | cookie _ overflow => exact cookie_overflow_keeps ko queue overflow held
   | closed _ overflow _ _ _ _ owe => exact ko.owe owe (cookie_overflow_keeps ko queue overflow held)
@@ -120,29 +119,20 @@ private theorem found_keeps {s t : Tcp M Bf Rn Rw Ow}
   | goneClosed _ tick _ overflow _ _ _ _ _ owe =>
     exact ko.owe owe (cookie_overflow_keeps ko queue overflow (tick_row_keeps ko tick held))
 
-/-- A segment that the general path takes, at any MTU. -/
-private theorem take_general_with_mtu_keeps {s t : Tcp M Bf Rn Rw Ow}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {r : Arrived}
-    (run : Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (r, t)) (held : P s) : P t := by
-  cases to_run_with_mtu mem run with
-  | dropped clock _ | ignored clock _ _ _ => exact step_clock_keeps ko clock held
-  | kept clock _ _ _ found => exact found_keeps ko queue found (step_clock_keeps ko clock held)
-
-/-- The same with a lookup already done. -/
+/-- A segment that the general path takes, with a lookup already done. -/
 private theorem take_general_looked_keeps {s t : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {looked : Lookup} {r : Arrived}
-    (run : Tcp.take_general_looked mem s network bytes syns ce now mtu looked = ok (r, t)) (held : P s) : P t := by
+    {syns : Syns} {traffic : U8} {now : U64} {mtu : U32} {looked : Lookup} {r : Arrived}
+    (run : Tcp.take_general_looked mem s network bytes syns traffic now mtu looked = ok (r, t)) (held : P s) : P t := by
   cases looked_to_run mem run with
   | dropped _ | ignored _ _ _ => exact held
   | kept _ _ _ found => exact found_keeps ko queue found held
 
 variable {s t : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-  {bytes : Slice U8} {syns : Syns} {now : U64} {out : Arrived}
+  {bytes : Slice U8} {syns : Syns} {traffic : U8} {now : U64} {mtu : U32} {out : Arrived}
 
 private theorem take_unfiled_keeps
-    (run : Tcp.take_unfiled mem s network bytes syns now = ok (out, t)) (held : P s) : P t := by
+    (run : Tcp.take_unfiled mem s network bytes syns traffic now mtu = ok (out, t)) (held : P s) : P t := by
   rw [TcpEffect.Tcp.take_unfiled_eq] at run
   walk_lesson with_reducible (first
     | returned
@@ -153,7 +143,7 @@ private theorem take_unfiled_keeps
        | replace held := file_keeps ko call held))
 
 private theorem take_keeps
-    (run : Tcp.take mem s network bytes syns now = ok (out, t)) (held : P s) : P t := by
+    (run : Tcp.take mem s network bytes syns traffic now mtu = ok (out, t)) (held : P s) : P t := by
   rw [TcpEffect.Tcp.take_eq] at run
   walk_lesson with_reducible (first
     | returned
@@ -163,46 +153,6 @@ private theorem take_keeps
        first
        | replace held := step_clock_keeps ko call held
        | replace held := predicted_keeps ko call held))
-
-private theorem take_with_ce_keeps {ce : Bool}
-    (run : Tcp.take_with_ce mem s network bytes syns ce now = ok (out, t)) (held : P s) : P t := by
-  rw [TcpLayerTakeWithCe.take_with_ce_eq] at run
-  split at run
-  · exact take_general_with_mtu_keeps ko queue run held
-  · exact take_keeps ko queue run held
-
-private theorem take_cookie_ack_keeps {ce : Bool} {mtu : U32}
-    (run : Tcp.take_cookie_ack mem s network bytes syns ce now mtu = ok (out, t)) (held : P s) : P t := by
-  rw [TcpEffect.Tcp.take_cookie_ack_eq] at run
-  split at run
-  · exact take_with_ce_keeps ko queue run held
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · exact take_with_ce_keeps ko queue run held
-    · split at run
-      · exact take_general_with_mtu_keeps ko queue run held
-      · obtain ⟨⟨_, _⟩, taken, finish⟩ := Library.bind_ok_inv run
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
-        exact ko.frame _ _ (take_keeps ko queue taken (ko.frame _ _ held rfl rfl rfl rfl)) rfl rfl rfl rfl
-
-/-- A segment, at any MTU of the device. -/
-private theorem take_with_mtu_keeps {ce : Bool} {mtu : U32}
-    (run : Tcp.take_with_mtu mem s network bytes syns ce now mtu = ok (out, t)) (held : P s) : P t := by
-  rw [TcpEffect.Tcp.take_with_mtu_eq] at run
-  split at run
-  · exact take_with_ce_keeps ko queue run held
-  · try dsimp only at run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · split at run
-        · exact take_with_ce_keeps ko queue run held
-        · exact take_cookie_ack_keeps ko queue run held
-      · exact take_general_with_mtu_keeps ko queue run held
-    · exact take_general_with_mtu_keeps ko queue run held
 
 /-- **What a host keeps while it owes a reply more, it keeps when a segment is taken.** -/
 theorem arrive_ready_transport_keeps {protocol : U8}
@@ -222,10 +172,9 @@ theorem arrive_ready_transport_keeps {protocol : U8}
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨_, _⟩, taken, finish⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
-      exact take_with_mtu_keeps ko queue taken held
+      exact take_keeps ko queue taken held
     · obtain ⟨⟨_, _⟩, clock, finish⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
       exact step_clock_keeps ko clock held

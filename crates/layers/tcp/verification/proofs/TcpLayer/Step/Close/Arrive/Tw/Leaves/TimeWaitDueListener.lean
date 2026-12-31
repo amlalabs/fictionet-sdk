@@ -31,10 +31,10 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.FinishListenerAccept
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Scoreboard
@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Effect.Conn.V6Arrival
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,14 +83,15 @@ theorem time_wait_due_full
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
   have deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true := due
-  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
+  obtain ⟨net, bytes, sy, traffic, rows, startRel, same, observed, startTarget, publicRunMtu⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now b rel selected.target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, startSlot, ceRead⟩ := observed
@@ -116,6 +118,8 @@ theorem time_wait_due_full
   rw [syns] at syns'
   obtain rfl := Result.ok_injective syns'
   subst input
+  have free := free.of_same_rows (t := start) same
+  have free := free.after_step laws tick
   have broadcastFree := unicast _ _ _ _ _ rfl addresses network
   have v6ev : TcpEffect.V6Device net deviceMtu := TcpEffect.v6Device_of_arrival v6ev addresses network
   have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
@@ -146,19 +150,19 @@ theorem time_wait_due_full
       ⟨unmatched, restart, receiveReset⟩
   · -- The listener found by the second lookup. The confirm hook runs on it
     -- before any arm (`lib.rs` runs it before the owed-ring check): seated, or quiet.
-    rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (net := net) (decoded := decoded) (sg := seg)
+    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
         (syns := sy) (eff := effNow start now) (mtu := deviceMtu)
         (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quietMtu | seated
     rotate_left
     · obtain ⟨cs, reads, rows, notBefore, dueInv⟩ := kept.witness
       obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
-        TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) seat addresses network data syns
+        TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (traffic := traffic) seat addresses network data syns
           decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
           (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
           clockAfter kept reads rows notBefore dueInv seated
       exact TcpLayerTopCloseArriveTwListener.finish_after_listener now (effNow start now) _
         clockBefore atTime onTime (publicRunMtu r final run) related atSuffix onSuffix
-    refine dispatch_listener_after_timeout (laws := laws) now (effNow start now) sy ce
+    refine dispatch_listener_after_timeout (laws := laws) now (effNow start now) sy traffic
       step decode segment keepSeg findStepped tick found slot listening kept.clock_inv.owed_len_le
       ?_ ?_ ?_ ?_ ?_ quietMtu
     · intro ignore
@@ -172,7 +176,7 @@ theorem time_wait_due_full
         (fullBefore full) prepare control (publicRunMtu _ _ take) kept atTime' onTime'
     · intro noRst ackSet room
       exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack (v6ev := v6ev) now (effNow start now) proto dg
-        addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
+        addresses network data syns ceRead decode segment keepSeg broadcastFree step findStepped tick found
         slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst noAck synSet noFin usable
       exact TcpLayerTopCloseArriveTwListener.finish_listener_accept (v6ev := v6ev) now (effNow start now) proto dg
@@ -180,15 +184,15 @@ theorem time_wait_due_full
         slot listening noRst noAck synSet noFin usable clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst noAck synSet noFin rejected room
       exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now (effNow start now)
-        proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped tick
+        proto dg addresses network data syns ceRead decode segment keepSeg broadcastFree step findStepped tick
         found slot listening noRst noAck synSet noFin rejected room clockAfter clockBefore kept atTime onTime publicRunMtu
   · -- No row matches after the timeout.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start now)
+    · have resume (r next) (run : TcpEffect.takeGeneral mem after net bytes sy traffic (effNow start now)
           deviceMtu = ok (r, next)) :
           Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
         apply publicRunMtu r next
-        rw [restart ce (.inl resetFlag)]
+        rw [restart traffic (.inl resetFlag)]
         exact run
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
         addresses network data decode syns ceRead keep broadcastFree unmatched
@@ -196,7 +200,7 @@ theorem time_wait_due_full
       have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
       refine ⟨prepare ?_, due_control (h := h) (proto := proto) startRel state addresses network data decode segment find startSlot resetFlag⟩
       rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
-    · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
+    · obtain ⟨owed, view, raw⟩ := receiveReset traffic resetFlag
       have arrived := publicRunMtu .Closed { after with owed := owed } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
         _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
@@ -247,7 +251,8 @@ theorem time_wait_due_listener
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (total : PrepareTotal mem laws config key cookieKey deviceMtu)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →

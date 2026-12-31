@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 import TcpLayer.Lemmas.Cookie.OverflowRst
 import TcpLayer.Effect.Arrive.ResetFor
 import FictionetLayerTcp
@@ -36,17 +37,17 @@ import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
 Per-function `*_spec` lemmas for the host side of a segment that `find_for`
-sends to a row (`Tcp.take_general` past `find_for`), used by the
+sends to a row (`TcpEffect.takeGeneral` past `find_for`), used by the
 `SYN-RECEIVED` arrival (`TcpLayerTopHandshakeSynRecv*`):
 
-* `StampMarks`, `stampMarks_exists`: what `take_general` reads off the TSopt for a reset.
+* `StampMarks`, `stampMarks_exists`: what `takeGeneral` reads off the TSopt for a reset.
 * `tick_row_for_take_quiet_spec`: `Tcp.tick_row_for_take` on a live row with
   no timer reached: the row's clock steps to `now`, the report and advice flags take the row's.
-* `arrive_row_with_synReceived_quiet_spec`: `arrive_row_with` on a
+* `arrive_row_with_synReceived_quiet_spec`: `arrive_row_with_mtu` on a
   `SYN-RECEIVED` row with no timer reached is `arrive_open_with` on it.
-* `take_general_row_spec`: `Tcp.take_general` once `find_for` named slot
+* `take_general_row_spec`: `TcpEffect.takeGeneral` once `find_for` named slot
   `at_` and `tick_row_for_take` left it open: `Untaken` when the reset ring
-  is full and the row would owe a reset, else the row's `arrive_row_with`,
+  is full and the row would owe a reset, else the row's `arrive_row_with_mtu`,
   its report flag, and its reply owed with `owe_with_ts`.
 -/
 
@@ -85,9 +86,9 @@ theorem tick_row_for_take_quiet_spec (mem : memory.Memory M Bf Rn Rw Ow)
   | Closed => exact absurd hs hst
   | _ => simp only [TcpLayerTickRowForTake.stateClosed, TcpLayerTickRowForTake.raiseFlags, hs]
 
-/-- `arrive_row_with` on a `SYN-RECEIVED` row whose timers are not reached at
+/-- `arrive_row_with_mtu` on a `SYN-RECEIVED` row whose timers are not reached at
 `now`: the row's clock steps to `now`, then `arrive_open_with`, and what waits starts to wait. -/
-theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
+theorem arrive_row_with_synReceived_quiet_spec {mtu : U32} {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
@@ -95,7 +96,7 @@ theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (hst : row.incarnation.state = .SynReceived)
     (hwake : ¬ (row.incarnation.timers.wake ≤ now ∧ row.incarnation.timers.wake < seq.FAR)) :
-    arrive_row_with iR iM eR eM row key micros decoded sg bytes net sp dp ce twOffers now =
+    arrive_row_with_mtu iR iM eR eM row key micros decoded sg bytes net sp dp ce twOffers now mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_open_with iR iM eR eM
         { row with now := if now > row.now then now else row.now } decoded sg bytes ce twOffers) := by
   apply TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
@@ -108,7 +109,7 @@ theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
     rfl
   · exact Or.inl hst
 
-/-- A row whose clock already reached `now`: `arrive_row_with`'s clock step
+/-- A row whose clock already reached `now`: `arrive_row_with_mtu`'s clock step
 leaves it. -/
 theorem now_step_idem {B E : Type} (row : conn.Conn B E) (now : U64) (h : now.val ≤ row.now.val) :
     ({ row with now := if now > row.now then now else row.now } : conn.Conn B E) = row := by
@@ -116,17 +117,7 @@ theorem now_step_idem {B E : Type} (row : conn.Conn B E) (now : U64) (h : now.va
     intro hgt; have : row.now.val < now.val := hgt; omega
   simp only [hng, ↓reduceIte]
 
-/-- The send-side `tos` and hop limit `take_general` owes a reset with, by the
-row's state after the arrival. -/
-def ResetMarks {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row' : conn.Conn B E) (tos : U8) (hop : Option U8) : Prop :=
-  ((row'.incarnation.state = .Closed ∨ row'.incarnation.state = .Listen) → tos = 0#u8 ∧ hop = none) ∧
-  ((row'.incarnation.state ≠ .Closed ∧ row'.incarnation.state ≠ .Listen) →
-    conn.Conn.tx_tos iR iM eR eM row' 0#u64 0#u64 arrive.RST = ok tos ∧ hop = row'.hop_limit)
-
-/-- What `take_general` reads off the segment's timestamps for a reset it
+/-- What `takeGeneral` reads off the segment's timestamps for a reset it
 owes: whether a TSopt came, and its TSval (RFC 7323 §4.2: the reset echoes
 it). -/
 def StampMarks (sg : arrive.Seg) (present : Bool) (ecr : U32) : Prop :=
@@ -138,7 +129,7 @@ theorem stampMarks_exists (sg : arrive.Seg) : ∃ present ecr, StampMarks sg pre
   | none => exact ⟨false, 0#u32, Or.inl ⟨h, rfl, rfl⟩⟩
   | some p => exact ⟨true, p.1, Or.inr ⟨p.2, by rw [h], rfl⟩⟩
 
-/-- The marks `StampMarks` names are the ones `take_general` owes a reset
+/-- The marks `StampMarks` names are the ones `takeGeneral` owes a reset
 with: whether a TSopt came, and the TSval it echoes. -/
 theorem stampMarks_eq {sg : arrive.Seg} {present : Bool} {ecr : U32}
     (marks : StampMarks sg present ecr) :
@@ -146,94 +137,73 @@ theorem stampMarks_eq {sg : arrive.Seg} {present : Bool} {ecr : U32}
   rcases marks with ⟨stamps, rfl, rfl⟩ | ⟨e, stamps, rfl⟩ <;>
     simp [TcpLayerTakeGeneral.stampEcr, stamps]
 
-/-- The row's reset marks `ResetMarks` names, with the TSval
-`resetTimestampValue`, are the ones `take_general` reads off the row. -/
-theorem resetFields_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {row' : conn.Conn Bf Rn}
-    {reply : arrive.Reply} {tos : U8} {hop : Option U8} (replied : reply ≠ .None)
-    (marks : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop) :
-    TcpLayerTakeGeneral.ResetFields mem row' reply tos hop
-      (TcpLayerTopCloseSpec.resetTimestampValue row') := by
-  by_cases quiet : row'.incarnation.state = .Closed ∨ row'.incarnation.state = .Listen
-  · obtain ⟨rfl, rfl⟩ := marks.1 quiet
-    have zero : TcpLayerTopCloseSpec.resetTimestampValue row' = 0#u32 := by
-      unfold TcpLayerTopCloseSpec.resetTimestampValue
-      rcases quiet with state | state <;> rw [state]
-    rw [zero]
-    exact .quiet (Or.inr quiet)
-  · have closed : row'.incarnation.state ≠ .Closed := fun e => quiet (.inl e)
-    have listen : row'.incarnation.state ≠ .Listen := fun e => quiet (.inr e)
-    obtain ⟨readTos, rfl⟩ := marks.2 ⟨closed, listen⟩
-    refine .live replied closed listen readTos ?_
-    rw [TcpLayerTopCloseSpec.reset_tsval_spec]
-    unfold TcpLayerTopCloseSpec.resetTimestampValue
-    cases state : row'.incarnation.state <;>
-      first
-      | exact absurd state closed
-      | exact absurd state listen
-      | rfl
+/-- A reset that a connection owes has the connection's type of service, hop limit and TSval. -/
+theorem resetFields_live (mem : memory.Memory M Bf Rn Rw Ow) {before row : conn.Conn Bf Rn} {traffic : U8}
+    {reply : arrive.Reply} (replied : reply ≠ .None) (closed : before.incarnation.state ≠ .Closed)
+    (listen : before.incarnation.state ≠ .Listen) :
+    TcpLayerTakeGeneral.ResetFields mem before row traffic reply (row.settings.tos &&& 252#u8)
+      row.settings.hop_limit (TcpLayerTopCloseSpec.resetTimestampValue row) :=
+  .live replied closed listen (TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec _ _ _ _ row)
+    (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ row)
 
 /-- The row's arrival at the device MTU `mtu` (`Arrive`), from what the row's
-`arrive_row_with_mtu` answered and its settled row, that row's reset marks and, for a reply, the reset owed. -/
+`arrive_row_with_mtu` answered, its settled row and, for a reply, the reset owed. -/
 theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce twOffers : Bool} {eff : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {traffic : U8} {twOffers : Bool} {eff : U64}
     {mtu : U32} {row row' settled : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    {r1 : arrive.Reply} {tos : U8} {hop : Option U8} {ends : conn.Ends}
+    {r1 : arrive.Reply} {ends : conn.Ends}
     {present : Bool} {ecr : U32}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at_ = ok (some row, back))
     (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key h.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (r1, row'))
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) twOffers eff mtu = ok (r1, row'))
     (settle : settle_taken_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row' row.incarnation.state none h.key h.micros eff = ok settled)
-    (hm : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst settled tos hop)
     (hmarks : StampMarks sg present ecr)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
-    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff mtu twOffers none
+    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg traffic eff mtu twOffers none
       { h with rows := back (some settled), reports_owed := settled.reports.pending || h.reports_owed }) ∧
-    (∀ s4, r1 ≠ .None →
+    (∀ {tos hop tsVal s4}, r1 ≠ .None →
+      TcpLayerTakeGeneral.ResetFields mem row settled traffic r1 tos hop tsVal →
       Tcp.owe_with_ts mem
           { h with rows := back (some settled), reports_owed := settled.reports.pending || h.reports_owed }
-        ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue settled) ecr = ok s4 →
-      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff mtu twOffers none s4) := by
+        ends r1 tos hop present tsVal ecr = ok s4 →
+      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg traffic eff mtu twOffers none s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
   have reported : ((if settled.reports.pending
         then { h with rows := back (some settled), reports_owed := true }
         else { h with rows := back (some settled) }) : Tcp M Bf Rn Rw Ow) =
       { h with rows := back (some settled), reports_owed := settled.reports.pending || h.reports_owed } := by
     cases settled.reports.pending <;> rfl
-  refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
+  refine ⟨fun none => ?_, fun replied fields owe => ?_⟩
   · subst none
-    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff mtu twOffers none
+    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg traffic eff mtu twOffers none
         (if settled.reports.pending
           then { h with rows := back (some settled), reports_owed := true }
           else { h with rows := back (some settled) }) :=
       .live hmut harr settle (.quiet (Or.inl rfl)) (.none rfl)
     rwa [reported] at arrive
-  · refine .live hmut harr settle (resetFields_of_marks mem replied hm) ?_
+  · refine .live hmut harr settle fields ?_
     rw [reported]
     exact .reset replied hends owe
 
-/-- `take_general` past the row `at_` the segment reaches as `s2` (holding
+/-- `takeGeneral` past the row `at_` the segment reaches as `s2` (holding
 `row2`), from `reach`, which builds the run from that row on: `Untaken`
 when the reset ring is full and the row would owe a reset, else the row's
-`arrive_row_with`, its report flag and its reply owed. The row's step leaves
+`arrive_row_with_mtu`, its report flag and its reply owed. The row's step leaves
 no SYN taken by a listener (`settled`). -/
-theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem take_of_reach {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {sy : Syns} {ce : Bool} {now eff : U64}
+    {sy : Syns} {traffic : U8} {now eff : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row2 : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {ends : conn.Ends} {wr : Bool}
     {present : Bool} {ecr : U32}
-    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce eff 0#u32 r s' →
-      Tcp.take_general mem s net bytes sy ce now = ok (r, s'))
+    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg traffic eff mtu r s' →
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (r, s'))
     (hmarks : StampMarks sg present ecr)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (notTimeWait : row2.incarnation.state ≠ .TimeWait)
@@ -241,60 +211,125 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false)
-    (settled : ∀ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      Tcp.syn_would_owe_reset mem s2 at_ sg decoded.options.mss net mtu = ok false)
+    (settled : ∀ r1 row', arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) eff = ok (r1, row') →
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row2 sg) eff mtu = ok (r1, row') →
       row2.incarnation.state ≠ .Listen ∨ TcpEffect.synUnsent row' = false) :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
-        arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn),
+        arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
-          decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) eff = ok (r1, row') →
-        ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+          decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+              (TcpEffect.rowSynOffer row2 sg) eff mtu = ok (r1, row') →
         (r1 = .None →
-          Tcp.take_general mem s net bytes sy ce now =
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
             ok (.Row at_, { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
-        (∀ s4, r1 ≠ .None →
+        (∀ {tos hop tsVal s4}, r1 ≠ .None →
+          TcpLayerTakeGeneral.ResetFields mem row2 row' traffic r1 tos hop tsVal →
           Tcp.owe_with_ts mem { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed }
-            ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-          Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
+            ends r1 tos hop present tsVal ecr = ok s4 →
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Row at_, s4))) := by
   have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
     simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net decoded.fields.source_port
-    decoded.fields.destination_port sg decoded.options.mss 0#u32 row2 selected notTimeWait
+    decoded.fields.destination_port sg decoded.options.mss mtu row2 selected notTimeWait
   have view := (owedLaw laws).as_ref s2.owed
   refine ⟨fun ⟨full, owes⟩ => reach _ _ (.refused handoff view full (owes ▸ hrw full)),
-    fun canTake r1 row' tos hop harr hm => ?_⟩
+    fun canTake r1 row' harr => ?_⟩
   have room (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
-        TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false := by
+        Tcp.syn_would_owe_reset mem s2 at_ sg decoded.options.mss net mtu = ok false := by
     cases wr with
     | false => exact ⟨hrw full, opening full⟩
     | true => exact absurd ⟨full, rfl⟩ canTake
-  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr (TcpEffect.settle_taken_syn_same (settled _ _ harr)) hm hmarks hends
+  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr (TcpEffect.settle_taken_syn_same (settled _ _ harr)) hmarks hends
   exact ⟨fun none => reach _ _ (.taken handoff view room (.none rfl) (quiet none)),
-    fun s4 hne owe => reach _ _ (.taken handoff view room (.none rfl) (replied s4 hne owe))⟩
+    fun hne fields owe => reach _ _ (.taken handoff view room (.none rfl) (replied hne fields owe))⟩
 
-/-- After the arrival tick, the real take uses either the retained slot or
-the slot found by redispatch. The reset gate and the row writeback use that
-same selected slot. -/
-theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
+/-- After the arrival tick, the take uses either the retained slot or the slot
+found by redispatch, and the confirm hook leaves the host `s3` with a
+SYN-RECEIVED row in it. The reset gate and the row writeback use that same
+selected slot. -/
+theorem take_general_confirmed_row_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (initial at_ : Usize) (clocked s2 s3 : Tcp M Bf Rn Rw Ow)
+    (closed : Bool) (row2 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
+    (present : Bool) (ecr : U32)
+    (hclk : Tcp.step_clock mem s now = ok (now1, clocked))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hmarks : StampMarks sg present ecr)
+    (hfind : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some initial))
+    (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (closed, s2))
+    (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_) else initial = at_)
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg sy now1 mtu = ok s3)
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s3.rows at_ = ok (some row2, back))
+    (hstate : row2.incarnation.state = .SynReceived)
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (hrw : s3.owed_len = Slice.len ((owedLaw laws).view s3.owed) →
+      Tcp.row_would_owe_reset mem s3 at_ sg = ok wr)
+    :
+    ((s3.owed_len = Slice.len ((owedLaw laws).view s3.owed) ∧ wr = true) →
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Untaken, s3)) ∧
+    (¬ (s3.owed_len = Slice.len ((owedLaw laws).view s3.owed) ∧ wr = true) →
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn),
+        arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s3.key s3.micros decoded sg bytes net
+          decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+              (TcpEffect.rowSynOffer row2 sg) now1 mtu = ok (r1, row') →
+        (r1 = .None →
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
+            ok (.Row at_, { s3 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s3.reports_owed })) ∧
+        (∀ {tos hop tsVal s4}, r1 ≠ .None →
+          TcpLayerTakeGeneral.ResetFields mem row2 row' traffic r1 tos hop tsVal →
+          Tcp.owe_with_ts mem { s3 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s3.reports_owed }
+            ends r1 tos hop present tsVal ecr = ok s4 →
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Row at_, s4))) := by
+  have selected := TcpLayerCookieQuiet.row_of_row_mut laws.rows hmut
+  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg traffic now1 mtu r s' →
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (r, s') := by
+    intro r s' atRow
+    refine TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign ?_)
+    cases closed
+    · have same : initial = at_ := hselect
+      subst same
+      exact .row hfind htick confirm atRow
+    · exact .moved hfind htick hselect confirm atRow
+  exact take_of_reach mem laws reach hmarks hmut (by rw [hstate]; nofun) hends hrw
+    (fun _ => TcpEffect.syn_would_owe_reset_quiet mem sg decoded.options.mss net mtu selected
+      (by rw [hstate]; nofun) (by rw [hstate]; nofun))
+    (fun _ _ _ => .inl (by rw [hstate]; nofun))
+
+/-- `take_general_confirmed_row_spec` on a row already in SYN-RECEIVED, which
+seats no cookie connection, whatever the key (RFC 4987 §3.6). -/
+theorem take_general_after_tick_row_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (initial at_ : Usize) (clocked s2 : Tcp M Bf Rn Rw Ow)
     (closed : Bool) (row2 : conn.Conn Bf Rn)
@@ -317,64 +352,41 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
-        arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn),
+        arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
-          decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') →
-        ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+          decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+              (TcpEffect.rowSynOffer row2 sg) now1 mtu = ok (r1, row') →
         (r1 = .None →
-          Tcp.take_general mem s net bytes sy ce now =
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
             ok (.Row at_, { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
-        (∀ s4, r1 ≠ .None →
+        (∀ {tos hop tsVal s4}, r1 ≠ .None →
+          TcpLayerTakeGeneral.ResetFields mem row2 row' traffic r1 tos hop tsVal →
           Tcp.owe_with_ts mem { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed }
-            ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-          Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
-  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
-    obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
-    rw [hmut] at write
-    simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
-  have notSynSent : row2.incarnation.state ≠ .SynSent := by
-    rw [hstate]
-    intro h
-    cases h
-  have noOpeningReset : TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s2 at_ row2 sg
-      decoded.options.mss selected notSynSent]
-    simp only [hstate, Bool.and_false]
-  -- A SYN-RECEIVED row seats no cookie connection, whatever the key (RFC 4987 §3.6).
-  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg sy now1 0#u32 = ok s2 :=
-    TcpLayerCookieQuiet.open_cookie_listener_quiet mem selected
-      (TcpLayerCookieQuiet.quiet_of_state (by rw [hstate]; nofun))
-  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 0#u32 r s' →
-      Tcp.take_general mem s net bytes sy ce now = ok (r, s') := by
-    intro r s' atRow
-    refine TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign ?_)
-    cases closed
-    · have same : initial = at_ := hselect
-      subst same
-      exact .row hfind htick quiet atRow
-    · exact .moved hfind htick hselect quiet atRow
-  exact take_of_reach mem laws reach hmarks hmut (by rw [hstate]; nofun) hends hrw
-    (fun _ => noOpeningReset) (fun _ _ _ => .inl (by rw [hstate]; nofun))
+            ends r1 tos hop present tsVal ecr = ok s4 →
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Row at_, s4))) :=
+  take_general_confirmed_row_spec mem laws s net bytes sy traffic now now1 decoded sg initial at_ clocked
+    s2 s2 closed row2 back ends wr present ecr hclk hdec hseg hign hmarks hfind htick hselect
+    (TcpLayerCookieQuiet.open_cookie_listener_quiet mem (TcpLayerCookieQuiet.row_of_row_mut laws.rows hmut)
+      (TcpLayerCookieQuiet.quiet_of_state (by rw [hstate]; nofun)))
+    hmut hstate hends hrw
 
-/-- `Tcp.take_general` on a segment `find_for` sends to slot `at_`, when
+/-- `TcpEffect.takeGeneral` on a segment `find_for` sends to slot `at_`, when
 `tick_row_for_take` left the slot open (`false`) as `s2` holding `row2`:
 `Untaken` when the reset ring is full and the row would owe a reset, else
-the row takes the segment (`arrive_row_with`), the host writes it back and
+the row takes the segment (`arrive_row_with_mtu`), the host writes it back and
 notes the row's report, and a reply the row gives is owed with `owe_with_ts`. -/
-theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_synReceived_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
@@ -394,28 +406,27 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
-        arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn),
+        arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
-          decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') →
-        ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+          decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+              (TcpEffect.rowSynOffer row2 sg) now1 mtu = ok (r1, row') →
         (r1 = .None →
-          Tcp.take_general mem s net bytes sy ce now =
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
             ok (.Row at_, { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
-        (∀ s4, r1 ≠ .None →
+        (∀ {tos hop tsVal s4}, r1 ≠ .None →
+          TcpLayerTakeGeneral.ResetFields mem row2 row' traffic r1 tos hop tsVal →
           Tcp.owe_with_ts mem { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed }
-            ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-          Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
-  take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg
+            ends r1 tos hop present tsVal ecr = ok s4 →
+          TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Row at_, s4))) :=
+  take_general_after_tick_row_spec mem laws s net bytes sy traffic now now1 decoded sg
     at_ at_ { s with clock := now1 } s2 false row2 back ends wr present ecr hclk hdec hseg
     hign hmarks hfind htick rfl hmut hst2 hends hrw
 
@@ -455,7 +466,7 @@ theorem take_general_after_tick_no_match_eq
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
+    (syns : Syns) (traffic : U8) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -470,9 +481,9 @@ theorem take_general_after_tick_no_match_eq
       decoded.fields.destination_port = ok none)
     (guard : ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
       ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed)) :
-    Tcp.take_general_with_mtu mem s net bytes syns ce now mtu =
-      Tcp.take_general_with_mtu mem ticked net bytes syns ce eff mtu := by
-  refine TcpLayerTakeGeneral.take_general_after_tick_no_match_eq mem s clocked ticked net bytes syns ce
+    TcpEffect.takeGeneral mem s net bytes syns traffic now mtu =
+      TcpEffect.takeGeneral mem ticked net bytes syns traffic eff mtu := by
+  refine TcpLayerTakeGeneral.take_general_after_tick_no_match_eq mem s clocked ticked net bytes syns traffic
     now eff mtu decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
     (fun _ h => TcpLayerCookie.cookie_overflow_none mem h)
     ((owedLaw laws).as_ref ticked.owed) (TcpLayerHas.has_eq seg.flags arrive.RST) ?_
@@ -490,7 +501,7 @@ theorem take_general_after_tick_no_match_rst_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
+    (syns : Syns) (traffic : U8) (now eff : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize)
     (clock : Tcp.step_clock mem s now = ok (eff, clocked))
@@ -504,7 +515,7 @@ theorem take_general_after_tick_no_match_rst_spec
       decoded.fields.destination_port = ok none)
     (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) :
     ∃ owed', (owedLaw laws).view owed' = (owedLaw laws).view ticked.owed ∧
-      Tcp.take_general_with_mtu mem s net bytes syns ce now mtu = ok (.Closed, { ticked with owed := owed' }) := by
+      TcpEffect.takeGeneral mem s net bytes syns traffic now mtu = ok (.Closed, { ticked with owed := owed' }) := by
   obtain ⟨present, echo, stamp⟩ := stampMarks_exists seg
   obtain ⟨rfl, rfl⟩ := stampMarks_eq stamp
   obtain ⟨ends, endsRun⟩ : ∃ ends,
@@ -516,7 +527,7 @@ theorem take_general_after_tick_no_match_rst_spec
   have quiet := TcpLayerCookieCongr.cookie_overflow_none_of_rst laws.rows counted net decoded seg eff
     mtu rst
   refine ⟨ticked.owed, rfl, ?_⟩
-  refine TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode segment keep
+  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
     (.goneClosed selected tick noMatch quiet ((owedLaw laws).as_ref ticked.owed)
       (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsRun resetRun
       ((TcpEffect.owe_with_ts_effect mem ticked ends _ _ _ _ _ _ ticked).mpr (.none rfl))))

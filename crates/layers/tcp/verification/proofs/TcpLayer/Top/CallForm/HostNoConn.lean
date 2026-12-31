@@ -48,7 +48,7 @@ theorem names_nil_of_noConn {hl : List (TcpProtoSpec.HostForm.HostEv Msg)}
     have he := (h e List.mem_cons_self).1
     have hrest := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
     cases e with
-    | conn _ _ | cookie _ _ _ | cookieHeld _ _ => exact he.elim
+    | conn _ _ | cookie _ _ _ _ | cookieHeld _ _ => exact he.elim
     | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | dropped _ _ _ =>
       exact hrest
 
@@ -92,7 +92,7 @@ private theorem evOk_of_names_nil {mmsS : TcpProtoSpec.IpVersion → Nat} {pre :
   have hheld : TcpProtoSpec.HostForm.held (fun _ => []) pre = ⟨[], []⟩ := by
     simp [TcpProtoSpec.HostForm.held, hn]
   cases e with
-  | conn _ _ | listen _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ => exact hne.elim
+  | conn _ _ | listen _ _ _ _ | refused _ _ _ _ | cookie _ _ _ _ | cookieHeld _ _ => exact hne.elim
   | closed _ _ _ =>
     simp only [TcpProtoSpec.HostForm.EvOk, hheld]
     simpa [TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostForm.held,
@@ -147,7 +147,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
             exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
         | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _
         | queueReport _ _ _ | negativeAdvice _ _ _ | release _ _ _
-        | cookieOwe _ _ _ _ =>
+        | cookieOwe _ _ _ _ _ =>
           exact (hncr _ List.mem_cons_self).1.elim
         | unsentSeg _ _ _ _ _ lost =>
           cases lost with
@@ -158,7 +158,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
         | pathLimited nm pair t limit _ _ =>
           exact (hncr (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
             (by simp [TcpProtoSpec.HostCalls.toHostLog])).1.elim
-        | sendReply _ _ _ _ | unsentReply _ _ _ _ _
+        | sendReply _ _ _ _ _ | unsentReply _ _ _ _ _ _
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
         | flushAbort _ _ | deferred _ _ | pullReport _ _ _ | droppedReply _
         | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
@@ -186,7 +186,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       exact hnd.1 c hc ta tb hta (hct.trans htb)
     | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _
     | queueReport _ _ _ | negativeAdvice _ _ _ | release _ _ _
-    | cookieOwe _ _ _ _ =>
+    | cookieOwe _ _ _ _ _ =>
       exact (hnc _ List.mem_cons_self).1.elim
     | unsentSeg _ _ _ _ _ lost =>
       cases lost with
@@ -195,7 +195,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
     | pathLimited nm pair t limit _ _ =>
       exact (hnc (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
         (by simp [TcpProtoSpec.HostCalls.toHostLog])).1.elim
-    | sendReply _ _ _ _ | unsentReply _ _ _ _ _
+    | sendReply _ _ _ _ _ | unsentReply _ _ _ _ _ _
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
     | flushAbort _ _ | deferred _ _ | pullReport _ _ _ | droppedReply _
     | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _

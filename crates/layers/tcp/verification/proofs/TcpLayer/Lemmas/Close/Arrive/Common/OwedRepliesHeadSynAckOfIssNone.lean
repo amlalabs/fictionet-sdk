@@ -16,11 +16,11 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Host.SendOfOwedOk
@@ -135,18 +135,11 @@ def dgArrival (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       !(netSwap (TcpSegmentRfc.netOf net)).remoteGroup
     sourceUnspecified := unspecifiedSource (TcpSegmentRfc.netOf net).localAddress
     more := false
-    ce := dgCeBit dg
+    ce := TcpEffect.ceOf dg.traffic_class
     returnRoute := none }
 
-theorem ce_of_eq_dgCeBit {src dst : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network}
-    {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    (_haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (_hnet : network_of src dst = ok (some net)) :
-    TcpEffect.dgCe dg = (dgCeBit dg) := rfl
-
 /-- Exact `tcpReading.below` equality for an incoming `Transport` datagram,
-matching `Rx.input` with `dgArrival` and `{ localAddress := toAddr dst, ipOptions := [] }`. -/
+matching `Rx.input` with `dgArrival` and `{ localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }`. -/
 theorem below_transport_exact (h : List LayerEv) (proto : U8)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -166,9 +159,9 @@ theorem below_transport_exact (h : List LayerEv) (proto : U8)
               !(netSwap (TcpSegmentRfc.netOf net)).remoteGroup
             sourceUnspecified := unspecifiedSource (toAddr src)
             more := false
-            ce := dgCeBit dg
+            ce := TcpEffect.ceOf dg.traffic_class
             returnRoute := none }
-        ip := { localAddress := toAddr dst, ipOptions := [] } }
+        ip := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 } }
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (toAddr src) (toAddr dst) segIn) := by
   intro segIn

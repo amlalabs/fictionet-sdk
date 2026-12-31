@@ -47,7 +47,7 @@ namespace TcpLayerTopCloseArriveClosingGo
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 
 /-! # Phase 3 (close): CLOSING arrivals that pass the ACK check
 
@@ -111,7 +111,7 @@ theorem below_of_dgArrival (h : List LayerEv) (proto : U8)
     (hloc : toAddr dst = inc.pair.localSocket.address) :
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
-        (x.input { localAddress := toAddr dst, ipOptions := [] })) := by
+        (x.input { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 })) := by
   rw [below_transport_exact h proto dg haddr hnet hbytes, ← hrem, ← hloc]
   have source : (TcpSegmentRfc.netOf net).localAddress = toAddr src :=
     TcpLayerTopHandshakeArriveBase.netOf_source_of_network hnet

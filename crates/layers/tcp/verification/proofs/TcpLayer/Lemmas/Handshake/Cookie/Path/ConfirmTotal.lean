@@ -17,7 +17,7 @@ import TcpLayer.Effect.Cookie.SentAt
 /-!
 # `open_cookie_listener` always answers
 
-`take_general` runs `open_cookie_listener` on the row it found before the row
+`takeGeneral` runs `open_cookie_listener` on the row it found before the row
 takes the segment. Every call it makes answers on any host whose buffers are
 lawful: the keyed hash (`encode`, `validate`), `cookie_of`, `accept_syn` on
 the rebuilt <SYN>, `room` of a row holding nothing yet, `seat_iss` at
@@ -127,7 +127,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
       | none => exact ⟨s, open_cookie_listener_of_run mem (.noCookie key bits read state readEnds cookie)⟩
       | some p =>
         rcases p with ⟨peerMss, peerIsn⟩
-        by_cases route : deviceMss ends.network (confirmMtu s mtu) = 0#u64
+        by_cases route : deviceMss ends.network (mtu) = 0#u64
         · exact ⟨s, open_cookie_listener_of_run mem
             (.noRoute key bits read state readEnds cookie route)⟩
         obtain ⟨ignored, readIgnored⟩ := TcpLayerHost.syn_ignored_at_total syns network
@@ -143,7 +143,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
           TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopInv.bufLaw laws) row (some peerMss)
-            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now (confirmMtu s mtu)
+            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now (mtu)
         obtain ⟨held, heldOk, -⟩ := TcpLayerAcceptable.ok_of_spec
           (UScalar.sub_spec (x := Slice.len ((TcpLayerTopInv.bufLaw laws).view
             (cookieEdged accepted).recv_buffer.storage)) (y := (cookieEdged accepted).recv_buffer.len)

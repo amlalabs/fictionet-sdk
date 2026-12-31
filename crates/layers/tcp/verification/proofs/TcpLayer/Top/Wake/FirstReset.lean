@@ -25,7 +25,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The reset goes between the addresses `network`, this host's first, with the octet `tos`, which has no mark of ECN. -/
 def GoesOver (network : fictionet_proto_tcp.segment.Network) (tos : U8) : QueuedReply → Prop
-  | .reply a _ _ => a.destination = localAddrOf network ∧ a.source = remoteAddrOf network ∧ tos = 0#u8
+  | .reply a diffserv _ _ =>
+    a.destination = localAddrOf network ∧ a.source = remoteAddrOf network ∧ tos.val = 4 * diffserv
   | .conn source destination _ more =>
     source = localAddrOf network ∧ destination = remoteAddrOf network ∧ tos.val = 4 * more.diffserv
 
@@ -38,7 +39,7 @@ theorem RestsAt.reset_put_off {t : Nat} (rests : RestsAt mem s t) (owes : 0 < s.
 
 /-- The first native reply and the first recorded reply have the same path. -/
 theorem TcpRel.first_reply_path (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {owed : Owed} (native : FirstOwed mem s owed) (unmarked : owed.tos.val % 4 = 0) {st : OwedState}
+    {owed : Owed} (native : FirstOwed mem s owed) {st : OwedState}
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     GoesOver owed.ends.network owed.tos q := by
@@ -55,10 +56,8 @@ theorem TcpRel.first_reply_path (rel : TcpRel mem laws config key cookieKey devi
   rw [Nat.add_zero, Nat.mod_eq_of_lt inv.toRel.clock_inv.owed_start_lt] at there
   obtain rfl := Option.some.inj (there.symm.trans at_)
   cases reply with
-  | reply => exact ⟨matches_.destination, matches_.source, matches_.zero_tos⟩
-  | conn =>
-    have octet := matches_.diffserv
-    exact ⟨matches_.source, matches_.destination, by omega⟩
+  | reply => exact ⟨matches_.destination, matches_.source, matches_.tos⟩
+  | conn => exact ⟨matches_.source, matches_.destination, matches_.tos⟩
 
 /-- A nonempty native reply ring has a first reply and a first entry on the record. -/
 theorem TcpRel.first_reply_of_nonempty (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -79,6 +78,6 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     ∃ owed, GoesOver owed.ends.network owed.tos q ∧ Q (some owed) owed.ends.network owed.tos := by
   obtain ⟨owed, owes, holds⟩ := all.first laws put.2 ⟨mask_of_owed put.2, congrArg _ put.1.symm, le_rfl⟩
-  exact ⟨_, rel.first_reply_path owes (all.plain.owed _ owes.owes).1 state first, holds⟩
+  exact ⟨_, rel.first_reply_path owes state first, holds⟩
 
 end TcpTop

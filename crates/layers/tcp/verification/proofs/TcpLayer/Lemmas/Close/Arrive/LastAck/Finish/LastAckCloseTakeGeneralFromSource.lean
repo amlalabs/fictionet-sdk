@@ -60,14 +60,14 @@ namespace TcpLayerTopCloseArriveLastAckFinish
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The native LAST-ACK arrival uses the decoded SACK and CE branch. An
 in-range ACK beyond our transmitted FIN supplies the closed-row frame and
-the actual `arrive_row_with` result, after the preceding checks passed. -/
+the actual `arrive_row_with_mtu` result, after the preceding checks passed. -/
 theorem lastAck_arrive_row_closed
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : RowPlaces)
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
@@ -107,9 +107,10 @@ theorem lastAck_arrive_row_closed
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row sg sack sack_len = ok (.Drop, ackRow) ∧
         reply = .None ∧ final = { ackRow with owes := ackRow.ack_owed || ackRow.owes } ∧
-        arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros decoded sg bytes net sp dp ce
+          (TcpEffect.rowSynOffer row sg) row.now deviceMtu =
             ok (.None, final) ∧ LastAckCloseRel laws config deviceMtu i row final row.now := by
   intro useWith sack sack_len ce' reply final run
   have inactive : row.state ≠ .SynReceived := by
@@ -140,7 +141,7 @@ theorem lastAck_arrive_row_closed
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row row key (micros := micros) decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
+    row row key (mtu := deviceMtu) (micros := micros) decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -210,14 +211,15 @@ theorem lastAck_close_take_general
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
-        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
+        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [], diffserv :=
+            dg.traffic_class.val / 4 } :: rsE.take k)
         inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
+      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 } :: rsE)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
-    (sy : Syns) (ce : Bool)
+    (sy : Syns) (traffic : U8)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -227,10 +229,11 @@ theorem lastAck_close_take_general
     (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+      (TcpEffect.rowSynOffer row sg) row.now deviceMtu =
         ok (arrive.Reply.None, c'))
     {ackRow : conn.Conn Bf Rn} {ack : U64} {ackState : ReceiveState}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -246,7 +249,7 @@ theorem lastAck_close_take_general
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
+    ∃ rows_final es, TcpEffect.takeGeneral mem s net bytes sy traffic now deviceMtu =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
@@ -259,7 +262,7 @@ theorem lastAck_close_take_general
     (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked hR hRows hact.1 hla) hfin
   rw [← hclosed] at hclose
   obtain ⟨rows_final, htake, hcount, hrow, hother, -, -⟩ :=
-    take_general_lastAck_closed mem laws (config.places (slotRecordId i row)) s net bytes sy ce now hdec hseg hign hfind
+    take_general_lastAck_closed mem laws (config.places (slotRecordId i row)) s net bytes sy traffic now hdec hseg hign hfind
       hact.1 hla hclk hwake htw harr hclose
   have hadvice : (row.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
     cases he : s.advice_owed with
@@ -326,14 +329,15 @@ theorem lastAck_close_take_general_from_source
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
-        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
+        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [], diffserv :=
+            dg.traffic_class.val / 4 } :: rsE.take k)
         inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
+      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 } :: rsE)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
-    (sy : Syns) (ce : Bool)
+    (sy : Syns) (traffic : U8)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -359,17 +363,17 @@ theorem lastAck_close_take_general_from_source
     let useWith : Bool :=
       ((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
-        (ce && (match row.agreed.ecn with | .On => true | .Off => false))
+        ((TcpEffect.ceOf traffic) && (match row.agreed.ecn with | .On => true | .Off => false))
     let sack := if useWith then decoded.options.sack
       else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
     let sack_len := if useWith then decoded.options.sack_len else 0#u8
-    let ce' := if useWith then ce else false
+    let ce' := if useWith then (TcpEffect.ceOf traffic) else false
     ∀ reply,
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, c') →
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
+    ∃ rows_final es, TcpEffect.takeGeneral mem s net bytes sy traffic now deviceMtu =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
@@ -381,14 +385,14 @@ theorem lastAck_close_take_general_from_source
     (by rw [hla]; exact conn.State.noConfusion)
   obtain ⟨ackRow, hack, -, hframe, harr, -⟩ := lastAck_arrive_row_closed laws (config.places (slotRecordId i row))
     row s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce ends (hRows.slot_wf i row hact.1) env hla hreset hwake hends
+    (TcpEffect.ceOf traffic) ends (hRows.slot_wf i row hact.1) env hla hreset hwake hends
     hrst hchecks hsyn hack_flag hlift hin
     (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked hR hRows hact.1 hla) hfin reply c' run
   exact lastAck_close_take_general mem laws config key now b hrel
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
-    hrsE htrk hno1 sy ce hdec hseg hign hfind hclk hwake htw harr env hack hlift hin hfin hframe
+    hrsE htrk hno1 sy traffic hdec hseg hign hfind hclk hwake htw harr env hack hlift hin hfin hframe
 
 #print axioms lastAck_close_take_general_from_source
 

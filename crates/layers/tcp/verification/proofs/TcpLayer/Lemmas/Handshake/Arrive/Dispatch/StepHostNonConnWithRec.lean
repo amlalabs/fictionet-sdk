@@ -80,7 +80,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
-    (arr : HostForm.Arriving) (r_seg : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes)
+    (arr : HostForm.Arriving) {diffserv : Nat} (r_seg : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes)
     (item : Owed)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -88,14 +88,15 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     (hnc : ∀ nm x, he ≠ .conn nm x)
     (htime_ev : ev.time = some ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
     (htime_he : he.time = some ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
-    (howed_ev : ∀ st, HostCalls.owedStep st ev = some { st with replies := st.replies ++ [.reply arr r_seg bs] })
+    (howed_ev : ∀ st, HostCalls.owedStep st ev = some { st with replies := st.replies ++ [.reply arr diffserv r_seg bs] })
     (hrep_ev : ∀ prs, HostCalls.reportsStep prs ev = some prs)
     (hne_def : ∀ td nm, ev ≠ .deferred td nm)
     (hevok : ∀ cs,
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR,
+            tcpEndpointConfig.diffserv⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
@@ -114,10 +115,10 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
       ((owedLaw laws).view s'.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]? =
         ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]?)
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length]? = some item)
-    (hmatch : OwedItemMatches item (.reply arr r_seg bs))
+    (hmatch : OwedItemMatches item (.reply arr diffserv r_seg bs))
+    (owes : LogOwes l → LogOwes (l ++ [ev]) := by log_owes_kept)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
@@ -147,7 +148,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     exact hostReads_snoc_non_conn hreads hrows.handOffs_complete hnc htime_he hhost_le
       (hevok cs hreads hrows) hnot_ref
   obtain ⟨ost, host, host_len, host_get, host_nd, host_ab1, host_ab2⟩ := hRel.host_queue.owed_match
-  have howed' : owedState (l ++ [ev]) = some { ost with replies := ost.replies ++ [.reply arr r_seg bs] } := by
+  have howed' : owedState (l ++ [ev]) = some { ost with replies := ost.replies ++ [.reply arr diffserv r_seg bs] } := by
     unfold owedState at host ⊢
     rw [owedFrom_append, host]
     simp [owedFrom, howed_ev]
@@ -249,7 +250,6 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
           · clock_same
             case clockLe => rw [hs'_clk]; exact hclk_le
             case count => rw [hs'_rows]
-            case resets => exact fun before => before.append (.of_one hthl_ev)
           · clock_rest
             case clock_lt_far => rw [hs'_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case owed_cap_pos => rw [hs'_cap]; exact hRel.clock_inv.owed_cap_pos
@@ -268,7 +268,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
             case owed_len_le => rw [hs'_cap, hs'_len]; omega
         host_queue :=
           { owed_match := by
-              refine ⟨{ ost with replies := ost.replies ++ [.reply arr r_seg bs] }, howed',
+              refine ⟨{ ost with replies := ost.replies ++ [.reply arr diffserv r_seg bs] }, howed',
                 by simp [host_len, hs'_len], ?_, host_nd, ?_, ?_⟩
               · intro k hk
                 rw [hs'_cap, hs'_start]
@@ -279,7 +279,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
                   · rw [List.getElem?_append_left (by omega)]; exact h2
                 · have hkeq : k = s.owed_len.val := by omega
                   subst hkeq
-                  refine ⟨item, .reply arr r_seg bs, hs'_new, ?_, hmatch⟩
+                  refine ⟨item, .reply arr diffserv r_seg bs, hs'_new, ?_, hmatch⟩
                   rw [List.getElem?_append_right (by omega), host_len, Nat.sub_self]; rfl
               · intro nm entry hmem
                 obtain ⟨i, row, ends0, sq0, tos0, hop0, tp0, tv0, te0, hslot, hid, hrst, hm⟩ :=
@@ -340,7 +340,8 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR,
+            tcpEndpointConfig.diffserv⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
@@ -460,6 +461,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
           · clock_same
+            case resets => exact (·.append (.of_none rfl (by cases he <;> first | rfl | exact absurd rfl (hnc _ _))))
           · clock_rest
             case clock_lt_far => show eff.val < seq.FAR.val; rw [heff]; exact hRel.clock_inv.max_call_lt_far now
             case non_decreasing => exact hnd'

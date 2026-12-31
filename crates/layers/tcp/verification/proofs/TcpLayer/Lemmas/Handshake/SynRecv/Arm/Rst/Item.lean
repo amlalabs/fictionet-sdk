@@ -28,7 +28,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # The reset a SYN-RECEIVED row owes for a bad ACK, as the host queues it
 
 RFC 9293 §3.10.7.4 (SYN-RECEIVED, fifth check): an <ACK> at or below SND.UNA
-is answered with `<SEQ=SEG.ACK><CTL=RST>`. `Tcp.take_general` queues it with
+is answered with `<SEQ=SEG.ACK><CTL=RST>`. `TcpEffect.takeGeneral` queues it with
 `Tcp.owe_with_ts`: the row's ends, the row's TOS with the ECN bits cleared,
 the row's hop limit, and a Timestamps option `<TSval=0, TSecr=e>` when the
 segment carried TSval `e` (RFC 7323 §4.2).
@@ -37,7 +37,7 @@ segment carried TSval `e` (RFC 7323 §4.2).
   ECN bits cleared.
 * `tos_mask_mod4`: that TOS carries no ECN codepoint.
 * `encode_sent_eq`: `WireRoundTrip.encode` reads no framing field `sent` sets.
-* `rstStamp`: the reset's Timestamps echo from what `take_general` reads.
+* `rstStamp`: the reset's Timestamps echo from what `takeGeneral` reads.
 * `rstMore`: the reset's IP-level send facts, read off the record's log with
   the arrival (`TcpLayerTopDataReclaim.abortRstMore`).
 * `owedItem_replyRst`: the queued item matches the reset the record's log
@@ -130,15 +130,15 @@ theorem owedItem_replyRst_ts {Bf Rn : Type}
   rw [hends]
   dsimp only
   refine {
-    source := hinfo.local_address, destination := hinfo.remote_address, diffserv := ?_, ttl := ?_, source_port := ?_
+    source := hinfo.local_address, destination := hinfo.remote_address, tos := ?_, ttl := ?_, source_port := ?_
     destination_port := ?_, sequence := ?_, acknowledgment := ?_, flags := ?_, window := ?_
     urgent := ?_, payload := ?_, options := ?_, bytes := ?_, dont_fragment := ?_, ect := ?_
     encodes := ?_
   }
   · have hds := hm.settings_sync.2.2.2.2.2.2.2.1
-    show o.tos.val / 4 = diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
+    show o.tos.val = 4 * diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [diffservNow_snoc_received, hds, htos]
-    exact TcpLayerTopCloseHelpers.tos_mask_div4 row.tos
+    exact tos_mask row.tos
   · intro v hv
     have httl := hm.settings_sync.2.2.2.2.2.2.2.2.1
     show v.val = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m])
@@ -200,7 +200,7 @@ theorem resetTimestampValue_tsValue {B E : Type} {rb : Usize} {key : Std.Array U
       (tcpLocalConfigOf rb deviceMtu key).tsValue net dp sp t := by
   have hon' : c.incarnation.agreed.stamps = .On := hon
   have hrv : TcpLayerTopCloseSpec.resetTimestampValue c = TcpLayerTopCloseSpec.txTimestampValue c := by
-    unfold TcpLayerTopCloseSpec.resetTimestampValue TcpLayerTopCloseSpec.negotiatedResetTimestampValue
+    unfold TcpLayerTopCloseSpec.resetTimestampValue
     cases hs : c.incarnation.state <;>
       first
         | exact absurd hs hlive.1
@@ -264,7 +264,7 @@ theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
   | Off =>
     have hcoff : c.incarnation.agreed.stamps = .Off := hstamps.trans hon
     have hzero : TcpLayerTopCloseSpec.resetTimestampValue c = 0#u32 := by
-      unfold TcpLayerTopCloseSpec.resetTimestampValue TcpLayerTopCloseSpec.negotiatedResetTimestampValue
+      unfold TcpLayerTopCloseSpec.resetTimestampValue
       cases hs : c.incarnation.state <;> simp only [hcoff]
     have hv : UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val = 0 := by
       rw [hzero]; rfl

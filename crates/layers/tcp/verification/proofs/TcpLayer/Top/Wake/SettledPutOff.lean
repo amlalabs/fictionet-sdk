@@ -41,7 +41,7 @@ theorem SettledUpTo.prepare (held : SettledUpTo mem now at_ places passed s)
     SettledUpTo mem now at_ places passed next := by
   obtain rfl := held.time
   have steps := settled_steps (mem := mem) (held.below rel)
-  have ⟨rows, time⟩ := steps.prepare (laws := laws) (.of_rows (fun _ => steps.refl) rfl) offered
+  have ⟨rows, time⟩ := steps.prepare (laws := laws) (.of_rows steps.refl rfl) offered
   exact held.of_rows time rows
 
 /-- With nothing left to send, every connection is settled. -/

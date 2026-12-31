@@ -24,6 +24,7 @@ import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Lemmas.Flow.FindFor
 import TcpLayer.Lemmas.Queue.WriteOwed
 import TcpProtoSpec.Cookie
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,67 +281,12 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem same_ends_iff (a b : conn.Ends) :
     same_ends a b = ok (decide (endsPair a = endsPair b)) := by
-  unfold same_ends
-  by_cases hp : a.local_port = b.local_port ∧ a.remote_port = b.remote_port
-  · obtain ⟨h1, h2⟩ := hp
-    have hb : ((a.local_port != b.local_port) || (a.remote_port != b.remote_port)) = false := by
-      simp [h1, h2]
-    simp only [hb, Bool.false_eq_true, ↓reduceIte]
-    cases ha : a.network with
-    | V4 s1 d1 =>
-      cases hb' : b.network with
-      | V4 s2 d2 =>
-        simp only [ok.injEq]
-        rw [Bool.eq_iff_iff]
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        constructor
-        · rintro ⟨rfl, rfl⟩; simp [h1, h2]
-        · intro he
-          have hloc := congrArg (fun p => p.localSocket.address) he
-          have hrem := congrArg (fun p => p.remoteSocket.address) he
-          simp only [AddressesRoutes.Address.v4.injEq] at hloc hrem
-          exact ⟨(bv32_inj s1 s2).mp hloc, (bv32_inj d1 d2).mp hrem⟩
-      | V6 s2 d2 =>
-        simp only [ok.injEq]
-        symm
-        simp only [decide_eq_false_iff_not]
-        intro he
-        have hloc := congrArg (fun p => p.localSocket.address) he
-        simp at hloc
-    | V6 s1 d1 =>
-      cases hb' : b.network with
-      | V4 s2 d2 =>
-        simp only [ok.injEq]
-        symm
-        simp only [decide_eq_false_iff_not]
-        intro he
-        have hloc := congrArg (fun p => p.localSocket.address) he
-        simp at hloc
-      | V6 s2 d2 =>
-        simp only [ok.injEq]
-        rw [Bool.eq_iff_iff]
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        constructor
-        · rintro ⟨rfl, rfl⟩; simp [h1, h2]
-        · intro he
-          have hloc := congrArg (fun p => p.localSocket.address) he
-          have hrem := congrArg (fun p => p.remoteSocket.address) he
-          simp only [AddressesRoutes.Address.v6.injEq] at hloc hrem
-          exact ⟨(bv128_inj s1 s2).mp hloc, (bv128_inj d1 d2).mp hrem⟩
-  · have hb : ((a.local_port != b.local_port) || (a.remote_port != b.remote_port)) = true := by
-      by_cases h1 : a.local_port = b.local_port
-      · have h2 : a.remote_port ≠ b.remote_port := fun e => hp ⟨h1, e⟩
-        simp [h1, h2]
-      · simp [h1]
-    simp only [hb, ↓reduceIte, ok.injEq]
-    symm
-    simp only [decide_eq_false_iff_not]
-    intro he
-    have hlp := (u16_ofNat_inj a.local_port b.local_port).mp
-      (congrArg (fun p => p.localSocket.port) he)
-    have hrp := (u16_ofNat_inj a.remote_port b.remote_port).mp
-      (congrArg (fun p => p.remoteSocket.port) he)
-    exact hp ⟨hlp, hrp⟩
+  obtain ⟨same, run, is⟩ := TcpEffect.same_ends_spec a b
+  rw [run, ok.injEq, Bool.eq_iff_iff, is, decide_eq_true_iff]
+  refine ⟨fun same => same ▸ rfl, fun same => ?_⟩
+  obtain ⟨na, la, ra⟩ := a
+  obtain ⟨nb, lb, rb⟩ := b
+  cases na <;> cases nb <;> simp_all [bv32_inj, bv128_inj, u16_ofNat_inj]
 
 theorem bound_to_spec (bd : conn.Bound) (net : fictionet_proto_tcp.segment.Network) :
     ∃ b, bound_to bd net = ok b ∧

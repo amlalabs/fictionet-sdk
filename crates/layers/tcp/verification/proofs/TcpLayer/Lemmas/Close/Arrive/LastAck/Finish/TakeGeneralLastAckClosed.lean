@@ -41,7 +41,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
 
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 
 /-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`lastAck_close_step`)
@@ -77,7 +77,7 @@ theorem take_general_lastAck_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : RowPlaces)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row closed : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -90,13 +90,14 @@ theorem take_general_lastAck_closed
     (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+      (TcpEffect.rowSynOffer row sg) row.now deviceMtu =
         ok (arrive.Reply.None, closed))
     (hclose : LastAckCloseRel laws config deviceMtu i row closed row.now) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
+    ∃ rows_final, TcpEffect.takeGeneral mem s net bytes sy traffic now deviceMtu =
         ok (.Row i, { s with
           clock := row.now
           rows := rows_final
@@ -138,16 +139,12 @@ theorem take_general_lastAck_closed
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have hout := TcpLayerTopHandshakeTakeRow.take_general_lastAck_spec mem laws s net bytes sy ce now row.now
-    decoded sg i s2 row back2 ends false present ecr hclk hdec hseg hign hmarks hfind
+  have hout := TcpLayerTopHandshakeTakeRow.take_general_lastAck_spec mem laws s net bytes sy traffic now row.now
+    deviceMtu decoded sg i s2 row back2 ends false present ecr hclk hdec hseg hign hmarks hfind
     htick emut2 hla hends (fun _ => hreset)
   have hnormal : closed.reports.close = .Normal := by rw [hclose.reports]
   have hpending : closed.reports.pending = true := by rw [hclose.reports]
-  have hmarksClosed : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst closed 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun hn => False.elim (hn.1 hclose.state)⟩
-  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None closed 0#u8 none harr hmarksClosed).1 rfl
+  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None closed harr).1 rfl
   refine ⟨back2 (some closed), ?_, ecount2.trans ecount, ?_, ?_, hnormal, hpending⟩
   · simpa only [hpending, Bool.true_or] using htake
   · rw [eread2]; simp

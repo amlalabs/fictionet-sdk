@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Assemble.Reached
 import TcpLayer.Effect.Assemble.RunsReached
-import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataGeneralGo: AckKeep through the text stage and the reset paths -/
 

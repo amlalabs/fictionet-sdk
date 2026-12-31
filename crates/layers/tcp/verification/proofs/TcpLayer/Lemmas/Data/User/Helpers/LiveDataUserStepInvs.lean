@@ -167,7 +167,6 @@ theorem live_dataUser_step_invs
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
     (hr_first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
       first | rfl | assumption)
@@ -293,6 +292,8 @@ theorem live_dataUser_step_invs
   have hclock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
+      case resets =>
+        rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> log_owes_kept
     · clock_rest
       case non_decreasing => exact hnd'
       case clock_eq => rw [hclk, ht_eq, hlat']

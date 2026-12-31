@@ -86,38 +86,6 @@ theorem mod_add_ne {cap st k len : Nat} (hst : st < cap)
 
 /-! ## `same_ends`, `bound_to_peer`, and `matches_peer` -/
 
-theorem same_ends_spec (a b : conn.Ends) :
-    ∃ res, same_ends a b = ok res ∧ (res = true ↔ a = b) := by
-  simp only [TcpEffect.same_ends_eq]
-  by_cases hp : ((a.local_port != b.local_port) || (a.remote_port != b.remote_port)) = true
-  · simp only [hp, ↓reduceIte]
-    have hp' : a.local_port ≠ b.local_port ∨ a.remote_port ≠ b.remote_port := by
-      simpa [Bool.or_eq_true, bne_iff_ne] using hp
-    refine ⟨false, rfl, ?_⟩
-    simp only [Bool.false_eq_true, false_iff]
-    intro heq; subst heq; rcases hp' with h | h <;> exact h rfl
-  · simp only [hp, ↓reduceIte]
-    have hp' : a.local_port = b.local_port ∧ a.remote_port = b.remote_port := by
-      simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
-      exact hp
-    cases a with | mk an al ar =>
-    cases b with | mk bn bl br =>
-    dsimp only at hp'
-    obtain ⟨rfl, rfl⟩ := hp'
-    cases an with
-    | V4 s1 d1 =>
-      cases bn with
-      | V4 s2 d2 =>
-        exact ⟨decide (s1 = s2) && decide (d1 = d2), rfl, by simp⟩
-      | V6 _ _ =>
-        exact ⟨false, rfl, by simp⟩
-    | V6 s1 d1 =>
-      cases bn with
-      | V4 _ _ =>
-        exact ⟨false, rfl, by simp⟩
-      | V6 s2 d2 =>
-        exact ⟨decide (s1 = s2) && decide (d1 = d2), rfl, by simp⟩
-
 theorem bound_to_peer_spec (bd : conn.Bound) (net : fictionet_proto_tcp.segment.Network) :
     ∃ b, bound_to_peer bd net = ok b ∧
       (b = true ↔
@@ -147,6 +115,13 @@ def MatchesPeerConn {B E : Type} (row : conn.Conn B E)
   | .V4 l r, .V4 p u => l = u ∧ r = p
   | .V6 l r, .V6 p u => l = u ∧ r = p
   | _, _ => False
+
+/-- What `MatchesPeerConn` reads of a row is its state and its ends. -/
+theorem MatchesPeerConn.of_ends {B E : Type} {row next : conn.Conn B E} {net : fictionet_proto_tcp.segment.Network}
+    {sp dp : U16} (matched : MatchesPeerConn row net sp dp) (state : next.state = row.state)
+    (ends : next.ends = row.ends) : MatchesPeerConn next net sp dp := by
+  unfold MatchesPeerConn at *
+  rwa [state, ends]
 
 /-- Exact predicate for `matches_peer row net sp dp = ok .Listener`. -/
 def MatchesPeerListen {B E : Type} (row : conn.Conn B E)
@@ -256,7 +231,7 @@ theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.En
     | false =>
       exact ⟨Match.No, by simp only [hb1, bind_ok, hcond, Bool.false_eq_true, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.incarnation.ends ends
+    obtain ⟨b, hb, hb_iff⟩ := TcpEffect.same_ends_spec row.incarnation.ends ends
     cases b with
     | true =>
       exact ⟨Match.Connection, by simp [hb], by simp [HasFourTuple, hst, hb_iff.mp rfl]⟩
@@ -354,7 +329,7 @@ private theorem cookie_waits_loop_spec (ends : conn.Ends) (places : Slice Owed)
       rw [ho, bind_ok]
       rw [show arrive.has o.flags arrive.SYN = ok (Flags.ofNat o.flags.val).syn from
         TcpLayerHas.has_bit _ _ 1 (by simp [arrive.SYN_eq]), bind_ok]
-      obtain ⟨b, hb, same⟩ := same_ends_spec o.ends ends
+      obtain ⟨b, hb, same⟩ := TcpEffect.same_ends_spec o.ends ends
       obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
         (by rw [usize_max_eq]; simp; omega))
       have n1v : n1.val = at_.val + 1 := by simpa using hn1v

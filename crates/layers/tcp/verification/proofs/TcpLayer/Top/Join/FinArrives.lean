@@ -89,18 +89,18 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
   have room' : b.recv.next.val < b.recv.edge.val := by unfold receiveWindow at room; omega
   obtain ⟨_, _, _, _, decodes, -, -, flagged, -⟩ := segment.segment
   obtain ⟨syns, arrive⟩ := arrive_of_take (mem := mem) (h := h) (now := now) (protocol := protocol)
-    carried.ends carried.delivery carried.single carried.noCe carried.octets
-    decodes (by rw [flagged])
+    carried.ends carried.delivery carried.single carried.octets
+    decodes (by rw [flagged]) host.noCookie
   obtain ⟨d', sg, hdec, hsg, src, dst, atSeq, atAck, flags, win, -, empty, -, -, sack0⟩ :=
     TcpLayerFinArrives.fin_decoded segment.segment size
-  obtain ⟨offered, next, mask, timers, offVal, hrw, taken⟩ := TcpLayerFinArrives.row_takes_fin laws
+  obtain ⟨offered, next, mask, timers, offVal, hrw, taken⟩ := TcpLayerFinArrives.row_takes_fin laws (mtu := h.device_mtu)
     (key := h.key)
     (twOffers := TcpEffect.rowSynOffer { b with now := rowTime b (TcpLayerStepClock.effNow h now) } sg)
     (clock := TcpLayerStepClock.effNow h now) quiet.sound quiet.plain quiet.stamps quiet.idle
     quiet.keepAlive quiet.timers state room' sending sack0 flags atSeq atAck win segment.opened empty
   obtain ⟨h', run, clk, cnt, readA, others, cookie, owedF⟩ := TcpLayerFinArrives.host_takes_fin laws
-    (mtu := h.device_mtu) (syns := syns) row host.counted (host.one net) host.noCookie segment.ends
-    state quiet.timers size hdec hsg src dst flags hrw
+    (mtu := h.device_mtu) (syns := syns) row host.counted (host.one net)
+    (decide_eq_false carried.noCe) segment.ends state quiet.timers size hdec hsg src dst flags hrw
   obtain ⟨wnd, wl1, wl2, tk, ed, o, waited, shape, newW, oldW⟩ := TcpLayerFinArrives.windowed_shape
     { b with now := rowTime b (TcpLayerStepClock.effNow h now) } offered window
   rw [shape] at readA taken owedF

@@ -29,11 +29,15 @@ private theorem Bare.of_prefix {evs early : List (Ev Message)} (bare : Bare evs)
   rw [entries_append, proj_append] at bare
   exact ⟨fun w there => bare.1 w (List.mem_append_left _ there), fun _ _ _ _ there => bare.2 _ _ _ _ (List.mem_append_left _ there)⟩
 
-private theorem Bare.settings (evs : List (Ev Message)) : Bare (settingsCarried evs) := by
-  refine ⟨by rw [settingsCarried_proj]; exact fun _ no => (nomatch no), fun t here b route there => ?_⟩
+/-- The settings that a log hands on have no OPEN. -/
+theorem undialled_settings (evs : List (Ev Message)) (t : Nat) (here : Option Address) (b : Bool) (route : Option (List Nat)) :
+    Entry.user t (.openActive here b route) ∉ entries (settingsCarried evs) := fun there => by
   obtain ⟨e, inside, is⟩ := TcpLayerReceiveGives.mem_entries.mp there
   have kept := (List.mem_filter.mp inside).2
   cases e <;> simp [entries] at is <;> subst is <;> cases kept
+
+private theorem Bare.settings (evs : List (Ev Message)) : Bare (settingsCarried evs) :=
+  ⟨by rw [settingsCarried_proj]; exact fun _ no => (nomatch no), undialled_settings evs⟩
 
 private theorem Bare.nil : Bare ([] : List (Ev Message)) := ⟨fun _ no => (nomatch no), fun _ _ _ _ no => (nomatch no)⟩
 

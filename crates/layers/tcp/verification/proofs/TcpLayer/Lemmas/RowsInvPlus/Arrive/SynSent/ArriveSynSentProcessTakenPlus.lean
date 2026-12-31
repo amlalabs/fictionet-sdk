@@ -1,6 +1,5 @@
 import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -27,7 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Go.Out
@@ -118,7 +117,7 @@ open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken (toAddr dg_addresses_ok dg_datagram_ok
   accepted_syn_transport_unicast below_transport_eq decode_ok_hdr_facts decode_received_ok_hdr_facts
   seg_of_spec SameRows find_for_congr_ok NetMatches find_for_conn_ends
-  be32_hdr_ports_flags take_with_ce_phase3_to_general_received take_with_ce_no_match_eq)
+  be32_hdr_ports_flags take_phase3_to_general take_no_match_eq)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusProc TcpLayerTopDataPhaseSelectPlus
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
@@ -172,11 +171,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) :
     TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
-  refine arrive_selected_of_general_step_unicast_taken_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
+  refine arrive_selected_of_general_step_unicast_taken_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H target ?_
+  intro proto dg src dst net bytes sy traffic base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -260,7 +256,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   let x : Rx := withSample (crossingRx c t (tcpOcts bytes.val)
     (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val))
     (synAckSample c sg tv)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -339,8 +335,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
     simp only [Bool.and_eq_true, decide_eq_true_eq]; rw [una]
     exact ⟨by show row.send.iss.val < ack.val; omega, by show ack.val ≤ row.send.max.val; omega⟩
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare mem laws (bufLaw laws) base
-      net bytes sy ce effective decode segment notIgnored nativeFind slot state sent clockAtMax
+    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare (mtu := deviceMtu) mem laws (bufLaw laws) base
+      net bytes sy traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax
       oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room positive
       shiftBound rttValid rttBounded
       (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)

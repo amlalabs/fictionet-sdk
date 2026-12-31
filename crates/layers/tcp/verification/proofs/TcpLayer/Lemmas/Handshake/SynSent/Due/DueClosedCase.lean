@@ -1,5 +1,4 @@
 import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
 import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
@@ -29,12 +28,12 @@ import TcpLayer.Lemmas.Close.Arrive.Due.ArriveTimeWaitDueRst
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.FinishListenerAccept
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -56,6 +55,7 @@ import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 /-! # A due `SYN-SENT` tick that closes the row
 
@@ -235,7 +235,7 @@ theorem finish_synSent_due_closed_case
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -245,7 +245,7 @@ theorem finish_synSent_due_closed_case
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (TcpLayerTopHandshakeArriveBase.netSwap (netOf net)).localGroup) = false)
@@ -269,20 +269,21 @@ theorem finish_synSent_due_closed_case
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem s0 eff (.Upward (.Transport proto dg)) := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+  have free := free.after_tick laws htick
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
     rw [TcpLayerStepClock.step_clock_of_le mem s0 now (by rw [hs0_clk_eq]; exact hnow_le), hs0_clk_eq]
-  have hpublic_now : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce now deviceMtu = ok (r, final) →
+  have hpublic_now : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic now deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
     intro r final htg
-    exact hpublic r final (TcpLayerTakeGeneral.of_run_with_mtu mem
-      (TcpLayerArriveSynMtu.run_restep (hs0_clk_now.trans hs0_clk.symm)
-        (TcpLayerTakeGeneral.to_run_with_mtu mem htg)))
+    exact hpublic r final
+      ((TcpLayerTakeGeneral.take_general_restep mem (hs0_clk.trans hs0_clk_now.symm) ..).trans htg)
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
   have sameOwed : after.owed = s.owed := hframe.owed.trans hs0_owed
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
@@ -304,14 +305,14 @@ theorem finish_synSent_due_closed_case
         ok (some listener) := by obtain ⟨_, _, _, r⟩ := listenerSlot; exact r
     -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
     -- host as it was.
-    rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
+    rcases TcpLayerCookieListenSplit.confirm_cases laws (mtu := deviceMtu) (net := net) (decoded := decoded)
         (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
     rotate_left
     · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick (v6ev := v6ev) haddr hnet hbytes hsy hdec
         hseg hign_seg hunicast hs0_clk (.moved hfind_s0 htick found) listenerSlot listening
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening found)
         hafter_clk hRel_after heff_clk hAt hOT hpublic seated
-    exact TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (deviceMtu := deviceMtu) now eff sy ce
+    exact TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (deviceMtu := deviceMtu) now eff sy traffic
       hs0_clk_now hdec hseg hign_seg hfind_s0 htick found listenerSlot listening
       hRel_after.clock_inv.owed_len_le
       (fun ignore => TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now eff proto dg
@@ -323,14 +324,14 @@ theorem finish_synSent_due_closed_case
           hfind_s (by simp [noRst]))
         (hpublic_now _ _ take) hRel_after hAt' hOT')
       (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack (v6ev := v6ev) now eff proto dg
-        haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
+        haddr hnet hbytes hsy hce hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening noRst ackSet room hafter_clk heff_clk hRel_after hAt hOT hpublic_now)
       (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept (v6ev := v6ev) now
         eff proto dg haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after
         hAt hOT hpublic_now)
       (fun noRst noAck synSet noFin rejected room => TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss
-        offerRead now eff proto dg haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0
+        offerRead now eff proto dg haddr hnet hbytes hsy hce hdec hseg hign_seg hunicast hs0_clk_now hfind_s0
         htick found listenerSlot listening noRst noAck synSet noFin rejected room hafter_clk heff_clk
         hRel_after hAt hOT hpublic_now)
       quiet
@@ -339,7 +340,7 @@ theorem finish_synSent_due_closed_case
     · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
         TcpLayerStepClock.step_clock_at_clock mem hafter_clk
       have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk stepAfter hdec hseg
+        s0 s0 after net bytes sy traffic eff eff deviceMtu decoded seg slot hs0_clk stepAfter hdec hseg
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now eff proto dg haddr hnet
         hbytes hdec hsy hce hign hunicast unmatched hafter_clk heff_clk hRel_after
@@ -350,7 +351,7 @@ theorem finish_synSent_due_closed_case
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec
           mem laws
-          s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
+          s0 s0 after net bytes sy traffic eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',

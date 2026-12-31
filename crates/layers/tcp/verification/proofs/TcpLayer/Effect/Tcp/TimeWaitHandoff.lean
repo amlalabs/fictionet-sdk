@@ -1,5 +1,5 @@
 import Library
-import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
@@ -8,14 +8,6 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpEffect
-
-/-- The ordinary receive path supplies a zero device MTU override. -/
-theorem listen_syn_would_owe_reset_with_zero_mtu {M B E R O : Type}
-    (mem : memory.Memory M B E R O) (host : Tcp M B E R O) (slot : Usize)
-    (seg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network)
-    {refused : Bool} (decision : TcpEffect.synResetWithoutDevice mem host slot seg mss = ok refused) :
-    Tcp.syn_would_owe_reset mem host slot seg mss net 0#u32 = ok refused := by
-  rw [syn_would_owe_reset_at_zero, decision]
 
 /-- Read the listener's timestamp offer and accept the handoff only when
 the listener can take the SYN. The refusal leaves both rows untouched. -/

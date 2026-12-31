@@ -344,7 +344,7 @@ theorem tcpReadingWithSettle_down_len
     (h : tcpReadingWithSettle.down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
-  | reply _ _ _ => exact h.2.2.2.1.symm
+  | reply _ _ _ => exact h.2.2.2.2.1.symm
   | conn _ _ seg =>
     cases seg with
     | segment _ _ _ _ => exact h.2.2.2.2.2.2.2.1.symm

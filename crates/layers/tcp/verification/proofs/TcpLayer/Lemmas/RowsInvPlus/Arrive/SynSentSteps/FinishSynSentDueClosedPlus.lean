@@ -15,7 +15,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInvMtu
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
@@ -27,12 +27,12 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,7 +70,7 @@ open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken (toAddr dg_addresses_ok dg_datagram_ok
   accepted_syn_transport_unicast below_transport_eq decode_ok_hdr_facts decode_received_ok_hdr_facts
   seg_of_spec SameRows find_for_congr_ok NetMatches find_for_conn_ends
-  be32_hdr_ports_flags take_with_ce_phase3_to_general_received take_with_ce_no_match_eq)
+  be32_hdr_ports_flags take_phase3_to_general take_no_match_eq)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusProc TcpLayerTopDataPhaseSelectPlus
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
@@ -111,7 +112,7 @@ theorem public_take_of_open_tick
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {sy : Syns} {ce : Bool} {slot : Usize} {current : conn.Conn Bf Rn}
+    {sy : Syns} {traffic : U8} {slot : Usize} {current : conn.Conn Bf Rn}
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after l h)
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
@@ -121,7 +122,7 @@ theorem public_take_of_open_tick
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
@@ -134,13 +135,13 @@ theorem public_take_of_open_tick
     (hnotWake : ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake.val < seq.FAR.val))
     (hnotFar : ¬ (eff = seq.FAR ∧ current.incarnation.tw_at_far = true))
     (hnow : current.now = eff)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (harr_after : Tcp.arrive_ready mem after eff (.Upward (.Transport proto dg)) = ok (.Done, final_after)) :
     ∃ final, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpRowsEquiv mem final final_after := by
   obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp; cases hro : after.reports_owed with
@@ -165,7 +166,7 @@ theorem arriveOblPlus_of_open_tick_taken
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {current : conn.Conn Bf Rn}
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
@@ -176,7 +177,7 @@ theorem arriveOblPlus_of_open_tick_taken
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (_hseg_hdr : seg.header =
@@ -204,7 +205,7 @@ theorem arriveOblPlus_of_open_tick_taken
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
@@ -227,7 +228,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {current : conn.Conn Bf Rn}
     (howed_pos : 0 < s.owed_len.val)
     (hprep : 0 < s.owed_len.val → OwesReply mem s now)
@@ -242,7 +243,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (_hseg_hdr : seg.header =
@@ -270,7 +271,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hobl : ArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
@@ -312,7 +313,7 @@ theorem finish_synSent_due_closed_plus
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -321,7 +322,7 @@ theorem finish_synSent_due_closed_plus
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
@@ -344,13 +345,15 @@ theorem finish_synSent_due_closed_plus
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem s0 eff (.Upward (.Transport proto dg)) := by assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
         TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
       s l h now (.Upward (.Transport proto dg)) := by
+  have free := free.after_tick laws htick
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
@@ -375,7 +378,7 @@ theorem finish_synSent_due_closed_plus
     · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
         TcpLayerStepClock.step_clock_at_clock mem hafter_clk
       have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk stepAfter hdec hseg
+        s0 s0 after net bytes sy traffic eff eff deviceMtu decoded seg slot hs0_clk stepAfter hdec hseg
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus_obs now eff proto dg haddr hnet
         hbytes hdec hsy hce hign (by cases net <;> exact hunicast) unmatched hafter_clk heff_clk
@@ -386,7 +389,7 @@ theorem finish_synSent_due_closed_plus
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-          s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
+          s0 s0 after net bytes sy traffic eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       exact TcpLayerTopRowsInvPlusArriveOpenData.finish_open_due_closed_rst_plus now eff proto dg haddr hnet
         hbytes hdec hseg (by cases net <;> exact hunicast) resetFlag unmatched view hafter_clk heff_clk

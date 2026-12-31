@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Calls.HeldSyn
 import TcpLayer.Lemmas.Late.HalfOpenStays
 import TcpLayer.Lemmas.ReceiveGives.LogOfCall
 import TcpLayer.Top.Calls.Begun
@@ -62,7 +63,7 @@ private theorem deaf_part {es ds : List (Ev Message)} (deaf : rxs (proj (entries
     exact TcpLayerReceiveGives.mem_entries.mpr ⟨v, part inside, of_⟩))
 
 /-- The connection that sent a segment, and its events before that segment. -/
-private theorem sender {p r : List (Tagged Message)} (reads : RecReads cfgOf secret tolPpm tcpEndpointConfig (p ++ x :: r) ys s h)
+theorem sender {p r : List (Tagged Message)} (reads : RecReads cfgOf secret tolPpm tcpEndpointConfig (p ++ x :: r) ys s h)
     (sent : x.ev = .entry (.sent tx more)) :
     ∃ front c back bs cs, ys = front ++ c :: back ∧ c.own = bs ++ .entry (.sent tx more) :: cs ∧
       p.map Tagged.ev = (front.map fun z => z.own).flatten ++ bs ∧ r.map Tagged.ev = cs ++ (back.map fun z => z.own).flatten ∧
@@ -84,7 +85,7 @@ private theorem sender {p r : List (Tagged Message)} (reads : RecReads cfgOf sec
   exact ⟨front, c, back, _, _, rfl, sent ▸ split, before, (List.cons.inj after).2, tag.2.1 (by rw [sent]; rfl)⟩
 
 /-- A connection that no active OPEN opened took a SYN before the first one that it sent. -/
-private theorem taken_before {net : Network} {a : Agreed} {before after : List (Entry Message)} {reopened handedOff cookie : Bool}
+theorem taken_before {net : Network} {a : Agreed} {before after : List (Entry Message)} {reopened handedOff cookie : Bool}
     {staleOffer : Nat → List (Option Bool)} (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a
       (before ++ .sent tx more :: after) reopened staleOffer handedOff cookie)
     (passive : ∀ t here b route, .user t (.openActive here b route) ∉ before) (syn : tx.seg.header.flags.syn = true) :
@@ -207,16 +208,6 @@ private theorem first_event {es : List (Ev Message)} (shape : ShapeOk (entries e
       refine ⟨es, more, [], ?_, was⟩
       cases v <;> simp_all [entries, Ev.isRebuilt, List.singleton_eq_append_iff]
 
-/-- After a connection processed a SYN it takes none without an ACK. -/
-private theorem untaken_after_heard {net : Network} {a : Agreed} {es ds : List (Ev Message)} {reopened handedOff cookie : Bool}
-    {staleOffer : Nat → List (Option Bool)} {rx : Rx} {m : RecvMore}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (entries (es ++ .entry (.received rx m) :: ds)) reopened
-      staleOffer handedOff cookie)
-    (known : (peerSyn (proj (entries es))).isSome = true) (process : rx.d.action = .process) : rx.seg.isInitialSyn = false := by
-  have ok := trace.events_ok (proj (entries es), .received rx) (by
-    rw [entries_append, proj_append]; exact mem_withPrefix_split _ _ _)
-  simp [Segment.isInitialSyn, TcpLayerPeerFirstSyn.ack_of_processed known ok.recv_ok process]
-
 /-- A connection takes one SYN. -/
 theorem untaken_twice {net : Network} {c : Inc Message} {reopened handedOff cookie : Bool} {staleOffer : Nat → List (Option Bool)}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig c.agreed (entries c.log) reopened staleOffer handedOff cookie)
@@ -226,8 +217,8 @@ theorem untaken_twice {net : Network} {c : Inc Message} {reopened handedOff cook
   obtain ⟨inside, is⟩ := List.getElem?_eq_some_iff.mp again
   have log : c.log = c.carried ++ c.own.take j ++ .entry (.received rx' m') :: c.own.drop (j + 1) := by
     rw [← is, List.append_assoc, List.getElem_cons_drop, List.take_append_drop]; rfl
-  rw [log] at trace
-  exact untaken_after_heard trace (known_of_heard (heard_of_mem (TcpLayerReceiveGives.mem_entries.mpr
+  rw [log, entries_append] at trace
+  exact TcpLayerCalls.untaken_after_heard trace (known_of_heard (heard_of_mem (TcpLayerReceiveGives.mem_entries.mpr
     ⟨_, List.mem_append_right _ (List.mem_of_getElem? ((List.getElem?_take_of_lt lt).trans first)), List.mem_singleton_self _⟩))
     initial process) process'
 
@@ -299,8 +290,8 @@ theorem syn_answers {net : Network} {c : Inc Message} {reopened handedOff cookie
     obtain ⟨a, b, split⟩ := List.append_of_mem inside
     have log : c.log = c.carried ++ (u ++ .entry (.received rx m) :: a) ++ .entry (.received rx' m') :: b := by
       unfold Conn.log; rw [own, split]; simp
-    rw [show entries c.log = _ from congrArg entries log] at trace
-    exact untaken_after_heard trace (List.find?_isSome.mpr ⟨rx,
+    rw [log, entries_append] at trace
+    exact TcpLayerCalls.untaken_after_heard trace (List.find?_isSome.mpr ⟨rx,
       heard_append c.carried _ ▸ List.mem_append_right _ (heard_append u _ ▸ List.mem_append_right _ List.mem_cons_self), by simpa
         using is⟩) process
   refine ⟨u, rx, m, q, tx, more, w, own, rfl, unknown, ?_, is.2, later⟩

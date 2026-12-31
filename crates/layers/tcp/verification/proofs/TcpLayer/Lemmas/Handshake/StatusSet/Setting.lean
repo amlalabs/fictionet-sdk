@@ -24,6 +24,8 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartKeeping
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.ResetTos
+import TcpLayer.Effect.Conn.SetTos
 
 /-! # TcpLayerTopHandshakeStatusSet: SettingWf, the setting reads and the per-setting steps -/
 
@@ -196,24 +198,8 @@ theorem settle_idle_wf {B E : Type}
   · refine ⟨.On, by simp only [h, ↓reduceIte], ?_⟩
     exact ⟨(fun hc => by cases hc), (fun hp => False.elim (h (hand_far.mpr hp)))⟩
 
-theorem tos_mask_div4 (v : U8) : (v &&& 252#u8).val / 4 = v.val / 4 := by
-  have hv : v.val < 2 ^ 8 := by scalar_tac
-  have h252 : (252#u8 : U8).val = 252 := rfl
-  rw [UScalar.val_and, h252]
-  rw [← Nat.shiftRight_eq_div_pow _ 2, ← Nat.shiftRight_eq_div_pow _ 2]
-  apply Nat.eq_of_testBit_eq; intro i
-  rw [Nat.testBit_shiftRight, Nat.testBit_shiftRight, Nat.testBit_and]
-  by_cases hi : i < 6
-  · have hbit : (252 : Nat).testBit (2 + i) = true := by
-      match i, hi with
-      | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ => rfl
-    rw [hbit, Bool.and_true]
-  · have h0 : v.val.testBit (2 + i) = false :=
-      Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : 8 ≤ 2 + i)))
-    rw [h0, Bool.false_and]
-
-/-- What a SET leaves of the future Timestamps offer and the challenge ACK
-limit and interval. -/
+/-- What a SET leaves of the future Timestamps offer, the challenge ACK limit
+and interval, the FIN-WAIT-2 interval and the listener's octet. -/
 def SettingReadsStep {B E : Type} (c c' : conn.Conn B E)
     (setting : fictionet_interface_streams.tcp.TcpSetting) : Prop :=
   c'.settings.offer_timestamps = (match setting with
@@ -227,20 +213,12 @@ def SettingReadsStep {B E : Type} (c c' : conn.Conn B E)
     | _ => c.settings.challenge_interval_ms) ∧
   c'.settings.fin_timeout_ms = (match setting with
     | .FinTimeoutMs ms => TcpEffect.lesser ms conn.TCP_FIN_TIMEOUT_MAX_MS
-    | _ => c.settings.fin_timeout_ms)
+    | _ => c.settings.fin_timeout_ms) ∧
+  c'.settings.listener_tos = (match setting with
+    | .Tos tos => TcpEffect.listenerTos c tos
+    | _ => c.settings.listener_tos)
 
-/-- A SET with no RFC-visible call keeps the three reads. -/
-theorem settingReadsStep_local {B E : Type} {c c' : conn.Conn B E}
-    {setting : fictionet_interface_streams.tcp.TcpSetting}
-    (step : SettingReadsStep c c' setting) (local_ : tcpSettingAsk setting = .setLocal) :
-    c'.settings.offer_timestamps = c.settings.offer_timestamps ∧
-    c'.settings.challenge_limit = c.settings.challenge_limit ∧
-    c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
-    c'.settings.fin_timeout_ms = c.settings.fin_timeout_ms := by
-  obtain ⟨offer, limit, interval, fin⟩ := step
-  cases setting <;> simp_all [tcpSettingAsk]
-
-/-- The Timestamps offer, challenge ACK settings and FIN-WAIT-2 interval read from a log. -/
+/-- The Timestamps offer, challenge ACK settings, FIN-WAIT-2 interval and listener's field read from a log. -/
 abbrev SettingsReads {Bf Rn : Type} (tr : List (Entry Msg)) (row : conn.Conn Bf Rn) : Prop :=
   RowSettingsRead row tr
 
@@ -263,10 +241,35 @@ theorem settingsReads_snoc_fin_timeout {Bf Rn : Type} {row row' : conn.Conn Bf R
   change row'.settings.fin_timeout_ms.val = (lastCall (tr ++ [.user t uc])
     (fun | .setFinTimeout ms => some ms | _ => none)).getD 60000
   rw [lastCall_snoc_of_ask typed _ (fun | .setFinTimeout ms => some ms | _ => none) _
-    (by intro c; cases c <;> rfl), step.2.2.2]
+    (by intro c; cases c <;> rfl), step.2.2.2.1]
   cases setting
   case FinTimeoutMs ms =>
     simp [tcpSettingAsk, TcpEffect.lesser_val, conn.TCP_FIN_TIMEOUT_MAX_MS]
+  case HopLimit limit =>
+    cases limit <;> simp only [tcpSettingAsk] <;> (try split_ifs) <;> exact prior
+  all_goals
+    simp only [tcpSettingAsk]
+    try split_ifs
+    all_goals exact prior
+
+/-- The listener's field in the log agrees with the octet that a SET leaves: both take it until the connection is
+synchronized. -/
+theorem settingsReads_snoc_listener {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {setting : fictionet_interface_streams.tcp.TcpSetting} {tr : List (Entry Msg)} {t : Nat}
+    {uc : UserCall} (step : SettingReadsStep row row' setting) (ask : uc.toAsk = tcpSettingAsk setting)
+    (now : phase anyAgreed (proj tr) = rowPhase row)
+    (prior : row.settings.listener_tos.val = 4 * listenerDiffserv tr) :
+    row'.settings.listener_tos.val = 4 * listenerDiffserv (tr ++ [.user t uc]) := by
+  have asked : listenerSet tr (.user t uc) = (match uc.toAsk with
+      | .setDiffserv v => if phase anyAgreed (proj tr) = .synchronized then none else some v
+      | _ => none) := by cases uc <;> rfl
+  rw [listenerDiffserv_snoc, asked, ask, now, step.2.2.2.2]
+  cases setting
+  case Tos v =>
+    have masked := TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask v
+    cases state : row.incarnation.state <;>
+      simp [tcpSettingAsk, TcpEffect.listenerTos, rowPhase, conn.Conn.state, state, prior, masked]
+    split <;> simp
   case HopLimit limit =>
     cases limit <;> simp only [tcpSettingAsk] <;> (try split_ifs) <;> exact prior
   all_goals
@@ -278,11 +281,8 @@ theorem settingsReads_snoc_fin_timeout {Bf Rn : Type} {row row' : conn.Conn Bf R
 theorem settingsReads_snoc_other {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {tr : List (Entry Msg)} {e : Entry Msg} (same : row'.settings = row.settings)
     (other : e.setting = false) (prior : SettingsReads tr row) :
-    SettingsReads (tr ++ [e]) row' := by
-  have unchanged : ∀ x ∈ [e], x.setting = false := by simpa using other
-  exact RowSettingsRead.of_log_reads prior same
-    (by rw [Settings.read_append, Settings.read_of_noSettings _ _ unchanged])
-    (settingsNow_append_noSettings tr [e] unchanged)
+    SettingsReads (tr ++ [e]) row' :=
+  settingsReads_of_append (by simpa using other) same prior
 
 set_option linter.unusedTactic false in
 set_option linter.unnecessarySeqFocus false in
@@ -290,12 +290,13 @@ set_option linter.unnecessarySeqFocus false in
 theorem settingsReads_snoc_setting {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {setting : fictionet_interface_streams.tcp.TcpSetting} {tr : List (Entry Msg)} {t : Nat}
     {uc : UserCall} (step : SettingReadsStep row row' setting)
-    (ask : uc.toAsk = tcpSettingAsk setting) (prior : SettingsReads tr row) :
+    (ask : uc.toAsk = tcpSettingAsk setting) (now : phase anyAgreed (proj tr) = rowPhase row)
+    (prior : SettingsReads tr row) :
     SettingsReads (tr ++ [.user t uc]) row' := by
-  obtain ⟨offer0, limit0, interval0, fin0⟩ := prior
+  obtain ⟨offer0, limit0, interval0, fin0, listener0⟩ := prior
   have finRead := settingsReads_snoc_fin_timeout (t := t) step ask fin0
-  obtain ⟨offer, limit, interval, fin⟩ := step
-  clear fin
+  have listenerRead := settingsReads_snoc_listener (t := t) step ask now listener0
+  obtain ⟨offer, limit, interval, -, -⟩ := step
   have offer1 : row.settings.offer_timestamps =
       (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD false := offer0
   have limit1 : row.settings.challenge_limit.val =
@@ -305,7 +306,7 @@ theorem settingsReads_snoc_setting {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   clear offer0 limit0 interval0
   have logged2 {α : Type} (f : UserCall → Option α) (g : UserAsk → Option α) (d : α)
       (hfg : ∀ c, f c = g c.toAsk) := lastCall_snoc_of_ask (tr := tr) (t := t) ask f g d hfg
-  refine ⟨?_, ?_, ?_, finRead⟩
+  refine ⟨?_, ?_, ?_, finRead, listenerRead⟩
   · show _ = (lastCall (tr ++ [.user t uc]) _).getD _
     rw [logged2 (g := fun | .setTimestampOffer on => some on | _ => none), offer]
     · cases setting

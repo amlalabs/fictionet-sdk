@@ -241,11 +241,9 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     obtain ⟨released, quiet⟩ := hm.release_orphaned
     exact ⟨fun given => k.orphaned.trans (released (hsame.symm.trans given)), k.ended quiet⟩
   case orphan_release =>
-    intro _ _ hasFin released
-    have notTw : c.state ≠ .TimeWait := by
-      rcases hst with h | h | h <;> rw [h] <;> exact conn.State.noConfusion
+    intro _ hasFin released
     rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
-    exact (hm.orphan_release hft notTw (k.fin ▸ hasFin) (k.orphaned ▸ released)).append
+    exact (hm.orphan_release hft (k.fin ▸ hasFin) (k.orphaned ▸ released)).append
       (congrArg (·.fin_timeout_ms) k.settings)
   case window_probe_sync => exact probes
   case not_ended => exact lf.not_ended

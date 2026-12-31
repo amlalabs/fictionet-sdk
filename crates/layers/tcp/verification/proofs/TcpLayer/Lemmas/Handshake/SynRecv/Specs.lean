@@ -26,7 +26,6 @@ import TcpLayer.Effect.Arrive.TextTaken
 import TcpLayer.Effect.Arrive.TextTakenDelayed
 import Library
 import TcpLayer.Effect.Arrive.PawsRejects
-import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.SetAck
 

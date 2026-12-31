@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Accepted
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Opening
+import TcpLayer.Lemmas.Handshake.Specs.ListenerPassive
 
 /-!
 # The seated row's fields, read off the accepted row
@@ -85,18 +86,8 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- The listener in LISTEN was opened passively: its record's log is a LISTEN log. -/
 theorem Seating.listenerPassive {config : RowPlaces}
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
-    (listens : row.state = .Listen) : row.opened = .Passive := by
-  have logListens := (op.matched.listen_sync listens).2.1
-  unfold listening at logListens
-  simp only [Bool.and_eq_true, beq_iff_eq] at logListens
-  have passive : openedPassively (entries inc.log) = true := by
-    unfold openedPassively
-    exact beq_iff_eq.mpr logListens.1.1.1
-  have native := op.matched.settings_sync.2.2.2.2.2.2.2.2.2
-  rw [passive] at native
-  cases mode : row.opened with
-  | Active => rw [mode] at native; cases native
-  | Passive => rfl
+    (listens : row.state = .Listen) : row.opened = .Passive :=
+  TcpLayerTopHandshakeSpecs.opened_of_listens op.matched listens
 
 end
 

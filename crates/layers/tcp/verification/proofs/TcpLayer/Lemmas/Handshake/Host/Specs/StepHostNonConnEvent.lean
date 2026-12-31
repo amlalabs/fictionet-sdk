@@ -54,7 +54,8 @@ theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
     (hevok : ∀ post cs,
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
       EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR,
+            tcpEndpointConfig.diffserv⟩))
     (hport_in_use : ∀ t aw la, he = .refused t aw la .portInUse →
       ∀ post cs,
         HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →

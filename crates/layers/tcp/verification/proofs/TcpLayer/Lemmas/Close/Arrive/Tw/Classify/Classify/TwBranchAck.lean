@@ -102,8 +102,8 @@ theorem tw_branch_ack
             (segSpec.header.flags.ack || segSpec.header.flags.urg)) ||
           (decide (segSpec.header.seq = twRcvNxt row + 1) && segSpec.header.flags.ack))) = true)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
-    (hce_of : dgCeBit dg = true → c1.agreed.ecn = conn.Ecn.On → ce = true)
-    (hce_to : ce = true → dgCeBit dg = true)
+    (hce_of : TcpEffect.ceOf dg.traffic_class = true → c1.agreed.ecn = conn.Ecn.On → ce = true)
+    (hce_to : ce = true → TcpEffect.ceOf dg.traffic_class = true)
     (h2_syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true →
       arrive.Conn.arrive_open_syn
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

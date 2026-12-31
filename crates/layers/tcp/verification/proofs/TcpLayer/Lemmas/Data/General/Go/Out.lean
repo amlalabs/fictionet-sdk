@@ -82,7 +82,7 @@ with ACK, verdict `.accept`, on a row with `recv.fin = false`):
   extended log and the dispatch to the row's TCB from the invariant. The inputs `GoStep` does not carry (the CE
   mark read back, the pair's network, ports and dispatch, the IP layer's
   `RecvMore`) are named hypotheses. `GoStep` and `goStep_slice_take` take
-  the decode `Tcp.take_general` runs on `bytes`; `segRel_of_take` gives `SegRel` and the payload bounds from it.
+  the decode `TcpEffect.takeGeneral` runs on `bytes`; `segRel_of_take` gives `SegRel` and the payload bounds from it.
 
 `ProcRowOk` of the processed row on the same-ACK slice, as far as this module
 goes:
@@ -509,7 +509,6 @@ theorem arrive_process_step_rel_of_out
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -529,7 +528,7 @@ theorem arrive_process_step_rel_of_out
     (agreedKept := fun seen => by
       rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
     (takesFirst := hout.takesFirst) (refused := fun other => absurd hout.taken other)
-    (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (cs' :=
+    (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns
@@ -547,9 +546,9 @@ theorem arrive_process_step_rel_of_out
   rw [hnone] at hn
   cases hn
 
-/-! ## `SegRel` from `Tcp.take_general`'s decode -/
+/-! ## `SegRel` from `TcpEffect.takeGeneral`'s decode -/
 
-/-- The `SegRel` of the segment `Tcp.take_general` decodes, with the payload
+/-- The `SegRel` of the segment `TcpEffect.takeGeneral` decodes, with the payload
 bounds `arrive_text` reads, from the decode it runs: `segment.decode_received`
 answers `Ok decoded` and `arrive.seg_of` turns `decoded` into `sg`. The
 segment `s` the octets are accepted as (`Received`) has the header
@@ -613,7 +612,7 @@ ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING or LAST-ACK
 (`OpenEnv`); the segment `sg` decodes to `arv.segment`, is not a SYN the
 host ignores and does not cross a SYN,ACK; it passed RFC 7323's checks
 (no PAWS rejection, no missing TSopt), carries <ACK> without <RST> or
-<SYN>; the octets are `bytes`, which `Tcp.take_general` decodes
+<SYN>; the octets are `bytes`, which `TcpEffect.takeGeneral` decodes
 (`decode_received`, then `seg_of` to `sg`), with the decoded options read as
 the segment's (`SegRel` and the payload bounds follow, `segRel_of_take`);
 `arrive_ack_with` answered `Go` and `arrive_open_general_with` left

@@ -37,26 +37,12 @@ namespace TcpLayerTopCloseArrivalInputs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-! # Phase 3 (close): producers of `CloseArrivalInputs`
+/-! # Phase 3 (close): the arrival that a listener takes after the TIME-WAIT timeout
 
-`TcpLayerTopCloseArrivalRoute.CloseArrivalInputs` has ten fields. This module
-supplies two of them from checked producers and passes the other eight
-through unchanged:
-
-* `prepare_owed`: `Layer.prepare` on a related host returns, and with a
-  nonempty reset queue it returns a header
-  (`TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total`).
-  `PrepareTotal` is the run half of `MeetsRfc.prepare`.
-* `time_wait_due`: the arrival on a TIME-WAIT row past its 2 MSL deadline
-  (`TcpLayerTopCloseArriveDue`): with reset ring room the actual timeout closes
-  the row and the segment goes to the CLOSED port path; with a full ring a
-  reset is consumed and any other segment is left offered. The group-address
-  discard comes from `arrive_close_transport`. What is left is the arrival a
-  listener takes after the timeout (`TimeWaitDueListener`).
-
-`CloseArrivalLeaves` holds the remaining fields: the listener continuation, the
-TIME-WAIT stay and its three observer reads, the full-ring reopen, CLOSING,
-LAST-ACK, and a FIN on an open data row.
+The arrival on a TIME-WAIT row past its 2 MSL deadline (`TcpLayerTopCloseArriveDue`): with reset ring room
+the actual timeout closes the row and the segment goes to the CLOSED port path; with a full ring a reset is
+consumed and any other segment is left offered. The group-address discard comes from
+`arrive_close_transport`. What is left is this arrival (`TimeWaitDueListener`).
 -/
 
 variable {M Bf Rn Rw Ow : Type}

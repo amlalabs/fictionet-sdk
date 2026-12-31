@@ -1,6 +1,6 @@
 import FictionetLayerTcpCounted.Tcp_next_owed_loop
 import TcpLayer.Effect.Tcp.NextOwed
-import TcpWork.Calls.TcpFollowsSameHost
+import TcpWork.Calls.TcpFollowsSamePath
 import TcpWork.RunInv
 
 /-! # Rounds of `Tcp.next_owed_loop`
@@ -38,12 +38,12 @@ theorem Tcp.next_owed_loop_rounds_le (self : Tcp M Bf Rn Rw Ow) {O : Nat}
     obtain rfl := Library.ok_inj ((TcpEffect.Tcp.chosen_owed_eq mem self).symm.trans
       ((Tcp.chosen_owed.erase mem self _).mpr ⟨_, again⟩))
     obtain ⟨follows, _, _, asked, run, cost3⟩ := Counted.run_bind_inv_explicit run
-    have compared := (Tcp.follows_same_host.work mem self _ hO).run_le asked
-    have native := (Tcp.follows_same_host.erase mem self _ _).mpr ⟨_, asked⟩
-    have within := TcpEffect.Tcp.follows_same_host_within hO native
+    have compared := (Tcp.follows_same_path.work mem self _ hO).run_le asked
+    have native := (Tcp.follows_same_path.erase mem self _ _).mpr ⟨_, asked⟩
+    have within := TcpEffect.Tcp.follows_same_path_within hO native
     have step := Counted.mul_step (11 + 10 * O) rfl within
     rcases Counted.run_ite_inv run with ⟨passed, run⟩ | ⟨-, run⟩
-    · have bit := TcpEffect.owed_bit_of_chosen (TcpEffect.Tcp.follows_same_host_behind (passed ▸ native))
+    · have bit := TcpEffect.owed_bit_of_chosen (TcpEffect.Tcp.follows_same_path_behind (passed ▸ native))
       have next := TcpEffect.chosenOwed_behind
         (s := ({ self with owed_behind := TcpEffect.chosenOwed self } : Tcp M Bf Rn Rw Ow)) bit
         (Nat.lt_of_lt_of_le below (by scalar_tac))

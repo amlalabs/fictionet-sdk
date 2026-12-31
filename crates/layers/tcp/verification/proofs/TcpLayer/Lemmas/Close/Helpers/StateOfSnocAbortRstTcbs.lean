@@ -52,7 +52,7 @@ Holds the reusable helper lemmas shared across `TcpLayerTopCloseCall` (`call_clo
 and `TcpLayerTopCloseAbort` (`call_abort`):
 * `ClosedAckHyp` & `OnTimeHyp` (clean recoverability parameters wired by
   `TcpLayerTopCloseAck` and `TcpLayerTopRecoverable`).
-* Bitwise (`coldMask_clear_deferred`, `tos_mask_div4`), ring (`ringWf_clear`),
+* Bitwise (`coldMask_clear_deferred`), ring (`ringWf_clear`),
   runs (`runsInv_clear`), `sndState_init_of_ourSyns_nil`, `network_of_endsToPair`.
 * `RowMatchesInc` / `SlotWf` preservation on untouched slots (`awaitsAt_append_ne`,
   `rmi_other_slot`, `slotWf_other_slot`).

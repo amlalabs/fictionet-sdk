@@ -84,6 +84,8 @@ theorem step_fresh_open_active_plus
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
+    (gone : ∀ i other, SlotSome mem s i other →
+      TcpEffect.resetEnds other.reset ≠ some { network := net, local_port := lp, remote_port := rp })
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
@@ -113,7 +115,7 @@ theorem step_fresh_open_active_plus
   let t := r.clock l now
   obtain ⟨g, row', back, ev, ⟨hg, hmut, hoa, hev_t, hRel', hOT⟩, hev_eq, -, -⟩ :=
     TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator now eff at_ la lp ra rp net
-      data row H.toRel heff heq_in hnet hv6 hslot hcl hrst hgen hrep0 hconf href hpos
+      data row H.toRel heff heq_in hnet hv6 hslot hcl hrst gone hgen hrep0 hconf href hpos
   let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
   let nm' : Nat := slotRecordId at_ row'
   let tg : Tagged Msg := ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),

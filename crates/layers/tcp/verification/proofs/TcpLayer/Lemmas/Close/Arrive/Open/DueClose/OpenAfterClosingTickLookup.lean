@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.RecordOwes
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
@@ -80,9 +80,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 A segment targets a selected open data row (`ESTABLISHED`, `FIN-WAIT-1`,
 `FIN-WAIT-2`, `CLOSE-WAIT`) at slot `i` whose wake timer is due at the arrival.
-`Tcp.take_general` ticks the row first (`Tcp.tick_row_for_take`). When that tick
+`TcpEffect.takeGeneral` ticks the row first (`Tcp.tick_row_for_take`). When that tick
 closes the row (`closed = true`),
-`Tcp.take_general` looks the segment up again on the post-tick host, as for a
+`TcpEffect.takeGeneral` looks the segment up again on the post-tick host, as for a
 due `CLOSING` or `LAST-ACK` row (`TcpLayerTopCloseArriveClosingDueClose`):
 
 1. `open_next_listener`: a second match is a listener at another slot.
@@ -222,7 +222,7 @@ theorem due_controlOnly
 
 /-- Second-lookup classification after a closing `tick_row_for_take` on a
 selected connection row: either another slot holds a matching
-listener, or `find_for` returns `none` and `take_general` continues on the
+listener, or `find_for` returns `none` and `takeGeneral` continues on the
 no-row path at the device MTU: the take on `after` (`restart`, answered as
 `after_tick_no_row_with` says at any cookie key), or a reset dropped
 (`receiveReset`). -/
@@ -257,13 +257,13 @@ theorem open_after_closing_tick_lookup
             ok (some next)) ∨
        (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
           ok none ∧
-        (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
+        (∀ traffic, ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
             after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-          Tcp.take_general_with_mtu mem s net bytes sy ce now deviceMtu =
-            Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu) ∧
-        (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
+          TcpEffect.takeGeneral mem s net bytes sy traffic now deviceMtu =
+            TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu) ∧
+        (∀ traffic, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
           (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
-          Tcp.take_general_with_mtu mem s net bytes sy ce now deviceMtu =
+          TcpEffect.takeGeneral mem s net bytes sy traffic now deviceMtu =
             ok (.Closed, { after with owed := owed' })))) := by
   dsimp only
   let clock := effNow s now
@@ -298,13 +298,13 @@ theorem open_after_closing_tick_lookup
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
       have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
         TcpLayerStepClock.step_clock_at_clock mem afterClock
-      intro ce canContinue
+      intro traffic canContinue
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step stepAfter
+        s steppedHost after net bytes sy traffic now clock deviceMtu decoded seg i step stepAfter
         decode segment keepSegment findBefore tick noMatch canContinue
-    · intro ce rst
+    · intro traffic rst
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-        s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step decode segment
+        s steppedHost after net bytes sy traffic now clock deviceMtu decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
 
 #print axioms open_next_listener

@@ -26,7 +26,7 @@ theorem «TcpEffect.duplicatePreRefresh» {B E : Type} {self row : conn.Conn B E
   ⟨plain.offers, by
     unfold TcpEffect.duplicatePreRefresh TcpEffect.duplicateEcnState
     dsimp only
-    split <;> exact plain.enabled, plain.agreed, plain.lives, plain.reset⟩
+    split <;> exact plain.enabled, plain.agreed, plain.lives, plain.listener, plain.reset⟩
 
 theorem «fictionet_layer_tcp.arrive.Conn.duplicate»
     {B : Type}

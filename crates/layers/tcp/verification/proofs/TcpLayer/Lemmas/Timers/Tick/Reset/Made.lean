@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.SendShut
 import TcpLayer.Lemmas.Close.Arrive.Closing.Tick
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
@@ -121,21 +122,22 @@ private def Exact (row : conn.Conn B E) : Prop :=
 /-- The idle timers leave the reset as it was, unless the keep-alive gives up: then the closed row owes one. -/
 private theorem idle_reset {closed : Bool} (una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (exact_ : Exact row) (run : alive.Conn.idle_due bR bM eR eM row now = ok (closed, row1)) :
-    KeepAliveAbortDue row now ∧ closed = true ∧ row1.reset ≠ .None ∧ row1.owes = true ∨
+    KeepAliveAbortDue row now ∧ closed = true ∧ (TcpEffect.KeepAliveEligible row.state ∧
+        TcpEffect.resetEnds row1.reset = some row.ends) ∧ row1.owes = true ∨
       ¬ KeepAliveAbortDue row now ∧ row1.reset = row.reset ∧
         (closed = false → TcpLayerTopTimersTickCalmIdle.IdleKept row row1 now) := by
   obtain ⟨_, _, run', closes, kept⟩ := TcpLayerTopTimersTickRow.idle_due_spec bR bM eR eM row now una exact_
   cases Library.ok_inj (run.symm.trans run')
   cases closed with
   | true =>
-    obtain ⟨⟨user, same, _⟩ | ⟨silent, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, reset⟩, _, _, shape⟩ := closes rfl
+    obtain ⟨⟨user, same, _⟩ | ⟨silent, _, _, eligible, _, _, _, _, _, _, _, _, _, _, _, _, reset⟩, _, _, shape⟩ := closes rfl
     · refine .inr ⟨fun silent => ?_, same, nofun⟩
       have never : row.settings.user_timeout_ms = seq.FAR := silent.2.2.1
       rcases user with ⟨_, _, _, _, set, _⟩ | ⟨_, set, _⟩
       · exact set never
       · rw [never] at set
         exact Nat.lt_irrefl _ set
-    · refine .inl ⟨silent, rfl, by rw [reset]; nofun, ?_⟩
+    · refine .inl ⟨silent, rfl, ⟨eligible, by rw [reset]; rfl⟩, ?_⟩
       rw [shape]
       change (match row1.reset with | .None => false | .Owed .. => true) = true
       rw [reset]
@@ -151,10 +153,11 @@ structure GivesUp (row : conn.Conn B E) (now : U64) : Prop where
   orphan : TcpEffect.isFinWait2Due row now ≠ true
   silent : KeepAliveAbortDue row now
 
-/-- **A tick leaves the reset of the row as it was**, unless the keep-alive gives up: then the row owes one. -/
+/-- **A tick leaves the reset of the row as it was**, unless the keep-alive gives up: then the row owes one for its pair. -/
 theorem tick_reset (prem : TcpLayerTopCloseArriveClosingTick.TickPremises row)
     (run : output.Conn.tick bR bM eR eM row now = ok row1) :
-    GivesUp row now ∧ row1.reset ≠ .None ∧ row1.owes = true ∨ ¬ GivesUp row now ∧ row1.reset = row.reset := by
+    GivesUp row now ∧ (TcpEffect.KeepAliveEligible row.state ∧ TcpEffect.resetEnds row1.reset = some row.ends) ∧
+        row1.owes = true ∨ ¬ GivesUp row now ∧ row1.reset = row.reset := by
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := prem
   obtain ⟨_, run', quiet, waits, lets_go, timers⟩ := output_tick_spec bR bM eR eM row now p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
   obtain rfl := Library.ok_inj (run.symm.trans run')

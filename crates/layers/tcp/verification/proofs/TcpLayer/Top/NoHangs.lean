@@ -120,8 +120,6 @@ theorem tcp_no_hangs
           mem)
         (fun s => ∃ l h, Rel s l h) (tcpTicks mem s₂) := by
   let places := tcpHostConfig mem config arenas.rows
-  have hm0 := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    mem laws places key
   let Named := TcpLayerTopJoin.WithNames mem (fun _ _ => False)
     (TcpTopInvPlus mem laws places key cookieKey deviceMtu)
   have strict := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_strict (cookieKey := cookieKey)
@@ -129,26 +127,16 @@ theorem tcp_no_hangs
   have hm := strict.restrict (P := Fixed mem s₂) (((keeps_fixed (laws := laws) (config := places) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂).admitting
     (fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q)).of_sub
       fun ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩)
+  have first := TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws config arenas key s₀ s₁ start cookieKey
+    deviceMtu installed s₂ onDevice range
   refine ⟨fun s l h => Named s l h ∧ Fixed mem s₂ s,
-    ⟨⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws config arenas key s₀ s₁
-      start cookieKey deviceMtu installed s₂ onDevice range, .of_new laws.rows start installed onDevice⟩,
+    ⟨⟨first, .of_new laws.rows start installed onDevice, (TcpLayerTopJoin.ResetsLead.start first.host_queue).free⟩,
       .refl s₂⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
       (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       ∃ l h, TcpTopInvPlus mem laws places key cookieKey deviceMtu s l h :=
     fun ⟨l, h, rel, _⟩ => ⟨l, h, rel.1⟩
-  -- The related state `prepare` leaves.
-  have next : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-      {o}, TcpTopInvPlus mem laws places key cookieKey deviceMtu s l h →
-      (tcpTakes mem).LayerInst.prepare s now = ok (o, s') →
-      ∃ es, TcpTopInvPlus mem laws places key cookieKey deviceMtu s' (l ++ es) h := by
-    intro s s' l h now o rel e
-    obtain ⟨o', s'', es, e', rel', _⟩ := hm0.prepare now rel
-    rw [e] at e'
-    simp only [ok.injEq, Prod.mk.injEq] at e'
-    obtain ⟨rfl, rfl⟩ := e'
-    exact ⟨es, rel'⟩
   have keepS : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {sent : Bool},
       (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       Machines.Calls.Step (tcpTakes mem) now s sent s' →
@@ -182,13 +170,13 @@ theorem tcp_no_hangs
     · have same := deferred_eq_unsent_ceiling (mem := mem) (now := now)
         fictionet_interface_datagrams.SendRefusal.Arguments ceil.1 ceil.2
       rw [same] at d
-      obtain ⟨es, rel₁⟩ := next rel e
+      obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel e
       exact unsent_silentMss_lt now early rel e rel₁ d
     · have below : s₁'.prepared = .Reset → (effNow s₁' now).val < seq.FAR.val - 1 :=
         fun hr => by
           by_contra hn
           exact ceil ⟨hr, hn⟩
-      obtain ⟨es, rel₁⟩ := next rel e
+      obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel e
       exact deferred_silentMss_lt_of_below now early rel e rel₁ d below
   -- Silent moves lower `nhSilentMss now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
@@ -206,7 +194,7 @@ theorem tcp_no_hangs
       cases st with
       | taken e => exact (pull_not_taken ⟨l, h, rel⟩ e).elim
       | unsent e u =>
-        obtain ⟨es, rel₁⟩ := next rel e
+        obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel e
         have := unsent_silentMss_lt now early rel e rel₁ u
         omega
       | deferred e d =>
@@ -226,13 +214,13 @@ theorem tcp_no_hangs
       | taken e => exact (pull_not_taken ⟨l, h, rel⟩ e).elim
       | up e => exact up_work_lt now rel ⟨_, e⟩
       | emit e len w =>
-        obtain ⟨es, rel₁⟩ := next rel e
+        obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel e
         exact emit_work_lt now rel e rel₁ len w
       | unsent e u =>
-        obtain ⟨es, rel₁⟩ := next rel e
+        obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel e
         exact (unsent_workLt now rel e rel₁ u).nhWork_lt _
       | deferred e d =>
-        obtain ⟨es, rel₁⟩ := next rel e
+        obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel e
         exact (put_off_workLt now rel e rel₁ d).nhWork_lt _
     · intro now s s' w early p re ew le ne
       exact (noRest early p re ew le ne).elim

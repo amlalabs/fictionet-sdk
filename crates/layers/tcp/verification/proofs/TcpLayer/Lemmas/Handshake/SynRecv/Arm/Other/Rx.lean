@@ -82,12 +82,12 @@ theorem pair_of_front {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hft : HasFourTuple row.state)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc) :
@@ -101,12 +101,12 @@ theorem synRecv_rx_facts {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -178,29 +178,18 @@ theorem challengeArrivalOk_openRx {B E M : Type}
   · have hthf : throttled = false := Bool.eq_false_iff.mpr hth
     simp [ChallengeArrivalOk, openRxWithThrottle, openRx, hthf, TcpLayerTopDataGeneralRx.rxReplyPaced]
 
-/-- `take_general` always finds the send-side marks of a reset it might owe. -/
-theorem resetMarks_exists {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ tos hop, TcpLayerTopHandshakeSynRecvTake.ResetMarks iR iM eR eM c tos hop := by
-  by_cases hcl : c.state = .Closed ∨ c.state = .Listen
-  · exact ⟨0#u8, none, fun _ => ⟨rfl, rfl⟩, fun h => absurd hcl (by tauto)⟩
-  · exact ⟨c.tos &&& 252#u8, c.hop_limit, fun h => absurd h hcl,
-      fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec iR iM eR eM c, rfl⟩⟩
-
 /-- The take when the row answers no reply: `.Row at_`, the row written back,
 its report flag noted, up to the flow table and the row table's representation. -/
 theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {c' : conn.Conn Bf Rn}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hsr : row.state = .SynReceived)
     (wr : Bool)
@@ -209,19 +198,16 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.None, c')) :
-    ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) = ok (.Row at_, sf) ∧
+    ∃ sf, Tcp.take mem s net bytes syns traffic now deviceMtu = ok (.Row at_, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s2.flows }
         { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed } := by
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
-    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.waitedRow c')
-  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .None (TcpEffect.waitedRow c') tos hop
-    (by rw [hopen, TcpEffect.thenWaits_ok]) hRM).1 rfl
+  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .None (TcpEffect.waitedRow c')
+    (by rw [hopen, TcpEffect.thenWaits_ok])).1 rfl
 
 /-- The take when the row's arrival answers `Advise` (the passive SYN retry past R1): `.Row at_`,
 the row written back, its report flag noted, and the host's advice flag raised. -/
@@ -229,12 +215,12 @@ theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {c' : conn.Conn Bf Rn}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hsr : row.state = .SynReceived)
     (wr : Bool)
@@ -243,20 +229,18 @@ theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes (TcpEffect.ceOf traffic)
+          (TcpEffect.rowSynOffer row sg) =
         ok (.Advise, c')) :
-    ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) = ok (.Row at_, sf) ∧
+    ∃ sf, Tcp.take mem s net bytes syns traffic now deviceMtu = ok (.Row at_, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s2.flows }
         { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed, advice_owed := true } := by
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
-    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.waitedRow c')
-  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .Advise (TcpEffect.waitedRow c') tos hop
-    (by rw [hopen, TcpEffect.thenWaits_ok]) hRM).2 _
-    (fun advised => by cases advised) (TcpEffect.Tcp.owe_with_ts_advise _ _ _ _ _ _ _ _)
+  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .Advise (TcpEffect.waitedRow c')
+    (by rw [hopen, TcpEffect.thenWaits_ok])).2 nofun
+    (TcpLayerTopHandshakeSynRecvTake.resetFields_live mem nofun (by change row.state ≠ _; rw [hsr]; nofun)
+      (by change row.state ≠ _; rw [hsr]; nofun)) (TcpEffect.Tcp.owe_with_ts_advise _ _ _ _ _ _ _ _)
 
 end TcpLayerTopHandshakeSynRecvArmOtherRx
 

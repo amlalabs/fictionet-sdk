@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.Listen
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Arrive.Has
@@ -117,6 +118,22 @@ theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
   all_goals
     simp only [bind_ok, ok.injEq, decide_eq_false_iff_not]
     scalar_tac
+
+/-- A listener owes no reset for the MSS of a segment it ignores: with RST, or
+with no SYN or with FIN. -/
+theorem syn_would_owe_reset_listen_ignored (mem : memory.Memory M Bf Rn Rw Ow)
+    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (listen : row.incarnation.state = .Listen)
+    (sg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network) (mtu : U32)
+    (ignore : (sg.flags &&& arrive.RST) ≠ 0#u8 ∨ (sg.flags &&& arrive.SYN) = 0#u8 ∨
+      (sg.flags &&& arrive.FIN) ≠ 0#u8) :
+    Tcp.syn_would_owe_reset mem s at_ sg mss net mtu = ok false := by
+  rcases ignore with reset | noSyn | fin
+  · exact TcpEffect.syn_would_owe_reset_of_flags mem mss net mtu (.inr (bne_iff_ne.mpr reset))
+  · exact TcpEffect.syn_would_owe_reset_of_flags mem mss net mtu (.inl (bne_eq_false_iff_eq.mpr noSyn))
+  · unfold Tcp.syn_would_owe_reset
+    simp only [TcpLayerHas.has_eq, bind_ok, read, listen, bne_iff_ne.mpr fin, ↓reduceIte, ite_self]
 
 /-- On a LISTEN row, at a nonzero device MTU whose MSS does not exceed the
 SYN,ACK's option overhead, a SYN without RST or FIN owes the reset (RFC 9293

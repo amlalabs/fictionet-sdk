@@ -42,7 +42,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn)
-open TcpLayerTopRowsInvPlus (SkipsKept TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (SegmentKept TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
@@ -77,7 +77,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
       SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   have rel := H.toRel
   have due : f ≠ .NoRoute ∧ f ≠ .Arguments :=
     ⟨fun is => waits ⟨⟨at_, selected⟩, .inr is⟩, fun is => waits ⟨⟨at_, selected⟩, .inl is⟩⟩
@@ -164,7 +164,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
         SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
     intro pm t_ref tCount tRow heq pathSet sized
     obtain ⟨back, hmut, backCount, backRow⟩ := table pm t_ref tCount tRow
     obtain ⟨after, hsent, _, es', hPlus, hAt, hOn, told, lost, skips⟩ :=
@@ -402,7 +402,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       fun _ here => by
         obtain rfl := List.mem_singleton.mp here
         exact ⟨by simp only [reason]; split <;> simp, fun _ is => (by simp only [reason] at is; split at is <;> cases is), plain.plain⟩,
-      .of_slot step hR plain.reads hRows rows' plain.skips⟩
+      .of_slot step hR plain.reads hRows rows' plain.skips, fun _ => .of_noSyn, fun _ => .of_noSyn⟩
     have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
         (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
       ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,
@@ -459,7 +459,7 @@ theorem timer_row_refused_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   by_cases waits : TcpEffect.PutsOff s' f
   · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
     exact put_off_step now hd at_ H prep selected H' waits slot
@@ -479,7 +479,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentKept mem s' config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   obtain ⟨_, es', refuse, kept, atTime, onTime, told, rest⟩ := timer_row_refused_told now hd at_ H prep selected H' f
   obtain ⟨after, grow, grown, kept⟩ := grow_sent_keeps_plus kept s'.prepared

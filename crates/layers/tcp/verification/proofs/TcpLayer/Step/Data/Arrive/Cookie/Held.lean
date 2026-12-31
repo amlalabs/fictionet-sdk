@@ -16,7 +16,7 @@ confirmation with no record in LISTEN is dropped silently").
 
 * `overflow_dropped`: `cookie_overflow` answers `Dropped` only as `held`,
   and then the host is unchanged.
-* `take_general_cookie_held`, `take_general_cookie_held_gone`: `take_general`
+* `take_general_cookie_held`, `take_general_cookie_held_gone`: `takeGeneral`
   then answers `Dropped` with the host the second lookup ran on (the clocked
   host, or the host the tick left after closing the found row).
 * `cookieHeld_evOk`: the host form's rule for the event
@@ -66,11 +66,11 @@ theorem overflow_dropped {mem : memory.Memory M Bf Rn Rw Ow} {s s2 : Tcp M Bf Rn
   | mapped keyed slot endsOf syn isMapped =>
     exact ⟨rfl, .inr ⟨_, _, _, keyed, slot, endsOf, syn, isMapped⟩⟩
 
-/-- A held confirmation: `take_general` answers `Dropped`, and the host is
+/-- A held confirmation: `takeGeneral` answers `Dropped`, and the host is
 what the clock step made it. -/
 theorem take_general_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
     {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {now eff : U64} {mtu : U32}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
@@ -80,16 +80,16 @@ theorem take_general_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff mtu =
       ok (some .Dropped, s2)) :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Dropped, s1) := by
+    TcpEffect.takeGeneral mem s network bytes syns traffic now mtu = ok (.Dropped, s1) := by
   obtain ⟨rfl, -⟩ := overflow_dropped overflow
-  exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode seg keep (.cookie find overflow))
+  exact TcpLayerTakeGeneral.of_run mem (.kept clock decode seg keep (.cookie find overflow))
 
 /-- A held confirmation at the other no-row exit: the tick closed the row the
 first lookup found, the second lookup on the host `after` found nothing, and
-`take_general` answers `Dropped` with `after`. -/
+`takeGeneral` answers `Dropped` with `after`. -/
 theorem take_general_cookie_held_gone {mem : memory.Memory M Bf Rn Rw Ow}
     {s s1 after s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32} {at_ : Usize}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {now eff : U64} {mtu : U32} {at_ : Usize}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
@@ -102,9 +102,9 @@ theorem take_general_cookie_held_gone {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (overflow : cookie.Tcp.cookie_overflow mem after network decoded sg eff mtu =
       ok (some .Dropped, s2)) :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (.Dropped, after) := by
+    TcpEffect.takeGeneral mem s network bytes syns traffic now mtu = ok (.Dropped, after) := by
   obtain ⟨rfl, -⟩ := overflow_dropped overflow
-  exact TcpLayerTakeGeneral.of_run_with_mtu mem
+  exact TcpLayerTakeGeneral.of_run mem
     (.kept clock decode seg keep (.goneCookie find tick findAgain overflow))
 
 /-- The host form's rule for a held confirmation (`HostForm.EvOk (.cookieHeld
@@ -138,9 +138,9 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hdisc : discardsIngress arr.arrival = false)
     (hnt : arr.pair ∉ (held cs (toHostLog l)).tcbs)
     (hnl : ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
-    (dropSynFin : Bool) (mmsR : Nat) :
+    (dropSynFin : Bool) (mmsR unset : Nat) :
     EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.cookieHeld t arr) dropSynFin
-      (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
+      (some ⟨tcpCookieTag codec.key, mmsR, unset⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with
       k | ⟨lw, mem_lw, takes⟩
@@ -164,7 +164,7 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         TcpLayerCookieTag.confirms_of_validate_probe codec ends arr.seg sg.seq sg.ack sg.flags eff mss
           hsrc hdst hseq hack hfl flags miss hit⟩
   obtain ⟨_, hconf⟩ := confirms
-  exact ⟨hloc, hacc, hdisc, hnt, hnl, kept, ⟨tcpCookieTag codec.key, mmsR⟩,
+  exact ⟨hloc, hacc, hdisc, hnt, hnl, kept, ⟨tcpCookieTag codec.key, mmsR, unset⟩,
     TcpSegmentRfc.netOf ends.network, rfl, hnet, by rw [hconf]; rfl⟩
 
 /-- The host form's rule for a bare `<SYN>` from an IPv4-mapped IPv6 source
@@ -188,9 +188,9 @@ theorem cookieMapped_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorage
     (hdisc : discardsIngress arr.arrival = false)
     (hnt : arr.pair ∉ (held cs (toHostLog l)).tcbs)
     (hnl : ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
-    (dropSynFin : Bool) (mmsR : Nat) :
+    (dropSynFin : Bool) (mmsR unset : Nat) :
     EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l)
-      (.dropped t arr .mappedSyn) dropSynFin (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
+      (.dropped t arr .mappedSyn) dropSynFin (some ⟨tcpCookieTag codec.key, mmsR, unset⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with
       k | ⟨lw, mem_lw, takes⟩

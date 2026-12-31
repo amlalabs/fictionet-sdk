@@ -48,12 +48,12 @@ open TcpLayerArrive (ok_inj)
 
 /-! # The same-ACK slice from the host's take call (`TcpLayerTopDataGeneralGoHost`)
 
-`take_general_go_row`: `Tcp.take_general` on octets that decode
+`take_general_go_row`: `TcpEffect.takeGeneral` on octets that decode
 (`decode_received`, `seg_of`), are not an ignored SYN, and select the
 ESTABLISHED row `c` in slot `at_` (`find_for`), where the row is at the call's
 clock and no timer of it is due, and where `arrive_open_with` reaches
 `arrive_open_general_with` with some SACK blocks and CE mark: the host steps the clock, `tick_row_for_take` leaves the row as it is,
-`arrive_row_with` hands it to `arrive_open_with`, which runs
+`arrive_row_with_mtu` hands it to `arrive_open_with`, which runs
 `arrive_open_general_with`; its row `c'` is
 written back to slot `at_` and the host owes reports when `c'` does.
 
@@ -139,10 +139,10 @@ theorem tick_row_for_take_quiet
 #print axioms tick_row_for_take_quiet
 
 /-- The quiet established take writes back the actual row produced by its native receive. -/
-theorem take_general_write_open_row
+theorem take_general_write_open_row {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
@@ -155,11 +155,12 @@ theorem take_general_write_open_row
     (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
-    (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hrw : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros decoded sg bytes netR
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c')) :
-    ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer c sg)
+          c.now mtu = ok (.None, c')) :
+    ∃ rows', TcpEffect.takeGeneral mem s netR bytes sy traffic now mtu =
         ok (.Row at_, { s with
           clock := c.now
           rows := rows'
@@ -199,22 +200,16 @@ theorem take_general_write_open_row
   rw [hrow2] at hrow_r; obtain rfl := ok_inj hrow_r
   obtain ⟨hcnt3, hread3⟩ := laws.rows.2.1 rows2 at_ c back2 hmut_r c'
   have nativeState : c.incarnation.state = .Established := hest
-  have notSynSent : c.incarnation.state ≠ .SynSent := by
-    rw [nativeState]
-    exact conn.State.noConfusion
-  have listenerGate : TcpEffect.synResetWithoutDevice mem { s with
-        clock := c.now
-        rows := rows2
-        reports_owed := s.reports_owed || c.reports.pending
-        advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg decoded.options.mss =
-      ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
-    simp only [nativeState, Bool.and_false]
+  have listenerGate := TcpEffect.syn_would_owe_reset_quiet mem sg decoded.options.mss netR mtu
+    (host := { s with
+      clock := c.now, rows := rows2, reports_owed := s.reports_owed || c.reports.pending
+      advice_owed := s.advice_owed || c.retrans.negative_advice_owed }) hrow2
+    (by rw [nativeState]; exact conn.State.noConfusion) (by rw [nativeState]; exact conn.State.noConfusion)
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem
     ({ s with
       clock := c.now, rows := rows2, reports_owed := s.reports_owed || c.reports.pending
       advice_owed := s.advice_owed || c.retrans.negative_advice_owed } : Tcp M Bf Rn Rw Ow)
-    at_ netR decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+    at_ netR decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss mtu
     c hrow2 (by rw [nativeState]; exact conn.State.noConfusion)
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
@@ -227,7 +222,7 @@ theorem take_general_write_open_row
 
 #print axioms take_general_write_open_row
 
-/-- `Tcp.take_general` on octets that decode to `sg`, are not an ignored SYN
+/-- `TcpEffect.takeGeneral` on octets that decode to `sg`, are not an ignored SYN
 and select the ESTABLISHED row `c` in slot `at_`, the row at the call's
 clock with no timer due, where `arrive_open_with` takes its general branch
 (`hroute`: `arrive_open_general_with` with SACK blocks `sack`, `sack_len`
@@ -236,10 +231,10 @@ and CE mark `ce'`; `route_general` or `route_same_ack_pure`) and
 clock is the row's, `c'` is written back to slot `at_` once what waits there
 has started to wait, every other slot is kept, and the host owes reports when `c` or `c'` does and negative advice
 when `c` does. -/
-theorem take_general_go_row
+theorem take_general_go_row {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
@@ -256,7 +251,7 @@ theorem take_general_go_row
     -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
     (hroute : ∀ offers, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ce offers =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes (TcpEffect.ceOf traffic) offers =
         arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
@@ -264,7 +259,7 @@ theorem take_general_go_row
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
         ok (arrive.Reply.None, c')) :
-    ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
+    ∃ rows', TcpEffect.takeGeneral mem s netR bytes sy traffic now mtu =
         ok (.Row at_, { s with
           clock := c.now
           rows := rows'
@@ -282,15 +277,15 @@ theorem take_general_go_row
     unfold TcpLayerTopDataGeneralRowWith.rowTick
     have hng : ¬ (c.now > c.now) := Nat.lt_irrefl _
     simp only [hquiet, Bool.false_eq_true, ↓reduceIte, hng]
-  have hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrw : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros decoded sg bytes netR
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer c sg) c.now mtu =
         ok (arrive.Reply.None, TcpEffect.waitedRow c') := by
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c c s.key decoded sg bytes
-      netR _ _ ce (TcpEffect.rowSynOffer c sg) c.now hrt (Or.inr (Or.inl hest)),
+      netR _ _ (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer c sg) c.now hrt (Or.inr (Or.inl hest)),
       hroute _, hrun, TcpEffect.thenWaits_ok]
-  exact take_general_write_open_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot
+  exact take_general_write_open_row mem laws s netR bytes sy traffic now hdec hsg hign hfind hslot
     hest hnow hquiet hfar hrw
 
 #print axioms take_general_go_row

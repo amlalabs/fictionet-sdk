@@ -2,17 +2,22 @@ import LayerOnTime
 import TcpLayer.Effect.Tcp.ResetsBeforeAnswer
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Flow.OneConnection
+import TcpLayer.Lemmas.Flow.RowFor
+import TcpLayer.Lemmas.Handshake.Cookie.Path.ConfirmsCookie
 import TcpLayer.Lemmas.RowsInvPlus.Host.FlushResets
 import TcpLayer.Lemmas.RowsInvPlus.Host.TickFound
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Top.Answers.ResetsOnRecord
 import TcpLayer.Top.Join.ArriveSteps
 import TcpLayer.Top.Join.FlushedRows
+import TcpLayer.Top.Join.RowsKept
 
-/-! # The step of the host before it answers a segment that asks to open
+/-! # The step of the host before it answers a segment that may open a connection
 
-The clock steps, the row that the segment is for runs its due timers, and the resets owed for the pair go to the queue.
-Each part logs its events at the time of the call. Without room for the resets the segment is left alone. -/
+The clock steps, and the row that the segment is for runs its due timers. If the segment asks to open, or confirms a cookie
+of a listener, the resets owed for the pair go to the queue. Each part logs its events at the time of the call. Without
+room for the resets the segment is left alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -28,18 +33,19 @@ namespace TcpLayerTopRowsInvPlusHost
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s t : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} {found : Option Usize} {now : U64}
-  {ends : conn.Ends}
+  {ends : conn.Ends} {ended : Bool}
 
 /-- Resets of ABORTs in the log that are for the pair of `ends` do not fit into the queue. -/
 def NoRoom (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (ends : conn.Ends) : Prop :=
   ∃ st first, owedState l = some st ∧ first ≠ [] ∧ first.Sublist st.aborts ∧ (∀ a ∈ first, a.2.pair = endsToPair ends) ∧
     ((owedLaw laws).view s.owed).length < st.replies.length + first.length
 
-/-- The host before the answer to a segment for the row `found`. It is ready for it once the resets are in the queue. -/
+/-- The host before the answer to a segment for the row `found`, which `asks` to open or may confirm a cookie. It is ready
+for it once the resets are in the queue. -/
 structure BeforeAnswer (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s t : Tcp M Bf Rn Rw Ow)
-    (l es : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (ends : conn.Ends) (found : Option Usize) (ready : Bool) :
-    Prop where
+    (l es : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (network : fictionet_proto_tcp.segment.Network)
+    (source destination : U16) (ends : conn.Ends) (found : Option Usize) (bytes : Slice U8) (asks ready : Bool) : Prop where
   rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu t (l ++ es) h
   at_ : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
     ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es
@@ -51,7 +57,19 @@ structure BeforeAnswer (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   noRoom : ready = false → NoRoom laws t (l ++ es) ends
   record : (∃ l₁, toHostLog l₁ = toHostLog l ∧
       FoundMayEnd mem laws config key cookieKey deviceMtu { s with clock := effNow s now } l₁ found) ∨
-    if ready then toHostLog (l ++ es) = toHostLog l ∨ FoundLives mem s t found (effNow s now) else NoRoom laws s l ends
+    (ready = false → NoRoom laws s l ends) ∧ (toHostLog (l ++ es) = toHostLog l ∨
+      (ready = false → asks = true) ∧ FoundLives mem s t found (effNow s now))
+  /-- A segment that does not ask to open waits for the resets only at a listener. -/
+  listens : ready = false → asks = true ∨ ∃ i row, SlotSome mem t i row ∧
+    TcpLayerTopHandshakeSpecs.ListenerTakes mem t row network source destination
+  /-- A second tick at the same time gives up no keep-alive of the pair. -/
+  once : ∀ {i row}, SlotSome mem t i row → row.ends = ends → TcpEffect.KeepAliveEligible row.state →
+    ¬ TcpLayerTopTimersTickReset.GivesUp row (effNow s now)
+  /-- No row owes a reset for the pair when the segment opens a connection. -/
+  gone : ready = true → (asks = true ∨ ∃ i row, SlotSome mem t i row ∧
+      TcpLayerTopHandshakeSpecs.ListenerTakes mem t row network source destination ∧
+      cookie.Tcp.confirms_cookie mem t (some i) ends bytes (effNow s now) = ok true) →
+    ∀ {i row}, SlotSome mem t i row → TcpEffect.resetEnds row.reset ≠ some ends
   retired : RetiresWaits mem s t es
 
 private theorem owes_of_step {count at_ : Usize} {time : Nat} {e : CallsEv Msg}
@@ -89,15 +107,60 @@ private theorem FoundLives.taken {ticked : Tcp M Bf Rn Rw Ow} {time : U64} (live
   · cases Library.ok_inj (before.symm.trans read)
     exact ⟨i, row, _, is, slot, four, ⟨count, step.count.trans counted, inside, after⟩, ends, live.flushed⟩
 
+/-- A row with the sockets of the segment holds its connection. -/
+theorem matched_of_ends {network : fictionet_proto_tcp.segment.Network} {source destination : U16}
+    {row : conn.Conn Bf Rn} (named : ends_of network source destination = ok ends) (same : row.ends = ends)
+    (four : HasFourTuple row.state) : TcpLayerTopHandshakeSpecs.MatchesPeerConn row network source destination := by
+  rw [TcpEffect.ends_of_eq] at named
+  cases network <;> cases Library.ok_inj named <;> simp [TcpLayerTopHandshakeSpecs.MatchesPeerConn, same, four]
+
+/-- Where a listener takes the segment after the timers, the row that the segment is for then listens. -/
+private theorem listens_after (step : Ticked mem laws config key cookieKey deviceMtu s t l es h found ended)
+    {counts : Usize} (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok counts)
+    {count : Usize} (counted' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count)
+    {network : fictionet_proto_tcp.segment.Network} {source destination : U16} {after : Option Usize}
+    (before : Tcp.find_for mem s network source destination = ok found)
+    (again : (if ended then Tcp.find_for mem t network source destination else ok found) = ok after)
+    {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem t i row)
+    (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem t row network source destination) :
+    ∃ j other, after = some j ∧ SlotSome mem t j other ∧ other.state = .Listen := by
+  cases ended with
+  | true =>
+    obtain ⟨_, run, some_, none_⟩ :=
+      TcpLayerTopHandshakeSpecs.find_for_spec laws.rows t count counted' network source destination
+    cases Library.ok_inj (run.symm.trans again)
+    cases after with
+    | none => exact absurd takes.1 (none_ rfl i row slot).2
+    | some j =>
+      obtain ⟨other, there, matched | listens⟩ := some_ j rfl
+      · exact absurd matched (takes.2 j other there)
+      · exact ⟨j, other, rfl, there, listens.1.1⟩
+  | false =>
+    cases Library.ok_inj again
+    obtain ⟨_, run, some_, none_⟩ :=
+      TcpLayerTopHandshakeSpecs.find_for_spec laws.rows s counts counted network source destination
+    cases Library.ok_inj (run.symm.trans before)
+    cases found with
+    | none => exact absurd takes.1 (none_ rfl i row ((step.others slot).resolve_left nofun)).2
+    | some j =>
+      obtain ⟨old, there, how⟩ := some_ j rfl
+      obtain ⟨other, slot', listens | ⟨ends, state⟩⟩ := step.stays rfl rfl there
+      · exact ⟨j, other, rfl, slot', listens⟩
+      · rcases how with matched | listens
+        · exact absurd (matched.of_ends state ends) (takes.2 j other slot')
+        · exact ⟨j, other, rfl, slot', state.trans listens.1.1⟩
+
 /-- **The step before the answer.** -/
 theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) (now : U64)
     (endpoints : fictionet_interface_datagrams.DatagramEndpoints) {bytes : Slice U8} {source destination : U16}
+    {asks : Bool} (asked : asks_to_open bytes = ok asks) (long : fixedHeaderLen ≤ bytes.length)
     (ports : TcpEffect.portsOf bytes = ok (source, destination))
     (named : ends_of (TcpEffect.endpointsNetwork endpoints) source destination = ok ends)
     (lookup : Tcp.find_for mem s (TcpEffect.endpointsNetwork endpoints) source destination = ok found) :
     ∃ ready t es, Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t) ∧
-      BeforeAnswer mem laws config key cookieKey deviceMtu s t l es h now ends found ready := by
+      BeforeAnswer mem laws config key cookieKey deviceMtu s t l es h now (TcpEffect.endpointsNetwork endpoints) source
+        destination ends found bytes asks ready := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   have clocked := TcpLayerTopTimersReset.effNow_eq_clock now H.clock_inv
   obtain ⟨H1, at1, fine1⟩ := step_clock_plus now H
@@ -110,7 +173,7 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
     · simp only [List.append_nil, and_self]
   generalize (if TcpLayerStepClock.clockAt now > s.clock then _ else _ : List (CallsEv Msg)) = es1 at H1 at1 fine1 quiet1
   rw [stepped_eq] at H1
-  obtain ⟨ticked, es2, tick, step⟩ := step_tick_found H1 deferred found
+  obtain ⟨ended, ticked, es2, tick, step⟩ := step_tick_found H1 deferred found
   have retired : RetiresWaits mem s ticked (es1 ++ es2) := by
     intro i old row first last id live changed
     exact step.retired.of_suffix i old row first last id live changed
@@ -119,6 +182,8 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
   have fine2 := step.fine
   dsimp only at tick at2 fine2
   rw [clocked] at at2 fine2
+  obtain ⟨_, _, rows1, -⟩ := H1.witness
+  obtain ⟨_, counted1, -⟩ := rows1.1.count_ok
   obtain ⟨_, _, rows2, -⟩ := step.rel.witness
   obtain ⟨count, counted, -⟩ := rows2.1.count_ok
   have at12 := at_append at1 at2
@@ -138,8 +203,59 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
       obtain ⟨i, row, slot, reset⟩ := owes_of_step laws counted there
       exact .inr (step.owes i row slot reset)
   have found2 := TcpLayerFindFor.find_for_congr_rows (s2 := { s with clock := effNow s now }) rfl (fun _ => rfl) lookup
-  simp only [TcpEffect.Tcp.resets_before_answer_eq, ports, TcpEffect.transport_network_eq, named, step_clock_eq, found2,
-    stepped_eq, tick, counted, counts, (owedLaw laws).as_ref, left, bind_ok, uncurry_apply_pair]
+  have rowed := TcpLayerFlow.rowFor_of_find_for laws.rows (TcpLayerFlow.oneConnection_of_rowsInv rows1.1 _ _ _) counted1 found2
+  obtain ⟨after, again⟩ : ∃ after, (if ended then
+      Tcp.find_for mem ticked (TcpEffect.endpointsNetwork endpoints) source destination else ok found) = ok after := by
+    cases ended with
+    | false => exact ⟨_, rfl⟩
+    | true => exact TcpLayerFindFor.find_for_ok laws.rows ticked _ source destination counted
+  obtain ⟨confirms, confirmed, listener⟩ := TcpLayerCookieConfirmTotal.confirms_cookie_spec (mem := mem) laws.rows ticked after
+    ends (effNow s now) long
+  -- A row that confirms a cookie takes the segment, and it held no connection that lives on.
+  have confirmedAt (yes : confirms = true) : (∃ i row, SlotSome mem ticked i row ∧ TcpLayerTopHandshakeSpecs.ListenerTakes mem
+      ticked row (TcpEffect.endpointsNetwork endpoints) source destination) ∧
+      (ended = false → ¬ FoundLives mem s ticked found (effNow s now)) := by
+    obtain ⟨i, row, rfl, read, listens⟩ := listener yes
+    have slot := TcpLayerTopJoin.slotSome_of_read laws ⟨_, counted⟩ read
+    cases ended with
+    | true =>
+      exact ⟨⟨i, row, slot, TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens again⟩, nofun⟩
+    | false =>
+      cases Library.ok_inj again
+      refine ⟨⟨i, row, slot, step.listens rfl slot listens found2⟩, fun _ => ?_⟩
+      rintro ⟨_, _, row1, ⟨⟩, -, -, slot1, -, lives⟩
+      cases TcpLayerTopJoin.SlotSome.unique slot slot1
+      have := lives.state
+      rw [show row.state = _ from listens] at this
+      exact this.elim id nofun
+  have heard {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem ticked i row)
+      (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem ticked row (TcpEffect.endpointsNetwork endpoints) source destination)
+      (yes : cookie.Tcp.confirms_cookie mem ticked (some i) ends bytes (effNow s now) = ok true) : confirms = true := by
+    obtain ⟨j, other, rfl, slot', listens⟩ := listens_after step counted1 counted found2 again slot takes
+    obtain ⟨_, _, _, read⟩ := slot
+    obtain ⟨_, _, _, read'⟩ := slot'
+    exact Library.ok_inj (confirmed.symm.trans
+      ((TcpLayerCookieConfirmTotal.confirms_cookie_listening read' listens read takes.1.1 ..).trans yes))
+  have once {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem ticked i row) (same : row.ends = ends)
+      (eligible : TcpEffect.KeepAliveEligible row.state) : ¬ TcpLayerTopTimersTickReset.GivesUp row (effNow s now) := by
+    refine step.once ((step.others slot).elim id fun before => ?_) slot eligible
+    exact Library.ok_inj (found2.symm.trans (TcpLayerFlow.find_for_of_matched laws.rows
+      (TcpLayerFlow.oneConnection_of_rowsInv rows1.1 _ _ _) before
+      (matched_of_ends named same (by rcases eligible with is | is | is <;> rw [is] <;> trivial))))
+  have run : Tcp.resets_before_answer mem s now endpoints bytes =
+      if asks || confirms then TcpEffect.clearPair mem ticked ends else ok (true, ticked) := by
+    simp only [TcpEffect.Tcp.resets_before_answer_eq, ports, TcpEffect.transport_network_eq, named, step_clock_eq, rowed,
+      stepped_eq, tick, again, TcpEffect.opensAt, asked, confirmed, bind_ok, uncurry_apply_pair]
+    cases asks <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Bool.true_or, Bool.false_or]
+  by_cases opens : (asks || confirms) = true
+  swap
+  · rw [ite_eq_right opens] at run
+    exact ⟨_, _, _, run, H2, at12, fine12, fun waits => owes (.inl (waits.resolve_left nofun)), clock2, nofun,
+      step.record.imp (fun ends => ⟨_, quiet1.1, ends⟩) fun ⟨_, kept⟩ => ⟨nofun, kept.imp
+        (fun none_ => by rw [none_, List.append_nil, quiet1.1]) fun lives => ⟨nofun, lives.2⟩⟩, nofun, once,
+      fun _ how => absurd (how.elim (by simp [·]) fun ⟨_, _, slot, takes, yes⟩ => by simp [heard slot takes yes]) opens, retired⟩
+  simp only [opens, ↓reduceIte, TcpEffect.clearPair, counted, counts, (owedLaw laws).as_ref, left, bind_ok] at run
+  rw [run]
   by_cases full : resets > room
   · rw [ite_eq_left full]
     have more : room.val < resets.val := full
@@ -156,13 +272,20 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
         cases Library.ok_inj (counted.symm.trans counted')
         rw [← named, TcpLayerTopJoin.slotRecordId_row]
         omega
+    have cookie (none_ : asks = false) : confirms = true := by simpa only [none_, Bool.false_or] using opens
     refine ⟨_, _, _, rfl, H2, at12, fine12, fun _ => owes (.inr (by omega)), clock2, fun _ => List.append_assoc .. ▸ noRoom,
-      step.record.imp (fun ends => ⟨_, quiet1.1, ends⟩) (fun ⟨state, _⟩ => ?_), retired⟩
-    obtain ⟨st, first, there, some_, sub, pair, over⟩ := noRoom
-    exact ⟨st, first, by rw [← quiet1.2, ← state, there], some_, sub, pair, step.owed ▸ over⟩
+      step.record.imp (fun ends => ⟨_, quiet1.1, ends⟩) fun ⟨state, kept⟩ => ⟨fun _ => ?_, kept.imp
+        (fun none_ => by rw [none_, List.append_nil, quiet1.1]) fun ⟨stays, lives⟩ => ⟨fun _ => ?_, lives⟩⟩, fun _ =>
+            ?_, once, nofun, retired⟩
+    · cases asks with
+      | true => exact .inl rfl
+      | false => exact .inr (confirmedAt (cookie rfl)).1
+    · obtain ⟨st, first, there, some_, sub, pair, over⟩ := noRoom
+      exact ⟨st, first, by rw [← quiet1.2, ← state, there], some_, sub, pair, step.owed ▸ over⟩
+    · exact Bool.of_not_eq_false fun none_ => (confirmedAt (cookie none_)).2 stays lives
   rw [ite_eq_right full]
   have clock12 := clock_append_at at12
-  obtain ⟨s', moved, late, taken, -, H3, fine3, -⟩ := step_flush_resets_first_plus (eff := effNow s now) (now := now) H2
+  obtain ⟨s', moved, late, taken, gone, H3, fine3, -⟩ := step_flush_resets_first_plus (eff := effNow s now) (now := now) H2
     (by rw [clock2, effNow_val]; omega) count ends (by
       have : ¬ room.val < resets.val := full
       rw [clock12, ← many]; omega)
@@ -182,7 +305,8 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
   have flushStable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
       ticked s' := flushed.mono fun _ _ _ same => same.elim (fun eq => eq ▸ rfl) (fun eq => eq ▸ rfl)
   refine ⟨_, _, _, rfl, by rwa [List.append_assoc] at H3, at_append at12 fun e there time is => ?_, fun known => by
-    simpa [List.append_assoc] using fine3 (fine12 known), ?_, clock3, nofun, ?_,
+    simpa [List.append_assoc] using fine3 (fine12 known), ?_, clock3, nofun, ?_, nofun, fun slot same eligible => ?_,
+        fun _ _ => gone.pair laws,
     retired.append (.of_stable flushStable) flushKept⟩
   · obtain ⟨_, rfl⟩ := flushAbort_of_mem_resetsFirst there
     exact (Option.some.inj is).symm
@@ -197,7 +321,10 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
     have := some_.resolve_left nofun
     omega
   · refine step.record.imp (fun ends => ⟨_, quiet1.1, ends⟩) fun ⟨_, kept⟩ => ?_
-    refine kept.imp (fun none_ => ?_) fun lives => FoundLives.taken lives taken
+    refine ⟨nofun, kept.imp (fun none_ => ?_) fun lives => ⟨nofun, FoundLives.taken lives.2 taken⟩⟩
     rw [← List.append_assoc, toHostLog_append, none_, List.append_nil, quiet1.1, toHostLog_resetsFirst, List.append_nil]
+  · obtain ⟨_, before, rfl | rfl⟩ := taken.back slot
+    · exact once before same eligible
+    · exact fun up => once before same eligible ⟨up.wake, up.time_wait, up.orphan, up.silent⟩
 
 end TcpLayerTopRowsInvPlusHost

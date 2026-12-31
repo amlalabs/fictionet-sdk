@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Timers
 /-!
 # The final row of a seated cookie confirmation meets `ProcRowOk`
 
-RFC 4987 section 3.6 with RFC 9293 section 3.10.7.4: one `take_general`
+RFC 4987 section 3.6 with RFC 9293 section 3.10.7.4: one `takeGeneral`
 seats the connection a SYN cookie stood for on the LISTEN row `row`
 (`TcpLayerCookieSeatedPremises.Run`: the rebuilt <SYN> accepted, ISS at
 SEG.ACK - 1, the rebuilt <SYN,ACK> sent) and gives the seated row `c` the

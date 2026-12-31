@@ -195,8 +195,8 @@ theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#us
   have state := kept.state ▸ takes.state
   have takes := takes.kept kept
   have text := text.kept kept
-  rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_mtu_open_spec iR iM eR eM c ticked key decoded sg bytes net sp dp ce
-      offers now mtu tick (by unfold TcpLayerTopDataGeneralRowWith.OpenWithState; tauto),
+  rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM c ticked key decoded sg bytes net sp dp ce
+      offers now tick (by unfold TcpLayerTopDataGeneralRowWith.OpenWithState; tauto),
     TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM ticked decoded sg bytes ce offers
       (by rcases takes.state with s | s | s <;> rw [s] <;> nofun)
       (.inl (by rcases takes.state with s | s | s <;> rw [s] <;> nofun)), sackless] at run

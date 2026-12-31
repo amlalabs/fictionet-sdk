@@ -65,8 +65,8 @@ theorem cookie_overflow_none_of_rst {mem : memory.Memory M Bf Rn Rw Ow}
   cases keyed : s.cookies with
   | none => exact .noKey keyed
   | some codec =>
-    obtain ⟨slot, hslot⟩ := TcpLayerCookieTotal.persistent_listener_slot_total lawful s network
-      decoded.fields.destination_port count
+    obtain ⟨slot, hslot⟩ := TcpEffect.persistent_listener_slot_total mem network
+      decoded.fields.destination_port s count fun i => (lawful.1 s.rows i).imp fun _ ⟨_, read, _⟩ => read
     cases slot with
     | none => exact .unbound keyed hslot
     | some at_ =>

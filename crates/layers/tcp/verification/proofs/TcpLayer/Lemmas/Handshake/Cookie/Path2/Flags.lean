@@ -46,10 +46,4 @@ theorem confirmBits_ne_of_syn {flags : U8} (syn : ((flags &&& arrive.SYN) != 0#u
   rw [TcpLayerHas.has_eq, syn, noSyn] at test
   cases Result.ok_injective test
 
-/-- A confirmation carries no SYN. -/
-theorem noSyn_of_confirmBits {flags : U8} (bits : TcpEffect.confirmBits flags = arrive.ACK) :
-    flags &&& arrive.SYN = 0#u8 := by
-  by_contra syn
-  exact confirmBits_ne_of_syn (bne_iff_ne.mpr syn) bits
-
 end TcpLayerCookieListenSplit

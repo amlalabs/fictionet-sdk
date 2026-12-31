@@ -46,7 +46,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveFinTake
 
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerArrive (ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
@@ -56,11 +56,11 @@ How a segment with <FIN> that `find_for` sends to an ESTABLISHED, FIN-WAIT-1
 or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
 
 * `take_general_established_spec`, `take_general_finWait1_spec`,
-  `take_general_finWait2_spec`: `Tcp.take_general` past the decode
+  `take_general_finWait2_spec`: `TcpEffect.takeGeneral` past the decode
   (`segment.decode_received`), `seg_of`, `find_for` and the row's quiet tick
-  writes back the row `arrive_row_with` leaves (`TakeOut`, as for the
+  writes back the row `arrive_row_with_mtu` leaves (`TakeOut`, as for the
   LAST-ACK row in `TcpLayerTopHandshakeTakeRow`).
-* `arrive_row_with` on such a row runs `arrive_open_with`, then `start_wait`
+* `arrive_row_with_mtu` on such a row runs `arrive_open_with`, then `start_wait`
   (`TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec`).
 * `fin_not_predicted`, `arrive_open_fin`: a segment with <FIN> is never
   header-predicted, so `arrive_open` is `arrive_open_general_with` with no

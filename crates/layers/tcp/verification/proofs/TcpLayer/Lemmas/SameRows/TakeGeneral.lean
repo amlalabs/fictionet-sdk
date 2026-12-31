@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.SameRows.TakeGeneralLeaf
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 
-/-! # Row-agreement congruence for `Tcp::take_general_with_mtu` and `Tcp::take_general_looked` (Lane 13b)
+/-! # Row-agreement congruence for `takeGeneral` and `Tcp::take_general_looked` (Lane 13b)
 
 Builds on `SameRows.TakeGeneralLeaf` (Lane 13a) and `TcpLayerTakeGeneral` to
 prove full native row-agreement congruence (`RowsAgree` under `RowsLawful rowOps`
@@ -11,7 +11,7 @@ segment arrival:
 - `HandOff`, `Owe`, `Arrive`, `AtRow`, `Found`, `LookedRun`, and `Run`;
 - `Tcp.take_general_looked` across all three `Lookup` constructors (`.Found`,
   `.Missing`, `.Unlooked`) with zero clock premise;
-- `Tcp.take_general_with_mtu` (and `Tcp.take_general` at MTU `0#u32`),
+- `TcpEffect.takeGeneral` (and `TcpEffect.takeGeneral` at MTU `0#u32`),
   preserving the exact returned `Arrived` answer, every non-row field of `Tcp`
   (including `owed` FIFO, `flows`, `too_big`, `reports_owed`, `advice_owed`,
   cookie timeout/MTU fields, tick/deferred fields, and `device_mtu`), and
@@ -78,10 +78,10 @@ theorem tcp_arrive_rows (law : RowsLawful rowOps)
     {host next : Host} {other : C} {at1 : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {ce : Bool} {eff : U64} {mtu : U32} {twOffers : Bool} {prevMax : Option U64}
+    {traffic : U8} {eff : U64} {mtu : U32} {twOffers : Bool} {prevMax : Option U64}
     (same : RowsAgree rowOps host.rows other)
-    (run : Arrive tcp host at1 network bytes decoded sg ce eff mtu twOffers prevMax next) :
-    ∃ written, Arrive tcp { host with rows := other } at1 network bytes decoded sg ce eff mtu
+    (run : Arrive tcp host at1 network bytes decoded sg traffic eff mtu twOffers prevMax next) :
+    ∃ written, Arrive tcp { host with rows := other } at1 network bytes decoded sg traffic eff mtu
       twOffers prevMax { next with rows := written } ∧ RowsAgree rowOps next.rows written := by
   cases run with
   | @vacant back slot =>
@@ -114,10 +114,10 @@ theorem tcp_atRow_rows (law : RowsLawful rowOps)
     {host next : Host} {other : C} {at_ : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {ce : Bool} {eff : U64} {mtu : U32} {answer : Arrived}
+    {traffic : U8} {eff : U64} {mtu : U32} {answer : Arrived}
     (same : RowsAgree rowOps host.rows other)
-    (run : AtRow tcp host at_ network bytes decoded sg ce eff mtu answer next) :
-    ∃ written, AtRow tcp { host with rows := other } at_ network bytes decoded sg ce eff mtu
+    (run : AtRow tcp host at_ network bytes decoded sg traffic eff mtu answer next) :
+    ∃ written, AtRow tcp { host with rows := other } at_ network bytes decoded sg traffic eff mtu
       answer { next with rows := written } ∧ RowsAgree rowOps next.rows written := by
   cases run with
   | refused handoff view full wouldReset =>
@@ -146,12 +146,12 @@ theorem tcp_found_rows (law : RowsLawful rowOps)
     {host next : Host} {other : C}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {syns : Syns} {ce : Bool} {eff : U64} {mtu : U32}
+    {syns : Syns} {traffic : U8} {eff : U64} {mtu : U32}
     {lookA lookB : Result (Option Usize)} {answer : Arrived}
     (same : RowsAgree rowOps host.rows other)
     (hLook : ∀ opt, lookA = ok opt → lookB = ok opt)
-    (run : Found tcp host network bytes decoded sg syns ce eff mtu lookA answer next) :
-    ∃ written, Found tcp { host with rows := other } network bytes decoded sg syns ce eff mtu
+    (run : Found tcp host network bytes decoded sg syns traffic eff mtu lookA answer next) :
+    ∃ written, Found tcp { host with rows := other } network bytes decoded sg syns traffic eff mtu
       lookB answer { next with rows := written } ∧ RowsAgree rowOps next.rows written := by
   cases run with
   | untaken find overflow view full =>
@@ -199,10 +199,10 @@ non-row field, and `RowsAgree` for every `Lookup` constructor (`.Found`,
 theorem tcp_lookedRun_rows (law : RowsLawful rowOps)
     {host next : Host} {other : C}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {eff : U64} {mtu : U32} {looked : Lookup} {answer : Arrived}
+    {syns : Syns} {traffic : U8} {eff : U64} {mtu : U32} {looked : Lookup} {answer : Arrived}
     (same : RowsAgree rowOps host.rows other)
-    (run : LookedRun tcp host network bytes syns ce eff mtu looked answer next) :
-    ∃ written, LookedRun tcp { host with rows := other } network bytes syns ce eff mtu looked
+    (run : LookedRun tcp host network bytes syns traffic eff mtu looked answer next) :
+    ∃ written, LookedRun tcp { host with rows := other } network bytes syns traffic eff mtu looked
       answer { next with rows := written } ∧ RowsAgree rowOps next.rows written := by
   cases run with
   | dropped decode =>
@@ -221,29 +221,6 @@ theorem tcp_lookedRun_rows (law : RowsLawful rowOps)
       | Unlooked => exact tcp_find_for_rows same hopt
     obtain ⟨written, foundOther, sameOut⟩ := tcp_found_rows law same hLook found
     exact ⟨written, .kept decode seg keep foundOther, sameOut⟩
-
-/-- `TcpLayerTakeGeneral.Run` preserves the exact `Arrived` answer, every
-non-row field, and `RowsAgree` under `RowsLawful rowOps`. -/
-theorem tcp_take_general_run_rows (law : RowsLawful rowOps)
-    {host next : Host} {other : C}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {answer : Arrived}
-    (same : RowsAgree rowOps host.rows other)
-    (run : Run tcp host network bytes syns ce now mtu answer next) :
-    ∃ written, Run tcp { host with rows := other } network bytes syns ce now mtu answer
-      { next with rows := written } ∧ RowsAgree rowOps next.rows written := by
-  cases run with
-  | dropped clock decode =>
-    obtain ⟨clockOther, same1⟩ := tcp_step_clock_rows same clock
-    exact ⟨other, .dropped clockOther decode, same1⟩
-  | ignored clock decode seg ignore =>
-    obtain ⟨clockOther, same1⟩ := tcp_step_clock_rows same clock
-    exact ⟨other, .ignored clockOther decode seg ignore, same1⟩
-  | kept clock decode seg keep found =>
-    obtain ⟨clockOther, same1⟩ := tcp_step_clock_rows same clock
-    obtain ⟨written, foundOther, sameOut⟩ :=
-      tcp_found_rows law same1 (fun _ h => tcp_find_for_rows same1 h) found
-    exact ⟨written, .kept clockOther decode seg keep foundOther, sameOut⟩
 
 /-! ## Section 3: Evaluating `LookedRun` and top-level native congruence theorems -/
 
@@ -268,32 +245,16 @@ local macro "close_owe" curRow:ident reply:ident owe:ident : tactic => `(tactic|
         try rw [TakeGeneralInternal.tcp_reports_owed_eta]
         rw [oweRun, bind_ok]))
 
-local macro "close_fields_tail" curRow:ident reply:ident fields:ident owe:ident : tactic => `(tactic| (
+local macro "close_fields_tail" before:ident curRow:ident reply:ident fields:ident owe:ident : tactic => `(tactic| (
   rw [Std.bind_assoc]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (replyNone $reply))).trans ?_
   · cases $reply:term <;> rfl
   rw [bind_ok, Std.bind_assoc]
-  refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet $curRow))).trans ?_
-  · unfold stateQuiet; cases (conn.Conn.incarnation $curRow).state <;> rfl
-  rw [bind_ok]
-  cases $fields:term with
-  | quiet state =>
-    rw [(resetFields_quiet_iff $curRow $reply).mpr state]
-    simp only [↓reduceIte, uncurry_apply_pair, bind_ok]
-    close_owe $curRow $reply $owe
-  | live replied closed listen readTos readTsVal =>
-    have loud : (replyNone $reply || stateQuiet $curRow) = false := by
-      cases quiet : (replyNone $reply || stateQuiet $curRow)
-      · rfl
-      · rcases (resetFields_quiet_iff $curRow $reply).mp quiet with q | q | q
-        · exact absurd q replied
-        · exact absurd q closed
-        · exact absurd q listen
-    rw [loud]
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-    rw [readTos, bind_ok, readTsVal, bind_ok]
-    try simp only [uncurry_apply_pair, bind_ok]
-    close_owe $curRow $reply $owe))
+  refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet $before))).trans ?_
+  · unfold stateQuiet; cases (conn.Conn.incarnation $before).state <;> rfl
+  rw [bind_ok, (resetFields_iff _).mpr ⟨rfl, $fields⟩, bind_ok]
+  simp only [uncurry_apply_pair, bind_ok]
+  close_owe $curRow $reply $owe))
 
 local macro "close_arrive" arrive:ident : tactic => `(tactic| (
   cases $arrive:term with
@@ -306,7 +267,7 @@ local macro "close_arrive" arrive:ident : tactic => `(tactic| (
     rw [arrive_row_pick, arrived, bind_ok]
     simp only [uncurry_apply_pair, bind_ok]
     rw [settle, bind_ok]
-    close_fields_tail row2 reply fields owe))
+    close_fields_tail row row2 reply fields owe))
 
 local macro "close_at_row" host:ident atRow:ident : tactic => `(tactic| (
   cases $atRow:term with
@@ -354,10 +315,10 @@ local macro "close_at_row" host:ident atRow:ident : tactic => `(tactic| (
         | live _ slotH ended => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, ended, bind_ok]; close_arrive arrive))
 
 private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {eff : U64} {mtu : U32} {looked : Lookup}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {eff : U64} {mtu : U32} {looked : Lookup}
     {r : Arrived} {s' : Host}
-    (run : LookedRun tcp s1 network bytes syns ce eff mtu looked r s') :
-    Tcp.take_general_looked tcp s1 network bytes syns ce eff mtu looked = ok (r, s') := by
+    (run : LookedRun tcp s1 network bytes syns traffic eff mtu looked r s') :
+    Tcp.take_general_looked tcp s1 network bytes syns traffic eff mtu looked = ok (r, s') := by
   unfold Tcp.take_general_looked
   cases run with
   | dropped decode =>
@@ -380,7 +341,7 @@ private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.
       refine bind_eq_of_ok (a := none) (by cases looked <;> exact find) ?_
       rw [overflow, bind_ok]; simp only [uncurry_apply_pair]
       rw [view, bind_ok]; simp only [eq_false room, ↓reduceIte]
-      rw [readEnds, bind_ok, resetFor, bind_ok, owe, bind_ok]
+      rw [readEnds, bind_ok, resetFor, bind_ok, lift, bind_ok, owe, bind_ok]
     | cookie find overflow =>
       refine bind_eq_of_ok (a := none) (by cases looked <;> exact find) ?_
       rw [overflow, bind_ok]; rfl
@@ -404,7 +365,7 @@ private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.
       have refuse : (decide (s3.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
         revert room; cases rst <;> by_cases h : s3.owed_len = Slice.len owed <;> simp [h]
       simp only [refuse, Bool.false_eq_true, ↓reduceIte]
-      rw [readEnds, bind_ok, resetFor, bind_ok, owe, bind_ok]
+      rw [readEnds, bind_ok, resetFor, bind_ok, lift, bind_ok, owe, bind_ok]
     | @goneCookie at_ s2 s3 answer find tick findAgain overflow =>
       refine bind_eq_of_ok (a := some at_) (by cases looked <;> exact find) ?_
       simp only []; rw [tick, bind_ok]; simp only [uncurry_apply_pair, ↓reduceIte]
@@ -422,42 +383,14 @@ private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.
 theorem tcp_take_general_looked_rows (law : RowsLawful rowOps)
     {host next : Host} {other : C}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {eff : U64} {mtu : U32} {looked : Lookup} {answer : Arrived}
+    {syns : Syns} {traffic : U8} {eff : U64} {mtu : U32} {looked : Lookup} {answer : Arrived}
     (same : RowsAgree rowOps host.rows other)
-    (run : Tcp.take_general_looked tcp host network bytes syns ce eff mtu looked = ok (answer, next)) :
-    ∃ written, Tcp.take_general_looked tcp { host with rows := other } network bytes syns ce eff
+    (run : Tcp.take_general_looked tcp host network bytes syns traffic eff mtu looked = ok (answer, next)) :
+    ∃ written, Tcp.take_general_looked tcp { host with rows := other } network bytes syns traffic eff
       mtu looked = ok (answer, { next with rows := written }) ∧ RowsAgree rowOps next.rows written := by
   obtain ⟨written, runOther, agreeOut⟩ :=
     tcp_lookedRun_rows law same (looked_to_run tcp run)
   exact ⟨written, of_lookedRun runOther, agreeOut⟩
-
-/-- Primary Lane 13b deliverable: full row-agreement congruence for
-`Tcp.take_general_with_mtu` requiring only `RowsLawful rowOps` (zero row
-extensionality). Preserves the exact returned `Arrived` answer, every non-row
-field of `Tcp`, and `RowsAgree rowOps next.rows written`. -/
-theorem tcp_take_general_with_mtu_rows (law : RowsLawful rowOps)
-    {host next : Host} {other : C}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {answer : Arrived}
-    (same : RowsAgree rowOps host.rows other)
-    (run : Tcp.take_general_with_mtu tcp host network bytes syns ce now mtu = ok (answer, next)) :
-    ∃ written, Tcp.take_general_with_mtu tcp { host with rows := other } network bytes syns ce now
-      mtu = ok (answer, { next with rows := written }) ∧ RowsAgree rowOps next.rows written := by
-  obtain ⟨written, runOther, agreeOut⟩ :=
-    tcp_take_general_run_rows law same ((take_general_with_mtu_effect tcp ..).mp run)
-  exact ⟨written, (take_general_with_mtu_effect tcp ..).mpr runOther, agreeOut⟩
-
-/-- Specialization of `tcp_take_general_with_mtu_rows` to `Tcp.take_general`
-(MTU `0#u32`). -/
-theorem tcp_take_general_rows (law : RowsLawful rowOps)
-    {host next : Host} {other : C}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {answer : Arrived}
-    (same : RowsAgree rowOps host.rows other)
-    (run : Tcp.take_general tcp host network bytes syns ce now = ok (answer, next)) :
-    ∃ written, Tcp.take_general tcp { host with rows := other } network bytes syns ce now =
-      ok (answer, { next with rows := written }) ∧ RowsAgree rowOps next.rows written :=
-  tcp_take_general_with_mtu_rows law same run
 
 #print axioms tcp_handoff_rows
 #print axioms tcp_owe_rows
@@ -465,9 +398,6 @@ theorem tcp_take_general_rows (law : RowsLawful rowOps)
 #print axioms tcp_atRow_rows
 #print axioms tcp_found_rows
 #print axioms tcp_lookedRun_rows
-#print axioms tcp_take_general_run_rows
 #print axioms tcp_take_general_looked_rows
-#print axioms tcp_take_general_with_mtu_rows
-#print axioms tcp_take_general_rows
 
 end TcpLayerSameRows

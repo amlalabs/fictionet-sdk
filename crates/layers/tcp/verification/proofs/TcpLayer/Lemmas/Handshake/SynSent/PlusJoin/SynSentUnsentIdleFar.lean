@@ -325,12 +325,12 @@ theorem slot_row_eq
   rw [readA] at readB
   exact Option.some.inj (ok_inj readB)
 
-/-- `take_general` on `base` for an unsent `SYN-SENT` bare `<SYN>` leaving effective
+/-- `takeGeneral` on `base` for an unsent `SYN-SENT` bare `<SYN>` leaving effective
 send MSS `0` with room in the reset ring, writing `{ rowSeat with now := clock, owes := true }`. -/
-theorem take_general_synSent_unsent_zeroMss_bare
+theorem take_general_synSent_unsent_zeroMss_bare {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row rowSeat : conn.Conn Bf Rn} {clock : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -339,8 +339,6 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
-    (hstSeat : rowSeat.state = .SynSent)
-    (hhopSeat : rowSeat.hop_limit = row.hop_limit)
     (hrepSeat : rowSeat.reports = row.reports)
     (hretSeat : rowSeat.retrans = row.retrans)
     (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
@@ -351,10 +349,11 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
-    (harrEq : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harrEq : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key s.micros decoded sg bytes
-      net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock =
+      net decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+      (TcpEffect.rowSynOffer row sg) clock mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := clock } decoded.options.mss
@@ -370,7 +369,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (stampsOffSeat : rowSeat.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item reply,
-      Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu = ok (.Row i, after) ∧
       after = { s with
         clock := clock
         rows := rowsFinal
@@ -407,7 +406,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
     waitedRow_syn (row := { rowSeat with now := clock, owes := true }) sameUna] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front_of_lookup
-      (wouldReset := false) mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
+      (wouldReset := false) mem laws s net bytes sy traffic now hdec hseg hign hfind hslot hst
       hnow oldClock hwake htw
       (fun ticked read _ =>
         no_reset_of_process mem ticked i stepped sg read
@@ -415,9 +414,9 @@ theorem take_general_synSent_unsent_zeroMss_bare
           (fun ackSet => absurd ackSet (by rw [noAck]; exact Bool.false_ne_true)))
       (fun _ _ full => False.elim
         (Nat.ne_of_lt room (by simpa only [Slice.len_val] using congrArg UScalar.val full)))
-  have live : replyRow.state ≠ .Closed ∧ replyRow.state ≠ .Listen := by
-    change rowSeat.state ≠ .Closed ∧ rowSeat.state ≠ .Listen
-    rw [hstSeat]; simp
+  have live : stepped.state ≠ .Closed ∧ stepped.state ≠ .Listen := by
+    change row.state ≠ .Closed ∧ row.state ≠ .Listen
+    rw [hst]; simp
   obtain ⟨tos, tosRead⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -437,32 +436,21 @@ theorem take_general_synSent_unsent_zeroMss_bare
     capPos capBound (Nat.le_of_lt room) startBound
   have sameHost := TcpLayerArrive.ok_inj (framedOwe.symm.trans owe)
   subst framed
-  have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      replyRow tos rowSeat.hop_limit :=
-    ⟨fun inactive => by
-      rcases inactive with closed | listen
-      · exact False.elim (live.1 closed)
-      · exact False.elim (live.2 listen),
-      fun _ => ⟨tosRead, rfl⟩⟩
   have notFull : ¬ (s.owed_len = Slice.len ((owedLaw laws).view s.owed) ∧ false = true) := by
     rintro ⟨_, impossible⟩; cases impossible
   have resetZero : TcpLayerTopCloseSpec.resetTimestampValue replyRow = 0#u32 := by
-    have stS : replyRow.incarnation.state = .SynSent := hstSeat
     have smS : replyRow.incarnation.agreed.stamps = .Off := stampsOffSeat
-    unfold TcpLayerTopCloseSpec.resetTimestampValue TcpLayerTopCloseSpec.negotiatedResetTimestampValue
-    rw [stS, smS]
+    unfold TcpLayerTopCloseSpec.resetTimestampValue
+    rw [smS]
   have repP : replyRow.reports.pending = row.reports.pending := by
     change rowSeat.reports.pending = _; rw [hrepSeat]
   have advP : replyRow.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by
     change rowSeat.retrans.negative_advice_owed = _; rw [hretSeat]
   have took := (take.2 notFull
-    (.ResetAck reply) replyRow tos rowSeat.hop_limit rowWith marks).2 after nonempty (by
-      rw [resetZero]
+    (.ResetAck reply) replyRow rowWith).2 nonempty
+    (.live nonempty live.1 live.2 tosRead (by rw [TcpLayerTopCloseSpec.reset_tsval_spec, resetZero])) (by
       simpa only [s3, repP, advP, ← Bool.or_assoc, Bool.or_self] using owe)
   obtain ⟨finalCount, finalRows⟩ := laws.rows.2.1 rowsTick i stepped back rowMut replyRow
-  have _ := hhopSeat
   refine ⟨after, back (some replyRow), ends, present, ecr, tos, item, reply, took, frame,
     finalCount.trans count, by rw [finalRows, ite_eq_left rfl], ?_, ⟨cap, len, older, itemRead⟩,
     endRead, stamp, tosRead, replyRun, itemFields⟩

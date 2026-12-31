@@ -1,5 +1,5 @@
 import TcpLayer.Inv.TopInv.RtoFloor
-import RfcFormTcpCalls.OwedResets
+import TcpLayer.Inv.TopInv.LogOwes
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import TcpProtoSpec.WireRoundTrip
@@ -175,7 +175,7 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
-  owed_resets  : OwedResets l
+  log_owes : LogOwes l
   clock_eq        : s.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
@@ -197,10 +197,6 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   relation's cookie key, none without one (RFC 4987 3.6): only `set_cookie_key`
   writes `cookies`, and it is called once, on the new host, before any call. -/
   cookie_key_sync : s.cookies = tcpCodecs cookieKey
-  /-- The device MTU stashed for a cookie's seating is 0 between calls:
-  `Tcp::new` sets 0, and only `take_cookie_ack` writes it, around its call to
-  `take`, putting 0 back before it returns. -/
-  cookie_ack_mtu_zero : s.cookie_ack_mtu = 0#u32
   /-- The device MTU TCP reads segments and opens connections at is the one
   the host was put on: only `set_device_mtu` writes it, once, before any call
   of the host form. -/

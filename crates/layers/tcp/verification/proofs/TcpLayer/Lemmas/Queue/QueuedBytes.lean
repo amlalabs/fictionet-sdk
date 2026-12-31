@@ -39,10 +39,10 @@ theorem wireLen_le (o : Owed) : (TcpEffect.wireLen o).val ≤ 32 := by
   · split <;> decide
 
 /-- The octets queued for a reply are `wireLen` long. -/
-theorem OwedItemMatches.reply_bytes_length {o : Owed} {a : HostForm.Arriving} {seg : Segment}
-    {bs : Bytes} (h : OwedItemMatches o (.reply a seg bs)) :
+theorem OwedItemMatches.reply_bytes_length {o : Owed} {a : HostForm.Arriving} {diffserv : Nat}
+    {seg : Segment} {bs : Bytes} (h : OwedItemMatches o (.reply a diffserv seg bs)) :
     bs.length = (TcpEffect.wireLen o).val := by
-  have hm : OwedReplyMatches o o.ends _ _ _ a.source a.destination seg bs := h
+  have hm : OwedReplyMatches o o.ends _ _ _ a.source a.destination diffserv seg bs := h
   rw [hm.bytes]
   exact encode_owed_length _ o seg hm.options hm.payload
 

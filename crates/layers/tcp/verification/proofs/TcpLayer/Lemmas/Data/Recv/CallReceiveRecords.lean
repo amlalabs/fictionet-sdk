@@ -137,7 +137,7 @@ theorem call_receive_records
       have edge := ((hrows.slot_wf nm.row row hslot).connected hft).edge_lt_limit
       exact ⟨shift, by omega⟩
   obtain ⟨ans, s2, hrecv, _, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
-    h2_adv, h2_dm, h2_da, h2_ck, h2_am, h2_dev, h2_cnt, h2_other, h2_none, h2_some⟩ :=
+    h2_adv, h2_dm, h2_da, h2_ck, h2_dev, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_receive_spec mem laws s1 now1 nm count hwf_recv
   -- The caller reads the ready octets in place (`Tcp::readable`) before the call.
   obtain ⟨ra, rb, hread, hread_none, hread_some⟩ := tcp_readable_spec mem laws s nm
@@ -159,7 +159,6 @@ theorem call_receive_records
   have h2_dm' : s2.deferred_mask = s.deferred_mask := h2_dm.trans hs1_dm
   have h2_da' : s2.deferred_at = s.deferred_at := h2_da.trans hs1_da
   have h2_ck' : s2.cookies = s.cookies := h2_ck.trans (by rw [hs1_eq])
-  have h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := h2_am.trans (by rw [hs1_eq])
   have h2_dev' : s2.device_mtu = s.device_mtu := h2_dev.trans (by rw [hs1_eq])
   have h2_gen' : s2.generation = s.generation := h2_gen.trans hs1_gen
   have h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
@@ -214,7 +213,7 @@ theorem call_receive_records
             { clock := h2_clk', owed := h2_owed', start := h2_start', len := h2_len', key := h2_key'
               turn := h2_turn', reports := h2_rep', advice := h2_adv', mask := h2_dm'
               deferred := h2_da', count := h2_cnt', other := h2_other', generation := h2_gen'
-              cookies := h2_ck', cookieMtu := h2_am', deviceMtu := h2_dev' }
+              cookies := h2_ck', deviceMtu := h2_dev' }
             hnow_mono hnow_le hrefused
             (fun none_ => let ⟨n, row', is, least, consumed, wrote⟩ := htaken none_
               ⟨n, row', is, least, .inr consumed, wrote⟩)
@@ -292,7 +291,7 @@ theorem call_receive_records
         have C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs now1 now' s2 row init last :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩
+            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_dev'⟩
         cases refusal : TcpEffect.receiveRefusal row with
         | some e =>
           obtain ⟨rfl, hrf, hlen0⟩ := C.closing_of_refusal refusal

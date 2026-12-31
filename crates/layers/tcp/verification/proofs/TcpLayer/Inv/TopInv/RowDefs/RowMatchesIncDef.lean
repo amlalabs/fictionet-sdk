@@ -421,13 +421,15 @@ structure RowMatchesInc {Bf Rn : Type}
   /-- TIME-WAIT runs no retransmission timer: entering and restoring TIME-WAIT
   clear every timer but the 2 MSL one, and TIME-WAIT sends only ACKs. -/
   tw_retransmit_clear : row.state = .TimeWait → row.timers.retransmit = seq.FAR
-  /-- The Timestamps offer for a future handshake and the RFC 5961 challenge
-  ACK limit and interval follow the connection's SET calls. -/
+  /-- The Timestamps offer for a future handshake, the RFC 5961 challenge ACK
+  limit and interval, the FIN-WAIT-2 interval and the listener's Diffserv field
+  follow the connection's SET calls. -/
   settings_reads :
     row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-    row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
+    row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs ∧
+    row.settings.listener_tos.val = 4 * listenerDiffserv (entries inc.log)
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -613,7 +615,7 @@ structure RowMatchesInc {Bf Rn : Type}
   segment into (RFC 2018 section 4, the first SACK block). -/
   early_last_newest : EarlyLastNewest lwE row inc
   /-- A relinquished live name has its release and setting in the incarnation log. -/
-  orphan_release : HasFourTuple row.state → row.state ≠ .TimeWait →
+  orphan_release : HasFourTuple row.state →
     row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log)
   /-- When a keep-alive is owed after unanswered probes, every processed arrival precedes the
   row's clock by at least `keep_alive_ms`. -/

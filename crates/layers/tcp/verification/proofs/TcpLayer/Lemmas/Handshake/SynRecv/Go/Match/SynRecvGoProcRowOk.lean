@@ -215,10 +215,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu k.orphaned
       ((k.ended hm.release_orphaned.2).trans hm.release_orphaned.2.symm)
   | orphan_release =>
-    intro _ _ fin released
-    have notTw : c.state ≠ .TimeWait := by rw [hst]; exact conn.State.noConfusion
+    intro _ fin released
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact (hm.orphan_release hft notTw (k.fin ▸ fin) (k.orphaned ▸ released)).append
+    exact (hm.orphan_release hft (k.fin ▸ fin) (k.orphaned ▸ released)).append
       (congrArg (·.fin_timeout_ms) k.settings)
   | in_names => exact logf.in_names
   | not_ended => exact logf.not_ended

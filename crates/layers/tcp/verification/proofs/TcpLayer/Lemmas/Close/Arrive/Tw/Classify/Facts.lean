@@ -57,7 +57,7 @@ Facts for a Phase 3 arrival on a live `TimeWait` row (`isTimeWaitDue = false`,
 /-! The parts, each its own module:
 
 - `TcpLayerTopCloseArriveTwClassifyFacts`: classifier facts and RFC helpers for a TIME-WAIT arrival
-- `TcpLayerTopCloseArriveTwClassifyLiveStep`: TwLiveStep and Tcp.take_general on a non-reopen TIME-WAIT row
+- `TcpLayerTopCloseArriveTwClassifyLiveStep`: TwLiveStep and TcpEffect.takeGeneral on a non-reopen TIME-WAIT row
 - `TcpLayerTopCloseArriveTwClassifyRel`: the stay and reset post-state structures and the branch environment
 - `TcpLayerTopCloseArriveTwClassifyRej`: the rejected-segment branch
 - `TcpLayerTopCloseArriveTwClassifyRst`: the RST branch

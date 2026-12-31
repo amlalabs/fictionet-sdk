@@ -67,7 +67,7 @@ theorem received_in_call (rel' : TcpRel mem laws config key cookieKey deviceMtu 
     {rx : Rx} {more}
     (is : x.ev = .entry (.received rx more)) : rx.t = t := by
   obtain ⟨-, _, base', -⟩ := rel'
-  have resets := base'.clock_inv.owed_resets
+  have resets := base'.clock_inv.log_owes.resets
   rw [project_append] at resets
   exact times_of_call (List.forall_mem_append.mp resets).2 at_ (.received rx more)
     (TcpLayerTopCloseReopen.mem_entries_of_entry (is ▸ List.mem_map_of_mem (f := Tagged.ev) inside)) (by simp)
@@ -300,7 +300,7 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
   obtain ⟨-, _, base', -⟩ := id rel'
   have clocked : (TcpLayerStepClock.effNow s now).val = (tcpForm config key cookieKey deviceMtu).clock l now := by
     rw [TcpLayerStepClock.effNow_val, clock_of_rel rel, max_comm]
-  have resets := base'.clock_inv.owed_resets
+  have resets := base'.clock_inv.log_owes.resets
   rw [project_append] at base' resets
   have sizes := sameFor_after config l es deviceMtu
   have times {nm : Nat} := times_of_call (nm := nm) (List.forall_mem_append.mp resets).2 (clocked ▸ at_)

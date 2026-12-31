@@ -50,7 +50,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     {start clocked : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net0 : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net0 : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {at_ : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
@@ -71,7 +71,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     (state2 : row2.incarnation.state = .Listen)
     (readEnds : ends_of net0 decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (cookieOk : cookie.Tcp.cookie_of mem after ends sg clock = ok (some (peerMss, peerIsn)))
-    (route : TcpEffect.deviceMss ends.network (TcpEffect.confirmMtu after deviceMtu) ≠ 0#u64)
+    (route : TcpEffect.deviceMss ends.network (deviceMtu) ≠ 0#u64)
     (admitted : syn_ignored_at syns net0 = ok false ∧ TcpEffect.mappedOf net0 = false)
     (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some listener, back))
@@ -79,7 +79,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
       fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends clock
-        (TcpEffect.confirmMtu after deviceMtu) = ok accepted)
+        (deviceMtu) = ok accepted)
     (room : conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieEdged accepted) = ok free)
@@ -91,20 +91,13 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent)
     (probe : peerIsn = sg.seq) :
     SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
-      net0 bytes syns ce := by
+      net0 bytes syns traffic := by
   -- The hook's run.
   have confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net0 decoded sg syns clock deviceMtu =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) } :=
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
         synAckEnd)
-  -- Between calls the stash is 0, so the hook seated at the device MTU.
-  have mtuEq : TcpEffect.confirmMtu after deviceMtu = deviceMtu := by
-    unfold TcpEffect.confirmMtu
-    split
-    · next zero => rw [zero]; exact F.rel.clock_inv.cookie_ack_mtu_zero
-    · rfl
-  rw [mtuEq] at route acceptSyn
   -- The listener the hook seated on is the LISTEN row.
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
       ok (some row) := by
@@ -284,6 +277,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
       (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym) (es := [])
       (rest := [])
       F.rel hRows hNB hDue F.slot F.lis rfl hRclock.symm rfl rfl (fun e he => by cases he)
+      (hpair ▸ F.none_owed readEnds cookieOk) (fun _ taken => nomatch taken)
       (fun _ e he => by cases he) (fun n hn => by cases hn)
       (by show after.clock.val = max (callTime clock) after.clock.val
           rw [F.clock_after]; exact (Nat.max_eq_right (callTime_le clock)).symm)
@@ -297,7 +291,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
           rw [F.rel.host_queue.reports_owed_sound hro at_ row F.slot]
           simp
         | true => simp)
-      rfl rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
+      rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
       (Nat.le_of_eq (congrArg UScalar.val (show c'.now = final.clock by
         show c'.now = after.clock
         rw [nonProc.eq]; exact now0.trans F.clock_after.symm)))

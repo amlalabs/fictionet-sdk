@@ -53,10 +53,10 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Actual selected-row close on a RST with an acceptable ACK. The reset
 queues an aborted report and leaves the reply queue untouched. -/
-theorem take_general_synSent_reset_ack
+theorem take_general_synSent_reset_ack {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -78,7 +78,7 @@ theorem take_general_synSent_reset_ack
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true } = ok after ∧
-      Tcp.take_general mem s net bytes sy ce now =
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := clock
           rows := rows_final
@@ -139,8 +139,8 @@ theorem take_general_synSent_reset_ack
   have arrival := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce (TcpEffect.rowSynOffer row sg) clock rfl reachable hst sent
+    stepped s.key (mtu := mtu) (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row sg) clock rfl reachable hst sent
   have native := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_rstAck_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -148,8 +148,8 @@ theorem take_general_synSent_reset_ack
     stepped.agreed.receive_shift ack ackSet lifted inRange echoOk rstSet acceptsReset reset
   rw [native, TcpEffect.thenWaits_ok, idle] at arrival
   obtain ⟨rows', take, count, get, other⟩ := take_general_synSent_quiet_none
-    mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw noPendingReply
-    (fun ticked _ _ => no_opening_reset_of_flags mem ticked i sg decoded.options.mss (Or.inr rstSet)) arrival
+    mem laws s net bytes sy traffic now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw noPendingReply
+    (fun ticked _ _ => TcpEffect.syn_would_owe_reset_of_flags mem decoded.options.mss net _ (Or.inr rstSet)) arrival
   exact ⟨after, rows', reset, by simpa only [reports, Bool.true_or] using take, count, get, other⟩
 
 #print axioms take_general_synSent_reset_ack
@@ -221,7 +221,6 @@ theorem synSent_drop_step_rel_of_tcb
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -236,7 +235,7 @@ theorem synSent_drop_step_rel_of_tcb
   have hwf := hRows.slot_wf at_ row hslot
   rw [← waitedRow_syn (row := { row with now := n', owes := true })
     ((hRows.syn_una_iss_sync at_ row hslot hft).1 (.inl hst))] at hs'_at
-  refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
+  refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_dev := hs'_dev)
     (row' := { row with now := n', owes := true }) (hlast_ka := rfl)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0) openTcb
     hcs_nm hmatch0 (Or.inr hdrop) (fun ack => nomatch hdrop.symm.trans ack) (crossingSynAck_false_of_peerSyn_none hps x)
@@ -325,7 +324,6 @@ theorem synSent_drop_step_rel
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -334,7 +332,7 @@ theorem synSent_drop_step_rel
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
-  synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
+  synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
     (Or.inl (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro impossible; cases impossible))
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch
     hchallenge hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da

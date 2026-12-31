@@ -112,7 +112,8 @@ theorem call_status_plus
         · simp only [reportsOn, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl]; exact h7
         · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl]; exact h8
         · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl]; exact h9)
-      (fun tr prior => TcpLayerTopHandshakeStatusSet.settingsReads_snoc_other rfl (by simp [Entry.setting, UserCall.isSetting]) prior)
+      (fun tr _ prior => TcpLayerTopHandshakeStatusSet.settingsReads_snoc_other rfl
+          (by simp [Entry.setting, UserCall.isSetting]) prior)
       (by simp [tookBelow])
       (by simp [tookAbove, tcpReading, hnm_eq, UserCall.toAsk])
       (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)

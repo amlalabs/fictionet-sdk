@@ -33,6 +33,7 @@ theorem send_of_owed_facts (o : Owed) :
       (toAddrN rq.source) = localAddrOf o.ends.network ∧
       (toAddrN rq.destination) = remoteAddrOf o.ends.network ∧
       rq.protocol = 6#u8 ∧
+      rq.tos = o.tos ∧
       rq.payload.val = (owedLen o).val := by
   let p32 : U32 := if o.ts_present then 32#u32 else 20#u32
   have hp32_val : p32.val = (owedLen o).val := by
@@ -64,7 +65,7 @@ theorem send_of_owed_facts (o : Owed) :
               options := ()
               payload := p32
               receiver_limit := none
-              initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], hp32_val⟩
+              initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], rfl, hp32_val⟩
     · simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq]
       simp only [hnet, TcpLayerHost.addresses_of_v4, hlen, bind_ok, uncurry]
     · simp [localAddrOf, AddressOctets.u32_from_to]
@@ -79,7 +80,7 @@ theorem send_of_owed_facts (o : Owed) :
               options := ()
               payload := p32
               receiver_limit := none
-              initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], hp32_val⟩
+              initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], rfl, hp32_val⟩
     · simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq]
       simp only [hnet, TcpLayerHost.addresses_of_v6, hlen, bind_ok, uncurry]
     · simp [localAddrOf, AddressOctets.u128_from_to]

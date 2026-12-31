@@ -70,11 +70,8 @@ theorem arrive_synSent_unsent_crossing_taken
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hslot0 four0
     exact fun due => ((rowsPlus0.reads hslot0 last0).seat_reads (Or.inl state) maxIss0 due).2.1
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus
-    H target (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_) (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
+    H target (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_)
+  intro proto dg src dst net bytes sy traffic base effective cs _ t prelude hb addresses netRead datagram
     unicast synsRead _ _ baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨_, packet, _, _, _, _, decoded, _,
     input, addr, network, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -142,7 +139,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (notBefore.time_wait_only at_ row slot (by simp [ClosingTimerInactive, state])).2
     rw [twFar] at flag; cases flag
   obtain ⟨baseSeated, rowSeat, sb⟩ :=
-    seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)
+    seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := TcpEffect.ceOf traffic)
       baseRel reads rows notBefore due slot state maxIss
       quietAtClock noAck noRst synSet hRed
       (fun due inc hl => (((baseRecords.records at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
@@ -184,7 +181,7 @@ theorem arrive_synSent_unsent_crossing_taken
   let x : Rx := TcpLayerTopHandshakeSynSentCrossingArrive.crossingRx
     { rowSeat with now := nativeClock } t (tcpOcts bytes.val) (dgArrival dg net spec)
     (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -237,7 +234,7 @@ theorem arrive_synSent_unsent_crossing_taken
       TcpLayerTopHandshakeSynSentZeroMss.isSome_map]
     exact roomSeat0
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    take_general_synSent_unsent_crossing mem laws base net bytes sy ce effective
+    take_general_synSent_unsent_crossing (mtu := deviceMtu) mem laws base net bytes sy traffic effective
       decode segment notIgnored nativeFind slot state clockAtMax oldClock quietAtClock far
       unaLimit unaSeat sb.max_iss noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
   have unsent : ¬rowSeat.send.iss < rowSeat.send.max := by
@@ -839,7 +836,7 @@ theorem arrive_synSent_unsent_crossing_taken
           dsimp only [conn.Conn.agreed]
           split <;> exact shift)
       (s' := afterHost) (x := x) (m := m) (hs'_gen := sb.host_generation.symm)
-      (hs'_ck := sb.host_cookies.symm) (hs'_am := sb.host_cookie_ack_mtu.symm) (hs'_dev := sb.host_device_mtu.symm)
+      (hs'_ck := sb.host_cookies.symm) (hs'_dev := sb.host_device_mtu.symm)
       sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
       clock.symm reading readsAfter
       (by show nativeClock.val = _; rw [sb.clock_eq]; exact clockAtMax)

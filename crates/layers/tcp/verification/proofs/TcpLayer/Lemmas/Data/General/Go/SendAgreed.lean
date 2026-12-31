@@ -24,7 +24,6 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
-import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataGeneralGoSendAgreed: `arrive_text` keeps the send state and the agreement
 

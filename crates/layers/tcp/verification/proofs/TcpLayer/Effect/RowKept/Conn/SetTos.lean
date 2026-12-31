@@ -1,5 +1,6 @@
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.Conn.SetTos
+import TcpLayer.Effect.Conn.ResetTos
 import TcpLayer.Effect.RowKept.Conn.RefreshColdMask
 
 /-! # `conn::Conn::set_tos` keeps its row (`RowKept`)
@@ -21,6 +22,11 @@ private theorem cleared_unmarked {B E : Type} {row : conn.Conn B E} : ¬ Marked 
   · exact fun marked => marked (TcpEffect.cold_clear _)
   · next free => exact fun marked => free (bne_iff_ne.mpr fun none_ => marked (by simpa using congrArg (·.val) none_))
 
+private theorem listener_plain {B E : Type} {row : conn.Conn B E} {tos : U8} (was : PlainRow row) :
+    (TcpEffect.listenerTos row tos).val % 4 = 0 := by
+  unfold TcpEffect.listenerTos
+  split <;> first | exact TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 tos | exact was.listener
+
 theorem «fictionet_layer_tcp.conn.Conn.set_tos»
     {B : Type}
     {E : Type}
@@ -40,7 +46,8 @@ theorem «fictionet_layer_tcp.conn.Conn.set_tos»
   have kept := «fictionet_layer_tcp.conn.Conn.refresh_cold_mask» (seat := seat) refresh
   obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame refreshed
   exact ⟨frame ▸ kept.storage, fun marked => (cleared_unmarked marked).elim,
-    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans (.same rfl)), by rw [frame]; exact kept.runs,
+    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans fun was => { was with listener := listener_plain was }),
+    by rw [frame]; exact kept.runs,
     .trans (.same (by rw [frame]; rfl) (by rw [frame]; exact id) (by rw [frame]; exact id) (by rw [frame]; exact id)
       (by rw [frame]; exact fun _ => .inr le_rfl) (by rw [frame]; exact fun _ => .same)) (kept.number.trans (.same rfl))⟩
 

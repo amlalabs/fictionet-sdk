@@ -4,11 +4,11 @@ import StorageLaws
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Data.General.Defs
 
-/-! # Hosts the header-predicted branches write, read as `take_general`'s
+/-! # Hosts the header-predicted branches write, read as `takeGeneral`'s
 
 * `obs_back`: a host with a row written back as it was reads the same.
 * `obs_accept`: the host a header-predicted branch writes reads as the host
-  `take_general` writes.
+  `takeGeneral` writes.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -39,9 +39,9 @@ theorem obs_back (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   · subst hj; simp [hrow]
   · simp [hj]
 
-/-- The host the fast branch writes reads as the host `take_general` writes:
+/-- The host the fast branch writes reads as the host `takeGeneral` writes:
 the same row in the slot, the other slots kept, and the host already owes the
-reports and the negative advice `take_general` adds. -/
+reports and the negative advice `takeGeneral` adds. -/
 theorem obs_accept (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row X : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (rows2 : Rw)

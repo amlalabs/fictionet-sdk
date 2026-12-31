@@ -82,7 +82,7 @@ open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken (toAddr dg_addresses_ok dg_datagram_ok
   accepted_syn_transport_unicast below_transport_eq decode_ok_hdr_facts decode_received_ok_hdr_facts
   seg_of_spec SameRows find_for_congr_ok NetMatches find_for_conn_ends
-  be32_hdr_ports_flags take_with_ce_phase3_to_general_received take_with_ce_no_match_eq)
+  be32_hdr_ports_flags take_phase3_to_general take_no_match_eq)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusProc TcpLayerTopDataPhaseSelectPlus
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
@@ -208,7 +208,6 @@ theorem connRst_step_records_rstTx
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -221,7 +220,8 @@ theorem connRst_step_records_rstTx
   intro r t tx ev
   have hpeer := peerSyn_none_of_synSent hst hmatch0
   have tsOff := TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none inc.agreed hpeer
-  obtain ⟨hrel', hat', hot'⟩ := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (s' := s') (ow := ow) (tsval := 0)
+  obtain ⟨hrel', hat', hot'⟩ := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (s' := s')
+      (ow := ow) (tsval := 0)
     hrel hR hRows hNB hDue hslot (Or.inl hst) hcs_nm hmatch0 openTcb hnet hact htsStart hstamp
     (fun _ => Or.inr ⟨rfl, tsOff⟩) (fun _ nonzero => (nonzero rfl).elim) hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len
@@ -582,7 +582,6 @@ theorem synSent_crossing_step_records
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [crossingInc inc a' x m]))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -610,7 +609,7 @@ theorem synSent_crossing_step_records
     | true => exact Bool.or_true _
     | false => rw [hrel.host_queue.advice_owed_sound hro at_ row hslot]; rfl
   rw [← waitedRow_syn ((hok.syn_una_iss_sync (by rw [hst']; trivial)).1 (.inr hst'))] at hs'_at
-  refine arrive_process_step_records (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (rest := []) (urg := none)
+  refine arrive_process_step_records (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (rest := []) (urg := none)
     (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))
     (agreedKept := fun seen => by rw [hps] at seen; cases seen)
     (takesFirst := fun none_ => by rw [hproto]; exact .of_arrival none_ values)

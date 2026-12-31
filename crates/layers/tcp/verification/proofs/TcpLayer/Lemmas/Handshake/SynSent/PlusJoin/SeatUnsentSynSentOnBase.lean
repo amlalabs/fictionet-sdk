@@ -42,7 +42,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Lemmas.PathRetry.Empty
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -71,7 +71,7 @@ namespace TcpLayerTopHandshakeSynSentPlusJoin
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-! ## Section 2: Virtual seating on `base` and `arrive_row_with` for unsent bare `<SYN>` -/
+/-! ## Section 2: Virtual seating on `base` and `arrive_row_with_mtu` for unsent bare `<SYN>` -/
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -110,10 +110,10 @@ theorem seat_unsent_synSent_on_base
   have hrow1Step : { stepped with now := nativeClock } = stepped := rfl
   cases hisn : row.incarnation.isn with
   | Seated =>
-    have harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    have harrEq : ∀ (offer : Bool), arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key base.micros decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
+        decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock deviceMtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
@@ -126,7 +126,7 @@ theorem seat_unsent_synSent_on_base
         rw [TcpLayerTopHandshakeSynSentTake.syn_unsent_synSent_spec _ _ _ _ stepped state]
         simp [stepped, hisn]
       have hstInc : stepped.incarnation.state = .SynSent := state
-      simp only [TcpEffect.arrive_row_with_eq]
+      simp only [TcpEffect.arrive_row_with_mtu_eq]
       rw [hnowStep]
       simp only [hng, ↓reduceIte, bind_ok]
       rw [hwakeFalse, bind_ok]
@@ -286,10 +286,10 @@ theorem seat_unsent_synSent_on_base
             row.incarnation.send_cold.path_mss := scEq.2.2.1
         rw [hpEq, offerEq])
       rwa [eqVal] at hvS
-    have harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    have harrEq : ∀ (offer : Bool), arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key base.micros decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
+        decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock deviceMtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := nativeClock }
@@ -303,7 +303,7 @@ theorem seat_unsent_synSent_on_base
         have hm : stepped.send.max = stepped.send.iss := maxIss
         simp [stepped, hisn, hm]
       have hstInc : stepped.incarnation.state = .SynSent := state
-      simp only [TcpEffect.arrive_row_with_eq]
+      simp only [TcpEffect.arrive_row_with_mtu_eq]
       rw [hnowStep]
       simp only [hng, ↓reduceIte, bind_ok]
       rw [hwakeFalse, bind_ok]

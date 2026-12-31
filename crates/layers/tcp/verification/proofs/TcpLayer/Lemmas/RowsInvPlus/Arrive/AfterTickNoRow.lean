@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRowWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Inv.FreeToAnswer
 
 /-! # The second no-row exit, as the arrival's obligation, at any cookie key
 
@@ -8,7 +9,7 @@ The sites where the tick closed the row the first lookup found and the second
 lookup on the host `after` found nothing hold the relation at `after` with the
 log `l ++ events` the tick left, the tick's events timed at the call's clock,
 and the native run from the take on `after` at the device MTU
-(`take_general_with_mtu … deviceMtu`, which `take_general_after_tick_no_match_eq`
+(`TcpEffect.takeGeneral … deviceMtu`, which `take_general_after_tick_no_match_eq`
 equates with the call's take for a segment that is not a reset or finds room
 for one) to its `arrive` (`resume`). They call one lemma per level, on
 `after_tick_no_row_with`:
@@ -68,12 +69,12 @@ theorem finish_after_tick_no_row {s after : Tcp M Bf Rn Rw Ow} {l events : List 
     {h : List LayerEv}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {ce : Bool}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
+    (syns : syns_of dg = ok sy) (mark : dg.traffic_class = traffic)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
@@ -86,12 +87,13 @@ theorem finish_after_tick_no_row {s after : Tcp M Bf Rn Rw Ow} {l events : List 
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
+    (resume : ∀ r next, TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu = ok (r, next) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (free : FreeToAnswer mem after (.Upward (.Transport proto dg)) := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due⟩ := prior.witness
   rcases after_tick_no_row_with clock proto dg addresses network data decode syns mark keepsSyn
@@ -117,12 +119,12 @@ theorem finish_after_tick_no_row_plus {s after : Tcp M Bf Rn Rw Ow}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {ce : Bool}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
+    (syns : syns_of dg = ok sy) (mark : dg.traffic_class = traffic)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
@@ -135,12 +137,13 @@ theorem finish_after_tick_no_row_plus {s after : Tcp M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
+    (resume : ∀ r next, TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu = ok (r, next) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (free : FreeToAnswer mem after (.Upward (.Transport proto dg)) := by assumption) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due, records⟩ := prior.witness_records
   rcases after_tick_no_row_with clock proto dg addresses network data decode syns mark keepsSyn
@@ -171,12 +174,12 @@ theorem finish_after_tick_no_row_records {s after : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {ce : Bool}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
+    (syns : syns_of dg = ok sy) (mark : dg.traffic_class = traffic)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
@@ -190,12 +193,13 @@ theorem finish_after_tick_no_row_records {s after : Tcp M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
+    (resume : ∀ r next, TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu = ok (r, next) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       OwesReply mem s now ∧
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (free : FreeToAnswer mem after (.Upward (.Transport proto dg)) := by assumption) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs', reads, rows, nb, due, records⟩ := step
   have stepOf : ∀ {next : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv},

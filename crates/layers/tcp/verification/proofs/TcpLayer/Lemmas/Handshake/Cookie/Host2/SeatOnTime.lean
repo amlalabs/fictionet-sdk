@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 /-!
 # The host half of a seated cookie confirmation: `Kept`, `HostReads`, `At`, `OnTime`
 
-RFC 4987 §3.6: one `take_general` on host `s` (relation `TcpTopRel s l h`,
+RFC 4987 §3.6: one `takeGeneral` on host `s` (relation `TcpTopRel s l h`,
 record logs `cs`) seats a cookie connection on the LISTEN row `row` in slot
 `at_` (record `nm`) and takes its confirming <ACK> `y`: the calls log grows
 by the rebuilt <SYN> `r`, the rebuilt <SYN,ACK> `sx`, the <ACK>

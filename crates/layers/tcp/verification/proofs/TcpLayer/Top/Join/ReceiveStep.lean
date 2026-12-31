@@ -23,7 +23,7 @@ theorem receive_meets : ReceiveMeets mem config.receive_bytes deviceMtu key (tcp
     (WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu))
     (TcpTopInvPlus mem laws config key cookieKey deviceMtu) := by
   intro s l h now nm count data before
-  obtain ⟨inv, names⟩ := before
+  obtain ⟨inv, names, -⟩ := before
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := inv.witness_records
   obtain ⟨x, s', es, steps, call, rel, at_, on, recs, free⟩ :=
     TcpLayerTopDataRecv.call_receive_records now nm count data inv.toRel reads rows notBefore due

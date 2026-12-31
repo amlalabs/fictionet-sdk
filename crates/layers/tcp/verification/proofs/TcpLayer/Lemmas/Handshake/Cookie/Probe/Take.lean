@@ -3,12 +3,12 @@ import TcpLayer.Lemmas.Handshake.Cookie.Seated.Env.Cold
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Arrival
 
 /-!
-# `take_general` on a seated window probe
+# `takeGeneral` on a seated window probe
 
 RFC 4987 §3.6 with RFC 9293 §3.10.7.4: the counterpart of
 `TcpLayerCookieCompose.seat_take` (`Compose/Take.lean`) for a window probe
 (`cookie_of` validated at ISN SEG.SEQ). `open_cookie_listener` seats the
-SYN-RECEIVED row and `take_general_with_mtu` gives it the probe, which it
+SYN-RECEIVED row and `takeGeneral` gives it the probe, which it
 does not process: the row changes only in what it owes (`NonProcRow`), owes
 the <ACK>, and the take answers `Arrived.Row at_`.
 -/
@@ -33,7 +33,7 @@ theorem probe_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
     {deviceMtu : Aeneas.Std.U32}
     {start clocked after : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {ce : Bool}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {traffic : U8}
     {at_ : Usize} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {row accepted seatedRow : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64}
@@ -69,7 +69,7 @@ theorem probe_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         (back (some (TcpEffect.cookieSynAckSent seatedRow sent clock))) at_ =
         ok (some (TcpEffect.cookieSynAckSent seatedRow sent clock), back3) ∧
-      Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu =
+      TcpEffect.takeGeneral mem start net bytes syns traffic startNow deviceMtu =
         ok (.Row at_, { ({ after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) } :
           Tcp M Bf Rn Rw Ow) with
             rows := back3 (some c')
@@ -97,20 +97,17 @@ theorem probe_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
     probe_arrival run.listening accepted' run.seatIss run.synAckEnd probe rfl wf run.seatedCold
       run.seatedNever clockFar
       (TcpLayerCookieFinal.seated_wake run clock (Nat.le_refl _)) bits hrel after.key decoded bytes fit net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg)
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer c sg)
   obtain ⟨initial, closed, find, tick, select⟩ := TcpLayerCookieCompose.lookup_parts lookup
   obtain ⟨present, ecr, marks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  obtain ⟨tos, hop, resetMarks⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.resetMarks_exists
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
   have noReset : Tcp.row_would_owe_reset mem { after with rows := back (some c) } at_ sg = ok false :=
     TcpLayerCookieSeatedAck.seated_no_owed_reset laws run.listening accepted' run.seatIss
       run.synAckEnd bits seatedAt
-  have taken := (TcpLayerCookieTake.take_general_with_mtu_seated_spec mem laws start net bytes syns ce
-    startNow clock deviceMtu decoded sg initial at_ clocked after { after with rows := back (some c) }
-    closed c back3 ends false present ecr advance dec seg ign
-    (TcpLayerCookieListenSplit.noSyn_of_confirmBits bits) marks find tick select confirm write3 st0 readEnds
-    (fun _ => noReset)).2 (fun h => Bool.false_ne_true h.2) .None c' tos hop arrivesRow resetMarks
+  have taken := (TcpLayerTopHandshakeSynRecvTake.take_general_confirmed_row_spec mem laws start net bytes syns traffic
+    startNow clock decoded sg initial at_ clocked after { after with rows := back (some c) }
+    closed c back3 ends false present ecr advance dec seg ign marks
+    find tick select confirm write3 st0 readEnds
+    (fun _ => noReset)).2 (fun h => Bool.false_ne_true h.2) .None c' arrivesRow
   exact ⟨sack, sackLen, ce', c', back3, opens, nonProc, owes, acked, rowEq, write3, taken.1 rfl⟩
 
 end TcpLayerCookieProbe

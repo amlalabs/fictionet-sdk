@@ -290,7 +290,8 @@ theorem hostReads_cookie_open {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     rw [keyed, toHostLog_open']
     have old := hR.2.cookieOpensOk
     have hmap : ((tcpCookieTags cookieKey).map fun tag =>
-        (⟨tag, (tcpNamedConfigOf rb deviceMtu key).host.mmsR⟩ : Cookie.Keyed)).map Cookie.Keyed.tag = some tag := by
+        (⟨tag, (tcpNamedConfigOf rb deviceMtu key).host.mmsR, tcpEndpointConfig.diffserv⟩ : Cookie.Keyed)).map
+            Cookie.Keyed.tag = some tag := by
       rw [keyed]; rfl
     rw [hmap] at old
     refine TcpLayerCookieOpens.cookieOpensOk_append_open old

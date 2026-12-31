@@ -223,25 +223,19 @@ theorem tx_tsval_value (c : conn.Conn B E) :
   rw [htv, same]
 
 /-- The clock value in a reset from a row using Timestamps. -/
-def negotiatedResetTimestampValue (c : conn.Conn B E) : U32 :=
+def resetTimestampValue (c : conn.Conn B E) : U32 :=
   match c.incarnation.agreed.stamps with
   | .Off => 0#u32
   | .On => txTimestampValue c
 
 theorem reset_tsval_spec (c : conn.Conn B E) :
-    conn.Conn.reset_tsval iR iM eR eM c = ok (negotiatedResetTimestampValue c) := by
+    conn.Conn.reset_tsval iR iM eR eM c = ok (resetTimestampValue c) := by
   have same (s : conn.Stamps) (h : c.incarnation.agreed.stamps = s) :
       { c with incarnation.agreed.stamps := s } = c := by rw [← h]
-  rewrite [conn.Conn.reset_tsval_eq]; unfold negotiatedResetTimestampValue
+  rewrite [conn.Conn.reset_tsval_eq]; unfold resetTimestampValue
   cases h : c.incarnation.agreed.stamps
   · simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   · simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, same _ h, tx_tsval_value]
-
-/-- Resets outside a connection use zero. -/
-def resetTimestampValue (c : conn.Conn B E) : U32 :=
-  match c.incarnation.state with
-  | .Closed | .Listen => 0#u32
-  | _ => negotiatedResetTimestampValue c
 
 /-- The exact active reset shared by application abort and a keep-alive timeout. -/
 theorem queue_active_reset_spec (row : conn.Conn B E) :

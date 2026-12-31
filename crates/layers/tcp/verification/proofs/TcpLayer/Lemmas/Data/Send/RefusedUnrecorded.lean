@@ -44,7 +44,7 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
   obtain ⟨rel₁, inv₁, notBefore₁, due₁⟩ :=
     TcpLayerTopFrameSendHeld.tcpTopRel_of_rowsHeld held H.toRel reads rows notBefore due
   obtain ⟨now1, clock, value, later, -⟩ := TcpLayerStepClock.step_clock_spec mem { s with rows := rows₁ } now
-  obtain ⟨ans, s2, sent, -, clk, gen, owed, start, len, key_, turn, rep, adv, mask, at_, ck, am, dev, cnt,
+  obtain ⟨ans, s2, sent, -, clk, gen, owed, start, len, key_, turn, rep, adv, mask, at_, ck, dev, cnt,
       other, none_, some_⟩ :=
     tcp_host_send_spec mem laws { s with rows := rows₁, clock := now1 } now1 nm (Slice.len data) urgent
       fun row read => (inv₁.slot_wf nm.row row (TcpLayerTopCloseStale.slot_of_row rel₁ read)).send_ring
@@ -92,7 +92,7 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
   have step : TcpLayerTopCloseFrame.Step mem { s with rows := rows₁ } s2 :=
     { key := key_, owed := owed, owed_len := len, owed_start := start, turn := turn, deferred_mask := mask,
       deferred_at := at_, reports_owed := rep, advice_owed := adv, generation := gen, cookies := ck,
-      cookie_ack_mtu := am, device_mtu := dev, count := cnt
+      device_mtu := dev, count := cnt
       clock_le := by rw [clk]; exact later
       back := fun j r' read' => by
         rcases each j with same | ⟨r, x, read, moved, low, high⟩
@@ -123,7 +123,7 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
   obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config rel₁.hostInv reads inv₁
     notBefore₁ due₁ step
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, kept.allowed.2.2.2.1,
-      by owed_resets_kept, fun _ => (·.append)⟩
+      by log_owes_kept, fun _ => (·.append)⟩
     (by
       rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single, time]
       have old : s.clock.val = r.latest l := H.clock_inv.clock_eq

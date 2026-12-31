@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.Cookie.Advertised
 /-!
 # The protocol log of a seated cookie open meets the event rules
 
-RFC 4987 §3.6: one `take_general` seats the connection a cookie <ACK>
+RFC 4987 §3.6: one `takeGeneral` seats the connection a cookie <ACK>
 confirms on a LISTEN row and gives the seated SYN-RECEIVED row the <ACK>.
 The record logs the rebuilt <SYN> `r` (`synRx`), the rebuilt <SYN,ACK> `s`
 (`synAckTx`, window 0, the seated row's receive MSS) and the <ACK> `y`

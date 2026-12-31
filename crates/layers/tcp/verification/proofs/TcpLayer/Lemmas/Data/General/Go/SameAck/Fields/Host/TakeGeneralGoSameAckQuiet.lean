@@ -274,7 +274,7 @@ theorem take_general_go_same_ack_quiet
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
-    {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival}
@@ -299,7 +299,7 @@ theorem take_general_go_same_ack_quiet
     -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
     (hroute : ∀ offers, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ce offers =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes (TcpEffect.ceOf traffic) offers =
         arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
@@ -402,7 +402,7 @@ theorem take_general_go_same_ack_quiet
       let t := r.clock l now
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
-      Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
+      TcpEffect.takeGeneral mem s netR bytes sy traffic now deviceMtu = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ =
         ok (some (TcpEffect.waitedRow c')) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧

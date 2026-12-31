@@ -21,7 +21,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 /-! # A bad ACK on a SYN-RECEIVED row is a row that would owe a reset
 
-`Tcp.take_general` checks `row_would_owe_reset` before the row takes the
+`TcpEffect.takeGeneral` checks `row_would_owe_reset` before the row takes the
 segment: with the reset ring full and the answer `true` the segment is not
 taken (`Untaken`). For a SYN-RECEIVED row the check is the RFC 9293
 §3.10.7.4 fifth-check range for a reset (<ACK> on, <RST> off, SEG.ACK lifted

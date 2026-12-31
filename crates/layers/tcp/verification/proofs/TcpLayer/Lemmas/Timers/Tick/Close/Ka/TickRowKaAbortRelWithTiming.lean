@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Conn.ResetTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -655,7 +656,7 @@ theorem tick_row_ka_abort_rel_with_timing
     refine
       { source := hnet_info.local_address
         destination := hnet_info.remote_address
-        diffserv := ?_
+        tos := ?_
         ttl := ?_
         source_port := ?_
         destination_port := ?_
@@ -670,8 +671,8 @@ theorem tick_row_ka_abort_rel_with_timing
         dont_fragment := ?_
         ect := ?_
         encodes := ?_ }
-    · change (row.settings.tos &&& 252#u8).val / 4 = diffservNow tcpEndpointConfig (entries inc.log)
-      rw [hds]; exact tos_mask_div4 row.settings.tos
+    · change (row.settings.tos &&& 252#u8).val = 4 * diffservNow tcpEndpointConfig (entries inc.log)
+      rw [hds]; exact TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask row.settings.tos
     · intro v hv
       change row.settings.hop_limit = some v at hv
       change v.val = ttlNow tcpEndpointConfig (entries inc.log)
@@ -692,23 +693,7 @@ theorem tick_row_ka_abort_rel_with_timing
       rw [hnet_eq]; rfl
     · rfl
     · change false = (((row.settings.tos &&& 252#u8).val % 4 == 2) || ((row.settings.tos &&& 252#u8).val % 4 == 1))
-      have h0 : (row.settings.tos &&& 252#u8).val % 4 = 0 := by
-        let a : BitVec 8 := row.tos.bv
-        let b : BitVec 8 := (252#u8).bv
-        let c : BitVec 8 := (3#u8).bv
-        have h1 : (a &&& b) &&& c = 0#8 := by
-          rw [BitVec.and_assoc]
-          have : b &&& c = 0#8 := by decide
-          rw [this, BitVec.and_zero]
-        have h2 : ((a &&& b) &&& c).toNat = 0 := by rw [h1]; rfl
-        rw [BitVec.toNat_and] at h2
-        have hc3 : c.toNat = 3 := by decide
-        rw [hc3] at h2
-        have h3 : (a &&& b).toNat &&& 3 = (a &&& b).toNat % 4 := by
-          simpa using (Nat.and_two_pow_sub_one_eq_mod (a &&& b).toNat 2)
-        change (a &&& b).toNat % 4 = 0
-        rw [← h3]; exact h2
-      rw [h0]; rfl
+      rw [TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4]; rfl
     · have h1 := abortRstTx_encodes net inc.pair.localSocket.port inc.pair.remoteSocket.port
         (emptySeq inc.agreed inc.proto) now.val ts_opt
       change Encodes net tx.seg tx.bytes at h1

@@ -591,9 +591,9 @@ theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
 /-- The take's answer after the clock, tick and re-entered take, as one
 step on the original host. -/
 theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {sy : Syns} {ce : Bool} {effective : U64} {i' : Usize}
+    {bytes : Slice U8} {sy : Syns} {traffic : U8} {effective : U64} {i' : Usize}
     {L0 E1 P es' : List (CallsEv Msg)} {h : List LayerEv} {b : Bl} {t τ1 τ2 : Nat}
-    (htake : Tcp.take_general mem base net bytes sy ce effective = ok (.Row i', A))
+    (htake : TcpEffect.takeGeneral mem base net bytes sy traffic effective deviceMtu = ok (.Row i', A))
     (obs : TcpObsEq mem A A')
     (relA : TcpTopRel mem laws config key cookieKey deviceMtu A' (((L0 ++ E1) ++ P) ++ es') (h ++ [.below b]))
     (at1 : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At τ1 E1)
@@ -603,7 +603,7 @@ theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.s
     (atA : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At τ2 es')
     (onA : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) ((L0 ++ E1) ++ P) es' τ2 τ2)
     (h1 : τ1 = t) (h2 : τ2 = t) :
-    ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
+    ∃ i after es, TcpEffect.takeGeneral mem base net bytes sy traffic effective deviceMtu = ok (.Row i, after) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu after (L0 ++ es) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) L0 es t t := by

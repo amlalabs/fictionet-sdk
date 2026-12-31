@@ -44,11 +44,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveFinTake
 
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerArrive (ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
-/-! ## `Tcp.take_general` for a segment selecting an open row -/
+/-! ## `TcpEffect.takeGeneral` for a segment selecting an open row -/
 
 -- The names `take_row_proof` (TcpLayerTopHandshakeTakeRow) uses.
 theorem seg_stamps_none (sg : arrive.Seg) (h : sg.stamps = none) :
@@ -65,12 +65,12 @@ theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `Tcp.take_general` for a segment selecting a Established row: the host after it holds the row `arrive_row_with`
+/-- `TcpEffect.takeGeneral` for a segment selecting a Established row: the host after it holds the row `arrive_row_with_mtu`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_established_spec (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_established_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
@@ -88,15 +88,15 @@ theorem take_general_established_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
-    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+    TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
-/-- `Tcp.take_general` for a segment selecting a FinWait1 row: the host after it holds the row `arrive_row_with`
+/-- `TcpEffect.takeGeneral` for a segment selecting a FinWait1 row: the host after it holds the row `arrive_row_with_mtu`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_finWait1_spec (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_finWait1_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
@@ -114,15 +114,15 @@ theorem take_general_finWait1_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
-    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+    TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
-/-- `Tcp.take_general` for a segment selecting a FinWait2 row: the host after it holds the row `arrive_row_with`
+/-- `TcpEffect.takeGeneral` for a segment selecting a FinWait2 row: the host after it holds the row `arrive_row_with_mtu`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_finWait2_spec (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_finWait2_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
@@ -140,7 +140,7 @@ theorem take_general_finWait2_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
-    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+    TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
 section conn

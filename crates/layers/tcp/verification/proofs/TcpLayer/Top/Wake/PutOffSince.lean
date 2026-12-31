@@ -37,7 +37,7 @@ theorem OwedFromPutOff.connection (kept : OwedFromPutOff mem t P mid s) (all : P
 
 /-- The first reset on the record carries `P`, or was put off at `mid`, if every reset that `mid` owed was. -/
 theorem OwedFromPutOff.first_reset (kept : OwedFromPutOff mem t P mid s) (all : mid.owed_len.val ≤ (TcpEffect.chosenOwed mid).val)
-    (plain : PlainHost mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {st : OwedState}
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {st : OwedState}
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     (∃ network tos, GoesOver network tos q ∧ P network tos) ∨
@@ -47,7 +47,7 @@ theorem OwedFromPutOff.first_reset (kept : OwedFromPutOff mem t P mid s) (all : 
   obtain ⟨owed, _, _, _, native, -, -⟩ := rel.first_reply_of_nonempty (some_.trans_le kept.ring.longer)
   have since := (ite_eq_left some_).mp (kept.ring.items _ ((owedLaw laws).as_ref s.owed) 0 native.1 owed
     ((owedNth_iff (owedLaw laws)).mp native.nth))
-  exact .inr ⟨owed, rel.first_reply_path native (plain.owed _ native.owes).1 state first, 0, some_.trans_le all, since, nofun⟩
+  exact .inr ⟨owed, rel.first_reply_path native state first, 0, some_.trans_le all, since, nofun⟩
 
 #print axioms OwedFromPutOff.connection
 #print axioms OwedFromPutOff.first_reset

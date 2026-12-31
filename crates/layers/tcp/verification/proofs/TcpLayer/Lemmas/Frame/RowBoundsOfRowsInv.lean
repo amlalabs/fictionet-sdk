@@ -99,9 +99,9 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     exact k h
   case orphan_release =>
     obtain ⟨suffix, logEq⟩ := hk .pfx (by decide)
-    intro four notTw hasFin released
+    intro four hasFin released
     rw [logEq]
-    exact (h four notTw hasFin released).append rfl
+    exact (h four hasFin released).append rfl
   case early_last_newest =>
     have k := hk .newest (by decide)
     simp only [Obs.KeptTo, keptOf] at k

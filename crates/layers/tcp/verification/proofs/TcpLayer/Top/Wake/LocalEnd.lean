@@ -278,9 +278,9 @@ private theorem owedFrom_origin : ∀ {st₀ st : OwedState} {es : List (CallsEv
     owedFrom st₀ es = some st → q ∈ st.replies ++ st.aborts.map Prod.snd →
       q ∈ st₀.replies ++ st₀.aborts.map Prod.snd ∨
       match q with
-      | .reply a r bs => ∃ t, .closed t a (some (r, bs)) ∈ toHostLog es ∨
+      | .reply a diffserv r bs => ∃ t, .closed t a (some (r, bs)) ∈ toHostLog es ∨
           (∃ nm, .listen t nm a (some (r, bs)) ∈ toHostLog es) ∨
-          .cookie t a (r, bs) ∈ toHostLog es
+          .cookie t a diffserv (r, bs) ∈ toHostLog es
       | .conn src _ _ _ => ∃ nm pair, pair.localSocket.address = src ∧
           ((∃ x m, .conn nm ⟨some pair, none, .entry (.received x m)⟩ ∈ toHostLog es) ∨
            (∃ tx more, .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ ∈ toHostLog es))
@@ -315,7 +315,7 @@ private theorem owedFrom_origin : ∀ {st₀ st : OwedState} {es : List (CallsEv
             · obtain rfl := List.mem_singleton.mp added
               exact .inr ⟨t, .inr (.inl ⟨nm, List.mem_cons_self⟩)⟩
           · exact .inl (List.mem_append_right _ inA)
-        | cookieOwe t a r bs =>
+        | cookieOwe t a diffserv r bs =>
           cases step
           rcases List.mem_append.mp fromStep with inR | inA
           · rcases List.mem_append.mp inR with old | added
@@ -363,7 +363,7 @@ private theorem owedFrom_origin : ∀ {st₀ st : OwedState} {es : List (CallsEv
                 exact .inl (List.mem_append_right _ (List.mem_map.mpr ⟨p, List.mem_of_find?_eq_some found, rfl⟩))
             · obtain ⟨x, inErase, rfl⟩ := List.mem_map.mp inA
               exact .inl (List.mem_append_right _ (List.mem_map.mpr ⟨x, eraseFirstAbort_subset nm st₀.aborts x inErase, rfl⟩))
-        | sendReply _ _ _ _ | unsentReply _ _ _ _ _ | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ =>
+        | sendReply _ _ _ _ _ | unsentReply _ _ _ _ _ _ | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep] at step
           split at step
           · rename_i taken
@@ -389,7 +389,7 @@ private theorem owedFrom_origin : ∀ {st₀ st : OwedState} {es : List (CallsEv
           exact .inl fromStep
       · refine .inr ?_
         cases q with
-        | reply a r bs =>
+        | reply a diffserv r bs =>
           obtain ⟨t, closed | ⟨nm, listen⟩ | cookie⟩ := later
           · exact ⟨t, .inl (mem_toHostLog_tail closed)⟩
           · exact ⟨t, .inr (.inl ⟨nm, mem_toHostLog_tail listen⟩)⟩
@@ -399,13 +399,13 @@ private theorem owedFrom_origin : ∀ {st₀ st : OwedState} {es : List (CallsEv
           · exact ⟨nm, pair, rfl, .inl ⟨x, m, mem_toHostLog_tail got⟩⟩
           · exact ⟨nm, pair, rfl, .inr ⟨tx', more', mem_toHostLog_tail sent⟩⟩
 
-/-- The local address of any reset that TCP owes is one that an active OPEN on TCP's record
+/-- The local address of any reset that TCP owed after some first part of its record is one that an active OPEN on TCP's record
 names, or the destination of a unicast datagram that IP handed up (RFC 9293 3.10.7.1 and 3.9.2.3). -/
 theorem TcpRel.owed_local_end
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {st : OwedState} (owed : owedState (project l) = some st)
+    {past later : List (CallsEv Msg)} (cut : project l = past ++ later) {st : OwedState} (owed : owedState past = some st)
     {q : QueuedReply} (inside : q ∈ st.replies ++ st.aborts.map Prod.snd) :
-    let local_ := match q with | .reply a _ _ => a.destination | .conn source _ _ _ => source
+    let local_ := match q with | .reply a _ _ _ => a.destination | .conn source _ _ _ => source
     (∃ id, ∃ x ∈ subLog id (toHostLog (project l)), ∃ port remote t b route,
       x.opens = some (.active port remote) ∧
       x.ev = .entry (.user t (.openActive (some local_) b route))) ∨
@@ -415,10 +415,12 @@ theorem TcpRel.owed_local_end
   obtain ⟨_, base, -⟩ := rel.2
   obtain ⟨_, own, rows, -⟩ := base.witness
   have origin := (owedFrom_origin owed inside).resolve_left (by simp [OwedState.empty])
+  have onRecord {e} (there : e ∈ toHostLog past) : e ∈ toHostLog (project l) := by
+    rw [cut, toHostLog_append]; exact List.mem_append_left _ there
   cases q with
-  | reply a r bs =>
+  | reply a diffserv r bs =>
     right
-    obtain ⟨t, evMem | ⟨nm, evMem⟩ | evMem⟩ := origin
+    obtain ⟨t, evMem | ⟨nm, evMem⟩ | evMem⟩ := origin <;> replace evMem := onRecord evMem
     · obtain ⟨idx, atLog⟩ := List.mem_iff_getElem?.mp evMem
       have rule := own.2.1 idx _ atLog
       obtain ⟨-, -, -, -, -, closedOk⟩ := rule
@@ -459,8 +461,9 @@ theorem TcpRel.owed_local_end
       exact ⟨number, datagram, memH, dst, deliv notBcast⟩
   | conn src _ _ _ =>
     obtain ⟨nm, pair, rfl, ⟨x, m, got⟩ | ⟨tx', more', sent⟩⟩ := origin
-    · exact .inr (unicast_of_received rel own (mem_subLog_of_entry got) rfl rfl)
-    · have named : nm ∈ names (toHostLog (project l)) := mem_names_of_conn_mem sent
+    · exact .inr (unicast_of_received rel own (mem_subLog_of_entry (onRecord got)) rfl rfl)
+    · replace sent := onRecord sent
+      have named : nm ∈ names (toHostLog (project l)) := mem_names_of_conn_mem sent
       have record := own.1 nm named
       obtain ⟨i, atSub⟩ := List.mem_iff_getElem?.mp (mem_subLog_of_entry sent)
       obtain ⟨c, inc, tag⟩ := record.tagAt atSub

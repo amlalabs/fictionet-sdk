@@ -511,7 +511,8 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
     row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-    row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
+    row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs ∧
+    row.settings.listener_tos.val = 4 * listenerDiffserv (entries inc.log)
   | .retrans_sync => HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -646,7 +647,7 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
   | .unacked_rx_le => UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
   | .stream_closed => StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log)
   | .early_last_newest => EarlyLastNewest lwE row inc
-  | .orphan_release => HasFourTuple row.state → row.state ≠ .TimeWait →
+  | .orphan_release => HasFourTuple row.state →
     row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log)
   | .ka_owed_rxs_due => HasFourTuple row.state →
       row.keep_alive_owed = conn.KeepAlive.Owed →

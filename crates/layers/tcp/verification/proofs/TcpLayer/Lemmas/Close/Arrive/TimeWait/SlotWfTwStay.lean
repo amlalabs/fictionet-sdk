@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.TwBranchEnv
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
@@ -417,7 +417,7 @@ theorem slotWf_tw_stay
     .of_four (by rw [hstay.state]; trivial),
     by rw [hstay.retrans, hstay.send_una, hstay.send_max]; exact hwf0.deferred_first⟩
 
-/-- The segment `decode_received` accepts: what `Tcp.take_general` decodes, read as the RFC
+/-- The segment `decode_received` accepts: what `TcpEffect.takeGeneral` decodes, read as the RFC
 segment the octets are received as (`decode_received_rfc_with_options`), with the fields
 `arrive.seg_of` copies. -/
 theorem decode_received_seg_facts {net : fictionet_proto_tcp.segment.Network}

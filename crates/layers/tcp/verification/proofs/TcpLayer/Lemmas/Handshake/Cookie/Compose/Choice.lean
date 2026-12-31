@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Host2.React
 /-!
 # The record's entries of a seated cookie confirmation
 
-RFC 4987 §3.6: one `take_general` seats the connection a cookie <ACK>
+RFC 4987 §3.6: one `takeGeneral` seats the connection a cookie <ACK>
 confirms and takes the <ACK> on it. The record of the LISTEN row logs the
 rebuilt <SYN>, the rebuilt <SYN,ACK>, the <ACK> and the <ACK>'s reactions.
 This file names those entries, as the composed step chooses them:

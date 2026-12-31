@@ -89,7 +89,7 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
       AdvanceUnaFlightPost iR iM eR eM x d ack ∧
-      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) ∧
+      TcpEffect.named d = TcpEffect.named x ∧
       d.incarnation.retrans.una_since = x.now ∧ d.incarnation.timers.persist = x.incarnation.timers.persist := by
   let base (sendBuf : ring.Ring B) := TcpEffect.advanceUnaBase x ack sendBuf
   have handshake {issNext : U64} {sendBuf : ring.Ring B} {row : conn.Conn B E}
@@ -124,13 +124,13 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       row.incarnation.recv = x.incarnation.recv ∧ row.incarnation.state = x.incarnation.state ∧
         ackReceiveStorage full row = ackReceiveStorage full x ∧
         AdvanceUnaFlightPost iR iM eR eM x row ack ∧
-        (row.generation.val, row.incarnation.wait_v6, row.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) ∧
+        TcpEffect.named row = TcpEffect.named x ∧
         row.incarnation.retrans.una_since = x.now ∧ row.incarnation.timers.persist = x.incarnation.timers.persist := by
     obtain ⟨pending, stored⟩ := tracked
     have storedBuffer : row.send_buffer = sendBuf := frame.sendBuffer
     have flightNow : row.flight = stored := frame.flight
     have owesNow : row.owes = (if pending then true else x.owes) := frame.owes
-    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_, frame.waiter, frame.unaSince, frame.persist⟩
+    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_, frame.named, frame.unaSince, frame.persist⟩
     have iss := congrArg conn.Sending.iss frame.send
     have una := congrArg conn.Sending.una frame.send
     have max := congrArg conn.Sending.max frame.send
@@ -179,10 +179,10 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
         inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ set _ step)
       exact finish timerFrame issNext startRun endRun acked buffer flightAck
 
-theorem advance_una_inner_waiter (row next : conn.Conn B E) (ack : U64)
+theorem advance_una_inner_named (row next : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)
     (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next) :
-    (next.generation.val, next.incarnation.wait_v6, next.orphaned) = (row.generation.val, row.incarnation.wait_v6, row.orphaned) := by
+    TcpEffect.named next = TcpEffect.named row := by
   obtain ⟨_, _, _, _, waiter, _⟩ :=
     advance_una_inner_reads iR iM eR eM row next ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
   exact waiter
@@ -292,11 +292,11 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
-      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
+      TcpEffect.named d = TcpEffect.named x := by
   let frame := fun y : conn.Conn B E =>
     y.incarnation.recv = x.incarnation.recv ∧ y.incarnation.state = x.incarnation.state ∧ y.incarnation.send.una = x.incarnation.send.una ∧
       ackReceiveStorage full y = ackReceiveStorage full x ∧
-      (y.generation.val, y.incarnation.wait_v6, y.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned)
+      TcpEffect.named y = TcpEffect.named x
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -349,7 +349,7 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (seg : arrive.Seg)
           have kept := clear_limited_storage_frame iR iM eR eM full _ cleared clearedRun
           exact ⟨kept.recv.trans creditFrame.1, kept.state.trans creditFrame.2.1,
             by rw [kept.send]; exact creditFrame.2.2.1,
-            kept.receiveStorage.trans creditFrame.2.2.2.1, kept.waiter.trans creditFrame.2.2.2.2⟩
+            kept.receiveStorage.trans creditFrame.2.2.2.1, kept.named.trans creditFrame.2.2.2.2⟩
         obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have preparedFrame : frame prepared := by
           split at preparedRun
@@ -398,9 +398,9 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (seg : arrive.Seg)
     · rw [← ok_inj h]
       exact thirdFrame
 
-theorem duplicate_waiter (x d : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool)
+theorem duplicate_named (x d : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool)
     (run : arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack = ok d) :
-    (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) :=
+    TcpEffect.named d = TcpEffect.named x :=
   (duplicate_receive_frame iR iM eR eM true x d seg eceBlock newSack run).2.2.2.2
 
 theorem duplicate_frame (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)

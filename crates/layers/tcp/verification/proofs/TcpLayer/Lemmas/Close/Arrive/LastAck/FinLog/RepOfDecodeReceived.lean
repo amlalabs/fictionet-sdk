@@ -54,7 +54,7 @@ parameter discharged internally).
   closed row's endpoint log (choosing any valid `ReceiveRttWitness` when one
   exists, and a zero congestion record `⟨0, 0, 0⟩` when `repairs a tr x = true`).
 * `lastAck_finAckedLog`: constructs `x : Rx` and `rsE : List (Entry Msg)` and
-  proves `FinAckedLog config.receive_bytes key net dst inc x rsE`.
+  proves `FinAckedLog config.receive_bytes key net dst diffserv inc x rsE`.
 * `lastAck_fin_acked_closed`: proves `ArriveObl` for the quiet `LAST-ACK`
   FIN-acked arrival without any external `log` hypothesis.
 -/

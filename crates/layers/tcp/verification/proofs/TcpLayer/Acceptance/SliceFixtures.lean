@@ -111,7 +111,7 @@ def defSettings : conn.Settings :=
   { nagle := .On, r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
     keep_alive_intvl_ms := conn.TCP_KEEPALIVE_INTVL_MS, keep_alive_probes := conn.TCP_KEEPALIVE_PROBES,
     fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
-    reports := .Off, tos := 0#u8, hop_limit := none, offer_timestamps := false,
+    reports := .Off, tos := 0#u8, listener_tos := 0#u8, hop_limit := none, offer_timestamps := false,
     offer_ecn := .Off, ack_delay_ms := 0#u64, algorithm := .Reno,
     challenge_limit := 0#u32, challenge_interval_ms := 1000#u64 }
 

@@ -574,7 +574,8 @@ theorem RowMatchesIncButKarn.settings_reads (h : RowMatchesIncButKarn deviceMtu 
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-      row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs :=
+      row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs ∧
+      row.settings.listener_tos.val = 4 * listenerDiffserv (entries inc.log) :=
   h .settings_reads (by decide)
 
 theorem RowMatchesIncButKarn.retrans_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
@@ -762,7 +763,7 @@ theorem RowMatchesIncButKarn.early_last_newest (h : RowMatchesIncButKarn deviceM
   h .early_last_newest (by decide)
 
 theorem RowMatchesIncButKarn.orphan_release (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
-    HasFourTuple row.state → row.state ≠ .TimeWait →
+    HasFourTuple row.state →
       row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log) :=
   h .orphan_release (by decide)
 

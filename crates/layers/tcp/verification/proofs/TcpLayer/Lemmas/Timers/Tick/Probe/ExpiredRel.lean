@@ -287,7 +287,8 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
         DueInv deviceMtu mem laws s' cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := es.map (tickTag inc.pair))
-      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => by
+        rcases rowProbeEntries_plain member with rfl | rfl | rfl <;> rfl)
       (quiet := fun e found => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp found
         exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)

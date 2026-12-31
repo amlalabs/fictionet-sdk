@@ -566,6 +566,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
   have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
       (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
+    (unanswered := (TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member =>
+      TcpLayerTopTimersTickCloseLog.closeEntry_unanswered (hE e member)).unanswered)
     (paws := have used := hRows.paws_used.of_last hnm hcs; ⟨used, used⟩)
     (sends := ⟨by
         rw [endProto]

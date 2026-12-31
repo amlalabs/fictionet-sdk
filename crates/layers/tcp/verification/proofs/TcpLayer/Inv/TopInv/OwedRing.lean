@@ -40,15 +40,18 @@ structure OwedRing (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwe
   start_lt : s.owed_start.val < (lw.view s.owed).length
   len_le : s.owed_len.val ≤ (lw.view s.owed).length
 
+/-- The path a reply takes: its two addresses and its type of service. -/
+def pathOf (reply : Owed) : fictionet_proto_tcp.segment.Network × U8 := (reply.ends.network, reply.tos)
+
 /-- `reply` is the first owed reply that was not deferred, and no earlier one
-goes to its remote address. -/
+takes its path. -/
 structure ChosenReply (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst) (s : Tcp M Bf Rn Rw Ow) (reply : Owed) :
     Prop where
   below : (TcpEffect.chosenOwed s).val < s.owed_len.val
   read : owedAt lw s (TcpEffect.chosenOwed s).val = some reply
   alone : ∀ earlier < (TcpEffect.chosenOwed s).val, ∀ other, owedAt lw s earlier = some other →
-    TcpLayerTop.remoteAddrOf other.ends.network ≠ TcpLayerTop.remoteAddrOf reply.ends.network
+    pathOf other ≠ pathOf reply
 
 /-- A place below the ring's size holds a reply. -/
 theorem OwedRing.some (ring : OwedRing lw s)

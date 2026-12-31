@@ -60,7 +60,7 @@ import TcpLayer.Lemmas.Data.General.Go.Adv.Row.AckAllowanceSyncReact
 
 /-! # The same-ACK slice with its open fields named (`TcpLayerTopDataGeneralGoSameAck`)
 
-Two `RowMatchesInc` fields of the processed row of `Tcp.take_general` on an
+Two `RowMatchesInc` fields of the processed row of `TcpEffect.takeGeneral` on an
 ESTABLISHED row whose segment acknowledges SND.UNA, proved from the
 translated code; `TcpLayerTopDataGeneralGoSameAckFields` uses them in the
 host steps.

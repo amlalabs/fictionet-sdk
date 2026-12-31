@@ -25,13 +25,13 @@ namespace fictionet_layer_tcp.Counted
 theorem Tcp.take_general_looked.work {M Bf Rn Rw Ow : Type}
     (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns)
-    (ce : Bool) (now : Std.U64) (mtu : Std.U32) (looked : Lookup)
+    (traffic : U8) (now : Std.U64) (mtu : Std.U32) (looked : Lookup)
     (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
     (hL : bytes.length ≤ L) :
-    Bounded (Tcp.take_general_looked memoryMemoryInst self network bytes syns ce now mtu looked)
+    Bounded (Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic now mtu looked)
       (9 * bytes.length + 15 * n.val + 3 * K + 2000) := by
   have dec := fictionet_proto_tcp.Counted.segment.decode_received.work
   unfold fictionet_proto_tcp.Counted.segment.decodeWork at dec

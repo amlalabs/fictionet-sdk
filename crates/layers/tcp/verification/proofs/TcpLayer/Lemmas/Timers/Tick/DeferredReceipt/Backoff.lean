@@ -880,7 +880,7 @@ theorem deferred_backoff_branch
       (timer := by rw [hentriesB]; exact TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (hsilent e he).2.1)
-      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => TcpLayerTopTimersTickCloseLog.closeEntry_unanswered (hE e member))
       (stillReopen := fun _ => hwf.reopen)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         rw [hentriesB]

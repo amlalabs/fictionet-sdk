@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Inv.Slots
 /-!
 # `NotBeforeInv` and `DueInv` after a seated cookie confirmation
 
-One `take_general` seats a cookie connection on the LISTEN row `row` in slot
+One `takeGeneral` seats a cookie connection on the LISTEN row `row` in slot
 `at_` and takes its confirming <ACK> (RFC 4987 §3.6). The slot holds the
 final row `c'` (ESTABLISHED, nothing outstanding, its ACK owed), the record
 `nm` of the slot keeps its name and its last log becomes the cookie open's

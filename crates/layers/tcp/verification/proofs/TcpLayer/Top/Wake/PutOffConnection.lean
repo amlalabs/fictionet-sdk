@@ -7,6 +7,7 @@ import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.TimedOut
 import TcpLayer.Top.Wake.PutOff
+import TcpLayer.Effect.Conn.ResetTos
 
 /-! # A connection that is put off, on its record
 
@@ -87,7 +88,7 @@ theorem PutOffOnly.connection_row (all : PutOffOnly mem s.clock.val Q s)
   refine ⟨i, row, slot, rfl, paired, ?_, ?_, ?_, holds⟩
   · rw [pair]; exact (addresses_of_ends row.incarnation.ends).1
   · rw [pair]; exact (addresses_of_ends row.incarnation.ends).2
-  · rw [← diffservNow_record called, diffservNow, ← octet, ← TcpLayerTopHandshakeStatusSet.tos_mask_div4]
+  · rw [← diffservNow_record called, diffservNow, ← octet, ← TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_div4]
     unfold rowTos
     exact (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero (TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 _))).symm
 

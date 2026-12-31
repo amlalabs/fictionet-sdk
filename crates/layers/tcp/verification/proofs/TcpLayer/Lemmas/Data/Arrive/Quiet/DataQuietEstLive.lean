@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Total
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
@@ -80,7 +80,7 @@ open TcpLayerTopCloseArriveClosingGo
 open TcpLayerTopCloseArrivePeerFin
   (open_data_state_ne open_data_has_four_tuple open_data_sync_state
    open_data_open_with_state open_data_rowPhase open_data_ack_always_go
-   take_general_open_ticked take_general_open_ticked_closed arrivalClock_val)
+   take_general_open_ticked arrivalClock_val)
 open TcpLayerTopCloseArriveTotal (SyncState arrive_open_general_with_sync_total_spec)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopDataGeneralDefs
@@ -182,11 +182,11 @@ theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
       simp only [hsu, Bool.false_eq_true, ↓reduceIte]
       exact hgen
 
-/-! ## Section 4: Unified quiet `Tcp.take_general` step & `dataQuietEst` / `dataQuietOther` -/
+/-! ## Section 4: Unified quiet `TcpEffect.takeGeneral` step & `dataQuietEst` / `dataQuietOther` -/
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Unified quiet `Tcp.take_general` step for any `IsOpenDataState` row
+/-- Unified quiet `TcpEffect.takeGeneral` step for any `IsOpenDataState` row
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) with `FIN = false`. -/
 theorem dataQuiet_open_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -195,7 +195,7 @@ theorem dataQuiet_open_step
     (now effective : U64) (b : Bl)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (traffic : U8)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (_rel0 : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hb : b = .Upward (.Transport proto dg))
@@ -204,11 +204,13 @@ theorem dataQuiet_open_step
     (hd : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (unicast : DestinationUnicast b)
     (hsy : syns_of dg = ok sy)
-    (hce : TcpEffect.dgCe dg = ce)
+    (hce : dg.traffic_class = traffic)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu base
-      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) h)
+      (l ++ (if TcpEffect.ceOf traffic then [] else
+          [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) h)
     (hclk : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock
-      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)]))
+      (l ++ (if TcpEffect.ceOf traffic then [] else
+          [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)]))
       effective = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (target : TargetsRow mem base b at_ row false)
     (openRow : IsOpenDataState row.state)
@@ -226,13 +228,13 @@ theorem dataQuiet_open_step
         row'.incarnation.challenge.window_ms.val) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
-    let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
-    ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
+    let prelude : List (CallsEv Msg) := if TcpEffect.ceOf traffic then [] else [.clockTick t]
+    ∃ i after es, TcpEffect.takeGeneral mem base net bytes sy traffic effective deviceMtu = ok (.Row i, after) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r (l ++ prelude) es t t := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t : Nat := r.clock l now
-  let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
+  let prelude : List (CallsEv Msg) := if TcpEffect.ceOf traffic then [] else [.clockTick t]
   let L0 : List (CallsEv Msg) := l ++ prelude
   let now1 : U64 := arrivalClock base effective
   have hnow1_eff : now1 = effNow base effective := arrivalClock_eq_effNow base effective
@@ -242,7 +244,7 @@ theorem dataQuiet_open_step
   have hnow1_t : now1.val = t := by
     rw [hnow1_eq, rel.clock_inv.clock_eq]
     exact hclk
-  -- Unpack `TargetsRow` and align with `(proto, dg, src, dst, net, bytes, sy, ce)`
+  -- Unpack `TargetsRow` and align with `(proto, dg, src, dst, net, bytes, sy, (TcpEffect.ceOf traffic))`
   obtain ⟨proto', dg', src', dst', net', bytes', decoded, sy', hb', ha', hn', hd', hdec,
     hsy', hign, hfind, hslot, hfin_eq⟩ := target
   have hdg_eq : dg' = dg := by
@@ -258,9 +260,7 @@ theorem dataQuiet_open_step
   rw [hnet_eq, hbytes_eq] at hdec
   rw [hsy_eq, hnet_eq] at hign
   rw [hnet_eq] at hfind
-  have hce_dg : TcpEffect.dgCe dg = (dgCeBit dg) := ce_of_eq_dgCeBit ha hn
-  have hce_eq : ce = dgCeBit dg := hce.symm.trans hce_dg
-  subst hce_eq
+  subst hce
   obtain ⟨_, hlen_max, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
   obtain ⟨sg, hseg, -, -, hseg_fl, -, -, hseg_fit, hseg_text, -⟩ := seg_of_spec decoded bytes h4do
   have hign_seg : syn_ignored sg.flags sy net = ok false := by rw [hseg_fl]; exact hign
@@ -379,7 +379,7 @@ theorem dataQuiet_open_step
   obtain ⟨hrecv, hrep, hsr, hsrcp, hdstp⟩ := takeSeg_facts hdec hseg
   let segSpec : Segment := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   let arv : Arrival := dgArrival dg net segSpec
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have hloc_port : arv.segment.header.dstPort = inc.pair.localSocket.port := by
     rw [← hpair_eq]; change segSpec.header.dstPort = _; rw [hdstp]; unfold endsToPair; rw [hdp_eq]
   have hrem_port : arv.segment.header.srcPort = inc.pair.remoteSocket.port := by
@@ -398,14 +398,15 @@ theorem dataQuiet_open_step
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb ha hn, hdis_f⟩
-  have hce' : (if sackUsed row decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true →
+  have hce' : (if sackUsed row decoded sg (TcpEffect.ceOf dg.traffic_class) = true then TcpEffect.ceOf dg.traffic_class
+      else false) = true →
       arv.ce = true := by
     intro hc
-    change dgCeBit dg = true
+    change TcpEffect.ceOf dg.traffic_class = true
     split at hc
     · exact hc
     · exact absurd hc Bool.false_ne_true
-  -- Native run of `arrive_row_with` -> `arrive_open_with` -> `CloseRun`
+  -- Native run of `arrive_row_with_mtu` -> `arrive_open_with` -> `CloseRun`
   have htick : TcpLayerTopDataGeneralRowWith.rowTick
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -417,23 +418,23 @@ theorem dataQuiet_open_step
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 row0 base.key (micros := base.micros) decoded sg bytes net decoded.fields.source_port
-    decoded.fields.destination_port (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick
+    row0 row0 base.key (mtu := deviceMtu) (micros := base.micros) decoded sg bytes net decoded.fields.source_port
+    decoded.fields.destination_port (TcpEffect.ceOf dg.traffic_class) (TcpEffect.rowSynOffer row0 sg) now1 htick
     (open_data_open_with_state openRow)
   have hwf1b := slotWf_of_rowsInv hRows hslot1b
   have hsound1b := hRows.cold_mask_sound _ _ hslot1b
   have hsyn_est := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows hRows hslot1b
   obtain ⟨final, hopen_with, hrun⟩ :=
-    arrive_open_with_open_data_reduce_and_total row decoded sg bytes (dgCeBit dg) now1
+    arrive_open_with_open_data_reduce_and_total row decoded sg bytes (TcpEffect.ceOf dg.traffic_class) now1
       openRow hwf1b hsound1b env hsyn_est (by omega) (by omega)
-  have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key base.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
-      (TcpEffect.rowSynOffer row0 sg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf dg.traffic_class)
+      (TcpEffect.rowSynOffer row0 sg) now1 deviceMtu =
         ok (.None, TcpEffect.waitedRow final) := by
     rw [hrow, hopen_with, TcpEffect.thenWaits_ok]
-  -- `Tcp.take_general` clock & lookup setup on `base`
+  -- `TcpEffect.takeGeneral` clock & lookup setup on `base`
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
     rw [TcpLayerStepClock.step_clock_ite]
     dsimp only [now1, arrivalClock]
@@ -494,9 +495,9 @@ theorem dataQuiet_open_step
       (TcpEffect.finUnsent_none final (by subst hc'; rfl))
     rw [idle] at harr
     subst hc'
-    obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked_closed mem laws
-      base net bytes sy (dgCeBit dg) effective now1 hdec hseg hign_seg hfind1 hslot
-      openRow hclk_step hle quiet htw harr rfl
+    obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws
+      base net bytes sy dg.traffic_class effective now1 hdec hseg hign_seg hfind1 hslot
+      openRow hclk_step hle quiet htw harr
     let xR : Rx := TcpLayerTopDataGeneralRx.openRx row0 now1.val (tcpOcts bytes.val) arv .reset false
       rs.queued none
     have hb_read : tcpReading.below (downs h) (.record b) =
@@ -558,8 +559,8 @@ theorem dataQuiet_open_step
         final = TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt :=
       ⟨_, _, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws base net
-      bytes sy (dgCeBit dg) effective now1 hdec hseg hign_seg hfind1 hslot openRow hclk_step
-      hle quiet htw harr ⟨(open_data_state_ne openRow).1, (open_data_state_ne openRow).2.2.1⟩
+      bytes sy dg.traffic_class effective now1 hdec hseg hign_seg hfind1 hslot openRow hclk_step
+      hle quiet htw harr
     let xN : Rx := TcpLayerTopDataGeneralRx.openRxWithThrottle row0 now1.val (tcpOcts bytes.val) arv
       act ceHon rs.queued none throttled
     have hb_read : tcpReading.below (downs h) (.record b) =
@@ -728,8 +729,8 @@ theorem dataQuiet_open_step
       (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws base
-      net bytes sy (dgCeBit dg) effective now1 hdec hseg hign_seg hfind1 hslot
-      openRow hclk_step hle quiet htw harr ⟨hout.not_closed, hout.not_listen⟩
+      net bytes sy dg.traffic_class effective now1 hdec hseg hign_seg hfind1 hslot
+      openRow hclk_step hle quiet htw harr
     let after : Tcp M Bf Rn Rw Ow := { base with
       clock := now1
       rows := rows_final
@@ -781,34 +782,34 @@ theorem dataQuietEst_live
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey deviceMtu s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        src dst net bytes sy (ce : Bool) base effective at_ row,
+        src dst net bytes sy (traffic : U8) base effective at_ row,
         let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
         let t := r.clock l now
-        let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
+        let prelude : List (CallsEv Msg) := if TcpEffect.ceOf traffic then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
         network_of src dst = ok (some net) →
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
         DestinationUnicast b →
-        syns_of dg = ok sy → TcpEffect.dgCe dg = ce →
-        (if ce then base = s ∧ effective = now
+        syns_of dg = ok sy → dg.traffic_class = traffic →
+        (if TcpEffect.ceOf traffic then base = s ∧ effective = now
          else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
            effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
         TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → row.state = .Established →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
-        ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
+        ∃ i after es, TcpEffect.takeGeneral mem base net bytes sy traffic effective deviceMtu = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey deviceMtu after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  intro s l h now b rel0 proto dg src dst net bytes sy ce base effective at_ row _ _ _
+  intro s l h now b rel0 proto dg src dst net bytes sy traffic base effective at_ row _ _ _
     hb ha hn hd huni hsy hce _ rel hclk htarg hest hnotDue
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hest]
   obtain ⟨_, -, hRowsB, -, -⟩ := rel.witness
   have htarg0 := htarg
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := htarg0
   have hne := una_ne_iss_of_not_finWait1 hRowsB hslot hopen (by rw [hest]; decide)
-  exact dataQuiet_open_step now effective b proto dg src dst net bytes sy ce at_ row
+  exact dataQuiet_open_step now effective b proto dg src dst net bytes sy traffic at_ row
     rel0 hb ha hn hd huni hsy hce rel hclk htarg hopen hnotDue
     (dataQuietGoStep_of_inputs dataQuietGoInputs)
     (fun hu => absurd hu hne)

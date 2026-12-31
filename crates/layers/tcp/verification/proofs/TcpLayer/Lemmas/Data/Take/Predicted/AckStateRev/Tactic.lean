@@ -8,7 +8,7 @@ branch takes (`AckState`), each in a declaration of its own
 (`AckStateRev/SynReceived` and the others). `ack_state_rev` is that proof: it
 reads the take's answer as a run of `TakePredictedStateAckRun`
 (`Tcp.take_predicted_state_ack_effect`). A run that declines leaves the host
-`take_general` then runs from; a run that takes the ACK made the steps
+`takeGeneral` then runs from; a run that takes the ACK made the steps
 `arrive_open_general` makes (`ack_state_rev_finish`). `ack_state_rev_read`
 reads what such a run read: the header words, the row, the options and the
 checksum, as the arguments of `ack_state_route_rev` state them. The tactics
@@ -141,7 +141,7 @@ macro "ack_state_rev" : tactic => `(tactic| (
     exact ⟨rfl, h.2.1.trans hobs1.2.1, fun j => (h.2.2 j).trans (hobs1.2.2 j)⟩
   have fall : ∀ s2, TcpObsEq mem s2 s1 → Tcp.take_predicted_state_ack mem { s1 with rows := back (some row) } at_
       bytes now1 = ok (none, s2) →
-      ∃ s0 sg, TcpObsEq mem s0 s1 ∧ Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) ∧
+      ∃ s0 sg, TcpObsEq mem s0 s1 ∧ TcpEffect.takeGeneral mem s0 net bytes sy traffic now1 deviceMtu = ok (arr, sg) ∧
         TcpObsEq mem { sf with flows := sg.flows } sg := by
     intro s2 h2 hcall
     refine ⟨s2, sf, h2, ?_, TcpObsEq.refl mem sf⟩
@@ -186,7 +186,7 @@ macro "ack_state_rev" : tactic => `(tactic| (
     · cases hdrop
     rw [hsegs] at hu' hgen
     obtain rfl := ok_inj (hu'.symm.trans unsent_ok)
-    exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
+    exact ack_state_rev_finish mem laws hq net bytes sy traffic unmarked now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
       back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
       (owedAfter_waited (TcpLayerTopDataTakePredictedRow.tsAfter_waited hstill _) _) rfl hk_some hkv
   | taken_other _ header row_some rx_ok wake_ok test options lifted inside pc_ok total_eq sum_ok
@@ -195,6 +195,6 @@ macro "ack_state_rev" : tactic => `(tactic| (
     ack_state_rev_seg
     rcases hres' with ⟨hgo, -⟩ | ⟨-, hgen⟩
     · exact absurd hgo not_go
-    exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
+    exact ack_state_rev_finish mem laws hq net bytes sy traffic unmarked now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
       back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
       (waitedRow_still hstill rfl rfl rfl rfl rfl rfl rfl rfl) rfl hk_some hkv))

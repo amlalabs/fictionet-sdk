@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
 import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInv
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import FictionetLayerTcp
@@ -17,7 +17,6 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInvMtu
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -42,7 +41,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.FinishListenerAccept
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Prep.TargetsRowDispatchTcb
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRel
@@ -56,7 +55,7 @@ import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -87,6 +86,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.ReturnedListener
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Front.Step
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
@@ -231,121 +231,6 @@ theorem find_for_after_same_ends
           (matched_conn_ends_eq hcj hmc1)
       · exact hlj.2 slot current newSlot hmc1
 
-private def BoundMatches (b : conn.Bound) (net : fictionet_proto_tcp.segment.Network) : Prop :=
-  match b, net with
-  | .Any, _ => True
-  | .V4 a, .V4 _ d => a = d
-  | .V6 a, .V6 _ d => a = d
-  | _, _ => False
-
-private theorem bound_matches_net_of_local {B E : Type} {row : conn.Conn B E}
-    {net : fictionet_proto_tcp.segment.Network} {netI : TcpProtoSpec.Network}
-    (hbl : ∀ a, boundToAddr row.bound = some a → netI.localAddress = a)
-    (hloc : netI.localAddress =
-      (match row.ends.network with | .V4 l _ => .v4 l.bv | .V6 l _ => .v6 l.bv))
-    (hnetM : match row.ends.network, net with
-      | .V4 l r, .V4 s d => l = d ∧ r = s
-      | .V6 l r, .V6 s d => l = d ∧ r = s
-      | _, _ => False) :
-    BoundMatches row.bound net := by
-  unfold BoundMatches
-  cases hb : row.bound with
-  | Any => trivial
-  | V4 a =>
-    have ha : netI.localAddress = .v4 a.bv := hbl (.v4 a.bv) (by simp [boundToAddr, hb])
-    rw [hloc] at ha
-    cases hrn : row.ends.network with
-    | V4 l r =>
-      rw [hrn] at ha hnetM; dsimp only at ha
-      injection ha with hbv
-      have hl : l = a := (TcpLayerDispatch.bv32_inj l a).mp hbv
-      cases net with
-      | V4 src dst => exact hl.symm.trans hnetM.1
-      | V6 _ _ => exact False.elim hnetM
-    | V6 _ _ => rw [hrn] at ha; cases ha
-  | V6 a =>
-    have ha : netI.localAddress = .v6 a.bv := hbl (.v6 a.bv) (by simp [boundToAddr, hb])
-    rw [hloc] at ha
-    cases hrn : row.ends.network with
-    | V4 _ _ => rw [hrn] at ha; cases ha
-    | V6 l r =>
-      rw [hrn] at ha hnetM; dsimp only at ha
-      injection ha with hbv
-      have hl : l = a := (TcpLayerDispatch.bv128_inj l a).mp hbv
-      cases net with
-      | V4 _ _ => exact False.elim hnetM
-      | V6 src dst => exact hl.symm.trans hnetM.1
-
-/-- If an R2 passive return leaves slot `slot` in `LISTEN` (with the same
-`local_port` and `bound`), its row takes the segment on `after`: it listens on the
-segment's port and binding, and no row holds the segment's connection. (Another
-row may listen on the port too; `take_general` keeps the selected slot when the
-tick leaves it open.) -/
-theorem listenerTakes_after_return_listen
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {slot : Usize} {row current : conn.Conn Bf Rn}
-    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    (readsBefore : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rowsBefore : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (frame : TickFrame mem s after slot)
-    (oldSlot : SlotSome mem s slot row)
-    (oldSr : row.state = .SynReceived) (oldPassive : row.opened = conn.Opened.Passive)
-    (newSlot : SlotSome mem after slot current) (newListen : current.state = .Listen)
-    (samePort : current.ends.local_port = row.ends.local_port)
-    (sameBound : current.bound = row.bound)
-    (before : Tcp.find_for mem s net sp dp = ok (some slot)) :
-    TcpLayerTopHandshakeSpecs.ListenerTakes mem after current net sp dp := by
-  have oldFour : HasFourTuple row.state := by rw [oldSr]; trivial
-  have oldSlot' := oldSlot
-  obtain ⟨count, countRead, _, _⟩ := oldSlot'
-  obtain ⟨res0, hres0, hsome0, _⟩ :=
-    TcpLayerTopHandshakeSpecs.find_for_spec laws.rows s count countRead net sp dp
-  rw [before] at hres0
-  obtain rfl := (Result.ok_injective hres0).symm
-  obtain ⟨r0, hs0, hm0⟩ := hsome0 slot rfl
-  obtain rfl := (slot_row_eq hs0 oldSlot).symm
-  have hmc0 : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net sp dp := by
-    rcases hm0 with hc | hl
-    · exact hc
-    · rw [hl.1.1] at oldFour; exact False.elim oldFour
-  obtain ⟨inc, hlast, hrm, _⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsBefore oldSlot oldFour
-  have hmem : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? hlast
-  obtain ⟨netI, hnetI, _, htrace⟩ :=
-    (readsBefore.1 (slotRecordId slot row) hrm.in_names).2.2.2.2.2.2.2.2 inc hmem
-  have hopen := TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htrace
-  have hbl := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hrm oldSr oldPassive
-    netI (entries inc.log) (List.Sublist.refl _) hopen
-  have hpairEq := hrm.pair_eq oldFour
-  have hloc : netI.localAddress =
-      (match row.ends.network with | .V4 l _ => .v4 l.bv | .V6 l _ => .v6 l.bv) := by
-    rw [← hpairEq] at hnetI
-    unfold endsToPair at hnetI
-    cases hrn : row.ends.network with
-    | V4 l r =>
-      rw [hrn] at hnetI; dsimp only [HostForm.network] at hnetI
-      injection hnetI with hnetI; subst hnetI; rfl
-    | V6 l r =>
-      rw [hrn] at hnetI; dsimp only [HostForm.network] at hnetI
-      injection hnetI with hnetI; subst hnetI; rfl
-  have hbm : BoundMatches current.bound net := by
-    rw [sameBound]
-    exact bound_matches_net_of_local hbl hloc hmc0.2.2.2
-  have hml1 : TcpLayerTopHandshakeSpecs.MatchesPeerListen current net dp :=
-    ⟨newListen, by rw [samePort]; exact hmc0.2.1, hbm⟩
-  refine ⟨hml1, fun j other hsj hcj => ?_⟩
-  by_cases hji : j = slot
-  · subst hji
-    obtain rfl := slot_row_eq hsj newSlot
-    have four := hcj.1
-    rw [newListen] at four
-    exact four
-  · have hsj_before : SlotSome mem s j other := (frame.slotSome_iff_of_ne hji).mp hsj
-    exact rowsBefore.unique_tcb j slot other row hji hsj_before oldSlot hcj.1 oldFour
-      (matched_conn_ends_eq hcj hmc0)
-
 /-! ## Section 3: Universal open-tick lifters (`TakenArriveObl` and `0 < owed_len`) -/
 
 /-- Lift a `TakenArriveObl` on the open-ticked host `after` (at `eff`, log `l ++ events`)
@@ -357,7 +242,7 @@ theorem arriveObl_of_open_tick_taken
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {current : conn.Conn Bf Rn}
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
@@ -368,7 +253,7 @@ theorem arriveObl_of_open_tick_taken
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (_hseg_hdr : seg.header =
@@ -396,13 +281,13 @@ theorem arriveObl_of_open_tick_taken
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveObl mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
@@ -443,7 +328,7 @@ theorem arriveObl_of_open_tick_owed_pos
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {current : conn.Conn Bf Rn}
     (howed_pos : 0 < s.owed_len.val)
     (hprep : 0 < s.owed_len.val → OwesReply mem s now)
@@ -456,7 +341,7 @@ theorem arriveObl_of_open_tick_owed_pos
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (_hseg_hdr : seg.header =
@@ -484,7 +369,7 @@ theorem arriveObl_of_open_tick_owed_pos
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hcontrol :
       MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) (l ++ events)
@@ -495,7 +380,7 @@ theorem arriveObl_of_open_tick_owed_pos
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
@@ -544,7 +429,6 @@ theorem arriveObl_of_open_tick_owed_pos
 /-! ## Section 6: Case B — Post-tick open LISTEN row (`closed = false`) -/
 
 #print axioms find_for_after_same_ends
-#print axioms listenerTakes_after_return_listen
 #print axioms arriveObl_of_open_tick_taken
 #print axioms arriveObl_of_open_tick_owed_pos
 end TcpLayerTopHandshakeSynRecvDue

@@ -26,7 +26,7 @@ theorem cookie.Tcp.cookie_overflow.work {M : Type _} {Clause0_Buffer : Type _}
     (hc : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows =
       ok n) :
     Bounded (cookie.Tcp.cookie_overflow memoryMemoryInst self network decoded seg now mtu)
-      (n.val * (3 + bound_to_peer.cost) + 10 + ends_of.cost + conn.device_mss.cost +
+      (n.val * (2 + bound_to_peer.cost) + 10 + ends_of.cost + conn.device_mss.cost +
         Tcp.queue_owed.cost + fictionet_proto_tcp.Counted.segment.Summary.absent.cost +
         cookie.MSS_MASK.cost + cookie.mss_table.cost +
         2 * (100 + fictionet_core.Counted.siphash.fold_key.cost +

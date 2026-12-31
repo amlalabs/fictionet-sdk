@@ -81,7 +81,7 @@ theorem send_in_place_plus
     (fun r seen _ _ _ => by
       obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans seen))
       exact written)
-    read rfl rfl rfl rfl rfl
+    read rfl rfl rfl rfl
   exact ⟨es, named, .of_step after step records, timed, onTime⟩
 
 /-- The SEND that a live row refuses, on the row itself. -/

@@ -98,13 +98,13 @@ open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_f
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq)
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take_with_ce decode_received_ok_hdr_facts
+open TcpLayerTopCloseArriveUntaken (arrive_ready_of_take decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_ack_always_go
-  take_general_open_ticked take_general_open_ticked_closed fin_bit_u8_of_nat flags_fin_of_u8)
+  take_general_open_ticked fin_bit_u8_of_nat flags_fin_of_u8)
 open TcpLayerTopCloseArriveDuePlus (IsCloseOrOpenState)
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeArriveBase
@@ -746,9 +746,9 @@ theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
   conv_rhs => rw [← e1]
 
 theorem keep_observed_rows {before seen actual : Tcp M Bf Rn Rw Ow} {f : TcpLayerTopInv.FlowTable}
-    (kept : TcpLayerTopJoin.RowsKept mem before seen)
-    (obs : TcpObsEq mem { actual with flows := f } seen) : TcpLayerTopJoin.RowsKept mem before actual :=
-  kept.trans (.of_reads obs.2.1 fun j => .inl (obs.2.2 j))
+    {opens : conn.Ends → Prop} (kept : TcpLayerTopJoin.RowsKept mem before seen opens)
+    (obs : TcpObsEq mem { actual with flows := f } seen) : TcpLayerTopJoin.RowsKept mem before actual opens :=
+  kept.trans (TcpLayerTopJoin.RowsRel.of_reads (fun _ => .refl) obs.2.1 fun j => .inl (obs.2.2 j))
 
 theorem retiresWaits_of_observed_markers
     {before seen actual : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)} {f : TcpLayerTopInv.FlowTable}

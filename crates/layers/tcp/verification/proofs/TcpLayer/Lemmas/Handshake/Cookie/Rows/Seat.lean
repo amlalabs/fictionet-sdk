@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Frame.Host
 /-!
 # `RowsInv` after a seated cookie confirmation
 
-RFC 4987 §3.6: one `take_general` on host `s` (record logs `cs`, call log
+RFC 4987 §3.6: one `takeGeneral` on host `s` (record logs `cs`, call log
 `l`) seats a cookie connection on the LISTEN row `row` in slot `at_` (record
 `nm`) and takes its confirming <ACK> `y`. The host `s2` it leaves holds the
 final ESTABLISHED row `c'` in slot `at_`, every other slot as it was, the

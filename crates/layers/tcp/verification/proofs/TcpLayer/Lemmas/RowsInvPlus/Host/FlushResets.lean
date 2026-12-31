@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.FlushReset
 import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import TcpLayer.Lemmas.Tier1.RingAfterFlush
 import TcpLayer.Lemmas.Tier1.RowsAfterFlush
+import TcpLayer.Effect.Tcp.SameEnds
 
 /-! # The resets that leave before the SYN of an active OPEN go to the queue
 
@@ -40,7 +41,7 @@ theorem reset_first_spec (laws : TcpStorageLaws mem) (rows : Rw) (i at_ : Usize)
     rw [owes] at is; cases is
   | Owed e =>
     dsimp only
-    obtain ⟨b, run, is⟩ := TcpLayerTopHandshakeSpecs.same_ends_spec e ends
+    obtain ⟨b, run, is⟩ := TcpEffect.same_ends_spec e ends
     by_cases own : i = at_
     · rw [ite_eq_left own]
       exact ⟨true, rfl, fun _ => ⟨c, e, _, _, _, _, _, _, rfl, owes, .inl own⟩, fun _ => rfl⟩
@@ -51,6 +52,77 @@ theorem reset_first_spec (laws : TcpStorageLaws mem) (rows : Rw) (i at_ : Usize)
       rw [owes] at is
       cases is
       exact here.resolve_left own
+
+/-- No row owes a reset that goes before the SYN of `ends` from the place `at_`. -/
+def ResetsGone (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (ends : conn.Ends) : Prop :=
+  ∀ i, Tcp.reset_first mem s.rows i at_ ends = ok false
+
+theorem ResetsGone.own {s : Tcp M Bf Rn Rw Ow} (gone : ResetsGone mem s at_ ends) (laws : TcpStorageLaws mem) :
+    OwesNone mem s at_ := fun c read => by
+  obtain ⟨_, run, is⟩ := reset_first_spec laws s.rows at_ at_ ends
+  cases Library.ok_inj (run.symm.trans (gone at_))
+  cases owes : c.reset with
+  | None => rfl
+  | Owed => exact nomatch is.mpr ⟨c, _, _, _, _, _, _, _, read, owes, .inl rfl⟩
+
+theorem ResetsGone.pair {s : Tcp M Bf Rn Rw Ow} (gone : ResetsGone mem s at_ ends) (laws : TcpStorageLaws mem) {i : Usize}
+    {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) : TcpEffect.resetEnds row.reset ≠ some ends := fun named => by
+  obtain ⟨_, _, _, read⟩ := slot
+  obtain ⟨_, run, is⟩ := reset_first_spec laws s.rows i at_ ends
+  cases Library.ok_inj (run.symm.trans (gone i))
+  cases owes : row.reset with
+  | None => rw [owes] at named; cases named
+  | Owed => rw [owes] at named; exact nomatch is.mpr ⟨row, _, _, _, _, _, _, _, read, owes, .inr (Option.some.inj named)⟩
+
+private theorem not_first_of_none (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {i : Usize} (none_ : OwesNone mem s i) :
+    Tcp.reset_first mem s.rows i at_ ends = ok false := by
+  obtain ⟨b, run, is⟩ := reset_first_spec laws s.rows i at_ ends
+  cases b with
+  | false => exact run
+  | true =>
+    obtain ⟨c, _, _, _, _, _, _, _, read, owes, -⟩ := is.mp rfl
+    rw [none_ c read] at owes; cases owes
+
+private theorem not_first_taken (laws : TcpStorageLaws mem) {a b : Tcp M Bf Rn Rw Ow} {i : Usize} (step : ResetsTaken mem a b)
+    (before : Tcp.reset_first mem a.rows i at_ ends = ok false) : Tcp.reset_first mem b.rows i at_ ends = ok false := by
+  rcases step.row i with same | ⟨_, -, after⟩
+  · rw [← before]; simp only [Tcp.reset_first, same]
+  · exact not_first_of_none laws fun c read => by cases Library.ok_inj (after.symm.trans read); rfl
+
+private theorem gone_of_loop (laws : TcpStorageLaws mem) {count : Usize} (left : Nat) {s s' : Tcp M Bf Rn Rw Ow} {i : Usize}
+    (rest : count.val - i.val = left) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (run : Tcp.flush_resets_first_loop mem s at_ ends count i = ok s') : ResetsTaken mem s s' ∧
+      ∀ j : Usize, i.val ≤ j.val → Tcp.reset_first mem s'.rows j at_ ends = ok false := by
+  induction left generalizing s i with
+  | zero =>
+    have past : ¬ i < count := fun below => by have : i.val < count.val := below; omega
+    rw [Tcp.flush_resets_first_loop, ite_eq_right past] at run
+    obtain rfl := Library.ok_inj run
+    exact ⟨⟨rfl, rfl, fun _ => .inl rfl⟩, fun j after => not_first_of_none laws fun c read => by
+      cases Library.ok_inj ((laws.rows.2.2.1 s.rows count j counted (by omega)).symm.trans read)⟩
+  | succ left ih =>
+    have below : i.val < count.val := by omega
+    obtain ⟨b, first, -⟩ := reset_first_spec laws s.rows i at_ ends
+    obtain ⟨next, one, nextVal⟩ := Library.usize_add_ok i 1#usize (by simp; scalar_tac)
+    replace nextVal : next.val = i.val + 1 := by simpa using nextVal
+    rw [Tcp.flush_resets_first_loop, ite_eq_left (show i < count from below), first, bind_ok] at run
+    obtain ⟨mid, moved, run⟩ := Library.bind_ok_inv run
+    rw [one, bind_ok] at run
+    have step : ResetsTaken mem s mid ∧ Tcp.reset_first mem mid.rows i at_ ends = ok false := by
+      cases b with
+      | false => cases Library.ok_inj moved; exact ⟨⟨rfl, rfl, fun _ => .inl rfl⟩, first⟩
+      | true => exact (resetsTaken_of_flush laws moved).imp_right (not_first_of_none laws)
+    obtain ⟨taken, gone⟩ := ih (by omega) (step.1.count.trans counted) run
+    refine ⟨step.1.trans taken, fun j after => ?_⟩
+    by_cases here : i = j
+    · exact here ▸ not_first_taken laws taken step.2
+    · exact gone j (by have : i.val ≠ j.val := fun e => here (UScalar.eq_of_val_eq e); omega)
+
+/-- After `Tcp::flush_resets_first` no row owes one of those resets. -/
+theorem ResetsGone.of_flush (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    (run : Tcp.flush_resets_first mem s at_ ends = ok s') : ResetsGone mem s' at_ ends := by
+  obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
+  exact fun j => (gone_of_loop laws count.val (by simp) counted run).2 j (by simp)
 
 /-- The resets of the `left` places from `i` on that leave before the SYN. -/
 private def resetsFirstFrom (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
@@ -209,7 +281,6 @@ private theorem flush_loop_plus (left : Nat) {s : Tcp M Bf Rn Rw Ow} {l : List (
       ((owedLaw laws).view s.owed).length) :
     ∃ s', Tcp.flush_resets_first_loop mem { s with clock := eff } at_ ends count i = ok { s' with clock := eff } ∧
       eff.val = max s'.clock.val (callTime now) ∧ ResetsTaken mem s s' ∧
-      (i.val ≤ at_.val → at_.val < count.val → OwesNone mem s' at_) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ resetsFirstFrom mem s₀ at_ ends t left i.val) h ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l
         (resetsFirstFrom mem s₀ at_ ends t left i.val) t t ∧
@@ -218,7 +289,8 @@ private theorem flush_loop_plus (left : Nat) {s : Tcp M Bf Rn Rw Ow} {l : List (
   induction left generalizing s l i with
   | zero =>
     rw [Tcp.flush_resets_first_loop, ite_eq_right (show ¬ i < count from fun below => by have : i.val < count.val := below; omega)]
-    exact ⟨s, rfl, heff, ⟨rfl, rfl, fun _ => .inl rfl⟩, fun _ _ => by omega, by simpa [resetsFirstFrom] using H,
+    exact ⟨s, rfl, heff, ⟨rfl, rfl, fun _ => .inl rfl⟩,
+      by simpa [resetsFirstFrom] using H,
       fun fine => by simpa [resetsFirstFrom] using fine, by simpa [resetsFirstFrom] using clock⟩
   | succ left ih =>
     have below : i.val < count.val := by omega
@@ -233,16 +305,10 @@ private theorem flush_loop_plus (left : Nat) {s : Tcp M Bf Rn Rw Ow} {l : List (
     cases b with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, bind_ok, one] at room ⊢
-      obtain ⟨s', run, late, taken, own, H', fine, last⟩ := ih (i := next) (by omega) H heff clock counted
+      obtain ⟨s', run, late, taken, H', fine, last⟩ := ih (i := next) (by omega) H heff clock counted
         (fun j after => same j (by omega)) (by rw [nextVal]; exact room)
       rw [nextVal] at H' fine last
-      refine ⟨s', run, late, taken, fun from_ inside => ?_, H', fine, last⟩
-      by_cases here : i = at_
-      · refine taken.owesNone fun c read => ?_
-        cases owes : c.reset with
-        | None => rfl
-        | Owed => exact nomatch is.mpr ⟨c, _, _, _, _, _, _, _, here ▸ read, owes, .inl here⟩
-      · exact own (by have : i.val ≠ at_.val := fun e => here (UScalar.eq_of_val_eq e); omega) inside
+      exact ⟨s', run, late, taken, H', fine, last⟩
     | true =>
       obtain ⟨c, e, sq, tos, hop, tsP, tsV, tsE, read, owes, steps⟩ := reset_first_owes (t := t) laws first₀
       rw [← same i (Nat.le_refl _)] at read
@@ -265,23 +331,20 @@ private theorem flush_loop_plus (left : Nat) {s : Tcp M Bf Rn Rw Ow} {l : List (
         rw [TcpLayerTopHandshakeStatusSet.latest_append_eq_clock l (.flushAbort t (slotRecordId i c)) now
           (by rw [← clock]; rfl), clock]
         exact Nat.max_eq_right (clock ▸ Nat.le_max_left _ _)
-      obtain ⟨s', run', late, taken, own, H'', fine', last⟩ := ih (i := next) (by omega) H'
+      obtain ⟨s', run', late, taken, H'', fine', last⟩ := ih (i := next) (by omega) H'
         (by rw [midClock, heff]; omega) clock' (midCount.trans counted)
         (fun j after => by
           rw [midRow j, ite_eq_right (fun e => by have := congrArg UScalar.val e; omega)]; exact same j (by omega))
         (by have := grown.length; have := grown.places; rw [nextVal]; dsimp only at *; omega)
       rw [nextVal] at H'' fine' last
       rw [show ({ mid with clock := eff } : Tcp M Bf Rn Rw Ow) = mid by rw [← midClock]] at run'
-      refine ⟨s', by rw [run, bind_ok]; exact run', late,
+      exact ⟨s', by rw [run, bind_ok]; exact run', late,
         ResetsTaken.trans ⟨step.1.count, step.1.generation, step.1.row⟩ taken,
-        fun from_ inside => ?_, by simpa using H'', fun known => by simpa using fine' (fine known),
+        by simpa using H'', fun known => by simpa using fine' (fine known),
         by simpa using last⟩
-      by_cases here : i = at_
-      · exact taken.owesNone (here ▸ step.2)
-      · exact own (by have : i.val ≠ at_.val := fun e => here (UScalar.eq_of_val_eq e); omega) inside
 
-/-- With room for all of them, the resets that leave before the SYN go to the host's queue. The row of the OPEN then
-owes none. -/
+/-- With room for all of them, the resets that leave before the SYN go to the host's queue. No row owes
+one of them then. -/
 theorem step_flush_resets_first_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now)) (at_ : Usize) (ends : conn.Ends) :
@@ -289,7 +352,7 @@ theorem step_flush_resets_first_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     let steps := resetsFirstSteps mem s at_ ends (r.clock l now)
     s.owed_len.val + steps.length ≤ ((owedLaw laws).view s.owed).length →
     ∃ s', Tcp.flush_resets_first mem { s with clock := eff } at_ ends = ok { s' with clock := eff } ∧
-      eff.val = max s'.clock.val (callTime now) ∧ ResetsTaken mem s s' ∧ OwesNone mem s' at_ ∧
+      eff.val = max s'.clock.val (callTime now) ∧ ResetsTaken mem s s' ∧ ResetsGone mem s' at_ ends ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ steps) h ∧
       OnTime r l steps (r.clock l now) (r.clock l now) ∧ r.clock (l ++ steps) now = r.clock l now := by
   intro r steps room
@@ -298,15 +361,13 @@ theorem step_flush_resets_first_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   have named : steps = resetsFirstFrom mem s at_ ends (r.clock l now) count.val 0 := by
     simp only [steps, resetsFirstSteps, resetsFirstFrom, counted, Result.match.ok, List.range_eq_range']
   rw [named] at room ⊢
-  obtain ⟨s', run, late, taken, own, H', fine, last⟩ :=
+  obtain ⟨s', run, late, taken, H', fine, last⟩ :=
     flush_loop_plus (i := 0#usize) count.val (by simp) H heff rfl counted
     (fun _ _ => rfl) (by simpa using room)
-  refine ⟨s', by simp only [Tcp.flush_resets_first, counted, bind_ok, run], late, taken, fun c read => ?_,
+  have run : Tcp.flush_resets_first mem { s with clock := eff } at_ ends = ok { s' with clock := eff } := by
+    simp only [Tcp.flush_resets_first, counted, bind_ok, run]
+  exact ⟨s', run, late, taken, .of_flush (s' := { s' with clock := eff }) laws run,
     by simpa using H', by simpa using fine, by simpa using last⟩
-  refine own (by simp) ?_ c read
-  by_contra outside
-  rw [laws.rows.2.2.1 _ count at_ (taken.count.trans counted) (by omega)] at read
-  cases Library.ok_inj read
 
 end Flush
 

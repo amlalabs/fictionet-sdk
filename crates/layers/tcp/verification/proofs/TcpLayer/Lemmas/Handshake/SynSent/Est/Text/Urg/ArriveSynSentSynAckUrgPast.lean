@@ -76,11 +76,8 @@ theorem arrive_synSent_synAck_urgPast
     (procRow : (SynAckUrgProcRowOk cookieKey deviceMtu)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H
-    target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
+    target ?_
+  intro proto dg src dst net bytes sy traffic base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due carry clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -163,7 +160,7 @@ theorem arrive_synSent_synAck_urgPast
   let x : Rx := withSample (crossingRx c t (tcpOcts bytes.val)
     (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val))
     (synAckSample c sg tv)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -274,8 +271,8 @@ theorem arrive_synSent_synAck_urgPast
     unfold TcpLayerTopHandshakeSynSentEstText.Textual
     simp [urgSet]
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
-      (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
+    TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text (mtu := deviceMtu) mem laws (bufLaw laws)
+      (runsLaw laws) base net bytes sy traffic effective decode segment notIgnored nativeFind slot state
       sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room
       positive shiftBound rttValid rttBounded
       (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)

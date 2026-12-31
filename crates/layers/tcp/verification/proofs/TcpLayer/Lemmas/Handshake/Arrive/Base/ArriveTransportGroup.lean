@@ -28,13 +28,12 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
-import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakePredictedStateAckDue
 import TcpLayer.Lemmas.Cookie.Tag
@@ -65,8 +64,7 @@ Reusable transport-arrival setup and complete `ArriveObl` discharges for:
 * `netSwap` and `received_swap` (TCP checksum symmetry under swapping source/destination)
 * `arrive_transport_setup` (exact alignment between translated `Datagram` helpers
   and `RfcFormTcpReading.tcpReading.below`)
-* `arrive_transport_discarded_same_with` (any decode error where `Tcp.take`/`take_with_ce`
-  leaves `s` unchanged)
+* `arrive_transport_discarded_same_with` (any decode error where `Tcp.take` leaves `s` unchanged)
 -/
 
 /-! ## Network swap and checksum / `Received` symmetry -/
@@ -400,27 +398,6 @@ namespace TcpLayerTopCloseHelpers
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-theorem tos_mask_div4 (tos : U8) :
-    (tos &&& 252#u8).val / 4 = tos.val / 4 := by
-  rw [UScalar.val_and]
-  have h252v : (252#u8).val = 252 := rfl
-  rw [h252v]
-  have hlt : tos.val < 256 := tos.hBounds
-  apply Nat.eq_of_testBit_eq
-  intro k
-  change ((tos.val &&& 252) / 2 ^ 2).testBit k = (tos.val / 2 ^ 2).testBit k
-  rw [Nat.testBit_div_two_pow, Nat.testBit_div_two_pow, Nat.testBit_and]
-  by_cases hk : k < 6
-  · have h252 : (252 : Nat).testBit (k + 2) = true := by
-      have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    rw [h252, Bool.and_true]
-  · have hpow : 256 ≤ 2 ^ (k + 2) := by
-      have h8 : 2 ^ 8 ≤ 2 ^ (k + 2) := Nat.pow_le_pow_right (by decide) (by omega)
-      omega
-    have hz : tos.val.testBit (k + 2) = false := Nat.testBit_lt_two_pow (by omega)
-    rw [hz, Bool.false_and]
-
 /-- Endpoints and network agreed by a native connection and its recorded pair. -/
 structure NetworkOfEndsPair (e : conn.Ends) (p : Lookup.Pair AddressesRoutes.Address)
     (net : TcpProtoSpec.Network) : Prop where
@@ -513,12 +490,12 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
           simp only [endsToPair, hrn, tcpToAddr, AddressesRoutes.Address.v6.injEq] at hloc hrem
           exact ⟨(TcpLayerDispatch.bv128_inj _ _).mp hloc, (TcpLayerDispatch.bv128_inj _ _).mp hrem⟩
 
-/-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `Tcp.take_general`
+/-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `TcpEffect.takeGeneral`
 
-It falls through when the row `find_for` names is not ESTABLISHED and, in
+It falls traffic through when the row `find_for` names is not ESTABLISHED and, in
 SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK, has its timer due:
 otherwise `take` hands a pure ACK on that row to `take_predicted_state_ack`, whose
-host equals `take_general`'s only up to `TcpObsEq`. `dueAck_of_none` and
+host equals `takeGeneral`'s only up to `TcpObsEq`. `dueAck_of_none` and
 `dueAck_of_slot` give that premise from the row the caller found. -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -567,16 +544,14 @@ theorem dueAck_of_read {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw O
   exact h
 
 /-- `take_eq_take_general_of_phase1` from the host's row table alone
-(`RowsInv`): the take reads no other field before the general path, so it
-holds as well on a host the relation does not cover, such as one with a device
-MTU in `cookie_ack_mtu`. An ESTABLISHED row the segment finds has a timer due,
+(`RowsInv`): the take reads no other field before the general path. An ESTABLISHED row the segment finds has a timer due,
 so the header-predicted path (`take_predicted`, which reads `!reached(wake, now)`)
 declines it. -/
 theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hest_due : ∀ at_ row,
@@ -602,23 +577,21 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) =
-        Tcp.take_general mem s0 net bytes syns ce eff := by
+      Tcp.take mem s net bytes syns traffic now deviceMtu =
+        TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu := by
   obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  cases ce with
+  cases marked : TcpEffect.ceOf traffic with
   | true =>
     refine ⟨eff, s1, hclk, tcpRowsEquiv_refl mem s1, ?_⟩
-    simp only [↓reduceIte, TcpLayerTakeWithCe.take_with_ce_eq]
+    rw [TcpEffect.Tcp.take_marked mem s net bytes syns now deviceMtu marked]
     have hstep := TcpLayerStepClock.step_clock_eq mem s now
     rw [hclk] at hstep
     obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hstep)
-    exact TcpLayerTakeGeneral.take_general_step mem s net bytes syns true now
+    exact TcpLayerTakeGeneral.take_general_step mem s net bytes syns traffic now
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
     suffices h : ∃ s0, TcpRowsEquiv mem s0 s1 ∧
-        Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
+        Tcp.take mem s net bytes syns traffic now deviceMtu = TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu by
       obtain ⟨s0, heq, htk⟩ := h
       exact ⟨eff, s0, hclk, heq, htk⟩
     obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
@@ -665,9 +638,10 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
         rw [Nat.mod_mod, hw0_eq]; simp only [Nat.reducePow]; omega
       exact ⟨w0, i2, by rwa [hbe0], hi2, UScalar.eq_of_val_eq hsp_nat, UScalar.eq_of_val_eq hdp_nat⟩
     rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_cnt, hcnt⟩ net
-        (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns now,
+        (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns traffic now,
       TcpLayerFlow.takeWith_of_clock _ hclk]
-    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanPredicted]
+    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanPredicted, marked, Bool.not_false, Bool.true_and,
+      decide_eq_true_eq]
     by_cases h20 : Slice.len bytes >= 20#usize
     · simp only [h20, ↓reduceIte]
       have hge : 20 ≤ bytes.length := by
@@ -730,7 +704,7 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
               exact TcpLayerTier1.reached_ok _ _
             obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows at_ row back hmut1 row
             have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl⟩
               rw [hrow' j]
               by_cases hja : j = at_
               · subst hja; simp [ho1]
@@ -761,7 +735,8 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
                 rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; exact not_lt.mpr h20
               refine ⟨back2, ?_, TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_due mem _ at_ bytes eff
                 row back2 w1 w2 w3 w4 i4 i5 hlen hge' hw1 hw2 hw3 hi4 hi5 hw4 hhlen hmut2 (hfive_due hfive)⟩
-              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl,
+                  rfl, rfl, rfl, rfl⟩
               rw [hget2 j, hrow' j]
               by_cases hja : j = at_
               · subst hja; simp [ho1]
@@ -807,7 +782,7 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnot_est : ∀ at_ row,
@@ -832,17 +807,16 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) =
-        Tcp.take_general mem s0 net bytes syns ce eff :=
-  take_eq_take_general_of_rows_due now net bytes syns ce decoded seg hrows
+      Tcp.take mem s net bytes syns traffic now deviceMtu =
+        TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu :=
+  take_eq_take_general_of_rows_due now net bytes syns traffic decoded seg hrows
     (fun at_ row found slot est => absurd est (hnot_est at_ row found slot)) hdue_ack hrec_raw hseg_hdr
 
 theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnot_est : ∀ at_ row,
@@ -867,11 +841,39 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) =
-        Tcp.take_general mem s0 net bytes syns ce eff := by
+      Tcp.take mem s net bytes syns traffic now deviceMtu =
+        TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu := by
   obtain ⟨_, -, hrows, -, -⟩ := hRel.witness
-  exact take_eq_take_general_of_rows now net bytes syns ce decoded seg hrows hnot_est hdue_ack
+  exact take_eq_take_general_of_rows now net bytes syns traffic decoded seg hrows hnot_est hdue_ack
     hrec_raw hseg_hdr
+
+/-- `take_eq_take_general_of_phase1` when the segment finds no row. -/
+theorem take_eq_take_general_of_none {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok none)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val }) :
+    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
+      Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      TcpRowsEquiv mem s0 { s with clock := eff } ∧
+      Tcp.take mem s net bytes syns traffic now deviceMtu =
+        TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu :=
+  take_eq_take_general_of_phase1 now net bytes syns traffic decoded seg hRel
+    (fun _ _ found _ => by rw [hfind] at found; cases ok_inj found) (dueAck_of_none hfind) hrec_raw hseg_hdr
 
 end TcpLayerTopHandshakeArriveDispatch

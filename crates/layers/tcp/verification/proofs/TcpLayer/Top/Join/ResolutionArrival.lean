@@ -23,6 +23,60 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {origin : Tcp M Bf Rn Rw Ow}
 
+variable (mem) in
+/-- What a record does to the rows. -/
+inductive ReadyRoute (before : Tcp M Bf Rn Rw Ow) (now : U64) (b : Bl) (after : Tcp M Bf Rn Rw Ow) : Prop
+  | still (same : after.rows = before.rows)
+  /-- It is an ICMP error. -/
+  | reported {host : Tcp M Bf Rn Rw Ow} {version error} (is : b = .Upward (.Error version error))
+      (same : host.rows = before.rows) (run : Tcp.report mem host error = ok after)
+  /-- It is a segment that TCP takes. -/
+  | taken {protocol datagram bytes syns mtu out} (is : b = .Upward (.Transport protocol datagram))
+      (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram datagram = ok bytes)
+      (run : Tcp.take mem before (TcpEffect.endpointsNetwork datagram.endpoints) bytes syns datagram.traffic_class now
+        mtu = ok (out, after))
+
+theorem readyRoute_of_arrive {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
+    (run : Tcp.arrive_ready mem before now b = ok (answer, after)) : ReadyRoute mem before now b after := by
+  have done := TcpEffect.arrive_ready_answer_done mem run
+  subst answer
+  rw [TcpEffect.Tcp.arrive_ready_mtu_eq] at run
+  cases b with
+  | ProbeDue _ _ =>
+    obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+    exact .still (rows_of_step_clock step)
+  | Upward b =>
+    cases b with
+    | Error _ error =>
+      obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨_, report, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+      exact .reported rfl (rows_of_step_clock step) report
+    | Transport protocol datagram =>
+      dsimp only at run
+      cases delivery : datagram.delivery with
+      | Broadcast | Multicast =>
+        rw [delivery] at run
+        obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+        exact .still (rows_of_step_clock step)
+      | Unicast =>
+        rw [delivery] at run
+        obtain ⟨group, _, run⟩ := Library.bind_ok_inv run
+        cases group
+        · obtain ⟨_, network, run⟩ := Library.bind_ok_inv run
+          cases Library.ok_inj ((TcpEffect.transport_network_eq _).symm.trans network)
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, data, run⟩ := Library.bind_ok_inv run
+          obtain ⟨⟨_, _⟩, take, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+          exact .taken rfl data take
+        · obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+          exact .still (rows_of_step_clock step)
+
 /-- The host answers no SYN with a cookie, and one row at most holds a connection. -/
 structure SoleRows (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow) : Prop where
   key : host.cookies = none
@@ -78,78 +132,80 @@ private theorem SoleRows.of_resets (laws : TcpStorageLaws mem) {a b : Tcp M Bf R
 
 namespace TransportSteps
 
-variable {alone : Prop} {key : Array U8 32#usize} {micros now : U64} {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+open SegmentSteps (taken_rows)
+
+variable {alone : Prop} {key : Array U8 32#usize} {micros now : U64} {At : Usize → Prop} {opens : conn.Ends → Prop}
+  {Ready Taken : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
 
 /-- A row takes the segment by header prediction. -/
-private theorem answered (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem)
+private theorem answered (steps : TransportSteps mem alone key micros now Ready Taken At opens) (laws : TcpStorageLaws mem)
     {before after : Tcp M Bf Rn Rw Ow}
     {i bytes seq ack w3 w4 offset header flags window now} {out : Arrived}
-    (held : RowsRel mem (fun _ => Ready) origin before)
+    (held : RowsRel mem Ready origin before)
     (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (some out, after)) :
-    RowsRel mem (fun _ => Taken) origin after :=
+    RowsRel mem Taken origin after :=
   steps.then_taken held (steps.predicted ((RowsKept.refl before).of_take_predicted (laws := laws) run) run)
 
-private theorem take_with_mtu (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+private theorem take (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
-    {ce : Bool} {mtu : U32} {out : Arrived}
+    {traffic : U8} {mtu : U32} {out : Arrived}
     (steps : TransportSteps mem alone before.key before.micros (TcpLayerStepClock.effNow before now) Ready Taken)
     (one : alone → SoleRows mem before)
-    (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : Tcp.take_with_mtu mem before network bytes syns ce now mtu = ok (out, after)) :
-    RowsRel mem (fun _ => Taken) origin after := by
+    (held : RowsRel mem Ready origin before)
+    (run : Tcp.take mem before network bytes syns traffic now mtu = ok (out, after)) :
+    RowsRel mem Taken origin after := by
   have moved {host : Tcp M Bf Rn Rw Ow} (start : ReadsAs mem before.rows host.rows) :
-      RowsRel mem (fun _ => Ready) origin host :=
-    steps.then_ held (.of_reads (fun _ => steps.refl) start.1 fun i => .inl (start.2 i))
+      RowsRel mem Ready origin host :=
+    steps.then_ held (.of_reads steps.refl start.1 fun i => .inl (start.2 i))
   cases segmentRoute_of_take laws run with
   | general start shown named run rows =>
     refine taken_rows (steps.take_general_looked laws (fun one' decoded decode => ?_)
-      (congrArg Prod.snd shown) (moved start) run) rows.symm
+      (congrArg (·.2.2) shown) (moved start) run) rows.symm
     obtain ⟨none_, sole⟩ := one one'
-    exact ⟨(congrArg Prod.fst shown).trans none_, fun j row => named decoded j row decode (start.one (sole _ _ _))⟩
+    have sole {net sp dp} := start.one (sole net sp dp)
+    exact ⟨(congrArg Prod.fst shown).trans none_, fun _ _ slot matched =>
+      (named decoded decode sole).trans (TcpLayerFlow.find_for_of_matched laws.rows sole slot matched)⟩
   | predicted start _ _ run rows => exact taken_rows (steps.answered laws (moved start) run) rows.symm
 
+/-- The rows over a segment. -/
 private theorem arrive_transport_ready (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
     {protocol datagram answer}
     (steps : TransportSteps mem alone before.key before.micros (TcpLayerStepClock.effNow before now) Ready Taken)
-    (one : alone → SoleRows mem before)
-    (held : RowsRel mem (fun _ => Ready) origin before)
+    (one : alone → SoleRows mem before) (held : RowsRel mem Ready origin before)
     (run : Tcp.arrive_ready mem before now (.Upward (.Transport protocol datagram)) = ok (answer, after)) :
-    RowsRel mem (fun _ => Taken) origin after := by
-  have done := TcpEffect.arrive_ready_answer_done mem run
-  subst answer
-  rw [TcpEffect.Tcp.arrive_ready_mtu_eq] at run
-  dsimp only at run
-  cases delivery : datagram.delivery with
-  | Broadcast | Multicast =>
-    rw [delivery] at run
-    obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    exact TransportSteps.taken_rows (steps.none_taken held) (rows_of_step_clock step)
-  | Unicast =>
-    rw [delivery] at run
-    obtain ⟨group, _, run⟩ := Library.bind_ok_inv run
-    cases group
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨_, _⟩, take, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact take_with_mtu laws steps one held take
-    · obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact TransportSteps.taken_rows (steps.none_taken held) (rows_of_step_clock step)
+    RowsRel mem Taken origin after := by
+  cases readyRoute_of_arrive run with
+  | still same => exact taken_rows (steps.none_taken held) same
+  | reported is => cases is
+  | taken _ _ run => exact take laws steps one held run
 
-private def PendingSyn (old row : conn.Conn Bf Rn) : Prop :=
-  SameHolder old row ∧ (old.incarnation.state = .SynSent → row.incarnation.state ≠ .Closed →
+/-- Rows give the resets that they owe to the host. -/
+theorem flush_resets_first (steps : TransportSteps mem alone key micros now Ready Taken At opens) (laws : TcpStorageLaws mem)
+    {before after : Tcp M Bf Rn Rw Ow} {row ends} (held : RowsRel mem Ready origin before)
+    (run : Tcp.flush_resets_first mem before row ends = ok after) : RowsRel mem Ready origin after :=
+  steps.then_ held ((RowsRel.of_resetsTaken (TcpLayerTier1.resetsTaken_of_flush_first laws run)).mono fun _ old _ same =>
+    same.elim (· ▸ steps.refl _ _) (· ▸ steps.flushed _ old))
+
+/-- The step before a connection opens: the timers of a row run, and rows give their resets to the host. -/
+theorem resets_before_answer (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+    (steps : TransportSteps mem alone before.key before.micros (TcpLayerStepClock.effNow before now) Ready Taken At opens)
+    {ends bytes ready} (held : RowsRel mem Ready origin before)
+    (run : Tcp.resets_before_answer mem before now ends bytes = ok (ready, after)) :
+    RowsRel mem Ready origin after :=
+  TcpEffect.resets_before_answer_keeps held (fun held step => steps.rows held (rows_of_step_clock step))
+    (steps.tick_row laws) (steps.flush_resets_first laws) run
+
+private def PendingSyn (_ : Usize) (old row : conn.Conn Bf Rn) : Prop :=
+  SameHolder old row (fun _ => True) ∧ (old.incarnation.state = .SynSent → row.incarnation.state ≠ .Closed →
     row.incarnation.state = .SynSent ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6)
 
-private def ArrivedSyn (old row : conn.Conn Bf Rn) : Prop :=
-  SameHolder old row ∧ (old.incarnation.state = .SynSent → row.incarnation.state ≠ .Closed →
+private def ArrivedSyn (_ : Usize) (old row : conn.Conn Bf Rn) : Prop :=
+  SameHolder old row (fun _ => True) ∧ (old.incarnation.state = .SynSent → row.incarnation.state ≠ .Closed →
     row.incarnation.wait_v6 = old.incarnation.wait_v6)
 
 /-- Until a segment is taken, a surviving SYN-SENT row keeps its state and marker. -/
 private theorem synSent (laws : TcpStorageLaws mem) : TransportSteps mem False key micros now PendingSyn ArrivedSyn where
-  refl row := ⟨.refl row, fun opened _ => ⟨opened, rfl⟩⟩
+  refl _ row := ⟨.refl row, fun opened _ => ⟨opened, rfl⟩⟩
   trans early late := ⟨early.1.trans late.1, fun opened live => by
     obtain ⟨state, marker⟩ := early.2 opened (fun gone => live (late.1.closed gone))
     obtain ⟨still, same⟩ := late.2 state live
@@ -159,74 +215,42 @@ private theorem synSent (laws : TcpStorageLaws mem) : TransportSteps mem False k
     obtain ⟨state, marker⟩ := early.2 opened (fun gone => live (late.1.closed gone))
     exact (late.2 state live).trans marker⟩
   clocked _ := ⟨.of_waiter (by keeps_row), fun opened _ => ⟨opened, rfl⟩⟩
-  ticked run := ⟨.of_waiter (TcpEffect.tick_waiter run), fun opened live =>
+  ticked run := ⟨(ArriveSteps.holders (key := key) (micros := micros)).ticked (i := 0#usize) (At := fun _ => True) run,
+      fun opened live =>
     (TcpEffect.tick_syn_sent_marker run opened).resolve_left live⟩
-  seated _ held listens _ := ⟨held, fun opened _ => by cases listens.symm.trans opened⟩
-  flushed _ := ⟨.of_waiter (by keeps_row), fun opened _ => ⟨opened, rfl⟩⟩
-  ended held closed := ⟨held, fun _ live => (live closed).elim⟩
-  segment held _ run settle := ⟨held, fun opened live =>
+  seated _ _ held listens _ := ⟨held, fun opened _ => by cases listens.symm.trans opened⟩
+  flushed _ _ := ⟨.of_waiter (by keeps_row), fun opened _ => ⟨opened, rfl⟩⟩
+  ended held closed _ := ⟨held.mono fun _ => False.elim, fun _ live => (live closed).elim⟩
+  segment _ held _ run settle := ⟨held, fun opened live =>
     have written := TcpEffect.settle_taken_syn_marker settle
     written.2.trans (TcpEffect.arrive_row_with_mtu_syn_sent_marker TcpEffect.arrive_text_waiter run opened
       (fun closed => live (written.1.trans closed)))⟩
   predicted kept run := (kept.and (take_predicted_syn_sent_marker laws run)).mono
-    fun _ _ _ kept => ⟨kept.1, fun opened _ => kept.2 opened⟩
-
-/-- The step before the answer to a SYN: the timers of a row run, and rows give their resets to the host. -/
-theorem resets_before_answer (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
-    (steps : TransportSteps mem alone key micros (TcpLayerStepClock.effNow before now) Ready Taken) {ends bytes ready}
-    (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : Tcp.resets_before_answer mem before now ends bytes = ok (ready, after)) :
-    RowsRel mem (fun _ => Ready) origin after := by
-  obtain ⟨_, _, found, _, step, ticks, last⟩ := TcpEffect.resets_before_answer_inv run
-  obtain ⟨rfl, rfl⟩ := TcpLayerStepClock.step_clock_ok mem step
-  have held := steps.rows held (rows_of_step_clock step)
-  have ticked := by
-    cases found with
-    | none => exact Library.ok_inj ticks ▸ held
-    | some row =>
-      obtain ⟨⟨_, _⟩, ran, done⟩ := Library.bind_ok_inv ticks
-      exact Library.ok_inj done ▸ steps.tick_row laws held ran
-  rcases last with rfl | ⟨_, _, flush⟩
-  · exact ticked
-  · exact steps.then_ ticked ((RowsRel.of_resetsTaken (TcpLayerTier1.resetsTaken_of_flush_first laws flush)).mono
-      fun _ old _ same => same.elim (· ▸ steps.refl _) (· ▸ steps.flushed old))
+    fun _ _ _ kept => ⟨kept.1.mono fun _ => False.elim, fun opened _ => kept.2 opened⟩
 
 end TransportSteps
 
 namespace ArriveSteps
 
-variable {alone : Prop} {now : U64} {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+open SegmentSteps (taken_rows)
 
-private theorem arrive_ready (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow} {b answer}
+variable {alone : Prop} {now : U64} {Ready Taken : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+
+theorem arrive_ready (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow} {b answer}
     (steps : ArriveSteps mem alone before.key before.micros (TcpLayerStepClock.effNow before now) Ready Taken)
     (one : alone → SoleRows mem before)
-    (held : RowsRel mem (fun _ => Ready) origin before)
+    (held : RowsRel mem Ready origin before)
     (run : Tcp.arrive_ready mem before now b = ok (answer, after)) :
-    RowsRel mem (fun _ => Taken) origin after := by
-  have done := TcpEffect.arrive_ready_answer_done mem run
-  subst answer
-  rw [TcpEffect.Tcp.arrive_ready_mtu_eq] at run
-  cases b with
-  | ProbeDue _ _ =>
-    obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    exact TransportSteps.taken_rows (steps.toTransportSteps.none_taken held) (rows_of_step_clock step)
-  | Upward b =>
-    cases b with
-    | Error _ error =>
-      obtain ⟨⟨_, _⟩, step, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨_, report, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact steps.report laws (steps.rows held (rows_of_step_clock step)) report
-    | Transport protocol datagram =>
-      exact TransportSteps.arrive_transport_ready laws steps.toTransportSteps one held
-        ((TcpEffect.Tcp.arrive_ready_mtu_eq mem before now (.Upward (.Transport protocol datagram))).trans run)
+    RowsRel mem Taken origin after := by
+  cases readyRoute_of_arrive run with
+  | still same => exact taken_rows (steps.none_taken held) same
+  | reported _ same run => exact steps.report laws (steps.rows held same) run
+  | taken _ _ run => exact TransportSteps.take laws steps.toTransportSteps one held run
 
 theorem arrive (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow} {b answer}
     (steps : ArriveSteps mem alone before.key before.micros (TcpLayerStepClock.effNow before now) Ready Taken)
-    (one : alone → SoleRows mem before) (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : (tcpTakes mem).arrive before now b = ok (answer, after)) : RowsRel mem (fun _ => Taken) origin after := by
+    (one : alone → SoleRows mem before) (held : RowsRel mem Ready origin before)
+    (run : (tcpTakes mem).arrive before now b = ok (answer, after)) : RowsRel mem Taken origin after := by
   cases TcpEffect.arrives_of_takes run with
   | plain run => exact arrive_ready laws steps one held run
   | after _ first run =>
@@ -235,7 +259,7 @@ theorem arrive (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow} {b
     refine arrive_ready laws (before := _) ?_ (fun alone => (one alone).of_resets laws first)
       (TransportSteps.resets_before_answer laws steps.toTransportSteps held first) run
     rwa [same.2.1, same.2.2.1, TcpEffect.resets_before_answer_clock first]
-  | left _ first => exact steps.toTransportSteps.none_taken (TransportSteps.resets_before_answer laws steps.toTransportSteps held first)
+  | left _ first => exact steps.none_taken (TransportSteps.resets_before_answer laws steps.toTransportSteps held first)
 
 end ArriveSteps
 
@@ -245,18 +269,19 @@ theorem RowsRel.of_arrive_syn_sent {before after : Tcp M Bf Rn Rw Ow} {now : U64
     RowsRel mem (fun _ old row => old.incarnation.state = .SynSent → row.incarnation.state ≠ .Closed →
       row.incarnation.wait_v6 = old.incarnation.wait_v6) before after := by
   have steps : TransportSteps mem False before.key before.micros (TcpLayerStepClock.effNow before now) _ _ := .synSent laws
-  exact (TransportSteps.arrive_transport_ready laws steps nofun (.of_rows (fun _ row => steps.refl row) rfl) run).mono
+  exact (TransportSteps.arrive_transport_ready laws steps nofun (.of_rows steps.refl rfl) run).mono
     fun _ _ _ held => held.2
 
 include laws in
 theorem RowsKept.of_arrive_ready {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
-    (held : RowsKept mem origin before)
-    (run : Tcp.arrive_ready mem before now b = ok (answer, after)) : RowsKept mem origin after :=
+    (held : RowsKept mem origin before fun _ => True)
+    (run : Tcp.arrive_ready mem before now b = ok (answer, after)) : RowsKept mem origin after fun _ => True :=
   ArriveSteps.arrive_ready laws .holders nofun held run
 
 include laws in
-theorem RowsKept.of_arrive {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer} (held : RowsKept mem origin before)
-    (run : (tcpTakes mem).arrive before now b = ok (answer, after)) : RowsKept mem origin after :=
+theorem RowsKept.of_arrive {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
+    (held : RowsKept mem origin before fun _ => True)
+    (run : (tcpTakes mem).arrive before now b = ok (answer, after)) : RowsKept mem origin after fun _ => True :=
   ArriveSteps.arrive laws .holders nofun held run
 
 #print axioms RowsKept.of_arrive

@@ -122,9 +122,10 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
-    (hsegIn_opts : segIn.ip.ipOptions = [])
     (hsourceMatch : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hsegIn_ret : segIn.facts.returnRoute = none)
+    (apart : NoneOwed l ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (hdisc_false : TcpProtoSpec.discardsSyn
       ({ segment := seg, broadcastDestination := segIn.facts.broadcastDestination,
          sourceValid := segIn.facts.sourceValid, more := segIn.facts.more,
@@ -168,7 +169,6 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (pre : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption)
-    (finalAckMtu : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (finalDeviceMtu : s2.device_mtu = s.device_mtu := by first | rfl | assumption)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ListenSynAcceptAt mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
@@ -238,7 +238,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   let rx := listenSynRx t arr.arrival bytes decoded false
-  let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
+  let more : RecvMore := segIn.ip
   let net' : TcpProtoSpec.Network := netSwap (netOf net)
   let agreed' := listenSynAgreed row' net' decoded
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }
@@ -254,7 +254,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       accept_syn_rowMatchesInc_core (v6ev := v6ev) (mem := mem) (laws := laws)
         (config := config.places (slotRecordId at_ row)) (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
-        hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
+        hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩ hsegIn_loc
         pairEq hrec_raw hseg_hdr (TcpSegmentRfc.choice_of_head _ _ mssHead) (TcpSegmentRfc.choice_of_head _ _ wsHead) hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff (hrows.next_rtt_default at_ row hslot) positive
     dsimp only at matched
@@ -272,7 +272,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hkept', hclk_inv', hqueue', hreads', hAt, hOnTime_of_rows⟩ :=
     arrive_listen_syn_host_and_ontime (s2 := s2) (row' := finalRow) now eff proto dg srcA dstA net bytes segIn decoded seg rx more agreed'
       hRel hreads hrows hslot hlis hcs_nm hclean htakes hnet_of unmapped heff hhost_le rfl rfl hsegIn_bytes.symm rfl rfl
-      rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hfin hbelow_eq hinc'_ok
+      rfl hsegIn_loc hsourceMatch hseg_hdr apart hdisc_false hnotGroup hrst hack hsyn hfin hbelow_eq hinc'_ok
       finalOwed finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected finalOther
       rowFacts.state rowFacts.generation rowFacts.now_eq rowFacts.reset rowFacts.reports rowFacts.notDeferred rowFacts.noAdvice
       rowFacts.ecnHoldOff rowFacts.issued
@@ -582,7 +582,8 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false) (bytes : Slice U8)
+        (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -616,9 +617,10 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
-    (hsegIn_opts : segIn.ip.ipOptions = [])
     (hsourceMatch : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hsegIn_ret : segIn.facts.returnRoute = none)
+    (apart : NoneOwed l ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (hdisc_false : TcpProtoSpec.discardsSyn
       ({ segment := seg, broadcastDestination := segIn.facts.broadcastDestination,
          sourceValid := segIn.facts.sourceValid, more := segIn.facts.more,
@@ -630,7 +632,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
@@ -642,22 +644,22 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
   obtain ⟨eff, ts_off, s2, row', sg, ends, s', heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
-      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive,
+      finalOther, finalGeneration, finalCookies, finalDeviceMtu, positive,
       _, _, numbered⟩ :=
-    arrive_listen_syn_step now proto dg net unmapped bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
+    arrive_listen_syn_step now proto dg net unmapped bytes syns traffic decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   have accepted := listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded
     seg at_ row hRel hnet_of unmapped hdec hign
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
-    hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
-    hsourceMatch hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss eff ts_off s2
+    hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead hts_oc hsp_oc hsegIn_bytes hsegIn_loc
+    hsourceMatch hsegIn_ret apart hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss eff ts_off s2
     row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed
     finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt
     finalClock finalCount finalSelected finalOther finalGeneration pre
   obtain ⟨_, _, _, readTaken⟩ := numbered.slot
   obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj (readTaken.symm.trans finalSelected))
   have marker : row'.incarnation.wait_v6 = row.incarnation.wait_v6 :=
-    congrArg (·.2.1) (TcpEffect.accept_syn_with_mtu_same_waiter hacc).1
+    congrArg (·.1.2.1) (TcpEffect.accept_syn_with_mtu_named hacc).1
   refine ⟨s', harr, TcpLayerTopRowsInvPlusArrive.listenSynAccept_numbered pre.2.1 hslot hlis accepted numbered,
     .of_reads (fun _ _ => rfl) (numbered.update.count.trans finalCount) fun i => ?_⟩
   by_cases chosen : i = at_

@@ -33,7 +33,7 @@ theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
         | .V6 p u => if (l = u) && (r = p) then ok Match.Connection else ok Match.No) =
       (same_ends row.ends ends >>= fun b2 => if b2 then ok Match.Connection else ok Match.No) := by
     cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
-      unfold same_ends <;> cases row.ends.network <;>
+      unfold same_ends same_addresses <;> cases row.ends.network <;>
       (try dsimp only) <;>
       by_cases h1 : row.ends.local_port = dp <;> by_cases h2 : row.ends.remote_port = sp <;>
       simp [h1, h2]

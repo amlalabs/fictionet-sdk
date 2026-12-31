@@ -3,8 +3,8 @@ import TcpLayer.Lemmas.GeneralTake.Decode
 
 /-! # The words and the decode of a segment with FIN and ACK and a 20-octet header
 
-`fin_words`: the header words `take` reads from a segment of at least 20 octets, and its
-octet 13 (the flags). `fin_decoded`: on a 20-octet segment the RFC decoder accepts with FIN
+`fin_words`: the header words `take` reads from a segment of at least 20 octets.
+`fin_decoded`: on a 20-octet segment the RFC decoder accepts with FIN
 and ACK among the flags (PSH aside, no other), `decode_received` answers `Ok` and `seg_of`
 reads the ports, SEQ, ACK, window and flags of the octets, a 20-octet header, no text, no
 timestamps and no SACK blocks. -/
@@ -28,47 +28,30 @@ theorem fin_octet {n : Nat} {psh : Bool} (small : n < 256)
     decide_eq_true_eq, decide_eq_false_iff_not] at flags
   omega
 
-/-- The header words `take` reads from a segment of at least 20 octets, and octet 13, which
-is the flags field `take` reads from the fourth word. -/
+/-- The header words `take` reads from a segment of at least 20 octets. -/
 theorem fin_words (bytes : Slice U8) (long : 20 ≤ bytes.length) :
-    ∃ (w0 seqWire ackWire w3 w4 i1 i3 i4 : U32) (hl : Usize) (f : U8),
+    ∃ (w0 seqWire ackWire w3 w4 i1 i3 i4 : U32) (hl : Usize),
       be32 bytes 0#usize = ok w0 ∧ be32 bytes 4#usize = ok seqWire ∧
       be32 bytes 8#usize = ok ackWire ∧ be32 bytes 12#usize = ok w3 ∧ be32 bytes 16#usize = ok w4 ∧
       w0 >>> 16#i32 = ok i1 ∧ w3 >>> 28#i32 = ok i3 ∧ w3 >>> 16#i32 = ok i4 ∧
-      UScalar.cast .Usize i3 * 4#usize = ok hl ∧
-      Slice.index_usize bytes 13#usize = ok f ∧ UScalar.cast .U8 (i4 &&& 255#u32) = f := by
+      UScalar.cast .Usize i3 * 4#usize = ok hl := by
   obtain ⟨w0, h0, -, -⟩ := be32_mod bytes 0#usize 0 rfl (by omega)
   obtain ⟨w1, h1, -, -⟩ := be32_mod bytes 4#usize 4 rfl (by omega)
   obtain ⟨w2, h2, -, -⟩ := be32_mod bytes 8#usize 8 rfl (by omega)
-  obtain ⟨w3, h3, v3, -⟩ := be32_mod bytes 12#usize 12 rfl (by omega)
+  obtain ⟨w3, h3, -, -⟩ := be32_mod bytes 12#usize 12 rfl (by omega)
   obtain ⟨w4, h4, -, -⟩ := be32_mod bytes 16#usize 16 rfl (by omega)
-  simp only [Nat.reduceAdd] at v3
   obtain ⟨i1, r1⟩ := shift_ok w0 16#i32 (by decide) (by decide)
   obtain ⟨i3, r3⟩ := shift_ok w3 28#i32 (by decide) (by decide)
   obtain ⟨i4, r4⟩ := shift_ok w3 16#i32 (by decide) (by decide)
   have e3 : i3.val = w3.val / 2 ^ 28 := shr_val w3 i3 28 (by decide) 28#i32 (by decide) (by decide) (by decide) r3
-  have e4 : i4.val = w3.val / 2 ^ 16 := shr_val w3 i4 16 (by decide) 16#i32 (by decide) (by decide) (by decide) r4
-  have p16 : (2 : Nat) ^ 16 = 65536 := by norm_num
   have p28 : (2 : Nat) ^ 28 = 268435456 := by norm_num
-  rw [p16] at e4
   rw [p28] at e3
   have w3lt : w3.val < 4294967296 := w3.hBounds
   have i3lt : i3.val < 16 := by omega
   have castVal : (UScalar.cast .Usize i3).val = i3.val := by scalar_tac
   obtain ⟨hl, mul, -⟩ := ok_of_spec (UScalar.mul_spec (x := UScalar.cast .Usize i3) (y := 4#usize)
     (by rw [castVal]; scalar_tac))
-  have inside : 13 < bytes.val.length := by have : bytes.val.length = bytes.length := rfl; omega
-  obtain ⟨f, run, fv⟩ := ok_of_spec (Slice.index_usize_spec bytes 13#usize (by simpa using inside))
-  refine ⟨w0, w1, w2, w3, w4, i1, i3, i4, hl, f, h0, h1, h2, h3, h4, r1, r3, r4, mul, run, ?_⟩
-  have fe : f = bytes.val[13]! := by
-    rw [fv]; simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem inside]
-  have small : ∀ k : Nat, (bytes.val[k]! : U8).val < 256 := fun k => (bytes.val[k]! : U8).bv.isLt
-  have s12 := small 12; have s13 := small 13; have s14 := small 14; have s15 := small 15
-  apply UScalar.eq_of_val_eq
-  rw [fe, UScalar.cast_val_eq, UScalar.val_and]
-  change (i4.val &&& (2 ^ 8 - 1)) % 2 ^ 8 = _
-  rw [Nat.and_two_pow_sub_one_eq_mod, e4, v3]
-  omega
+  refine ⟨w0, w1, w2, w3, w4, i1, i3, i4, hl, h0, h1, h2, h3, h4, r1, r3, r4, mul⟩
 
 /-- On a 20-octet segment the RFC decoder accepts, from the connection's peer, with FIN and
 ACK among the flags (PSH aside, no other), at RCV.NXT and acknowledging SND.UNA: the general

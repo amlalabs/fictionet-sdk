@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.PureAck.Statement
 
 /-! # A FIN in FIN-WAIT-2 reaches the general path
 
-`arrive_row_opens_general`: `arrive_row_with` on a FIN-WAIT-2 row whose clock the tick moved
+`arrive_row_opens_general`: `arrive_row_with_mtu` on a FIN-WAIT-2 row whose clock the tick moved
 up to `clock` when behind it, with no timer due, for a segment with no SACK blocks and no CE
 mark, is `arrive_open_general_with` on that row with no SACK blocks: header prediction is only
 for ESTABLISHED. -/
@@ -41,10 +41,10 @@ theorem arrive_open_fin_wait_two {c : conn.Conn Bf Rn} {sg : arrive.Seg} {bytes 
       Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
     (rw [← state, ← idle, ← stamps]; try rw [← hf])
 
-/-- `arrive_row_with` on a FIN-WAIT-2 row with no timer due at `clock`, for a segment with no
+/-- `arrive_row_with_mtu` on a FIN-WAIT-2 row with no timer due at `clock`, for a segment with no
 SACK blocks and no CE mark: `arrive_open_general_with` on the row with its clock moved up to
 `clock`, with no SACK blocks and no CE mark, and what waits on the row starts to wait. -/
-theorem arrive_row_opens_general {b : conn.Conn Bf Rn} {key : Std.Array U8 32#usize} {micros : Std.U64}
+theorem arrive_row_opens_general {mtu : U32} {b : conn.Conn Bf Rn} {key : Std.Array U8 32#usize} {micros : Std.U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {twOffers : Bool} {clock : U64}
     {w : U32}
@@ -52,8 +52,8 @@ theorem arrive_row_opens_general {b : conn.Conn Bf Rn} {key : Std.Array U8 32#us
     (wake : clock.val < b.timers.wake.val) (sackLen : decoded.options.sack_len = 0#u8)
     (rst : arrive.has sg.flags arrive.RST = ok false)
     (wire : seq.wire b.recv.next = ok w) :
-    arrive_row_with bR bM eR eM { b with now := rowTime b clock } key micros decoded sg bytes net sp dp
-        false twOffers clock =
+    arrive_row_with_mtu bR bM eR eM { b with now := rowTime b clock } key micros decoded sg bytes net sp dp
+        false twOffers clock mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_open_general_with bR bM eR eM { b with now := rowTime b clock } sg bytes
         (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false) := by
   set c : conn.Conn Bf Rn := { b with now := rowTime b clock } with hc

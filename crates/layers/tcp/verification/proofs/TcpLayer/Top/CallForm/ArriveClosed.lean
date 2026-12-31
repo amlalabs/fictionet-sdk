@@ -1,14 +1,18 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Effect.Tcp.ResetsBeforeAnswer
 import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Flow.RowFor
+import TcpLayer.Lemmas.Handshake.Cookie.Path.ConfirmsCookie
 import TcpLayer.Lemmas.Handshake.Specs.AsksToOpen
-import TcpLayer.Top.CallForm.MtuClosed
+import TcpLayer.Top.CallForm.OwedEncodes
+import TcpLayer.Top.CallForm.ReportClosed
 
 /-! # An arrival on a host whose rows are all CLOSED
 
-No reset waits there, so a segment that asks to open is answered at once, with the clock stepped before. -/
+No reset waits there, so a segment that may open a connection is answered at once, with the clock stepped before. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp TcpLayerTopInv
 open TcpLayerStepClock (stepped)
@@ -34,8 +38,13 @@ private theorem resets_before_answer_closed (rows : RowsLaw mem.fictionet_corela
   obtain ⟨source, destination, ports, -⟩ := TcpLayerTopHandshakeSpecs.portsOf_spec long
   have owed : (stepped s now).owed = s.owed := by rw [TcpLayerStepClock.stepped_eq]
   have owedLen : (stepped s now).owed_len = s.owed_len := by rw [TcpLayerStepClock.stepped_eq]
-  refine TcpEffect.resets_before_answer_quiet ports (TcpLayerStepClock.step_clock_eq mem s now)
-    (find_for_closed rows _ n closed' _ _ _) rfl closed'.1 (fun i => ?_) (lw.as_ref _)
+  obtain ⟨asks, asked, -⟩ := TcpLayerTopHandshakeSpecs.asks_to_open_spec bytes
+  have none_ := find_for_closed rows _ n closed' (TcpEffect.endpointsNetwork endpoints) source destination
+  refine TcpEffect.resets_before_answer_quiet (opens := asks) ports (TcpLayerStepClock.step_clock_eq mem s now)
+    (TcpLayerFlow.rowFor_of_find_for rows (TcpLayerFlow.oneConnection_of_find_for rows closed'.1 none_ nofun) closed'.1 none_)
+    rfl rfl (fun ends => by
+      simp only [TcpEffect.opensAt, asked, bind_ok, TcpLayerCookieConfirmTotal.confirms_cookie_none]; cases asks <;> rfl)
+    closed'.1 (fun i => ?_) (lw.as_ref _)
     (by rw [owedLen, owed, queue.cap_eq]; exact queue.len_le)
   obtain ⟨o, _, read, -⟩ := rows.1 (stepped s now).rows i
   refine ⟨o, read, fun row is => ?_⟩
@@ -53,51 +62,52 @@ theorem arrive_closed (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConn
     (ready : ∀ mid, mid = s ∨ mid = stepped s now →
       ∃ t, Tcp.arrive_ready mem mid now (.Upward (.Transport protocol d)) = ok (.Done, t) ∧ P t) :
     ∃ t, (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) = ok (.Done, t) ∧ P t := by
-  obtain ⟨asks, asked, opens⟩ := TcpLayerTopHandshakeSpecs.asks_to_open_spec bytes
+  obtain ⟨may, _, asked, -, -, opens⟩ := TcpLayerTopHandshakeSpecs.may_open_spec mem s bytes
   rw [TcpEffect.takes_arrive_transport_eq]
-  cases asks with
+  cases may with
   | false => simpa only [data, bind_ok, asked, Bool.false_eq_true, ↓reduceIte] using ready s (.inl rfl)
   | true =>
-    have long : 4 ≤ bytes.length := le_trans (by decide) (opens.mp rfl).1
+    have long : 4 ≤ bytes.length := le_trans (by decide) (opens rfl).1
     simpa only [data, bind_ok, asked, ↓reduceIte, resets_before_answer_closed rows closed queue d.endpoints long,
       uncurry_apply_pair] using ready _ (.inr rfl)
 
-/-- `Tcp::take_with_ce` steps the clock itself. -/
-private theorem take_with_ce_stepped (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+/-- `Tcp::take` steps the clock itself. -/
+private theorem take_stepped {mtu : U32} (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool) :
-    Tcp.take_with_ce mem (stepped s now) net bytes syns ce now = Tcp.take_with_ce mem s net bytes syns ce now := by
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8) :
+    Tcp.take mem (stepped s now) net bytes syns traffic now mtu = Tcp.take mem s net bytes syns traffic now mtu := by
   have again : stepped (stepped s now) now = stepped s now :=
     TcpLayerStepClock.stepped_of_le _ _ (by
       rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]; exact Nat.le_max_left _ _)
   have clock : TcpLayerStepClock.effNow (stepped s now) now = TcpLayerStepClock.effNow s now := by
     rw [← TcpLayerStepClock.stepped_clock, again, TcpLayerStepClock.stepped_clock]
-  rw [take_with_ce_falls_to_general rows _ n (stepped_rows.symm ▸ closed), take_with_ce_falls_to_general rows s n closed,
+  rw [take_falls_to_general rows _ n (stepped_rows.symm ▸ closed), take_falls_to_general rows s n closed,
     TcpLayerTakeGeneral.take_general_step mem (stepped s now), TcpLayerTakeGeneral.take_general_step mem s,
     ← TcpLayerStepClock.stepped_eq, ← TcpLayerStepClock.stepped_eq, again, clock]
 
-/-- A segment that a unicast carrier delivered to a host address ends as `take_with_ce` would, but for the stashed
-cookie MTU. -/
+/-- A segment that a unicast carrier delivered to a host address ends as `take` at the device MTU does. -/
 theorem arrive_closed_unicast (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (queue : QueueMatch lw cap s q) (protocol : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8))
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool} {r : Arrived}
-    {s' : Tcp M Bf Rn Rw Ow} (delivery : d.delivery = .Unicast) (group : TcpEffect.endpointsGroup d.endpoints = false)
-    (network : transport_network d.endpoints = ok net)
-    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
-    (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce)
-    (taken : Tcp.take_with_ce mem s net bytes syns ce now = ok (r, s')) :
-    ∃ c, (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) = ok (.Done, { s' with cookie_ack_mtu := c }) := by
-  obtain ⟨_, run, c, rfl⟩ := arrive_closed (now := now) (protocol := protocol)
-    (P := fun t => ∃ c, t = { s' with cookie_ack_mtu := c }) rows closed queue data fun mid is => by
-      have same : mid.rows = s.rows ∧ Tcp.take_with_ce mem mid net bytes syns ce now = ok (r, s') := by
+    {source destination : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (source, destination))
+    (network : network_of source destination = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes) (readSyns : syns_of d = ok syns)
+    (unicast : ((match d.delivery with | .Unicast => false | _ => true) ||
+      (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
+    (taken : Tcp.take mem s net bytes syns d.traffic_class now s.device_mtu = ok (r, s')) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) = ok (.Done, s') := by
+  obtain ⟨_, run, rfl⟩ := arrive_closed (now := now) (protocol := protocol) (P := (· = s')) rows closed queue data
+    fun mid is => by
+      have same : mid.device_mtu = s.device_mtu ∧
+          Tcp.take mem mid net bytes syns d.traffic_class now s.device_mtu = ok (r, s') := by
         rcases is with rfl | rfl
         · exact ⟨rfl, taken⟩
-        · exact ⟨stepped_rows, (take_with_ce_stepped rows closed ..).trans taken⟩
-      obtain ⟨c, run⟩ := arrive_unicast_closed rows mid n (same.1.symm ▸ closed) now protocol d net bytes syns ce
-        delivery group network data readSyns readCe same.2
-      exact ⟨_, run, c, rfl⟩
-  exact ⟨c, run⟩
+        · exact ⟨by rw [TcpLayerStepClock.stepped_eq], (take_stepped rows closed ..).trans taken⟩
+      exact ⟨_, TcpLayerTopCloseArriveUntaken.arrive_ready_of_take mem mid s' now protocol d addresses network data
+        readSyns rfl same.1 same.2 unicast, rfl⟩
+  exact run
 
 /-- A segment to a group only steps the clock. -/
 theorem arrive_closed_group (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

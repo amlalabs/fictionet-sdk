@@ -200,8 +200,8 @@ window (`twCeHon`). -/
 private theorem tw_go_ecn {Bf Rn : Type} {row c1 c4 c5 : conn.Conn Bf Rn}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {segSpec : TcpProtoSpec.Segment}
     {seg : arrive.Seg} {ce : Bool}
-    (hce_of : dgCeBit dg = true → row.agreed.ecn = conn.Ecn.On → ce = true)
-    (hce_to : ce = true → dgCeBit dg = true)
+    (hce_of : TcpEffect.ceOf dg.traffic_class = true → row.agreed.ecn = conn.Ecn.On → ce = true)
+    (hce_to : ce = true → TcpEffect.ceOf dg.traffic_class = true)
     (hrst : segSpec.header.flags.rst = false)
     (hcwr : segSpec.header.flags.cwr = ((seg.flags &&& arrive.CWR) != 0#u8))
     (hag4 : c4.agreed = row.agreed) (hc4e : c4.ecn.ece_owed = c1.ecn.ece_owed)
@@ -220,7 +220,7 @@ private theorem tw_go_ecn {Bf Rn : Type} {row c1 c4 c5 : conn.Conn Bf Rn}
   unfold twCeHon
   rw [hrst, hcwr]
   cases hE : row.agreed.ecn <;> cases hc : ce <;> cases hw : ((seg.flags &&& arrive.CWR) != 0#u8) <;>
-    cases hd : dgCeBit dg <;> cases hi : twInWin row segSpec <;> simp_all
+    cases hd : TcpEffect.ceOf dg.traffic_class <;> cases hi : twInWin row segSpec <;> simp_all
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -247,8 +247,8 @@ theorem tw_branch_ack_go
     (hsyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hack_f : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
-    (hce_of : dgCeBit dg = true → c1.agreed.ecn = conn.Ecn.On → ce = true)
-    (hce_to : ce = true → dgCeBit dg = true)
+    (hce_of : TcpEffect.ceOf dg.traffic_class = true → c1.agreed.ecn = conn.Ecn.On → ce = true)
+    (hce_to : ce = true → TcpEffect.ceOf dg.traffic_class = true)
     (h2_ack : ∃ step c2a,
       arrive.Conn.arrive_ack_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

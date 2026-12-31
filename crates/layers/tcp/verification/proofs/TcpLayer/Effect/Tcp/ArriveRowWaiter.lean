@@ -24,15 +24,18 @@ theorem arrive_row_with_mtu_waiter_of_states
       arrive.Conn.arrive_open_with iR iM eR eM before decoded seg bytes ce tw = ok (reply, after) →
       Keeps after before)
     {row next : conn.Conn B E} {key micros decoded seg bytes network src dst ce tw now mtu reply}
+    {opens : conn.Ends → Prop} (listens : ∀ {ends}, ends_of network src dst = ok ends → AsksToOpen seg.flags → opens ends)
     (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network src dst ce tw now mtu =
-      ok (reply, next)) : Keeps next row := by
+      ok (reply, next)) : Keeps next row opens := by
   rw [arrive_row_with_mtu_eq] at run
   obtain ⟨handled, run, wait⟩ := thenWaits_inv run
-  refine (start_wait_waiter wait).trans ?_
+  have widen {after before : conn.Conn B E} (kept : Keeps after before) : Keeps after before opens :=
+    kept.mono fun _ => False.elim
+  refine (widen (start_wait_waiter wait)).trans ?_
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
-  have tickedWaiter : Keeps ticked row := by
+  have tickedWaiter : Keeps ticked row opens := widen <| by
     split at tick
     · have kept := tick_waiter tick
       exact kept
@@ -46,15 +49,17 @@ theorem arrive_row_with_mtu_waiter_of_states
     exact tickedWaiter
   | Listen =>
     simp only [state] at run
-    obtain ⟨ends, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨ends, route, run⟩ := Library.bind_ok_inv run
+    have routed : ∀ at_, at_ = ends ∧ AsksToOpen seg.flags → opens at_ :=
+      fun _ is => is.1 ▸ listens route is.2
     split at run
     · have keep := listen_with_mtu_waiter (mtu := 0#u32) (row := ticked)
         (iR := iR) (iM := iM) (eR := eR) (eM := eM)
         (seg := seg) (ends := ends) (now := now) (next := handled) (reply := reply)
         (key := key) (mss := decoded.options.mss) (scaling := decoded.options.window_scale)
         (sack := decoded.options.sack_permitted) (by exact run)
-      exact (keep state).trans tickedWaiter
-    · exact (listen_with_mtu_waiter run state).trans tickedWaiter
+      exact ((keep state).mono routed).trans tickedWaiter
+    · exact ((listen_with_mtu_waiter run state).mono routed).trans tickedWaiter
   | SynSent =>
     simp only [state, syn_unsent_eq, bind_ok] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -68,7 +73,7 @@ theorem arrive_row_with_mtu_waiter_of_states
         exact ⟨seat_syn_iss_waiter seat ((synUnsent_true _).mp asked.1.1.1).1, seat_syn_iss_state seat⟩
       · obtain rfl := Library.ok_inj seat
         exact ⟨.refl _, rfl⟩
-    exact (synSent run (seatedWaiter.2.trans state)).trans (seatedWaiter.1.trans tickedWaiter)
+    exact (widen ((synSent run (seatedWaiter.2.trans state)).trans seatedWaiter.1)).trans tickedWaiter
   | TimeWait =>
     simp only [state] at run
     change (if (now = seq.FAR) && ticked.incarnation.tw_at_far then
@@ -81,11 +86,11 @@ theorem arrive_row_with_mtu_waiter_of_states
     · obtain ⟨_, step, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact (tick_waiter step).trans tickedWaiter
-    · exact (opened run).trans tickedWaiter
+      exact (widen (tick_waiter step)).trans tickedWaiter
+    · exact (widen (opened run)).trans tickedWaiter
   | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     simp only [state] at run
-    exact (opened run).trans tickedWaiter
+    exact (widen (opened run)).trans tickedWaiter
 
 /-- An ingress on a SYN-SENT row retains its address lookup while the row is live. -/
 theorem arrive_row_with_mtu_syn_sent_marker

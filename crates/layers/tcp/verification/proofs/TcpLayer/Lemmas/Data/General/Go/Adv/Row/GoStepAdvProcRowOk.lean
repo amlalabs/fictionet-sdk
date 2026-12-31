@@ -169,7 +169,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     -- the ACK `arrive_ack_with` selects advances SND.UNA
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hadv : c.send.una.val < ack.val)
-    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    -- what `Tcp.take` furnishes and `GoStep` does traffic not carry
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →

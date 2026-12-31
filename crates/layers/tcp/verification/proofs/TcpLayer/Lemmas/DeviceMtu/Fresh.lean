@@ -81,6 +81,8 @@ theorem mtuHostReads_clean {receiveBytes : Nat → Usize} {key : Std.Array U8 32
     rw [hstale_eq, hhand_eq]; exact hc
   · intro i e hi
     have hev0 := hev_all i e hi
+    have hk : TcpLayerCookie.KeptAlike cs' cs (log.take i) :=
+      .of_current fun n named => by rw [keptName n (TcpLayerTopHandshakeHostLog.mem_names_take named)]
     cases e with
     | conn nm x =>
       have hmem := mem_names_of_conn_mem (List.mem_of_getElem? hi)
@@ -145,27 +147,19 @@ theorem mtuHostReads_clean {receiveBytes : Nat → Usize} {key : Std.Array U8 32
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
     | refused _ _ _ _ => exact hev0
-    | cookie t a r =>
+    | cookie t a diffserv r =>
       unfold EvOk at hev0 ⊢
       obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev0
-      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
-        TcpLayerCookie.kept_eq_of_current (fun n named => by
-          rw [keptName n (TcpLayerTopHandshakeHostLog.mem_names_take named)])
-      exact ⟨h1, h2, h3, h4, by rwa [hheld], by rwa [hheld], by rwa [hk], h8⟩
+      exact ⟨h1, h2, h3, h4, by rwa [hheld], by rwa [hheld], by rwa [hk.kept],
+        by simpa only [hk.service] using h8⟩
     | cookieHeld t a =>
       unfold EvOk at hev0 ⊢
       obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev0
-      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
-        TcpLayerCookie.kept_eq_of_current (fun n named => by
-          rw [keptName n (TcpLayerTopHandshakeHostLog.mem_names_take named)])
-      exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk], h7⟩
+      exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk.kept], h7⟩
     | dropped t a cause =>
       cases cause
       unfold EvOk at hev0 ⊢
-      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
-        TcpLayerCookie.kept_eq_of_current (fun n named => by
-          rw [keptName n (TcpLayerTopHandshakeHostLog.mem_names_take named)])
-      rwa [hheld, hk]
+      rwa [hheld, hk.kept]
   · refine ⟨hopen_ok.1, fun i t0 l la hi => ?_⟩
     obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hopen_ok.2 i t0 l la hi
     have hmem : nm ∈ names log := TcpLayerTopHandshakeHostLog.mem_names_take hnm
@@ -401,9 +395,9 @@ theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
     (htg_t : tg.ev.time = some ((tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)).clock l now))
     (hr'_now : row'.now.val ≤ eff.val)
     (hr'_ecn : EcnHoldClock row' eff)
-    (hr'_isn : FreshIsnClock key row' eff) :
+    (hr'_isn : FreshIsnClock key row' eff) (owes : LogOwes l → LogOwes (l ++ [ev])) :
     DynamicClockInv mem laws config key cookieKey curMtu s' (l ++ [ev]) := by
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, _, _, _, _, hi_dm, hi_da, hi_clk, _, _, _, hi_ck, ⟨_, hi_am, hi_dev, _⟩⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, _, _, _, _, hi_dm, hi_da, hi_clk, _, _, _, hi_ck, ⟨_, hi_dev, _⟩⟩ := heq_in
   let r := tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)
   have ht_ge : r.latest l ≤ r.clock l now := Nat.le_max_right _ _
   have hnd' : NonDecreasing (l ++ [ev]) :=
@@ -416,12 +410,10 @@ theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have hlt_far : eff.val < seq.FAR.val := by rw [heff]; exact clk.to_clockInv.max_call_lt_far now
   subst hs'_eq
-  dsimp only at hi_o hi_os hi_ol hi_k hi_t hi_dm hi_da hi_clk hi_ck hi_am hi_dev
+  dsimp only at hi_o hi_os hi_ol hi_k hi_t hi_dm hi_da hi_clk hi_ck hi_dev
   refine .of_clockInv (clk.to_clockInv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_)
   · clock_same
     case clockLe => rw [hi_clk]; exact hclk_le
-    case resets =>
-      exact fun before => before.append (.of_one (List.append_cancel_left ((toHostLog_append l [ev]).symm.trans hthl)))
   · clock_rest
     case non_decreasing => exact hnd'
     case clock_eq => rw [hi_clk]; exact hclk_eq.trans (tcpHostForm_latest_mtu_indep ..)

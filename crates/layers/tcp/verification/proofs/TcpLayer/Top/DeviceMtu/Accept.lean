@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.SeatRow
 /-! Passive OPEN / SYN accept after a `Tcp.set_device_mtu` change under
 `TcpEventMtuOpenRel`:
 `TcpEventMtuOpenRel.step_listen_syn_accept` executes native `Tcp.arrive_ready mem`
-(through `Tcp.take_with_mtu`) on an initial `<SYN>` matching a `Listen` row opened
+(through `Tcp.take`) on an initial `<SYN>` matching a `Listen` row opened
 either BEFORE or AFTER any `Tcp.set_device_mtu` write, at any real nonzero live
 device MTU `curMtu = effectiveMtu initMtu dynLog ≠ 0#u32`:
 1. Copies `receive_mss = TcpEffect.deviceMss (swapNet net) curMtu` into the accepted
@@ -48,10 +48,13 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     (rel : TcpEventMtuOpenRel mem laws config key cookieKey initMtu s dynLog h)
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
+    (free : FreeToAnswer mem s (.Upward (.Transport proto dg)))
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hcur_nz : effectiveMtu initMtu dynLog ≠ 0#u32)
     (hv6 : TcpEffect.V6Device net (effectiveMtu initMtu dynLog))
     (hnet_of : network_of srcA dstA = ok (some net))
@@ -84,7 +87,6 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
-    (hsegIn_opts : segIn.ip.ipOptions = [])
     (hsourceMatch : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hsegIn_ret : segIn.facts.returnRoute = none)
     (hdisc_false : TcpProtoSpec.discardsSyn
@@ -99,7 +101,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     (usableMss : ListenSynMssUsable
       (effectiveMtu initMtu dynLog) net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     let curMtu := effectiveMtu initMtu dynLog
     ∃ (eff : U64) (finalRow : conn.Conn Bf Rn) (s2 : Tcp M Bf Rn Rw Ow) (ev : CallsEv Msg) (rx : Rx),
@@ -152,8 +154,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
   obtain ⟨eff, ts_off, s2, row', sg, ends, finalRow, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps,
       -, hhel, hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
-      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive, hrmss, chosen⟩ :=
-    mtu_arrive_listen_syn_native now proto dg net bytes syns ce decoded seg at_ row rel hcur_nz hdec
+      finalOther, finalGeneration, finalCookies, finalDeviceMtu, positive, hrmss, chosen⟩ :=
+    mtu_arrive_listen_syn_native now proto dg net bytes syns traffic decoded seg at_ row rel hcur_nz hdec
       unmapped hign hfind hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   rw [rel.clock_inv.key_eq] at chosen
   let taken : conn.Conn Bf Rn :=
@@ -189,7 +191,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
   let rx := listenSynRx t arr.arrival bytes decoded false
-  let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
+  let more : RecvMore := segIn.ip
   let net' : TcpProtoSpec.Network := TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)
   let agreed' := listenSynAgreed row' net' decoded
   let he : HostEv Msg := .conn nm ⟨some pair', none, .entry (.received rx more)⟩
@@ -228,9 +230,9 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       HostQueueInv mem laws s2 (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]
     exact mtu_listen_syn_clock_and_queue rel.clock_inv rel.host_queue hslot hrow_rst0 hslot2_cases hrid
-      finalFacts heff rfl rfl finalOwed finalOwedStart finalOwedLen finalKey finalTurn
-      finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalCookies
-      finalAckMtu finalDeviceMtu
+      finalFacts heff rfl
+      (free.syn_apart rel.host_queue.owed_match addresses hnet_of data hdec (by rw [hseg_hdr]) hrst hack hsyn) rfl finalOwed finalOwedStart finalOwedLen finalKey finalTurn
+      finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalCookies finalDeviceMtu
   have hstepWitness : ∀ cs0 incMtu0,
       MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu0 (eventMtuAt initMtu dynLog) (toHostLog l) cs0 →
       MtuRowsInv mem laws (config.along dynLog) key incMtu0 s cs0 l →
@@ -278,7 +280,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       accept_syn_rowMatchesInc_core (deviceMtu := curMtu) (v6ev := hv6) (mem := mem) (laws := laws)
         (config := (config.along dynLog).places (slotRecordId at_ row)) (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans htakes.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
-        hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
+        hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩ hsegIn_loc
         pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff (hrows0.rows at_ row hslot).next_rtt_default positive
     dsimp only at matched; rw [pairEq] at matched
@@ -345,7 +347,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
           (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)]) (toHostLog l).length) key).host.dropListenSynFin
         ((tcpCookieTags cookieKey).map fun tag =>
           ⟨tag, (tcpNamedConfigOf (config.along dynLog).receive_bytes
-            (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)]) (toHostLog l).length) key).host.mmsR⟩) := by
+            (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)]) (toHostLog l).length) key).host.mmsR,
+                tcpEndpointConfig.diffserv⟩) := by
       have hrx_arr : rx.arrival = arr.arrival := rfl
       have hrx_seg : rx.seg = seg := rfl
       simp only [EvOk, he]
@@ -362,7 +365,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     have htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg) := by
       have hrx_seg : rx.seg = seg := rfl
       exact TagOk.received (by simp only [hrx_seg, hseg_hdr, pair'])
-        (by simp only [hrx_seg, hseg_hdr, pair']) (by simp only [pair', more])
+        (by simp only [hrx_seg, hseg_hdr, pair']) (by simp only [pair', more, hsegIn_loc])
     have huniq_tcb0 : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs_clean (toHostLog l) nm').tcbs := by
       intro nm' _ hmem
       by_cases hnm' : nm' ∈ names (toHostLog l)
@@ -608,21 +611,14 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     apply accounted.of_waiterKept
     intro j rj hsj hmarked
     rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-    · have took : TcpEffect.Keeps taken row := { TcpEffect.accept_syn_with_mtu_waiter hacc hlis with }
-      obtain ⟨-, -, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_same_waiter hacc
-      have kept := SameHolder.of_waiter ((TcpEffect.seat_syn_iss_waiter chosen due).trans took)
+    · have took : TcpEffect.Keeps taken row (· = ends) := { TcpEffect.accept_syn_with_mtu_waiter hacc hlis with }
+      obtain ⟨-, -, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_named hacc
+      have kept := SameHolder.of_waiter (((TcpEffect.seat_syn_iss_waiter chosen due).mono fun _ => False.elim).trans took)
       exact ⟨row, hslot, kept.generation, kept.same_wait hmarked⟩
     · exact ⟨rj, hs_old, rfl, rfl⟩
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by simp [resolutions, ev]
-  have hmore_ip : more = segIn.ip := by
-    cases hip : segIn.ip with
-    | mk loc opts =>
-      have h1 : loc = tcpToAddr dstA := by simpa [hip] using hsegIn_loc
-      have h2 : opts = [] := by simpa [hip] using hsegIn_opts
-      subst h1; subst h2; rfl
-  have hrx_input : rx.input more = segIn := by
-    rw [hmore_ip]
-    exact TcpLayerTopHandshakeArriveListenSyn.listenSynRx_input hsegIn_bytes hsourceMatch
+  have hrx_input : rx.input more = segIn :=
+    TcpLayerTopHandshakeArriveListenSyn.listenSynRx_input hsegIn_bytes hsourceMatch
   have hkept' : Kept (dynamicMtuForm config key cookieKey initMtu) tcpReadingWithSettle
       (dynLog ++ [.settle (.base ev)])
       (h ++ [.below (.Upward (.Transport proto dg))]) := by

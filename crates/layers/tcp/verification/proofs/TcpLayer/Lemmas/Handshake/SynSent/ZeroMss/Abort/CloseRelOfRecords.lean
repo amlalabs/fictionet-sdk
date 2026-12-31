@@ -87,7 +87,7 @@ RST whose effective send MSS would be zero is answered with
 `<SEQ=SEG.ACK><CTL=RST>` and the connection is aborted in response to it
 (`TcpProtoSpec.synSentNoRoomAbort`, a cause in `AbortCloseOk`). The Rust
 (`arrive.Conn.arrive_syn_sent`) resets the row (`arrive.Conn.reset`, the
-`.aborted` close report) and `take_general` queues the reset.
+`.aborted` close report) and `takeGeneral` queues the reset.
 
 * `arrive_synSent_zeroMss_synAck`: the arrival as an `ArriveObl` step. Its log
   is the reset step (`connRstOwe`, through
@@ -154,10 +154,9 @@ theorem action_of_actionOk_synSent_synAck {net : TcpProtoSpec.Network} (cfg : Lo
       · exact Or.inl h
       · exact Or.inr h
 
-/-- The reset `take_general` queues after the row was reset: the closed row's
-marks (`ResetMarks`: TOS 0, no hop limit), `<SEQ=SEG.ACK><CTL=RST>`, matched by
-the reset `rstTx` the record's log sends with no DiffServ codepoint. -/
-theorem owedItem_rstTx_closed {Bf Rn : Type}
+/-- The item `owe_with_ts` queues for the reset of a segment with an ACK matches the reset `rstTx` the
+record's log sends. -/
+theorem owedItem_rstTx_ack {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -167,7 +166,8 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hnet : network inc.pair = some net)
     (hackSet : x.seg.header.flags.ack = true)
-    (hends : o.ends = row.ends) (htos : o.tos = 0#u8) (hhop : o.hop_limit = none)
+    (hends : o.ends = row.ends) (htos : o.tos = row.tos &&& 252#u8)
+    (hhop : o.hop_limit = row.hop_limit)
     (hpres : o.ts_present = present) (hval : o.ts_val = 0#u32) (hecr : o.ts_ecr = ecr)
     (hseq : x.seg.header.ack = UInt32.ofNat o.seq.val) (hak : o.ack = 0#u32)
     (hfl : o.flags = arrive.RST)
@@ -175,47 +175,10 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
     (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
     (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
-      (rstTx net x.seg t (rstStamp present ecr) held) { rstMore inc x m with diffserv := 0 }) := by
-  have hinfo := TcpLayerTopCloseHelpers.network_of_endsToPair (hm.pair_eq hft)
-  have hnet_eq : net = (match row.ends.network with
-      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
-    rw [hinfo.network_eq] at hnet; exact Option.some.inj hnet.symm
+      (rstTx net x.seg t (rstStamp present ecr) held) (rstMore inc x m)) := by
   rw [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t (rstStamp present ecr) held hackSet]
-  have hf := TcpLayerTopHandshakeSynRecvRstRfc.replyRstTx_fields net x.seg t (rstStamp present ecr) held
-  unfold OwedItemMatches
-  rw [hends]
-  dsimp only
-  refine {
-    source := hinfo.local_address, destination := hinfo.remote_address, diffserv := ?_, ttl := ?_, source_port := ?_
-    destination_port := ?_, sequence := ?_, acknowledgment := ?_, flags := ?_, window := ?_
-    urgent := ?_, payload := ?_, options := ?_, bytes := ?_, dont_fragment := ?_, ect := ?_
-    encodes := ?_
-  }
-  · rw [htos]; rfl
-  · intro v hv
-    rw [hhop] at hv
-    cases hv
-  · rw [hf.1, hdp, hinfo.local_port]
-  · rw [hf.2.1, hsp, hinfo.remote_port]
-  · rw [hf.2.2.1, hseq]
-  · rw [hf.2.2.2.1, hak]; rfl
-  · rw [hf.2.2.2.2.1, hfl, show arrive.RST = 4#u8 by rewrite [arrive.RST_eq]; rfl]; rfl
-  · exact hf.2.2.2.2.2.1
-  · exact hf.2.2.2.2.2.2.1
-  · exact hf.2.2.2.2.2.2.2.2
-  · rw [hf.2.2.2.2.2.2.2.1, hpres, hval, hecr]
-    cases present <;> rfl
-  · show WireRoundTrip.encode net _ = WireRoundTrip.encode _ (WireRoundTrip.sent net _)
-    rw [hnet_eq]
-    exact (TcpLayerTopHandshakeSynRecvArmRstItem.encode_sent_eq _ _).symm
-  · rfl
-  · show false = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1))
-    rw [htos]; rfl
-  · have he := TcpLayerTopHandshakeSynRecvRstRfc.replyRstTx_encodes net x.seg t
-      (rstStamp present ecr) held
-    rw [hnet_eq] at he ⊢
-    exact he
+  exact TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst o x m t present ecr held hm hft hnet hends htos
+    hhop hpres hval hecr hseq hak hfl hdp hsp
 
 /-! ## A `<SYN,ACK>` with an acceptable ACK that leaves no send room -/
 
@@ -241,6 +204,5 @@ def SynSentZeroSynAckGuard {mem : memory.Memory M Bf Rn Rw Ow}
   s.owed_len.val < ((owedLaw laws).view s.owed).length
 
 #print axioms action_of_actionOk_synSent_synAck
-#print axioms owedItem_rstTx_closed
 #print axioms reset_slot_inv
 end TcpLayerTopHandshakeSynSentZeroMssAbort

@@ -177,35 +177,15 @@ theorem hardIcmp_opened_pre
       simp [IcmpError.seqInFlight, sndState, withPrefix, withPrefixAux, SndState.init] at inflight
   · rw [hother n hn]; exact readCurrent
 
-theorem keptAt_opened_pre
-    (hcs : cs nm = init ++ [inc]) (hcs' : cs' nm = init ++ [opened inc p a evs])
-    (hother : ∀ n, n ≠ nm → cs' n = cs n) (hproto : inc.proto = [])
-    (htot : (subLog nm log).length = totalOwn (init ++ [inc])) (k n : Nat) :
-    keptAt cs' (log.take k) n = keptAt cs (log.take k) n := by
-  unfold keptAt
-  by_cases hn : n = nm
-  · subst n
-    rw [hcs', hcs]
-    by_cases early : (subLog nm (log.take k)).length < totalOwn init
-    · rw [current_opened_left init inc p a evs early]
-    · obtain ⟨h1, h2⟩ := current_opened_right init inc p a evs (by omega) (le_total_pre htot k)
-      rw [h1, h2]
-      have hp0 := listen_proto_take_nil inc hproto ((subLog nm (log.take k)).length - totalOwn init)
-      have e : ∀ b : Agreed, phase b (proj (entries (inc.carried ++
-          inc.own.take ((subLog nm (log.take k)).length - totalOwn init)))) = .start := by
-        intro b; rw [hp0]; rfl
-      cases awaitsAt nm (log.take k) <;> simp [e]
-  · rw [hother n hn]
-
 theorem kept_opened_pre
     (hcs : cs nm = init ++ [inc]) (hcs' : cs' nm = init ++ [opened inc p a evs])
-    (hother : ∀ n, n ≠ nm → cs' n = cs n) (hproto : inc.proto = [])
+    (hother : ∀ n, n ≠ nm → cs' n = cs n)
     (htot : (subLog nm log).length = totalOwn (init ++ [inc])) (k : Nat) :
-    kept cs' (log.take k) = kept cs (log.take k) := by
-  unfold kept
-  apply List.flatMap_congr
-  intro n _
-  exact keptAt_opened_pre hcs hcs' hother hproto htot k n
+    TcpLayerCookie.KeptAlike cs cs' (log.take k) :=
+  .of_last hcs hcs' hother rfl (by
+    have bound := le_total_pre htot k
+    rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound
+    exact List.take_append_of_le_length (by omega))
 
 /-- A hand-off close of the record was in an earlier log than the one in
 LISTEN: the log read there is the same. -/

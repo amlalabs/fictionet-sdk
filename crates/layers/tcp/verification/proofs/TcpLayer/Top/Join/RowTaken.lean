@@ -5,7 +5,8 @@ import TcpLayer.Top.Join.ResolutionArrival
 
 `RowTaken`: what a segment does to the row of its connection. On the general path the row's timers run first; if they
 close it, it stays CLOSED. Otherwise the row takes the segment by `arrive_row_with_mtu`, or stays as the timers left
-it, for a segment that would owe a reset there is no place for. Header prediction works on the row as it is.
+it, for a segment that would owe a reset there is no place for. Header prediction works on the row as it is. Before an
+acknowledgment that may confirm a cookie the timers of its row run once more.
 `row_taken`: every segment that TCP takes does one of these to the row of its connection. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -29,32 +30,35 @@ local notation "eM" => mem.coreconvertAsMutSelf_RunsSliceRunInst
 variable (mem) in
 /-- What a segment makes of the row `row`. `ticked` is the row after its timers. -/
 inductive RowTaken (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (row : conn.Conn Bf Rn) : conn.Conn Bf Rn → Prop
+    (decoded : fictionet_proto_tcp.segment.Decoded) : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop
   /-- The timers closed the row, and brought nothing to read. -/
-  | closed {next} (gone : next.incarnation.state = .Closed) (empty : TcpEffect.StaysEmpty row next) :
+  | closed {row next} (gone : next.incarnation.state = .Closed) (empty : TcpEffect.StaysEmpty row next) :
       RowTaken net bytes syns decoded row next
   /-- The host ignores a SYN to a group address. -/
-  | ignored {sg} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+  | ignored {row sg} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (ignore : syn_ignored sg.flags syns net = ok true) : RowTaken net bytes syns decoded row row
   /-- The segment owes a reset and the host has no place for it. -/
-  | refused {ticked sg now mtu} {s : Tcp M Bf Rn Rw Ow} {i : Usize}
+  | refused {row ticked sg now mtu} {s : Tcp M Bf Rn Rw Ow} {i : Usize}
       (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg) (tick : TickRun bR bM eR eM row now ticked)
       (read : (rowOps).row s.rows i = ok (some ticked))
       (owes : Tcp.row_would_owe_reset mem s i sg = ok true ∨
         Tcp.syn_would_owe_reset mem s i sg decoded.options.mss net mtu = ok true) :
       RowTaken net bytes syns decoded row ticked
   /-- The row, still open after its timers, takes the segment. -/
-  | taken {ticked next reply offers sg now mtu ce key micros} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+  | taken {row ticked next reply offers sg now mtu ce key micros} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (tick : TickRun bR bM eR eM row now ticked) (live : ticked.incarnation.state ≠ .Closed)
       (take : arrive_row_with_mtu bR bM eR eM ticked key micros decoded sg bytes net decoded.fields.source_port
         decoded.fields.destination_port ce offers now mtu = ok (reply, next)) :
       RowTaken net bytes syns decoded row next
   /-- Header prediction answers the segment. -/
-  | predicted {next} {host final : Tcp M Bf Rn Rw Ow} {i headerLen now out w0 seqWire ackWire w3 w4 i1 i3 i4}
+  | predicted {row next} {host final : Tcp M Bf Rn Rw Ow} {i headerLen now out w0 seqWire ackWire w3 w4 i1 i3 i4}
       (slot : SlotSome mem host i row) (words : ReadWords bytes w0 seqWire ackWire w3 w4 i1 i3 i4 headerLen)
       (run : Tcp.take_predicted mem host i bytes seqWire ackWire w3 w4 (UScalar.cast .Usize i3) headerLen
         (UScalar.cast .U8 (i4 &&& 255#u32)) (UScalar.cast .U16 (w3 &&& 65535#u32)) now = ok (some out, final))
       (left : SlotSome mem final i next) : RowTaken net bytes syns decoded row next
+  /-- The timers of the row ran before the segment came to it. -/
+  | again {row ticked next now} (tick : TickRun bR bM eR eM row now ticked) (live : ticked.incarnation.state ≠ .Closed)
+      (taken : RowTaken net bytes syns decoded ticked next) : RowTaken net bytes syns decoded row next
 
 /-- Only a row in LISTEN is confirmed by a cookie. -/
 private theorem confirm_other {s after : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
@@ -69,29 +73,36 @@ private theorem confirm_other {s after : Tcp M Bf Rn Rw Ow} {i : Usize} {row : c
   | noCookie _ _ slot state | noRoute _ _ slot state | synIgnored _ _ slot state | vacant _ _ slot state
   | seated _ _ slot state => exact absurd (same slot ▸ state) other
 
+/-- The timers of the row in the place `i` run, and say whether they closed it. -/
+theorem slot_ticked (laws : TcpStorageLaws mem) {h ticked : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {now : U64} {closed : Bool} (slot : SlotSome mem h i row)
+    (tick : Tcp.tick_row_for_take mem h i now = ok (closed, ticked)) :
+    ∃ c, SlotSome mem ticked i c ∧ TickRun bR bM eR eM row now c ∧
+      closed = TcpLayerTickRowForTake.stateClosed c.incarnation.state ∧
+      ∀ j found, j ≠ i → (SlotSome mem ticked j found ↔ SlotSome mem h j found) := by
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem h i now closed ticked).mp tick with
+  | vacant read =>
+    obtain ⟨_, _, seen, edit⟩ := laws.rows.1 h.rows i
+    obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans read))
+    obtain ⟨_, _, _, there⟩ := slot
+    cases Library.ok_inj (there.symm.trans seen)
+  | @live old c back read ran =>
+    obtain ⟨others, -, written⟩ := slot_write laws
+      (after := TcpLayerTickRowForTake.raiseFlags c { h with rows := back (some c) }) read rfl
+    obtain ⟨rfl, there⟩ := written row slot
+    exact ⟨c, there, ran, rfl, others⟩
+
 /-- The segment at its row, in a take on the general path. -/
 private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw Ow}
     {i : Usize} {row : conn.Conn Bf Rn} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {ce : Bool} {now : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {traffic : U8} {now : U64}
     {mtu : U32} {out : Arrived} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg) (slot : SlotSome mem h i row)
     (other : ∀ now ticked, TickRun bR bM eR eM row now ticked →
       ticked.incarnation.state ≠ .Listen ∧ ticked.incarnation.state ≠ .TimeWait)
-    (run : Found mem h net bytes decoded sg syns ce now mtu (ok (some i)) out after) :
+    (run : Found mem h net bytes decoded sg syns traffic now mtu (ok (some i)) out after) :
     ∃ next, SlotSome mem after i next ∧ RowTaken mem net bytes syns decoded row next := by
   obtain ⟨closed, ticked, tick, since⟩ := ArriveSteps.holders.since_tick laws nofun rfl run
-  obtain ⟨c, there, ran, isClosed⟩ : ∃ c, SlotSome mem ticked i c ∧ TickRun bR bM eR eM row now c ∧
-      closed = TcpLayerTickRowForTake.stateClosed c.incarnation.state := by
-    cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem h i now closed ticked).mp tick with
-    | vacant read =>
-      obtain ⟨_, _, seen, edit⟩ := laws.rows.1 h.rows i
-      obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans read))
-      obtain ⟨_, _, _, there⟩ := slot
-      cases Library.ok_inj (there.symm.trans seen)
-    | @live old c back read ran =>
-      obtain ⟨-, -, written⟩ := slot_write laws
-        (after := TcpLayerTickRowForTake.raiseFlags c { h with rows := back (some c) }) read rfl
-      obtain ⟨rfl, there⟩ := written row slot
-      exact ⟨c, there, ran, rfl⟩
+  obtain ⟨c, there, ran, isClosed, -⟩ := slot_ticked laws slot tick
   obtain ⟨next, nextSlot, kept⟩ := since.forth i c there
   refine ⟨next, nextSlot, ?_⟩
   obtain ⟨notListen, notTw⟩ := other now c ran
@@ -100,7 +111,7 @@ private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw 
       revert isClosed
       rw [e]; unfold TcpLayerTickRowForTake.stateClosed
       cases c.incarnation.state <;> simp
-    exact .closed (kept.closed gone) fun none_ => kept.drained gone (TcpLayerRowTimers.ticked_empty ran none_)
+    exact .closed (kept.closed gone) fun none_ => kept.drained gone ((TcpLayerRowTimers.ticked_leaves ran).empty none_)
   cases run with
   | untaken find | cookie find | closed find => cases Library.ok_inj find
   | gone find again | goneCookie find again | goneClosed find again | moved find again =>
@@ -152,14 +163,14 @@ private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw 
 theorem row_taken (laws : TcpStorageLaws mem)
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {out : Arrived}
+    {syns : Syns} {traffic : U8} {now : U64} {mtu : U32} {out : Arrived}
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (one : OneConnection mem before.rows net decoded.fields.source_port decoded.fields.destination_port)
     (slot : SlotSome mem before i row)
     (matched : MatchesPeerConn row net decoded.fields.source_port decoded.fields.destination_port)
     (other : ∀ now ticked, TickRun bR bM eR eM row now ticked →
       ticked.incarnation.state ≠ .Listen ∧ ticked.incarnation.state ≠ .TimeWait)
-    (run : Tcp.take_with_mtu mem before net bytes syns ce now mtu = ok (out, after)) :
+    (run : Tcp.take mem before net bytes syns traffic now mtu = ok (out, after)) :
     ∃ next, SlotSome mem after i next ∧ RowTaken mem net bytes syns decoded row next := by
   have onHost : ∀ {host : Tcp M Bf Rn Rw Ow}, ReadsAs mem before.rows host.rows →
       OneConnection mem host.rows net decoded.fields.source_port decoded.fields.destination_port ∧
@@ -170,7 +181,8 @@ theorem row_taken (laws : TcpStorageLaws mem)
   cases segmentRoute_of_take laws run with
   | @general host final _ _ _ _ start _ named run rows =>
     obtain ⟨one, slot⟩ := onHost start
-    have look : lookOf mem host net _ _ _ = _ := named decoded i row decode one slot matched
+    have look : lookOf mem host net _ _ _ = _ :=
+      (named decoded decode one).trans (TcpLayerFlow.find_for_of_matched laws.rows one slot matched)
     simp only [SlotSome, ← rows]
     cases looked_to_run mem run with
     | dropped bad => cases Library.ok_inj (decode.symm.trans bad)
@@ -182,7 +194,8 @@ theorem row_taken (laws : TcpStorageLaws mem)
       exact row_found laws seg slot other (look ▸ found)
   | @predicted host final j _ _ _ _ _ _ _ _ _ _ start named words run rows =>
     obtain ⟨one, slot⟩ := onHost start
-    obtain rfl := Option.some.inj (Library.ok_inj (named decoded i row decode one slot matched))
+    obtain rfl := Option.some.inj (Library.ok_inj
+      ((named decoded decode one).trans (TcpLayerFlow.find_for_of_matched laws.rows one slot matched)))
     obtain ⟨next, left, -⟩ := ((RowsKept.refl host).of_take_predicted (laws := laws) run).forth _ row slot
     refine ⟨next, ?_, .predicted slot words run left⟩
     simpa only [SlotSome, rows] using left

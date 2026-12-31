@@ -168,10 +168,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain ⟨_, bytes, _, _, sg, _, there, arrival⟩ := rowArrival laws run reads over accept plain
     (by rw [accept.2.2.2.2.2.1]; rcases flags with is | is <;> rw [is] <;> rfl) enters
     (fun net sp dp => TcpLayerFlow.oneConnection_of_rowsInv dialled.rows net sp dp) prior four
-    ((matched.pair_eq four).trans (paired.trans pairIs.symm)) fun _ _ tick => by
-      rcases ticked (runsLaw laws) timed tick with is | ⟨-, kept⟩
-      · rw [is]; exact ⟨nofun, nofun⟩
-      · rw [kept.state]; rcases takes.state with is | is | is <;> rw [is] <;> exact ⟨nofun, nofun⟩
+    ((matched.pair_eq four).trans (paired.trans pairIs.symm)) timed (by rcases takes.state with is | is | is <;> rw [is] <;> nofun)
   obtain rfl := SlotSome.unique slot there
   have header := accept.2.2.2.2.2.1
   have long : sg.text.val = x.bytes.length - 20 := by

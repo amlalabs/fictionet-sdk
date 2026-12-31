@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Refusals.Finish
 import TcpLayer.Lemmas.ResolutionOnTime
 import TcpLayer.Lemmas.Sack.SkipsReported
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
+import TcpLayer.Top.Join.ResetsLead
 import TcpLayer.Top.Join.ResolutionFailed
 import TcpLayer.Top.Join.RowsKeptResolution
 import TcpLayer.Top.Join.StrictForm
@@ -12,6 +13,7 @@ import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Top.Join.ResolutionRecoverable
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import LayerOnTime
+import TcpLayer.Inv.OrphansShut
 
 /-! The open-API TCP relation across an IPv6 resolution failure. -/
 
@@ -54,7 +56,7 @@ private theorem resolutionInputs_log (log : List (CallsEv Msg)) :
     have head : e.below.filterMap resolutionInput = (resolutions [e]).map ResolutionEvent.input := by
       cases e with
       | host _ => simp [CallsEv.below, resolutions, List.filterMap_map, plainHost]
-      | unsentReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ | unsentSeg _ _ _ _ _ _ =>
+      | unsentReply _ _ _ _ _ _ | unsentConnReply _ _ _ _ _ _ | unsentSeg _ _ _ _ _ _ =>
         simp [CallsEv.below, resolutions, plainRefusal]
       | _ => simp [CallsEv.below, resolutions, resolutionInput]
     change (([e] ++ rest).flatMap CallsEv.below).filterMap resolutionInput =
@@ -278,7 +280,7 @@ def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
   TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h ∧ NamesOk mem settled s log ∧
     ∃ waits, ResolutionTrace (resolutions log) waits ∧ ResolutionHistoryAgrees (resolutions log) h ∧
       WaitersAccounted (mem := mem) s waits ∧ WaitersHeld mem s log ∧ LossesDue log ∧
-      SkipsReported config key cookieKey deviceMtu log
+      SkipsReported config key cookieKey deviceMtu log ∧ ResetsLead mem s log
 
 /-- The open TCP relation of a host that no row settled of: no name is settled. -/
 abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -301,30 +303,32 @@ variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U
 theorem OpenResolutionRelOf.named
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
     WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s log h :=
-  ⟨related.1, related.2.1⟩
+  have ⟨base, names, _, _, _, _, _, _, _, leads⟩ := related
+  ⟨base, names, leads.free⟩
 
 theorem open_resolution_kept
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
     Kept (openResolutionForm config deviceMtu key cookieKey settled) tcpReading log h := by
-  obtain ⟨base, named, waits, trace, _, _, _, _, skips⟩ := related
+  obtain ⟨base, named, waits, trace, _, _, _, _, skips, -⟩ := related
   have kept := kept_strict base.kept named.refused
   exact ⟨⟨kept.allowed, ⟨waits, trace⟩, skips⟩, kept.below, kept.above, kept.up, kept.down⟩
 
 theorem OpenResolutionRelOf.of_ordinary
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
-    (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
-      (log ++ es) (h ++ crossed))
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+    (names : NamesOk mem settled next (log ++ es))
     (quiet : crossed.filterMap crossedResolution = [])
     (preserves : ∀ {waits}, WaitersAccounted (mem := mem) s waits →
       WaitersAccounted (mem := mem) next waits)
     (waiting : WaitersHeld mem s log → (∀ token nm, .resolution (.waiting token (some nm)) ∉ es) →
       WaitersHeld mem next (log ++ es))
-    (due : LossesDue es) (skips : SkipsReported config key cookieKey deviceMtu (log ++ es)) :
+    (due : LossesDue es) (skips : SkipsReported config key cookieKey deviceMtu (log ++ es))
+    (leads : ResetsLead mem next (log ++ es)) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) := by
   obtain ⟨base, _, waits, trace, _, accounted, held, lost, _⟩ := before
-  have noResolution := resolutions_of_ordinary base after.1 quiet
-  refine ⟨after.1, after.2, waits, ?_, ResolutionHistoryAgrees.of_kept after.1, preserves accounted,
-    waiting held (unwaiting_of_resolutions noResolution), lost.append due, skips⟩
+  have noResolution := resolutions_of_ordinary base after quiet
+  refine ⟨after, names, waits, ?_, ResolutionHistoryAgrees.of_kept after, preserves accounted,
+    waiting held (unwaiting_of_resolutions noResolution), lost.append due, skips, leads⟩
   simpa only [resolutions_append, noResolution, List.append_nil] using trace
 
 theorem OpenResolutionRelOf.skips_of_silent
@@ -332,39 +336,56 @@ theorem OpenResolutionRelOf.skips_of_silent
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
     (silent : downs crossed = [] := by rfl) :
     SkipsReported config key cookieKey deviceMtu (log ++ es) := by
-  obtain ⟨base, _, _, _, _, _, _, _, skips⟩ := before
+  obtain ⟨base, _, _, _, _, _, _, _, skips, -⟩ := before
   exact skips.of_silent base after (by rw [downs_append, silent, List.append_nil])
+
+theorem OpenResolutionRelOf.leads
+    (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) : ResetsLead mem s log := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, leads⟩ := related
+  exact leads
+
+theorem OpenResolutionRelOf.pairsOnce
+    (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) : PairsOnce mem s :=
+  related.1.pairsOnce
+
+theorem OpenResolutionRelOf.leads_of_silent
+    (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+    (free : PairsFree mem next) (silent : downs crossed = [] := by rfl) : ResetsLead mem next (log ++ es) :=
+  before.leads.silent before.1 after free (by rw [downs_append, silent, List.append_nil])
 
 /-- What a step of the host sends. -/
 theorem OpenResolutionRelOf.skips_of_kept
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (kept : SkipsKept config key cookieKey deviceMtu log es) :
     SkipsReported config key cookieKey deviceMtu (log ++ es) := by
-  obtain ⟨_, _, _, _, _, _, _, _, skips⟩ := before
+  obtain ⟨_, _, _, _, _, _, _, _, skips, -⟩ := before
   exact kept skips
 
-/-- An ordinary step that keeps the rows and takes no refusal from IP. -/
-theorem OpenResolutionRelOf.of_retired
+/-- An ordinary step that hands nothing down and takes no refusal from IP. -/
+theorem OpenResolutionRelOf.of_silent {opens : conn.Ends → Prop}
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
-    (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
-      (log ++ es) (h ++ crossed))
-    (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+    (names : NamesOk mem settled next (log ++ es))
+    (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next opens) (free : PairsFree mem next)
     (retired : RetiresWaits mem s next es)
     (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
-  before.of_ordinary after quiet (·.of_rowsKept rows) (·.of_retired · rows retired)
-    (.of_crossed rfl before.1.kept after.1.kept whole) (before.skips_of_silent after.1 silent)
+  before.of_ordinary after names quiet (·.of_rowsKept rows) (·.of_retired · rows retired)
+    (.of_crossed rfl before.1.kept after.kept whole) (before.skips_of_silent after silent)
+    (before.leads_of_silent after free silent)
 
-/-- An ordinary step that keeps the rows and takes no refusal from IP. -/
+/-- `of_silent` of a step that opens no connection. -/
 theorem OpenResolutionRelOf.of_rowsKept
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
-    (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
-      (log ++ es) (h ++ crossed))
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+    (names : NamesOk mem settled next (log ++ es))
     (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
     (cleared : ClearsWaits mem s next es)
     (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
-  before.of_retired after quiet rows cleared.toRetiresWaits whole silent
+  before.of_silent after names quiet rows (before.leads.free.of_rows before.pairsOnce rows.pairs) cleared.toRetiresWaits
+    whole silent
 
 /-- What can be finished in the strict form can be finished in the open one. -/
 theorem recoverable_open {t : Nat} (base : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
@@ -395,15 +416,16 @@ theorem OpenResolutionRelOf.failed
     ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧ ToldFrom mem s token names ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
         (log ++ [.resolution (.failed token.val names)]) (h ++ [.failed token.val]) := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips, leads⟩ := related
   obtain ⟨next, names, run, told, kept, afterTrace, crossing, written⟩ :=
     failed_v6_keeps_open now token nonzero base trace agrees accounted
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
+  have free := leads.free.of_rows rows.1.unique_tcb (.of_failed_rows laws (fun row => by split <;> exact .refl _) counted run)
   have rows := RowsRel.of_failed laws counted run
   refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept kept.only_logged (by simp [tookAbove])
     (rows.mono fun _ _ _ same => same.1.toHeldAs) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_,
-    lost.append (by simp [LossesDue, LossDue]), skips.resolution⟩
+    lost.append (by simp [LossesDue, LossDue]), skips.resolution, free, leads.syns.append .of_noSyn⟩
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same.toHeldAs, ?_⟩
   by_cases ended : old.incarnation.wait_v6 = token

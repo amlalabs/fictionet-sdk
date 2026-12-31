@@ -118,8 +118,8 @@ theorem resetsFit_iff (queue : HostOwedMatch mem laws s l)
   obtain ⟨once, names⟩ := steps_names (t := 0) laws counted at_ ends
   have pair {nm e sq tos hop tsP tsV tsE entry} (inside : (nm, entry) ∈ st.aborts)
       (same : OwedItemMatches (abortResetOwed e sq tos hop tsP tsV tsE) entry) : entry.pair = endsToPair e :=
-    TcpLayerTopHandshakeOpen.pair_of_matches same fun a seg bs is =>
-      absurd (is ▸ inside) ((queueAnswers state).2 nm a seg bs)
+    TcpLayerTopHandshakeOpen.pair_of_matches same fun a diffserv seg bs is =>
+      absurd (is ▸ inside) ((queueAnswers state).2 nm a diffserv seg bs)
   let first := st.aborts.filter fun a => nameRow a.1 = at_.val ∨ a.2.pair = endsToPair ends
   have distinct : (first.map Prod.fst).Nodup := apart.sublist (List.filter_sublist.map _)
   have as_many : first.length = resets.val := by

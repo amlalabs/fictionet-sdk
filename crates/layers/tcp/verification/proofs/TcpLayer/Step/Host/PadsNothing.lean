@@ -97,8 +97,8 @@ for TCP: while the host holds as many closed-port resets as its owed arena has
 places, an unmatched (no-row) decoded non-ignored segment is left untaken
 (`Arrived.Untaken`, only `clock` stepped to `max clock now`) while `prepare`
 owes an output (`OwesPrepare`), whereas open rows continue taking segments. -/
-theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
+theorem untaken_while_owed {mtu : U32} (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (traffic : U8) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (ring : TcpLayerTopInv.OwedRing lw s)
     (hfull : s.owed_len.val = (lw.view s.owed).length)
@@ -108,7 +108,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     (hign : syn_ignored sg.flags syns n = ok false)
     (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none)
     (noKey : s.cookies = none := by cookie_none) :
-    Tcp.take_general mem s n bytes syns ce now =
+    TcpEffect.takeGeneral mem s n bytes syns traffic now mtu =
       ok (.Untaken, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=

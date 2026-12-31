@@ -393,7 +393,8 @@ theorem synSent_due_tick_plus
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
             (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
-            (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
+            (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => by
+              rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl)
             (recordsFit := fun cs' => cs' = records)
             (quiet := fun x found => CallsEv.sizeQuiet_of_below_nil (quiet x found).1)
             (callQuiet := fun x found => CallsEv.callQuiet_of_above_nil (quiet x found).2.1)

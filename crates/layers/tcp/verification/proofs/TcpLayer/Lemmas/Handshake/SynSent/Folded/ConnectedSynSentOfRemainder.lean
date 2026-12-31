@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.FreeToAnswer
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -23,10 +24,10 @@ import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -41,7 +42,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -104,23 +105,13 @@ theorem arrive_synSent_full_reset_with
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey deviceMtu s cs) s l h
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨full, sent, quiet, ackSet, noRst, badAck⟩ := guard
-  obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  -- The SYN-SENT row reads no MTU, whatever the segment's flags.
-  have route : TcpLayerArriveSynMtu.CeRoute mem s now (.Upward (.Transport proto dg)) :=
-    TcpLayerArriveSynMtu.ceRoute_of_row rel
-      ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
-        syns, admitted, find, selected, rfl⟩
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp)
+  obtain ⟨traffic, ceRead⟩ : ∃ traffic, dg.traffic_class = traffic := ⟨_, rfl⟩
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes sy true now
-        else Tcp.take mem s net bytes sy now) = ok (r, next) →
+      Tcp.take mem s net bytes sy traffic now deviceMtu = ok (r, next) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route addresses network datagram syns ceRead
-      (r := r) ?_ unicast
-    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
+    exact TcpLayerTopCloseArriveUntaken.arrive_ready_of_take mem s after now proto dg addresses network datagram
+        syns ceRead rel.clock_inv.device_mtu_eq take unicast
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -135,7 +126,7 @@ theorem arrive_synSent_full_reset_with
     obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj (rowRun.symm.trans read))
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+    take_eq_take_general_of_phase1 now net bytes sy traffic decoded segment rel notEstablished
       (TcpLayerTopHandshakeArriveDispatch.dueAck_of_read find rowRun (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (actualClock.symm.trans clock))).1
@@ -246,8 +237,9 @@ theorem arrive_synSent_full_reset_with
     rw [state]
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
-    decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
-  have taken := TcpLayerTier1.take_general_reset_queue_full (row := stepped) (read := update.at_row) mem start start next net bytes sy ce
+    decoded.fields.destination_port sg decoded.options.mss deviceMtu stepped update.at_row notTimeWait
+  have taken := TcpLayerTier1.take_general_reset_queue_full (row := stepped) (read := update.at_row) mem start start
+      next net bytes sy traffic
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext true willReset (fun impossible => by cases impossible)
@@ -380,6 +372,7 @@ def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
       SynSentProcessGuard row ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) →
     TcpEffect.V6Device net deviceMtu →
+    FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
@@ -409,12 +402,13 @@ theorem connected_synSent_of_remainder_stamps
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   classical
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state v6ev
+    syns ignore find selected state v6ev free
   have continueWith := fun case => remainder proto dg src dst net bytes decoded sy slot row
-    addresses network datagram decode unicast syns ignore find selected state case v6ev
+    addresses network datagram decode unicast syns ignore find selected state case v6ev free
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg => exact continueWith (Or.inl (Nat.le_of_not_gt sent))
   by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
@@ -481,6 +475,7 @@ theorem connected_synSent_of_remainder
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   connected_synSent_of_remainder_stamps rel prepare remainder
     (fun _ _ hslot hst hsent =>

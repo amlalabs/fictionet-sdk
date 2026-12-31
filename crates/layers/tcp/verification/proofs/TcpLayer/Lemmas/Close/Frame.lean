@@ -77,7 +77,6 @@ structure Step (mem : memory.Memory M Bf Rn Rw Ow)
   advice_owed : s'.advice_owed = s.advice_owed
   generation : s'.generation = s.generation := by first | rfl | assumption
   cookies : s'.cookies = s.cookies := by first | rfl | assumption
-  cookie_ack_mtu : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption
   device_mtu : s'.device_mtu = s.device_mtu := by first | rfl | assumption
   clock_le : s.clock.val ≤ s'.clock.val
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
@@ -97,7 +96,7 @@ structure LogStep (l l' : List (CallsEv Msg)) :
   reports : pendingReports l' = pendingReports l
   sub : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l'
   nd : NonDecreasing l'
-  dated : OwedResets l → OwedResets l'
+  owes : LogOwes l → LogOwes l'
   timers : ∀ cs, TimerRunsWhileKept cs l → TimerRunsWhileKept cs l'
 
 section rows
@@ -234,7 +233,6 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
     · clock_same
       case key => exact hs.key
       case cookies => exact hs.cookies
-      case cookieAckMtu => exact hs.cookie_ack_mtu
       case deviceMtu => exact hs.device_mtu
       case clockLe => exact hs.clock_le
       case owed => exact hs.owed
@@ -244,7 +242,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
       case count => exact hs.count
       case deferredMask => exact hs.deferred_mask
       case deferredAt => exact hs.deferred_at
-      case resets => exact hl.dated
+      case resets => exact hl.owes
     · clock_rest
       case clock_lt_far => exact hfar
       case non_decreasing => exact hl.nd

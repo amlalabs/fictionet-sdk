@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Inv.Slots
 /-!
 # `ClockInv` after a seated cookie confirmation
 
-One `take_general` seats a cookie connection on the LISTEN row in slot `at_`
+One `takeGeneral` seats a cookie connection on the LISTEN row in slot `at_`
 and takes its confirming <ACK> (RFC 4987 §3.6): the call log grows by the
 rebuilt <SYN>, the rebuilt <SYN,ACK>, the <ACK> and its reaction events, all
 at the call's clock; the host clock moves to that clock; the slot holds the
@@ -69,6 +69,8 @@ theorem seated_clockInv
     (hxt : y.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e)
+    (apart : NoneOwed l p)
+    (later : y.seg.isInitialSyn = true → y.d.action = .process → y.d.activeOpen = true)
     -- the host the take leaves
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_key : s'.key = s.key)
@@ -79,7 +81,6 @@ theorem seated_clockInv
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
     (hs'_ck : s'.cookies = s.cookies)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu)
     (hs'_dev : s'.device_mtu = s.device_mtu)
     (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -117,8 +118,12 @@ theorem seated_clockInv
   refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
   · clock_same
     case clockLe => rw [hs'_clk]; omega
-    case resets => exact fun before =>
-      before.append (.append (.of_none rfl) (internalConnEvs_owe_nothing hrest))
+    case resets =>
+      intro before
+      have opened := before.opened (nm := nm) (x := ⟨some p, none, .rebuilt (.received r rm)⟩) rfl apart
+      simpa only [openEvs, rebuiltRxEv, procEv, List.append_assoc, List.cons_append, List.nil_append] using opened.append
+        (.cons (e := rebuiltTxEv nm p sx sm) (.of_none rfl)
+          (.append (.of_received later) (internalConnEvs_owe_nothing hrest)))
   · clock_rest
     case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
     case non_decreasing => exact hnd'

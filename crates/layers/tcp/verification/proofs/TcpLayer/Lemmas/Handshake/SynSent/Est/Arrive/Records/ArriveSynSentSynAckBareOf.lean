@@ -1,6 +1,5 @@
 import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -27,7 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Go.Out
@@ -188,11 +187,8 @@ theorem arrive_synSent_synAck_bare_records_of
   apply TcpLayerTopArriveOver.TakenOver.over
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_frame
     (Frame := fun _ => True) (fun _ _ => trivial) (fun _ _ _ _ => trivial) rel reads0
-    rows0 notBefore0 due0 target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
+    rows0 notBefore0 due0 target ?_
+  intro proto dg src dst net bytes sy traffic base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due carry clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -284,7 +280,7 @@ theorem arrive_synSent_synAck_bare_records_of
   let x : Rx := withSample (crossingRx c t (tcpOcts bytes.val)
     (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val))
     (synAckSample c sg tv)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -384,8 +380,8 @@ theorem arrive_synSent_synAck_bare_records_of
       omega
   -- The native run.
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare mem laws (bufLaw laws) base
-      net bytes sy ce effective decode segment notIgnored nativeFind slot state sent clockAtMax
+    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare (mtu := deviceMtu) mem laws (bufLaw laws) base
+      net bytes sy traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax
       oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room positive
       shiftBound rttValid rttBounded
       (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)

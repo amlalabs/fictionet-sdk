@@ -28,12 +28,11 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.OpenListenUntakenOfConfirm
 import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
@@ -112,7 +111,7 @@ theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm,
-    h.cookies.symm, h.cookieSentAt.symm, h.cookie_ack_mtu.symm, h.device_mtu.symm, h.micros.symm⟩
+    h.cookies.symm, h.cookieSentAt.symm, h.device_mtu.symm, h.micros.symm⟩
 
 theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
@@ -123,7 +122,7 @@ theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     TcpRowsEquiv mem { a with rows := rA } { b with rows := rB } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookieSentAt, h.cookie_ack_mtu, h.device_mtu,
+    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookieSentAt, h.device_mtu,
       h.micros⟩
 
 theorem row_would_owe_reset_equiv
@@ -131,14 +130,6 @@ theorem row_would_owe_reset_equiv
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) :
     Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg :=
   TcpLayerRowWouldOweReset.eq_of_row mem sg (hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_)
-
-theorem listen_syn_would_owe_reset_equiv
-    {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
-    (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
-    TcpEffect.synResetWithoutDevice mem a at_ sg mss =
-      TcpEffect.synResetWithoutDevice mem b at_ sg mss := by
-  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
 theorem owe_with_ts_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b b' : Tcp M Bf Rn Rw Ow}
@@ -259,36 +250,6 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
       (hnotWake : ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake < seq.FAR))
       (hnotFar : ¬ (eff = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
       SynRecvDueTickOutcome row eff false current
-
-/-- When an open tick leaves slot `slot` in `LISTEN` (any state but `TIME-WAIT`,
-so `time_wait_handoff` selects no listener) and the reset ring is full
-and the listener would owe a reset (`ACK` or zero-MSS `SYN`), `Tcp.take_general`
-answers `(.Untaken, after)`. -/
-theorem take_general_open_listen_untaken
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s0 after : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {sy : Syns} {ce : Bool} {eff : U64}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {slot : Usize} {wr ow : Bool} {current : conn.Conn Bf Rn}
-    (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hign : syn_ignored sg.flags sy net = ok false)
-    (hfind : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
-    (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (false, after))
-    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows slot =
-      ok (some current))
-    (hnotTw : current.incarnation.state ≠ .TimeWait)
-    (hfull : after.owed_len = Slice.len ((owedLaw laws).view after.owed))
-    (hwr : Tcp.row_would_owe_reset mem after slot sg = ok wr)
-    (how : TcpEffect.synResetWithoutDevice mem after slot sg decoded.options.mss = ok ow)
-    (hor : (wr || ow) = true)
-    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s0 current sg := by confirm_quiet) :
-    Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) :=
-  take_general_open_listen_untaken_of_confirm hs0_clk hdec hseg hign hfind htick hrow hnotTw hfull
-    hwr how hor
-    (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow (quiet.after_tick mem hs0_clk htick))
 
 end TcpLayerTopHandshakeSynRecvDue
 

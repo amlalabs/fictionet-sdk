@@ -125,7 +125,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.settings.offer_timestamps = r.settings.offer_timestamps ∧
     r'.settings.challenge_limit = r.settings.challenge_limit ∧
     r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms ∧
-    r'.settings.fin_timeout_ms = r.settings.fin_timeout_ms
+    r'.settings.fin_timeout_ms = r.settings.fin_timeout_ms ∧
+    r'.settings.listener_tos = r.settings.listener_tos
   | .crossing, r, r' => r'.send_cold.crossing = r.send_cold.crossing
   | .probes, r, r' =>
     probeFields r' = probeFields r ∧ (r'.retrans.r1_advised = true → r.retrans.r1_advised = true)
@@ -278,20 +279,19 @@ theorem kaOwedRxsDue_of_row_frame {lwB : PoolProofs.Lawful bR bM}
 
 theorem orphanRelease_of_row_frame {B E : Type}
     {row next : conn.Conn B E} {tr : List (Entry Msg)}
-    (old : HasFourTuple row.state → row.state ≠ .TimeWait → row.send.fin ≠ .None →
+    (old : HasFourTuple row.state → row.send.fin ≠ .None →
       row.orphaned = true → OrphanReleaseRecorded row tr)
     (four : HasFourTuple next.state → HasFourTuple row.state)
-    (waiting : row.state = .TimeWait → next.state = .TimeWait)
     (parts : ∀ p ∈ Fld.orphan_release.rowReads, p ≠ .state → p.Same row next) :
-    HasFourTuple next.state → next.state ≠ .TimeWait → next.send.fin ≠ .None →
+    HasFourTuple next.state → next.send.fin ≠ .None →
       next.orphaned = true → OrphanReleaseRecorded next tr := by
   have fin : next.send.fin = row.send.fin := parts .sendFin (by decide) (by decide)
   have owner : next.orphaned = row.orphaned := parts .orphaned (by decide) (by decide)
   have settings : Part.settingsRead.Same row next := parts .settingsRead (by decide) (by decide)
-  intro live notTw hasFin released
+  intro live hasFin released
   simpa only [List.append_nil] using
-    (old (four live) (fun h => notTw (waiting h)) (fin ▸ hasFin) (owner ▸ released)).append
-      (es := []) settings.2.2.2
+    (old (four live) (fin ▸ hasFin) (owner ▸ released)).append
+      (es := []) settings.2.2.2.1
 
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
@@ -304,7 +304,7 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   cases f
   case orphan_release =>
     have state : row'.state = row.state := hs .state (by decide)
-    exact orphanRelease_of_row_frame h (by rw [state]; exact id) (by rw [state]; exact id) (fun p used _ => hs p used)
+    exact orphanRelease_of_row_frame h (by rw [state]; exact id) (fun p used _ => hs p used)
   case snd_sync =>
     have e1 : row'.state = row.state := hs .state (by decide)
     have e2 : row'.send.iss = row.send.iss := hs .sendIss (by decide)

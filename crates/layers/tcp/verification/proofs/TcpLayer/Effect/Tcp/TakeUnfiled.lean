@@ -7,7 +7,7 @@ import FictionetLayerTcp.Groups.Tcp_take_unfiled
 
 The scan (`find_for`) for a segment no filed row holds, then the header-predicted
 branch on the row it names, which is then filed; with no row, or when the predicted
-branch declines, the general path carries the existing lookup, at MTU 0. It
+branch declines, the general path carries the existing lookup. It
 reads the header words again from `bytes`, which `take` checked.
 
 `Tcp.take_unfiled_eq` states the call as the translation writes it. -/
@@ -26,8 +26,8 @@ theorem Tcp.take_unfiled_eq
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
-  fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns now =
+  (syns : Syns) (traffic : U8) (now : Std.U64) (mtu : U32) :
+  fictionet_layer_tcp.Tcp.take_unfiled memoryMemoryInst self network bytes syns traffic now mtu =
     ((do
       let w0 ← be32 bytes 0#usize
       let i ← w0 >>> 16#i32
@@ -50,16 +50,16 @@ theorem Tcp.take_unfiled_eq
         Tcp.find_for memoryMemoryInst self network source_port destination_port
       match o with
       | none =>
-        Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
-          0#u32 Lookup.Missing
+        Tcp.take_general_looked memoryMemoryInst self network bytes syns traffic now
+          mtu Lookup.Missing
       | some «at» =>
         let (o1, self1) ←
           Tcp.take_predicted memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4
             data_offset header_len flags window now
         match o1 with
         | none =>
-          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
-            now 0#u32 (Lookup.Found «at»)
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns traffic
+            now mtu (Lookup.Found «at»)
         | some taken =>
           let b ←
             match taken with

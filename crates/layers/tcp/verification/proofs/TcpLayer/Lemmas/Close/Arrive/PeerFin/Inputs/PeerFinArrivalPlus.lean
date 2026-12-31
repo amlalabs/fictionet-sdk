@@ -1,5 +1,4 @@
 import TcpLayer.Lemmas.Timers.ProbeOwedLate
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -39,7 +38,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
@@ -60,7 +59,7 @@ import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Take.FindForCongr
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
@@ -115,7 +114,7 @@ open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack r
 open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open)
 open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
   open_data_has_four_tuple open_data_sync_state open_data_open_with_state open_data_ack_go_fields
-  open_data_ack_always_go take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
+  open_data_ack_always_go take_general_open_ticked arrivalClock_val
   fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new)
 open TcpLayerTopCloseArrivePeerFinGoRow (peerFin_go_row_fields)
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
@@ -180,12 +179,11 @@ theorem peerFin_arrival_quiet_plus
     exact fin_bit_u8_of_nat decoded.fields.flags hfin_eq.symm
   have hfin_flag_sg : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true :=
     flags_fin_of_u8 sg.flags hfin_u8
-  have hce : TcpEffect.dgCe dg = (dgCeBit dg) := ce_of_eq_dgCeBit haddr hnet
   have h4t : HasFourTuple row.state := open_data_has_four_tuple openRow
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ true = true) :=
     Or.inr ⟨openRow, rfl⟩
-  obtain ⟨rows', hsame, htwc⟩ := take_with_ce_phase3_to_general_received mem laws s net bytes sy
-    (dgCeBit dg) now hdec hfind hslot hfin_eq hp3
+  obtain ⟨rows', hsame, htwc⟩ := take_phase3_to_general mem laws s net bytes sy
+    dg.traffic_class now hdec hfind hslot hfin_eq hp3
     (fun h _ => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow)
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
@@ -283,7 +281,7 @@ theorem peerFin_arrival_quiet_plus
   obtain ⟨hrecv, hrep, hsr, hsrcp, hdstp⟩ := takeSeg_facts hdec hseg
   let segSpec : Segment := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   let arv : Arrival := dgArrival dg net segSpec
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have hloc_port : arv.segment.header.dstPort = inc.pair.localSocket.port := by
     rw [← hpair_eq]; change segSpec.header.dstPort = _; rw [hdstp]; unfold endsToPair; rw [hdp_eq]
   have hrem_port : arv.segment.header.srcPort = inc.pair.remoteSocket.port := by
@@ -302,10 +300,11 @@ theorem peerFin_arrival_quiet_plus
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
-  have hce' : (if sackUsed row decoded sg (dgCeBit dg) = true then dgCeBit dg else false) = true →
+  have hce' : (if sackUsed row decoded sg (TcpEffect.ceOf dg.traffic_class) = true then TcpEffect.ceOf dg.traffic_class
+      else false) = true →
       arv.ce = true := by
     intro hc
-    change dgCeBit dg = true
+    change TcpEffect.ceOf dg.traffic_class = true
     split at hc
     · exact hc
     · exact absurd hc Bool.false_ne_true
@@ -322,12 +321,13 @@ theorem peerFin_arrival_quiet_plus
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 row0 s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick (open_data_open_with_state openRow)
+    row0 row0 s.key (mtu := deviceMtu) (micros := s.micros) decoded sg bytes net decoded.fields.source_port
+    decoded.fields.destination_port
+    (TcpEffect.ceOf dg.traffic_class) (TcpEffect.rowSynOffer row0 sg) now1 htick (open_data_open_with_state openRow)
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 decoded sg bytes (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg)
+    row0 decoded sg bytes (TcpEffect.ceOf dg.traffic_class) (TcpEffect.rowSynOffer row0 sg)
     (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row0 sg)
       (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
         (open_data_state_ne openRow).2.1))
@@ -346,24 +346,18 @@ theorem peerFin_arrival_quiet_plus
     | false => rw [rel.host_queue.advice_owed_sound he i row hslot]; rfl
     | true => exact Bool.or_true _
   have harrive_of : ∀ (after : Tcp M Bf Rn Rw Ow),
-      Tcp.take_general mem s1 net bytes sy (dgCeBit dg) now1 = ok (.Row i, after) →
+      TcpEffect.takeGeneral mem s1 net bytes sy dg.traffic_class now1 deviceMtu = ok (.Row i, after) →
       Tcp.arrive_ready mem s now b = ok (.Done, after) := by
     intro after htake
     rw [hb_eq]
-    have route := TcpLayerArriveSynMtu.ceRoute_of_quiet rel selected.target
-      (open_data_state_ne openRow).2.2.1 (open_data_state_ne openRow).2.1 (open_data_state_ne openRow).1
-      (fun due => quiet ⟨by
-        show row.timers.wake.val ≤ (arrivalClock s now).val
-        rw [arrivalClock_val]; exact due.1, due.2⟩)
-    rw [hb_eq] at route
-    exact TcpLayerArriveSynMtu.arrive_ready_of_ceRoute route haddr hnet hbytes hsy hce
-      (htwc.trans htake) (unicast _ _ _ _ _ hb_eq haddr hnet)
+    exact TcpLayerTopCloseArriveUntaken.arrive_ready_of_take _ _ _ _ _ _ haddr hnet hbytes hsy rfl
+        rel.clock_inv.device_mtu_eq (htwc.trans htake) (unicast _ _ _ _ _ hb_eq haddr hnet)
   obtain ⟨reply, final, hrun⟩ := peer_fin_returns now b rel selected openRow dg src dst net bytes decoded sg harrival
-  have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s.key s.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
-      (TcpEffect.rowSynOffer row0 sg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf dg.traffic_class)
+      (TcpEffect.rowSynOffer row0 sg) now1 deviceMtu =
         ok (reply, TcpEffect.waitedRow final) := by
     rw [hrow, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hnow0_far : row0.now.val < seq.FAR.val :=
@@ -406,9 +400,9 @@ theorem peerFin_arrival_quiet_plus
       (TcpEffect.finUnsent_none final (by subst hc'; rfl))
     rw [idle] at harr
     subst hc'
-    obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked_closed mem laws
-      s1 net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩
-      openRow hclk1 hle quiet htw harr rfl
+    obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws
+      s1 net bytes sy dg.traffic_class now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩
+      openRow hclk1 hle quiet htw harr
     let xR : Rx := openRx row0 now1.val (tcpOcts bytes.val) arv .reset false rs.queued none
     have hb : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (xR.input m)) := by
@@ -469,8 +463,8 @@ theorem peerFin_arrival_quiet_plus
     obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
         final = owing row0 ak ow ch ece cm invAt := ⟨_, _, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1 net
-      bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩ openRow hclk1
-      hle quiet htw harr ⟨(open_data_state_ne openRow).1, (open_data_state_ne openRow).2.2.1⟩
+      bytes sy dg.traffic_class now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩ openRow hclk1
+      hle quiet htw harr
     let xN : Rx := openRxWithThrottle row0 now1.val (tcpOcts bytes.val) arv
       act ceHon rs.queued none throttled
     have hb : tcpReading.below (downs h) (.record b) =
@@ -637,8 +631,8 @@ theorem peerFin_arrival_quiet_plus
       (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1
-      net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩
-      openRow hclk1 hle quiet htw harr ⟨hout.not_closed, hout.not_listen⟩
+      net bytes sy dg.traffic_class now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩
+      openRow hclk1 hle quiet htw harr
     let after : Tcp M Bf Rn Rw Ow := { s1 with
       clock := now1
       rows := rows_final

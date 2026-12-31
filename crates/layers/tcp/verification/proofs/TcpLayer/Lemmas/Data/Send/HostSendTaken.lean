@@ -95,7 +95,6 @@ theorem send_written_live_step
     (hres : res = .Ok ())
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
-    (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
     ∃ es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Taken, []) ∧
@@ -712,7 +711,6 @@ theorem host_send_live_taken
     (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
-    (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
     ∃ ans s' es, es = TcpLayerTopRowsInvPlus.sendSteps mem s nm count urgent data
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (ans, []) ∧
@@ -729,7 +727,7 @@ theorem host_send_live_taken
   obtain ⟨es, named, after⟩ := send_written_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
     h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da' h2_cnt' h2_other' hslot
     owned hcl hsd hrow'_at hrec_id hmatch0 hgen_pos hsplit_c hlast_tr hlast_time hnow_mono hnow_le hwrit hrow_s
-    hres hs'_gen h2_ck' h2_am' h2_dev'
+    hres hs'_gen h2_ck' h2_dev'
   exact ⟨.Taken, s2, es, named, hhost, after⟩
 
 end TcpLayerTopDataSend

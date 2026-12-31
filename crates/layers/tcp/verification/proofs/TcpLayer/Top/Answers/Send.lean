@@ -44,7 +44,7 @@ theorem send_answer (rows : RowsInv mem laws config key cookieKey deviceMtu s cs
             seq.LIMIT.val ≤ row.send.una.val + sendSize laws row + 4 + seq.CYCLE.val)))) := by
   have holds := slot.choose_spec.2.2
   have ring := (rows.slot_wf who.row row slot).send_ring
-  obtain ⟨given, after, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, found⟩ :=
+  obtain ⟨given, after, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, found⟩ :=
     TcpLayerTopDataUser.tcp_host_send_spec mem laws t now who count urgent (by
       intro other read
       rw [same, holds] at read

@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Cookie.Tag
 
-/-! # Phase 3 (close): the `time_wait_stay` field of `CloseArrivalInputs`
+/-! # Phase 3 (close): a segment leaves a TIME-WAIT row in TIME-WAIT
 
 A segment that leaves a TIME-WAIT row in TIME-WAIT (`TwStayRel`) needs the four
 facts of `TwStayOpen`. Two come from the stay summary and the row's invariant:
@@ -108,7 +108,7 @@ theorem ce_ignored_of_stay
       | On => rfl
     exact (sync (.inl on)).mpr old
 
-/-- The `time_wait_stay` field of `CloseArrivalInputs`, from the stay summary, the row's
+/-- The facts of `TwStayOpen`, from the stay summary, the row's
 invariant and the two row facts. -/
 theorem time_wait_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

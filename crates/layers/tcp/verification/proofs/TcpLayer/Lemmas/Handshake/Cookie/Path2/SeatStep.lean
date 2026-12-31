@@ -12,7 +12,7 @@ import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 /-!
 # The seated cookie step, from after the lookup and the tick
 
-`take_general` (`crates/layers/tcp/src/lib.rs`, `take_general_with_mtu`) steps the
+`takeGeneral` (`crates/layers/tcp/src/lib.rs`, `takeGeneral`) steps the
 clock, looks the segment's pair up (`find_for`), ticks the row it found
 (`tick_row_for_take`) and, when the tick closed that row, looks the pair up a
 second time. Only then does it run the confirm hook `open_cookie_listener` on
@@ -51,7 +51,7 @@ namespace TcpLayerCookieListenSplit
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The lookup of `take_general` on the clocked host `clocked` that named
+/-- The lookup of `takeGeneral` on the clocked host `clocked` that named
 slot `at_` of the host `after`: the first lookup, the row's tick leaving it
 open (`kept`), or the first lookup's row `initial` closed in its tick and the
 second lookup on the host the tick left (`moved`). -/
@@ -73,8 +73,8 @@ the host `after` the tick left and the log `l ++ events` it left, the clock
 step of the take's host `start` to `clock`, the lookup that named the slot
 `at_`, the LISTEN row `row` there, which takes the segment (`ListenerTakes`:
 it listens on the segment's port and binding, and no row of `after` holds the
-segment's connection), and what the arrival reads of the datagram (as
-`ListenFront` reads it). -/
+segment's connection), what the arrival reads of the datagram (as
+`ListenFront` reads it), and that no reset of an ABORT is owed for the pair of a cookie it confirms. -/
 structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (after : Tcp M Bf Rn Rw Ow) (l events : List (CallsEv Msg)) (h : List LayerEv)
@@ -124,9 +124,11 @@ structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
       some (netSwap (netOf net))
   below_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
     .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn)
+  none_owed : ∀ {ends token}, ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
+    cookie.Tcp.cookie_of mem after ends sg clock = ok (some token) → NoneOwed (l ++ events) (endsToPair ends)
 
 /-- The confirm hook, called at `mtu`, seated the connection the cookie stood
-for on slot `at_` of `s` at `eff` (at the MTU `confirmMtu s mtu` names): the
+for on slot `at_` of `s` at `eff` (at the MTU `mtu` names): the
 fields of `OpenCookieListenerRun.seated`. The hook
 leaves `{ s with rows := back (some (cookieSynAckSent seatedRow sent)) }`. -/
 inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
@@ -140,7 +142,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
       (state : row2.incarnation.state = .Listen)
       (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some (peerMss, peerIsn)))
-      (route : TcpEffect.deviceMss ends.network (TcpEffect.confirmMtu s mtu) ≠ 0#u64)
+      (route : TcpEffect.deviceMss ends.network (mtu) ≠ 0#u64)
       (admitted : syn_ignored_at syns net = ok false ∧ TcpEffect.mappedOf net = false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
         ok (some listener, back))
@@ -148,7 +150,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
         fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff
-          (TcpEffect.confirmMtu s mtu) = ok accepted)
+          (mtu) = ok accepted)
       (room : conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieEdged accepted) = ok free)
@@ -169,10 +171,10 @@ def SeatOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (after : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l events : List (CallsEv Msg))
     (h : List LayerEv) (start : Tcp M Bf Rn Rw Ow) (startNow clock : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool) :
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8) :
     Prop :=
   ∃ r final suffix,
-    Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu = ok (r, final) ∧
+    TcpEffect.takeGeneral mem start net bytes syns traffic startNow deviceMtu = ok (r, final) ∧
     TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
@@ -194,7 +196,7 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
     {start clocked : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {at_ : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)},
@@ -208,7 +210,7 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
     SeatedRun mem after at_ net decoded sg syns clock deviceMtu →
     TcpEffect.V6Device net deviceMtu →
     SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
-      net bytes syns ce
+      net bytes syns traffic
 
 /-- Without a key no confirmation is seated: the relation says the host has no
 codec. -/

@@ -83,13 +83,6 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
         synAckEnd)
-  -- Between calls the stash is 0, so the hook seated at the device MTU.
-  have mtuEq : TcpEffect.confirmMtu after deviceMtu = deviceMtu := by
-    unfold TcpEffect.confirmMtu
-    split
-    · next zero => rw [zero]; exact F.rel.clock_inv.cookie_ack_mtu_zero
-    · rfl
-  rw [mtuEq] at route acceptSyn
   -- The listener the hook seated on is the LISTEN row.
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
       ok (some row) := by
@@ -311,6 +304,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     TcpLayerCookieInv.seated_groups (s' := final) (now := clock) (init := init) (urg := optUrg)
       (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym) (es := es) (rest := rest)
       F.rel hRows hNB hDue F.slot F.lis rfl hRclock.symm rfl rfl (cookieRest_internal nm y.t optUrg cv)
+      (hpair ▸ F.none_owed readEnds cookieOk) (fun initial => by simp [Segment.isInitialSyn, op.shape.y_syn] at initial)
       (fun hn => by rw [hrest, hn]; exact cookieRest_no_report nm y.t cv)
       (fun n hn => by rw [hrest, hn]; exact cookieRest_urgent nm y.t cv n)
       (by show after.clock.val = max (callTime clock) after.clock.val
@@ -324,7 +318,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
           rw [F.rel.host_queue.reports_owed_sound hro at_ row F.slot]
           simp
         | true => simp)
-      rfl rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
+      rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
       (congrArg UScalar.val rowNow).le
       (by rw [show c'.state = .Established from hest]; intro h0; cases h0)
       (by rw [hostF.deferred, hseat]; exact rowFacts.notDeferred)

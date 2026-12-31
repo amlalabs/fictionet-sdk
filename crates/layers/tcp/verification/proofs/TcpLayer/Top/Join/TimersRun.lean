@@ -14,6 +14,8 @@ import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Top.Join.StrictForm
 import TcpLayer.Top.NoHangs.UnsentWork
+import TcpLayer.Top.Join.StrictMeets
+import TcpLayer.Inv.OrphansShut
 
 /-! # `Tcp::run_timers` keeps the host's relation
 
@@ -230,7 +232,7 @@ theorem run_timers_keeps_settle {log : List TcpSettleEv} {h : List LayerEvSettle
       (by simpa only [List.append_nil] using kept.kept) kept.only_logged (by simp [tookAbove]) rows.holders opened
   have next : OpenResolutionRelOf mem laws (config.after log) key cookieKey deviceMtu (SettledBefore log) after
       (project log ++ es) (hBase ++ []) :=
-    baseRel.of_rowsKept ⟨by simpa only [List.append_nil] using kept, by simpa only [List.append_nil] using named⟩
+    baseRel.of_rowsKept (by simpa only [List.append_nil] using kept) (by simpa only [List.append_nil] using named)
       rfl rows cleared
   rw [time]
   refine ⟨after, es.map TcpSettleEv.base, run, ?_, 

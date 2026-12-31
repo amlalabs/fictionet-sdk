@@ -1,6 +1,5 @@
-import TcpLayer.Lemmas.Handshake.Cookie.Stash.RouteNone
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
-import TcpLayer.Step.Data.Arrive.Cookie.QueuedStep
+import TcpLayer.Step.Data.Arrive.Cookie.Queued
 
 /-! # The first no-row exit, answered with a cookie
 
@@ -8,7 +7,7 @@ A segment from IP for which the first lookup (`find_for` on the host) finds
 no row, on a host whose `cookie_overflow` queues a cookie <SYN,ACK> on the
 clocked host: `take` answers `Cookie`, `arrive` answers `Done`, and the
 relation holds with the log extended by the `cookieOwe` event.
-The relation-level work is `cookie_queued_step`; here the arrival is read
+The relation-level work is `cookie_queued_step_with`; here the arrival is read
 (`Arriving`, its pair, its addresses).
 -/
 

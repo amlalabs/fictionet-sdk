@@ -4,6 +4,8 @@ import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Lemmas.Queue.WithCookieSentAt
 import TcpLayer.Lemmas.Queue.WriteOwed
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.ReplyTaken
+import TcpLayer.Lemmas.SegmentKept
+import TcpLayer.Inv.OrphansShut
 
 /-! # The chosen owed reply is written -/
 
@@ -49,10 +51,11 @@ theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U
       out'.length = (TcpEffect.wireLen reply).val ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.down (.unit rq out'.val)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧ SendsNoText es := by
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      SegmentKept mem s config key cookieKey deviceMtu l es := by
   intro r
   obtain ⟨ost, owes, -⟩ := H.host_queue.owed_match
-  obtain ⟨entry, matched, -, first⟩ := chosen.entry H.host_queue owes
+  obtain ⟨entry, matched, at_, first⟩ := chosen.entry H.host_queue owes
   obtain ⟨owed, start, len, take, taken⟩ := take_chosen now H.clock_inv.owed_ring chosen
   obtain ⟨out', seg, write, size, octets, -, source, destination, seq, ack, flags, window, urgent,
     options, text⟩ := write_reset_of_take_owed out take room
@@ -67,7 +70,8 @@ theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U
         (octets.trans (matched.octets_eq source destination seq ack flags window urgent options text))))
   refine ⟨_, out', _, ?_, size, written (reply := reply)
     (left := { s with owed := owed, owed_start := start, owed_len := len, clock := effNow s now })
-    kept, atTime, onTime, by cases entry <;> rfl⟩
+    kept, atTime, onTime, fun skips => skips.append H (by cases entry <;> rfl), fun _ => .one (by cases entry <;> trivial),
+    fun _ => .one (chosen.passes H.host_queue owes at_)⟩
   refine (TcpEffect.Tcp.layer_emit_not_row out (by simp [selected])).trans ?_
   have prepared : (stepped s now).prepared = .Reset := by rw [stepped_eq]; exact selected
   rw [TcpEffect.Tcp.write_chosen_eq, step_clock_eq, bind_ok]

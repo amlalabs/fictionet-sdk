@@ -66,7 +66,7 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → NamedConfi
     (hhost_le : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
     (hpost_ge : ∀ b ∈ post, ∀ tb, b.time = some tb → t ≤ tb)
     (eventOk : EvOk (cfgOf secret).host.mmsSAtOpen cs' pre he (cfgOf secret).host.dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩))
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR, cfg.diffserv⟩))
     (portInUse : ∀ t aw la, he = .refused t aw la .portInUse →
         ∃ nm ∈ HostForm.names pre, ∃ c evs,
           current (cs' nm) (HostForm.subLog nm pre).length = some (c, evs) ∧
@@ -253,7 +253,7 @@ theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → NamedConfig}
     (time : he.time = some t)
     (preTime : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
     (eventOk : EvOk (cfgOf secret).host.mmsSAtOpen cs pre he (cfgOf secret).host.dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩))
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR, cfg.diffserv⟩))
     (noPortInUse : ∀ t aw la, he ≠ .refused t aw la .portInUse) :
     HostReads cfgOf secret tolPpm cfg (pre ++ [he]) cs cookies := by
   have source : HostReads cfgOf secret tolPpm cfg (pre ++ []) cs cookies := by

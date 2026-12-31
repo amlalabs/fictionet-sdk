@@ -15,6 +15,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.Named
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.DialStays
@@ -331,7 +332,7 @@ structure AckStorageReadback (B E : Type) where
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool
-  waiter : Nat × U128 × Bool
+  named : (Nat × U128 × Bool) × conn.Ends × conn.Reset
   unaSince : U64
   persist : U64
 
@@ -343,7 +344,7 @@ abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : Ack
   sendBuffer := row.send_buffer
   flight := row.flight
   owes := row.owes
-  waiter := (row.generation.val, row.incarnation.wait_v6, row.orphaned)
+  named := TcpEffect.named row
   unaSince := row.incarnation.retrans.una_since
   persist := row.incarnation.timers.persist
 
@@ -387,10 +388,8 @@ theorem owes (frame : AckStorageFrame full a b) :
     b.owes = a.owes :=
   congrArg AckStorageReadback.owes frame
 
-theorem waiter (frame : AckStorageFrame full a b) :
-    (b.generation.val, b.incarnation.wait_v6, b.orphaned) =
-      (a.generation.val, a.incarnation.wait_v6, a.orphaned) :=
-  congrArg AckStorageReadback.waiter frame
+theorem named (frame : AckStorageFrame full a b) : TcpEffect.named b = TcpEffect.named a :=
+  congrArg AckStorageReadback.named frame
 
 theorem unaSince (frame : AckStorageFrame full a b) :
     b.incarnation.retrans.una_since = a.incarnation.retrans.una_since :=
@@ -410,6 +409,7 @@ theorem set_retransmit_storage_frame (x d : conn.Conn B E) (t : U64)
     AckStorageFrame full x d := by
   rewrite [conn.Conn.set_retransmit_eq] at h
   rw [← ok_inj h]
+  rfl
 
 theorem set_retransmit_frame (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
@@ -427,6 +427,7 @@ theorem advance_una_cubic_storage_frame (x d : conn.Conn B E) (ack acked next : 
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
+  rfl
 
 theorem advance_una_cubic_frame (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
@@ -457,6 +458,7 @@ theorem clear_limited_storage_frame (x d : conn.Conn B E)
     AckStorageFrame full x d := by
   rewrite [conn.Conn.clear_limited_transmit_eq] at h
   rw [← ok_inj h]
+  rfl
 
 theorem clear_limited_receive_frame (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :

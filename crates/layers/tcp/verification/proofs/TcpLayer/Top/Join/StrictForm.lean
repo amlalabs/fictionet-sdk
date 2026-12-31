@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.SegmentKept
 import TcpLayer.Top.Join.NamesSteps
 
 /-! # The host's relation over the strict form
@@ -16,11 +17,11 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The relation `Rel` with the names the host gave. -/
+/-- The relation `Rel` with the names the host gave, at a host that owes no reset for the pair of a connection. -/
 def WithNames (mem : memory.Memory M Bf Rn Rw Ow) (settled : Nat → Nat → Prop)
     (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop :=
-  Rel s l h ∧ NamesOk mem settled s l
+  Rel s l h ∧ NamesOk mem settled s l ∧ TcpLayerTopRowsInvPlus.PairsFree mem s
 
 variable {receiveBytes : Nat → Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize}
   {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop}

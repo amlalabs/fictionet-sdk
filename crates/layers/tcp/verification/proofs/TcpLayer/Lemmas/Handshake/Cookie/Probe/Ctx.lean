@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Data.General.Classify
 /-!
 # What the composed probe step knows of the final row and record
 
-RFC 4987 §3.6 with RFC 9293 §3.10.7.4: one `take_general` seats the
+RFC 4987 §3.6 with RFC 9293 §3.10.7.4: one `takeGeneral` seats the
 connection a window probe's cookie stands for on a LISTEN row and gives the
 seated SYN-RECEIVED row the probe, which it does not process: the row only
 owes the <ACK>. `ProbeCtx` collects what the composed step knows when it

@@ -103,7 +103,7 @@ open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts)
 open TcpLayerTopCloseArrivePeerFin
   (open_data_state_ne open_data_state6 open_data_has_four_tuple open_data_sync_state
    open_data_open_with_state open_data_rowPhase open_data_ack_always_go
-   take_general_open_ticked take_general_open_ticked_closed arrivalClock_val)
+   take_general_open_ticked arrivalClock_val)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopDataArriveQuiet (DataQuietGoStep DataQuietGoInputs arrivalClock_eq_effNow
   effNow_route_eq una_ne_iss_of_not_finWait1 fin_bit_u8_false_of_nat flags_fin_false_of_u8)
@@ -657,8 +657,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
-/-- The obligation of a data arrival over `TcpTopInvPlus` (parallel to `CloseInputs` in
-`tcp_meets_rfc_plus_of_close_plus`). -/
+/-- The obligation of a data arrival over `TcpTopInvPlus`. -/
 def DataArrivePlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

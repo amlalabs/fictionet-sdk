@@ -20,8 +20,8 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeRouteRows
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -109,7 +109,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -147,38 +147,34 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
         some (netSwap (netOf net))) :
     ∃ eff s0 s2 back2 sg ends,
-      SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
         eff s0 s2 back2 sg ends := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
-  -- The take answers `take_general`'s answer on `s0` up to flows (`take_with_ce_route`).
+  -- The take answers `takeGeneral`'s answer on `s0` up to flows (`take_route_rows`).
   obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have heffN : TcpLayerStepClock.effNow s now = eff := by
     have h1 := TcpLayerStepClock.step_clock_eq (mem := mem) s now
     rw [hclk] at h1; exact (Prod.mk.inj (ok_inj h1)).1.symm
   obtain ⟨cs_r, -, hrows_r, hnb_r, -⟩ := hRel.witness
-  obtain ⟨rows', same, fold⟩ := TcpLayerTopCloseArriveUntaken.take_with_ce_route hrows_r hnb_r
-    hRel.host_queue net bytes syns ce now decoded hdec
+  obtain ⟨rows', same, fold⟩ := TcpLayerTopCloseArriveUntaken.take_route_rows hrows_r hnb_r
+    hRel.host_queue net bytes syns traffic now decoded hdec
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows' }
   have heq0 : TcpRowsEquiv mem s0 { s with clock := eff } :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have htk_fold : ∀ arr sg, Tcp.take_general mem s0 net bytes syns ce eff = ok (arr, sg) →
-      ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
-        else Tcp.take mem s net bytes syns now) = ok (arr, sf) ∧
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl, rfl⟩
+  have htk_fold : ∀ arr sg, TcpEffect.takeGeneral mem s0 net bytes syns traffic eff deviceMtu = ok (arr, sg) →
+      ∃ sf, Tcp.take mem s net bytes syns traffic now deviceMtu = ok (arr, sf) ∧
         TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := sg.flows } sg := by
     intro arr sg h
-    have h' : Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now, rows := rows' }
-        net bytes syns ce (TcpLayerStepClock.effNow s now) = ok (arr, sg) := by
+    have h' : TcpEffect.takeGeneral mem { s with clock := TcpLayerStepClock.effNow s now, rows := rows' }
+        net bytes syns traffic (TcpLayerStepClock.effNow s now) deviceMtu = ok (arr, sg) := by
       rw [heffN]; exact h
-    obtain ⟨sf, h1, h2⟩ := fold arr sg h'
-    refine ⟨sf, ?_, h2⟩
-    cases ce <;> simp only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] at h1 ⊢ <;>
-      exact h1
+    exact fold arr sg h'
   obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0, hdev0, -⟩⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, hdev0, -⟩⟩ := heq0
   dsimp only at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have heff' : eff.val = max (callTime now) s.clock.val := by rw [heff, Nat.max_comm]
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
@@ -303,15 +299,16 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨o2, back2, ho2, hmut2⟩ := laws.rows.1 s2.rows at_
   rw [hat2] at ho2; obtain rfl := ok_inj ho2
   -- The row takes the segment with `arrive_open_with`, and what waits then starts to.
-  have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key s2.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+      (TcpEffect.rowSynOffer row sg) eff deviceMtu =
     TcpEffect.thenWaits (arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 decoded sg bytes ce (TcpEffect.rowSynOffer row sg)) := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 decoded sg bytes (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row sg)) := by
     rw [TcpLayerTopHandshakeSynRecvTake.arrive_row_with_synReceived_quiet_spec _ _ _ _ row1 s2.key
-      decoded sg bytes net _ _ ce (TcpEffect.rowSynOffer row sg) eff hsr hwake',
+      decoded sg bytes net _ _ (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row sg) eff hsr hwake',
       TcpLayerTopHandshakeSynRecvTake.now_step_idem row1 eff (Nat.le_refl _)]
   -- The host form's side.
   let arr := arrOf srcA dstA segIn seg
@@ -362,8 +359,6 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       generation := hgen0
       cookies0 := hck0
       cookies2 := hck0
-      cookie_ack_mtu0 := ham0
-      cookie_ack_mtu2 := ham0
       device_mtu0 := hdev0
       device_mtu2 := hdev0
       clock2 := rfl
@@ -414,12 +409,12 @@ theorem synRecv_front_seg_data {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns traffic segIn decoded seg at_ row
       eff s0 s2 back2 sg ends) :
     ∀ i, i < sg.text.val →
       seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val := by

@@ -7,7 +7,10 @@ import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 
-/-! # A relation of rows over the planner's reads and writes of a connection slot -/
+/-! # What each offer of a row keeps
+
+An offer reads and writes one row, and moves a reset that the row owes to the queue. What holds over each of these
+(`OfferSteps`) holds over the offer (`OfferSteps.offer`). A relation of rows is such a fact (`PrepareSteps.offer`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -18,35 +21,61 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+  {P : Tcp M Bf Rn Rw Ow → Prop}
+
+/-- The queue of `after` is that of `before`. -/
+structure SameQueue (before after : Tcp M Bf Rn Rw Ow) : Prop where
+  owed : after.owed = before.owed := by rfl
+  start : after.owed_start = before.owed_start := by rfl
+  len : after.owed_len = before.owed_len := by rfl
+
+/-- `P` holds over each write of an offer: of a row as `R` says, and of a reset that a row owes to the queue. -/
+structure OfferSteps (mem : memory.Memory M Bf Rn Rw Ow) (R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop)
+    (P : Tcp M Bf Rn Rw Ow → Prop) : Prop where
+  rows : ∀ {before after}, P before → after.rows = before.rows → SameQueue before after → P after
+  write : ∀ {before after at_ old row back}, P before →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some old, back) →
+    after.rows = back (some row) → R old row → SameQueue before after → P after
+  moved : ∀ {before after places at_ row back ends sq tos hop tsP tsV tsE} (owes), P before →
+    mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref before.owed = ok places → before.owed_len < Slice.len places →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some row, back) →
+    row.reset = .Owed ends sq tos hop tsP tsV tsE → (row.incarnation.state ≠ .Closed → owes = row.owes) →
+    Tcp.owe_with_ts mem { before with rows := back (some { row with owes, reset := .None }) } ends (.Reset sq) tos hop
+      tsP tsV tsE = ok after → P after
 
 include laws in
-theorem OfferPlanSteps.offer_reset {t : U64} (steps : OfferPlanSteps mem t R)
-    {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
+theorem OfferSteps.offer_reset {t : U64} (walk : OfferSteps mem R P) (steps : OfferPlanSteps mem t R)
+    {before after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {now : U64} {length : Option Usize}
-    (held : RowsRel mem (fun _ => R) origin before)
+    (held : P before)
     (run : Tcp.offer_reset mem before at_ now = ok (length, after)) :
-    RowsRel mem (fun _ => R) origin after := by
+    P after := by
   rw [TcpEffect.Tcp.offer_reset_eq] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, places, run⟩ := Library.bind_ok_inv run
   dsimp only at run
   split at run
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     exact held
-  · obtain ⟨⟨_, _⟩, stepClock, run⟩ := Library.bind_ok_inv run
+  · rename_i room
+    obtain ⟨⟨_, clocked⟩, stepClock, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    have clocked := steps.rows held (rows_of_step_clock stepClock)
+    have queue : SameQueue before clocked := by
+      rw [TcpLayerStepClock.step_clock_ite] at stepClock
+      split at stepClock <;> obtain ⟨-, rfl⟩ := Library.ok_pair_inj stepClock <;> exact {}
+    replace held := walk.rows held (rows_of_step_clock stepClock) queue
     obtain ⟨⟨slot, back⟩, read, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     cases slot with
     | none =>
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact steps.rows clocked (laws.rows.2.2.2 _ _ _ read)
+      exact walk.rows held (laws.rows.2.2.2 _ _ _ read) {}
     | some row =>
       simp only at run
       split at run
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        exact steps.write laws clocked read rfl (steps.refl row)
-      · obtain ⟨⟨state, closed⟩, chosen, run⟩ := Library.bind_ok_inv run
+        exact walk.write held read rfl (steps.refl at_ row) {}
+      · rename_i owed
+        obtain ⟨⟨state, closed⟩, chosen, run⟩ := Library.bind_ok_inv run
         obtain ⟨sameState, live⟩ : row.incarnation.state = state ∧ (row.incarnation.state ≠ .Closed → closed = false) := by
           cases found : row.incarnation.state <;> simp only [found] at chosen <;>
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj chosen <;> simp
@@ -54,25 +83,24 @@ theorem OfferPlanSteps.offer_reset {t : U64} (steps : OfferPlanSteps mem t R)
         simp only [uncurry_apply_pair] at run
         obtain ⟨owes, kept, run⟩ := Library.bind_ok_inv run
         obtain ⟨queued, owe, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, _, shaped⟩ := TcpEffect.owe_with_ts_frame mem owe
-        subst queued
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        refine steps.write laws clocked read rfl (steps.reset row owes .None fun open_ => ?_)
+        refine walk.rows (walk.moved owes held (queue.owed ▸ places) (queue.len ▸ not_le.mp room) read owed
+            (fun open_ => ?_) owe) rfl {}
         rw [live open_] at kept
         exact (Library.ok_inj kept).symm
 
 include laws in
-theorem OfferPlanSteps.offer_plan {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
+private theorem OfferSteps.offer_plan (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {now : U64} {length : Option Usize} (steps : OfferPlanSteps mem (offerTime before now) R)
     {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    (held : RowsRel mem (fun _ => R) origin before)
+    (held : P before)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
       ok (some row, back))
     (run : TcpLayerTopTimersProgress.offerTail mem before at_ now row back = ok (length, after)) :
-    RowsRel mem (fun _ => R) origin after := by
+    P after := by
   unfold TcpLayerTopTimersProgress.offerTail at run
   split at run
   · next owes =>
@@ -98,7 +126,7 @@ theorem OfferPlanSteps.offer_plan {before after : Tcp M Bf Rn Rw Ow} {origin : T
           obtain ⟨⟨_, _, _⟩, secondPlan, done⟩ := Library.bind_ok_inv replan
           simp only [uncurry_apply_pair] at done
           obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj done)
-          refine steps.trans planned (steps.planned ?_ secondPlan)
+          refine steps.trans (i := at_) planned (steps.planned ?_ secondPlan)
           rcases (TcpLayerNoHangs.plan_row_cold_owes _ _ _ _ _ _ _ _ _ _ _ firstPlan).2 with same | ⟨-, none_⟩
           · exact same.trans owes
           · rw [again, PLAN_AGAIN_eq] at none_
@@ -107,27 +135,27 @@ theorem OfferPlanSteps.offer_plan {before after : Tcp M Bf Rn Rw Ow} {origin : T
           exact planned
       split at run
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        exact steps.write laws held read rfl replanned
+        exact walk.write held read rfl replanned {}
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        exact steps.write laws held read rfl replanned
-    · exact steps.offer_reset (laws := laws) (steps.write laws held read rfl (steps.refl row)) run
+        exact walk.write held read rfl replanned {}
+    · exact walk.offer_reset (laws := laws) steps (walk.write held read rfl (steps.refl at_ row) {}) run
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    exact steps.write laws held read rfl (steps.refl row)
+    exact walk.write held read rfl (steps.refl at_ row) {}
 
 include laws in
-private theorem PrepareSteps.offer_after_tick {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
+private theorem OfferSteps.offer_after_tick (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {now eff : U64} {length : Option Usize} (steps : PrepareSteps mem eff R) (below : now.val ≤ eff.val)
-    (held : RowsRel mem (fun _ => R) origin before)
+    (held : P before)
     (run : Tcp.offer_after_tick mem before at_ now eff = ok (length, after)) :
-    RowsRel mem (fun _ => R) origin after := by
+    P after := by
   rw [TcpEffect.Tcp.offer_after_tick_eq] at run
   obtain ⟨⟨slot, back⟩, read, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases slot with
   | none =>
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    exact steps.rows held (laws.rows.2.2.2 _ _ _ read)
+    exact walk.rows held (laws.rows.2.2.2 _ _ _ read) {}
   | some row =>
     obtain ⟨⟨⟨_, _⟩, ticked⟩, tick, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
@@ -138,7 +166,7 @@ private theorem PrepareSteps.offer_after_tick {before after : Tcp M Bf Rn Rw Ow}
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
         exact steps.ticked step
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
-        exact steps.refl row
+        exact steps.refl at_ row
     obtain ⟨⟨table, reports⟩, written, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     have tableEq : table = back (some ticked) := by
@@ -146,31 +174,31 @@ private theorem PrepareSteps.offer_after_tick {before after : Tcp M Bf Rn Rw Ow}
     obtain ⟨advice, _, run⟩ := Library.bind_ok_inv run
     let mid : Tcp M Bf Rn Rw Ow :=
       { before with rows := table, reports_owed := reports, advice_owed := advice, clock := eff }
-    have written_ : RowsRel mem (fun _ => R) origin mid :=
-      steps.write laws held read tableEq moved
+    have written_ : P mid :=
+      walk.write held read tableEq moved {}
     obtain ⟨⟨slot, back⟩, read, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     cases slot with
     | none =>
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact steps.rows written_ (laws.rows.2.2.2 _ _ _ read)
+      exact walk.rows written_ (laws.rows.2.2.2 _ _ _ read) {}
     | some row =>
       have time : offerTime mid now = eff := UScalar.eq_of_val_eq ((offerTime_val ..).trans (Nat.max_eq_left below))
-      exact (time ▸ steps.toOfferPlanSteps).offer_plan (laws := laws) written_ read run
+      exact walk.offer_plan (laws := laws) (time ▸ steps.toOfferPlanSteps) written_ read run
 
 include laws in
-theorem PrepareSteps.offer {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
+theorem OfferSteps.offer (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {now : U64} {length : Option Usize} (steps : PrepareSteps mem (offerTime before now) R)
-    (held : RowsRel mem (fun _ => R) origin before)
+    (held : P before)
     (run : Tcp.offer mem before at_ now = ok (length, after)) :
-    RowsRel mem (fun _ => R) origin after := by
+    P after := by
   rw [TcpEffect.Tcp.offer_eq] at run
   obtain ⟨⟨slot, back⟩, read, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases slot with
   | none =>
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    exact steps.rows held (laws.rows.2.2.2 _ _ _ read)
+    exact walk.rows held (laws.rows.2.2.2 _ _ _ read) {}
   | some row =>
     dsimp only at run
     by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
@@ -179,10 +207,36 @@ theorem PrepareSteps.offer {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf
         (apply_ite ok ..).symm
       rw [time, bind_ok] at run
       split at run
-      · exact steps.offer_after_tick (laws := laws) (offerTime_val before now ▸ Nat.le_max_right _ _)
-          (steps.write laws held read rfl (steps.refl row)) run
-      · exact steps.toOfferPlanSteps.offer_plan (laws := laws) held read run
-    · exact steps.toOfferPlanSteps.offer_plan (laws := laws) held read run
+      · exact walk.offer_after_tick (laws := laws) steps (offerTime_val before now ▸ Nat.le_max_right _ _)
+          (walk.write held read rfl (steps.refl at_ row) {}) run
+      · exact walk.offer_plan (laws := laws) steps.toOfferPlanSteps held read run
+    · exact walk.offer_plan (laws := laws) steps.toOfferPlanSteps held read run
+
+include laws in
+/-- A relation of rows since `origin`. -/
+theorem OfferPlanSteps.offerSteps {t : U64} (steps : OfferPlanSteps mem t R) (origin : Tcp M Bf Rn Rw Ow) :
+    OfferSteps mem R (RowsRel mem (fun _ => R) origin) where
+  rows held same _ := steps.rows held same
+  write held read written one _ := steps.write laws held read written one
+  moved owes held _ _ read _ kept owe := by
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
+    exact steps.write laws held read rfl (steps.reset _ owes kept)
+
+include laws in
+theorem OfferPlanSteps.offer_plan {before after origin : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64}
+    {length : Option Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (steps : OfferPlanSteps mem (offerTime before now) R)
+    (held : RowsRel mem (fun _ => R) origin before)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some row, back))
+    (run : TcpLayerTopTimersProgress.offerTail mem before at_ now row back = ok (length, after)) :
+    RowsRel mem (fun _ => R) origin after :=
+  (steps.offerSteps (laws := laws) origin).offer_plan (laws := laws) steps held read run
+
+include laws in
+theorem PrepareSteps.offer {before after origin : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64}
+    {length : Option Usize} (steps : PrepareSteps mem (offerTime before now) R) (held : RowsRel mem (fun _ => R) origin before)
+    (run : Tcp.offer mem before at_ now = ok (length, after)) : RowsRel mem (fun _ => R) origin after :=
+  (steps.offerSteps (laws := laws) origin).offer (laws := laws) steps held run
 
 #print axioms PrepareSteps.offer
 

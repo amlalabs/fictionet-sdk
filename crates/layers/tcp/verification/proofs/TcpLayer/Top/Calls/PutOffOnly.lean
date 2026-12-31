@@ -87,7 +87,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config config' : TcpHostConf
   | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness
     have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read
-    have ⟨_, _, off, lives, _⟩ := plain.rows _ _ read
+    have ⟨_, _, off, lives, _, _⟩ := plain.rows _ _ read
     obtain ⟨_, sent, same⟩ := TcpLayerTopTimersRowEmitResidual.prepare_row_tx_tos now _ at_ row rows' run prepared slot
     have asks := asks_for request (by
       split at fields

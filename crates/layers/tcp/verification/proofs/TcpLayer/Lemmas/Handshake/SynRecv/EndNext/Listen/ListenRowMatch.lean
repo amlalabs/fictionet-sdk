@@ -21,6 +21,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.NoTuple
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Handshake.ListenerUnsynchronized
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
@@ -179,8 +180,13 @@ theorem listenRow_match_of {Bf Rn : Type}
         settingsNow tcpEndpointConfig (entries (listenCarried inc.agreed inc.log)) =
           settingsNow tcpEndpointConfig (entries inc.log) :=
       listenCarried_read _ inc.agreed inc.log
+    have phase_ : phase anyAgreed (proj (entries inc.log)) = .synReceived :=
+      (TcpLayerTopDataAgreedIndep.phase_agreed_indep _ _ _).trans (hm.phase_eq.trans (by rw [rowPhase, hst]))
     rw [hlog]
-    exact RowSettingsRead.of_log_reads hm.settings_reads rfl defaultsRead configuredRead
+    refine RowSettingsRead.of_log_reads hm.settings_reads rfl defaultsRead configuredRead ?_
+    rw [TcpLayerHandshakeStays.listenerDiffserv_of_unsynchronized _ (by rw [hproj]; decide),
+      TcpLayerHandshakeStays.listenerDiffserv_of_unsynchronized _ (by rw [phase_]; decide),
+      diffservNow_listenCarried]
   case no_abort_call =>
     rw [hlog, List.any_eq_false]
     intro e he

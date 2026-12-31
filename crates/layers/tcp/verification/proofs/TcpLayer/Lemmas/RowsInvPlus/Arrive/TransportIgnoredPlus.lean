@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.TakeOfSyn
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import RfcFormTcpReading
 import RttProofs
@@ -12,7 +13,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Host.Specs.StepHostNonConnEventWith
@@ -24,7 +25,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Tcp.RowWouldOweReset
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -67,7 +68,7 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -102,8 +103,7 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -113,7 +113,6 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := TcpLayerStepClock.step_clock_of_le mem s1 eff (TcpLayerStepClock.callTime_le eff)
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
@@ -131,43 +130,13 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     cases hs : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn with
     | true => rfl
     | false => simp [hs] at hign
-  have hsyn_bytes : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0 := by
-    intro h20
-    have hph : TcpProtoSpec.parseHeader (tcpOcts bytes.val) = seg.header := hrec_raw.2.2.2.2.2.1.symm
-    have hfl_eq : (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat decoded.fields.flags.val := by rw [hph, hseg_hdr]
-    have h13 : (tcpOcts bytes.val).getD 13 0 = UInt8.ofNat (bytes.val[13]'(by omega)).val := by
-      have hlt : 13 < (tcpOcts bytes.val).length := by simp [tcpOcts]; omega
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; simp [tcpOcts]
-    have hfl_b13 : (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat (bytes.val[13]'(by omega)).val := by
-      unfold TcpProtoSpec.parseHeader TcpProtoSpec.byteAt; dsimp only; rw [h13]
-      have hlt256 : (bytes.val[13]'(by omega)).val < 256 := by scalar_tac
-      simp [UInt8.toNat_ofNat_of_lt' hlt256]
-    have hsyn13 : (TcpProtoSpec.Flags.ofNat (bytes.val[13]'(by omega)).val).syn = true := by
-      rw [← hfl_b13, hfl_eq]; exact hsyn_bit
-    simp only [TcpProtoSpec.Flags.ofNat] at hsyn13
-    intro hzero
-    have hb1 : ((bytes.val[13]'(by omega)).val &&& 2).testBit 1 = false := by rw [hzero]; rfl
-    rw [Nat.testBit_and] at hb1
-    have h2b : (2 : Nat).testBit 1 = true := by decide
-    rw [h2b, Bool.and_true] at hb1
-    rw [hb1] at hsyn13; cases hsyn13
   have hign_sg : syn_ignored sg.flags syns net = ok true := by rw [gfl]; exact hign
-  have htg_s : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, s1) :=
+  have htg_s : TcpEffect.takeGeneral mem s net bytes syns traffic now deviceMtu = ok (.Ignored, s1) :=
     TcpLayerTakeGeneral.of_run mem (.ignored hclk hdec hsg hign_sg)
-  have htg_s1 : Tcp.take_general mem s1 net bytes syns false eff = ok (.Ignored, s1) :=
-    TcpLayerTakeGeneral.of_run mem (.ignored hclk_idem hdec hsg hign_sg)
-  have htake_ok :
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (.Ignored, s1) := by
-    cases ce with
-    | true => simp only [↓reduceIte, TcpLayerTakeWithCe.take_with_ce_eq]; exact htg_s
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨eff', hclk', hfall⟩ := take_falls_to_general_of_syn s net bytes syns now hsyn_bytes
-      rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk'.symm)
-      rw [hfall]; exact htg_s1
+  have htake_ok : Tcp.take mem s net bytes syns traffic now deviceMtu = ok (.Ignored, s1) := by
+    rw [TcpLayerListenMtu.take_of_syn mem s net syns traffic now deviceMtu hrec_raw
+      (by rw [hseg_hdr]; exact hsyn_bit)]
+    exact htg_s
   have harr := htake_arr .Ignored s1 htake_ok
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
@@ -212,7 +181,7 @@ theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -247,8 +216,7 @@ theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -257,7 +225,7 @@ theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
         RecordsStep mem laws config key cookieKey deviceMtu s cs s' l') s l h now (.Upward (.Transport proto dg)) :=
-  (arrive_transport_ignored_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel
+  (arrive_transport_ignored_with now proto dg srcA dstA net bytes syns traffic segIn decoded seg hRel
       hhost_le hdec hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hbcast_eq hsrcv_eq hnet_pair
       hbelow_eq htake_arr hreads hrows hnb hdue).mono fun _ _ _ kept => kept.records
 
@@ -265,7 +233,7 @@ theorem arrive_transport_ignored_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -300,13 +268,12 @@ theorem arrive_transport_ignored_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take mem s net bytes syns traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
-  refine (arrive_transport_ignored_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
+  refine (arrive_transport_ignored_with now proto dg srcA dstA net bytes syns traffic segIn decoded seg
     H.toRel hhost_le hdec hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hbcast_eq hsrcv_eq
     hnet_pair hbelow_eq htake_arr reads rows notBefore due).mono ?_
   intro _ _ _ kept

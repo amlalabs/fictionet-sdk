@@ -37,7 +37,7 @@ private theorem SegmentStep.refl (i : Usize) (row : conn.Conn Bf Rn) : SegmentSt
 private theorem SegmentStep.of_sent {iR iM eR eM} {i : Usize} {old row : conn.Conn Bf Rn} {built time} (chosen : s.prepared = .Row i)
     (sent : output.Conn.sent iR iM eR eM old built time = ok row) : SegmentStep s i old row := by
   obtain ⟨kept, states, -⟩ := TcpLayerSentFrame.sent_keeps_holder sent
-  refine ⟨fun early => ?_, .inr chosen, (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj kept).2).2).2).2⟩
+  refine ⟨fun early => ?_, .inr chosen, congrArg (·.2.2.2.2.2) kept⟩
   rcases states with same | ⟨_, is⟩ | ⟨_, is⟩ | ⟨_, is⟩
   · exact same.symm
   all_goals simp [is] at early

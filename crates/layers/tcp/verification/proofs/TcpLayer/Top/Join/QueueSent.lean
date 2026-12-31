@@ -17,13 +17,13 @@ variable {Message : Type}
 /-- The segments that go down to IP, each with the addresses it goes from and to. -/
 def segmentsOf (down : List Down) : List (Address × Address × Bytes) :=
   down.filterMap fun
-    | .conn source destination (.segment bytes ..) | .reply source destination bytes =>
+    | .conn source destination (.segment bytes ..) | .reply source destination _ bytes =>
       some (source, destination, bytes)
     | _ => none
 
 /-- The segment of a queued reply, with the addresses it goes from and to. -/
 def queuedSegment : QueuedReply → Address × Address × Bytes
-  | .reply a _ bytes => (a.destination, a.source, bytes)
+  | .reply a _ _ bytes => (a.destination, a.source, bytes)
   | .conn source destination tx _ => (source, destination, tx.bytes)
 
 /-- The replies that TCP owes, in its ring and on its rows. -/

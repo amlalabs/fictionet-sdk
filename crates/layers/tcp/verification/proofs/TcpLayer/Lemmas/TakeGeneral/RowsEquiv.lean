@@ -1,12 +1,12 @@
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
-import TcpLayer.Lemmas.TakeGeneral.SynResetAtMtu
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 
-/-! # A row's arrival in `take_general` on hosts with the same rows
+/-! # A row's arrival in `takeGeneral` on hosts with the same rows
 
 `TcpRowsEquiv mem a b` says the hosts `a` and `b` agree on everything
-`take_general` reads past its clock step. A segment's `AtRow` run on `b` is
+`takeGeneral` reads past its clock step. A segment's `AtRow` run on `b` is
 then one on `a`, and the hosts the two runs end on are again `TcpRowsEquiv`.
 -/
 
@@ -65,7 +65,7 @@ theorem time_wait_handoff_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
           apply congrArg (fun next => Std.bind _ next)
           funext fresh
           cases fresh <;> try rfl
-          simp only [syn_would_owe_reset_eq_of_row mem (hobs.row _)]
+          simp only [TcpEffect.syn_would_owe_reset_eq_of_row mem _ _ _ _ (hobs.row _)]
   · rfl
 
 private theorem row_mut_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
@@ -85,10 +85,10 @@ private theorem row_mut_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b b' : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b) {at_ : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {traffic : U8} {eff : U64}
     {mtu : U32} {twOffers : Bool} {prevMax : Option U64}
-    (run : Arrive mem b at_ network bytes decoded sg ce eff mtu twOffers prevMax b') :
-    ∃ a', Arrive mem a at_ network bytes decoded sg ce eff mtu twOffers prevMax a' ∧ TcpRowsEquiv mem a' b' := by
+    (run : Arrive mem b at_ network bytes decoded sg traffic eff mtu twOffers prevMax b') :
+    ∃ a', Arrive mem a at_ network bytes decoded sg traffic eff mtu twOffers prevMax a' ∧ TcpRowsEquiv mem a' b' := by
   cases run with
   | vacant slot =>
     obtain ⟨backA, slotA⟩ := row_mut_of_rowsEquiv laws hobs slot
@@ -159,9 +159,9 @@ reset ring. -/
 theorem atRow_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b b' : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b) {at_ : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
-    {mtu : U32} {r : Arrived} (run : AtRow mem b at_ network bytes decoded sg ce eff mtu r b') :
-    ∃ a', AtRow mem a at_ network bytes decoded sg ce eff mtu r a' ∧ TcpRowsEquiv mem a' b' := by
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {traffic : U8} {eff : U64}
+    {mtu : U32} {r : Arrived} (run : AtRow mem b at_ network bytes decoded sg traffic eff mtu r b') :
+    ∃ a', AtRow mem a at_ network bytes decoded sg traffic eff mtu r a' ∧ TcpRowsEquiv mem a' b' := by
   have sameOwed : a.owed = b.owed := hobs.owed
   have sameLen : a.owed_len = b.owed_len := hobs.owed_len
   have handoffEq := time_wait_handoff_of_rowsEquiv laws hobs at_ network
@@ -173,14 +173,14 @@ theorem atRow_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
       (by rw [sameLen]; exact full) (rowReset.trans wouldReset), hobs⟩
   | @refusedSyn offers handed owed handoff view full noRowReset wouldReset =>
     have rowReset := row_would_owe_reset_equiv hobs (handoffSlot handed at_) sg
-    have synReset := syn_would_owe_reset_eq_of_row mem (hobs.row (handoffSlot handed at_)) sg
-      decoded.options.mss network mtu
+    have synReset := TcpEffect.syn_would_owe_reset_eq_of_row mem sg decoded.options.mss network mtu
+      (hobs.row (handoffSlot handed at_))
     exact ⟨a, .refusedSyn (handoffEq.trans handoff) (by rw [sameOwed]; exact view)
       (by rw [sameLen]; exact full) (rowReset.trans noRowReset) (synReset.trans wouldReset), hobs⟩
   | @taken offers handed owed h1 h' prevMax handoff view room hand arrive =>
     have rowReset := row_would_owe_reset_equiv hobs (handoffSlot handed at_) sg
-    have synReset := syn_would_owe_reset_eq_of_row mem (hobs.row (handoffSlot handed at_)) sg
-      decoded.options.mss network mtu
+    have synReset := TcpEffect.syn_would_owe_reset_eq_of_row mem sg decoded.options.mss network mtu
+      (hobs.row (handoffSlot handed at_))
     obtain ⟨a1, handA, same⟩ := handoff_of_rowsEquiv laws hobs hand
     obtain ⟨a', arriveA, equiv⟩ := arrive_of_rowsEquiv laws same arrive
     refine ⟨a', .taken (handoffEq.trans handoff) (by rw [sameOwed]; exact view)

@@ -89,24 +89,6 @@ abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr) → Prop :=
   fun s l h => ∃ q, ClosedHost mem lw cap n s₀ rfc rd rowsOk q s l h
 
-/-- The relation reads no stashed cookie MTU. -/
-theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
-    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
-    {cap : Nat} {n : Usize} {s₀ : Tcp M Bf Rn Rw Ow}
-    {rfc : Rfc (TcpProtoSpec.HostCalls.CallsEv Msg) (TcpProtoSpec.HostCalls.CallsBelow Msg)
-      TcpProtoSpec.HostForm.Up TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down}
-    {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
-      TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
-      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
-    {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr)} (c : U32)
-    {rowsOk : Rw → Prop}
-    (H : topRel mem lw cap n s₀ rfc rd rowsOk s l h) :
-    topRel mem lw cap n s₀ rfc rd rowsOk { s with cookie_ack_mtu := c } l h := by
-  obtain ⟨q, host⟩ := H
-  exact ⟨q, { host with queue := host.queue.frame rfl rfl rfl }⟩
-
 /-- The rules of the form that read only the log before an event of an IP refusal, of a refused RECEIVE or of a
 RELEASE: the timer runs while a segment is kept, and the last three. -/
 def RefusalRules {Secret : Type} (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)

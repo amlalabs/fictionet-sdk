@@ -51,7 +51,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopAgreedSameBase (Same same_append_left same_symm)
 open TcpLayerTopHandshakeHostLog (totalOwn current_append_left current_append_right
   incAt_append_left incAt_append_right entries_append_hl)
-open TcpLayerTopHandshakeHostReadsSwap (current_swap incAt_swap_pair getElem?_swap swapCs
+open TcpLayerTopHandshakeHostReadsSwap (current_swap incAt_swap_pair getElem?_swap kept_swap swapCs
   tsForNewAt_swap evOk_of_readings linked_swap pairsLinked_swap incReopens_replace_last
   toListenOk_of_readings)
 
@@ -137,25 +137,6 @@ theorem hardIcmpCloseOk_swap (hcs : cs nm = init ++ [L]) (hsame : Same L.agreed 
     unfold swapCs
     simp only [hn, ↓reduceIte]
     exact hcur
-
-theorem kept_swap (hcs : cs nm = init ++ [L]) (pre : List (HostEv Message)) :
-    kept (swapCs cs nm init L a') pre = kept cs pre := by
-  unfold kept
-  apply List.flatMap_congr
-  intro n _
-  unfold keptAt swapCs
-  by_cases hn : n = nm
-  · subst hn
-    simp only [↓reduceIte, hcs]
-    rcases current_swap init L a' (subLog n pre).length with h | ⟨h1, h2⟩
-    · rw [h]
-    · rw [h1, h2]
-      cases awaitsAt n pre with
-      | none => rfl
-      | some w =>
-        dsimp only
-        rw [TcpLayerTopDataAgreedIndep.phase_agreed_indep a' L.agreed]
-  · simp only [hn, ↓reduceIte]
 
 end Readings
 
@@ -375,7 +356,7 @@ theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {S
   -- EvOk
   · intro i e hi
     exact evOk_of_readings (hheld _).symm (fun n => (hrec _ n).symm) (fun n => (hts _ n).symm)
-      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hsame hh) (kept_swap a' hcs_nm _).symm
+      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hsame hh) (kept_swap a' hcs_nm _)
       (hevok i e hi)
   -- IncHostOpenOk: refusals
   · intro i t l la hi

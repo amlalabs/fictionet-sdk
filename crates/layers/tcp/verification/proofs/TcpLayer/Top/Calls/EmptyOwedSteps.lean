@@ -5,6 +5,8 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Top.Calls.QuietUnput
 import TcpLayer.Top.Wake.FarEnd
 import TcpLayer.Top.Wake.FirstReset
+import TcpLayer.Inv.OrphansShut
+import TcpLayer.Effect.Conn.ResetTos
 
 /-! # Resets owed after an empty quiet point: definitions, initialization and first reply
 
@@ -171,15 +173,8 @@ theorem OwedFromPutOff.of_rests
 private theorem goesOver_of_owedItem {o : Owed} {entry : QueuedReply} (m : OwedItemMatches o entry) :
     GoesOver o.ends.network (o.tos &&& 252#u8) entry := by
   cases entry with
-  | reply =>
-    refine ⟨m.destination, m.source, ?_⟩
-    rw [m.zero_tos]
-    exact UScalar.eq_of_val_eq (by rw [UScalar.val_and]; rfl)
-  | conn src dst tx more =>
-    refine ⟨m.source, m.destination, ?_⟩
-    rw [← m.diffserv, ← TcpLayerTopHandshakeStatusSet.tos_mask_div4]
-    exact (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero
-      (TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 _))).symm
+  | reply => exact ⟨m.destination, m.source, by rw [TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask, m.tos]; omega⟩
+  | conn => exact ⟨m.source, m.destination, by rw [TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask, m.tos]; omega⟩
 
 /-- Where nothing was owed at the quiet point, the first reset on the TCP record carries `P` on its
 network endpoints and masked type of service octet. -/

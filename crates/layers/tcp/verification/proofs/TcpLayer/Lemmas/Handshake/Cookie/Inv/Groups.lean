@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Inv.Due
 /-!
 # The host groups of `TcpTopRel` after a seated cookie confirmation
 
-One `take_general` on host `s` (relation `TcpTopRel s l h`, record logs
+One `takeGeneral` on host `s` (relation `TcpTopRel s l h`, record logs
 `cs`) seats a cookie connection on the LISTEN row `row` in slot `at_` and
 takes its confirming <ACK> (RFC 4987 §3.6). It leaves the host `s'` with the
 final row `c'` in the slot, owes no reply, and logs the rebuilt <SYN> `r`,
@@ -80,6 +80,8 @@ theorem seated_groups
     (hxt : y.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e)
+    (apart : NoneOwed l p)
+    (later : y.seg.isInitialSyn = true → y.d.action = .process → y.d.activeOpen = true)
     (hno_rep : urg = none → ∀ e ∈ rest, ∀ r, e ≠ .queueReport nm y.t r)
     (hurgent_events : ∀ n, urg = some n →
       (rest.filter fun e => match e with | .queueReport .. => true | _ => false) =
@@ -96,7 +98,6 @@ theorem seated_groups
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
     (hs'_ck : s'.cookies = s.cookies)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu)
     (hs'_dev : s'.device_mtu = s.device_mtu)
     (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -140,8 +141,8 @@ theorem seated_groups
     | _ => exact (hok.slot_wf.connected (by rw [state]; trivial)).matched.1
   have stays : y.d.action ≠ .reopen :=
     OnlyLogged.stays_of_live matched.not_ended (m := ym) (by simp [openInc])
-  exact ⟨seated_clockInv hrel.clock_inv hxt synAt synAckAt hrest hs'_clk hs'_key hs'_owed
-      hs'_start hs'_len hs'_turn hs'_dm hs'_da hs'_ck hs'_am hs'_dev hs'_cnt hs'_other hs'_at hnow'
+  exact ⟨seated_clockInv hrel.clock_inv hxt synAt synAckAt hrest apart later hs'_clk hs'_key hs'_owed
+      hs'_start hs'_len hs'_turn hs'_dm hs'_da hs'_ck hs'_dev hs'_cnt hs'_other hs'_at hnow'
       hok.ecn_hold_clock hok.fresh_isn,
     seated_hostQueueInv hrel.host_queue hRows hslot hlis hnm hrest hno_rep hurgent_events
       hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen

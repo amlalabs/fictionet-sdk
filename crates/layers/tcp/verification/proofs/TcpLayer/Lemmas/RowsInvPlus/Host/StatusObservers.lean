@@ -217,7 +217,7 @@ theorem rmi_snoc_status_or_setting
     (TcpLayerTopStatusSetFrame.quietUser_log_kept nm l inc t (Or.inl huc) rfl hno') ?_
   frame_rest
   case orphan_release =>
-    intro _ _ _ released
+    intro _ _ released
     have owner : row'.orphaned = false := hpres.orphaned.trans owned
     rw [owner] at released
     cases released

@@ -68,6 +68,26 @@ theorem conn_row_of_answers {mem : memory.Memory M Bf Rn Rw Ow} {t : Rw}
     cases Result.ok_injective hm
     exact ⟨row, read, conn_iff.mp rfl⟩
 
+/-- A row that holds the connection of a segment answers `Connection`. -/
+theorem answers_of_matches {mem : memory.Memory M Bf Rn Rw Ow} {t : Rw} {net : fictionet_proto_tcp.segment.Network}
+    {sp dp : U16} {i : Usize} {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row))
+    (matched : MatchesPeerConn row net sp dp) : Answers mem t net sp dp i .Connection := by
+  obtain ⟨m, answer, connection, -⟩ := matches_peer_spec row net sp dp
+  exact .inr ⟨row, read, connection.mpr matched ▸ answer⟩
+
+/-- Rows of which each holds the connection that it held before still hold it once. -/
+theorem OneConnection.of_rows {mem : memory.Memory M Bf Rn Rw Ow} {before after : Rw}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} (one : OneConnection mem before net sp dp)
+    (back : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after i = ok (some row) →
+      MatchesPeerConn row net sp dp → ∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before i =
+        ok (some old) ∧ MatchesPeerConn old net sp dp) : OneConnection mem after net sp dp := by
+  have was {i} (answer : Answers mem after net sp dp i .Connection) : Answers mem before net sp dp i .Connection := by
+    obtain ⟨row, read, matched⟩ := conn_row_of_answers answer
+    obtain ⟨_, read, matched⟩ := back i row read matched
+    exact answers_of_matches read matched
+  exact fun i j first second => one i j (was first) (was second)
+
 /-- The rows of a host meeting `RowsInv` answer `Connection` at one place at
 most, for every segment. -/
 theorem oneConnection_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}

@@ -52,6 +52,12 @@ structure ListenersStand (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostCo
 theorem ListenersStand.refl (logged : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h) :
     ListenersStand mem config key cookieKey deviceMtu s l s l h := ⟨logged, rfl, le_rfl, fun _ _ _ => id⟩
 
+theorem ListenersStand.trans {mid : Tcp M Bf Rn Rw Ow} {es₁ es₂ : List TcpSettleEv} {h' : List LayerEvSettle}
+    (first : ListenersStand mem config key cookieKey deviceMtu start l₀ mid (l₀ ++ es₁) h)
+    (next : ListenersStand mem config key cookieKey deviceMtu mid (l₀ ++ es₁) s (l₀ ++ es₁ ++ es₂) h') :
+    ListenersStand mem config key cookieKey deviceMtu start l₀ s (l₀ ++ es₁ ++ es₂) h' :=
+  ⟨next.logged, next.micros.trans first.micros, first.within.trans next.within, first.stood.trans next.micros next.stood⟩
+
 section Keeps
 
 variable (stand : ListenersStand mem config key cookieKey deviceMtu start l₀ s l h)

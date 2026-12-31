@@ -5,8 +5,7 @@ import TcpLayer.Lemmas.Flow.OneConnection
 import TcpLayer.Lemmas.Data.Take.Predicted.Decode
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.PredictedOptionsSpec
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
-import TcpLayer.Effect.Tcp.TakeWithCe
-import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.SegmentRead.Words
 import TcpLayer.Lemmas.SegmentRead.Scan
 import TcpSegmentRfc.Constants
@@ -158,16 +157,17 @@ private theorem put_back_then_write (laws : TcpStorageLaws mem) {table : Rw} {i 
 theorem host_takes_steps (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i : Usize}
     {b a : conn.Conn Bf Rn} {put : Option (conn.Conn Bf Rn) → Rw}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {bytes : Slice U8} {window : U16}
-    {ack now : U64} {mtu : U32} {syns : Syns} {seqWire : U32}
+    {ack now : U64} {mtu : U32} {syns : Syns} {traffic : U8} {seqWire : U32}
     (row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows i = ok (some b, put))
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count h.rows = ok n)
     (one : ∀ sp dp, OneConnection mem h.rows net sp dp)
     (segment : PureAck b net sp dp bytes window ack)
     (ready : ReadyForAck b (TcpLayerStepClock.effNow h now))
-    (noCookie : h.cookie_sent_at = none) (size : bytes.length = 20)
+    (unmarked : TcpEffect.ceOf traffic = false)
+    (size : bytes.length = 20)
     (at_ : seq.wire b.recv.next = ok seqWire)
     (steps : Steps mem b seqWire window ack (TcpLayerStepClock.effNow h now) a) :
-    ∃ rows flows, Tcp.take_with_mtu mem h net bytes syns false now mtu =
+    ∃ rows flows, Tcp.take mem h net bytes syns traffic now mtu =
         ok (.Row i, { h with clock := TcpLayerStepClock.effNow h now, rows := rows, flows := flows,
                              reports_owed := h.reports_owed || a.reports.pending }) ∧
       Machines.Storage.RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows (put (some a)) := by
@@ -176,15 +176,11 @@ theorem host_takes_steps (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i 
   obtain rfl := Library.ok_inj (at_.symm.trans sqWire)
   obtain ⟨w0, w3, w4, i1, i3, i4, words, long, good, -⟩ :=
     data_words (text := []) dec src dst flg (by rw [data]; rfl) win sq ak (by simpa using size)
-  obtain ⟨f, octet, noSyn⟩ := words.noSyn
   obtain ⟨back, again, agree⟩ := put_back_then_write laws row
   have lenEq : Slice.len bytes = 20#usize := UScalar.eq_of_val_eq (by rw [Slice.len_val, size]; rfl)
   have awake : seq.reached b.incarnation.timers.wake (TcpLayerStepClock.effNow h now) = ok false :=
     TcpLayerTier1.reached_false (fun due => Nat.not_le_of_lt ready.timers due.1)
-  rw [TcpEffect.Tcp.take_with_mtu_no_cookie mem h net bytes syns false now mtu
-      (by rw [lenEq]; rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; decide) octet noSyn noCookie,
-    TcpLayerTakeWithCe.take_with_ce_eq, ite_eq_right Bool.false_ne_true,
-    TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns now,
+  rw [TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns traffic now,
     TcpLayerFlow.takeWith_of_clock _ (TcpLayerStepClock.step_clock_eq mem h now)]
   have hostEq : TcpLayerStepClock.stepped h now = { h with clock := TcpLayerStepClock.effNow h now } := by
     unfold TcpLayerStepClock.stepped TcpLayerStepClock.effNow
@@ -207,7 +203,7 @@ theorem host_takes_steps (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i 
   refine ⟨back (some a), last.flows, ?_, agree a⟩
   have twenty : (5#usize : Usize) * 4#usize = ok 20#usize := five_words
   unfold TcpLayerFlow.takeAfterClock
-  simp only [lenEq, ge_iff_le, le_refl, ↓reduceIte, words.w0_ok, words.seq_ok, words.ack_ok, words.w3_ok,
+  simp only [unmarked, Bool.not_false, lenEq, ge_iff_le, le_refl, ↓reduceIte, words.w0_ok, words.seq_ok, words.ack_ok, words.w3_ok,
     words.w4_ok, words.i1_ok, words.i3_ok, words.i4_ok, words.source, words.destination, words.offset,
     words.flags, words.window_eq, lift, bind_ok, twenty, decide_true, Bool.true_or, Bool.and_self]
   unfold TcpLayerFlow.scanPredicted

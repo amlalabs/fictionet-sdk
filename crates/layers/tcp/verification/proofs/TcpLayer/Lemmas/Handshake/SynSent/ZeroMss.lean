@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Arrive.SendMssFor
@@ -29,7 +28,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Recv
@@ -91,7 +90,7 @@ open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 open TcpLayerTopHandshakeSynRecvArmRstItem (tx_tos_rst_spec)
 open TcpLayerTopHandshakeSynRecvRstObs (rstHeld rstHeld_ok)
 open TcpLayerTopHandshakeSynRecvRstRfc (rstTx rstTx_fields rstTx_noAck_fields rstTx_encodes)
-open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore encode_sent_eq tos_mask_mod4
+open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore encode_sent_eq tos_mask tos_mask_mod4
   diffservNow_snoc_received ttlNow_snoc_received)
 
 set_option autoImplicit false
@@ -175,15 +174,15 @@ theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
   rw [hends]
   dsimp only
   refine {
-    source := hinfo.local_address, destination := hinfo.remote_address, diffserv := ?_, ttl := ?_, source_port := ?_
+    source := hinfo.local_address, destination := hinfo.remote_address, tos := ?_, ttl := ?_, source_port := ?_
     destination_port := ?_, sequence := ?_, acknowledgment := ?_, flags := ?_, window := ?_
     urgent := ?_, payload := ?_, options := ?_, bytes := ?_, dont_fragment := ?_, ect := ?_
     encodes := ?_
   }
   · have hds := hm.settings_sync.2.2.2.2.2.2.2.1
-    show o.tos.val / 4 = diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
+    show o.tos.val = 4 * diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [diffservNow_snoc_received, hds, htos]
-    exact TcpLayerTopCloseHelpers.tos_mask_div4 row.tos
+    exact tos_mask row.tos
   · intro v hv
     have httl := hm.settings_sync.2.2.2.2.2.2.2.2.1
     show v.val = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m])
@@ -366,11 +365,8 @@ theorem arrive_synSent_zeroMss_bare_taken
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
+  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
+  intro proto dg src dst net bytes sy traffic base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, network, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -454,7 +450,7 @@ theorem arrive_synSent_zeroMss_bare_taken
           ceHonored := false
           queued := ((receiveState inc.agreed inc.proto).map (·.queued)).getD []
           rstEcho := if spec.header.flags.rst then (spec.tsValues.map (·.2)).head? else none } }
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -586,7 +582,8 @@ theorem arrive_synSent_zeroMss_bare_taken
     rw [twFar] at flag
     cases flag
   have room : base.owed_len.val < ((owedLaw laws).view base.owed).length := by
-    cases ce
+    split at baseObservation
+    · exact baseObservation.1 ▸ originalRoom
     · have eq := baseObservation.1.1
       have owedEq : base.owed = s.owed :=
         (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
@@ -594,15 +591,12 @@ theorem arrive_synSent_zeroMss_bare_taken
         (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
       rw [owedEq, lenEq]
       exact originalRoom
-    · have eq := baseObservation.1
-      subst base
-      exact originalRoom
   have geometry := baseRel.clock_inv
   obtain ⟨after, rowsFinal, ends, present, ecr, tos, item, reply', take, frame, count, atRow, other,
     ⟨cap, len, older, queuedItem⟩, endRead, marks, tosRead, replyRun, itemEnds, itemTos, itemHop,
     itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_bare
-      mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state sent
+      mem laws base net bytes sy traffic effective decode segment notIgnored nativeFind slot state sent
       clockAtMax oldClock quietAtClock far unaLimit una textBound noAck noRst synSet
       (zeroAt nativeClock true)
       geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
@@ -697,7 +691,7 @@ theorem arrive_synSent_zeroMss_bare_taken
   have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (more := rstMore inc x m) (item := item) (ow := true) (hs'_gen := by rw [frame])
-    (hs'_ck := by rw [frame]) (hs'_am := by rw [frame]) (hs'_dev := by rw [frame])
+    (hs'_ck := by rw [frame]) (hs'_dev := by rw [frame])
     baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
     rfl stampEcho
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _

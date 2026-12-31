@@ -41,7 +41,7 @@ import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.Total
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
@@ -141,13 +141,13 @@ theorem lastAck_finAckedLog_of_run
     (segSpec : TcpProtoSpec.Segment)
     (harrival : DecodedArrival b dg src dst net bytes decoded sg)
     (hrecv : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
-    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
+    (hrun_fin : FinAckedRun mem row decoded sg bytes (TcpEffect.ceOf dg.traffic_class) (arrivalClock s now)) :
     ∃ (x : Rx) (rsE : List (Entry Msg)),
       x.t = (arrivalClock s now).val ∧
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
       x.d.action = .process ∧
-      FinAckedLog deviceMtu (config.receive_bytes (slotRecordId i row)) key net dst inc x rsE
+      FinAckedLog deviceMtu (config.receive_bytes (slotRecordId i row)) key net dst (dg.traffic_class.val / 4) inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
   let now1 : U64 := arrivalClock s now
@@ -298,9 +298,10 @@ theorem lastAck_finAckedLog_of_run
     change (discardsSyn arv ||
       (segSpec.header.flags.syn && (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net0)).localGroup)) = false
     rw [hdis_f, hsyn_lg]; rfl
-  have hce' : (if sackUsed row decoded0 sg0 (dgCeBit dg0) = true then dgCeBit dg0 else false) = true →
+  have hce' : (if sackUsed row decoded0 sg0 (TcpEffect.ceOf dg0.traffic_class) = true then TcpEffect.ceOf
+      dg0.traffic_class else false) = true →
       arv.ce = true := by
-    intro hc; change dgCeBit dg0 = true
+    intro hc; change TcpEffect.ceOf dg0.traffic_class = true
     split at hc
     · exact hc
     · exact absurd hc Bool.false_ne_true
@@ -358,7 +359,7 @@ theorem lastAck_finAckedLog_of_run
     omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopCloseHelpers.entries_time_le_of_host hR hrmi.in_names hinc_mem htimeH
-  have hlocal : ({ localAddress := toAddr dst0, ipOptions := [] } : RecvMore).localAddress =
+  have hlocal : ({ localAddress := toAddr dst0, ipOptions := [], diffserv := dg0.traffic_class.val / 4 } : RecvMore).localAddress =
       (netSwap (TcpSegmentRfc.netOf net0)).localAddress :=
     hloc_a.symm.trans (TcpLayerTopRecoverable.network_localAddress hnet_pair).symm
   have hret : x.arrival.returnRoute.isSome → ([] : List (Nat × List UInt8)).any ipOptionUnderstood := by
@@ -366,7 +367,7 @@ theorem lastAck_finAckedLog_of_run
     change (dgArrival dg0 net0 segSpec).returnRoute.isSome = true at hrr
     unfold dgArrival at hrr
     cases hrr
-  obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk (config.receive_bytes (slotRecordId i row)) key net0 dst0
+  obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk (config.receive_bytes (slotRecordId i row)) key net0 dst0 _
     env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) (span_of_room hflight) hev_inc hrecvx rfl
     hsyn_a hnew hports htime hlocal hret
     (TcpLayerPacedLog.challenge_process env0.invalid_ack_sync env0.clock_far rfl (config.receive_bytes (slotRecordId i row)) key)

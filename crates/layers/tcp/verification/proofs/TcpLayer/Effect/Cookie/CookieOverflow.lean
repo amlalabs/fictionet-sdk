@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 import TcpLayer.Effect.Cookie.SynAck
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import FictionetLayerTcp.Groups.cookie_Tcp_cookie_overflow
 
 /-! # `Tcp::cookie_overflow`, the one place proofs read it
@@ -15,7 +16,7 @@ segment's destination port from its passive OPEN (`persistent_listener_slot`):
 - a bare `<SYN>` on a route with room for at least 4 octets of MSS gets the
   cookie `<SYN,ACK>` of `syn_ack`, advertising the route's MSS capped at
   65,535 (`advertisedOf`) and reading the peer's MSS option or the RFC 9293
-  default (`peerMssOf`); it is queued on the owed ring (`cookieOwed`) and the
+  default (`peerMssOf`), with the listener's type of service; it is queued on the owed ring (`cookieOwed`) and the
   call answers `Cookie`, or `Untaken` when the ring is full. A peer MSS
   below the table gets no cookie and goes on to the CLOSED path.
 
@@ -54,14 +55,15 @@ def peerMssOf (network : fictionet_proto_tcp.segment.Network)
 def advertisedOf (route : U64) : U16 :=
   UScalar.cast .U16 (core.cmp.impls.OrdU64.min route (core.convert.num.FromU64U16.from core.num.U16.MAX))
 
-/-- The owed entry a cookie `<SYN,ACK>` is queued as. -/
-def cookieOwed (ends : conn.Ends) (reply : fictionet_proto_tcp.segment.Outgoing) (mss : U16) : Owed :=
+/-- The owed entry a cookie `<SYN,ACK>` is queued as, with the type of service `tos`. -/
+def cookieOwed (ends : conn.Ends) (reply : fictionet_proto_tcp.segment.Outgoing) (mss : U16) (tos : U8) : Owed :=
   { NO_RESET with
     ends,
     seq := reply.sequence,
     ack := reply.acknowledgment,
     flags := reply.flags,
-    syn_mss := mss }
+    syn_mss := mss,
+    tos }
 
 /-- A run of `Tcp::cookie_overflow`, one constructor per outcome. -/
 inductive CookieOverflowRun (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
@@ -125,7 +127,7 @@ inductive CookieOverflowRun (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
       CookieOverflowRun s network decoded seg now mtu (none, s)
   /-- The cookie `<SYN,ACK>` is queued. -/
   | queued {codec : cookie.CookieCodec} {at_ : Usize} {ends : conn.Ends} {route : U64}
-      {reply : fictionet_proto_tcp.segment.Outgoing} {s1 : Tcp M Bf Rn Rw Ow}
+      {reply : fictionet_proto_tcp.segment.Outgoing} {listener : conn.Conn Bf Rn} {s1 : Tcp M Bf Rn Rw Ow}
       (keyed : s.cookies = some codec)
       (slot : Tcp.persistent_listener_slot mem s network decoded.fields.destination_port =
         ok (some at_))
@@ -134,12 +136,14 @@ inductive CookieOverflowRun (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
       (deviceMss : conn.device_mss network mtu = ok route) (room : ¬ route < 4#u64)
       (synAck : cookie.CookieCodec.syn_ack codec ends seg.seq (peerMssOf network decoded)
         (advertisedOf route) now = ok (some reply))
-      (queue : Tcp.queue_owed mem s (cookieOwed ends reply (advertisedOf route)) = ok (true, s1))
+      (row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some listener))
+      (queue : Tcp.queue_owed mem s
+        (cookieOwed ends reply (advertisedOf route) listener.settings.listener_tos) = ok (true, s1))
       (unmapped : mapped_source network = ok false) :
       CookieOverflowRun s network decoded seg now mtu (some .Cookie, s1)
   /-- The owed ring is full: the `<SYN>` is not taken. -/
   | full {codec : cookie.CookieCodec} {at_ : Usize} {ends : conn.Ends} {route : U64}
-      {reply : fictionet_proto_tcp.segment.Outgoing} {s1 : Tcp M Bf Rn Rw Ow}
+      {reply : fictionet_proto_tcp.segment.Outgoing} {listener : conn.Conn Bf Rn} {s1 : Tcp M Bf Rn Rw Ow}
       (keyed : s.cookies = some codec)
       (slot : Tcp.persistent_listener_slot mem s network decoded.fields.destination_port =
         ok (some at_))
@@ -148,7 +152,9 @@ inductive CookieOverflowRun (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
       (deviceMss : conn.device_mss network mtu = ok route) (room : ¬ route < 4#u64)
       (synAck : cookie.CookieCodec.syn_ack codec ends seg.seq (peerMssOf network decoded)
         (advertisedOf route) now = ok (some reply))
-      (queue : Tcp.queue_owed mem s (cookieOwed ends reply (advertisedOf route)) = ok (false, s1))
+      (row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some listener))
+      (queue : Tcp.queue_owed mem s
+        (cookieOwed ends reply (advertisedOf route) listener.settings.listener_tos) = ok (false, s1))
       (unmapped : mapped_source network = ok false) :
       CookieOverflowRun s network decoded seg now mtu (some .Untaken, s1)
 
@@ -183,12 +189,11 @@ theorem cookie_overflow_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_prot
       obtain ⟨o, slot, run⟩ := Library.bind_ok_inv run
       cases o with
       | none =>
-        simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
+        simp only at run
         cases Library.ok_inj run
         exact .unbound keyed slot
       | some at_ =>
-        simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true,
-          ↓reduceIte] at run
+        simp only at run
         obtain ⟨ends, endsOf, run⟩ := Library.bind_ok_inv run
         simp only [lift, bind_ok] at run
         by_cases syn : synOnly seg = arrive.SYN
@@ -219,16 +224,19 @@ theorem cookie_overflow_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_prot
                 exact .noBucket keyed slot endsOf syn deviceMss small synAck mappedOk
               | some reply =>
                 simp only [reply_mss synAck] at run
+                obtain ⟨_, row, run⟩ := Library.bind_ok_inv run
+                obtain ⟨_, listener, _, _, hit, _⟩ := persistent_listener_slot_first mem _ _ slot
+                cases Library.ok_inj (row.symm.trans hit.read)
                 obtain ⟨b1, s1, queue, run⟩ := Library.bind_pair_ok_inv run
                 cases b1 with
                 | true =>
                   simp only [↓reduceIte] at run
                   cases Library.ok_inj run
-                  exact .queued keyed slot endsOf syn deviceMss small synAck queue mappedOk
+                  exact .queued keyed slot endsOf syn deviceMss small synAck row queue mappedOk
                 | false =>
                   simp only [Bool.false_eq_true, ↓reduceIte] at run
                   cases Library.ok_inj run
-                  exact .full keyed slot endsOf syn deviceMss small synAck queue mappedOk
+                  exact .full keyed slot endsOf syn deviceMss small synAck row queue mappedOk
         · simp only [show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
               != arrive.SYN) = true from bne_true syn, ↓reduceIte] at run
           obtain ⟨o1, cookie, run⟩ := Library.bind_ok_inv run
@@ -246,57 +254,50 @@ theorem cookie_overflow_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_prot
     cases run with
     | noKey noCodec => simp only [noCodec]
     | unbound keyed slot =>
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_none, ↓reduceIte]
+      simp only [keyed, slot, bind_ok]
     | held keyed slot endsOf notSyn cookie =>
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = true from bne_true notSyn, cookie, core.option.Option.is_some,
         Option.isSome_some]
     | stray keyed slot endsOf notSyn cookie =>
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = true from bne_true notSyn, cookie, core.option.Option.is_some,
         Option.isSome_none]
     | mapped keyed slot endsOf syn isMapped =>
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = false from bne_false syn, isMapped]
     | noRoute keyed slot endsOf syn deviceMss small unmapped =>
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = false from bne_false syn, unmapped, deviceMss, small]
     | noBucket keyed slot endsOf syn deviceMss room synAck unmapped =>
       simp only [peerMssOf, advertisedOf] at synAck
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = false from bne_false syn, unmapped, deviceMss, room]
       cases network <;> simp only [defaultPeerMss] at synAck <;> simp only [bind_ok, synAck]
-    | queued keyed slot endsOf syn deviceMss room synAck queue unmapped =>
+    | queued keyed slot endsOf syn deviceMss room synAck row queue unmapped =>
       have mss := reply_mss synAck
       simp only [peerMssOf, advertisedOf] at synAck
       simp only [cookieOwed] at queue
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = false from bne_false syn, unmapped, deviceMss, room]
       cases network <;> simp only [defaultPeerMss] at synAck <;>
-        simp only [bind_ok, synAck, mss] <;> rw [queue, Library.bind_ok_pair] <;>
+        simp only [bind_ok, synAck, mss, row] <;> rw [queue, Library.bind_ok_pair] <;>
         simp only [↓reduceIte]
-    | full keyed slot endsOf syn deviceMss room synAck queue unmapped =>
+    | full keyed slot endsOf syn deviceMss room synAck row queue unmapped =>
       have mss := reply_mss synAck
       simp only [peerMssOf, advertisedOf] at synAck
       simp only [cookieOwed] at queue
-      simp only [keyed, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, endsOf, lift,
+      simp only [keyed, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, endsOf, lift,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN)
           != arrive.SYN) = false from bne_false syn, unmapped, deviceMss, room]
       cases network <;> simp only [defaultPeerMss] at synAck <;>
-        simp only [bind_ok, synAck, mss] <;> rw [queue, Library.bind_ok_pair] <;>
+        simp only [bind_ok, synAck, mss, row] <;> rw [queue, Library.bind_ok_pair] <;>
         simp only [Bool.false_eq_true, ↓reduceIte]
 
 end TcpEffect.Cookie

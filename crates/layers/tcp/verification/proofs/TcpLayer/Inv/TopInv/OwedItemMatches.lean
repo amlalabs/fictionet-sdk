@@ -12,14 +12,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
-/-- Native owed state and the corresponding closed or listening reply. -/
+/-- Native owed state and the corresponding closed or listening reply, which has
+the Diffserv field `diffserv`. -/
 structure OwedReplyMatches (o : Owed) (ends : conn.Ends)
     (src dst : AddressesRoutes.Address) (net : Network)
-    (arrivalSource arrivalDestination : AddressesRoutes.Address)
+    (arrivalSource arrivalDestination : AddressesRoutes.Address) (diffserv : Nat)
     (seg : Segment) (bs : Bytes) : Prop where
   destination : arrivalDestination = src
   source : arrivalSource = dst
-  zero_tos : o.tos = 0#u8
+  tos : o.tos.val = 4 * diffserv
   no_hop_limit : o.hop_limit = none
   source_port : seg.header.srcPort = UInt16.ofNat ends.local_port.val
   destination_port : seg.header.dstPort = UInt16.ofNat ends.remote_port.val
@@ -42,7 +43,7 @@ structure OwedConnMatches (o : Owed) (ends : conn.Ends)
     (dontFragment ectMarked : Bool) (replyDiffserv replyTtl : Nat) : Prop where
   source : src' = src
   destination : dst' = dst
-  diffserv : o.tos.val / 4 = replyDiffserv
+  tos : o.tos.val = 4 * replyDiffserv
   ttl : ∀ v, o.hop_limit = some v → v.val = replyTtl
   source_port : seg.header.srcPort = UInt16.ofNat ends.local_port.val
   destination_port : seg.header.dstPort = UInt16.ofNat ends.remote_port.val
@@ -74,7 +75,7 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
     | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
     | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
   match entry with
-  | .reply a seg bs => OwedReplyMatches o o.ends src dst net a.source a.destination seg bs
+  | .reply a diffserv seg bs => OwedReplyMatches o o.ends src dst net a.source a.destination diffserv seg bs
   | .conn src' dst' tx more => OwedConnMatches o o.ends src dst net src' dst' tx.seg tx.bytes
       tx.dontFragment tx.ect more.diffserv more.ttl
 

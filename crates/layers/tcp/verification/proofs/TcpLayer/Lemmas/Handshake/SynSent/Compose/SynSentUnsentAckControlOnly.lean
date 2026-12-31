@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
@@ -74,10 +74,10 @@ theorem slot_row_eq
 
 /-- A non-RST ACK for an unsent SYN requires a reset. The full reset ring
 leaves the segment untaken after ticking the selected row. -/
-theorem take_general_syn_sent_unsent_ack_full
+theorem take_general_syn_sent_unsent_ack_full {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
-    (ce : Bool) (now effective : U64) (slot : Usize)
+    (traffic : U8) (now effective : U64) (slot : Usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (row : conn.Conn Bf Rn) (ring : Slice Owed)
     (clock : Tcp.step_clock mem tcp now = ok (effective, start))
@@ -95,7 +95,7 @@ theorem take_general_syn_sent_unsent_ack_full
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring) :
-    Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
+    TcpEffect.takeGeneral mem tcp net bytes sy traffic now mtu = ok (.Untaken, stepped) := by
   obtain ⟨ack, _, reset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
     mem stepped slot row sg selected state unaBound
   have outside : ((ack <= row.send.iss) || (ack > row.send.max)) = true := by
@@ -110,8 +110,8 @@ theorem take_general_syn_sent_unsent_ack_full
     rw [state]
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem stepped slot net d.fields.source_port
-    d.fields.destination_port sg d.options.mss 0#u32 row selected notTimeWait
-  exact TcpLayerTier1.take_general_reset_queue_full (row := row) (read := selected) mem tcp start stepped net bytes sy ce
+    d.fields.destination_port sg d.options.mss mtu row selected notTimeWait
+  exact TcpLayerTier1.take_general_reset_queue_full (row := row) (read := selected) mem tcp start stepped net bytes sy traffic
     now effective slot d sg ring clock decode segment admitted find tick
     (TcpEffect.rowSynOffer row sg) none handoff readRing full true owesReset
     (fun impossible => by cases impossible)

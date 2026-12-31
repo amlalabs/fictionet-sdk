@@ -1,13 +1,15 @@
 import Library
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.CeOf
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.SettleTakenSyn
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
 import TcpLayer.Effect.Cookie.OpenCookieListener
 
-/-! # `Tcp::take_general`, the one place proofs read it
+/-! # `takeGeneral`, the one place proofs read it
 
-`take_general` is the general arrival path: it steps the host clock, decodes
+`takeGeneral` is the general arrival path: it steps the host clock, decodes
 the segment, drops a SYN the host ignores, finds the row the segment is for
 (ticking that row's timers first, and finding again if the tick closed it).
 With no row, a port kept by SYN cookies answers first (`cookie_overflow`: a
@@ -19,12 +21,12 @@ the segment is an ACK without SYN or RST); then the call
 checks for a TIME-WAIT hand-off to a listener (`time_wait_handoff`), refuses
 the segment when the reset ring is full and the target row (or listener SYN)
 would owe a reset, closes a handing-off TIME-WAIT row (`end_time_wait`), then
-runs the target row's arrival (`arrive_row_with`), seats any inherited
+runs the target row's arrival (`arrive_row_with_mtu`), seats any inherited
 TIME-WAIT hand-off state on `SYN-RECEIVED`, and owes any reply it gives.
 
 `take_general_effect` states what a run of it does as `Run`: one constructor
 per outcome, each naming the calls the run made and what they answered. It
-is the only proof that unfolds `Tcp.take_general`.
+is the only proof that unfolds `TcpEffect.takeGeneral`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -55,28 +57,30 @@ def replyNone : arrive.Reply → Bool
   | .None => true
   | _ => false
 
-/-- The row is left `CLOSED` or `LISTEN`. -/
+/-- The row is `CLOSED` or `LISTEN`. -/
 def stateQuiet (row : conn.Conn Bf Rn) : Bool :=
   match row.incarnation.state with
   | .Closed | .Listen => true
   | _ => false
 
-/-- The marks of the reset a row owes after an arrival that gave `reply`: none
-when the arrival gave no reply or left the row `CLOSED` or `LISTEN`, else the
-row's TOS, hop limit and TSval. -/
-inductive ResetFields (row : conn.Conn Bf Rn) (reply : arrive.Reply) : U8 → Option U8 → U32 → Prop
-  | quiet (state : reply = .None ∨ row.incarnation.state = .Closed ∨
-        row.incarnation.state = .Listen) :
-      ResetFields row reply 0#u8 none 0#u32
+/-- The marks of the reset a row owes after an arrival with the traffic class
+`traffic` that gave `reply`: the segment's type of service when the arrival gave
+no reply or found the row `before` it `CLOSED` or `LISTEN`, else the row's TOS,
+hop limit and TSval. -/
+inductive ResetFields (before row : conn.Conn Bf Rn) (traffic : U8) (reply : arrive.Reply) :
+    U8 → Option U8 → U32 → Prop
+  | quiet (state : reply = .None ∨ before.incarnation.state = .Closed ∨
+        before.incarnation.state = .Listen) :
+      ResetFields before row traffic reply (traffic &&& 252#u8) none 0#u32
   | live {tos : U8} {tsVal : U32} (replied : reply ≠ .None)
-      (closed : row.incarnation.state ≠ .Closed) (listen : row.incarnation.state ≠ .Listen)
+      (closed : before.incarnation.state ≠ .Closed) (listen : before.incarnation.state ≠ .Listen)
       (readTos : conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 arrive.RST = ok tos)
       (readTsVal : conn.Conn.reset_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok tsVal) :
-      ResetFields row reply tos row.settings.hop_limit tsVal
+      ResetFields before row traffic reply tos row.settings.hop_limit tsVal
 
 /-- Whether the reset marks are left out, as the translation reads it. -/
 theorem resetFields_quiet_iff (row : conn.Conn Bf Rn) (reply : arrive.Reply) :
@@ -84,6 +88,41 @@ theorem resetFields_quiet_iff (row : conn.Conn Bf Rn) (reply : arrive.Reply) :
       (reply = .None ∨ row.incarnation.state = .Closed ∨ row.incarnation.state = .Listen) := by
   unfold replyNone stateQuiet
   cases reply <;> cases row.incarnation.state <;> simp
+
+/-- The translation reads these marks, next to the rows it wrote back. -/
+theorem resetFields_iff {before row : conn.Conn Bf Rn} {traffic : U8} {reply : arrive.Reply} {tos : U8}
+    {hop : Option U8} {tsVal : U32} {rows written : Rw} :
+    (if (replyNone reply || stateQuiet before) = true then do
+        let tos ← lift (traffic &&& 252#u8)
+        ok (rows, tos, none, 0#u32)
+      else do
+        let tos ← conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 arrive.RST
+        let tsVal ← conn.Conn.reset_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row
+        ok (rows, tos, row.settings.hop_limit, tsVal)) = ok (written, tos, hop, tsVal) ↔
+      rows = written ∧ ResetFields mem before row traffic reply tos hop tsVal := by
+  have quiet_iff := resetFields_quiet_iff before reply
+  constructor
+  · intro run
+    by_cases quiet : (replyNone reply || stateQuiet before) = true
+    · rw [ite_eq_left quiet, lift, bind_ok] at run
+      cases Library.ok_inj run
+      exact ⟨rfl, .quiet (quiet_iff.mp quiet)⟩
+    · rw [ite_eq_right quiet] at run
+      obtain ⟨_, readTos, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, readTsVal, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      have loud := quiet ∘ quiet_iff.mpr
+      exact ⟨rfl, .live (loud ∘ .inl) (loud ∘ .inr ∘ .inl) (loud ∘ .inr ∘ .inr) readTos readTsVal⟩
+  · rintro ⟨rfl, fields⟩
+    cases fields with
+    | quiet state => rw [ite_eq_left (quiet_iff.mpr state), lift, bind_ok]
+    | live replied closed listen readTos readTsVal =>
+      have loud := fun quiet => (quiet_iff.mp quiet).elim replied (·.elim closed listen)
+      rw [ite_eq_right loud, readTos, bind_ok, readTsVal, bind_ok]
 
 /-- Closing the matched TIME-WAIT row on hand-off (`end_time_wait`), or writing
 it back unchanged when no hand-off happens (or the slot is empty). -/
@@ -118,16 +157,16 @@ inductive Owe (h : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Net
       (owe : Tcp.owe_with_ts mem h ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg) = ok h') :
       Owe h network decoded sg reply tos hop tsVal h'
 
-/-- The target row at `at1` takes the segment: `arrive_row_with` on it (with
+/-- The target row at `at1` takes the segment: `arrive_row_with_mtu` on it (with
 `twOffers`), what a taken SYN leaves to settle (`settle_taken_syn`), the row written
 back, its report flag raised, and its reply owed. -/
 inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool) (eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (traffic : U8) (eff : U64)
     (mtu : U32) (twOffers : Bool) (prevMax : Option U64) : Tcp M Bf Rn Rw Ow → Prop
   | vacant {back : Option (conn.Conn Bf Rn) → Rw}
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at1 = ok (none, back)) :
-      Arrive h at1 network bytes decoded sg ce eff mtu twOffers prevMax { h with rows := back none }
+      Arrive h at1 network bytes decoded sg traffic eff mtu twOffers prevMax { h with rows := back none }
   | live {row row1 row2 : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
       {reply : arrive.Reply} {tos : U8} {hop : Option U8} {tsVal : U32}
       {owed : Tcp M Bf Rn Rw Ow}
@@ -135,24 +174,24 @@ inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
       (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key h.micros decoded sg bytes network
-        decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu =
+        decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) twOffers eff mtu =
           ok (reply, row1))
       (settle : settle_taken_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row1 row.incarnation.state prevMax h.key h.micros eff = ok row2)
-      (fields : ResetFields mem row2 reply tos hop tsVal)
+      (fields : ResetFields mem row row2 traffic reply tos hop tsVal)
       (owe : Owe mem (if row2.reports.pending
           then { h with rows := back (some row2), reports_owed := true }
           else { h with rows := back (some row2) })
         network decoded sg reply tos hop tsVal owed) :
-      Arrive h at1 network bytes decoded sg ce eff mtu twOffers prevMax owed
+      Arrive h at1 network bytes decoded sg traffic eff mtu twOffers prevMax owed
 
 /-- The segment at the row `at_` the host found for it: checks `time_wait_handoff`,
 keeps the old row when the candidate listener has no send room, refuses a
 reset when its ring is full, and otherwise takes on the selected row. -/
 inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool) (eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (traffic : U8) (eff : U64)
     (mtu : U32) : Arrived → Tcp M Bf Rn Rw Ow → Prop
   | refused {twOffers : Bool} {handed : Option Usize} {owed : Slice Owed}
       (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
@@ -161,7 +200,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref h.owed = ok owed)
       (full : h.owed_len = Slice.len owed)
       (wouldReset : Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok true) :
-      AtRow h at_ network bytes decoded sg ce eff mtu .Untaken h
+      AtRow h at_ network bytes decoded sg traffic eff mtu .Untaken h
   | refusedSyn {twOffers : Bool} {handed : Option Usize} {owed : Slice Owed}
       (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss mtu =
@@ -171,7 +210,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (noRowReset : Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok false)
       (wouldReset : Tcp.syn_would_owe_reset mem h (handoffSlot handed at_) sg
         decoded.options.mss network mtu = ok true) :
-      AtRow h at_ network bytes decoded sg ce eff mtu .Untaken h
+      AtRow h at_ network bytes decoded sg traffic eff mtu .Untaken h
   | taken {twOffers : Bool} {handed : Option Usize} {owed : Slice Owed}
       {h1 h' : Tcp M Bf Rn Rw Ow} {prevMax : Option U64}
       (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
@@ -183,9 +222,9 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         Tcp.syn_would_owe_reset mem h (handoffSlot handed at_) sg
           decoded.options.mss network mtu = ok false)
       (hand : HandOff mem h at_ handed h1 prevMax)
-      (arrive : Arrive mem h1 (handoffSlot handed at_) network bytes decoded sg ce eff mtu
+      (arrive : Arrive mem h1 (handoffSlot handed at_) network bytes decoded sg traffic eff mtu
         twOffers prevMax h') :
-      AtRow h at_ network bytes decoded sg ce eff mtu (.Row (handoffSlot handed at_)) h'
+      AtRow h at_ network bytes decoded sg traffic eff mtu (.Row (handoffSlot handed at_)) h'
 
 /-- The decoded segment on the host `s1` (clock stepped to `eff`). No row:
 what `cookie_overflow` answered (`cookie`), or with no answer from it
@@ -194,14 +233,14 @@ found again when the tick closed it: `open_cookie_listener` first, then
 `AtRow` on the host it left. -/
 inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (syns : Syns) (ce : Bool) (eff : U64) (mtu : U32) (look : Result (Option Usize)) :
+    (syns : Syns) (traffic : U8) (eff : U64) (mtu : U32) (look : Result (Option Usize)) :
     Arrived → Tcp M Bf Rn Rw Ow → Prop
   | untaken {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed}
       (find : look = ok none)
       (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff mtu = ok (none, s2))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
       (full : s2.owed_len = Slice.len owed) :
-      Found s1 network bytes decoded sg syns ce eff mtu look .Untaken s2
+      Found s1 network bytes decoded sg syns traffic eff mtu look .Untaken s2
   | closed {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {ends : conn.Ends} {reply : arrive.Reply}
       {s3 : Tcp M Bf Rn Rw Ow}
       (find : look = ok none)
@@ -211,9 +250,9 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
       (resetFor : arrive.reset_for sg = ok reply)
-      (owe : Tcp.owe_with_ts mem s2 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
+      (owe : Tcp.owe_with_ts mem s2 ends reply (traffic &&& 252#u8) none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s3) :
-      Found s1 network bytes decoded sg syns ce eff mtu look .Closed s3
+      Found s1 network bytes decoded sg syns traffic eff mtu look .Closed s3
   /-- No row, and the port is kept by SYN cookies: the call answers what
   `cookie_overflow` answered (`Cookie`: a cookie SYN,ACK queued; `Dropped`: a
   confirmation held; `Untaken`: the owed ring full at a cookie). -/
@@ -221,13 +260,13 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (find : look = ok none)
       (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff mtu =
         ok (some answer, s2)) :
-      Found s1 network bytes decoded sg syns ce eff mtu look answer s2
+      Found s1 network bytes decoded sg syns traffic eff mtu look answer s2
   | row {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
       (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff mtu = ok s3)
-      (atRow : AtRow mem s3 at_ network bytes decoded sg ce eff mtu r s') :
-      Found s1 network bytes decoded sg syns ce eff mtu look r s'
+      (atRow : AtRow mem s3 at_ network bytes decoded sg traffic eff mtu r s') :
+      Found s1 network bytes decoded sg syns traffic eff mtu look r s'
   | gone {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
       (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
@@ -237,7 +276,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
       (readRst : arrive.has sg.flags arrive.RST = ok rst)
       (full : s3.owed_len = Slice.len owed) (noRst : rst = false) :
-      Found s1 network bytes decoded sg syns ce eff mtu look .Untaken s3
+      Found s1 network bytes decoded sg syns traffic eff mtu look .Untaken s3
   | goneClosed {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
       {ends : conn.Ends} {reply : arrive.Reply} {s4 : Tcp M Bf Rn Rw Ow}
       (find : look = ok (some at_))
@@ -251,9 +290,9 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
       (resetFor : arrive.reset_for sg = ok reply)
-      (owe : Tcp.owe_with_ts mem s3 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
+      (owe : Tcp.owe_with_ts mem s3 ends reply (traffic &&& 252#u8) none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s4) :
-      Found s1 network bytes decoded sg syns ce eff mtu look .Closed s4
+      Found s1 network bytes decoded sg syns traffic eff mtu look .Closed s4
   /-- The tick closed the found row, no row matches after it, and the port is
   kept by SYN cookies: the call answers what `cookie_overflow` answered. -/
   | goneCookie {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {answer : Arrived}
@@ -263,42 +302,42 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
         decoded.fields.destination_port = ok none)
       (overflow : cookie.Tcp.cookie_overflow mem s2 network decoded sg eff mtu =
         ok (some answer, s3)) :
-      Found s1 network bytes decoded sg syns ce eff mtu look answer s3
+      Found s1 network bytes decoded sg syns traffic eff mtu look answer s3
   | moved {at_ at2 : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at2))
       (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at2 network decoded sg syns eff mtu = ok s3)
-      (atRow : AtRow mem s3 at2 network bytes decoded sg ce eff mtu r s') :
-      Found s1 network bytes decoded sg syns ce eff mtu look r s'
+      (atRow : AtRow mem s3 at2 network bytes decoded sg traffic eff mtu r s') :
+      Found s1 network bytes decoded sg syns traffic eff mtu look r s'
 
-/-- What a run of `take_general` on the host `s` at `now` answered: the host
+/-- What a run of `takeGeneral` on the host `s` at `now` answered: the host
 clock stepped (`step_clock`), then a segment that does not decode is dropped,
 a SYN the host ignores is ignored, and any other segment goes to `Found`. -/
 inductive Run (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) (mtu : U32) :
+    (bytes : Slice U8) (syns : Syns) (traffic : U8) (now : U64) (mtu : U32) :
     Arrived → Tcp M Bf Rn Rw Ow → Prop
   | dropped {eff : U64} {s1 : Tcp M Bf Rn Rw Ow} {err : fictionet_proto_tcp.segment.DecodeError}
       (clock : Tcp.step_clock mem s now = ok (eff, s1))
       (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Err err)) :
-      Run s network bytes syns ce now mtu .Dropped s1
+      Run s network bytes syns traffic now mtu .Dropped s1
   | ignored {eff : U64} {s1 : Tcp M Bf Rn Rw Ow} {decoded : fictionet_proto_tcp.segment.Decoded}
       {sg : arrive.Seg}
       (clock : Tcp.step_clock mem s now = ok (eff, s1))
       (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
       (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (ignore : syn_ignored sg.flags syns network = ok true) :
-      Run s network bytes syns ce now mtu .Ignored s1
+      Run s network bytes syns traffic now mtu .Ignored s1
   | kept {eff : U64} {s1 : Tcp M Bf Rn Rw Ow} {decoded : fictionet_proto_tcp.segment.Decoded}
       {sg : arrive.Seg} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (clock : Tcp.step_clock mem s now = ok (eff, s1))
       (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
       (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (keep : syn_ignored sg.flags syns network = ok false)
-      (found : Found mem s1 network bytes decoded sg syns ce eff mtu
+      (found : Found mem s1 network bytes decoded sg syns traffic eff mtu
         (Tcp.find_for mem s1 network decoded.fields.source_port decoded.fields.destination_port) r s') :
-      Run s network bytes syns ce now mtu r s'
+      Run s network bytes syns traffic now mtu r s'
 
 
 namespace TakeGeneralInternal
@@ -306,12 +345,6 @@ namespace TakeGeneralInternal
 theorem tuple6 {A B C D E F : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D} {e e' : E}
     {f f' : F} (h : (ok (a, b, c, d, e, f) : Result _) = ok (a', b', c', d', e', f')) :
     a = a' ∧ b = b' ∧ c = c' ∧ d = d' ∧ e = e' ∧ f = f' := by
-  have := Result.ok_injective h
-  simp only [Prod.mk.injEq] at this
-  exact this
-
-theorem tuple4 {A B C D : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D}
-    (h : (ok (a, b, c, d) : Result _) = ok (a', b', c', d')) : a = a' ∧ b = b' ∧ c = c' ∧ d = d' := by
   have := Result.ok_injective h
   simp only [Prod.mk.injEq] at this
   exact this
@@ -332,34 +365,27 @@ theorem arrive_row_pick {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
     (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
-    (sp dp : U16) (ce twOffers : Bool) (now : U64) (mtu : U32) :
+    (sp dp : U16) (traffic : U8) (twOffers : Bool) (now : U64) (mtu : U32) :
     (if mtu = 0#u32 then
       (do
-        let (r1, row2) ← arrive_row_with i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce
-          twOffers now
+        let low ← lift (traffic &&& 3#u8)
+        let (r1, row2) ← arrive_row_with i1 i2 i3 i4 row key micros decoded sg bytes network sp dp
+          (low = 3#u8) twOffers now
         ok (row2, r1))
     else
       (do
+        let low ← lift (traffic &&& 3#u8)
         let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp
-          ce twOffers now mtu
+          (low = 3#u8) twOffers now mtu
         ok (row2, r1)) : Result (conn.Conn B E × arrive.Reply)) =
       (do
         let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp
-          ce twOffers now mtu
+          (TcpEffect.ceOf traffic) twOffers now mtu
         ok (row2, r1)) := by
+  simp only [lift, bind_ok, TcpEffect.traffic_ce]
   split
   · next zero => subst zero; rfl
   · rfl
-
-/-- At MTU 0 the row arrival is `arrive_row_with`. -/
-theorem arrive_row_with_mtu_zero {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
-    (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
-    (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
-    (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
-    (sp dp : U16) (ce twOffers : Bool) (now : U64) :
-    arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now 0#u32 =
-      arrive_row_with i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now := rfl
 
 set_option hygiene false in
 /-- The end of the row arrival: the report flag raised, then the reply owed. -/
@@ -388,27 +414,11 @@ local macro "arrive_fields_tail" curRow:ident : tactic => `(tactic| (
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (replyNone reply))).trans ?_
     · cases reply <;> rfl
     rw [bind_ok, Std.bind_assoc]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet $curRow))).trans ?_
-    · unfold stateQuiet; cases (conn.Conn.incarnation $curRow).state <;> rfl
-    rw [bind_ok]
-    cases fields with
-    | quiet state =>
-      rw [(resetFields_quiet_iff $curRow reply).mpr state]
-      simp only [↓reduceIte, uncurry_apply_pair, bind_ok]
-      owe_mpr $curRow
-    | live replied closed listen readTos readTsVal =>
-      have loud : (replyNone reply || stateQuiet $curRow) = false := by
-        cases quiet : (replyNone reply || stateQuiet $curRow)
-        · rfl
-        · rcases (resetFields_quiet_iff $curRow reply).mp quiet with q | q | q
-          · exact absurd q replied
-          · exact absurd q closed
-          · exact absurd q listen
-      rw [loud]
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      rw [readTos, bind_ok, readTsVal, bind_ok]
-      try simp only [uncurry_apply_pair, bind_ok]
-      owe_mpr $curRow))
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet row))).trans ?_
+    · unfold stateQuiet; cases row.incarnation.state <;> rfl
+    rw [bind_ok, (resetFields_iff _).mpr ⟨rfl, fields⟩, bind_ok]
+    simp only [uncurry_apply_pair, bind_ok]
+    owe_mpr $curRow))
 
 set_option hygiene false in
 /-- From an `Arrive`, the translation's row arrival answers its host. -/
@@ -496,7 +506,7 @@ local macro "found_mpr" : tactic => `(tactic| (
       rw [view, bind_ok]
       simp only [eq_false room, ↓reduceIte]
       simp only [stampEcr, Option.isSome_none, Option.isSome_some] at owe
-      rw [readEnds, bind_ok, resetFor, bind_ok, owe, bind_ok]
+      rw [readEnds, bind_ok, resetFor, bind_ok, lift, bind_ok, owe, bind_ok]
     | cookie find overflow =>
       rw [find, bind_ok]; simp only []; rw [overflow, bind_ok] <;> rfl
     | @row at_ t2 s2 r s' find tick confirm atRow =>
@@ -521,7 +531,7 @@ local macro "found_mpr" : tactic => `(tactic| (
         revert room; cases rst <;> by_cases h : s2.owed_len = Slice.len owed <;> simp [h]
       simp only [refuse, Bool.false_eq_true, ↓reduceIte]
       simp only [stampEcr, Option.isSome_none, Option.isSome_some] at owe
-      rw [readEnds, bind_ok, resetFor, bind_ok, owe, bind_ok]
+      rw [readEnds, bind_ok, resetFor, bind_ok, lift, bind_ok, owe, bind_ok]
     | goneCookie find tick findAgain overflow =>
       rw [find, bind_ok]; simp only []; rw [tick, bind_ok]
       simp only [uncurry_apply_pair, ↓reduceIte]
@@ -533,13 +543,13 @@ local macro "found_mpr" : tactic => `(tactic| (
       rw [confirm, bind_ok]
       at_row_mpr))
 
-/-- A `Run` at the device MTU `mtu` is a run of `take_general_with_mtu` at `mtu`. -/
-theorem of_run_with_mtu {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {r : Arrived}
+/-- A `Run` at the device MTU `mtu` is a run of `takeGeneral` at `mtu`. -/
+theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {now : U64} {mtu : U32} {r : Arrived}
     {s' : Tcp M Bf Rn Rw Ow}
-    (run : Run mem s network bytes syns ce now mtu r s') :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (r, s') := by
-  unfold Tcp.take_general_with_mtu Tcp.take_general_looked
+    (run : Run mem s network bytes syns traffic now mtu r s') :
+    TcpEffect.takeGeneral mem s network bytes syns traffic now mtu = ok (r, s') := by
+  unfold TcpEffect.takeGeneral Tcp.take_general_looked
   cases run with
   | dropped clock decode => simp only [clock, decode, bind_ok]; rfl
   | ignored clock decode seg ignore => simp only [clock, decode, seg, ignore, bind_ok, ↓reduceIte]; rfl

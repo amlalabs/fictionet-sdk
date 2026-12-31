@@ -526,8 +526,8 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
       keepAliveNow, reportsOn, diffservNow, ttlNow, settingsNow, Settings.read, hlc,
       openedPassively] using h
   · -- settings_reads
-    simpa only [Fld.holds, crossingInc_entries, hstart, tsOfferSetting, challengeLimitNow,
-      challengeIntervalNow, settingsNow, Settings.read, hlc] using h
+    simp only [Fld.holds, crossingInc_entries]
+    exact settingsReads_of_append (by simp [Entry.setting]) rfl h
   · -- pair_eq
     exact h
   · -- listening_eq
@@ -553,9 +553,9 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   · -- sent_le_now
     simpa only [Fld.holds, crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]
       using h
-  · intro four notTw hasFin released
+  · intro four hasFin released
     rw [crossingInc_entries]
-    exact (h four notTw hasFin released).append rfl
+    exact (h four hasFin released).append rfl
   · -- invalid_ack_sync
     simp only [Fld.holds] at h ⊢
     intro hft rb k

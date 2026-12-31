@@ -1,4 +1,6 @@
+import TcpLayer.Lemmas.Dispatch.FreeKept
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.FirstValues
+import TcpLayer.Lemmas.Handshake.Specs.FreeOfSyn
 import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Arrive.Base.MappedSource
@@ -41,7 +43,7 @@ theorem public_handoff_of_selected_decoded
     {original start clocked stepped : Tcp M B E R O}
     {donor listener : Usize} {previous : conn.Conn B E} {prior : Inc Msg}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce offers : Bool}
+    {bytes : Slice U8} {syns : Syns} {traffic : U8} {offers : Bool}
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {wire : Segment} {packet : SegmentIn} {input : Bl}
     {cs : Nat → List (Inc Msg)} {l beforeEvents : List (CallsEv Msg)} {h : List LayerEv}
@@ -51,7 +53,7 @@ theorem public_handoff_of_selected_decoded
     (rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ beforeEvents))
     (timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
     (due : DueInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
-    (publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
+    (publicRun : ∀ result after, TcpEffect.takeGeneral mem start net bytes syns traffic now deviceMtu =
       ok (result, after) → Tcp.arrive_ready mem original now input = ok (.Done, after))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -76,6 +78,7 @@ theorem public_handoff_of_selected_decoded
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (destination : (netSwap (netOf net)).localAddress = tcpToAddr dst)
     (unicast : (netSwap (netOf net)).localGroup = false)
+    (localAddress : packet.ip.localAddress = tcpToAddr dst)
     (returnRoute : packet.facts.returnRoute = none)
     (admitted : discardsSyn (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival = false)
     (broadcast : packet.facts.broadcastDestination = false)
@@ -83,8 +86,7 @@ theorem public_handoff_of_selected_decoded
       .host (.segment (tcpToAddr src) (tcpToAddr dst)
         ((listenSynRx clock.val
           (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival
-          bytes decoded offers).input
-            { localAddress := tcpToAddr dst, ipOptions := [] })))
+          bytes decoded offers).input packet.ip)))
     (prefixTime : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (prefixAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
@@ -92,6 +94,8 @@ theorem public_handoff_of_selected_decoded
     (prefixOther : ∀ j, j ≠ donor →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row original.rows j)
+    (apart : wire.header.flags.rst = false → wire.header.flags.ack = false → wire.header.flags.syn = true →
+      NoneOwed (l ++ beforeEvents) prior.pair)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu original cs l h now input := by
   have unmapped : TcpEffect.mappedOf net = false := by
@@ -111,7 +115,7 @@ theorem public_handoff_of_selected_decoded
       simpa [TcpLayerMappedPeer.mapped, conn.Conn.ends, hnet] using hmay
   obtain ⟨next, closed, prepared, accepted, final, whole, seated, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run, native, numbered⟩ :=
-    accepted_handoff_of_selected (unmapped := unmapped) mem (ce := ce) rows reads before.clock_inv atClock network segment
+    accepted_handoff_of_selected (unmapped := unmapped) mem (traffic := traffic) rows reads before.clock_inv atClock network segment
       donorActive.slot timeWait selected
   have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu := by
     simpa only [before.clock_inv.key_eq] using nativeReceive
@@ -129,7 +133,7 @@ theorem public_handoff_of_selected_decoded
   let arriving : HostForm.Arriving :=
     { source := tcpToAddr src, destination := tcpToAddr dst, s := packet, seg := wire }
   let rx := listenSynRx clock.val arriving.arrival bytes decoded next.settings.offer_timestamps
-  let more : RecvMore := { localAddress := tcpToAddr dst, ipOptions := [] }
+  let more : RecvMore := packet.ip
   let agreed := listenSynAgreed initial (netSwap (netOf net)) decoded
   have pair : arriving.pair = prior.pair := by
     rw [donorPair]
@@ -168,7 +172,7 @@ theorem public_handoff_of_selected_decoded
     accept_syn_rowMatchesInc_core (v6ev := v6ev) (arr := arriving) (seg := wire) (t := clock.val) matched clean
       listenerState network localPort selectedPort remotePort endsNetwork seqRead flagRead stampRead
       windowRead listenerRun.accept waitingOk ordinaryStart starts eventTimes localBound
-      ⟨rfl, returnRoute⟩ (pair.trans donorPair) received header mssChoice shiftChoice stampChoice sack
+      ⟨rfl, returnRoute⟩ localAddress (pair.trans donorPair) received header mssChoice shiftChoice stampChoice sack
       admitted unicast noRst noAck syn rfl (rows.next_rtt_default listener next listenerSlot)
       (timestampOffer := next.settings.offer_timestamps) (room := listenerRun.hasSendRoom)
   dsimp only at accepted
@@ -199,7 +203,7 @@ theorem public_handoff_of_selected_decoded
     apply TagOk.received
     · rw [donorPair]; change wire.header.dstPort = _; rw [header]; rfl
     · rw [donorPair]; change wire.header.srcPort = _; rw [header]; rfl
-    · rw [donorPair]
+    · rw [donorPair]; exact localAddress
   obtain ⟨after, readAfter, clockAfter, queueAfter, rowsAfter, timingAfter, dueAfter, onTime, received, recordsAfter⟩ :=
     handoff_final_witness run before reads rows timing due (rx := rx) (more := more) (agreed := agreed)
       donorActive listenerSlot donorRecord listenerRecord timeWait notDue listenerState
@@ -208,7 +212,7 @@ theorem public_handoff_of_selected_decoded
       (by rw [donorPair]; exact (TcpLayerTopHandshakeArriveBase.mappedSource_of_network network).trans unmapped)
       clean passive fresh rfl
       (listenSyn_firstOf (bufLaw laws) (c := { next with now := clock }) listenerState listenerRun.accept
-        options.mss options.ws stampRead stampChoice) tag listenerRun atClock openedOk ordinaryMatch
+        options.mss options.ws stampRead stampChoice) tag listenerRun (apart noRst noAck syn) atClock openedOk ordinaryMatch
   have receiverEnds := (AcceptedHandoff.listener_ends mem run).trans
     (listenerRun.endpoints.trans (Result.ok_injective (listenerRun.route.symm.trans donorRoute)))
   have receiverPair : endsToPair accepted.ends = prior.pair := by
@@ -220,10 +224,10 @@ theorem public_handoff_of_selected_decoded
     rw [receiverPair, donorPair]
     exact below
   have marker : seated.incarnation.wait_v6 = next.incarnation.wait_v6 := by
-    have acceptedMarker := congrArg (fun w : Nat × U128 × Bool => w.2.1)
-      (TcpEffect.refresh_cold_mask_same_waiter run.listener_refresh)
-    have initMarker := congrArg (fun w : Nat × U128 × Bool => w.2.1)
-      (TcpEffect.accept_syn_with_mtu_same_waiter listenerRun.accept).1
+    have acceptedMarker := congrArg (·.1.2.1)
+      (TcpEffect.refresh_cold_mask_named run.listener_refresh)
+    have initMarker := congrArg (·.1.2.1)
+      (TcpEffect.accept_syn_with_mtu_named listenerRun.accept).1
     calc
       seated.incarnation.wait_v6 = accepted.incarnation.wait_v6 := TcpEffect.seat_syn_iss_marker numbered.run
       _ = prepared.incarnation.wait_v6 := acceptedMarker
@@ -270,7 +274,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   net : fictionet_proto_tcp.segment.Network
   bytes : Slice U8
   syns : Syns
-  ce : Bool
+  traffic : U8
   decoded : fictionet_proto_tcp.segment.Decoded
   seg : arrive.Seg
   offers : Bool
@@ -280,7 +284,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   network : network_of src dst = ok (some net)
   payload : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram datagram = ok bytes
   readSyns : syns_of datagram = ok syns
-  readCe : TcpEffect.dgCe datagram = ce
+  readCe : datagram.traffic_class = traffic
   startHost : start = { s with rows := start.rows }
   sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem start.rows s.rows
   startSlot : SlotSome mem start i row
@@ -310,7 +314,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   notDue : TcpLayerTopCloseSpec.isTimeWaitDue ticked stepped.clock = false
   retained : Tcp.time_wait_handoff mem stepped i net decoded.fields.source_port
     decoded.fields.destination_port seg decoded.options.mss deviceMtu = ok (offers, none)
-  publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
+  publicRun : ∀ result after, TcpEffect.takeGeneral mem start net bytes syns traffic now deviceMtu =
     ok (result, after) →
     Tcp.arrive_ready mem s now input = ok (.Done, after)
 
@@ -331,16 +335,17 @@ theorem public_time_wait_handoff_or_donor
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
     (unicast : DestinationUnicast input)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu input) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu input)
+    (free : FreeToTick mem s (effNow s now) input := by assumption) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now input ∨
       Nonempty (RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now input i row inc) := by
-  obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRunMtu⟩ :=
+  obtain ⟨net, bytes, syns, traffic, startRows, startRel, sameRows, observed, _, publicRunMtu⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now input rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, inputIsTransport, addresses, network, datagram, decode, readSyns,
     keep, find, startSlot, readCe⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
   have observedHost : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨startState, startTiming, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.witness_of_rowsEquiv observedHost rows timing due
   have startActive : ActiveRowInc deviceMtu mem laws start cs l i row inc :=
@@ -403,7 +408,7 @@ theorem public_time_wait_handoff_or_donor
       net := net
       bytes := bytes
       syns := syns
-      ce := ce
+      traffic
       decoded := decoded
       seg := seg
       offers := offers
@@ -435,7 +440,7 @@ theorem public_time_wait_handoff_or_donor
       TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
     have received : Received (netOf net) (tcpOcts bytes.val) (.accept wire) := by
       cases net <;> exact readWire
-    obtain ⟨_, packet, _, packetBytes, packetLocal, ipOptions, returnRoute, sourceMatch, broadcast,
+    obtain ⟨_, packet, _, packetBytes, packetLocal, -, returnRoute, sourceMatch, broadcast,
       sourceValid, below, _⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_read mem proto dg h addresses network datagram readSyns
     have unicastWire := unicast proto dg src dst net inputIsTransport addresses network
@@ -443,32 +448,26 @@ theorem public_time_wait_handoff_or_donor
     have admitted := TcpLayerTopHandshakeArriveBase.arrive_transport_syn_admitted dg network readSyns keep
       (wire := wire) (packet := packet) (by rw [header]) broadcast sourceValid
     let arriving := HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire
-    have packetIp : packet.ip = { localAddress := tcpToAddr dst, ipOptions := [] } := by
-      cases ip : packet.ip with
-      | mk address options =>
-        simp only [ip] at packetLocal ipOptions
-        subst address
-        subst options
-        rfl
     have observedInput := listenSynRx_input (time := (effNow start now).val) (arrival := arriving)
       (decoded := decoded) (offer := offers) packetBytes sourceMatch
-    rw [packetIp] at observedInput
     have publicInput : tcpReading.below (downs h) (.record input) =
         .host (.segment (tcpToAddr src) (tcpToAddr dst)
-          ((listenSynRx (effNow start now).val arriving.arrival bytes decoded offers).input
-            { localAddress := tcpToAddr dst, ipOptions := [] })) := by
+          ((listenSynRx (effNow start now).val arriving.arrival bytes decoded offers).input packet.ip)) := by
       rw [inputIsTransport, below, observedInput]
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
     have v6ev : TcpEffect.V6Device net deviceMtu :=
       TcpEffect.v6Device_of_arrival (proto := proto) (by rw [← inputIsTransport]; exact v6ev) addresses network
+    have answers : FreeToAnswer mem _ (.Upward (.Transport proto dg)) := inputIsTransport ▸
+      (free.of_same_rows (t := { start with clock := effNow start now }) sameRows).after_tick laws tick
     exact public_handoff_of_selected_decoded (v6ev := v6ev) atTick readTick rowsTick nbTick dueTick publicRunMtu clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
-      network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
+      network received header options donorPair destination noGroup packetLocal returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)
       (fun records => recordsTick (recordsInv_of_rows records sameRows.1 sameRows.2))
       (fun j other => (otherRows j other).trans (sameRows.2 j))
+      (donorPair ▸ answers.syn_apart atTick.host_queue.owed_match addresses network datagram decode (by rw [header]))
 
 #print axioms public_handoff_of_selected_decoded
 #print axioms public_time_wait_handoff_or_donor

@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Late.UserTimeoutAhead
 import TcpLayer.Lemmas.NoHangs.WakeBound
 import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Wake.SettleClears
 
@@ -104,8 +104,7 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, -, -, none_⟩ := choose_len_facts mem laws.rows s _ now none count counted far
     (prepare_none_inv mem laws.rows s _ now count counted far quiet)
   obtain ⟨-, owed, putOff, -, -⟩ := none_ rfl
-  obtain ⟨_, _, _, again, after, _⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws (config.after log) key).prepare now base.1
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (quiet.symm.trans again)
+  obtain ⟨_, after⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps base.1 quiet
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
   refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed, putOff,
     fun some_ i row slot => (putOff some_).1 ▸ TcpLayerLetGo.no_user_timeout_reached before quiet after.toRel slot,

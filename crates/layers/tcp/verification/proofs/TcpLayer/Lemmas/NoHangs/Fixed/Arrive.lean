@@ -3,8 +3,6 @@ import TcpLayer.Lemmas.NoHangs.Fixed.Predicted
 import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.ResetsBeforeAnswer
 import TcpLayer.Effect.Tcp.TakesArrive
-import TcpLayer.Effect.Tcp.TakeWithCe
-import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Effect.Tcp.File
@@ -15,7 +13,7 @@ import TcpLayer.Effect.RowKept.Icmp.IcmpErrorWithQuote
 /-! # `arrive` keeps the arena counts
 
 The trait's `arrive` steps the clock, then gives a transport datagram to
-`take_with_ce` or `take` and an ICMP error to `report`. `take` tries the
+`take` and an ICMP error to `report`. `take` tries the
 header-predicted path on the row the flow table names (`take_predicted`), else
 scans (`take_unfiled`, which files the flow), else takes the general path
 (`take_general_looked`). `report` writes back the row it reads; `file` writes
@@ -44,8 +42,8 @@ theorem report_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
   host_walk
 
 theorem take_unfiled_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow}
-    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now : U64}
-    {a : Arrived} (h : Tcp.take_unfiled mem s n bytes syns now = ok (a, s'))
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8} {now : U64}
+    {mtu : U32} {a : Arrived} (h : Tcp.take_unfiled mem s n bytes syns traffic now mtu = ok (a, s'))
     (hq : HostKept mem scope s₁ s) (within : scope.start ≤ now.val ∧ now.val ≤ s.clock.val) : HostKept mem scope s₁ s' := by
   rw [TcpEffect.Tcp.take_unfiled_eq] at h
   host_walk_with with_reducible (first
@@ -57,9 +55,9 @@ theorem take_unfiled_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s
        | (have within := And.intro within.1 (within.2.trans (file_kept (scope := .any) hb (.refl _)).choice.clock)
           have hq := file_kept hb hq)))
 
-theorem take_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow}
-    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now : U64}
-    {a : Arrived} (h : Tcp.take mem s n bytes syns now = ok (a, s'))
+theorem take_kept {mtu : U32} (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {traffic : U8} {now : U64}
+    {a : Arrived} (h : Tcp.take mem s n bytes syns traffic now mtu = ok (a, s'))
     (from_ : scope.start ≤ (TcpLayerStepClock.effNow s now).val) (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ s' := by
   rw [TcpEffect.Tcp.take_eq] at h
@@ -72,60 +70,6 @@ theorem take_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp 
           have hq := step_clock_kept hb hq)
        | (have within := And.intro within.1 (within.2.trans (take_predicted_kept (scope := .any) laws hb (.refl _)).choice.clock)
           have hq := take_predicted_kept laws hb hq)))
-
-theorem take_with_ce_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow}
-    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {now : U64} {a : Arrived} (h : Tcp.take_with_ce mem s n bytes syns ce now = ok (a, s'))
-    (from_ : scope.start ≤ (TcpLayerStepClock.effNow s now).val)
-    (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
-  rw [TcpLayerTakeWithCe.take_with_ce_eq] at h
-  split at h
-  · exact take_general_kept laws takes h from_ hq
-  · exact take_kept laws takes h from_ hq
-
-/-- `take_cookie_ack` keeps the arena counts: it takes the segment through
-`take_with_ce`, the general path at the MTU, or `take` with the MTU stashed in
-`cookie_ack_mtu`, which no count reads. -/
-theorem take_cookie_ack_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow}
-    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {now : U64} {mtu : U32} {a : Arrived}
-    (h : Tcp.take_cookie_ack mem s n bytes syns ce now mtu = ok (a, s'))
-    (from_ : scope.start ≤ (TcpLayerStepClock.effNow s now).val)
-    (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
-  rw [TcpEffect.Tcp.take_cookie_ack_eq] at h
-  split at h
-  · exact take_with_ce_kept laws takes h from_ hq
-  · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · exact take_with_ce_kept laws takes h from_ hq
-    · split at h
-      · exact take_general_with_mtu_kept laws takes h from_ hq
-      · obtain ⟨⟨_, s1⟩, taken, h⟩ := Library.bind_ok_inv h
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-        exact (take_kept laws takes taken from_ (hq.of_frame (.refl _))).of_frame (.refl _)
-
-/-- `take_with_mtu` keeps the arena counts, whatever route it takes. -/
-theorem take_with_mtu_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow}
-    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {now : U64} {mtu : U32} {a : Arrived}
-    (h : Tcp.take_with_mtu mem s n bytes syns ce now mtu = ok (a, s'))
-    (from_ : scope.start ≤ (TcpLayerStepClock.effNow s now).val)
-    (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
-  rw [TcpEffect.Tcp.take_with_mtu_eq] at h
-  split at h
-  · exact take_with_ce_kept laws takes h from_ hq
-  · try dsimp only at h
-    split at h
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      split at h
-      · split at h
-        · exact take_with_ce_kept laws takes h from_ hq
-        · exact take_cookie_ack_kept laws takes h from_ hq
-      · exact take_general_with_mtu_kept laws takes h from_ hq
-    · exact take_general_with_mtu_kept laws takes h from_ hq
 
 /-- The arrival once the resets of its pair are on their way keeps the arena counts. -/
 private theorem arrive_ready_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -145,7 +89,7 @@ private theorem arrive_ready_kept (laws : TcpStorageLaws mem) (takes : scope.tak
      first
      | have hq := step_clock_kept hb hq
      | have hq := report_kept laws hb hq
-     | have hq := take_with_mtu_kept laws takes hb from_ hq)
+     | have hq := take_kept laws takes hb from_ hq)
 
 /-- The resets of a pair before the answer to its SYN keep the arena counts. -/
 theorem resets_before_answer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {ends ready} {bytes}

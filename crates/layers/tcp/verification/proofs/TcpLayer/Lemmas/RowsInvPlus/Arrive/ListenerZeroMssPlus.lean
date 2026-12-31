@@ -83,7 +83,8 @@ theorem arrive_transport_listener_zero_mss_records
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool)
+    (bytes : Slice U8) (sy : Syns) {traffic : U8}
+    (mark : dg.traffic_class = traffic)
     (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
@@ -123,7 +124,7 @@ theorem arrive_transport_listener_zero_mss_records
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ r next,
-      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      Tcp.take mem host net bytes sy traffic now host.device_mtu = ok (r, next) →
       Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
@@ -136,7 +137,7 @@ theorem arrive_transport_listener_zero_mss_records
       host log events now (.Upward (.Transport proto dg)) := by
   by_cases hmap : TcpEffect.mappedOf net = true
   · obtain ⟨final, suffix, taken, rel', atTime, onTime, rec, stable⟩ :=
-      TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct_core (ce := ce) now proto dg
+      TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct_core (traffic := traffic) now proto dg
         network synsRead decode admit inputBytes inputLocal unicast broadcast sourceValid pairNet below
         find selected listen rst ack syn fin hmap (.inl room) rel hreads hrows hnb hdue
     exact ⟨final, suffix, finish _ final taken, ⟨rel', rec, .of_stable stable⟩, atTime, onTime⟩
@@ -172,8 +173,7 @@ theorem arrive_transport_listener_zero_mss_records
   have notGroup : discardsBroadcast incoming.arrival = false := unicast
   obtain ⟨eff, start, clocked, back, sg, ends, present, echo, effVal, equiv, tick,
     rowMut, takeEq, segRead, endsRead, marks, clockedReports, clockedAdvice, _, reach⟩ :=
-    take_listen_room now net bytes sy ce decoded slot row rel decode admit find selected listen room syn
-      (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_ne_zero_of_not rejected)
+    take_listen_room now net bytes sy traffic decoded slot row rel decode admit find selected listen room syn
   obtain ⟨sequence, acknowledgment, flags, _, _, text, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg segRead
   have sequenceWire : seg.header.seq = UInt32.ofNat sg.seq.val := by rw [header, sequence]
@@ -217,7 +217,7 @@ theorem arrive_transport_listener_zero_mss_records
         ⟨selected, by rw [listen]; exact conn.State.noConfusion, latest, matched⟩ read
       rw [listen] at conflicting; cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, ⟨-, startAckMtu, startDeviceMtu, -⟩⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, ⟨-, startDeviceMtu, -⟩⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
@@ -231,7 +231,7 @@ theorem arrive_transport_listener_zero_mss_records
   obtain ⟨next, listener, answerAck, item, taken, nextRows, hlis_next, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
-    take_listener_zero_mss_with_room laws host clocked net unmapped bytes sy ce now eff decoded sg seg
+    take_listener_zero_mss_with_room laws host clocked net unmapped bytes sy traffic now eff decoded sg seg
       slot stepped back ends present echo reach marks rowMut endsRead clockedRoom
       (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
@@ -245,8 +245,9 @@ theorem arrive_transport_listener_zero_mss_records
       (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [show writes.owed = host.owed from owed, show writes.owed_start = host.owed_start from head];
           exact rel.clock_inv.owed_start_lt)
-      clockedRoom ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo
-  have enqueue : Tcp.owe_with_ts mem writes ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo = ok next := enqueue
+      clockedRoom ends (.ResetAck answerAck) (traffic &&& 252#u8) none present 0#u32 echo
+  have enqueue : Tcp.owe_with_ts mem writes ends (.ResetAck answerAck) (traffic &&& 252#u8) none present 0#u32 echo =
+      ok next := enqueue
   have queuedEq := ok_inj (enqueueRun.symm.trans enqueue)
   subst queued
   obtain ⟨nextLen, oldItems, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, itemMss, _⟩ :=
@@ -270,7 +271,7 @@ theorem arrive_transport_listener_zero_mss_records
         subst net; simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
   obtain ⟨reply, wireReply, encoded, itemMatches, sp, dp, sq, ak, replyFlags, _, _⟩ :=
     build_owed_reset_seg incoming (netSwap (netOf net)) item
-      (by rw [incomingPair]; exact pairNet _ _) itemPair itemTos itemHop
+      (by rw [incomingPair]; exact pairNet _ _) itemPair itemTos itemHop (segment_service below mark)
   have exactReset : RstFormOk seg reply :=
     rstFormOk_of_reset_for sg seg (.ResetAck answerAck) item reply sequenceWire ackWire flagsWire textWire
       textBound noRst resetRun ⟨itemSeq, itemAck, itemFlags⟩ sp dp sq ak replyFlags
@@ -300,11 +301,7 @@ theorem arrive_transport_listener_zero_mss_records
       show next.cookies = host.cookies
       rw [h]
       exact tick.cookies.trans startCookies)
-    (hs'_am := by
-      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
-      show next.cookie_ack_mtu = host.cookie_ack_mtu
-      rw [h]
-      exact tick.cookie_ack_mtu.trans startAckMtu) (hs'_dev := by
+    (hs'_dev := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show next.device_mtu = host.device_mtu
       rw [h]
@@ -361,7 +358,8 @@ theorem arrive_transport_listener_zero_mss_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool)
+    (bytes : Slice U8) (sy : Syns) {traffic : U8}
+    (mark : dg.traffic_class = traffic)
     (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
@@ -401,7 +399,7 @@ theorem arrive_transport_listener_zero_mss_plus
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ r next,
-      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      Tcp.take mem host net bytes sy traffic now host.device_mtu = ok (r, next) →
       Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveOblOver mem config key cookieKey deviceMtu
       (fun after grown crossed => TcpTopInvPlus mem laws config key cookieKey deviceMtu after grown crossed ∧
@@ -409,7 +407,7 @@ theorem arrive_transport_listener_zero_mss_plus
       (.Upward (.Transport proto dg)) := by
   obtain ⟨_, reads, rows, notBefore, due, prior⟩ := H.witness_records
   exact (TakenOver.mono (fun _ _ _ related => ⟨TcpTopInvPlus.of_step related.1 related.2.1 prior, related.2.2⟩)
-    (arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
+    (arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy mark input decoded
       slot row H.toRel network decode admit find selected listen localPort room rejected synsRead
       inputBytes unicast broadcast sourceValid dispatch offer rst ack syn fin inputLocal pairNet below
       finish reads rows notBefore due)).over
@@ -419,7 +417,7 @@ theorem arrive_listener_zero_mss_full_records
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (traffic : U8)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (prepare : 0 < host.owed_len.val → OwesReply mem host now)
@@ -451,7 +449,7 @@ theorem arrive_listener_zero_mss_full_records
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      Tcp.take mem host net bytes sy traffic now host.device_mtu = ok (r, next) →
       Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
@@ -497,7 +495,7 @@ theorem arrive_listener_zero_mss_full_records
   have ⟨_, _, _, rowRead⟩ := selected
   have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]
   refine (arrive_listen_reset_full_of_guard_with (v6ev := v6ev)
-      now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
+      now proto dg src dst net bytes sy traffic input decoded slot row rel prepare network decode admission find
       selected state full inputBytes below (Or.inr ?_) finish reads rows notBefore due)
   intro sg readSegment
   have guard : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu = ok true :=
@@ -515,7 +513,7 @@ theorem arrive_listener_zero_mss_full_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (traffic : U8)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
     (prepare : 0 < host.owed_len.val → OwesReply mem host now)
@@ -547,13 +545,13 @@ theorem arrive_listener_zero_mss_full_plus
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      Tcp.take mem host net bytes sy traffic now host.device_mtu = ok (r, next) →
       Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem host now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
     TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   TcpLayerTopJoin.arrive_with_waits_of_records H fun _ reads rows notBefore due =>
-    arrive_listener_zero_mss_full_records (v6ev := v6ev) now proto dg src dst net bytes decoded sy ce input slot row
+    arrive_listener_zero_mss_full_records (v6ev := v6ev) now proto dg src dst net bytes decoded sy traffic input slot row
       H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn fin
       timestampOffer inputBytes inputLocal unicast broadcast sourceValid pairNet below finish
       reads rows notBefore due

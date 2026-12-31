@@ -29,7 +29,7 @@ private theorem prepared_kept {B E : Type} {seat : Seat} {iR : core.convert.AsRe
     obtain ⟨tos, send⟩ := TcpEffect.queue_active_reset_keeps queue
     exact ⟨rfl, .same rfl rfl tos, fun plain =>
       have plain' := kept.plain plain
-      ⟨plain'.offers, plain.enabled, plain'.agreed, plain'.lives, plain'.reset⟩, rfl, .same
+      ⟨plain'.offers, plain.enabled, plain'.agreed, plain'.lives, plain'.listener, plain'.reset⟩, rfl, .same
         (by simp only [numberReads, TcpEffect.abortPrepared, send])
         (sent := fun _ => .inr (by simp only [TcpEffect.abortPrepared, send, le_refl]))
         (lasts := fun _ => .same (by simp only [retryReads, TcpEffect.abortPrepared, send])

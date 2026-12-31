@@ -36,7 +36,7 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 
 /-- The same-ACK slice of `GoStep` from the host's take call, with quiet reaction
 entries `rs` after the arrival. The host `s` meets `TcpTopRel`;
-`Tcp.take_general` runs on octets that decode to `sg` and select the
+`TcpEffect.takeGeneral` runs on octets that decode to `sg` and select the
 ESTABLISHED row `c` in slot `at_`, `arrive_open_with` reaches
 `arrive_open_general_with` (`hroute`), and the segment carries <ACK> but no
 RST, SYN, FIN or URG, is accepted, acknowledges SND.UNA, and
@@ -57,7 +57,7 @@ theorem take_general_go_slice_react
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
-    {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival}
@@ -82,7 +82,7 @@ theorem take_general_go_slice_react
     -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
     (hroute : ∀ offers, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ce offers =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes (TcpEffect.ceOf traffic) offers =
         arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
@@ -190,7 +190,7 @@ theorem take_general_go_slice_react
       let t := r.clock l now
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
-      Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
+      TcpEffect.takeGeneral mem s netR bytes sy traffic now deviceMtu = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ =
         ok (some (TcpEffect.waitedRow c')) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
@@ -203,7 +203,7 @@ theorem take_general_go_slice_react
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
-    take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow hquiet
+    take_general_go_row mem laws s netR bytes sy traffic now hdec hsg hign hfind hslot hest hnow hquiet
       hfar hroute hrun
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0

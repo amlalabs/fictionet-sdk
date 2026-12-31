@@ -259,7 +259,7 @@ theorem tick_close_rel_of_entries {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (Or.inl hreset) hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost
     (closeEvs_only_logged_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend' hR hRows oldNotBefore oldDue ?_
-    (resets := closeEvs_resets))
+    (resets := closeEvs_resets fun e member => closeEntry_unanswered (hE e member)))
   intro hold
   have hft4 := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

@@ -543,11 +543,11 @@ private theorem arm_deferred_first_step_ends {B E : Type}
   split <;> exact .of_same
 
 private theorem prepareSteps_stepEnds {t : U64} : PrepareSteps mem t StepEnds where
-  toRowSteps := ⟨StepEnds.refl, fun h1 h2 => h1.trans h2⟩
+  toRowSteps := ⟨fun _ => StepEnds.refl, fun h1 h2 => h1.trans h2⟩
   walked := walkRow_step_ends
   ticked := tick_step_ends
   planned _ := plan_row_step_ends
-  reset _ _ _ _ := .of_same
+  reset _ _ _ := .of_same
 
 private theorem of_clear_deferred_ends (laws : TcpStorageLaws mem)
     (run : Tcp.clear_deferred mem s = ok next) : SameRowEnds mem nm s next := by

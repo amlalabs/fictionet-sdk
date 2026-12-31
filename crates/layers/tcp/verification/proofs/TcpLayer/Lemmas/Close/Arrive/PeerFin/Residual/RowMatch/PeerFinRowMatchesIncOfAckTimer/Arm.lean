@@ -519,12 +519,9 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       exact TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := slotRecordId at_ c)
         hmatch0.release_orphaned (procInc_entries inc _) hnu owner sameEnd
     case orphan_release =>
-      intro _ _ hasFin released
-      have notTw : c.state ≠ .TimeWait := by
-        rcases env.state with state | state | state | state | state | state <;>
-          rw [state] <;> exact conn.State.noConfusion
+      intro _ hasFin released
       rw [procInc_entries]
-      exact (hmatch0.orphan_release hft notTw (hfin' ▸ hasFin) (owner ▸ released)).append
+      exact (hmatch0.orphan_release hft (hfin' ▸ hasFin) (owner ▸ released)).append
         (congrArg (·.fin_timeout_ms) hset')
     case ack_owed_read =>
       exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc (l := l ++ r)

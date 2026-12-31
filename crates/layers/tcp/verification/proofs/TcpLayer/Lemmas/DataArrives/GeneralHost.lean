@@ -10,8 +10,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.SegOf
-import TcpLayer.Effect.Tcp.TakeWithCe
-import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpLayer.Effect.Tcp.Take
 import TcpSegmentRfc.Constants
 
 /-! # The host takes a segment with text through the general path
@@ -64,13 +63,13 @@ is at 2^61 or past it: the host answers the row, and the row it writes back is `
 theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i : Usize}
     {b : conn.Conn Bf Rn} {put : Option (conn.Conn Bf Rn) → Rw}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    {bytes : Slice U8} {window : U16} {now : U64} {mtu : U32} {syns : Syns}
+    {bytes : Slice U8} {window : U16} {now : U64} {mtu : U32} {syns : Syns} {traffic : U8}
     {seqWire ackWire w0 w3 w4 i1 i3 i4 : U32} {seg : TcpProtoSpec.Segment}
     (row : (rowOps).row_mut h.rows i = ok (some b, put))
     (read : (rowOps).row h.rows i = ok (some b))
     (counted : ∃ n, (rowOps).count h.rows = ok n)
     (one : ∀ sp dp, OneConnection mem h.rows net sp dp)
-    (noCookie : h.cookie_sent_at = none)
+    (unmarked : TcpEffect.ceOf traffic = false)
     (ends : MatchesPeerConn b net sp dp) (tx : TxChecksumAndMtuOk b)
     (words : HeaderWords bytes sp dp window seqWire ackWire w0 w3 w4 i1 i3 i4)
     (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .ok seg)
@@ -88,13 +87,12 @@ theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {
     (fitsWindow : bytes.length - 20 ≤ b.recv.edge.val - b.recv.next.val)
     (fitsRoom : bytes.length - 20 ≤
       ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val) :
-    ∃ a h', Tcp.take_with_mtu mem h net bytes syns false now mtu = ok (.Row i, h') ∧
+    ∃ a h', Tcp.take mem h net bytes syns traffic now mtu = ok (.Row i, h') ∧
       h'.clock = TcpLayerStepClock.effNow h now ∧
       (rowOps).count h'.rows = (rowOps).count h.rows ∧ (rowOps).row h'.rows i = ok (some a) ∧
       (∀ j, j ≠ i → (rowOps).row h'.rows j = (rowOps).row h.rows j) ∧
       h'.cookie_sent_at = h.cookie_sent_at ∧ (h'.reports_owed = false → h.reports_owed = false) ∧
       DataTaken laws b (bytes.val.drop 20) window (TcpLayerStepClock.effNow h now) a := by
-  obtain ⟨f, octet, noSyn⟩ := words.noSyn
   obtain ⟨i20, i22, i24, i26, i28, total, sum, a20, a22, a24, a26, a28, aTotal, -, -⟩ :=
     data_sum ends tx (by omega) words long good
   have le20 : (20#usize : Usize) ≤ Slice.len bytes := by
@@ -102,10 +100,7 @@ theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {
     rw [Slice.len_val]; omega
   have awake : seq.reached b.incarnation.timers.wake (TcpLayerStepClock.effNow h now) = ok false :=
     TcpLayerTier1.reached_false (fun due => Nat.not_le_of_lt wake due.1)
-  rw [TcpEffect.Tcp.take_with_mtu_no_cookie mem h net bytes syns false now mtu
-      (by rewrite [fictionet_proto_tcp.segment.FIXED_LEN_eq]; exact le20) octet noSyn noCookie,
-    TcpLayerTakeWithCe.take_with_ce_eq, ite_eq_right Bool.false_ne_true,
-    TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns now,
+  rw [TcpLayerFlow.take_by_find_for laws.rows counted net one bytes syns traffic now,
     TcpLayerFlow.takeWith_of_clock _ (TcpLayerStepClock.step_clock_eq mem h now),
     TcpLayerStepClock.stepped_eq]
   set e := TcpLayerStepClock.effNow h now with he
@@ -115,9 +110,10 @@ theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {
     opened awake at_ acked short high recvRing longer a20 a22 a24 a26 a28 aTotal
   have twenty : (5#usize : Usize) * 4#usize = ok 20#usize := five_words
   unfold TcpLayerFlow.takeAfterClock
-  simp only [le20, ↓reduceIte, words.w0_ok, words.seq_ok, words.ack_ok, words.w3_ok,
+  simp only [unmarked, Bool.not_false, ge_iff_le, le20, ↓reduceIte, words.w0_ok, words.seq_ok, words.ack_ok, words.w3_ok,
     words.w4_ok, words.i1_ok, words.i3_ok, words.i4_ok, words.source, words.destination, words.offset,
-    words.flags, words.window_eq, lift, bind_ok, twenty, decide_true, Bool.true_or, Bool.and_self]
+    words.flags, words.window_eq, lift, bind_ok, twenty, decide_true, Bool.true_or,
+    Bool.and_self]
   unfold TcpLayerFlow.scanPredicted
   simp only [found, declined, bind_ok, uncurry_apply_pair]
   -- the host the general path starts from
@@ -180,10 +176,10 @@ theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {
     rw [seq.FAR_val]
     omega
   obtain ⟨rows', run, cnt', rowI, others⟩ := TcpLayerGeneralTake.take_general_open_row mem laws s2 net
-    bytes syns false e hdec hsg ign find2 slot (by rw [state]; exact True.intro)
+    bytes syns traffic e hdec hsg ign find2 slot (by rw [state]; exact True.intro)
     (by rw [eff]; exact fun hq => Nat.not_le_of_lt wake hq.1)
     (by rw [eff]; exact fun hq => absurd (congrArg UScalar.val hq.1) (Nat.ne_of_lt belowFar))
-    (by rw [eff]; exact hrw)
+    (by rw [eff, unmarked]; exact hrw)
   refine ⟨a, _, run, eff, cnt'.trans count2, rowI, fun j hj => (others j hj).trans (reads2 j), rfl,
     fun hr => ?_, taken⟩
   simp only [Bool.or_eq_false_iff] at hr

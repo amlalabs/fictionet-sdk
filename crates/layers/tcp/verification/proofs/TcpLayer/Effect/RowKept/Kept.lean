@@ -37,8 +37,6 @@ def MarkKept (after before : conn.Conn B E) : Prop :=
 /-- A segment with the type of service octet `tos` and the hop limit `hop` has no mark of ECN, and may be forwarded. -/
 def PlainSend (tos : U8) (hop : Option U8) : Prop := tos.val % 4 = 0 ∧ hop ≠ some 0#u8
 
-theorem PlainSend.default : PlainSend 0#u8 none := ⟨rfl, nofun⟩
-
 /-- The reset that a row owes, if any, is a plain one. -/
 def PlainReset : conn.Reset → Prop
   | .None => True
@@ -46,12 +44,14 @@ def PlainReset : conn.Reset → Prop
 
 theorem PlainReset.none_ : PlainReset .None := trivial
 
-/-- The row does not offer ECN and does not use it, nor does the reset it owes, and neither names a hop limit of zero. -/
+/-- The row does not offer ECN and does not use it, nor do the reset it owes and the octet it keeps for a listener,
+and neither names a hop limit of zero. -/
 structure PlainRow (row : conn.Conn B E) : Prop where
   offers : row.settings.offer_ecn = .Off
   enabled : row.incarnation.ecn.enabled = .Off
   agreed : row.incarnation.agreed.ecn = .Off
   lives : row.settings.hop_limit ≠ some 0#u8
+  listener : row.settings.listener_tos.val % 4 = 0
   reset : PlainReset row.reset
 
 /-- A row is plain if it was. -/
@@ -205,17 +205,17 @@ theorem MarkKept.same (mask : a.incarnation.cold_mask = b.incarnation.cold_mask)
   fun marked => ⟨by unfold Marked at *; rwa [mask] at marked, ends, tos, listens⟩
 
 /-- What `PlainRow` reads. -/
-def plainReads (row : conn.Conn B E) : conn.Ecn × conn.Ecn × conn.Ecn × Option U8 × conn.Reset :=
+def plainReads (row : conn.Conn B E) : conn.Ecn × conn.Ecn × conn.Ecn × Option U8 × U8 × conn.Reset :=
   (row.settings.offer_ecn, row.incarnation.ecn.enabled, row.incarnation.agreed.ecn, row.settings.hop_limit,
-    row.reset)
+    row.settings.listener_tos, row.reset)
 
 theorem PlainKept.trans (h : PlainKept a b) (k : PlainKept b c) : PlainKept a c := h ∘ k
 
 theorem PlainKept.same (reads : plainReads a = plainReads b) : PlainKept a b := fun plain => by
   simp only [plainReads, Prod.mk.injEq] at reads
-  obtain ⟨offers, enabled, agreed, hop, reset⟩ := reads
+  obtain ⟨offers, enabled, agreed, hop, listener, reset⟩ := reads
   exact ⟨offers ▸ plain.offers, enabled ▸ plain.enabled, agreed ▸ plain.agreed, hop ▸ plain.lives,
-    reset ▸ plain.reset⟩
+    listener ▸ plain.listener, reset ▸ plain.reset⟩
 
 variable {seat : Seat}
 

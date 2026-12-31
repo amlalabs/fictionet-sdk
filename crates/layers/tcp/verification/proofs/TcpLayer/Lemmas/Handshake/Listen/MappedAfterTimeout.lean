@@ -1,11 +1,10 @@
 import TcpLayer.Top.Join.RowsKept
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Handshake.Listen.TakeOutMtu
-import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
+import TcpLayer.Lemmas.Handshake.Listen.RowReads
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.DeviceMss
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
@@ -50,7 +49,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : arrive.Seg} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -77,7 +76,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
     (due : DueInv deviceMtu mem laws after cs (l ++ events)) :
-    ∃ final suffix, Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu =
+    ∃ final suffix, TcpEffect.takeGeneral mem starting net bytes sy traffic now deviceMtu =
         ok (.Row index, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
@@ -176,9 +175,9 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerDeviceMss.listen_with_mtu_mapped bR bM eR eM row1 after.key _ _ _ seg ends clock deviceMtu
       (by rw [noRst]; rfl) (by rw [noAck]; rfl) (bne_iff_ne.mpr synSet) (by rw [noFin]; rfl) mappedPeer
   have answered : arrive_row_with_mtu bR bM eR eM row after.key after.micros decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, row1) :=
-    TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce
+    TcpLayerListenMtu.listener_row_reads bR bM eR eM row after.key decoded seg bytes net (TcpEffect.ceOf traffic)
       clock deviceMtu ends readEnds listens wakeFar localTime (TcpLayerListenMtu.listener_still (row := row) rows slot listens)
       listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
@@ -189,7 +188,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
   have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock deviceMtu = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
-  have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
+  have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (sy := sy) (traffic := traffic)
     (wr := false) advance decode segment admitted lookup quiet stampMarks mutate
     (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds (fun _ => quietReset)
     (fun full _ => by
@@ -198,10 +197,8 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
         exact absurd room (Nat.lt_irrefl _)
       · exact TcpLayerListenMtu.syn_would_owe_reset_listen_room mem after readRow listens seg _ net deviceMtu
           (by rw [stampsPresent]; exact usable))
-  have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM row1 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  have run := (take.2 (fun impossible => by cases impossible.2) .None row1 row1 0#u8
-    none answered (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens))) marks).1 rfl
+  have run := (take.2 (fun impossible => by cases impossible.2) .None row1 row1
+    answered (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens)))).1 rfl
   have heff : clock.val = max after.clock.val (callTime clock) := by
     rw [clockAfter]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨sameCount, rowsRead⟩ := laws.rows.2.1 after.rows index row back mutate row1
@@ -229,7 +226,7 @@ theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : arrive.Seg} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -259,7 +256,7 @@ theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
     (due : DueInv deviceMtu mem laws after cs (l ++ events)) :
-    ∃ final suffix, Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu =
+    ∃ final suffix, TcpEffect.takeGeneral mem starting net bytes sy traffic now deviceMtu =
         ok (.Row index, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
@@ -282,7 +279,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {sy : Syns} {ce : Bool} {input : TcpProtoSpec.SegmentIn}
+    {sy : Syns} {traffic : U8} {input : TcpProtoSpec.SegmentIn}
     (network : network_of src dst = ok (some net))
     (syns : syns_of dg = ok sy)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -318,7 +315,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws host cs l)
     (due : DueInv deviceMtu mem laws host cs l) :
-    ∃ final suffix, Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu =
+    ∃ final suffix, Tcp.take mem host net bytes sy traffic now host.device_mtu =
         ok (.Row index, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
@@ -481,9 +478,9 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerDeviceMss.listen_with_mtu_mapped bR bM eR eM row1 ticked.key _ _ _ seg ends eff deviceMtu
       (by rw [noRst]; rfl) (by rw [noAck]; rfl) (bne_iff_ne.mpr synSet) (by rw [noFin]; rfl) mappedPeer
   have answered : arrive_row_with_mtu bR bM eR eM row1 ticked.key ticked.micros decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 seg) eff
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row1 seg) eff
       deviceMtu = ok (.None, row1) :=
-    TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row1 ticked.key decoded seg bytes net ce
+    TcpLayerListenMtu.listener_row_reads bR bM eR eM row1 ticked.key decoded seg bytes net (TcpEffect.ceOf traffic)
       eff deviceMtu ends readEnds listens wakeFar (Nat.le_refl _) (TcpLayerListenMtu.listener_still (row := row) rows slot listens)
       listened
   have quietReset : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
@@ -494,7 +491,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
   have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem ticked index net decoded seg sy eff deviceMtu = ok ticked :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readTicked
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
-  have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
+  have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (sy := sy) (traffic := traffic)
     (wr := false) stepClock decode segment admittedSeg (.kept findClocked tickKeep) quiet stampMarks mutate2
     (by change row1.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds (fun _ => quietReset)
     (fun full _ => by
@@ -503,46 +500,22 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
         exact absurd room (Nat.lt_irrefl _)
       · exact TcpLayerListenMtu.syn_would_owe_reset_listen_room mem ticked readTicked listens seg _ net deviceMtu
           (by rw [stampsPresent]; exact usable))
-  have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM row1 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  have runGen := (take.2 (fun impossible => by cases impossible.2) .None row1 row1 0#u8
-    none answered (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens))) marks).1 rfl
-  have runGen' : Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu =
+  have runGen := (take.2 (fun impossible => by cases impossible.2) .None row1 row1
+    answered (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens)))).1 rfl
+  have runGen' : TcpEffect.takeGeneral mem host net bytes sy traffic now deviceMtu =
       ok (.Row index, { host with
         clock := eff
         rows := back2 (some row1)
         reports_owed := row1.reports.pending || host.reports_owed }) := by
     simpa [ticked, clocked] using runGen
-  have run : Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu =
+  have run : Tcp.take mem host net bytes sy traffic now host.device_mtu =
       ok (.Row index, { host with
         clock := eff
         rows := back2 (some row1)
         reports_owed := row1.reports.pending || host.reports_owed }) := by
-    obtain ⟨-, b, hb, hsynb⟩ := TcpLayerListenMtu.syn_byte_of_received wire (by rw [header]; exact syn)
-    have devEq := prior.clock_inv.device_mtu_eq
-    conv_lhs => rw [devEq]
-    by_cases hz : deviceMtu = 0#u32
-    · subst hz
-      rw [TcpEffect.Tcp.take_with_mtu_zero, TcpLayerTakeWithCe.take_with_ce_eq]
-      cases ce with
-      | true =>
-        simp only [↓reduceIte]
-        exact TcpLayerTakeGeneral.of_run mem (TcpLayerTakeGeneral.to_run_with_mtu mem runGen')
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨eff0, hclk0, htake0⟩ := TcpLayerTopHandshakeArriveBase.take_falls_to_general_of_syn mem host
-          net bytes sy now (TcpLayerArriveSynMtu.syn_octet hb hsynb)
-        rw [htake0]
-        have hstep0 : Tcp.step_clock mem { host with clock := eff0 } eff0 = ok (eff0, { host with clock := eff0 }) :=
-          TcpLayerStepClock.step_clock_at_clock mem rfl
-        rw [hclk0] at stepClock
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (Result.ok_injective stepClock)
-        exact TcpLayerTakeGeneral.of_run mem
-          (TcpLayerArriveSynMtu.run_restep (hclk0.trans hstep0.symm)
-            (TcpLayerTakeGeneral.to_run_with_mtu mem runGen'))
-    · rw [TcpEffect.Tcp.take_with_mtu_general mem host net bytes sy ce now deviceMtu hz
-        (Or.inr ⟨b, hb, hsynb⟩)]
-      exact runGen' 
+    rw [prior.clock_inv.device_mtu_eq,
+      TcpLayerListenMtu.take_of_syn mem host net sy traffic now deviceMtu wire (by rw [header]; exact syn),
+      runGen', prior.clock_inv.device_mtu_eq]
   obtain ⟨suffix, related, atTime, onTime, records⟩ :=
     TcpLayerTopRowsInvPlusArrive.observe_listener_mapped_syn_with now eff proto dg prior heff slot listens
       sameCount rowsRead network (listenerTakes_of_find_for laws.rows slot listens find)
@@ -566,7 +539,7 @@ theorem listener_mapped_run_direct {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {sy : Syns} {ce : Bool}
+    {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -592,7 +565,7 @@ theorem listener_mapped_run_direct {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws host cs l)
     (due : DueInv deviceMtu mem laws host cs l) :
-    ∃ final suffix, Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu =
+    ∃ final suffix, Tcp.take mem host net bytes sy traffic now host.device_mtu =
         ok (.Row index, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧

@@ -15,7 +15,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ArriveTransportListenSynWithRecords
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -72,7 +72,7 @@ theorem listen_tick_plus
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {current : conn.Conn Bf Rn}
     (hprepare : 0 < s.owed_len.val → OwesReply mem s now)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -80,7 +80,7 @@ theorem listen_tick_plus
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
-    (hsy : syns_of dg = ok sy)
+    (hsy : syns_of dg = ok sy) (mark : dg.traffic_class = traffic)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
@@ -101,9 +101,10 @@ theorem listen_tick_plus
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
+    (v6ev : TcpEffect.V6Device net deviceMtu)
+    (free : FreeToTick mem s0 eff (.Upward (.Transport proto dg)) := by assumption) :
     ArriveOblOver mem config key cookieKey deviceMtu
       (fun next log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
         ∃ suffix csCut, log = l ++ events ++ suffix ∧
@@ -119,7 +120,7 @@ theorem listen_tick_plus
   have empty := congrArg (·.tcbs)
     (TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads0 rows0 hslot_after hlistens)
   refine ArriveOblOver.mono (fun _ _ _ related => ?_)
-    (listen_tick_records (v6ev := v6ev) hprepare haddr hnet hbytes hdec hseg hsy hign hign_seg hunicast hcontrol
+    (listen_tick_records (v6ev := v6ev) hprepare haddr hnet hbytes hdec hseg hsy mark hign hign_seg hunicast hcontrol
       hs0_clk_eq sameLen hfind_s0 htick htakes_after hslot_after hlistens hafter_clk heff_clk
       hPlus_after.toRel reads0 rows0 nb0 due0 hAt hOT hpublic)
   obtain ⟨rel, records, ⟨suffix, split⟩, outside⟩ := related

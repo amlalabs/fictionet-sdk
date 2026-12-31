@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PublicTake
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.Phase3PublicTakeFlows
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynSlotRoute
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.States
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
@@ -57,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.FinPast
+import TcpLayer.Lemmas.Dispatch.FreeKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -89,8 +89,7 @@ open TcpLayerTopCloseArriveClosingDueClose (ClosingDeferredDue lastAck_una_lt_ma
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple open_data_state_ne
   open_data_sync_state open_data_open_with_state open_data_state6 open_data_rowPhase
   open_data_ack_always_go fin_bit_u8_of_nat flags_fin_of_u8)
-open TcpLayerTopCloseArrivePeerFinDue (PeerFinDeferredControl take_general_open_after_kept_tick_row
-  take_general_open_after_kept_tick_closed)
+open TcpLayerTopCloseArrivePeerFinDue (PeerFinDeferredControl take_general_open_after_kept_tick_row)
 open TcpLayerTopCloseArrivePeerFinInputs (PeerFinGoPlusStep)
 open TcpLayerTopDataGeneralDefs (TcpObsEq tcpTopRel_of_obsEq)
 open TcpLayerTopDataGeneralProcEvs (procEv)
@@ -143,7 +142,8 @@ theorem closing_due_unicast_plus
         MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (unicast : DestinationUnicast b)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
         TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now b ∨
@@ -153,10 +153,11 @@ theorem closing_due_unicast_plus
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
-  obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, startFrame, observed,
+  obtain ⟨net, bytes, sy, ce, rows, startRel, same, startRowsPlus, startNb, startDue, startFrame, observed,
     startTarget, publicRunMtu⟩ :=
     phase3_public_take_flows now b rel reads rowsPlus notBefore dueBefore selected.target unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  have free := free.of_same_rows (t := start) same
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   have notState : ∀ {x : conn.State}, x ≠ .Closing → x ≠ .LastAck → row.incarnation.state ≠ x :=
     fun {_} c la e => by
@@ -325,7 +326,8 @@ theorem closing_due_arrive_plus
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   arrive_close_transport now b relPlus.toRel
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
@@ -346,7 +348,8 @@ theorem lastAck_due_arrive_plus
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .LastAck)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target

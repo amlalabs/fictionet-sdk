@@ -11,12 +11,18 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvArmRstItem
 
+/-- Without its ECN bits the octet is four times its Diffserv field. -/
+theorem tos_mask (v : U8) : (v &&& 252#u8).val = 4 * (v.val / 4) := by
+  have masked : ∀ n < 256, n &&& 252 = 4 * (n / 4) := by decide +kernel
+  rw [UScalar.val_and]
+  exact masked _ (by scalar_tac)
+
+theorem tos_mask_div4 (v : U8) : (v &&& 252#u8).val / 4 = v.val / 4 := by
+  rw [tos_mask, Nat.mul_div_cancel_left _ (by decide)]
+
 /-- A TOS with the ECN bits cleared carries no ECN codepoint. -/
 theorem tos_mask_mod4 (v : U8) : (v &&& 252#u8).val % 4 = 0 := by
-  rw [UScalar.val_and]
-  show (v.val &&& 252) % 2 ^ 2 = 0
-  rw [← Nat.and_two_pow_sub_one_eq_mod, Nat.land_assoc]
-  exact Nat.and_zero _
+  rw [tos_mask, Nat.mul_mod_right]
 
 /-- `tx_tos` of a reset: the row's TOS with the ECN bits cleared. -/
 theorem tx_tos_rst_spec {B E : Type}

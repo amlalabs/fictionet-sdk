@@ -3,7 +3,7 @@ import TcpLayer.Effect.Cookie.OpenCookieListener
 /-!
 # When `open_cookie_listener` leaves the host as it is, at any key
 
-`take_general` runs `open_cookie_listener` on the row it found before the row
+`takeGeneral` runs `open_cookie_listener` on the row it found before the row
 takes the segment. It seats a connection only on a host with a cookie key,
 for a segment with ACK and neither SYN nor RST, on a row in LISTEN (RFC 4987
 §3.6). `ConfirmQuiet` says one of these fails; then the host is left as it

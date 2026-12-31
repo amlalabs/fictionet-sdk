@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Total
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
 import TcpLayer.Lemmas.Data.General.Classify
@@ -64,7 +64,7 @@ open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed 
 open TcpLayerTopCloseArriveClosingGo
   (below_of_dgArrival takeSeg_facts crossingSynAck_false_of_no_syn runSack runSackLen CloseRun)
 open TcpLayerTopDataGeneralProcEvs (procEv)
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerTickRowForTake
 
@@ -80,8 +80,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 /-! # Phase 3 (close): incoming peer `<FIN>` on an open data row (`peerFin`)
 
 RFC 9293 §3.10.7.4 (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT) for any
-selected segment carrying `<FIN>` (`CloseArrivalInputs.peer_fin` /
-`CloseArrivalLeaves.peer_fin`).
+selected segment carrying `<FIN>`.
 
 What this module proves from the actual translated Rust code, with zero edits
 to `TcpLayerTopInv` or existing Phase 2/3 modules:
@@ -90,10 +89,9 @@ to `TcpLayerTopInv` or existing Phase 2/3 modules:
    * `take_general_closeWait_spec`: `TakeOut` for a CLOSE-WAIT row, completing
      the four-state quartet alongside `TcpLayerTopCloseArriveFinTake`'s
      `take_general_{established,finWait1,finWait2}_spec`.
-   * `take_general_open_ticked` & `take_general_open_ticked_closed`: the unified
-     selected-row `Tcp.take_general` writers for every `IsOpenDataState` row
-     (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) after the quiet tick,
-     for non-closed/non-listen and closed outcomes respectively.
+   * `take_general_open_ticked`: the unified selected-row `TcpEffect.takeGeneral` writer
+     for every `IsOpenDataState` row (`Established`, `FinWait1`, `FinWait2`,
+     `CloseWait`) after the quiet tick.
 
 2. **Bumped host, native totality, and in-range ACK = `Go` (`Return`)**:
    * `bumped_rel_open`: clock step + selected row clock bump keeps `TcpTopRel`.
@@ -117,7 +115,7 @@ to `TcpLayerTopInv` or existing Phase 2/3 modules:
      - group-address discard (`arrive_close_transport`);
      - `<FIN>` bypasses header prediction (`arrive_open_with_reduce_spec`);
      - `<RST>` at `RCV.NXT` closes the row and queues `Aborted`
-       (`arrive_reset_sync_spec`, `take_general_open_ticked_closed`,
+       (`arrive_reset_sync_spec`, `take_general_open_ticked`,
        `arrive_reset_step_rel`);
      - non-process drops write back the `owing` row
        (`take_general_open_ticked`, `arrive_nonProcess_step_rel`);
@@ -127,7 +125,7 @@ to `TcpLayerTopInv` or existing Phase 2/3 modules:
      - `CrossingOffers` is automatically discharged whenever `SND.UNA ≠ ISS`.
    * `open_data_due_tick`: executes `Tcp.tick_row_for_take` when a wake timer is
      due on an open data row (mirroring `TcpLayerTopCloseArriveClosingDue.close_due_tick`).
-   * `peerFin_arrival`: top-level producer matching `CloseArrivalInputs.peer_fin`,
+   * `peerFin_arrival`: the arrival,
      splitting on whether the row's wake timer is due at the arrival clock.
 -/
 
@@ -148,12 +146,12 @@ private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.Stat
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `Tcp.take_general` for a segment selecting a `CloseWait` row: the host after it
-holds the row `arrive_row_with` leaves (or the queue-full `Untaken`). -/
-theorem take_general_closeWait_spec (mem : memory.Memory M Bf Rn Rw Ow)
+/-- `TcpEffect.takeGeneral` for a segment selecting a `CloseWait` row: the host after it
+holds the row `arrive_row_with_mtu` leaves (or the queue-full `Untaken`). -/
+theorem take_general_closeWait_spec {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (sy : Syns) (traffic : U8) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
@@ -171,7 +169,7 @@ theorem take_general_closeWait_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
-    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+    TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
 #print axioms take_general_closeWait_spec
@@ -234,10 +232,10 @@ theorem flags_fin_of_u8 (f : U8) (h : ((f &&& arrive.FIN) != 0#u8) = true) :
   exact (Result.ok_injective h1).symm
 
 /-- Shared `TakeOut` dispatch over all four `IsOpenDataState` states after the quiet tick. -/
-private theorem take_general_open_takeOut
+private theorem take_general_open_takeOut {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -259,7 +257,7 @@ private theorem take_general_open_takeOut
         rows := back (some row0)
         reports_owed := row.reports.pending || s.reports_owed
         advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
-      TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row0 back2 ends false present ecr ∧
+      TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg i s2 row0 back2 ends false present ecr ∧
       (∀ final : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some final)) =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -296,22 +294,22 @@ private theorem take_general_open_takeOut
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have hout : TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row0 back2 ends false present ecr := by
+  have hout : TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg i s2 row0 back2 ends false present ecr := by
     cases hstEq : row0.state with
     | Established =>
-      exact TcpLayerTopCloseArriveFinTake.take_general_established_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArriveFinTake.take_general_established_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | FinWait1 =>
-      exact TcpLayerTopCloseArriveFinTake.take_general_finWait1_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArriveFinTake.take_general_finWait1_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | FinWait2 =>
-      exact TcpLayerTopCloseArriveFinTake.take_general_finWait2_spec mem laws s net bytes sy ce
+      exact TcpLayerTopCloseArriveFinTake.take_general_finWait2_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | CloseWait =>
-      exact take_general_closeWait_spec mem laws s net bytes sy ce
+      exact take_general_closeWait_spec mem laws s net bytes sy traffic
         now now1 decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks
         hfind htick emut2 hstEq hends (fun _ => hreset)
     | _ => simp [IsOpenDataState, hstEq] at hst0
@@ -323,12 +321,12 @@ private theorem take_general_open_takeOut
   rw [eread]; simp only [hj, ↓reduceIte]
 
 /-- The selected open data row (`Established`, `FinWait1`, `FinWait2`, or `CloseWait`),
-its clock stepped to `now1` by the quiet tick, is written back by `Tcp.take_general`
-when the decoded arrival leaves it neither `Closed` nor `Listen` with no reply. -/
-theorem take_general_open_ticked
+its clock stepped to `now1` by the quiet tick, is written back by `TcpEffect.takeGeneral`
+when the decoded arrival leaves it with no reply. -/
+theorem take_general_open_ticked {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row final : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -342,15 +340,14 @@ theorem take_general_open_ticked
     (hle : row.now.val ≤ now1.val)
     (hwake : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true))
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := now1 } s.key s.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce
-      (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
+      (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 mtu =
+        ok (arrive.Reply.None, final)) :
+    ∃ rows_final, TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := now1
           rows := rows_final
@@ -362,74 +359,13 @@ theorem take_general_open_ticked
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   obtain ⟨back, back2, ends, present, ecr, hout, hrows⟩ :=
-    take_general_open_takeOut mem laws s net bytes sy ce now now1 hdec hseg hign hfind hslot hst
+    take_general_open_takeOut mem laws s net bytes sy traffic now now1 hdec hseg hign hfind hslot hst
       hclk hle hwake htw
-  obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    final 0#u64 0#u64 arrive.RST
-  have hmarksF : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst final tos final.hop_limit :=
-    ⟨fun hc => (by rcases hc with hc | hc; exact absurd hc hfinal.1; exact absurd hc hfinal.2),
-      fun _ => ⟨htos, rfl⟩⟩
-  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final tos final.hop_limit harr hmarksF).1 rfl
+  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final harr).1 rfl
   obtain ⟨hcnt, hat, hother⟩ := hrows final
   exact ⟨back2 (some final), htake, hcnt, hat, hother⟩
 
 #print axioms take_general_open_ticked
-
-/-- The selected open data row (`Established`, `FinWait1`, `FinWait2`, or `CloseWait`),
-its clock stepped to `now1` by the quiet tick, is written back by `Tcp.take_general`
-when the decoded arrival closes it (`final.state = .Closed`, e.g., on `<RST>`). -/
-theorem take_general_open_ticked_closed
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {row final : conn.Conn Bf Rn}
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hign : syn_ignored sg.flags sy net = ok false)
-    (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i))
-    (hslot : SlotSome mem s i row)
-    (hst : IsOpenDataState row.state)
-    (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
-    (hle : row.now.val ≤ now1.val)
-    (hwake : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true))
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := now1 } s.key s.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce
-      (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
-        ok (.Row i, { s with
-          clock := now1
-          rows := rows_final
-          reports_owed := final.reports.pending || (row.reports.pending || s.reports_owed)
-          advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some final) ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-  obtain ⟨back, back2, ends, present, ecr, hout, hrows⟩ :=
-    take_general_open_takeOut mem laws s net bytes sy ce now now1 hdec hseg hign hfind hslot hst
-      hclk hle hwake htw
-  have hmarksF : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst final 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun hn => False.elim (hn.1 hfinal)⟩
-  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None final 0#u8 none harr hmarksF).1 rfl
-  obtain ⟨hcnt, hat, hother⟩ := hrows final
-  exact ⟨back2 (some final), htake, hcnt, hat, hother⟩
-
-#print axioms take_general_open_ticked_closed
 
 /-! ## Section 2: Bumped host, native totality, and in-range ACK = `Go` -/
 
@@ -505,7 +441,7 @@ theorem peer_fin_returns
     (openRow : IsOpenDataState row.state) :
     ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
       ∃ (reply : arrive.Reply) (final : conn.Conn Bf Rn),
-        CloseRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now) reply final := by
+        CloseRun mem row decoded sg bytes (TcpEffect.ceOf dg.traffic_class) (arrivalClock s now) reply final := by
   intro dg src dst net bytes decoded sg harr
   obtain ⟨-, -, -, -, hdec, hseg⟩ := harr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := selected.target
@@ -522,8 +458,8 @@ theorem peer_fin_returns
   obtain rfl := Result.ok_injective hseg'
   obtain ⟨final, hrun⟩ := TcpLayerTopCloseArriveTotal.arrive_open_general_with_sync_total_spec
     (mem := mem) (laws := laws) { row with now := arrivalClock s now } sg bytes
-    (runSack row decoded sg (dgCeBit dg)) (runSackLen row decoded sg (dgCeBit dg))
-    (if sackUsed row decoded sg (dgCeBit dg) then dgCeBit dg else false)
+    (runSack row decoded sg (TcpEffect.ceOf dg.traffic_class)) (runSackLen row decoded sg (TcpEffect.ceOf dg.traffic_class))
+    (if sackUsed row decoded sg (TcpEffect.ceOf dg.traffic_class) then TcpEffect.ceOf dg.traffic_class else false)
     sync wf sound (by omega) (by omega)
   exact ⟨.None, final, hrun⟩
 

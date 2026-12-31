@@ -184,12 +184,13 @@ theorem tcp_pure_ack_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow}
   obtain ⟨put, borrow⟩ := borrow_of_row laws row
   obtain ⟨_, _, _, _, decodes, -, -, flagged, -⟩ := segment.segment
   obtain ⟨syns, arrive⟩ := arrive_of_take (mem := mem) (h := h) (now := now) (protocol := protocol)
-    carried.ends carried.delivery carried.single carried.noCe carried.octets
-    decodes (by rw [flagged])
+    carried.ends carried.delivery carried.single carried.octets
+    decodes (by rw [flagged]) host.noCookie
   obtain ⟨_, _, _, seqWire, _, _, _, _, _, _, _, _, at_, _⟩ := segment.segment
   obtain ⟨a, steps, taken⟩ := row_steps laws quiet.sound ready at_ segment.opened segment.new
   obtain ⟨rows, flows, run, same⟩ := host_takes_steps laws (mtu := h.device_mtu) (syns := syns)
-    borrow host.counted (host.one net) segment ready host.noCookie size at_ steps
+    borrow host.counted (host.one net) segment ready
+    (decide_eq_false carried.noCe) size at_ steps
   obtain ⟨count, readA, others⟩ := rows_after laws borrow same
   have four : HasFourTuple b.state := by
     rcases state with s | s | s | s | s <;> rw [s] <;> trivial

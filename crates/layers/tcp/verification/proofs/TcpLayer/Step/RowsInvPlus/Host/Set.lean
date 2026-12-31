@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
+import TcpLayer.Effect.Conn.ResetTos
 
 /-! # TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus -/
 
@@ -102,7 +103,7 @@ theorem call_set_plus
       have heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem
           { s1 with rows := back (some row) } { s with clock := eff } :=
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hc1, fun j => by
-          rw [hr1 j]; by_cases hj : j = nm.row <;> simp [hj, s1, ho], rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rw [hr1 j]; by_cases hj : j = nm.row <;> simp [hj, s1, ho], rfl, rfl, rfl, rfl, rfl⟩
       exact callSteps_of_refused now eff (.Set nm setting) data
         .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall heq trivial
     · push Not at hbad
@@ -196,9 +197,9 @@ theorem call_set_plus
           (by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact { hkept1 with })
           (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le)
           huc (fun tr prior => by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hsyn tr prior)
-          (fun tr prior => by
+          (fun tr phase prior => by
             obtain ⟨_, same⟩ := stamped.rest; rw [same]
-            exact TcpLayerTopHandshakeStatusSet.settingsReads_snoc_setting hreads1 htoask prior)
+            exact TcpLayerTopHandshakeStatusSet.settingsReads_snoc_setting hreads1 htoask phase prior)
           (by simp [tookBelow]) (by simp [tookAbove, tcpReading, hnm_eq, htoask])
           (by
             have hup_uc : (HostEv.conn (Message := Msg) (slotRecordId nm.row row)
@@ -377,7 +378,9 @@ theorem call_set_plus
           · intro hne; simp only [keepAliveNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.ka_ms_other (fun _ h0 => by cases h0)]
             exact h6 (hwf1.ka_ms_other (fun _ h0 => by cases h0) ▸ hne)
           · simp only [reportsOn, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.reports_en_eq]; exact h7
-          · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ (v.val / 4) rfl, hwf1.tos_eq]; exact (TcpLayerTopHandshakeStatusSet.tos_mask_div4 v).symm
+          · simp only [diffservNow, settingsNow, Settings.read];
+                rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ (v.val / 4) rfl, hwf1.tos_eq];
+                exact (TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_div4 v).symm
           · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.hop_limit_eq]; exact h9)
       | HopLimit hl =>
         cases hl with

@@ -188,7 +188,7 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         · rw [unmapped] at isMapped; cases Library.ok_inj isMapped⟩, fun _ => rfl⟩
     · rw [bucket] at none_; cases none_
     · rw [bucket] at none_; cases none_
-  | @queued codec' at_ ends route reply s1 keyed' slot endsOf syn deviceMss room synAck queue unmapped =>
+  | @queued codec' at_ ends route reply _ s1 keyed' slot endsOf syn deviceMss room synAck _ queue unmapped =>
     rw [keyed] at keyed'; cases keyed'
     have some_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at some_
@@ -203,7 +203,7 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           · rw [unmapped] at isMapped; cases Library.ok_inj isMapped⟩, fun h => (by cases h)⟩
       obtain rfl := as_mut_same mem asMut asMut'
       exact absurd full (by scalar_tac)
-  | @full codec' at_ ends route reply s1 keyed' slot endsOf syn deviceMss room synAck queue unmapped =>
+  | @full codec' at_ ends route reply _ s1 keyed' slot endsOf syn deviceMss room synAck _ queue unmapped =>
     rw [keyed] at keyed'; cases keyed'
     have some_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at some_

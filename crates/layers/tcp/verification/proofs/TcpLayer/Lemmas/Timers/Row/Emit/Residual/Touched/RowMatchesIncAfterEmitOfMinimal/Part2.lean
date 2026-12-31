@@ -711,7 +711,7 @@ theorem rowMatchesInc_after_emit_part2
       rw [hst_eq] at hcl'
       exact hrm0.fin_in_closing hcl'
   ·
-    intro _ notTw hasFin released
+    intro _ hasFin released
     have hadFin : row.send.fin ≠ .None := by
       intro noFin
       have noNew : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
@@ -723,8 +723,7 @@ theorem rowMatchesInc_after_emit_part2
       rw [hpost.fin_eq, noNew]
       exact noFin
     rw [hentries']
-    exact (hrm0.orphan_release hft
-      (fun oldTw => notTw (hcore.closing_state.2.mpr oldTw)) hadFin
+    exact (hrm0.orphan_release hft hadFin
       (hcore.orphaned_eq ▸ released)).append (congrArg (·.fin_timeout_ms) hcore.settings_eq)
   ·
     intro hsr' hop'

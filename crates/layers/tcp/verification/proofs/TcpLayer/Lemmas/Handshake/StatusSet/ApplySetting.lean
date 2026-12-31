@@ -587,17 +587,23 @@ theorem apply_setting_wf {B E : Type}
   | Tos v =>
     obtain ⟨mask, run, kept, sound⟩ := apply_setting_tos_readback bR bM eR eM c v
     obtain rfl := ok_inj (run.symm.trans hset)
-    have dl := hdl_of_eq_idle { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask }
+    have dl := hdl_of_eq_idle { c with
+        settings.tos := v &&& 252#u8, settings.listener_tos := TcpEffect.listenerTos c v
+        incarnation.cold_mask := mask }
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
     have timers := (TcpLayerRowTimers.RowTimers.mk dl.2.1 dl.2.2 dl.1 hwake_eq).unblocked
       ⟨hka_ms, hut_ms, fun four => ⟨hiss_le four, (htimes four).1, (htimes four).2.1, (htimes four).2.2, hrto four⟩⟩
     have listen (at_ : c.state = .Listen) := (congrArg conn.Timers.wake (TcpLayerRowTimers.unblocked_timers
-      (row := { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask })
+      (row := { c with
+        settings.tos := v &&& 252#u8, settings.listener_tos := TcpEffect.listenerTos c v
+        incarnation.cold_mask := mask })
       fun syn => by cases at_.symm.trans syn)).trans (hlis_wake at_)
     have sound := TcpLayerTopTimersDeferred.walkRow_cold_mask_sound true _ sound
     change ColdMaskSound (TcpEffect.clearDeferredRow _) at sound
     obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame
-      { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask }
+      { c with
+        settings.tos := v &&& 252#u8, settings.listener_tos := TcpEffect.listenerTos c v
+        incarnation.cold_mask := mask }
     rw [frame] at hpres timers listen sound ⊢
     exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),

@@ -79,7 +79,7 @@ theorem no_owed_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore} (plain : tx.seg.header.flags.rst = false) :
     .connRstOwe t nm pair x m tx more ∉ project l := fun owed => by
   obtain ⟨-, _, base, -⟩ := rel
-  exact Bool.false_ne_true (plain.symm.trans (base.clock_inv.owed_resets _ owed).2.1)
+  exact Bool.false_ne_true (plain.symm.trans (base.clock_inv.log_owes.resets _ owed).2.1)
 
 /-- **What a segment was not lost for.** -/
 theorem TcpRel.lost_for (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {pair : Lookup.Pair Address}

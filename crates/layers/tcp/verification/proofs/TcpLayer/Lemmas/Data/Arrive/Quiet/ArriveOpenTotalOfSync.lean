@@ -86,7 +86,7 @@ open TcpLayerTopCloseArriveClosingGo
 open TcpLayerTopCloseArrivePeerFin
   (open_data_state_ne open_data_has_four_tuple open_data_sync_state
    open_data_open_with_state open_data_rowPhase open_data_ack_always_go
-   take_general_open_ticked take_general_open_ticked_closed arrivalClock_val)
+   take_general_open_ticked arrivalClock_val)
 open TcpLayerTopCloseArriveTotal (SyncState arrive_open_general_with_sync_total_spec)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopDataGeneralDefs
@@ -127,7 +127,7 @@ not due at the effective arrival clock (`effNow base effective` / `effNow s now`
    (`crossingSynAck_false_of_synchronized`) internally.
 3. **`dataQuiet_open_step`, `dataQuietEst_live`, `dataQuietOther_live`, &
    `dataArrive_of_due_and_go`:**
-   Executes `Tcp.take_general` across `<RST>` (`arrive_reset_step_rel`),
+   Executes `TcpEffect.takeGeneral` across `<RST>` (`arrive_reset_step_rel`),
    non-process drops/challenges (`arrive_nonProcess_step_rel`), and `.Go`
    (`open_data_ack_always_go` + `arrive_process_step_rel_of_out`), eliminating
    `unaIssCrossingOffers` on `Established`, `FinWait2`, and `CloseWait` via

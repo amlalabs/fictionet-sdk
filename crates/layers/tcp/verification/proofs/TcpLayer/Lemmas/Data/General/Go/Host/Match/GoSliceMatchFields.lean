@@ -764,12 +764,12 @@ theorem go_slice_match_fields
   · subst f
     dsimp only [Fld.holds]
     have reopened : inc'.start.isReopened = inc.start.isReopened := by rw [hinc']; rfl
-    obtain ⟨offer, limit, interval, fin⟩ := settingsReads_append_noSettings inc.agreed inc.agreed
+    obtain ⟨offer, limit, interval, fin, listener⟩ := settingsReads_append_noSettings inc.agreed inc.agreed
       inc.start.isReopened inc.start.isReopened (entries inc.log) [.received x m]
       (by simp [Entry.setting])
-    rw [hentries, hagreed, reopened, offer, limit, interval, finalSettings]
-    obtain ⟨offerRead, limitRead, intervalRead, finRead⟩ := hmatch0.settings_reads
-    exact ⟨offerRead, limitRead, intervalRead, finRead.trans fin.symm⟩
+    rw [hentries, hagreed, reopened, offer, limit, interval, listener, finalSettings]
+    obtain ⟨offerRead, limitRead, intervalRead, finRead, listenerRead⟩ := hmatch0.settings_reads
+    exact ⟨offerRead, limitRead, intervalRead, finRead.trans fin.symm, listenerRead⟩
   by_cases hcross : f = .crossing_offers
   · subst f
     intro _ e

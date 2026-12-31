@@ -26,20 +26,20 @@ theorem seat_iss_waiter {row next : conn.Conn B E} {iss : U32}
   cases (seat_iss_effect iR iM eR eM row iss next).mp run <;>
     exact .of_same rfl rfl rfl id (fun _ => id) (le_refl _) (dial := .of_due rfl rfl due)
 
-theorem seat_iss_same_waiter {row next : conn.Conn B E} {iss : U32}
-    (run : user.Conn.seat_iss iR iM eR eM row iss = ok next) : waiter next = waiter row := by
+theorem seat_iss_named {row next : conn.Conn B E} {iss : U32}
+    (run : user.Conn.seat_iss iR iM eR eM row iss = ok next) : named next = named row := by
   cases (seat_iss_effect iR iM eR eM row iss next).mp run <;> rfl
 
-theorem start_sending_waiter {row next : conn.Conn B E}
-    (run : user.Conn.start_sending iR iM eR eM row = ok next) : waiter next = waiter row := by
+theorem start_sending_named {row next : conn.Conn B E}
+    (run : user.Conn.start_sending iR iM eR eM row = ok next) : named next = named row := by
   match start_sending_to_run iR iM eR eM run with
   | .started (seatIss := seat) (settleIdle := settle) (startIdle := idle) (refreshColdMask := refresh) .. =>
     rw [start_idle_eq] at idle
     obtain rfl := Result.ok_injective idle
     rw [TcpLayerSettleIdle.settle_idle_eq] at settle
     obtain rfl := Result.ok_injective settle
-    have kept := seat_iss_same_waiter seat
-    exact (refresh_cold_mask_same_waiter refresh).trans kept
+    have kept := seat_iss_named seat
+    exact (refresh_cold_mask_named refresh).trans kept
 
 /-- A connection that begins to send starts with the receive ring clear, its number is still to be chosen, and it sent
 nothing yet. -/
@@ -60,14 +60,14 @@ theorem start_sending_fresh {row next : conn.Conn B E}
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
     cases (seat_iss_effect ..).mp seat <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-theorem agree_same_waiter {row next : conn.Conn B E} {mss : Option U16}
+theorem agree_named {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {stamps : Option (U32 × U32)}
     {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
     (run : arrive.Conn.agree iR iM eR eM row mss scaling stamps sack shift = ok next) :
-    waiter next = waiter row := by
+    named next = named row := by
   match agree_to_run iR iM eR eM run with
   | .agreed (refresh_ok := refresh) .. =>
-    have kept := refresh_cold_mask_same_waiter refresh
+    have kept := refresh_cold_mask_named refresh
     exact kept
 
 theorem agree_front {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8} {stamps : Option (U32 × U32)}
@@ -89,25 +89,25 @@ theorem agree_waiter {row next : conn.Conn B E} {mss : Option U16}
   | .agreed (refresh_ok := refresh) .. =>
     exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_opening rfl rfl rfl (.inl opening))
 
-theorem offer_syn_window_same_waiter {row next : conn.Conn B E}
-    (run : arrive.Conn.offer_syn_window iR iM eR eM row = ok next) : waiter next = waiter row := by
+theorem offer_syn_window_named {row next : conn.Conn B E}
+    (run : arrive.Conn.offer_syn_window iR iM eR eM row = ok next) : named next = named row := by
   cases (offer_syn_window_effect iR iM eR eM row next).mp run
   rfl
 
-/-- A SYN taken by any row leaves its generation and its token, the row in SYN-RECEIVED and the receive ring clear, and
-the number is still to be chosen. -/
-theorem accept_syn_with_mtu_same_waiter {row next : conn.Conn B E} {mss : Option U16}
+/-- A SYN taken by any row leaves its generation, its token and the reset it owes, the row in SYN-RECEIVED between `ends`
+and the receive ring clear, and the number is still to be chosen. -/
+theorem accept_syn_with_mtu_named {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32}
     (run : user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu = ok next) :
-    waiter next = waiter row ∧ next.incarnation.state = .SynReceived ∧ next.recv_buffer.start.val ≤ 0 ∧
+    named next = (waiter row, ends, row.reset) ∧ next.incarnation.state = .SynReceived ∧ next.recv_buffer.start.val ≤ 0 ∧
       next.incarnation.opened = row.incarnation.opened ∧ next.incarnation.isn = .Due := by
   match (accept_syn_with_mtu_effect iR iM eR eM row mss scaling sack seg ends now mtu next).mp run with
   | .accepted (startSending := start) (agree := agree) (refreshColdMask := refresh) (offerSynWindow := offer) .. =>
-    have started := start_sending_waiter start
-    have agreed := agree_same_waiter agree
-    have refreshed := refresh_cold_mask_same_waiter refresh
-    have offered := offer_syn_window_same_waiter offer
+    have started := start_sending_named start
+    have agreed := agree_named agree
+    have refreshed := refresh_cold_mask_named refresh
+    have offered := offer_syn_window_named offer
     obtain ⟨begun, opened, due, -⟩ := start_sending_fresh start
     obtain ⟨front, same⟩ := agree_front agree
     cases (offer_syn_window_effect iR iM eR eM _ _).mp offer
@@ -120,10 +120,13 @@ theorem accept_syn_with_mtu_waiter {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32}
     (run : user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu = ok next)
-    (listening : row.incarnation.state = .Listen) : Keeps next row := by
-  obtain ⟨same, state, front, opened, -⟩ := accept_syn_with_mtu_same_waiter run
-  refine .of_unshut same (by rw [state]; nofun) (fun over => ?_) (fun past => past.2.1 listening)
-    (fun now => nomatch state.symm.trans now) (front.trans (Nat.zero_le _)) (.of_listen opened listening)
+    (listening : row.incarnation.state = .Listen) : Keeps next row (· = ends) := by
+  obtain ⟨same, state, front, opened, -⟩ := accept_syn_with_mtu_named run
+  simp only [named, Prod.mk.injEq] at same
+  refine .of_unshut same.1 (fun over => ?_) (fun past => past.2.1 listening)
+    (fun now => nomatch state.symm.trans now)
+    ⟨fun _ => .inr same.2.1, fun _ owed => .inl ((congrArg resetEnds same.2.2).symm.trans owed)⟩ (front.trans (Nat.zero_le _))
+    (.of_listen opened listening)
   rcases over with closed | past
   · rw [listening] at closed; cases closed
   · exact past.1 listening
@@ -139,22 +142,35 @@ theorem reset_waiter {row next : conn.Conn B E}
     obtain rfl := Library.ok_inj closed
     exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_closed rfl rfl rfl rfl id)
 
+/-- The flags of a segment that asks a listener for a connection: SYN, without RST and without ACK. -/
+def AsksToOpen (flags : U8) : Prop :=
+  arrive.has flags arrive.SYN = ok true ∧ arrive.has flags arrive.RST = ok false ∧ arrive.has flags arrive.ACK = ok false
+
 theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usize} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32} {reply : arrive.Reply}
     (run : listen_with_mtu iR iM eR eM row key mss scaling sack seg ends now mtu = ok (reply, next))
-    (listening : row.incarnation.state = .Listen) : Keeps next row := by
+    (listening : row.incarnation.state = .Listen) : Keeps next row (fun at_ => at_ = ends ∧ AsksToOpen seg.flags) := by
   rw [listen_with_mtu_eq] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨rst, noRst, run⟩ := Library.bind_ok_inv run
+  cases rst with
+  | true =>
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
     keeps_row
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+  | false =>
+  obtain ⟨ack, noAck, run⟩ := Library.bind_ok_inv run
+  cases ack with
+  | true =>
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
     keeps_row
+  | false =>
+  obtain ⟨syn, hasSyn, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases syn with
+  | false =>
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+    keeps_row
+  | true =>
   split at run
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
@@ -162,8 +178,10 @@ theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usi
       keeps_row
     obtain ⟨accepted, accept, run⟩ := Library.bind_ok_inv run
     obtain ⟨stamped, timestamp, run⟩ := Library.bind_ok_inv run
-    have acceptedWaiter := accept_syn_with_mtu_waiter accept listening
-    have timestampWaiter : Keeps {accepted with incarnation := stamped} accepted := by
+    have acceptedWaiter : Keeps accepted row (fun at_ => at_ = ends ∧ AsksToOpen seg.flags) :=
+      (accept_syn_with_mtu_waiter accept listening).mono fun _ is => ⟨is, hasSyn, noRst, noAck⟩
+    have timestampWaiter : Keeps {accepted with incarnation := stamped} accepted
+        (fun at_ => at_ = ends ∧ AsksToOpen seg.flags) := by
       split at timestamp
       · obtain ⟨_, _, result⟩ := Library.bind_ok_inv timestamp
         obtain rfl := Library.ok_inj result
@@ -175,7 +193,7 @@ theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usi
     · obtain ⟨_, reset, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact (reset_waiter reset).trans kept
+      exact ((reset_waiter reset).mono fun _ => False.elim).trans kept
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
       exact kept
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run

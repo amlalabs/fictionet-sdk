@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 import TcpLayer.Effect.Arrive.HandshakeWaiter
 
 /-! Helpers for passive SYN accept under `TcpEventMtuOpenRel`:
-1. `mtu_arrive_listen_syn_native`: runs native `Tcp.take_with_mtu` at any
+1. `mtu_arrive_listen_syn_native`: runs native `Tcp.take` at any
    nonzero live device MTU `curMtu = effectiveMtu initMtu dynLog ≠ 0#u32`,
    returning `accept_syn_with_mtu` at `curMtu`, exact state frames, and
    `receive_mss = TcpEffect.deviceMss (swapNet net) curMtu`.
@@ -37,7 +37,7 @@ section ListenSynHelpers
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Native listener SYN acceptance at any nonzero live `curMtu = effectiveMtu initMtu dynLog`:
-bypasses the `device_mtu = 0` fast path directly into `take_general_with_mtu` and returns
+bypasses the `device_mtu = 0` fast path directly into `takeGeneral` and returns
 the accepted `SynReceived` row with `receive_mss = deviceMss (swapNet net) curMtu`. -/
 theorem mtu_listen_clean_of_history {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}

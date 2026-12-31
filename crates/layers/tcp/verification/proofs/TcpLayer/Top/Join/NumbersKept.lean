@@ -152,7 +152,7 @@ theorem RowsHeldBut.of_host_call (laws : TcpStorageLaws mem)
     dsimp only at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (RowsKept.refl _).holders.heldBut
+    exact (HoldersKept.refl _).heldBut
   | Release who =>
     dsimp only at run
     rw [TcpEffect.Tcp.host_release_eq] at run
@@ -204,7 +204,7 @@ theorem RowsHeldBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
       obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
       have written := rowsKept_send_room laws roomRun
-      refine RowsHeldBut.trans (RowsKept.holders ?_).heldBut (sent_holds laws host)
+      refine RowsHeldBut.trans (RowsKept.holders (opens := fun _ => False) ?_).heldBut (sent_holds laws host)
       split <;> exact written _
     case ReceiveRead =>
       obtain ⟨_, _, inner⟩ := Library.bind_ok_inv inner

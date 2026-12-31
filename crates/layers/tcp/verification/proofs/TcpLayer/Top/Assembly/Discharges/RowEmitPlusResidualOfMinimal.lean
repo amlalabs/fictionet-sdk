@@ -100,8 +100,7 @@ What `tcp_meets_rfc_strict` is put together from, directly over
 `TcpTopInvPlus mem laws config key` with zero parallel copies:
 
 1. **Shared helpers:**
-   - `listenerTimestamp_of_rowMatchesInc`, `twRowFacts_of_tcpTopInvPlus`, and
-     `closeGoStep_of_inputs_live`.
+   - `listenerTimestamp_of_rowMatchesInc` and `closeGoStep_of_inputs_live`.
 2. **Phase 1 (`TcpLayerTopHandshakeArrivalRoute` + `SynSentPlusJoin` + `SynRecvDuePlus`):**
    - Eliminates `prepareTotal`, `rowReads`, `savedTwRecords`, `synSentFirstNoFast`, `icmpArrive`,
      `handshakeTransport`, `facts`, `crossingExtra`, `react`, `generalKeepsAwaited`,
@@ -111,10 +110,7 @@ What `tcp_meets_rfc_strict` is put together from, directly over
    - Wires `dataArrive_plus_of_due_and_arms` directly over `TcpTopInvPlus`, from the proved
      arms (`DataQuietGoInputs` and its leaf deleted: `other_go_unreachable`).
 4. **Phase 3 (`TcpLayerTopCloseArriveDuePlus` + `TcpLayerTopCloseArrivePeerFinResidual`):**
-   - Wires `closing_due_arrive_plus`, `lastAck_due_arrive_plus`, and
-     `peerFin_arrival_plus_of_residuals` with `peerFinGoInputsResidual_holds`, eliminating
-     `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`, and
-     `lastAckFinAckedLog`, and discharging `PeerFinGoInputs`.
+   - Wires `closing_due_arrive_plus` and `lastAck_due_arrive_plus`.
 5. **Phase 4 (`TcpLayerTopRowsInvPlusPrepare` + `RowEmitResidual` + `RowUnsentCond`):**
    - Wires `Phase4TimersPlus` with
      `timer_row_unsent_plus_of_minimal`, eliminating `r2Guarded`, `timerRowUnsent`,
@@ -148,27 +144,6 @@ theorem listenerTimestamp_of_rowMatchesInc
   intro slot row selected listen cs reads rows
   exact TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback slot row
     selected listen reads rows (fun _ hm => hm.settings_reads.1)
-
-/-- `TwRowFacts` discharged directly from `TcpLayerTopRowsInvPlus.TcpTopInvPlus` via
-`RowsInvPlus.reads` (`RowReads.tw_probes_zero` and `RowReads.ecn_off_quiet`). -/
-theorem twRowFacts_of_tcpTopInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (b : Bl) :
-    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key cookieKey deviceMtu s l b where
-  idle_off_probes i row hasFin sel htw _ := by
-    obtain ⟨_, _, rowsPlus, _, _⟩ := hRel.witness
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
-    have four : HasFourTuple row.state := by rw [htw]; trivial
-    obtain ⟨_, last, _, _⟩ :=
-      (rowsPlus.rows.connected hslot four).matched
-    exact (rowsPlus.reads hslot last).tw_probes_zero htw
-  ecn_off_quiet i row hasFin sel htw := by
-    obtain ⟨_, _, rowsPlus, _, _⟩ := hRel.witness
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
-    have four : HasFourTuple row.state := by rw [htw]; trivial
-    obtain ⟨_, last, _, _⟩ :=
-      (rowsPlus.rows.connected hslot four).matched
-    exact (rowsPlus.reads hslot last).ecn_off_quiet four
 
 end SharedHelpers
 
@@ -205,6 +180,5 @@ theorem rowEmitPlusResidual_of_minimal :
 end Phase4Minimal
 
 #print axioms listenerTimestamp_of_rowMatchesInc
-#print axioms twRowFacts_of_tcpTopInvPlus
 #print axioms rowEmitPlusResidual_of_minimal
 end TcpLayerTopAssemblyDischarges

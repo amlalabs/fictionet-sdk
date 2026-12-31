@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 
 /-! # A host without a cookie key answers no segment with a cookie
 
-`take_general` calls `cookie_overflow` at both of its "no row" exits and
+`takeGeneral` calls `cookie_overflow` at both of its "no row" exits and
 `open_cookie_listener` on the row it found, before the row takes the
 segment. On a host with no cookie key both are identities:
 `cookie_overflow` answers nothing and keeps the host, so the segment goes on

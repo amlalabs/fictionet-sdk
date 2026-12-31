@@ -23,9 +23,9 @@ theorem TcpRel.with_turn {s a : Tcp M Bf Rn Rw Ow} {l l' : List TcpSettleEv} {h 
       ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧ turn.val < n.val) :
     TcpRel mem laws config key cookieKey deviceMtu { a with turn := turn } l' h' := by
   obtain ⟨_, _, start, _⟩ := origin
-  obtain ⟨kept, hBase, inv, names, waits, trace, agrees, accounted, held, rest⟩ := rel
+  obtain ⟨kept, hBase, inv, names, waits, trace, agrees, accounted, held, losses, skips, leads⟩ := rel
   have same : RowsKept mem a { a with turn := turn } := (RowsKept.refl a).of_same_rows rfl
   exact ⟨kept, hBase, start.with_turn inv count place, names.of_same_log same.holders, waits, trace, agrees,
-    accounted.of_same_rows rfl, held.of_same_log same (.of_rows rfl), rest⟩
+    accounted.of_same_rows rfl, held.of_same_log same (.of_rows rfl), losses, skips, ⟨leads.free, leads.syns⟩⟩
 
 end TcpTop

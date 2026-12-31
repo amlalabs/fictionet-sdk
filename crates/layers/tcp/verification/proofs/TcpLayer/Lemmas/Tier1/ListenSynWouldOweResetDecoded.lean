@@ -12,7 +12,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenWith
-import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Tcp.SynWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -74,99 +74,4 @@ theorem time_wait_donor_discard_silent {B E : Type}
   TcpEffect.arrive_open_with_discard_eq iR iM eR eM row decoded seg bytes ce offers
     (time_wait_syn_freshness_rfc iR iM eR eM row seg offers) discard
 
-variable {M Bf Rn Rw Ow : Type}
-
-/-- The full-ring guard checks the negotiated MSS and the selected row's SYN
-admission, for a row outside SYN-SENT. The MSS counts at least `MIN_SEND_MSS`
-(`TcpProtoSpec.flooredMss`), so it always leaves room and the guard answers
-false. -/
-theorem opening_syn_would_owe_reset_spec
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
-    (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
-    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
-    (notSynSent : row.incarnation.state ≠ .SynSent) :
-    TcpEffect.synResetWithoutDevice mem tcp at_ seg mss =
-      ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
-        (match row.incarnation.state with
-          | .Listen => !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
-          | _ => false)) := by
-  have roomy : mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-      TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
-    cases mss with
-    | none => rfl
-    | some m =>
-      show decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-        TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome)) = false
-      apply decide_eq_false
-      unfold TcpProtoSpec.flooredMss TcpProtoSpec.minSendMss TcpProtoSpec.synHdrSize
-      split <;> omega
-  rw [roomy]
-  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
-  simp only [has_syn, bind_ok]
-  cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
-  | false => simp
-  | true =>
-    simp only [↓reduceIte, Bool.true_and]
-    rw [has_rst, bind_ok]
-    cases rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst with
-    | true => simp
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok,
-        Bool.false_and]
-      cases state : row.incarnation.state
-      case SynSent => exact absurd state notSynSent
-      all_goals simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-
-/-- The listener's full-ring guard reads the explicit MSS and the
-timestamp overhead the incoming SYN would negotiate. -/
-theorem listen_syn_would_owe_reset_spec
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
-    (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
-    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
-    (listening : row.incarnation.state = .Listen) :
-    TcpEffect.synResetWithoutDevice mem tcp at_ seg mss =
-      ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) := by
-  simpa only [listening] using
-    opening_syn_would_owe_reset_spec mem tcp at_ row seg mss selected (by rw [listening]; intro h; cases h)
-
-/-- Compare the exact first MSS and timestamp options from the decoded SYN
-with the timestamp offer read for its listener. -/
-theorem listen_syn_would_owe_reset_decoded
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
-    (at_ : Usize) (row : conn.Conn Bf Rn)
-    (d : fictionet_proto_tcp.segment.Decoded) (wire : TcpProtoSpec.Segment)
-    (sg : arrive.Seg) (offer : Bool)
-    (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
-    (listening : row.incarnation.state = .Listen) (offerRead : row.settings.offer_timestamps = offer)
-    (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
-    (hrep : TcpSegmentRfc.Rep d.options wire.options)
-    (hflags : wire.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val) :
-    TcpEffect.synResetWithoutDevice mem tcp at_ sg d.options.mss =
-      ok (wire.header.flags.syn && !wire.header.flags.rst &&
-        wire.mssValues.head?.any (fun m => decide
-          (TcpProtoSpec.flooredMss m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire))) &&
-        !wire.header.flags.fin) := by
-  have stampPresent := congrArg Option.isSome hrep.ts
-  simp only [Option.isSome_map] at stampPresent
-  have carries : sg.stamps.isSome = !wire.tsValues.isEmpty := by
-    rw [stamps, Option.isSome_map]
-    change d.options.timestamps.isSome = wire.tsValues.head?.isSome at stampPresent
-    rw [stampPresent]
-    cases wire.tsValues <;> rfl
-  have firstMss : d.options.mss.map (fun m => m.val) = wire.mssValues.head? := hrep.mss
-  rw [listen_syn_would_owe_reset_spec mem tcp at_ row sg d.options.mss selected listening,
-    ← hflags, offerRead, carries, ← firstMss]
-  unfold TcpProtoSpec.tsUsedWith
-  cases d.options.mss <;> rfl
-
-#print axioms opening_syn_would_owe_reset_spec
-#print axioms listen_syn_would_owe_reset_spec
-#print axioms listen_syn_would_owe_reset_decoded
 end TcpLayerTier1

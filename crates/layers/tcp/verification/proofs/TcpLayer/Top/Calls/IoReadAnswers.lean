@@ -161,7 +161,7 @@ theorem read_refusal_answers (rel : TcpRel mem laws config key cookieKey deviceM
   cases found with
   | none =>
     obtain rfl := Option.some.inj refusal
-    obtain ⟨_, _, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, missing, -⟩ :=
+    obtain ⟨_, _, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, missing, -⟩ :=
       TcpLayerTopDataUser.tcp_host_receive_spec mem laws (TcpLayerStepClock.stepped s 0#u64) _ nm 1#usize
         fun _ here => by rw [same, read] at here; cases Library.ok_inj here
     exact (Library.ok_pair_inj (host.symm.trans ran)).1.trans (missing (same ▸ read)).1
@@ -251,7 +251,7 @@ theorem listen_refusal_answers (rel : TcpRel mem laws config key cookieKey devic
   have before := rel
   obtain ⟨kept, _, base⟩ := before
   have opened := open_resolution_kept base
-  obtain ⟨invariant, names, waits, trace, -, -, -, -, skips⟩ := base
+  obtain ⟨invariant, names, waits, trace, -, -, -, -, skips, -⟩ := base
   obtain ⟨_, -, rows, -⟩ := invariant.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   refine ⟨no_runs rel read owned ((rows.rows.pre_sync_clean nm.row row slot).2.1 at_).2.2.1, ?_⟩

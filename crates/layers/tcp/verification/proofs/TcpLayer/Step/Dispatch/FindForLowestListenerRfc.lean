@@ -14,7 +14,7 @@ connection takes go to any record in LISTEN that awaits it
 segment's address before one bound to none, as Linux does, and of two alike to
 the lowest row.
 `find_for_lowest_listener_rfc` states this of `Tcp.find_for`, the lookup an
-arriving segment takes (`take_general`), read through
+arriving segment takes (`takeGeneral`), read through
 `TcpLayerFindFor.find_for_effect`. -/
 
 open Aeneas Aeneas.Std Result

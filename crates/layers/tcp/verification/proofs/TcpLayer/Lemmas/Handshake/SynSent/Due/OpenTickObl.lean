@@ -3,7 +3,7 @@ import RfcFormTcpReading
 import RttProofs
 import Pool
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInvMtu
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
@@ -45,7 +45,7 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # Lifting arrival obligations across an open tick
 
-`take_general_obsEq_of_open_tick` (any MTU) transfers a run of `Tcp.take_general_with_mtu` across an open
+`take_general_obsEq_of_open_tick` (any MTU) transfers a run of `TcpEffect.takeGeneral` across an open
 tick (`closed = false`); `arriveObl_of_open_tick_taken` and
 `arriveObl_of_open_tick_owed_pos` lift a `TakenArriveObl` (or, with `0 < owed_len`,
 any `ArriveObl`) on the ticked host back to `ArriveObl` on `s`. -/
@@ -91,7 +91,7 @@ theorem arriveObl_of_open_tick_taken
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {current : conn.Conn Bf Rn}
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hafter_clk : after.clock = eff)
@@ -102,7 +102,7 @@ theorem arriveObl_of_open_tick_taken
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (_hseg_hdr : seg.header =
@@ -130,13 +130,13 @@ theorem arriveObl_of_open_tick_taken
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveObl mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
@@ -176,7 +176,7 @@ theorem arriveObl_of_open_tick_owed_pos
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {sy : Syns} {traffic : U8}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
@@ -194,7 +194,7 @@ theorem arriveObl_of_open_tick_owed_pos
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
+    (hsy : syns_of dg = ok sy) (hce : dg.traffic_class = traffic)
     (hign : syn_ignored sg.flags sy net = ok false)
     (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (_hseg_hdr : seg.header =
@@ -222,14 +222,14 @@ theorem arriveObl_of_open_tick_owed_pos
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
+    (hpublic : ∀ r final, TcpEffect.takeGeneral mem s0 net bytes sy traffic eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hnoRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hobl : ArriveObl mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp

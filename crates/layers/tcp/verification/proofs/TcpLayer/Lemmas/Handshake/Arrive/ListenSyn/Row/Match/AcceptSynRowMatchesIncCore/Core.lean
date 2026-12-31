@@ -113,6 +113,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (ht_le : ∀ e ∈ entries inc.log, e.time ≤ t)
     (hloc_bound : ∀ a, boundToAddr row.bound = some a → (netSwap (netOf net)).localAddress = a)
     (harr_arr : arr.arrival.segment = seg ∧ arr.arrival.returnRoute = none)
+    (harr_loc : arr.s.ip.localAddress = tcpToAddr dstA)
     (harr_pair : arr.pair =
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
@@ -144,7 +145,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (timestampOffer : Bool := false)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     let rx := listenSynRx t arr.arrival bytes decoded timestampOffer
-    let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
+    let more : RecvMore := arr.s.ip
     let net' : TcpProtoSpec.Network := netSwap (netOf net)
     let agreed' := listenSynAgreed row' net' decoded
     let inc' : Inc Msg :=
@@ -185,7 +186,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     rw [h0, List.nil_append]; rfl
   obtain ⟨hnet_pair, hloc, hends_pair⟩ := pair_of_network_of hnet_of
   have hnet_arr : HostForm.network arr.pair = some net' := by rw [harr_pair]; exact hnet_pair _ _
-  have hmore_loc : more.localAddress = net'.localAddress := hloc.symm
+  have hmore_loc : more.localAddress = net'.localAddress := harr_loc.trans hloc.symm
   have hreop_f : inc.start.isReopened = false := by
     rcases hstart with fresh | listen
     · rw [fresh]
@@ -623,7 +624,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case our_syns_ws => exact .none (by rw [hproto']; simp [ourSyns, txs, Event.tx?])
   case syn_unacked_syn_acks =>
     exact fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
-  case orphan_release => exact fun _ _ hasFin _ => (hasFin h1_fin).elim
+  case orphan_release => exact fun _ hasFin _ => (hasFin h1_fin).elim
   case stream_closed =>
     exact StreamClosed.of_noCongEntries (by
         rw [hlog']

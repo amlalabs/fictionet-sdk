@@ -41,7 +41,7 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     {h : List LayerEv} {startNow clock : U64} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sg : arrive.Seg} {at_ : Usize} {row : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
-    (ce : Bool)
+    (traffic : U8)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu after L h)
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs L)
     (notBefore : NotBeforeInv deviceMtu mem laws after cs L)
@@ -53,7 +53,7 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (segEq : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (ign : syn_ignored sg.flags syns net = ok false)
     (seated : SeatedRun mem after at_ net decoded sg syns clock deviceMtu) :
-    ∃ r final, Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu =
+    ∃ r final, TcpEffect.takeGeneral mem start net bytes syns traffic startNow deviceMtu =
       ok (r, final) := by
   obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, peerIsn, back, free, sent, keyc, bits,
     slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
@@ -63,13 +63,6 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
         synAckEnd)
-  -- Between calls the stash is 0, so the hook seated at the device MTU.
-  have mtuEq : TcpEffect.confirmMtu after deviceMtu = deviceMtu := by
-    unfold TcpEffect.confirmMtu
-    split
-    · next zero => rw [zero]; exact rel.clock_inv.cookie_ack_mtu_zero
-    · rfl
-  rw [mtuEq] at acceptSyn
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
       ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := slot; exact hr
@@ -87,11 +80,11 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
   obtain ⟨x, -, -, hrel, hfit, -⟩ := TcpLayerCookieCompose.ack_segment dec segEq
   rcases TcpLayerCookieConfirms.isn_cases mem cookieOk with acked | probe
   · obtain ⟨_sack, _sackLen, _ce1, _c1, _back3, _arrives, _est, _write3, taken⟩ :=
-      TcpLayerCookieCompose.seat_take (ce := ce) advance lookup dec segEq ign run acked confirm slotMut
+      TcpLayerCookieCompose.seat_take (traffic := traffic) advance lookup dec segEq ign run acked confirm slotMut
         readEnds bits hrel hfit
     exact ⟨_, _, taken⟩
   · obtain ⟨_sack, _sackLen, _ce1, _c1, _back3, _arrives, _nonProc, _owes, _ackOwed, _rowEq, _write3, taken⟩ :=
-      TcpLayerCookieProbe.probe_take (ce := ce) advance lookup dec segEq ign run probe confirm slotMut
+      TcpLayerCookieProbe.probe_take (traffic := traffic) advance lookup dec segEq ign run probe confirm slotMut
         readEnds bits hrel hfit (by rw [← clockAfter]; exact rel.clock_inv.clock_lt_far)
     exact ⟨_, _, taken⟩
 
@@ -112,14 +105,14 @@ theorem listen_seated_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (seats : SeatsAt mem s now proto dg net bytes decoded deviceMtu) :
     ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  obtain ⟨sy, ce, at_, row, eff, s0, s2, sg, hfind, hslot, hlis, clock, equiv, tick, segEq, ign,
+  obtain ⟨sy, traffic, at_, row, eff, s0, s2, sg, hfind, hslot, hlis, clock, equiv, tick, segEq, ign,
     seated, publicRun⟩ := seats
   obtain ⟨events, hRel2, hclkAfter, hclk0, lookup, hslot2, -, bump, -⟩ :=
     listenTick_with hRel clock equiv hfind hslot hlis tick reads rows notBefore due
   obtain ⟨-, cs', -, rows', notBefore', -, -⟩ :=
     TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump
   obtain ⟨r, final, run⟩ :=
-    seat_returns ce hRel2 rows' notBefore' hclkAfter hclk0 lookup hslot2 hlis decode segEq ign seated
+    seat_returns traffic hRel2 rows' notBefore' hclkAfter hclk0 lookup hslot2 hlis decode segEq ign seated
   exact ⟨final, publicRun r final run⟩
 
 end TcpLayerCookieListenSplit

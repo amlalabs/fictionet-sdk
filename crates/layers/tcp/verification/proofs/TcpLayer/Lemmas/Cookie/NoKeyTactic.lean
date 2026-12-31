@@ -8,7 +8,7 @@ The relation's host group says the host has no cookie key
 (`ClockInv.cookies_none`). `cookie_none` closes a goal `s.cookies = none` from
 a hypothesis in context: the fact itself, the relation or its clock group for
 `s`, or the same for the host `s` updated in other fields. Lemmas that read the
-cookie hooks of `take_general` take `noKey` with this tactic as its default, so
+cookie hooks of `takeGeneral` take `noKey` with this tactic as its default, so
 their callers that hold the relation pass nothing.
 -/
 

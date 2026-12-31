@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.Data.General.Go.Log
 /-!
 # The seated row and its <ACK>, as the record lemmas read them
 
-RFC 4987 section 3.6 with RFC 9293 section 3.10.7.4: one `take_general`
+RFC 4987 section 3.6 with RFC 9293 section 3.10.7.4: one `takeGeneral`
 seats the connection a SYN cookie stood for on a LISTEN row
 (`TcpLayerCookieSeatedPremises.Run`) and gives the seated row
 `c = cookieSynAckSent seatedRow sent` (SYN-RECEIVED, SND.UNA = ISS,

@@ -168,7 +168,7 @@ theorem segment_on_record (reads : HostReads cfgOf secret tolPpm cfg log cs cook
     cases over.symm.trans over'
     exact (no_error accept plain e drop).elim
   | refused => cases came
-  | cookie _ a _ =>
+  | cookie _ a _ _ =>
     cases List.mem_singleton.mp came
     obtain ⟨-, accepted, -, -, free, -⟩ := rule
     exact (free ((own ⟨rfl, rfl, rfl⟩ accepted).1 ▸ held_)).elim

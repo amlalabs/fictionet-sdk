@@ -42,7 +42,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Reset
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Stay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
@@ -58,7 +58,7 @@ import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
@@ -184,7 +184,7 @@ theorem finish_tw_reset
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   let nmId : Nat := slotRecordId i row
   let e1 : Ev Msg := .entry (.received x m)
   let e2 : Ev Msg := .entry (.report now1.val .closedNormally)
@@ -440,6 +440,7 @@ theorem finish_tw_reset
   have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
+      case resets => exact (·.append (.cons (.of_refused hnp_rst) (.of_none rfl)))
     · clock_rest
       case clock_lt_far => show now1.val < seq.FAR.val; rw [hnow1_clk]; exact hClk.call_lt_far now
       case non_decreasing => exact hnd2

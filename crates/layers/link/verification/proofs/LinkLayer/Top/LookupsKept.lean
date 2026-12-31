@@ -6,6 +6,7 @@ import LinkLayer.Top.NoPlace
 import LinkLayer.Top.PulledUp
 import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.StillAsks6
+import LinkLayer.Top.Unresolved4
 import LinkLayer.Top.WantRetry
 
 /-! # Calls that keep every lookup
@@ -35,8 +36,8 @@ theorem mediumKeeper {held} : Keeper (lm := lm) fun s => s.medium = held :=
   heldKeeper fun same old => (congrArg (·.1.2.2.2.2) same).trans old
 
 /-- A lookup that waits until after a time at `a` does at `b`, and so does one that has no place. One whose end IP hears
-of at `a` is so at `b`, and an IPv6 hop that waits at `a` waits at `b`. No notice for IP is taken, and no IPv6 link address
-is learned. -/
+of at `a` is so at `b`, and an IPv6 hop that waits at `a` waits at `b`. No notice for IP is taken, and no link address is
+learned. -/
 structure LookupsKept (a b : lm.State) : Prop where
   waits : ∀ {address t}, WaitsUntil a address t → WaitsUntil b address t
   lacks : ∀ {address t}, NoPlaceUntil a address t → NoPlaceUntil b address t
@@ -44,6 +45,7 @@ structure LookupsKept (a b : lm.State) : Prop where
   waits6 : ∀ {address t}, WaitsUntil6 a address t → WaitsUntil6 b address t
   notices : 0 < a.owed_up_len.val → 0 < b.owed_up_len.val
   learns : NoneLearned a b
+  learns4 : ∀ {address}, Unresolved4 a address → Unresolved4 b address
   broadcasts : broadcastParts b = broadcastParts a
   medium : b.medium = a.medium
 
@@ -102,16 +104,17 @@ theorem broadcast_list (kept : LookupsKept a b) :
 theorem asks6 (kept : LookupsKept a b) {address} (asks : StillAsks6 a address t) : StillAsks6 b address t :=
   asks.imp kept.notices kept.waits6
 
-theorem refl (a : lm.State) : LookupsKept a a := ⟨id, id, id, id, id, .refl a, rfl, rfl⟩
+theorem refl (a : lm.State) : LookupsKept a a := ⟨id, id, id, id, id, .refl a, id, rfl, rfl⟩
 
 theorem trans (first : LookupsKept a b) (second : LookupsKept b c) : LookupsKept a c :=
   ⟨second.waits ∘ first.waits, second.lacks ∘ first.lacks, second.owed ∘ first.owed, second.waits6 ∘ first.waits6,
-    second.notices ∘ first.notices, first.learns.trans second.learns,
+    second.notices ∘ first.notices, first.learns.trans second.learns, second.learns4 ∘ first.learns4,
     second.broadcasts.trans first.broadcasts, second.medium.trans first.medium⟩
 
 private theorem of_sending (kept : ∀ {P : lm.State → Prop}, SendKeeper now P → P a → P b) : LookupsKept a b :=
   ⟨kept waitsKeeper.sending, kept noPlaceKeeper.sending, kept lookupOwedKeeper.sending, kept waitsUntil6Keeper,
-    kept noticeKeeper, kept noneLearnedKeeper (.refl a), kept broadcastsKeeper.sending rfl, kept mediumKeeper.sending rfl⟩
+    kept noticeKeeper, kept noneLearnedKeeper (.refl a), kept unresolved4Keeper.sending, kept broadcastsKeeper.sending rfl,
+    kept mediumKeeper.sending rfl⟩
 
 /-- A step that writes none of what the lookups read. -/
 theorem step (kept : StepKept a b) (nd : b.nd = a.nd := by rfl) (told : toldUp b = toldUp a := by rfl) :
@@ -119,7 +122,8 @@ theorem step (kept : StepKept a b) (nd : b.nd = a.nd := by rfl) (told : toldUp b
   ⟨fun held => waitsKeeper.unch held kept.unchanged (kept.mono False.elim), (noPlaceKeeper.step · kept),
     (lookupOwedKeeper.step · kept),
     fun held => (held.at_.of_nd nd (kept.ready held.ready) kept.clock fun _ => by rw [told]; exact id).until,
-    (·.trans_le kept.notices), .same (congrArg (·.cache) nd), kept.broadcasts, congrArg (·.1.2.2.2.2) kept.held⟩
+    (·.trans_le kept.notices), .same (congrArg (·.cache) nd), (unresolved4Keeper.step · kept),
+    kept.broadcasts, congrArg (·.1.2.2.2.2) kept.held⟩
 
 theorem prepare {o} (ran : lm.layer.prepare a now = ok (o, b)) : LookupsKept a b :=
   of_sending fun K held => prepare_preserves K held ran
@@ -146,7 +150,9 @@ private theorem of_frame (frame : b = { a with address := b.address, neighbour_h
     (hint : LinkCoherent a → LinkCoherent b) : LookupsKept a b := by
   refine ⟨fun held => ?_, fun held => ?_, fun held => ?_,
     fun held => (held.at_.of_arp (by rw [frame]) (by rw [frame]; rfl) (by rw [frame]) (by rw [frame])).until,
-    (·.trans_eq (by rw [frame])), .same (by rw [frame]), by rw [frame]; rfl, by rw [frame]⟩ <;> have coherent := hint held.table.1
+    (·.trans_eq (by rw [frame])), .same (by rw [frame]),
+    fun held => held.same ⟨hint held.table.1, held.table.2.same (by rw [frame])⟩ (by rw [frame]) (by rw [frame]; rfl)
+      (by rw [frame]), by rw [frame]; rfl, by rw [frame]⟩ <;> have coherent := hint held.table.1
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
@@ -179,15 +185,16 @@ theorem arrive {below answer} (ran : lm.takes.arrive a now below = ok (answer, b
     LookupsKept a b :=
   ⟨(·.arrive ran more), (arrive_passes_preserves noPlaceKeeper.sending · ran more), (arrive_passes_preserves lookupOwedKeeper.sending · ran more),
     (arrive_passes_preserves waitsUntil6Keeper · ran more), (arrive_passes_preserves noticeKeeper · ran more),
-    arrive_passes_preserves noneLearnedKeeper (.refl a) ran more, arrive_preserves broadcastsKeeper rfl ran,
+    arrive_passes_preserves noneLearnedKeeper (.refl a) ran more, (arrive_passes_preserves unresolved4Keeper.sending · ran more),
+    arrive_preserves broadcastsKeeper rfl ran,
     arrive_preserves mediumKeeper rfl ran⟩
 
 /-- A pull that hands nothing up. -/
 theorem pull (ran : lm.takes.pull a now = ok (.Nothing, b)) : LookupsKept a b :=
   ⟨(·.pull ran), (pull_nothing_preserves noPlaceKeeper.sending · ran), (pull_nothing_preserves lookupOwedKeeper.sending · ran),
     (pull_nothing_preserves waitsUntil6Keeper · ran), (pull_nothing_preserves noticeKeeper · ran),
-    pull_nothing_preserves noneLearnedKeeper (.refl a) ran, pull_preserves broadcastsKeeper rfl ran,
-    pull_preserves mediumKeeper rfl ran⟩
+    pull_nothing_preserves noneLearnedKeeper (.refl a) ran, (pull_nothing_preserves unresolved4Keeper.sending · ran),
+    pull_preserves broadcastsKeeper rfl ran, pull_preserves mediumKeeper rfl ran⟩
 
 end LookupsKept
 

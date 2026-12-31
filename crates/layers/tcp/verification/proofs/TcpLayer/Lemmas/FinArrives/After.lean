@@ -7,7 +7,7 @@ import TcpLayer.Effect.Output.StartWait
 
 /-! # The row after a FIN in FIN-WAIT-2
 
-`row_takes_fin`: `arrive_row_with` on a FIN-WAIT-2 row whose clock the tick moved up to
+`row_takes_fin`: `arrive_row_with_mtu` on a FIN-WAIT-2 row whose clock the tick moved up to
 `clock` when behind it, with no timer due, for a FIN with ACK of SND.UNA at RCV.NXT, no text,
 no options: the general path (`arrive_row_opens_general`, `general_takes_fin`), the text step
 (`arrive_text_fin_wait_two`) and the FIN (`arrive_fin_fin_wait_two`). The row it answers is
@@ -72,8 +72,8 @@ theorem nothing_left {laws : TcpStorageLaws mem} {b : conn.Conn Bf Rn} (sound : 
   rw [fin]
   exact decide_eq_false (Nat.not_le_of_lt (Nat.lt_of_lt_of_le below sound.unaNext))
 
-/-- The row `arrive_row_with` answers for the FIN: `finTaken` of `windowed`, `owes` raised. -/
-theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
+/-- The row `arrive_row_with_mtu` answers for the FIN: `finTaken` of `windowed`, `owes` raised. -/
+theorem row_takes_fin {mtu : U32} (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     {key : Std.Array U8 32#usize} {micros : Std.U64} {d : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {bytes : Slice U8} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {twOffers : Bool}
     {clock : U64} {window : U16}
@@ -86,8 +86,8 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     (win : sg.window = window) (opened : 0 < window.val) (empty : sg.text = 0#usize) :
     ∃ (offered next : U64) (mask : U8) (timers : conn.Timers),
       offered.val = window.val * 2 ^ b.agreed.send_shift.val ∧
-      arrive_row_with bR bM eR eM { b with now := rowTime b clock } key micros d sg bytes net sp dp
-          false twOffers clock =
+      arrive_row_with_mtu bR bM eR eM { b with now := rowTime b clock } key micros d sg bytes net sp dp
+          false twOffers clock mtu =
         ok (.None, { finTaken (windowed { b with now := rowTime b clock } offered window)
           next mask timers with owes := true }) ∧
       FinTaken (windowed { b with now := rowTime b clock } offered window)

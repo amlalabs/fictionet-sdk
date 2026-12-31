@@ -14,6 +14,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.FreeToAnswer
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -90,7 +91,8 @@ theorem arrive_phase3_timeWait_live_taken
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := htarg
@@ -135,7 +137,8 @@ theorem arrive_phase3_timeWait_live
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
   exact (arrive_phase3_timeWait_live_taken (v6ev := v6ev) mem laws config key now b hrel htarg htw hnot_tw hnot_ut
@@ -171,7 +174,8 @@ theorem arrive_phase3_timeWait_live_records
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
-    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b)
+    (free : FreeToTick mem s (TcpLayerStepClock.effNow s now) b := by assumption) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b :=
   (arrive_phase3_timeWait_live_taken (v6ev := v6ev) mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords

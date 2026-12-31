@@ -149,7 +149,7 @@ theorem call_open_active_plus
   by_cases full : resets > room
   · rw [ite_eq_left full] at run; exact refuse run (err := .insufficientResources) trivial
   have lenLe : s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length := H.clock_inv.owed_len_le
-  obtain ⟨s', moved, late', flushed, none_, H', fine, clock'⟩ := step_flush_resets_first_plus H late row ends (by
+  obtain ⟨s', moved, late', flushed, gone, H', fine, clock'⟩ := step_flush_resets_first_plus H late row ends (by
     have : ¬ room.val < resets.val := full
     dsimp only [s1, r] at *
     omega)
@@ -171,7 +171,8 @@ theorem call_open_active_plus
     step_fresh_open_active_plus (s_in := { s' with clock := eff }) now eff row la lp ra rp net data c' H' late'
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem _) network
       (TcpLayerTopHandshakeOpen.v6Device_of_admits hadm network)
-      ⟨count, flushed.count.trans counted, inside, read'⟩ closed' (none_ c' read')
+      ⟨count, flushed.count.trans counted, inside, read'⟩ closed' (gone.own laws c' read')
+      (fun _ _ slot => gone.pair laws slot)
       (by rw [flushed.generation]; exact generation) (by rw [reports']; exact quiet)
       (flushed.no_conflict laws counted (no_conflict_of_free (s := s1) taken)) refused'
       (Nat.pos_of_ne_zero fun zero => small (UScalar.eq_of_val_eq zero))

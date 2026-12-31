@@ -327,7 +327,6 @@ theorem endNext_clock (H : EndNextStep mem laws config key cookieKey deviceMtu s
   · clock_same
     case key => exact H.key_eq
     case cookies => exact H.host_cookies
-    case cookieAckMtu => exact H.host_cookie_ack_mtu
     case deviceMtu => exact H.host_device_mtu
     case clockLe => rw [H.clk]; omega
     case owed => exact H.owed
@@ -337,6 +336,7 @@ theorem endNext_clock (H : EndNextStep mem laws config key cookieKey deviceMtu s
     case count => exact H.count
     case deferredMask => exact H.deferred_mask
     case deferredAt => exact H.deferred_at
+    case resets => exact (·.append (.of_refused (by rw [H.act]; decide)))
   · clock_rest
     case clock_lt_far => rw [H.clk]; exact hclk.call_max_lt_far now
     case non_decreasing => exact hnd

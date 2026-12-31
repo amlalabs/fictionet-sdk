@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Compose.Choice
 /-!
 # What the composed seated step knows of the final row and record
 
-RFC 4987 §3.6: one `take_general` seats the connection a cookie <ACK>
+RFC 4987 §3.6: one `takeGeneral` seats the connection a cookie <ACK>
 confirms on a LISTEN row and gives the seated SYN-RECEIVED row the <ACK>,
 which leaves it ESTABLISHED. `SeatCtx` collects what the composed step knows
 when it reads the final row `c'` against the record's final log:

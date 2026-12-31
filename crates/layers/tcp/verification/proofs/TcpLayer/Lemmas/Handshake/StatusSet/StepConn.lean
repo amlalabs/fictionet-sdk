@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
 import RfcFormTcpCalls.LastRules
 import TcpLayer.Inv.TopInv.HostInv
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn.Helpers
+import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Late.AnsweredKept
 import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
@@ -65,7 +66,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     (hsettings_new : uc ≠ .release → ∀ (tr : List (Entry Msg)),
       SettingsMatch tr row →
       SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) shape)
-    (hreads_new : uc ≠ .release → ∀ (tr : List (Entry Msg)),
+    (hreads_new : uc ≠ .release → ∀ (tr : List (Entry Msg)), phase anyAgreed (proj tr) = rowPhase row →
       SettingsReads tr row →
       SettingsReads (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) shape)
     (hbelow : tookBelow tcpReading h xs = [])
@@ -87,7 +88,6 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopStreamResendGate.R2Blocked shape clock := by exact fun _ _ _ => .inr)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -259,7 +259,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     · have setting := huc.resolve_right eq
       simpa only [ev, eq, ↓reduceIte, row', sameStateUserRow_of_ne_release _ _ eq] using
         TcpLayerTopRowsInvPlusHost.rmi_snoc_status_or_setting hrows hslot hrm hstep owned hnow_ge setting hno'
-          (hsettings_new eq _ hset_old) (hreads_new eq _ hrm.settings_reads) hent_le
+          (hsettings_new eq _ hset_old) (hreads_new eq _ ((TcpLayerTopDataAgreedIndep.phase_agreed_indep _ _ _).trans hrm.phase_eq)
+            hrm.settings_reads) hent_le
   -- `RowMatchesInc` transport for unchanged rows
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
@@ -295,7 +296,11 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
-      case resets => exact fun before => before.append (.of_none (by dsimp only [ev]; split <;> rfl))
+      case resets =>
+        refine fun before => before.append ?_
+        rcases huc with setting | rfl
+        · cases uc <;> simp [IsStatusOrSetting, UserCall.isSetting] at setting <;> exact .of_none rfl
+        · exact .of_none rfl
     · clock_rest
       case clock_lt_far => rw [hf_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
       case non_decreasing => exact hnd'

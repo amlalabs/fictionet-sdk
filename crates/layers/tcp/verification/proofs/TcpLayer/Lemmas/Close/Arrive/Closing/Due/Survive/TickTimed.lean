@@ -54,7 +54,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingHost
 open TcpLayerTopCloseArriveClosingGo
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks)
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed step_now)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTickRowForTake
@@ -75,10 +75,10 @@ Discharges `closingDueSurvive` and `lastAckDueSurvive` in
 1. `rowTick_after_tick`: when the first tick (`Tcp.tick_row_for_take` /
    `output.Conn.tick`) keeps a `CLOSING` or `LAST-ACK` row in its state at the
    arrival clock, the row is `Settled`, and the second tick inside
-   `arrive_row_with` (`TcpLayerTopDataGeneralRowWith.rowTick`) is a no-op.
+   `arrive_row_with_mtu` (`TcpLayerTopDataGeneralRowWith.rowTick`) is a no-op.
 2. `take_general_closing_after_tick`, `close_arrival_due`, `lastAck_fin_acked_due`,
-   and `close_arrival_due_full`: after a state-keeping due tick, `take_general`
-   runs `arrive_row_with` on the ticked row and writes the resulting row back,
+   and `close_arrival_due_full`: after a state-keeping due tick, `takeGeneral`
+   runs `arrive_row_with_mtu` on the ticked row and writes the resulting row back,
    discharging all arrival arms (`reset`, `nonProc`, `Go`, and `LAST-ACK` ACK of
    our FIN).
 3. The native tick and `closingDue_kept` discharge `tickOut` and `kept` from
@@ -182,10 +182,10 @@ theorem find_for_after_same_ends
 
 /-- **The take writes the arrival's row back after any tick that keeps the
 row.** -/
-theorem take_general_closing_after_tick
+theorem take_general_closing_after_tick {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row0 final : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -197,13 +197,12 @@ theorem take_general_closing_after_tick
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } i now1 = ok (false, s2))
     (hslot2 : SlotSome mem s2 i row0)
     (hst : row0.state = .Closing ∨ row0.state = .LastAck)
-    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s2.key s2.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row0 sg) now1 =
-        ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) :
-    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row0 sg) now1 mtu =
+        ok (arrive.Reply.None, final)) :
+    ∃ rows_final, TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s2 with
           rows := rows_final
           reports_owed := final.reports.pending || s2.reports_owed }) ∧
@@ -222,34 +221,19 @@ theorem take_general_closing_after_tick
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have hout : TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now now1 decoded sg i
+  have hout : TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy traffic now now1 mtu decoded sg i
       s2 row0 back2 ends false present ecr := by
     rcases hst with hcl0 | hla0
-    · exact take_general_closing_spec mem laws s net bytes sy ce now now1
+    · exact take_general_closing_spec mem laws s net bytes sy traffic now now1
         decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks hfind
         htick emut2 hcl0 hends (fun _ => hreset)
-    · exact TcpLayerTopHandshakeTakeRow.take_general_lastAck_spec mem laws s net bytes sy ce now
-        now1 decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks hfind
+    · exact TcpLayerTopHandshakeTakeRow.take_general_lastAck_spec mem laws s net bytes sy traffic now
+        now1 mtu decoded sg i s2 row0 back2 ends false present ecr hclk hdec hseg hign hmarks hfind
         htick emut2 hla0 hends (fun _ => hreset)
-  have htake : Tcp.take_general mem s net bytes sy ce now =
+  have htake : TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
       ok (.Row i, { s2 with rows := back2 (some final),
                             reports_owed := final.reports.pending || s2.reports_owed }) := by
-    rcases hfinal with hcl | ⟨hncl, hnli⟩
-    · have hmarksF : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst final 0#u8 none :=
-        ⟨fun _ => ⟨rfl, rfl⟩, fun hn => False.elim (hn.1 hcl)⟩
-      exact (hout.2 (by rintro ⟨_, h⟩; cases h) .None final 0#u8 none harr hmarksF).1 rfl
-    · obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        final 0#u64 0#u64 arrive.RST
-      have hmarksF : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst final tos final.hop_limit :=
-        ⟨fun hc => (by rcases hc with hc | hc; exact absurd hc hncl; exact absurd hc hnli),
-          fun _ => ⟨htos, rfl⟩⟩
-      exact (hout.2 (by rintro ⟨_, h⟩; cases h) .None final tos final.hop_limit harr hmarksF).1 rfl
+    exact (hout.2 (by rintro ⟨_, h⟩; cases h) .None final harr).1 rfl
   refine ⟨back2 (some final), htake, ecount2, ?_, ?_⟩
   · rw [eread2]; simp
   · intro j hj

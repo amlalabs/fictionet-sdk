@@ -1,12 +1,12 @@
 import FictionetLayerTcpCounted.Tcp_arrive_slow
-import TcpWork.Calls.TcpTakeWithMtu
+import TcpWork.Calls.TcpTake
 import TcpWork.Calls.TcpReport
 import DatagramsWork.Lengths
 
 /-! # The work of `Tcp.arrive_slow`
 
 IPv6, a Congestion Experienced mark, a group address, an ICMP error or a
-probe: the segment taken (`take_with_mtu`), the error reported (`report`),
+probe: the segment taken (`take`), the error reported (`report`),
 or the clock stepped. `belowLen` is the length of the packet a segment
 arrives in (0 for an ICMP error or a probe). -/
 

@@ -163,7 +163,7 @@ private theorem prepare_closed_owing {cap : Nat} {q : List TcpProtoSpec.HostCall
       ready, .waits all⟩
   | @reply o chosen selected =>
     have queued' := queued.frame ready.owed ready.start ready.len
-    obtain ⟨_, _, _, -, same⟩ := queued'.item chosen.below chosen.read
+    obtain ⟨_, _, _, _, -, same⟩ := queued'.item chosen.below chosen.read
     obtain ⟨requested, request, -⟩ := send_of_owed_facts o
     have length_ : wireLen o = owedLen o := Library.ok_inj
       ((TcpEffect.owed_wire_len_eq o).symm.trans (owed_wire_len_owedLen o same.reset))

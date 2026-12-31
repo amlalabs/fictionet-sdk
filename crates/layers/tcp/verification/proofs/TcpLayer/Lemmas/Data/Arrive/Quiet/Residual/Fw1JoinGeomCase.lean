@@ -80,7 +80,7 @@ open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts)
 open TcpLayerTopCloseArrivePeerFin
   (open_data_state_ne open_data_state6 open_data_has_four_tuple open_data_sync_state
    open_data_open_with_state open_data_rowPhase open_data_ack_always_go
-   take_general_open_ticked take_general_open_ticked_closed arrivalClock_val)
+   take_general_open_ticked arrivalClock_val)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerStepClock (effNow)
 open TcpLayerTopRowRecovery (RowRecovery)

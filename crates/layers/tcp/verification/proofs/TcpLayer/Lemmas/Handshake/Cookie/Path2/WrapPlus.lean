@@ -31,10 +31,10 @@ theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : 
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after start : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow clock : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {traffic : U8}
     {cs : Nat → List (Inc Msg)}
     (out : SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
-      net bytes sy ce)
+      net bytes sy traffic)
     (records : RecordsInv deviceMtu laws after cs)
     (clockBefore : clock.val =
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -42,9 +42,10 @@ theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : 
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (publicRun : ∀ r final,
-      Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
+      TcpEffect.takeGeneral mem start net bytes sy traffic startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final ∧ TcpLayerTopJoin.RowsKept mem after sf) :
+        TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final ∧
+          TcpLayerTopJoin.RowsKept mem after sf fun _ => True) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
       (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
         TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))

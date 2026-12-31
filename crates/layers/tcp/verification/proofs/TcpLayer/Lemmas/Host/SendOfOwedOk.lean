@@ -26,7 +26,7 @@ import TcpLayer.Effect.Tcp.SynIgnoredAt
 import TcpLayer.Effect.Tcp.SynSourceUnspecified
 import TcpLayer.Effect.Tcp.SynsOf
 import TcpLayer.Effect.Tcp.ArriveReady
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.DestinationGroup
 import TcpLayer.Effect.Tcp.TransportNetwork
 
@@ -451,85 +451,6 @@ theorem arrive_discard_group_delivery_rfc {Message : Type} {mmsS : TcpProtoSpec.
     TcpProtoSpec.HostForm.evOk_ignored_group cs pre t a localAddress accepted
       (by rw [broadcast, group]; rfl)⟩
 
-/-- The layer's arrival of a unicast segment to a host address, at device
-MTU zero, is `take_with_ce` (`take` without a CE mark), answering `Done`. -/
-theorem arrive_unicast_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
-    (d : fictionet_interface_datagrams.Datagram (Slice U8))
-    (source destination : fictionet_core.addresses.Address)
-    (n : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
-    (ce : Bool)
-    (zero : s.device_mtu = 0#u32)
-    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
-      ok (source, destination))
-    (network : network_of source destination = ok (some n))
-    (group : (groupDelivery d || transportLocalGroup n) = false)
-    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
-    (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce) :
-    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) =
-      ((if ce then Tcp.take_with_ce mem s n bytes syns true now
-        else Tcp.take mem s n bytes syns now) >>= fun p => ok (.Done, p.2)) := by
-  have unicast : d.delivery = .Unicast := by
-    cases h : d.delivery <;> simp_all [groupDelivery]
-  have net := TcpEffect.network_of_addresses d addresses network
-  have source : source_syns d.source_class = ok syns := by
-    rw [TcpEffect.syns_of_eq] at readSyns
-    cases hc : d.source_class <;>
-      simp_all [TcpEffect.datagramSyns, source_syns]
-  show Tcp.arrive_ready
-    mem s now (.Upward (.Transport protocol d)) = _
-  have notGroup : TcpEffect.endpointsGroup d.endpoints = false := by
-    rw [endpoints_group_local n d addresses network]
-    simp_all [groupDelivery]
-  rw [TcpEffect.Tcp.arrive_ready_zero_eq mem s now _ zero]
-  simp only [unicast, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
-    net, source, datagram, bind_ok, TcpEffect.traffic_ce, readCe]
-  cases ce
-  · rw [TcpLayerTakeWithCe.take_with_ce_eq]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rfl
-  · simp only [↓reduceIte]
-    rfl
-
-/-- At device MTU zero, for a datagram the carrier delivered to this host
-alone, arrival hands its transport octets to the ordinary TCP receive path
-with the SYN and congestion decisions of its typed classes. -/
-theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
-    (d : fictionet_interface_datagrams.Datagram (Slice U8))
-    (source destination : fictionet_core.addresses.Address)
-    (n : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
-    (ce : Bool) (r : Arrived) (next : Tcp M Bf Rn Rw Ow)
-    (zero : s.device_mtu = 0#u32)
-    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
-      ok (source, destination))
-    (network : network_of source destination = ok (some n))
-    (group : (groupDelivery d || transportLocalGroup n) = false)
-    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
-    (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce)
-    (taken : (if ce then Tcp.take_with_ce mem s n bytes syns true now
-      else Tcp.take mem s n bytes syns now) = ok (r, next)) :
-    Tcp.arrive_ready mem s now (.Upward (.Transport protocol d)) = ok (.Done, next) := by
-  have unicast : d.delivery = .Unicast := by
-    cases h : d.delivery <;> simp_all [groupDelivery]
-  have net := TcpEffect.network_of_addresses d addresses network
-  have source : source_syns d.source_class = ok syns := by
-    rw [TcpEffect.syns_of_eq] at readSyns
-    cases hc : d.source_class <;>
-      simp_all [TcpEffect.datagramSyns, source_syns]
-  show Tcp.arrive_ready
-    mem s now (.Upward (.Transport protocol d)) = _
-  have notGroup : TcpEffect.endpointsGroup d.endpoints = false := by
-    rw [endpoints_group_local n d addresses network]
-    simp_all [groupDelivery]
-  rw [TcpEffect.Tcp.arrive_ready_zero_eq mem s now _ zero]
-  simp only [unicast, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
-    net, source, datagram, bind_ok, TcpEffect.traffic_ce, readCe]
-  cases ce
-  · rw [TcpLayerTakeWithCe.take_with_ce_eq]
-    simp only [Bool.false_eq_true, ↓reduceIte] at taken ⊢
-    rw [taken]; simp only [bind_ok, uncurry_apply_pair]
-  · simp only [↓reduceIte] at taken
-    rw [taken]; simp only [bind_ok, uncurry_apply_pair]
-
 theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
   unfold fictionet_interface_datagrams.length
   simp only [lift, bind_ok]
@@ -548,6 +469,5 @@ end room
 
 #print axioms arrive_discard_group
 #print axioms arrive_discard_group_rfc
-#print axioms arrive_take_unicast
 #print axioms syn_ignored_rfc
 end TcpLayerHost

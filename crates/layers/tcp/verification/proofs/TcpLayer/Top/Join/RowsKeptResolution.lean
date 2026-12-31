@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Top.Join.NamesKept
 import TcpLayer.Top.Join.ResolutionFailed
 import TcpLayer.Top.Join.RowsKeptHost
+import TcpLayer.Inv.OrphansShut
 
 /-! # A lookup that fails, and an output that waits for one, keep who holds each row -/
 
@@ -71,7 +72,7 @@ theorem RowsRel.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.deferred_chosen mem before now = ok after) :
     RowsRel mem (fun _ old row => SameHolder old row ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6)
       before after := by
-  have refl := fun (_ : Usize) (row : conn.Conn Bf Rn) => And.intro (SameHolder.refl row)
+  have refl := fun (_ : Usize) (row : conn.Conn Bf Rn) => And.intro (SameHolder.refl (opens := fun _ => False) row)
     (rfl : row.incarnation.wait_v6 = row.incarnation.wait_v6)
   rcases chosen with reset | ⟨i, row, selected, count, counted, inside, observed⟩
   · exact .of_rows refl (deferred_chosen_reset_frame mem before now reset run).1
@@ -101,36 +102,26 @@ theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
   held.trans ((RowsRel.of_deferred_chosen laws chosen run).mono fun _ _ _ step => step.1)
 
 /-- The output that waits for a lookup: its row gets the marker and is deferred. -/
-theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn Rw Ow} {now : U64} {token : U128}
+theorem RowsRel.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn Rw Ow} {now : U64} {token : U128}
     (chosen : before.prepared = .Reset ∨ ∃ i row, before.prepared = .Row i ∧ SlotSome mem before i row)
     (wait : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok marked)
-    (defer : (tcpTakes mem).LayerInst.deferred marked now = ok after) : HoldersKept mem before after := by
+    (defer : (tcpTakes mem).LayerInst.deferred marked now = ok after) :
+    RowsRel mem (fun _ old row => HeldAs old row ∧
+      TcpEffect.PairKept (fun _ => False) (TcpEffect.pairOf row) (TcpEffect.pairOf old)) before after := by
   change Tcp.deferred_chosen mem marked now = ok after at defer
-  rcases chosen with reset | ⟨i, row, selected, present⟩
-  · obtain rfl : marked = before :=
-      (Library.ok_inj ((TcpEffect.waiting_v6_reset mem reset token).symm.trans wait)).symm
-    exact ((RowsKept.refl _).of_deferred_chosen laws (.inl reset) defer).holders
-  · have found := present
-    obtain ⟨count, counted, inside, observed⟩ := found
-    obtain ⟨next, native, shape, sameCount, reads⟩ := TcpEffect.waiting_v6_row mem laws.rows before token selected observed
-    obtain rfl := Library.ok_inj (native.symm.trans wait)
-    have first : HoldersKept mem before next := by
-      refine ⟨fun j found slot => ?_, fun j found slot => ?_, sameCount⟩ <;>
-        obtain ⟨n, countedAt, below, read⟩ := slot <;> by_cases here : j = i
-      · subst here
-        rw [reads, ite_eq_left rfl] at read
-        obtain rfl := Option.some.inj (Library.ok_inj read)
-        exact ⟨row, present, .of_eq rfl⟩
-      · rw [reads, ite_eq_right here] at read
-        exact ⟨found, ⟨n, sameCount.symm.trans countedAt, below, read⟩, .of_eq rfl⟩
-      · subst here
-        obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans observed))
-        exact ⟨_, ⟨n, sameCount.trans countedAt, below, (reads _).trans (ite_eq_left rfl)⟩,
-          .of_eq rfl⟩
-      · exact ⟨found, ⟨n, sameCount.trans countedAt, below, ((reads j).trans (ite_eq_right here)).trans read⟩,
-          .of_eq rfl⟩
-    have still : next.prepared = .Row i := by rw [shape]; exact selected
-    exact first.trans ((RowsKept.refl _).of_deferred_chosen laws
-      (.inr ⟨i, _, still, count, sameCount.trans counted, inside, (reads i).trans (ite_eq_left rfl)⟩) defer).holders
+  have first := RowsRel.of_marked (R := fun old row => HeldAs old row ∧
+    TcpEffect.PairKept (fun _ => False) (TcpEffect.pairOf row) (TcpEffect.pairOf old)) laws
+    (fun row => ⟨.refl row, .refl _⟩) (fun _ => ⟨.of_eq rfl, .refl _⟩) wait
+  have still : marked.prepared = .Reset ∨ ∃ i row, marked.prepared = .Row i ∧ SlotSome mem marked i row := by
+    rcases chosen with reset | ⟨i, row, selected, present⟩
+    · obtain rfl := Library.ok_inj ((TcpEffect.waiting_v6_reset mem reset token).symm.trans wait)
+      exact .inl reset
+    · have ⟨_, _, _, observed⟩ := present
+      obtain ⟨_, native, shape, -⟩ := TcpEffect.waiting_v6_row mem laws.rows before token selected observed
+      obtain rfl := Library.ok_inj (native.symm.trans wait)
+      obtain ⟨row, slot, -⟩ := first.forth i row present
+      exact .inr ⟨i, row, by rw [shape]; exact selected, slot⟩
+  exact first.comp ((RowsKept.refl _).of_deferred_chosen laws still defer) fun _ _ _ _ early late =>
+    ⟨early.1.trans late.toHeldAs, late.pair.trans early.2 late.closed⟩
 
 end TcpLayerTopJoin

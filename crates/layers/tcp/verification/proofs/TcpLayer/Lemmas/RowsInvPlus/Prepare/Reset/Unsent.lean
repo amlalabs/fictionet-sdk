@@ -1,6 +1,7 @@
 import RfcFormTcpCalls.HostSackedSkip
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.ReplyTaken
+import TcpLayer.Lemmas.SegmentKept
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 
 /-! # The layer below refused the chosen owed reply -/
@@ -33,7 +34,7 @@ theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.down (.request rq), .unsent why]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧ LossesDue es ∧
-      SendsNoText es := by
+      SegmentKept mem s config key cookieKey deviceMtu l es := by
   intro r
   obtain ⟨ost, owes, -⟩ := H.host_queue.owed_match
   obtain ⟨entry, matched, -, first⟩ := chosen.entry H.host_queue owes
@@ -51,7 +52,8 @@ theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend
         (quiet_keeps_none (List.forall_mem_singleton.mpr (by cases entry <;> rfl))))
       fun _ _ => sizeRefusalOk_of_quiet (by cases entry <;> rfl))
   refine ⟨_, _, ?_, kept, atTime, onTime, by cases entry <;> simp [LossesDue, LossDue, replyUnsent],
-    by cases entry <;> rfl⟩
+    fun skips => skips.append H (by cases entry <;> rfl), fun _ => .of_noSyn (by cases entry <;> rfl),
+    fun _ => .of_noSyn (by cases entry <;> rfl)⟩
   exact (TcpEffect.Tcp.layer_unsent_not_row mem s now why (by simp [selected])).trans
     (TcpEffect.Tcp.unsent_chosen_reset selected take)
 

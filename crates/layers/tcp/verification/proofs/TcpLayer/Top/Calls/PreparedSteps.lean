@@ -43,7 +43,7 @@ theorem TcpRel.prepare_steps (before : TcpRel mem laws config key cookieKey devi
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timers.at)
   refine ⟨made, ?_, ?_, fun e member => ?_, timers.no_deferral⟩
-  · have ready := step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows cleared)
+  · have ready := step_base kept base (base.of_rowsKept after names rfl rows cleared)
     rw [List.map_nil, List.append_nil] at ready
     exact ready
   · rw [settle_clock_host kept.allowed.2]

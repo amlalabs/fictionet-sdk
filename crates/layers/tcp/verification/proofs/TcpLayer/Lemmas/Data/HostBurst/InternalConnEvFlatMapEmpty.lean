@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.LogOwes
 import RfcFormTcpCalls.OwedResets
 import TcpLayer.Inv.TopInv.OneWay
 import TcpLayer.Inv.TopInv.OpenedLog
@@ -79,8 +80,11 @@ theorem internalConnEv_time {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnE
   · rfl
 
 theorem internalConnEvs_owe_nothing {nm t : Nat} {es : List (CallsEv Msg)} (internal : ∀ e ∈ es, IsInternalConnEv nm t e) :
-    OwedResets es := fun e member => by
-  rcases internal e member with ⟨_, rfl, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+    QueuesResets es :=
+  ⟨fun e member => by rcases internal e member with ⟨_, rfl, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial,
+    List.all_eq_true.mpr fun e member => by
+      rcases internal e member with
+        ⟨_, rfl, -, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl⟩
 
 theorem internalConnEv_only_logged {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
     OnlyLogged (toHostLog [e]) := by

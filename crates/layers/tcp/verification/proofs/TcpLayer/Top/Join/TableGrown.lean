@@ -123,15 +123,19 @@ theorem OpenResolutionRelWithSettle.grown {log : List TcpSettleEv} {h : List Lay
     (grown : RowsGrown mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst s.rows rows added)
     (without : ∀ row ∈ added, RowWithoutMemory mem row) :
     OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu { s with rows } log h := by
-  obtain ⟨kept, hBase, inv, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
+  obtain ⟨kept, hBase, inv, named, waits, trace, agrees, accounted, held, lost, skips, leads⟩ := related
   obtain ⟨_, -, ⟨before, -⟩, -, -⟩ := inv.witness
   obtain ⟨forth, back⟩ := grown_slots laws (before.count_ok.imp fun _ found => found.1) grown
   have back i row slot := (back i row slot).imp_right fun member => (without row member).fresh (laws := laws)
   refine ⟨kept, hBase, top_grown inv grown without, named.grown (fun i member => ?_) forth fun i row slot =>
     (back i row slot).imp_right (.imp_left (·.unnumbered)), waits, trace, agrees, fun i row slot marked => ?_,
-    ⟨held.named, fun i row token slot live => ?_⟩, lost, skips⟩
+    ⟨held.named, fun i row token slot live => ?_⟩, lost, skips,
+    ⟨fun i j row owing _ slot four slot' owes => ?_, leads.syns⟩⟩
   · exact absurd (before.gen_mono i 0#u64 member).1 (by decide)
   · exact (back i row slot).elim (accounted i row · marked) fun fresh => absurd fresh.1.wait_v6 marked
   · exact (back i row slot).elim (held.marked i row token · live) fun fresh => absurd fresh.1.state live
+  · have before := (back i row slot).resolve_right fun fresh => by rw [fresh.1.state] at four; exact four
+    have before' := (back j owing slot').resolve_right fun fresh => by rw [fresh.1.reset] at owes; cases owes
+    exact leads.free before four before' owes
 
 end TcpLayerTopJoin

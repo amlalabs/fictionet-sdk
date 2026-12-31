@@ -29,7 +29,7 @@ theorem Tcp.report.work {M Bf Rn Rw Ow : Type}
     (hF : ∀ i row back,
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut self.rows i =
         ok (some row, back) → row.flight.len.val ≤ F) :
-    Bounded (Tcp.report memoryMemoryInst self e) (200 + n.val * 4 + F * 18) := by
+    Bounded (Tcp.report memoryMemoryInst self e) (200 + n.val * 5 + F * 18) := by
   have network := transport_network.work
   have icmp := icmp.Conn.icmp_error_with_quote.work
     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst

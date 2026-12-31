@@ -1,9 +1,12 @@
+import AddressOctets
+import RfcFormTcpReading
 import DatagramsInterface.Effect.Length
 import Library
 import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Top.CallForm.NetworkAddrs
 
 /-! # What TCP asks IP to carry for a reset it owes
 
@@ -12,6 +15,8 @@ addresses of the reset. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open fictionet_interface_datagrams (IpSend)
+open TcpLayerTop (localAddrOf remoteAddrOf)
+open TcpProtoSpec.HostCalls (tcpToAddr)
 
 set_option autoImplicit false
 
@@ -55,6 +60,27 @@ theorem OwedRequest.plain (asks : OwedRequest owed request) : request.initializi
   obtain ⟨⟨_, _⟩, -, asks⟩ := Library.bind_ok_inv asks
   obtain ⟨_, -, asks⟩ := Library.bind_ok_inv asks
   exact Library.ok_inj asks ▸ rfl
+
+/-- The request is TCP's own, on the way of the reply. -/
+theorem OwedRequest.fields (asks : OwedRequest owed request) :
+    tcpToAddr request.source = localAddrOf owed.ends.network ∧ tcpToAddr request.destination = remoteAddrOf owed.ends.network ∧
+      request.protocol = 6#u8 ∧ request.tos = owed.tos := by
+  have ends := asks.ends
+  unfold OwedRequest at asks
+  rw [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq] at asks
+  obtain ⟨⟨_, _⟩, -, asks⟩ := Library.bind_ok_inv asks
+  obtain ⟨_, -, asks⟩ := Library.bind_ok_inv asks
+  obtain rfl := Library.ok_inj asks
+  refine and_assoc.mp ⟨?_, by simp [PROTOCOL], rfl⟩
+  cases network : owed.ends.network <;> rw [network] at ends
+  · rw [TcpEffect.addresses_of_v4] at ends
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ends
+    exact ⟨by simp [tcpToAddr, localAddrOf, AddressOctets.u32_from_to],
+        by simp [tcpToAddr, remoteAddrOf, AddressOctets.u32_from_to]⟩
+  · rw [TcpEffect.addresses_of_v6] at ends
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ends
+    exact ⟨by simp [tcpToAddr, localAddrOf, AddressOctets.u128_from_to],
+        by simp [tcpToAddr, remoteAddrOf, AddressOctets.u128_from_to]⟩
 
 #print axioms OwedRequest.ends
 #print axioms OwedRequest.short

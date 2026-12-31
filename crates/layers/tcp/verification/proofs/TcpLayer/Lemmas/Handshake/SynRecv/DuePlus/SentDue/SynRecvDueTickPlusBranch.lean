@@ -456,7 +456,8 @@ theorem synRecv_due_tick_plus_branch
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
             (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
-            (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
+            (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => by
+              rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl)
             (quiet := fun e he => by
               obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
               exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)

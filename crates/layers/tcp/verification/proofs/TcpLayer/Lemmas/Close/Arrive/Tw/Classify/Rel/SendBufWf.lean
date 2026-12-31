@@ -631,7 +631,7 @@ accepted, processed segment: CE on an ECN row, no RST, acceptable, action `.proc
 def twCeHon {Bf Rn : Type} (row : conn.Conn Bf Rn)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (segSpec : TcpProtoSpec.Segment)
     (act : RxAction) : Bool :=
-  dgCeBit dg && !segSpec.header.flags.rst && (match row.agreed.ecn with | .On => true | .Off => false) &&
+  TcpEffect.ceOf dg.traffic_class && !segSpec.header.flags.rst && (match row.agreed.ecn with | .On => true | .Off => false) &&
     (act == .process) && twInWin row segSpec
 
 def twPawsBool {Bf Rn : Type} (c1 : conn.Conn Bf Rn) (seg : arrive.Seg) : Bool :=

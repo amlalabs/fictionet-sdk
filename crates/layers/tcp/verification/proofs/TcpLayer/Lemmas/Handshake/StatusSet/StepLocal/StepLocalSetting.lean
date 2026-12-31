@@ -107,11 +107,11 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads_eq : row'.settings.offer_timestamps = row.settings.offer_timestamps ∧
       row'.settings.challenge_limit = row.settings.challenge_limit ∧
       row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms ∧
-      row'.settings.fin_timeout_ms = row.settings.fin_timeout_ms)
+      row'.settings.fin_timeout_ms = row.settings.fin_timeout_ms ∧
+      row'.settings.listener_tos = row.settings.listener_tos)
     (hretry : row'.retrans.retry_since = row.retrans.retry_since)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now

@@ -425,7 +425,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
     (advanced : start.clock.val ≤ host.clock.val)
     (recent : host.clock.val = (tcpHostForm config.receive_bytes deviceMtu tcpKey (tcpCookieTags cookieKey)).latest lf)
     (ordered : NonDecreasing lf)
-    (dated : OwedResets l → OwedResets lf)
+    (owes : LogOwes l → LogOwes lf)
     (timestamp : ∀ e ∈ toHostLog lf, ∀ t, e.time = some t → t ≤ host.clock.val)
     (belowFar : host.clock.val < seq.FAR.val)
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after lf
@@ -487,7 +487,7 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
-    (acceptedHold : EcnHoldClock accepted host.clock) :
+    (acceptedHold : EcnHoldClock accepted host.clock) (apart : NoneOwed l (endsToPair accepted.ends)) :
     ClockInv mem laws config tcpKey cookieKey deviceMtu final
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) := by
@@ -507,7 +507,12 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
     TcpLayerTopTimersTickShared.nonDecreasing_append_list before.non_decreasing
       (fun e member t time => (TcpLayerTopCloseLog.time_le_latest _ _ l e member t time).trans oldTime)
       (fun _ member => handoffEvents_time member)
-  refine handoff_clock_inv run before hostStep sameRows advanced recent ordered (by owed_resets_kept) ?_
+  have owes : LogOwes l → LogOwes (l ++ events) := fun kept => by
+    simpa [events, handoffEvents] using ((kept.append (.of_none rfl)).opened (nm := slotRecordId listener next)
+      (x := ⟨some (endsToPair accepted.ends), none, .entry (.received rx more)⟩) rfl
+      (apart.quiet (e := .host (.conn (slotRecordId donor previous) (closeTag rx.t .handOff))) fun _ => rfl)).append
+      (.of_none (es := [.queueReport (slotRecordId donor previous) rx.t .closedNormally]) rfl)
+  refine handoff_clock_inv run before hostStep sameRows advanced recent ordered owes ?_
     belowFar donorFacts acceptedNow acceptedHold
   intro e member t timestamp
   rw [toHostLog_append] at member

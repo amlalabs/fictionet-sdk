@@ -431,7 +431,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address) (diffserv : Nat)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx}
     {offer : Nat → List (Option Bool)} {handed : Bool}
@@ -450,14 +450,14 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
-    (hlocal : ({ localAddress := toAddr dst, ipOptions := [] } : RecvMore).localAddress =
+    (hlocal : ({ localAddress := toAddr dst, ipOptions := [], diffserv := diffserv } : RecvMore).localAddress =
       (netSwap (TcpSegmentRfc.netOf net)).localAddress)
     (hret : x.arrival.returnRoute.isSome → ([] : List (Nat × List UInt8)).any ipOptionUnderstood)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x) :
-    ∃ rsE : List (Entry Msg), FinAckedLog deviceMtu rb key net dst inc x rsE offer handed (inc.own.any Ev.isRebuilt) := by
+    ∃ rsE : List (Entry Msg), FinAckedLog deviceMtu rb key net dst diffserv inc x rsE offer handed (inc.own.any Ev.isRebuilt) := by
   let net' := netSwap (TcpSegmentRfc.netOf net)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := diffserv }
   let tr := entries inc.log
   let optRtt := witnessOptRtt inc.agreed tr x
   let optCong := witnessOptCong inc.agreed tr x

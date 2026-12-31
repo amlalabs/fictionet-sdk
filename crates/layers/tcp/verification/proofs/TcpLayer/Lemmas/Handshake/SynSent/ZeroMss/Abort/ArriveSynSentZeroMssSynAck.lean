@@ -1,5 +1,4 @@
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
-import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -28,7 +27,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
@@ -138,13 +137,12 @@ theorem arrive_synSent_zeroMss_synAck_taken
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded) :
+      SynSentZeroSynAckGuard laws s
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded)
+    (stampsOff : row.agreed.stamps = .Off) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp))
-  intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
+  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
+  intro proto dg src dst net bytes sy traffic base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, network, data, decode, syns, ignore, find, slot, _⟩ := selected
@@ -231,7 +229,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
           ceHonored := false
           queued := ((receiveState inc.agreed inc.proto).map (·.queued)).getD []
           rstEcho := if spec.header.flags.rst then (spec.tsValues.map (·.2)).head? else none } }
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
@@ -403,7 +401,8 @@ theorem arrive_synSent_zeroMss_synAck_taken
     rw [twFar] at flag
     cases flag
   have room : base.owed_len.val < ((owedLaw laws).view base.owed).length := by
-    cases ce
+    split at baseObservation
+    · exact baseObservation.1 ▸ originalRoom
     · have eq := baseObservation.1.1
       have owedEq : base.owed = s.owed :=
         (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
@@ -411,18 +410,15 @@ theorem arrive_synSent_zeroMss_synAck_taken
         (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
       rw [owedEq, lenEq]
       exact originalRoom
-    · have eq := baseObservation.1
-      subst base
-      exact originalRoom
   have geometry := baseRel.clock_inv
-  obtain ⟨after, closed, rowsFinal, ends, present, ecr, tos, hop, item, closedRun, _, take, frame,
-    count, atRow, other, ⟨cap, len, older, queuedItem⟩, endRead, _, resetMarks, itemEnds,
+  obtain ⟨after, closed, rowsFinal, ends, present, ecr, item, closedRun, _, take, frame,
+    count, atRow, other, ⟨cap, len, older, queuedItem⟩, endRead, _, itemEnds,
     itemTos, itemHop, itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_synAck
-      mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state sent
+      (mtu := deviceMtu) mem laws base net bytes sy traffic effective decode segment notIgnored nativeFind slot state sent
       clockAtMax oldClock quietAtClock far unaLimit una ackSet noRst synSet acceptableAt
       (zeroAt nativeClock true)
-      geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
+      geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room stampsOff
   -- The reset row.
   let replyRow : conn.Conn Bf Rn := { row with now := nativeClock, owes := true }
   have replyNotSynRecv : replyRow.state ≠ .SynReceived := by
@@ -436,14 +432,13 @@ theorem arrive_synSent_zeroMss_synAck_taken
     replyRow replyNotSynRecv (congrArg TcpLayerReset.closeReport state)
   have closedEq : closed = resetRow replyRow cm := TcpLayerArrive.ok_inj (closedRun.symm.trans resetRun)
   subst closedEq
-  obtain ⟨tosZero, hopNone⟩ := resetMarks.1 (Or.inl rfl)
   have endMatch : ends = row.ends :=
     TcpLayerArrive.ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork
       sourceEq.symm destEq.symm))
   let hold := rstHeld inc.agreed (inc.proto ++ [.received x])
-  let more : SendMore := { rstMore inc x m with diffserv := 0 }
-  have itemMatches := owedItem_rstTx_closed item x m t present ecr hold matched fourTuple pairNetwork
-    ackOn (itemEnds.trans endMatch) (itemTos.trans tosZero) (itemHop.trans hopNone) itemPresent
+  let more : SendMore := rstMore inc x m
+  have itemMatches := owedItem_rstTx_ack item x m t present ecr hold matched fourTuple pairNetwork
+    ackOn (itemEnds.trans endMatch) itemTos itemHop itemPresent
     itemStamp itemEcho (by rw [itemSeq]; exact hackX) itemAck itemFlags ports.1 ports.2.1
   have stampEcho : x.seg.header.flags.ack = false → ∀ e, rstStamp present ecr = some e →
       e ∈ x.seg.tsValues.map (·.1) := fun hack => by rw [ackOn] at hack; cases hack
@@ -697,9 +692,11 @@ theorem arrive_synSent_zeroMss_synAck
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded) :
+      SynSentZeroSynAckGuard laws s
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded)
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
-  (arrive_synSent_zeroMss_synAck_taken rel target state sent quiet hpath controls).toArriveObl
+  (arrive_synSent_zeroMss_synAck_taken rel target state sent quiet hpath controls stampsOff).toArriveObl
 
 #print axioms arrive_synSent_zeroMss_synAck
 

@@ -56,7 +56,7 @@ theorem tcp_with_device_mtu_self {s : Tcp M Bf Rn Rw Ow} {mtu : U32}
     (h : s.device_mtu = mtu) : { s with device_mtu := mtu } = s := by
   cases s; cases h; rfl
 
-/-- Exact field frame of `Tcp.set_device_mtu`: `device_mtu` becomes `newMtu`, all 19 other fields stay unchanged. -/
+/-- Exact field frame of `Tcp.set_device_mtu`: `device_mtu` becomes `newMtu`, all 18 other fields stay unchanged. -/
 theorem tcp_set_device_mtu_frame {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32}
     (run : Tcp.set_device_mtu mem s newMtu = ok s') :
     s'.device_mtu = newMtu ∧ s'.rows = s.rows ∧ s'.generation = s.generation ∧ s'.turn = s.turn ∧
@@ -64,9 +64,9 @@ theorem tcp_set_device_mtu_frame {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32}
     s'.advice_owed = s.advice_owed ∧ s'.too_big = s.too_big ∧ s'.deferred_mask = s.deferred_mask ∧
     s'.deferred_at = s.deferred_at ∧ s'.clock = s.clock ∧ s'.flows = s.flows ∧ s'.owed = s.owed ∧
     s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧ s'.key = s.key ∧
-    s'.cookies = s.cookies ∧ s'.cookie_sent_at = s.cookie_sent_at ∧ s'.cookie_ack_mtu = s.cookie_ack_mtu := by
+    s'.cookies = s.cookies ∧ s'.cookie_sent_at = s.cookie_sent_at := by
   rw [tcp_set_device_mtu_eq] at run; subst run
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Tcp.set_device_mtu` preserves every seated slot and its row verbatim. -/
 theorem tcp_set_device_mtu_slotSome_iff {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32}
@@ -375,7 +375,7 @@ structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
     (curMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq : s.key = key
   non_decreasing : NonDecreasing l
-  owed_resets : OwedResets l
+  log_owes : LogOwes l
   clock_eq : s.clock.val = (tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)).latest l
   host_time_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos : 0 < ((owedLaw laws).view s.owed).length
@@ -391,7 +391,6 @@ structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   row_fresh_isn : ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
   clock_lt_far : s.clock.val < seq.FAR.val
   cookie_key_sync : s.cookies = tcpCodecs cookieKey
-  cookie_ack_mtu_zero : s.cookie_ack_mtu = 0#u32
   device_mtu_eq : s.device_mtu = curMtu
   device_mtu_range : ValidDeviceMtu curMtu
 

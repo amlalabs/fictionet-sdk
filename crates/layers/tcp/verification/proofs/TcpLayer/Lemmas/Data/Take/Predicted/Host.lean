@@ -44,13 +44,13 @@ import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 ESTABLISHED row: it reads the header words itself, copies the payload into
 the ring's free room while it folds the octets into the checksum, and writes
 the row only when the checksum checks. Every other segment goes to
-`take_general`, which decodes the octets, ticks the row and hands the
+`takeGeneral`, which decodes the octets, ticks the row and hands the
 segment to `Conn::arrive_open`.
 
 * `tick_row_for_take_lag`: `tick_row_for_take` on an ESTABLISHED row with
   no timer due at the call's clock and no TIME-WAIT expiry pending moves the
   row's clock to the call's and writes it back.
-* `take_general_open_run`: what `take_general` answers for a decoded
+* `take_general_open_run`: what `takeGeneral` answers for a decoded
   segment that selects such a row and that `arrive_open_with` hands to
   `arrive_open` comes from `arrive_open`'s run on the row at the call's
   clock: with no reply, the row it answers is written back and the host owes
@@ -127,16 +127,17 @@ theorem tick_row_for_take_lag
   simpa only [Bool.or_comm] using
     TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem s at_ now1 row back hmut_r quiet unsaturated live
 
-/-- `take_general` on a decoded segment without SYN or SACK blocks that
+/-- `takeGeneral` on a decoded segment without SYN or SACK blocks that
 selects an ESTABLISHED row with no timer due and no TIME-WAIT expiry pending,
 at the host's clock, without a CE mark: its answer comes from `arrive_open`
 on the row at the call's clock. With no reply, that row,
 with `start_wait` run on it, is written back, the arrival is the row's, and the host owes reports when the row did or does,
 and negative advice when the row did. -/
-theorem take_general_open_run
+theorem take_general_open_run {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (now1 : U64) (d : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (sy : Syns) (traffic : U8)
+    (unmarked : TcpEffect.ceOf traffic = false) (now1 : U64) (d : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (at_ : Usize) (row : conn.Conn Bf Rn) (arr : Arrived) (sg : Tcp M Bf Rn Rw Ow)
     (hclk : s1.clock = now1)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
@@ -147,7 +148,7 @@ theorem take_general_open_run
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
     (hfar : row.tw_at_far = false)
     (hsack : d.options.sack_len = 0#u8)
-    (htg : Tcp.take_general mem s1 net bytes sy false now1 = ok (arr, sg)) :
+    (htg : TcpEffect.takeGeneral mem s1 net bytes sy traffic now1 mtu = ok (arr, sg)) :
     ∃ rep X, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -180,16 +181,15 @@ theorem take_general_open_run
     (by rw [hc1st]; trivial)
   obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
   rw [hread2at] at hrow_r; obtain rfl := ok_inj hrow_r
-  have notSynSent : c1.state ≠ .SynSent := by rw [hc1st]; exact conn.State.noConfusion
-  have hopening := TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ c1 back2 seg d.options.mss hmut_r
-    (by rw [hc1st]; exact conn.State.noConfusion) (by rw [hc1st]; exact conn.State.noConfusion)
-    notSynSent
+  have hopening := TcpEffect.syn_would_owe_reset_quiet mem seg d.options.mss net mtu (host := s2) hread2at
+      (by rw [show c1.incarnation.state = _ from hc1st]; exact conn.State.noConfusion)
+    (by rw [show c1.incarnation.state = _ from hc1st]; exact conn.State.noConfusion)
   have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk
   have hign : syn_ignored seg.flags sy net = ok false := by
     simp only [TcpEffect.syn_ignored_eq]
     rw [hsyn, bind_ok]; rfl
-  -- `arrive_row_with` hands the segment to `arrive_open`
+  -- `arrive_row_with_mtu` hands the segment to `arrive_open`
   obtain ⟨ends, hends, -, -⟩ := TcpLayerTopDataTake.ends_of_spec net d.fields.source_port
     d.fields.destination_port
   have hrt : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -203,10 +203,10 @@ theorem take_general_open_run
       · simp only [h, ↓reduceIte]; exact Nat.lt_irrefl _
       · simp only [h, ↓reduceIte, not_false_eq_true]
     simp only [hq1, Bool.false_eq_true, ↓reduceIte, hng]
-  have hrw : ∀ key micros, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrw : ∀ key micros, arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 key micros d seg bytes net
-      d.fields.source_port d.fields.destination_port false (TcpEffect.rowSynOffer c1 seg) now1 =
+      d.fields.source_port d.fields.destination_port false (TcpEffect.rowSynOffer c1 seg) now1 mtu =
         TcpEffect.thenWaits (arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes) := by
@@ -219,11 +219,11 @@ theorem take_general_open_run
           rw [show c1.incarnation.state = .Established from hc1st]
           exact conn.State.noConfusion))]
     simp [hsack]
-  -- read the run of `take_general`
+  -- read the run of `takeGeneral`
   have hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
       ok (some c1, back2) := hmut_r
   have selectedHandoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
-    d.fields.source_port d.fields.destination_port seg d.options.mss 0#u32 c1 hread2at
+    d.fields.source_port d.fields.destination_port seg d.options.mss mtu c1 hread2at
     (by rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion)
   clear_value s2
   cases TcpLayerTakeGeneral.to_run mem htg with
@@ -275,7 +275,7 @@ theorem take_general_open_run
           cases h1
           have notListening : c1.incarnation.state ≠ .Listen := fun listens => nomatch hc1st.symm.trans listens
           obtain rfl := ok_inj ((TcpEffect.settle_taken_syn_same (.inl notListening)).symm.trans settle)
-          rw [TcpLayerTakeGeneral.arrive_row_with_mtu_zero, hrw] at arrived
+          rw [unmarked, hrw] at arrived
           obtain ⟨X, opened, rfl⟩ := TcpEffect.thenWaits_inv arrived
           refine ⟨reply, X, opened, fun hnone => ?_⟩
           subst hnone

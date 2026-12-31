@@ -13,7 +13,7 @@ import TcpLayer.Top.Join.RowsKeptHost
 /-! # The rows over the general receive path
 
 A tick, the seat of a cookie's connection and the end of a TIME-WAIT go before the segment, and then one row takes it
-(`TransportSteps`). -/
+(`ArriveSteps`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTakeGeneral
@@ -23,26 +23,43 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {alone : Prop} {key : Array U8 32#usize} {micros now : U64}
-  {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {origin before after : Tcp M Bf Rn Rw Ow}
+  {alone : Prop} {key : Array U8 32#usize} {micros now : U64} {At : Usize → Prop} {opens : conn.Ends → Prop}
+  {Ready Taken : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {origin before after : Tcp M Bf Rn Rw Ow}
 
-namespace TransportSteps
+namespace SegmentSteps
 
-private theorem rows_of_owe_with_ts {ends : conn.Ends} {reply : arrive.Reply} {tos : U8} {hop : Option U8}
+theorem rows_of_owe_with_ts {ends : conn.Ends} {reply : arrive.Reply} {tos : U8} {hop : Option U8}
     {present : Bool} {value echo : U32}
     (run : Tcp.owe_with_ts mem before ends reply tos hop present value echo = ok after) : after.rows = before.rows := by
   obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem run
   rfl
 
-private theorem rows_of_cookie_overflow {network : fictionet_proto_tcp.segment.Network}
+theorem rows_of_cookie_overflow {network : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {mtu : U32} {out : Option Arrived}
     (run : cookie.Tcp.cookie_overflow mem before network decoded seg now mtu = ok (out, after)) :
     after.rows = before.rows := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem before network decoded seg now mtu _).mp run with
-  | queued _ _ _ _ _ _ _ queue | full _ _ _ _ _ _ _ queue =>
+  | queued _ _ _ _ _ _ _ _ queue | full _ _ _ _ _ _ _ _ queue =>
     cases (TcpEffect.queue_owed_effect mem _ _ _).mp queue
     all_goals rfl
   | _ => rfl
+
+/-- A segment for which there is no row leaves the rows. -/
+theorem rows_of_found {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns} {traffic : U8} {mtu : U32}
+    {look : Result (Option Usize)} {out : Arrived}
+    (run : Found mem before network bytes decoded seg syns traffic now mtu look out after) :
+    after.rows = before.rows ∨ ∃ i, look = ok (some i) := by
+  cases run with
+  | untaken _ overflow | cookie _ overflow => exact .inl (rows_of_cookie_overflow overflow)
+  | closed _ overflow _ _ _ _ owe => exact .inl ((rows_of_owe_with_ts owe).trans (rows_of_cookie_overflow overflow))
+  | row find | moved find | gone find | goneCookie find | goneClosed find => exact .inr ⟨_, find⟩
+
+/-- The row at `at_` listens, and the ACK `seg` confirms a cookie of the pair `ends`. -/
+def Confirms (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (ends : conn.Ends) (seg : arrive.Seg)
+    (now : U64) : Prop :=
+  ∃ row token, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) ∧
+    row.incarnation.state = .Listen ∧ cookie.Tcp.cookie_of mem s ends seg now = ok (some token)
 
 private theorem tick_shows {at_ : Usize} {closed : Bool} (run : Tcp.tick_row_for_take mem before at_ now = ok (closed, after)) :
     (after.key, after.micros) = (before.key, before.micros) := by
@@ -58,30 +75,37 @@ private theorem hand_shows {i : Usize} {listener : Option Usize} {floor : Option
     (run : HandOff mem before i listener after floor) : (after.key, after.micros) = (before.key, before.micros) := by
   cases run <;> rfl
 
-private theorem confirm_cookie (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
+/-- A listener that takes the connection of a cookie opens the pair of the segment. -/
+theorem confirm_cookie (steps : SegmentSteps mem alone key micros now At opens Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
     {network : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {syns : Syns} {mtu : U32} (key : alone → before.cookies = none)
-    (held : RowsRel mem (fun _ => Ready) origin before)
+    {seg : arrive.Seg} {syns : Syns} {mtu : U32} (bare : alone → before.cookies = none)
+    (pair : ∀ {ends}, ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends →
+      Confirms mem before i ends seg now → opens ends) (held : RowsRel mem Ready origin before)
+    (at_ : ∀ {row}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i = ok (some row) →
+      row.incarnation.state = .SynReceived → At i)
     (run : cookie.Tcp.confirm_cookie mem before i network decoded seg syns now mtu = ok after) :
-    RowsRel mem (fun _ => Ready) origin after := by
+    RowsRel mem Ready origin after := by
   cases (TcpEffect.open_cookie_listener_effect mem before i network decoded seg syns now mtu after).mp run with
   | vacant _ _ _ _ _ _ _ _ read => exact steps.rows held (laws.keep_vacant_row before.rows i _ read)
-  | seated cookies _ slot state _ _ _ _ read accept _ seat _ =>
+  | seated cookies _ slot state ends cookie _ _ read accept _ seat _ =>
     obtain ⟨_, _, seen, edit⟩ := laws.rows.1 before.rows i
     obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans read))
     obtain rfl := Option.some.inj (Library.ok_inj (seen.symm.trans slot))
-    have accepted := TcpEffect.accept_syn_with_mtu_waiter accept state
-    obtain ⟨-, opening, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_same_waiter accept
-    have seated := TcpEffect.seat_iss_waiter seat due
+    obtain ⟨-, opening, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_named accept
+    have accepted := (TcpEffect.accept_syn_with_mtu_waiter accept state).mono fun _ is =>
+      is ▸ pair ends ⟨_, _, slot, state, cookie⟩
+    have seated := (TcpEffect.seat_iss_waiter seat due).mono (more := opens) fun _ => False.elim
     refine steps.toRowSteps.write laws held read rfl
-      (steps.seated (fun one => nomatch (key one).symm.trans cookies) (.of_waiter (seated.trans (.trans ?_ accepted))) state ?_)
-    · exact TcpEffect.Keeps.of_opening rfl rfl rfl (.inr opening)
+      (steps.seated (fun one => nomatch (bare one).symm.trans cookies)
+          (at_ (((laws.rows.2.1 _ _ _ _ read _).2 i).trans (ite_eq_left rfl)) ?received)
+        (.of_waiter (seated.trans (.trans ?announced accepted))) state ?received)
     · cases (TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp seat <;> exact opening
+    · exact TcpEffect.Keeps.of_opening rfl rfl rfl (.inr opening)
   | _ => exact held
 
-private theorem hand_off (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
-    {listener : Option Usize} {floor : Option U64} (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : HandOff mem before i listener after floor) : RowsRel mem (fun _ => Ready) origin after := by
+theorem hand_off (steps : SegmentSteps mem alone key micros now At opens Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
+    {listener : Option Usize} {floor : Option U64} (held : RowsRel mem Ready origin before)
+    (run : HandOff mem before i listener after floor) : RowsRel mem Ready origin after := by
   cases run with
   | none => exact held
   | vacant _ read => exact steps.rows held (laws.keep_vacant_row before.rows i _ read)
@@ -90,15 +114,142 @@ private theorem hand_off (steps : TransportSteps mem alone key micros now Ready 
     have kept : SameHolder row next := .of_waiter (TcpEffect.close_row_of ended rfl rfl rfl)
     rw [TcpEffect.close_row_eq] at ended
     obtain rfl := Library.ok_inj ended
-    exact steps.toRowSteps.write laws held read rfl (steps.ended kept rfl)
+    exact steps.toRowSteps.write laws held read rfl (steps.ended kept rfl rfl)
 
-theorem tick_row (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem) {at_ : Usize}
-    {closed : Bool} (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : Tcp.tick_row_for_take mem before at_ now = ok (closed, after)) : RowsRel mem (fun _ => Ready) origin after := by
+/-- The row that takes the segment opens its pair only for a SYN. -/
+theorem arrive_at (steps : SegmentSteps mem alone key micros now At opens Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
+    (at_ : At i)
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {traffic : U8} {mtu : U32} {tw : Bool} {floor : Option U64} (ticked : alone → TickedAt mem before i now)
+    (shown : (before.key, before.micros) = (key, micros))
+    (pair : ∀ {ends}, ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends →
+      TcpEffect.AsksToOpen seg.flags → opens ends) (held : RowsRel mem Ready origin before)
+    (run : Arrive mem before i network bytes decoded seg traffic now mtu tw floor after) :
+    RowsRel mem Taken origin after := by
+  cases run with
+  | vacant read => exact taken_rows (steps.none_taken held) (laws.keep_vacant_row before.rows i _ read)
+  | @live row _ last back _ _ _ _ _ read take settle _ owed =>
+    have kept := TcpEffect.arrive_row_with_mtu_waiter_of_states
+      (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter) TcpEffect.arrive_open_with_waiter pair take
+    have first (one : alone) := ticked one row (read_of_select laws read)
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj shown
+    have written : RowsRel mem Taken origin
+        (if last.reports.pending then {before with rows := back (some last), reports_owed := true}
+          else {before with rows := back (some last)}) := by
+      split <;> exact steps.write laws held read rfl
+        (steps.segment at_ (.of_waiter (((TcpEffect.settle_taken_syn_waiter settle).mono fun _ => False.elim).trans
+            kept)) first take settle)
+    cases owed with
+    | none => exact written
+    | reset _ _ owe => exact taken_rows written (rows_of_owe_with_ts owe)
+
+/-- The place `j` that the segment comes to once the timers of the row found at `i` ran, and closed it if `closed`. -/
+def Lands (mem : memory.Memory M Bf Rn Rw Ow) (ticked : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (closed : Bool) (i j : Usize) : Prop :=
+  closed = false ∧ j = i ∨ closed = true ∧
+    Tcp.find_for mem ticked network decoded.fields.source_port decoded.fields.destination_port = ok (some j)
+
+/-- A TIME-WAIT that hands its place over is CLOSED after the segment. -/
+private theorem closed_handed (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i j at_ : Usize} {floor next : Option U64}
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {traffic : U8} {mtu : U32} {tw : Bool} (hand : HandOff mem before i (some j) h floor)
+    (take : Arrive mem h at_ network bytes decoded seg traffic now mtu tw next after) {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem after i row) : row.incarnation.state = .Closed := by
+  obtain ⟨old, there, kept⟩ := (ArriveSteps.holders.toSegmentSteps.arrive_at laws (At := fun _ => True) (opens := fun _ => True)
+    trivial nofun rfl (fun _ _ => trivial) (RowsKept.refl h) take).back i row slot
+  refine kept.closed ?_
+  cases hand with
+  | vacant _ read =>
+    obtain ⟨_, _, _, seen⟩ := there
+    obtain ⟨_, _, vacant, edit⟩ := laws.rows.1 before.rows i
+    obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans read))
+    rw [laws.rows.2.2.2 _ _ _ read] at seen
+    cases Library.ok_inj (seen.symm.trans vacant)
+  | none hand => cases hand
+  | live _ read ended =>
+    rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq] at ended
+    rw [((slot_write laws read rfl).2.1 _ there).1, ← Library.ok_inj ended]
+
+/-- A take that finds a row ticks it first. Then the row takes the segment, or the one found when the timers closed it. A
+TIME-WAIT hands the segment to the listener found, and closes. -/
+theorem since_tick {Ready Taken : Usize → Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+    (steps : ∀ at_, SegmentSteps mem alone key micros now (· = at_) opens (Ready at_) (Taken at_)) (laws : TcpStorageLaws mem)
+        {i : Usize}
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
+    {traffic : U8} {mtu : U32} {out : Arrived}
+    (one : alone → Alone mem before network decoded.fields.source_port decoded.fields.destination_port (ok (some i)))
+    (shown : (before.key, before.micros) = (key, micros))
+    (asks : ∀ {ends}, ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends →
+      TcpEffect.AsksToOpen seg.flags → opens ends)
+    (confirms : ∀ {closed ticked at_ ends}, Tcp.tick_row_for_take mem before i now = ok (closed, ticked) →
+      Lands mem ticked network decoded closed i at_ →
+      ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends →
+      Confirms mem ticked at_ ends seg now → opens ends)
+    (run : Found mem before network bytes decoded seg syns traffic now mtu (ok (some i)) out after) :
+    ∃ closed ticked, Tcp.tick_row_for_take mem before i now = ok (closed, ticked) ∧ (after.rows = ticked.rows ∨
+      ∃ j at_, Lands mem ticked network decoded closed i j ∧ RowsRel mem (Taken at_) ticked after ∧
+        (at_ = j ∨ ∀ row, SlotSome mem after j row → row.incarnation.state = .Closed)) := by
+  have start (j : Usize) (at_ : Tcp M Bf Rn Rw Ow) : RowsRel mem (Ready j) at_ at_ := .of_rows (steps j).refl rfl
+  have arrived {closed ticked confirmed} {j : Usize} (tick : Tcp.tick_row_for_take mem before i now = ok (closed, ticked))
+      (lands : Lands mem ticked network decoded closed i j) (first : alone → TickedAt mem ticked j now)
+      (confirm : cookie.Tcp.confirm_cookie mem ticked j network decoded seg syns now mtu = ok confirmed)
+      (arrival : AtRow mem confirmed j network bytes decoded seg traffic now mtu out after) :
+      ∃ j at_, Lands mem ticked network decoded closed i j ∧ RowsRel mem (Taken at_) ticked after ∧
+        (at_ = j ∨ ∀ row, SlotSome mem after j row → row.incarnation.state = .Closed) := by
+    have bare (one' : alone) : ticked.cookies = none :=
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).trans (one one').key
+    have first (one' : alone) : TickedAt mem confirmed j now :=
+      Library.ok_inj ((TcpEffect.open_cookie_listener_no_key mem ticked j network decoded seg syns now mtu (bare one')).symm.trans
+        confirm) ▸ first one'
+    have shown : (confirmed.key, confirmed.micros) = (key, micros) :=
+      (confirm_shows confirm).trans ((tick_shows tick).trans shown)
+    cases arrival with
+    | refused | refusedSyn =>
+      exact ⟨j, j, lands, (steps j).none_taken
+        ((steps j).confirm_cookie laws bare (confirms tick lands) (start j _) (fun _ _ => rfl) confirm), .inl rfl⟩
+    | @taken _ handed _ _ _ _ handoff _ _ hand take =>
+      have first (one' : alone) := (first one').of_hand laws handoff hand
+      -- A row that took the connection of a cookie is not in TIME-WAIT, so it does not hand its place over.
+      have ready := (steps (handoffSlot handed j)).confirm_cookie laws bare (confirms tick lands) (start _ _) (fun read state => by
+        rw [TcpEffect.time_wait_handoff_non_tw_eq mem _ _ _ _ _ _ _ _ _ read (by rw [state]; nofun)] at handoff
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj handoff
+        rfl) confirm
+      refine ⟨j, _, lands, (steps _).arrive_at laws rfl first ((hand_shows hand).trans shown) asks
+        ((steps _).hand_off laws ready hand) take, ?_⟩
+      cases handed with
+      | none => exact .inl rfl
+      | some => exact .inr fun _ => closed_handed laws hand take
+  cases run with
+  | untaken find | cookie find | closed find => cases Library.ok_inj find
+  | row find tick confirm arrival =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    exact ⟨_, _, tick, .inr (arrived tick (.inl ⟨rfl, rfl⟩) (fun _ => .of_tick laws tick) confirm arrival)⟩
+  | moved find tick again confirm arrival =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    exact ⟨_, _, tick, .inr (arrived tick (.inr ⟨rfl, again⟩) (fun one' => .of_again laws (one one') tick again)
+      confirm arrival)⟩
+  | gone find tick _ overflow | goneCookie find tick _ overflow =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    exact ⟨_, _, tick, .inl (rows_of_cookie_overflow overflow)⟩
+  | goneClosed find tick _ overflow _ _ _ _ _ owe =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    exact ⟨_, _, tick, .inl ((rows_of_owe_with_ts owe).trans (rows_of_cookie_overflow overflow))⟩
+
+end SegmentSteps
+
+namespace TransportSteps
+
+open SegmentSteps (taken_rows)
+
+theorem tick_row (steps : TransportSteps mem alone key micros now Ready Taken At opens) (laws : TcpStorageLaws mem) {at_ : Usize}
+    {closed : Bool} (held : RowsRel mem Ready origin before)
+    (run : Tcp.tick_row_for_take mem before at_ now = ok (closed, after)) : RowsRel mem Ready origin after := by
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem before at_ now closed after).mp run with
   | vacant slot => exact steps.rows held (laws.rows.2.2.2 _ _ _ slot)
   | @live row _ _ slot tick =>
-    have clocked : Ready row { row with now := if now > row.now then now else row.now } :=
+    have clocked : Ready at_ row { row with now := if now > row.now then now else row.now } :=
       steps.clocked (by split <;> scalar_tac)
     refine steps.toRowSteps.write laws held slot rfl ?_
     dsimp only [TcpLayerTickRowForTake.TickRun] at tick
@@ -106,100 +257,42 @@ theorem tick_row (steps : TransportSteps mem alone key micros now Ready Taken) (
     · exact steps.trans clocked (steps.ticked tick)
     · exact tick ▸ clocked
 
-private theorem arrive_at (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    {ce : Bool} {mtu : U32} {tw : Bool} {floor : Option U64} (ticked : alone → TickedAt mem before i now)
-    (shown : (before.key, before.micros) = (key, micros))
-    (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : Arrive mem before i network bytes decoded seg ce now mtu tw floor after) :
-    RowsRel mem (fun _ => Taken) origin after := by
-  cases run with
-  | vacant read => exact taken_rows (steps.none_taken held) (laws.keep_vacant_row before.rows i _ read)
-  | @live row _ last back _ _ _ _ _ read take settle _ owed =>
-    have kept := TcpEffect.arrive_row_with_mtu_waiter_of_states
-      (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter) TcpEffect.arrive_open_with_waiter take
-    have first (one : alone) := ticked one row (read_of_select laws read)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj shown
-    have written : RowsRel mem (fun _ => Taken) origin
-        (if last.reports.pending then {before with rows := back (some last), reports_owed := true}
-          else {before with rows := back (some last)}) := by
-      split <;> exact steps.write laws held read rfl
-        (steps.segment (.of_waiter ((TcpEffect.settle_taken_syn_waiter settle).trans kept)) first take settle)
-    cases owed with
-    | none => exact written
-    | reset _ _ owe => exact taken_rows written (rows_of_owe_with_ts owe)
-
-/-- A take that finds a row ticks it first. -/
+/-- After the timers of the row it finds, a take changes the rows by the steps of `arrive`. -/
 theorem since_tick (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
-    {ce : Bool} {mtu : U32} {out : Arrived}
+    {traffic : U8} {mtu : U32} {out : Arrived}
     (one : alone → Alone mem before network decoded.fields.source_port decoded.fields.destination_port (ok (some i)))
     (shown : (before.key, before.micros) = (key, micros))
-    (run : Found mem before network bytes decoded seg syns ce now mtu (ok (some i)) out after) :
-    ∃ closed ticked, Tcp.tick_row_for_take mem before i now = ok (closed, ticked) ∧
-      RowsRel mem (fun _ => Taken) ticked after := by
-  have start (at_ : Tcp M Bf Rn Rw Ow) : RowsRel mem (fun _ => Ready) at_ at_ := .of_rows (fun _ => steps.refl) rfl
-  have reaches {ticked seated : Tcp M Bf Rn Rw Ow} {at_ : Usize} (bare : alone → ticked.cookies = none)
-      (first : alone → TickedAt mem ticked at_ now) (shown : (ticked.key, ticked.micros) = (key, micros))
-      (confirm : cookie.Tcp.confirm_cookie mem ticked at_ network decoded seg syns now mtu = ok seated)
-      (arrival : AtRow mem seated at_ network bytes decoded seg ce now mtu out after) :
-      RowsRel mem (fun _ => Taken) ticked after := by
-    have ready := steps.confirm_cookie laws bare (start _) confirm
-    have first (one : alone) : TickedAt mem seated at_ now :=
-      Library.ok_inj ((TcpEffect.open_cookie_listener_no_key mem ticked at_ network decoded seg syns now mtu (bare one)).symm.trans
-        confirm) ▸ first one
-    have shown : (seated.key, seated.micros) = (key, micros) := (confirm_shows confirm).trans shown
-    cases arrival with
-    | refused | refusedSyn => exact steps.none_taken ready
-    | taken handoff _ _ hand take =>
-      exact steps.arrive_at laws (fun one => (first one).of_hand laws handoff hand) ((hand_shows hand).trans shown)
-        (steps.hand_off laws ready hand) take
-  cases run with
-  | untaken find | cookie find | closed find => cases Library.ok_inj find
-  | row find tick confirm arrival =>
-    obtain rfl := Option.some.inj (Library.ok_inj find)
-    exact ⟨_, _, tick, reaches (fun one' => (TcpLayerCookie.tick_row_for_take_cookies mem tick).trans (one one').key)
-      (fun _ => .of_tick laws tick) ((tick_shows tick).trans shown) confirm arrival⟩
-  | moved find tick again confirm arrival =>
-    obtain rfl := Option.some.inj (Library.ok_inj find)
-    exact ⟨_, _, tick, reaches (fun one' => (TcpLayerCookie.tick_row_for_take_cookies mem tick).trans (one one').key)
-      (fun one' => .of_again laws (one one') tick again) ((tick_shows tick).trans shown) confirm arrival⟩
-  | gone find tick _ overflow | goneCookie find tick _ overflow =>
-    obtain rfl := Option.some.inj (Library.ok_inj find)
-    exact ⟨_, _, tick, taken_rows (steps.none_taken (start _)) (rows_of_cookie_overflow overflow)⟩
-  | goneClosed find tick _ overflow _ _ _ _ _ owe =>
-    obtain rfl := Option.some.inj (Library.ok_inj find)
-    exact ⟨_, _, tick, taken_rows (steps.none_taken (start _))
-      ((rows_of_owe_with_ts owe).trans (rows_of_cookie_overflow overflow))⟩
+    (run : Found mem before network bytes decoded seg syns traffic now mtu (ok (some i)) out after) :
+    ∃ closed ticked, Tcp.tick_row_for_take mem before i now = ok (closed, ticked) ∧ RowsRel mem Taken ticked after := by
+  obtain ⟨closed, ticked, tick, since⟩ := SegmentSteps.since_tick (Ready := fun _ => Ready) (Taken := fun _ => Taken)
+    (fun _ => steps.toSegmentSteps.mono (fun _ _ => trivial) fun _ _ => trivial) laws one shown (opens := fun _ => True)
+    (fun _ _ => trivial) (fun _ _ _ _ => trivial) run
+  exact ⟨closed, ticked, tick, since.elim (taken_rows (steps.none_taken (.of_rows steps.refl rfl))) fun ⟨_, _, _, rows, _⟩ => rows⟩
 
 private theorem found (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem)
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
-    {ce : Bool} {mtu : U32} {look : Result (Option Usize)} {out : Arrived}
+    {traffic : U8} {mtu : U32} {look : Result (Option Usize)} {out : Arrived}
     (one : alone → Alone mem before network decoded.fields.source_port decoded.fields.destination_port look)
-    (shown : (before.key, before.micros) = (key, micros)) (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : Found mem before network bytes decoded seg syns ce now mtu look out after) :
-    RowsRel mem (fun _ => Taken) origin after := by
-  have whole := run
-  cases run with
-  | untaken _ overflow | cookie _ overflow => exact taken_rows (steps.none_taken held) (rows_of_cookie_overflow overflow)
-  | closed _ overflow _ _ _ _ owe =>
-    exact taken_rows (steps.none_taken held) ((rows_of_owe_with_ts owe).trans (rows_of_cookie_overflow overflow))
-  | row find | moved find | gone find | goneCookie find | goneClosed find =>
-    obtain ⟨_, _, tick, since⟩ := steps.since_tick laws (find ▸ one) shown (find ▸ whole)
+    (shown : (before.key, before.micros) = (key, micros)) (held : RowsRel mem Ready origin before)
+    (run : Found mem before network bytes decoded seg syns traffic now mtu look out after) :
+    RowsRel mem Taken origin after := by
+  rcases SegmentSteps.rows_of_found run with same | ⟨_, rfl⟩
+  · exact taken_rows (steps.none_taken held) same
+  · obtain ⟨_, _, tick, since⟩ := steps.since_tick laws one shown run
     exact steps.then_taken (steps.tick_row laws held tick) since
 
 theorem take_general_looked (steps : TransportSteps mem alone key micros now Ready Taken) (laws : TcpStorageLaws mem)
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {mtu : U32} {looked : Lookup} {out : Arrived}
+    {syns : Syns} {traffic : U8} {mtu : U32} {looked : Lookup} {out : Arrived}
     (one : alone → ∀ decoded, fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded) →
       Alone mem before network decoded.fields.source_port decoded.fields.destination_port
         (lookOf mem before network decoded.fields.source_port decoded.fields.destination_port looked))
-    (shown : (before.key, before.micros) = (key, micros)) (held : RowsRel mem (fun _ => Ready) origin before)
-    (run : Tcp.take_general_looked mem before network bytes syns ce now mtu looked = ok (out, after)) :
-    RowsRel mem (fun _ => Taken) origin after := by
+    (shown : (before.key, before.micros) = (key, micros)) (held : RowsRel mem Ready origin before)
+    (run : Tcp.take_general_looked mem before network bytes syns traffic now mtu looked = ok (out, after)) :
+    RowsRel mem Taken origin after := by
   cases looked_to_run mem run with
   | dropped _ | ignored _ _ _ => exact steps.none_taken held
   | kept decode _ _ found => exact steps.found laws (fun one' => one one' _ decode) shown held found
@@ -229,7 +322,7 @@ private theorem other_slots_after_cookie (laws : TcpStorageLaws mem) {slot : Usi
     let next := TcpEffect.cookieSynAckSent seated sent now
     obtain ⟨count, counted, inside, _⟩ := selected
     obtain ⟨sameCount, reads⟩ := laws.rows.2.1 _ _ _ _ mutable next
-    have opened := (TcpEffect.accept_syn_with_mtu_same_waiter accept).2.1
+    have opened := (TcpEffect.accept_syn_with_mtu_named accept).2.1
     have placed : (TcpEffect.cookieSynAckSent seated sent now).incarnation.state = .SynReceived := by
       cases (TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp seat <;> exact opened
     exact ⟨fun j other => by rw [reads, ite_eq_right other],
@@ -239,9 +332,9 @@ private theorem other_slots_after_cookie (laws : TcpStorageLaws mem) {slot : Usi
 
 private theorem other_slots_of_take (laws : TcpStorageLaws mem) {slot : Usize}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {ce : Bool} {now : U64} {mtu : U32} {result : Arrived} {row : conn.Conn Bf Rn}
+    {seg : arrive.Seg} {traffic : U8} {now : U64} {mtu : U32} {result : Arrived} {row : conn.Conn Bf Rn}
     (selected : SlotSome mem before slot row) (notTw : row.incarnation.state ≠ .TimeWait)
-    (run : AtRow mem before slot net bytes decoded seg ce now mtu result after) :
+    (run : AtRow mem before slot net bytes decoded seg traffic now mtu result after) :
     OtherSlots mem slot before after := by
   cases run with
   | refused | refusedSyn => exact fun _ _ => rfl
@@ -269,7 +362,7 @@ private theorem other_slots_of_take (laws : TcpStorageLaws mem) {slot : Usize}
         | none => exact otherRows
         | reset _ _ queued =>
           intro j other
-          rw [TransportSteps.rows_of_owe_with_ts queued]
+          rw [SegmentSteps.rows_of_owe_with_ts queued]
           exact otherRows j other
 
 /-- Lookup, cookie confirmation and arrival leave the other slots of a retained row alone. -/
@@ -277,10 +370,10 @@ theorem found_other_of_retained_tick (laws : TcpStorageLaws mem)
     {start ticked final : Tcp M Bf Rn Rw Ow} {slot : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
-    {ce : Bool} {now : U64} {mtu : U32} {result : Arrived} {row : conn.Conn Bf Rn}
+    {traffic : U8} {now : U64} {mtu : U32} {result : Arrived} {row : conn.Conn Bf Rn}
     (tick : Tcp.tick_row_for_take mem start slot now = ok (false, ticked))
     (selected : SlotSome mem ticked slot row) (notTw : row.incarnation.state ≠ .TimeWait)
-    (found : Found mem start network bytes decoded seg syns ce now mtu (ok (some slot)) result final) :
+    (found : Found mem start network bytes decoded seg syns traffic now mtu (ok (some slot)) result final) :
     ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows j := by
   cases found with
@@ -300,7 +393,7 @@ theorem take_other_of_retained_tick (laws : TcpStorageLaws mem)
     {start clocked ticked final : Tcp M Bf Rn Rw Ow} {slot : Usize}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32} {result : Arrived} {row : conn.Conn Bf Rn}
+    {syns : Syns} {traffic : U8} {now eff : U64} {mtu : U32} {result : Arrived} {row : conn.Conn Bf Rn}
     (clock : Tcp.step_clock mem start now = ok (eff, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
@@ -308,10 +401,10 @@ theorem take_other_of_retained_tick (laws : TcpStorageLaws mem)
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (false, ticked))
     (selected : SlotSome mem ticked slot row) (notTw : row.incarnation.state ≠ .TimeWait)
-    (run : Tcp.take_general_with_mtu mem start net bytes syns ce now mtu = ok (result, final)) :
+    (run : TcpEffect.takeGeneral mem start net bytes syns traffic now mtu = ok (result, final)) :
     ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows j := by
-  cases TcpLayerTakeGeneral.to_run_with_mtu mem run with
+  cases TcpLayerTakeGeneral.to_run mem run with
   | dropped _ rejected => cases Library.ok_inj (rejected.symm.trans decode)
   | ignored _ decodedRun segRun ignored =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (decodedRun.symm.trans decode))
@@ -329,16 +422,16 @@ theorem rowsKept_after_take_tick (laws : TcpStorageLaws mem)
     {start clocked ticked final : Tcp M Bf Rn Rw Ow} {slot : Usize} {closed : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    {syns : Syns} {ce : Bool} {now eff : U64} {mtu : U32} {result : Arrived}
+    {syns : Syns} {traffic : U8} {now eff : U64} {mtu : U32} {result : Arrived}
     (clock : Tcp.step_clock mem start now = ok (eff, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags syns net = ok false)
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (closed, ticked))
-    (run : Tcp.take_general_with_mtu mem start net bytes syns ce now mtu = ok (result, final)) :
-    RowsKept mem ticked final := by
-  cases TcpLayerTakeGeneral.to_run_with_mtu mem run with
+    (run : TcpEffect.takeGeneral mem start net bytes syns traffic now mtu = ok (result, final)) :
+    RowsKept mem ticked final fun _ => True := by
+  cases TcpLayerTakeGeneral.to_run mem run with
   | dropped _ rejected => cases Library.ok_inj (rejected.symm.trans decode)
   | ignored _ decodedRun segRun ignored =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (decodedRun.symm.trans decode))
@@ -348,7 +441,7 @@ theorem rowsKept_after_take_tick (laws : TcpStorageLaws mem)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (clockRun.symm.trans clock))
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (decodedRun.symm.trans decode))
     obtain rfl := Library.ok_inj (segRun.symm.trans segment)
-    obtain ⟨_, _, tickRun, rows⟩ := (ArriveSteps.holders (mem := mem)).since_tick laws nofun rfl (find ▸ found)
+    obtain ⟨_, _, tickRun, rows⟩ := (ArriveSteps.holders (mem := mem)).toTransportSteps.since_tick laws nofun rfl (find ▸ found)
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (tickRun.symm.trans tick))
     exact rows
 

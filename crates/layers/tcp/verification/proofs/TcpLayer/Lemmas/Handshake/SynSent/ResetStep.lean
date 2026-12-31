@@ -130,7 +130,6 @@ theorem synSent_reset_step_rel
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -154,7 +153,7 @@ theorem synSent_reset_step_rel
     { row with now := n', owes := true } hns (congrArg TcpLayerReset.closeReport hst)
   rw [hreset] at hres
   obtain rfl := Result.ok_injective hres
-  refine TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
+  refine TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_ck := hs'_ck) (hs'_dev := hs'_dev)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0)
     (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro h0; cases h0)
     hcs_nm hmatch0 hrst hxt hb hfits hretRoute hdispatch hchallenge

@@ -115,7 +115,7 @@ def RetiresWaits (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn
 /-- Redispatch keeps the rows from the ticked host and explains any marker cleared from them. -/
 def RedispatchWaits (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow)
     (es : List (CallsEv Msg)) : Prop :=
-  RowsKept mem before after ∧ RetiresWaits mem before after es
+  RowsKept mem before after (fun _ => True) ∧ RetiresWaits mem before after es
 
 theorem RedispatchWaits.after_closed_tick {start : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {closed : conn.Conn Bf Rn} (retired : RedispatchWaits mem before after es)
@@ -148,7 +148,7 @@ theorem RetiresWaits.of_suffix {early : List (CallsEv Msg)}
 /-- A marker that changes across two steps was retired by one of them. -/
 theorem RetiresWaits.append {mid : Tcp M Bf Rn Rw Ow} {rest : List (CallsEv Msg)}
     (first : RetiresWaits mem before mid es) (second : RetiresWaits mem mid after rest)
-    (kept : RowsKept mem mid after) : RetiresWaits mem before after (es ++ rest) := by
+    {opens : conn.Ends → Prop} (kept : RowsKept mem mid after opens) : RetiresWaits mem before after (es ++ rest) := by
   intro i old row prior final id live changed
   obtain ⟨between, found, same⟩ := kept.back i row final
   have aligned := same.toHeldAs.id_eq i
@@ -300,7 +300,7 @@ theorem WaitersHeld.step (held : WaitersHeld mem before log)
 
 /-- A row held as before was already open. Its mark stayed, or its old
 incarnation ended toward LISTEN. -/
-theorem HeldStill.told {old row : conn.Conn Bf Rn} (same : HeldStill old row) (i : Usize)
+theorem HeldStill.told {opens : conn.Ends → Prop} {old row : conn.Conn Bf Rn} (same : HeldStill old row opens) (i : Usize)
     (live : row.incarnation.state ≠ .Closed)
     (returns : row.incarnation.wait_v6 ≠ old.incarnation.wait_v6 → ReturnedToListen (slotRecordId i row) es) :
     slotRecordId i row = slotRecordId i old ∧ old.incarnation.state ≠ .Closed ∧ MarkTold es (slotRecordId i row) old.incarnation.wait_v6 row.incarnation.wait_v6 :=
@@ -328,19 +328,20 @@ theorem WaitersHeld.of_taken {taken : Usize → Nat} (held : WaitersHeld mem bef
   held.of_rel quiet kept fun i old row prior slot same live =>
     ⟨same.1.toHeldAs, (same.1.told i live (cleared i old row prior slot (same.1.id_eq i) live)).2.2⟩
 
-theorem WaitersHeld.of_rowsKept (held : WaitersHeld mem before log)
-    (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) (kept : RowsKept mem before after)
+theorem WaitersHeld.of_rowsKept {opens : conn.Ends → Prop} (held : WaitersHeld mem before log)
+    (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) (kept : RowsKept mem before after opens)
     (cleared : ClearsWaits mem before after es) :
     WaitersHeld mem after (log ++ es) :=
-  held.of_taken quiet (kept.taken (taken := 0)) cleared
+  held.of_rel quiet kept fun i old row prior _ same live =>
+    ⟨same.toHeldAs, (same.told i live (cleared i old row prior ‹_› (same.id_eq i) live)).2.2⟩
 
-theorem WaitersHeld.of_retired (held : WaitersHeld mem before log)
-    (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) (kept : RowsKept mem before after)
+theorem WaitersHeld.of_retired {opens : conn.Ends → Prop} (held : WaitersHeld mem before log)
+    (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) (kept : RowsKept mem before after opens)
     (retired : RetiresWaits mem before after es) : WaitersHeld mem after (log ++ es) := by
   refine held.of_rel quiet kept fun i old row first last same live => ⟨same.toHeldAs, ?_⟩
   by_cases stable : row.incarnation.wait_v6 = old.incarnation.wait_v6
   · exact .kept stable
-  · exact (retired i old row first last (same.id_eq i) live stable).elim MarkTold.returned (fun action => action.elim MarkTold.listened MarkTold.cookie)
+  · exact (retired i old row first last (same.id_eq i) live stable).elim .returned (·.elim .listened .cookie)
 
 /-- The frame of a step that is not in the log. -/
 theorem WaitersHeld.of_same_log (held : WaitersHeld mem before log) (kept : RowsKept mem before after)

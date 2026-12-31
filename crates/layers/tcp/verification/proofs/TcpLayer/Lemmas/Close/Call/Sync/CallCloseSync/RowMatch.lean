@@ -173,7 +173,6 @@ theorem close_sync_rowMatch
         | exact ⟨rfl, id⟩
         | exact ⟨rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl⟩
-        | exact ⟨rfl, rfl, rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     [.names, .awaits, .pfx, .newest, .pathRoom, .ackSince, .cubicCa] ?_ ?_
@@ -220,7 +219,7 @@ theorem close_sync_rowMatch
       (by intro e he t h; subst h; simp at he), hr1_eq']
     exact hm.release_orphaned
   case orphan_release =>
-    intro _ _ _ released
+    intro _ _ released
     have prior : r.orphaned = true := by rwa [hr1_eq'] at released
     rw [TcpLayerTopFrame.appendOwn_entries]
     exact (releaseRecorded prior).append (by rw [hr1_eq'])

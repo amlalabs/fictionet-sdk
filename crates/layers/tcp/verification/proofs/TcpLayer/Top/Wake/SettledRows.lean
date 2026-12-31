@@ -69,14 +69,14 @@ theorem SettledUpTo.of_settled (held : SettledUpTo mem now at_ places places.val
 
 /-- Each write of `prepare` keeps a settled connection settled. -/
 theorem settled_steps (below : at_.val < seq.FAR.val) : PrepareSteps mem at_ (KeepsSettled mem at_) where
-  refl _ := ⟨id, id⟩
+  refl _ _ := ⟨id, id⟩
   trans first second := ⟨second.1 ∘ first.1, second.2 ∘ first.2⟩
   walked marks row :=
     ⟨fun clear => (TcpLayerTopTimersDeferred.walkRow_of_clear marks row clear).symm ▸ clear, .walked marks⟩
   ticked run := ⟨.of_tick run, .of_tick below run⟩
   planned owes run :=
     ⟨(TcpLayerNoHangs.plan_row_cold_owes _ _ _ _ _ _ _ _ _ _ _ run).1.trans, .of_plan_row below run owes⟩
-  reset row owes _ same := by
+  reset row owes same := by
     refine ⟨id, fun settled => ?_⟩
     by_cases closed : row.incarnation.state = .Closed
     · exact .inr (.of_dead (by simp [TcpEffect.liveState, closed]) settled.retransmit)

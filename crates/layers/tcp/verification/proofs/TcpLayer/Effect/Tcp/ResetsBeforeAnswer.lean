@@ -9,8 +9,8 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # `Tcp::resets_before_answer`, the one place proofs read it
 
-The clock steps, the row that the segment is for runs its due timers, and the resets owed for the pair go to the queue
-if it has room for them all. -/
+The clock steps, and the row that the segment is for runs its due timers. If the segment opens a connection, because it asks
+to or because it confirms a cookie, the resets owed for the pair go to the queue if it has room for them all. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -29,13 +29,39 @@ def portsOf (bytes : Slice U8) : Result (U16 × U16) := do
   let d ← Slice.index_usize bytes 3#usize
   ok (core.num.U16.from_be_bytes (Array.make 2#usize [a, b]), core.num.U16.from_be_bytes (Array.make 2#usize [c, d]))
 
-/-- The row that the segment is for runs its due timers. -/
-def tickFound (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Option Usize → Result (Tcp M Bf Rn Rw Ow)
-  | none => ok s
-  | some row => do
-    let (_, ticked) ← Tcp.tick_row_for_take mem s row now
-    ok ticked
+variable (mem) in
+/-- The row that the segment is for: the one filed for its pair, or else the one that a scan finds. -/
+def rowFor (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (source destination : U16) :
+    Result (Option Usize) := do
+  let filed ← Tcp.find_filed mem s network source destination
+  match filed with
+  | none => Tcp.find_for mem s network source destination
+  | some _ => ok filed
+
+variable (mem) in
+/-- The row that the segment is for runs its due timers. They say whether they ended its connection. -/
+def tickFound (s : Tcp M Bf Rn Rw Ow) (now : U64) : Option Usize → Result (Bool × Tcp M Bf Rn Rw Ow)
+  | none => ok (false, s)
+  | some row => Tcp.tick_row_for_take mem s row now
+
+variable (mem) in
+/-- The segment opens a connection at the row `found`: it asks to, or it confirms a cookie. -/
+def opensAt (s : Tcp M Bf Rn Rw Ow) (found : Option Usize) (ends : conn.Ends) (bytes : Slice U8) (now : U64) :
+    Result Bool := do
+  let asks ← asks_to_open bytes
+  if asks then ok true else cookie.Tcp.confirms_cookie mem s found ends bytes now
+
+variable (mem) in
+/-- The resets owed for the pair of `ends` go to the queue, if it has room for them all. -/
+def clearPair (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) : Result (Bool × Tcp M Bf Rn Rw Ow) := do
+  let noRow ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
+  let resets ← Tcp.resets_first mem s noRow ends
+  let queue ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed
+  let room ← Slice.len queue - s.owed_len
+  if resets > room then ok (false, s)
+  else do
+    let flushed ← Tcp.flush_resets_first mem s noRow ends
+    ok (true, flushed)
 
 theorem Tcp.resets_before_answer_eq (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (endpoints : fictionet_interface_datagrams.DatagramEndpoints) (bytes : Slice U8) :
@@ -44,26 +70,29 @@ theorem Tcp.resets_before_answer_eq (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp
       let network ← transport_network endpoints
       let ends ← ends_of network source destination
       let (clock, stepped) ← Tcp.step_clock mem s now
-      let found ← Tcp.find_for mem stepped network source destination
-      let ticked ← tickFound mem stepped clock found
-      let noRow ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ticked.rows
-      let resets ← Tcp.resets_first mem ticked noRow ends
-      let queue ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref ticked.owed
-      let room ← Slice.len queue - ticked.owed_len
-      if resets > room then ok (false, ticked)
-      else do
-        let flushed ← Tcp.flush_resets_first mem ticked noRow ends
-        ok (true, flushed)) := by
-  unfold Tcp.resets_before_answer portsOf
+      let found ← rowFor mem stepped network source destination
+      let (ended, ticked) ← tickFound mem stepped clock found
+      let after ← if ended then Tcp.find_for mem ticked network source destination else ok found
+      let opens ← opensAt mem ticked after ends bytes clock
+      if opens then clearPair mem ticked ends else ok (true, ticked)) := by
+  unfold Tcp.resets_before_answer portsOf rowFor opensAt clearPair
   simp only [lift, bind_ok, Std.bind_assoc, uncurry_apply_pair]
-  rfl
+  iterate 9 refine Library.bind_congr_of_ok fun _ _ => ?_
+  rename_i found _
+  cases found <;> simp only [tickFound, bind_ok, Std.bind_assoc, uncurry_apply_pair]
+  on_goal 2 => refine Library.bind_congr_of_ok fun ⟨_, _⟩ _ => ?_; simp only [bind_ok, uncurry_apply_pair]
+  all_goals
+    refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun asks _ => ?_
+    cases asks <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
 
 /-- Where no row owes a reset, the answer waits for none. -/
 theorem resets_before_answer_quiet {source destination : U16} {clock : U64} {stepped : Tcp M Bf Rn Rw Ow}
-    {found : Option Usize} {count : Usize} {queue : Slice Owed} (ports : portsOf bytes = ok (source, destination))
-    (step : Tcp.step_clock mem s now = ok (clock, stepped))
-    (find : Tcp.find_for mem stepped (endpointsNetwork endpoints) source destination = ok found)
-    (tick : tickFound mem stepped clock found = ok t)
+    {found after : Option Usize} {ended opens : Bool} {count : Usize} {queue : Slice Owed}
+    (ports : portsOf bytes = ok (source, destination)) (step : Tcp.step_clock mem s now = ok (clock, stepped))
+    (find : rowFor mem stepped (endpointsNetwork endpoints) source destination = ok found)
+    (tick : tickFound mem stepped clock found = ok (ended, t))
+    (again : (if ended then Tcp.find_for mem t (endpointsNetwork endpoints) source destination else ok found) = ok after)
+    (opened : ∀ ends, opensAt mem t after ends bytes clock = ok opens)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count)
     (quiet : ∀ i : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows i = ok o ∧
       ∀ row, o = some row → row.reset = .None)
@@ -75,65 +104,82 @@ theorem resets_before_answer_quiet {source destination : U16} {clock : U64} {ste
   have none_ : Tcp.resets_first mem t count ends = ok 0#usize := resets_first_quiet counted quiet
   obtain ⟨room, left, -⟩ := Library.sub_ok (Slice.len queue) t.owed_len (by rwa [Slice.len_val])
   have none_waits : ¬ 0#usize > room := Nat.not_lt_zero _
+  have clear : clearPair mem t ends = ok (true, t) := by
+    simp only [clearPair, counted, none_, read, left, none_waits, bind_ok, ↓reduceIte, flush_resets_first_none none_]
   rw [Tcp.resets_before_answer_eq]
-  simp only [ports, transport_network_eq, named, step, bind_ok, uncurry_apply_pair, find, tick, counted, none_, read,
-    left, none_waits, ↓reduceIte, flush_resets_first_none none_]
+  simp only [ports, transport_network_eq, named, step, bind_ok, uncurry_apply_pair, find, tick, again, opened, clear, ite_self]
+
+/-- The resets of a pair go to the queue, or nothing happens for want of room. -/
+theorem clearPair_inv {ends : conn.Ends} (run : clearPair mem s ends = ok (ready, t)) :
+    ready = false ∧ t = s ∨ ready = true ∧ ∃ noRow, Tcp.flush_resets_first mem s noRow ends = ok t := by
+  unfold clearPair at run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  split at run
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact .inl ⟨rfl, rfl⟩
+  · obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact .inr ⟨rfl, _, flush⟩
 
 /-- The parts of a run. -/
 theorem resets_before_answer_inv (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) :
-    ∃ clock stepped found ticked, Tcp.step_clock mem s now = ok (clock, stepped) ∧
-      tickFound mem stepped clock found = ok ticked ∧
-      (t = ticked ∨ ∃ noRow ends, Tcp.flush_resets_first mem ticked noRow ends = ok t) := by
-  rw [Tcp.resets_before_answer_eq] at run
-  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    ∃ source destination ends clock stepped found ended ticked after opens, portsOf bytes = ok (source, destination) ∧
+      Tcp.step_clock mem s now = ok (clock, stepped) ∧
+      rowFor mem stepped (endpointsNetwork endpoints) source destination = ok found ∧
+      tickFound mem stepped clock found = ok (ended, ticked) ∧
+      (if ended then Tcp.find_for mem ticked (endpointsNetwork endpoints) source destination else ok found) = ok after ∧
+      opensAt mem ticked after ends bytes clock = ok opens ∧
+      (if opens then clearPair mem ticked ends else ok (true, ticked)) = ok (ready, t) := by
+  simp only [Tcp.resets_before_answer_eq, transport_network_eq, bind_ok] at run
+  obtain ⟨⟨source, destination⟩, ports, run⟩ := Library.bind_ok_inv run
+  obtain ⟨ends, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨clock, stepped⟩, step, run⟩ := Library.bind_ok_inv run
-  obtain ⟨found, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  refine ⟨clock, stepped, found, ticked, step, tick, ?_⟩
-  split at run
-  · exact .inl (Library.ok_pair_inj run).2.symm
-  · obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run
-    exact .inr ⟨_, _, (Library.ok_pair_inj run).2 ▸ flush⟩
+  obtain ⟨found, find, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨ended, ticked⟩, tick, run⟩ := Library.bind_ok_inv run
+  obtain ⟨after, again, run⟩ := Library.bind_ok_inv run
+  obtain ⟨opens, opened, run⟩ := Library.bind_ok_inv run
+  exact ⟨_, _, ends, _, _, found, ended, ticked, after, opens, ports, step, find, tick, again, opened, run⟩
 
 /-- What each part keeps, the whole keeps. -/
 theorem resets_before_answer_keeps {P : Tcp M Bf Rn Rw Ow → Prop} (start : P s)
     (clock : ∀ {a b now read}, P a → Tcp.step_clock mem a now = ok (read, b) → P b)
-    (tick : ∀ {a b row now closed}, P a → Tcp.tick_row_for_take mem a row now = ok (closed, b) → P b)
+    (tick : ∀ {a b row closed}, P a → Tcp.tick_row_for_take mem a row (TcpLayerStepClock.effNow s now) = ok (closed, b) → P b)
     (flush : ∀ {a b row ends}, P a → Tcp.flush_resets_first mem a row ends = ok b → P b)
     (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) : P t := by
-  obtain ⟨_, stepped, found, ticked, step, ticks, last⟩ := resets_before_answer_inv run
-  have mid : P ticked := by
-    cases found with
-    | none => exact Library.ok_inj ticks ▸ clock start step
-    | some row =>
-      obtain ⟨⟨_, _⟩, ran, done⟩ := Library.bind_ok_inv ticks
-      exact Library.ok_inj done ▸ tick (clock start step) ran
-  rcases last with rfl | ⟨_, _, ran⟩
-  · exact mid
-  · exact flush mid ran
+  have ends_ {ticked : Tcp M Bf Rn Rw Ow} {opens : Bool} {ends} (held : P ticked)
+      (last : (if opens then clearPair mem ticked ends else ok (true, ticked)) = ok (ready, t)) : P t := by
+    cases opens with
+    | false => exact (Library.ok_pair_inj last).2 ▸ held
+    | true =>
+      obtain ⟨-, rfl⟩ | ⟨-, _, ran⟩ := clearPair_inv last
+      · exact held
+      · exact flush held ran
+  obtain ⟨_, _, _, _, _, found, _, _, _, opens, -, step, -, ticks, -, -, last⟩ := resets_before_answer_inv run
+  have mid := clock start step
+  obtain ⟨rfl, -⟩ := TcpLayerStepClock.step_clock_ok mem step
+  cases found with
+  | none => obtain ⟨-, rfl⟩ := Library.ok_pair_inj ticks; exact ends_ mid last
+  | some row => exact ends_ (tick mid ticks) last
 
 /-- The host shows itself as before, and its clock is the one of the call. -/
 theorem resets_before_answer_shows (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) :
     (t.cookies, t.key, t.micros, t.clock) = (s.cookies, s.key, s.micros, TcpLayerStepClock.effNow s now) := by
-  obtain ⟨_, stepped, found, ticked, step, ticks, last⟩ := resets_before_answer_inv run
+  obtain ⟨_, _, _, _, _, found, _, ticked, _, opens, -, step, -, ticks, -, -, last⟩ := resets_before_answer_inv run
   obtain ⟨rfl, rfl⟩ := TcpLayerStepClock.step_clock_ok mem step
   have mid : (ticked.cookies, ticked.key, ticked.micros, ticked.clock) =
       (s.cookies, s.key, s.micros, TcpLayerStepClock.effNow s now) := by
     cases found with
-    | none => exact Library.ok_inj ticks ▸ rfl
-    | some row =>
-      obtain ⟨⟨_, _⟩, ran, done⟩ := Library.bind_ok_inv ticks
-      obtain rfl := Library.ok_inj done
-      cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem _ _ _ _ _).mp ran <;> rfl
-  rcases last with rfl | ⟨_, _, ran⟩
-  · exact mid
-  · refine flush_resets_first_induct (P := fun t => (t.cookies, t.key, t.micros, t.clock) = _) ran (fun one was => ?_) mid
+    | none => exact (Library.ok_pair_inj ticks).2 ▸ rfl
+    | some row => cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem _ _ _ _ _).mp ticks <;> rfl
+  cases opens with
+  | false => exact (Library.ok_pair_inj last).2 ▸ mid
+  | true =>
+    obtain ⟨-, rfl⟩ | ⟨-, _, ran⟩ := clearPair_inv last
+    · exact mid
+    refine flush_resets_first_induct (P := fun t => (t.cookies, t.key, t.micros, t.clock) = _) ran (fun one was => ?_) mid
     cases (TcpLayerFlushRowReset.flush_row_reset_effect mem _ _ _).mp one with
     | vacant | quiet => exact was
     | owed _ _ owe =>

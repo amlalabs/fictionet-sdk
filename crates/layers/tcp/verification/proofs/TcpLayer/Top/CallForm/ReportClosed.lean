@@ -22,14 +22,13 @@ import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import DatagramsInterface.Effect.ErroredBytes
 import DatagramsInterface.Effect.ErroredIpv6
 import DatagramsInterface.Effect.ErroredOriginalHeader
 import DatagramsInterface.Effect.ErroredQuoted
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Report
-import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Lemmas.Flow.FindFor
 import TcpLayer.Effect.Tcp.ChooseLen
@@ -96,7 +95,9 @@ scoped notation:max "tcpReadingN" =>
                      more := false
                      ce := ce
                      returnRoute := none }
-                 ip := { localAddress := dst, ipOptions := [] } })
+                 ip :=
+                   { localAddress := dst, ipOptions := []
+                     diffserv := (fictionet_interface_datagrams.Datagram.traffic_class dg).val / 4 } })
        | .record (.Upward (.Error _ e)) =>
            TcpProtoSpec.HostCalls.CallsBelow.icmp (erroredN e)
        | .record (.ProbeDue _ pn) =>
@@ -114,16 +115,18 @@ scoped notation:max "tcpReadingN" =>
      up := fun _ _ => False
      down := fun d o =>
        match d, o with
-       | .unit rq octets, .reply src dst bs =>
+       | .unit rq octets, .reply src dst diffserv bs =>
            toAddrN (fictionet_interface_datagrams.IpSend.source rq) = src ∧
            toAddrN (fictionet_interface_datagrams.IpSend.destination rq) = dst ∧
            fictionet_interface_datagrams.IpSend.protocol rq = 6#u8 ∧
+           rq.tos.val = 4 * diffserv ∧
            (fictionet_interface_datagrams.IpSend.payload rq).val = octets.length ∧
            octsN octets = bs
-       | .request rq, .reply src dst bs =>
+       | .request rq, .reply src dst diffserv bs =>
            toAddrN (fictionet_interface_datagrams.IpSend.source rq) = src ∧
            toAddrN (fictionet_interface_datagrams.IpSend.destination rq) = dst ∧
            fictionet_interface_datagrams.IpSend.protocol rq = 6#u8 ∧
+           rq.tos.val = 4 * diffserv ∧
            (fictionet_interface_datagrams.IpSend.payload rq).val = bs.length
        | _, _ => False } :
     Reading
@@ -224,30 +227,33 @@ theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp) (by simpa using hat0) hcl
   exact ⟨t', run, closed, reads⟩
 
-/-! ### Stepping `take_with_ce` on all-closed rows -/
+/-! ### Stepping `take` on all-closed rows -/
 
-theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_falls_to_general {mtu : U32} {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (traffic : U8)
     (now : U64) :
-    Tcp.take mem s net bytes syns now =
-      Tcp.take_general mem s net bytes syns false now := by
+    Tcp.take mem s net bytes syns traffic now mtu =
+      TcpEffect.takeGeneral mem s net bytes syns traffic now mtu := by
+  cases marked : TcpEffect.ceOf traffic with
+  | true => exact TcpEffect.Tcp.take_marked mem s net bytes syns now mtu marked
+  | false =>
   let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
   let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
     rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [now1, sClk, hgt]
   have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
   have hcl1 : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n sClk.rows := hsClk_rows ▸ hcl
-  have htg_idem : Tcp.take_general mem sClk net bytes syns false now1 =
-      Tcp.take_general mem s net bytes syns false now := by
+  have htg_idem : TcpEffect.takeGeneral mem sClk net bytes syns traffic now1 mtu =
+      TcpEffect.takeGeneral mem s net bytes syns traffic now mtu := by
     rw [TcpLayerTakeGeneral.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
   have hclk1 : sClk.clock = now1 := by dsimp only [sClk, now1]; split <;> rfl
-  simp only [TcpEffect.Tcp.take_eq]
+  simp only [TcpEffect.Tcp.take_eq, marked, Bool.not_false, Bool.true_and, decide_eq_true_eq]
   rw [hsc, bind_ok]
   simp only [uncurry_apply_pair]
-  rw [← htg_idem, TcpLayerTakeGeneralLooked.take_general_eq_looked mem sClk now1 net bytes syns false hclk1]
+  rw [← htg_idem, ← TcpLayerTakeGeneralLooked.general_unlooked mem sClk now1 net bytes syns traffic hclk1]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]
     have hge : 20 ≤ bytes.length := by
@@ -287,22 +293,8 @@ theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [TcpEffect.Tcp.take_unfiled_eq]
     simp only [hw0, hi2, hw1, hw2, hw3, hi4, hi5, hw4, hhlen, lift, bind_ok]
     rw [find_for_closed hRows sClk n hcl1, bind_ok]
-    exact TcpLayerTakeGeneralLooked.looked_missing mem sClk net bytes syns false now1 0#u32
+    exact TcpLayerTakeGeneralLooked.looked_missing mem sClk net bytes syns traffic now1 mtu
       (fun _ _ => find_for_closed hRows sClk n hcl1 _ _ _)
   · simp only [h20, ↓reduceIte]
-
-theorem take_with_ce_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (s : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
-    (now : U64) :
-    Tcp.take_with_ce mem s net bytes syns ce now =
-      Tcp.take_general mem s net bytes syns ce now := by
-  rw [TcpLayerTakeWithCe.take_with_ce_eq]
-  cases ce
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact take_falls_to_general hRows s n hcl net bytes syns now
-  · simp only [↓reduceIte]
 
 end TcpLayerTop

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Agree
+import TcpLayer.Lemmas.Cookie.KeptAlike
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +200,7 @@ theorem evOk_congr_listen {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive)
-    (hkept : kept cs1 pre = kept cs2 pre)
+    (hkept : TcpLayerCookie.KeptAlike cs1 cs2 pre)
     {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
     EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   have hf : recordAt cs1 pre = recordAt cs2 pre := funext hrec
@@ -222,22 +223,23 @@ theorem evOk_congr_listen {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs
         | _ => exact id
       | _ => simp only [EvOk, hheld, hholds, hts]; exact id
     | _ => cases pair <;> simp only [EvOk, hheld, hholds, hts] <;> exact id
-  | cookie t a r =>
+  | cookie t a diffserv r =>
     intro h
     unfold EvOk at h ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
-    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h8⟩
+    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept.kept],
+      by simpa only [hkept.service] using h8⟩
   | cookieHeld t a =>
     intro h
     unfold EvOk at h ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
-    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
+    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept.kept], h7⟩
   | dropped t a why =>
     cases why with
     | mappedSyn =>
       intro h
       unfold EvOk at h ⊢
-      rw [← hheld, ← hkept]
+      rw [← hheld, ← hkept.kept]
       exact h
   | _ => simp only [EvOk, hheld, hholds, hts]; exact id
 

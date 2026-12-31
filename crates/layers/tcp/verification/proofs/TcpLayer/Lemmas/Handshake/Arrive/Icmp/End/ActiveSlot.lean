@@ -277,6 +277,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (none_ := quiet_keeps_none sized)
+    (unanswered := by generalize reported = told; cases told <;> rfl)
     (ie := cE) (cn := cE)
     (paws := have used := rows.paws_used.of_last matched.in_names oldRecord; ⟨used, used⟩)
     (sends := ⟨covers, covers⟩)

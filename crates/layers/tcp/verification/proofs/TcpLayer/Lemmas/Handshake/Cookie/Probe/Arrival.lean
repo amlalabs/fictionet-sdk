@@ -27,7 +27,7 @@ it changes only in what it owes (`NonProcRow`), it owes the <ACK>, and the
 arrival answers no reply (the <ACK> goes out from the owed ring).
 
 * `probe_open`: `arrive_open_with` on the seated row, for the probe.
-* `probe_arrival`: `arrive_row_with` at the row's clock, as the take runs it.
+* `probe_arrival`: `arrive_row_with_mtu` at the row's clock, as the take runs it.
 
 Native check (`tests/suite/cookie_window_probe.rs`, extended, server 3,
 2026-12-18): probes at SEQ = IRS, empty, with text, with a FIN, with both,
@@ -265,7 +265,7 @@ theorem probe_open
   obtain ⟨c', run, nonProc, owes, acked, rowEq⟩ := arm
   exact ⟨sack, sackLen, ce', c', select, ceIn, ceOn, run, nonProc, owes, acked, rowEq⟩
 
-/-- **The probe's arrival on the seated row**: `arrive_row_with` at the row's
+/-- **The probe's arrival on the seated row**: `arrive_row_with_mtu` at the row's
 clock, with no timer due, is `probe_open`'s run. -/
 theorem probe_arrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -293,12 +293,12 @@ theorem probe_arrival
     {seg : Segment} (hseg : SegRel sg seg)
     (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) :
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) {mtu : U32} :
     ∃ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool)
       (c' : conn.Conn Bf Rn),
-      arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c key micros decoded sg bytes net sp dp ce twOffers now =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c key micros decoded sg bytes net sp dp ce twOffers now mtu =
         ok (.None, c') ∧
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -319,7 +319,7 @@ theorem probe_arrival
       hbytes ce twOffers
   have st : c.incarnation.state = .SynReceived := by rw [hc]; exact st0
   have clock : c.now = now := by rw [hc]; exact now0
-  have dispatch := TcpLayerCookieSeatedAck.seated_arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have dispatch := TcpLayerCookieSeatedAck.seated_arrive_row_with (mtu := mtu) mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c key (micros := micros) decoded sg bytes net sp dp ce twOffers now
     st clock hwake

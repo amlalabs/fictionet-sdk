@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Queue.ReplySteps
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
+import TcpLayer.Inv.OrphansShut
 
 /-! # The host after the chosen owed reply left its queue
 
@@ -78,7 +79,7 @@ theorem reply_taken (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey
     {owed : Ow} {start len : Usize} (taken : TcpEffect.OwedTaken (owedLaw laws) s owed start len)
     (below : (TcpEffect.chosenOwed s).val < s.owed_len.val) {ost : OwedState}
     (owes : owedState l = some ost) {entry : QueuedReply}
-    (first : takeOldestTo entry.remote ost.replies =
+    (first : takeOldestTo entry.way ost.replies =
       some (entry, ost.replies.eraseIdx (TcpEffect.chosenOwed s).val)) {ev : CallsEv Msg}
     (same : owedStep ost ev = owedStep ost (replySent (effNow s now).val entry))
     (time : ev.time = some (effNow s now).val) (silent : toHostLog [ev] = [])

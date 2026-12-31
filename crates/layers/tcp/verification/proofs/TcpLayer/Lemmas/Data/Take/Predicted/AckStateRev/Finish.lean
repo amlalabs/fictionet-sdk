@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Data.Take.Predicted.HostAckStateTotal
 
 /-! # The end of the pure-ACK branch outside ESTABLISHED, read backwards
 
-`ack_state_rev_finish`: `arrive_open_general` answered, so `take_general`
+`ack_state_rev_finish`: `arrive_open_general` answered, so `takeGeneral`
 answers the row it reads (`take_general_ack_state_total`,
 `take_general_ack_state_run`), and the branch's host reads as that answer.
 -/
@@ -32,13 +32,14 @@ variable {M Bf Rn Rw Ow : Type}
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The end of `ack_state_route_rev`'s taken branch, in a declaration of its
-own: `arrive_open_general` answered `X'`, so `take_general` from `s1` answers
+own: `arrive_open_general` answered `X'`, so `takeGeneral` from `s1` answers
 (`take_general_ack_state_total`) the row `take_general_ack_state_run` reads,
 and the branch's host, the row `X'` filed, reads as that answer. -/
-theorem ack_state_rev_finish (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem ack_state_rev_finish {mtu : U32} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hq : HostQueueInv mem laws s l)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now1 : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (traffic : U8)
+    (unmarked : TcpEffect.ceOf traffic = false) (now1 : U64)
     (hs1clk : s1.clock = now1)
     (hs1rep : s1.reports_owed = s.reports_owed) (hs1adv : s1.advice_owed = s.advice_owed)
     (d : fictionet_proto_tcp.segment.Decoded)
@@ -74,11 +75,11 @@ theorem ack_state_rev_finish (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
       let s3 ← TcpLayerFlow.afterPredicted mem s1 net sp dp at_ a s2
       ok (a, s3)))
     {arr : Arrived} {sf : Tcp M Bf Rn Rw Ow} (hkv : k v = ok (arr, sf)) :
-    ∃ s0 sg, TcpObsEq mem s0 s1 ∧ Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) ∧
+    ∃ s0 sg, TcpObsEq mem s0 s1 ∧ TcpEffect.takeGeneral mem s0 net bytes sy traffic now1 mtu = ok (arr, sg) ∧
       TcpObsEq mem { sf with flows := sg.flows } sg := by
-  obtain ⟨sgX, htgX⟩ := take_general_ack_state_total mem laws s1 net bytes sy now1 d seg at_ row ack X
+  obtain ⟨sgX, htgX⟩ := take_general_ack_state_total mem laws s1 net bytes sy traffic unmarked now1 d seg at_ row ack X
     hs1clk hdec hsg hflg hlu hlt hfind hslot hst hquiet hfar hsack hgen
-  obtain ⟨rep, X2, hgen2, hpost⟩ := take_general_ack_state_run mem laws s1 net bytes sy now1 d seg at_ row ack
+  obtain ⟨rep, X2, hgen2, hpost⟩ := take_general_ack_state_run mem laws s1 net bytes sy traffic unmarked now1 d seg at_ row ack
     _ _ hs1clk hdec hsg hflg hlu hlt hfind hslot hst hquiet hfar hsack htgX
   rw [hgen] at hgen2
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hgen2)

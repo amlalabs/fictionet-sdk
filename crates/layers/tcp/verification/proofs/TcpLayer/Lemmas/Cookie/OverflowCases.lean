@@ -68,14 +68,14 @@ theorem overflow_some_congr {mem : memory.Memory M Bf Rn Rw Ow} {a b s2 : Tcp M 
   | held k sl e ns c =>
     cases hr
     exact ⟨_, (eff _).mpr (.held (cookies.trans k) (slot sl) e ns (cookie_of_congr cookies sentAt c))⟩
-  | queued k sl e sy d rm sa q um =>
+  | queued k sl e sy d rm sa row q um =>
     cases hr
     obtain ⟨_, q'⟩ := queue_owed_congr owed start len q
-    exact ⟨_, (eff _).mpr (.queued (cookies.trans k) (slot sl) e sy d rm sa q' um)⟩
-  | full k sl e sy d rm sa q um =>
+    exact ⟨_, (eff _).mpr (.queued (cookies.trans k) (slot sl) e sy d rm sa ((rows _).trans row) q' um)⟩
+  | full k sl e sy d rm sa row q um =>
     cases hr
     obtain ⟨_, q'⟩ := queue_owed_congr owed start len q
-    exact ⟨_, (eff _).mpr (.full (cookies.trans k) (slot sl) e sy d rm sa q' um)⟩
+    exact ⟨_, (eff _).mpr (.full (cookies.trans k) (slot sl) e sy d rm sa ((rows _).trans row) q' um)⟩
 
 /-- The four answers. -/
 theorem overflow_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -95,8 +95,8 @@ theorem overflow_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
   | noRoute _ _ _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
   | noBucket _ _ _ _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
   | held _ _ _ _ _ => cases hr; exact .inr (.inr (.inl ⟨rfl, rfl⟩))
-  | queued _ _ _ _ _ _ _ _ _ => cases hr; exact .inr (.inl rfl)
-  | full _ _ _ _ _ _ _ q _ =>
+  | queued _ _ _ _ _ _ _ _ _ _ => cases hr; exact .inr (.inl rfl)
+  | full _ _ _ _ _ _ _ _ q _ =>
     cases hr
     refine .inr (.inr (.inr ⟨rfl, ?_⟩))
     obtain ⟨back', hmut, hback⟩ := (owedLaw laws).as_mut s.owed

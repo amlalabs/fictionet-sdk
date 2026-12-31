@@ -1,7 +1,7 @@
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Effect.Arrive.ListenAgain
 import TcpLayer.Lemmas.Handshake.Listen.Still
-import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
+import TcpLayer.Lemmas.Handshake.Listen.RowReads
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
@@ -65,8 +65,8 @@ import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuNeZero
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.TakeGeneral
-import TcpLayer.Effect.Tcp.TakeWithMtu
-import TcpLayer.Lemmas.Handshake.Listen.SynByte
+import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Handshake.Listen.TakeOfSyn
 import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 
 open Aeneas Aeneas.Std Result
@@ -107,11 +107,11 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (host clocked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false)
     (bytes : Slice U8) (sy : Syns)
-    (ce : Bool) (now eff : U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (traffic : U8) (now eff : U64) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (wire : Segment) (slot : Usize) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (present : Bool) (echo : U32)
-    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem clocked slot net bytes decoded sg ce eff deviceMtu r s' →
-      Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, s'))
+    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem clocked slot net bytes decoded sg traffic eff deviceMtu r s' →
+      TcpEffect.takeGeneral mem host net bytes sy traffic now deviceMtu = ok (r, s'))
     (marks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg present echo)
     (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut clocked.rows slot =
       ok (some row, back))
@@ -130,7 +130,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (noRst : wire.header.flags.rst = false) (noAck : wire.header.flags.ack = false)
     (syn : wire.header.flags.syn = true) (noFin : wire.header.flags.fin = false) :
     ∃ (next : Tcp M Bf Rn Rw Ow) (listener : conn.Conn Bf Rn) (ack : U32) (item : Owed),
-      Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu = ok (.Row slot, next) ∧
+      TcpEffect.takeGeneral mem host net bytes sy traffic now deviceMtu = ok (.Row slot, next) ∧
       next.rows = back (some listener) ∧
       listener.incarnation.state = .Listen ∧ listener.settings = row.settings ∧
       listener.now = eff ∧ listener.generation = row.generation ∧
@@ -157,7 +157,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
         (mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
         Tcp.owe_with_ts mem
           { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
-          ends (.ResetAck ack) 0#u8 none present 0#u32 echo = ok next := by
+          ends (.ResetAck ack) (traffic &&& 252#u8) none present 0#u32 echo = ok next := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -239,9 +239,10 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨rfl, rfl⟩
   have step :
       arrive_row_with_mtu bR bM eR eM row clocked.key clocked.micros decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff
+        decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer row sg) eff
         deviceMtu = ok (.ResetAck ack, listener) :=
-    TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row clocked.key decoded sg bytes net ce eff deviceMtu
+    TcpLayerListenMtu.listener_row_reads bR bM eR eM row clocked.key decoded sg bytes net
+        (TcpEffect.ceOf traffic) eff deviceMtu
       ends endsRead listening wake rowTime still returned
   have notFull : clocked.owed_len ≠ Slice.len ((owedLaw laws).view clocked.owed) := by
     intro full
@@ -254,13 +255,10 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       reports_owed := listener.reports.pending || clocked.reports_owed }
   obtain ⟨next, enqueue, written, _, _, _, _, _, _, _, _, _, _, _, queued⟩ :=
     owe_with_ts_spec laws writesRow (Nat.zero_lt_of_lt room) capacity start room ends (.ResetAck ack)
-      0#u8 none present 0#u32 echo
+      (traffic &&& 252#u8) none present 0#u32 echo
   have notNone : arrive.Reply.ResetAck ack ≠ .None := by intro impossible; cases impossible
   obtain ⟨len, _, item, stored, itemEnds, _, _, itemPresent, itemValue, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
     queued notNone
-  have listenZero : TcpLayerTopCloseSpec.resetTimestampValue listener = 0#u32 := by
-    unfold TcpLayerTopCloseSpec.resetTimestampValue
-    rw [state]
   have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row clocked.rows slot =
       ok (some row) := by
     obtain ⟨_, _, readAny, writeAny⟩ := laws.rows.1 clocked.rows slot
@@ -278,19 +276,21 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       then { clocked with rows := back (some listener), reports_owed := true }
       else { clocked with rows := back (some listener) }) = writesRow := by
     cases pending : listener.reports.pending <;> simp [writesRow, pending]
-  have owe : TcpLayerTakeGeneral.Owe mem writesRow net decoded sg (.ResetAck ack) 0#u8 none 0#u32 next :=
+  have owe : TcpLayerTakeGeneral.Owe mem writesRow net decoded sg (.ResetAck ack) (traffic &&& 252#u8) none
+      0#u32 next :=
     .reset notNone endsRead (by rw [← marksEq.1, ← marksEq.2]; exact enqueue)
   rw [← owedEq] at owe
   have done := reach _ _ (.taken handoff view (fun full => (notFull full).elim) (.none rfl)
-    (.live mutate step (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen state))) (.quiet (Or.inr (Or.inr state))) owe))
+    (.live mutate step (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen state)))
+        (.quiet (.inr (.inr listening))) owe))
   exact ⟨next, listener, ack, item, done, written, state, keepSettings.trans settings,
     keepClock.trans clock, keepGen.trans generation, keepBound.trans bound, keepReports.trans reports,
     keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,
     itemPresent, itemValue, itemEcho, ackValue, resetRun,
     accepted, restored, offset, mask, acceptedRun, restoreRun, restoredShape, clearDeferred, enqueue⟩
 
-/-- With room for a reply, at a nonzero device MTU, the arrival is the general
-path at that MTU (`take_with_mtu_general`, the segment is a SYN), which keeps
+/-- With room for a reply, the arrival is the general path at the device MTU
+(`take_of_syn`), which keeps
 the listening slot through its quiet tick and enters the row's receive path:
 any `AtRow` step of the slot at the device MTU is the take's result. The
 segment is a <SYN>, which the confirm hook never seats (RFC 4987 §3.6), at any
@@ -299,7 +299,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (traffic : U8) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -307,8 +307,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
-    (syn : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true)
-    (device : deviceMtu ≠ 0#u32) :
+    (syn : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true) :
     ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
@@ -318,15 +317,15 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut clocked.rows slot =
         ok (some stepped, back) ∧
-      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu =
-        Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu ∧
+      Tcp.take mem host net bytes sy traffic now host.device_mtu =
+        TcpEffect.takeGeneral mem host net bytes sy traffic now deviceMtu ∧
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       TcpLayerTopHandshakeSynRecvTake.StampMarks sg present echo ∧
       clocked.reports_owed = start.reports_owed ∧ clocked.advice_owed = start.advice_owed ∧
       clocked.owed_len.val < ((owedLaw laws).view clocked.owed).length ∧
-      (∀ r s', TcpLayerTakeGeneral.AtRow mem clocked slot net bytes decoded sg ce eff deviceMtu r s' →
-        Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, s')) := by
+      (∀ r s', TcpLayerTakeGeneral.AtRow mem clocked slot net bytes decoded sg traffic eff deviceMtu r s' →
+        TcpEffect.takeGeneral mem host net bytes sy traffic now deviceMtu = ok (r, s')) := by
   obtain ⟨wire, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have raw : Received (netOf net) (tcpOcts bytes.val) (.accept wire) := by
@@ -347,7 +346,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   let clocked : Tcp M Bf Rn Rw Ow := { start with rows := first (some stepped) }
   obtain ⟨postCount, postRows⟩ := laws.rows.2.1 start.rows slot row first writeFirst stepped
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_, rfl, rfl, rfl⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_, rfl, rfl⟩
     · intro j different
       exact (postRows j).trans (ite_eq_right different)
     · exact (postRows slot).trans (ite_eq_left rfl)
@@ -394,18 +393,16 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   have deviceRead : host.device_mtu = deviceMtu := rel.clock_inv.device_mtu_eq
   have wireSyn : wire.header.flags.syn = true := by rw [header]; exact syn
-  have takeEq : Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu =
-      Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu := by
-    obtain ⟨-, b, hb, hsynb⟩ := TcpLayerListenMtu.syn_byte_of_received raw wireSyn
-    rw [TcpEffect.Tcp.take_with_mtu_general mem host net bytes sy ce now host.device_mtu
-      (by rw [deviceRead]; exact device) (Or.inr ⟨b, hb, hsynb⟩), deviceRead]
+  have takeEq : Tcp.take mem host net bytes sy traffic now host.device_mtu =
+      TcpEffect.takeGeneral mem host net bytes sy traffic now deviceMtu := by
+    rw [deviceRead, TcpLayerListenMtu.take_of_syn mem host net sy traffic now deviceMtu raw wireSyn]
   have roomAfter : clocked.owed_len.val < ((owedLaw laws).view clocked.owed).length := by
     rw [update.owed, update.owed_len]
     exact room
   refine ⟨eff, start, clocked, second, sg, ends, present, echo, effVal, tcpRowsEquiv_refl mem _,
     update, writeSecond, takeEq, segRead, endsRead, stamps, rfl, rfl, roomAfter, ?_⟩
   intro r s' atRow
-  exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept clock decode segRead (by rwa [flags])
+  exact TcpLayerTakeGeneral.of_run mem (.kept clock decode segRead (by rwa [flags])
     (.row startFind tick (TcpLayerCookieQuiet.open_cookie_listener_quiet mem clockedRead
       (TcpLayerCookieQuiet.quiet_of_syn (by rw [flags]; exact syn))) atRow))
 

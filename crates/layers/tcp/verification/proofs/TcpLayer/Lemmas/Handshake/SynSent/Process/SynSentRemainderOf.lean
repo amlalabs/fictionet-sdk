@@ -1,5 +1,3 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynSlotRoute
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynWake
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -26,7 +24,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
@@ -53,9 +51,10 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.FreeToAnswer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,19 +136,13 @@ theorem arrive_synSent_zeroMss_full_with
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey deviceMtu s cs) s l h
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨synSet, noRst, acceptable⟩ := process
-  obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
+  obtain ⟨traffic, ceRead⟩ : ∃ traffic, dg.traffic_class = traffic := ⟨_, rfl⟩
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes sy true now
-        else Tcp.take mem s net bytes sy now) = ok (r, next) →
+      Tcp.take mem s net bytes sy traffic now deviceMtu = ok (r, next) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine TcpLayerArriveSynMtu.arrive_ready_of_take_with_ce_syn_slot laws s after now proto dg (r := r)
-      addresses network datagram syns ceRead decode synSet find selected
-      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
-      (fun e => nomatch state.symm.trans e) (TcpLayerArriveSynMtu.wake_of_quiet rel quiet)
-      (hnb.time_wait_only slot row selected (by unfold ClosingTimerInactive; rw [state]; simp)).2 ?_
-      unicast
-    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
+    exact TcpLayerTopCloseArriveUntaken.arrive_ready_of_take mem s after now proto dg addresses network datagram
+        syns ceRead rel.clock_inv.device_mtu_eq take unicast
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -164,7 +157,7 @@ theorem arrive_synSent_zeroMss_full_with
     obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj (rowRun.symm.trans read))
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+    take_eq_take_general_of_phase1 now net bytes sy traffic decoded segment rel notEstablished
       (TcpLayerTopHandshakeArriveDispatch.dueAck_of_read find rowRun (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (actualClock.symm.trans clock))).1
@@ -293,8 +286,8 @@ theorem arrive_synSent_zeroMss_full_with
       (TcpLayerHas.has_eq sg.flags arrive.RST))
     rw [bit, flags]
     exact noRst
-  have cold : TcpEffect.synResetWithoutDevice mem next slot sg decoded.options.mss = ok true := by
-    rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg decoded.options.mss
+  have cold : Tcp.syn_would_owe_reset mem next slot sg decoded.options.mss net deviceMtu = ok true := by
+    rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg decoded.options.mss _ _
       update.at_row state 0#u64 steppedZero, synBit, rstBit]
     simp
   have control : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
@@ -310,9 +303,9 @@ theorem arrive_synSent_zeroMss_full_with
     rw [state]
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
-    decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
+    decoded.fields.destination_port sg decoded.options.mss deviceMtu stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full (row := stepped) (read := update.at_row)
-    mem start start next net bytes sy ce
+    mem start start next net bytes sy traffic
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext false legacy (fun _ => cold)
@@ -428,6 +421,7 @@ theorem arrive_synSent_process
           (pathRoom H selected state)
           (controls (fun _ d => SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row d)
             ⟨ackSet, noRst, synSet, acceptable ackSet, mssRead, room⟩)
+          (stampsOff_of_plus facts H selected state sent)
       · exact arrive_synSent_zeroMss_bare rel target state sent quiet
           (pathRoom H selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
@@ -550,6 +544,7 @@ theorem synSentRemainder_of
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       TcpEffect.V6Device net deviceMtu →
+      FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
       HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -573,21 +568,21 @@ theorem synSentRemainder_of
   have due := arrive_synSent_due H.toRel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns admitted find selected state remainder v6ev
+    syns admitted find selected state remainder v6ev free
   rcases remainder with notSent | timers | process
   · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns admitted find selected state notSent v6ev
+      unicast syns admitted find selected state notSent v6ev free
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns admitted find selected state timers v6ev
+      unicast syns admitted find selected state timers v6ev free
   · by_cases sent : row.send.iss.val < row.send.max.val
     · by_cases timers : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
           row.timers.wake < seq.FAR
       · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-          unicast syns admitted find selected state timers v6ev
+          unicast syns admitted find selected state timers v6ev free
       · exact arrive_synSent_process H prepare pathRoom crossingOk facts react text addresses
           network datagram decode unicast syns admitted find selected state sent timers process
     · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-        unicast syns admitted find selected state (Nat.le_of_not_gt sent) v6ev
+        unicast syns admitted find selected state (Nat.le_of_not_gt sent) v6ev free
 
 #print axioms arrive_synSent_zeroMss_full
 #print axioms arrive_synSent_process

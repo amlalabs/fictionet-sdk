@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Flow.Sound
+import TcpLayer.Effect.Tcp.SameEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -146,7 +147,9 @@ theorem connection_ends {B E : Type} (row : conn.Conn B E) (ends : conn.Ends)
        obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
        cases b2 with
        | false => simp at hm
-       | true => exact same_ends_true _ _ hb2)
+       | true =>
+         obtain ⟨_, run, is⟩ := TcpEffect.same_ends_spec row.incarnation.ends ends
+         exact is.mp (Library.ok_inj (run.symm.trans hb2)))
 
 /-- A row `find_for` picks in a state other than CLOSED and LISTEN has the
 segment's ends: in those states it answers `Connection` exactly when

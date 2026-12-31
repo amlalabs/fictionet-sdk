@@ -64,7 +64,6 @@ structure WroteRow (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i
   generation : s'.generation = s.generation
   cookies : s'.cookies = s.cookies
-  cookieMtu : s'.cookie_ack_mtu = s.cookie_ack_mtu
   deviceMtu : s'.device_mtu = s.device_mtu
 
 /-- The octets of the ring, one at a time, as the log has them. -/
@@ -296,7 +295,7 @@ theorem closed_receive
           have runs := slotWf.early_runs
           exact ⟨runs.len_le, runs.apart, fun x listed =>
             ⟨(runs.within x listed).1, Nat.le_trans (runs.within x listed).2 (by omega)⟩⟩)
-        traced wrote.generation wrote.cookies wrote.cookieMtu wrote.deviceMtu
+        traced wrote.generation wrote.cookies wrote.deviceMtu
     obtain ⟨keeps, timed⟩ := kept allowed
     refine ⟨_, steps,
       ⟨keeps, clock', queue', ⟨_, reads', rows', notBefore', due'⟩, ?_, ?_⟩, timed, onTime,

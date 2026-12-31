@@ -23,7 +23,7 @@ theorem «TcpEffect.synReceivedRow» {B E : Type} {row : conn.Conn B E} {ece cwr
     PlainKept (TcpEffect.synReceivedRow row (TcpEffect.synAgreed row ece cwr) window) row := fun plain =>
   ⟨plain.offers, plain.enabled, by
     simp [TcpEffect.synReceivedRow, TcpEffect.synAgreed, TcpEffect.synEcnEnabled, plain.enabled, plain.agreed],
-    plain.lives, plain.reset⟩
+    plain.lives, plain.listener, plain.reset⟩
 
 theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     {B : Type}
@@ -53,7 +53,7 @@ theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     exact fun marked => (start_sending_unmarked starts ((«fictionet_layer_tcp.arrive.Conn.agree» (seat := seat) agree).mark
       ((«fictionet_layer_tcp.conn.Conn.refresh_cold_mask» (seat := seat) refresh).mark
         ((«fictionet_layer_tcp.arrive.Conn.offer_syn_window» (seat := seat) offer).mark marked).1).1).1).elim
-  obtain ⟨-, state, -, opened, due⟩ := _root_.TcpEffect.accept_syn_with_mtu_same_waiter h
+  obtain ⟨-, state, -, opened, due⟩ := _root_.TcpEffect.accept_syn_with_mtu_named h
   exact .due due (.inl takes) (fun passive active => nomatch active.symm.trans (opened.trans (passive listening))) fun _ now =>
     nomatch state.symm.trans now
 

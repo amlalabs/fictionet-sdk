@@ -12,8 +12,6 @@ record in LISTEN) is read the same. With no tag this is
 `cookieOpensOk_none_append`; these hold at every tag.
 
 * `cookieOpensOk_append`, `cookieOpensOk_snoc`, `cookieOpensOk_congr`.
-* `kept_eq_of_current`: the ports kept (`kept`) read the same when every
-  record's current log reads the same.
 * `rebuilt_received_or_sent`: a rebuilt event is a received or a sent
   segment.
 -/
@@ -141,39 +139,6 @@ theorem cookieOpensOk_congr {tag : Option Cookie.Tag} {log : List (HostEv Messag
     CookieOpensOk tag log cs' := by
   have := cookieOpensOk_append (suf := []) h same (fun _ member => by cases member)
   rwa [List.append_nil] at this
-
-/-- The ports kept read the same when each named record's current log reads
-the same (its `Agreed`, pair and events so far). -/
-theorem kept_eq_of_current {cs cs' : Nat → List (Inc Message)} {pre : List (HostEv Message)}
-    (same : ∀ n ∈ names pre,
-      (current (cs' n) (subLog n pre).length).map (fun p => (p.1.agreed, p.1.pair, p.2)) =
-        (current (cs n) (subLog n pre).length).map (fun p => (p.1.agreed, p.1.pair, p.2))) :
-    kept cs' pre = kept cs pre := by
-  unfold kept
-  apply List.flatMap_congr
-  intro n member
-  have named : n ∈ names pre := (List.mem_eraseDups.mp member)
-  have hn := same n named
-  unfold keptAt
-  cases h' : current (cs' n) (subLog n pre).length with
-  | none =>
-    cases h : current (cs n) (subLog n pre).length with
-    | none => rfl
-    | some q => simp [h', h] at hn
-  | some p' =>
-    cases h : current (cs n) (subLog n pre).length with
-    | none => simp [h', h] at hn
-    | some q =>
-      simp only [h', h, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hn
-      obtain ⟨ha, -, hl⟩ := hn
-      rcases p' with ⟨c', l'⟩
-      rcases q with ⟨c, l⟩
-      dsimp only at ha hl
-      cases awaitsAt n pre with
-      | none => rfl
-      | some w =>
-        dsimp only
-        rw [ha, hl]
 
 /-- A rebuilt event of a log meeting `CookieOpensOk` is a received or a sent
 segment. -/

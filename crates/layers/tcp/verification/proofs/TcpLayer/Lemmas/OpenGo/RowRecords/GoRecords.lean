@@ -908,7 +908,7 @@ private theorem go_orphan_deadline
       change finWait2 inc.agreed inc.proto = false
       simp [finWait2, unacked]
     have releasedInput := (ownerTail.trans ownerAck) ▸ released
-    have releaseLog := matched.orphan_release four (by rw [waiting]; exact conn.State.noConfusion)
+    have releaseLog := matched.orphan_release four
       (by obtain ⟨_, sent, _⟩ := settled.2.2; rw [sent]; exact conn.Fin.noConfusion) released
     rw [hlog] at releaseLog
     have recorded := releaseLog.before_received reactions

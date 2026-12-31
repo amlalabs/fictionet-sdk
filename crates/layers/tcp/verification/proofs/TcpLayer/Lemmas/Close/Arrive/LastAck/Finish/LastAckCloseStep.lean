@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
+import TcpLayer.Lemmas.Calls.HeldSyn
 import TcpLayer.Lemmas.Close.Arrive.LastAck.RowEnd
 import TcpLayer.Lemmas.Data.General.Go.Reads
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
@@ -91,12 +92,13 @@ theorem lastAck_close_step
     (htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
-        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
+        (entries inc.log ++ .received x {
+          localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 } :: rsE.take k)
         inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
+      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 } :: rsE)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hclose : LastAckCloseRel laws (config.places (slotRecordId i row)) deviceMtu i row c' now1) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -117,7 +119,7 @@ theorem lastAck_close_step
   intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
-  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [], diffserv := dg.traffic_class.val / 4 }
   let nmId : Nat := slotRecordId i row
   let e1 : Ev Msg := .entry (.received x m)
   let x1 : Tagged Msg := { pair := some inc.pair, opens := none, ev := e1 }
@@ -410,7 +412,14 @@ theorem lastAck_close_step
   have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
-      case resets => exact fun before => before.append (.append (.of_hosts _ _) (.of_none rfl))
+      case resets =>
+        refine fun before => before.append (.append (.cons (.of_received fun initial process => ?_) (.of_hosts _ _ ?_)) (.of_none rfl))
+        · exact nomatch initial.symm.trans (TcpLayerCalls.untaken_after_heard (htrk 0 (Nat.zero_le _))
+            (TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hph_sync) process)
+        · refine List.forall_mem_map.mpr fun e there => ?_
+          rcases List.mem_append.mp there with react | closed
+          · rcases hrsE' e react with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+          · cases List.mem_singleton.mp closed; rfl
     · clock_rest
       case clock_lt_far => show now1.val < seq.FAR.val; rw [hnow1_clk]; exact hClk.call_lt_far now
       case non_decreasing => exact hnd'

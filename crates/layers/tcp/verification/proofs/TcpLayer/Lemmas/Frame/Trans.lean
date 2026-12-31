@@ -400,7 +400,6 @@ theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
 
 /-- Field `f` says nothing while the row is in state `s`. -/
 def Fld.offIn : Fld → conn.State → Bool
-  | .orphan_release, s => match s with | .TimeWait => true | _ => false
   | .listen_sync, s => match s with | .Listen => false | _ => true
   | .syn_sent_syns, s | .syn_sent_edge, s => match s with | .SynSent => false | _ => true
   | .syn_recv_passive, s | .syn_recv_reopened, s | .syn_recv_reopen_log, s | .syn_recv_not_resumed, s
@@ -568,7 +567,7 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb Bool.false_ne_true
   case orphan_release =>
-    exact orphanRelease_of_row_frame h (fun live => hft ▸ live) (fun wait => htw ▸ wait) hs
+    exact orphanRelease_of_row_frame h (fun live => hft ▸ live) hs
   case window_probe_sync => exact windowProbeSync_stateMove hft htw hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
@@ -623,7 +622,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb Bool.false_ne_true
   case orphan_release =>
-    exact orphanRelease_of_row_frame h (fun live => hft ▸ live) (fun wait => htw ▸ wait) hs
+    exact orphanRelease_of_row_frame h (fun live => hft ▸ live) hs
   case window_probe_sync => exact windowProbeSync_stateMove hft htw hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
@@ -700,7 +699,7 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb (by decide)
   case orphan_release =>
-    exact orphanRelease_of_row_frame h (fun live => hft ▸ live) (fun wait => htw ▸ wait) hs
+    exact orphanRelease_of_row_frame h (fun live => hft ▸ live) hs
   case window_probe_sync => exact windowProbeSync_stateMove hft htw hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢

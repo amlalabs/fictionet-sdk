@@ -8,11 +8,11 @@ import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # The general path on an open row
 
-`take_general_open_row`: `Tcp.take_general` on octets that decode (`decode_received`,
+`take_general_open_row`: `TcpEffect.takeGeneral` on octets that decode (`decode_received`,
 `seg_of`), are not an ignored SYN, and select a row `c` in ESTABLISHED, FIN-WAIT-1,
 FIN-WAIT-2 or CLOSE-WAIT (`find_for`) with no timer due at the stepped clock: the tick
 moves the row's clock up to the host's when it is behind (`tick_row_for_take_stepped`),
-`arrive_row_with` runs on that row, and the row it answers is written back to the slot. -/
+`arrive_row_with_mtu` runs on that row, and the row it answers is written back to the slot. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,16 +61,16 @@ theorem tick_row_for_take_stepped
   unfold TcpLayerTickRowForTake.raiseFlags
   simp only [closed, Bool.or_comm]
 
-/-- `Tcp.take_general` on octets that decode to `sg`, are not an ignored SYN and select
+/-- `TcpEffect.takeGeneral` on octets that decode to `sg`, are not an ignored SYN and select
 the row `c` in ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 or CLOSE-WAIT in slot `at_`, with its
-no timer due at the stepped clock: `arrive_row_with` runs on `c` with its clock moved up
+no timer due at the stepped clock: `arrive_row_with_mtu` runs on `c` with its clock moved up
 to the stepped clock when behind it, and the row `c'` it answers with no reply is written back to slot `at_`;
 every other slot is kept, and the host owes reports when `c` or `c'` does and negative
 advice when `c` does. -/
-theorem take_general_open_row
+theorem take_general_open_row {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
@@ -83,13 +83,13 @@ theorem take_general_open_row
     (hquiet : ¬ (c.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       c.timers.wake.val < seq.FAR.val))
     (hfar : ¬ (TcpLayerStepClock.effNow s now = seq.FAR ∧ c.incarnation.tw_at_far = true))
-    (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hrw : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { c with now := if TcpLayerStepClock.effNow s now > c.now then TcpLayerStepClock.effNow s now else c.now } s.key s.micros
-      decoded sg bytes netR decoded.fields.source_port decoded.fields.destination_port ce
+      decoded sg bytes netR decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic)
       (TcpEffect.rowSynOffer { c with now := if TcpLayerStepClock.effNow s now > c.now then TcpLayerStepClock.effNow s now else c.now } sg)
-      (TcpLayerStepClock.effNow s now) = ok (.None, c')) :
-    ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
+      (TcpLayerStepClock.effNow s now) mtu = ok (.None, c')) :
+    ∃ rows', TcpEffect.takeGeneral mem s netR bytes sy traffic now mtu =
         ok (.Row at_, { s with
           clock := TcpLayerStepClock.effNow s now
           rows := rows'
@@ -132,19 +132,17 @@ theorem take_general_open_row
   obtain ⟨hcnt3, hread3⟩ := laws.rows.2.1 rows2 at_ { c with now := if e > c.now then e else c.now } back2 hmut_r c'
   have notSynSent : ({ c with now := if e > c.now then e else c.now } : conn.Conn Bf Rn).incarnation.state ≠ .SynSent := by
     rcases nativeOpen with h | h | h | h <;> intro c0 <;> simp only [h] at c0 <;> cases c0
-  have listenerGate : TcpEffect.synResetWithoutDevice mem { s with
-        clock := e
-        rows := rows2
-        reports_owed := s.reports_owed || c.reports.pending
-        advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg decoded.options.mss =
-      ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ _ sg _ hrow2 notSynSent]
-    rcases nativeOpen with h | h | h | h <;> simp only [h, Bool.and_false]
+  have notListen : ({ c with now := if e > c.now then e else c.now } : conn.Conn Bf Rn).incarnation.state ≠ .Listen := by
+    rcases nativeOpen with h | h | h | h <;> intro c0 <;> simp only [h] at c0 <;> cases c0
+  have listenerGate := TcpEffect.syn_would_owe_reset_quiet mem sg decoded.options.mss netR mtu
+    (host := { s with
+      clock := e, rows := rows2, reports_owed := s.reports_owed || c.reports.pending
+      advice_owed := s.advice_owed || c.retrans.negative_advice_owed }) hrow2 notSynSent notListen
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem
     ({ s with
       clock := e, rows := rows2, reports_owed := s.reports_owed || c.reports.pending
       advice_owed := s.advice_owed || c.retrans.negative_advice_owed } : Tcp M Bf Rn Rw Ow)
-    at_ netR decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+    at_ netR decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss mtu
     _ hrow2 (by rcases nativeOpen with h | h | h | h <;> intro c0 <;> simp only [h] at c0 <;> cases c0)
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩

@@ -35,8 +35,7 @@ open TcpEffect
 variable {B E : Type}
 
 /-- The fields of the row a cookie confirmation `sg` seats on the listener
-`listener` for `ends` at `now`, at any device MTU `mtu` (the general path
-confirms at the arrival's MTU, `take` at the stashed `cookie_ack_mtu`), read from `accept_syn` on the rebuilt <SYN>, `seat_iss` at
+`listener` for `ends` at `now`, at any device MTU `mtu`, read from `accept_syn` on the rebuilt <SYN>, `seat_iss` at
 SEG.ACK-1 and the <SYN,ACK> marked sent. -/
 theorem seated_row_with_mtu
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

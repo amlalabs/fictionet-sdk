@@ -307,7 +307,7 @@ theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} 
       exact evOk_congr (hheld_pre i).symm (fun n _ => (hrec_pre i n).symm)
         (fun n _ _ => (hrec_pre i n).symm) (fun n _ => (hts_pre i n).symm)
         (fun n _ _ => (hts_pre i n).symm) (fun n _ _ => (hcurrent_pre i n).symm)
-        (TcpLayerCookie.kept_eq_of_current (fun n _ => hcurrent_pre i n)).symm
+        (TcpLayerCookie.KeptAlike.of_current (fun n _ => hcurrent_pre i n)).symm
         (hev_all i e hi)
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -323,7 +323,7 @@ theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} 
         (fun n _ => by simpa using (hts_pre log.length n).symm)
         (fun n _ _ => by simpa using (hts_pre log.length n).symm)
         (fun n _ _ => by simpa using (hcurrent_pre log.length n).symm)
-        (by simpa using (TcpLayerCookie.kept_eq_of_current
+        (by simpa using (TcpLayerCookie.KeptAlike.of_current
           (fun n _ => hcurrent_pre log.length n)).symm) hev
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩

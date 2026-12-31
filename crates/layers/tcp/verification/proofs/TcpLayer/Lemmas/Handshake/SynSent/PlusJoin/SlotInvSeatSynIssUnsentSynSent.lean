@@ -26,12 +26,12 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveReadyOfTake
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
@@ -599,11 +599,11 @@ structure SeatedUnsentBase
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst rowSeat decoded.options.mss b = ok v
   arrive_row_eq : ∀ (offer : Bool),
-    arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := nativeClock } base.key base.micros
       decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-      ce offer nativeClock =
+      ce offer nativeClock deviceMtu =
     TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := nativeClock }
@@ -618,13 +618,12 @@ structure SeatedUnsentBase
     TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
       rowSeat.incarnation.isn_chosen_at.val / 1000 ≤ nativeClock.val
   host_cookies : baseSeated.cookies = base.cookies := by first | rfl | assumption
-  host_cookie_ack_mtu : baseSeated.cookie_ack_mtu = base.cookie_ack_mtu := by first | rfl | assumption
   host_device_mtu : baseSeated.device_mtu = base.device_mtu := by first | rfl | assumption
 
-theorem take_general_synSent_unsent_crossing
+theorem take_general_synSent_unsent_crossing {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row rowSeat : conn.Conn Bf Rn} {clock v : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -641,10 +640,10 @@ theorem take_general_synSent_unsent_crossing
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
-    (harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (harrEq : ∀ (offer : Bool), arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key s.micros decoded sg bytes
-      net decoded.fields.source_port decoded.fields.destination_port ce offer clock =
+      net decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) offer clock mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := clock } decoded.options.mss
@@ -665,7 +664,7 @@ theorem take_general_synSent_unsent_crossing
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := clock } decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
         rowSeat.agreed.receive_shift = ok (.None, after) ∧
-      Tcp.take_general mem s net bytes sy ce now =
+      TcpEffect.takeGeneral mem s net bytes sy traffic now mtu =
         ok (.Row i, { s with
           clock := clock
           rows := rows_final
@@ -700,32 +699,17 @@ theorem take_general_synSent_unsent_crossing
     (c := { rowSeat with now := clock }) sameUna noAck noRst synSet roomSeat positive hshift arrival] at rowWith
   obtain ⟨rowsTick, back, _, _, _, hout, rowMut, count, other, _, _⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front_of_lookup
-      (wouldReset := false) mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
+      (mtu := mtu) (wouldReset := false) mem laws s net bytes sy traffic now hdec hseg hign hfind hslot hst
       hnow oldClock hwake htw
       (fun ticked read _ =>
         no_reset_of_process mem ticked i stepped sg read
           hst huna noRst
           (fun ackSet => absurd (noAck.symm.trans ackSet) Bool.false_ne_true))
       (fun ticked read _ => by
-        rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem ticked i stepped sg _ read hst v roomRow]
+        rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem ticked i stepped sg _ _ _ read hst v roomRow]
         simp [positive])
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 rowsTick i stepped back rowMut after
-  obtain ⟨tos, hop, transmit⟩ : ∃ tos hop, TcpLayerTopHandshakeSynRecvTake.ResetMarks
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      after tos hop := by
-    by_cases closed : after.state = .Closed ∨ after.state = .Listen
-    · refine ⟨0#u8, none, fun _ => ⟨rfl, rfl⟩, fun live => ?_⟩
-      rcases closed with closed | listen
-      · exact False.elim (live.1 closed)
-      · exact False.elim (live.2 listen)
-    · obtain ⟨tos, selectedTos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        after 0#u64 0#u64 arrive.RST
-      exact ⟨tos, after.hop_limit, fun inactive => False.elim (closed inactive),
-        fun _ => ⟨selectedTos, rfl⟩⟩
-  have took := (hout.2 (by rintro ⟨_, hh⟩; cases hh) .None after tos hop rowWith transmit).1 rfl
+  have took := (hout.2 (by rintro ⟨_, hh⟩; cases hh) .None after rowWith).1 rfl
   refine ⟨after, back (some after), arrival, took, ecount.trans count,
     by rw [eread, ite_eq_left rfl], ?_⟩
   intro j ne

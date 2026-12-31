@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Due.TickCloses
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Timers.Tick.Row.FirstProbe
@@ -133,7 +133,7 @@ theorem mayEnd_of_row {nm : Nat} {inc : Inc Msg} {ties : Prop} (four : HasFourTu
     · rw [matched.settings_sync.2.2.2.1, ite_eq_right set]; rfl
     · exact probes.trans (matched.alive_sync four).1
     · rw [matched.settings_sync.2.2.2.2.1]; exact bne_iff_ne.mpr alive
-  · obtain ⟨_, t, released, _⟩ := matched.orphan_release four (by rw [waiting]; nofun)
+  · obtain ⟨_, t, released, _⟩ := matched.orphan_release four
       (matched.fin_in_closing (.inr (.inl waiting))) owner
     exact .inr (.inr (.inr (.inl ⟨(TcpLayerTopDataGeneralGoTakesText.finWait2_record matched waiting).1, t,
       List.mem_of_getElem? released⟩)))

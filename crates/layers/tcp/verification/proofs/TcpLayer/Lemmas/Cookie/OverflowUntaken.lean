@@ -4,7 +4,7 @@ import TcpLayer.Effect.Tcp.QueueOwed
 
 /-! # The answers of `cookie_overflow`, read with one owed-ring law
 
-`take_general` answers what `cookie_overflow` answered when no row takes the
+`takeGeneral` answers what `cookie_overflow` answered when no row takes the
 segment and the port is kept by SYN cookies (RFC 4987 §3.6).
 
 * `overflow_answer`: the answer is `Cookie` (a cookie <SYN,ACK> queued),
@@ -54,8 +54,8 @@ theorem overflow_untaken
   | mapped _ _ _ _ _ => cases hr
   | noRoute _ _ _ _ _ _ _ => cases hr
   | noBucket _ _ _ _ _ _ _ _ => cases hr
-  | queued _ _ _ _ _ _ _ _ _ => cases hr
-  | full _ _ _ _ _ _ _ queue _ =>
+  | queued _ _ _ _ _ _ _ _ _ _ => cases hr
+  | full _ _ _ _ _ _ _ _ queue _ =>
     cases hr
     obtain ⟨back', asMut', backView⟩ := lw.as_mut s.owed
     generalize hq : (false, s2) = q at queue

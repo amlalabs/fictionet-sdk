@@ -18,28 +18,28 @@ namespace TcpLayerTopInv
 
 /-- The queued reply is sent at `t`. -/
 def replySent (t : Nat) : QueuedReply → CallsEv Msg
-  | .reply a seg bs => .sendReply t a seg bs
+  | .reply a diffserv seg bs => .sendReply t a diffserv seg bs
   | .conn src dst tx more => .sendConnReply t src dst tx more
 
 /-- The layer below refused the queued reply at `t`. -/
 def replyUnsent (t : Nat) (why : IpRefusal) : QueuedReply → CallsEv Msg
-  | .reply a seg bs => .unsentReply t a seg bs why
+  | .reply a diffserv seg bs => .unsentReply t a diffserv seg bs why
   | .conn src dst tx more => .unsentConnReply t src dst tx more why
 
 /-- What the queued reply hands down. -/
 def replyDown : QueuedReply → Down
-  | .reply a _ bs => .reply a.destination a.source bs
+  | .reply a diffserv _ bs => .reply a.destination a.source diffserv bs
   | .conn src dst tx more => .conn src dst (.segment tx.bytes tx.ect tx.dontFragment more)
 
 /-- The octets of the queued reply. -/
 def replyOctets : QueuedReply → Bytes
-  | .reply _ _ bs => bs
+  | .reply _ _ _ bs => bs
   | .conn _ _ tx _ => tx.bytes
 
 theorem owedStep_replySent {t : Nat} {entry : QueuedReply} {rest : List QueuedReply}
-    {ost : OwedState} (first : takeOldestTo entry.remote ost.replies = some (entry, rest)) :
+    {ost : OwedState} (first : takeOldestTo entry.way ost.replies = some (entry, rest)) :
     owedStep ost (replySent t entry) = some { ost with replies := rest } := by
-  cases entry <;> simp only [QueuedReply.remote] at first <;> simp [HostCalls.owedStep, replySent, first]
+  cases entry <;> simp only [QueuedReply.way] at first <;> simp [HostCalls.owedStep, replySent, first]
 
 theorem owedStep_replyUnsent (t : Nat) (why : IpRefusal) (entry : QueuedReply) (ost : OwedState) :
     owedStep ost (replyUnsent t why entry) = owedStep ost (replySent t entry) := by
@@ -54,14 +54,14 @@ theorem OwedItemMatches.request_reads (matched : OwedItemMatches o entry)
   obtain ⟨source, destination, protocol, tos, hop, whole, size⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields o _ ((wireLen_le o).trans (by decide)) rq request
   cases entry with
-  | reply a seg bs =>
-    exact ⟨source.trans matched.destination.symm, destination.trans matched.source.symm, protocol,
+  | reply a diffserv seg bs =>
+    exact ⟨source.trans matched.destination.symm, destination.trans matched.source.symm, protocol, tos ▸ matched.tos,
       size.trans matched.reply_bytes_length.symm⟩
   | conn src dst tx more =>
     refine ⟨source.trans matched.source.symm, destination.trans matched.destination.symm, protocol,
       ?_, ?_, fun v set_ => matched.ttl v (hop ▸ set_), ?_, size.trans matched.conn_bytes_length.symm⟩
     · rw [matched.dont_fragment, whole]; rfl
-    · rw [tos]; exact matched.diffserv
+    · rw [tos, matched.tos, Nat.mul_div_cancel_left _ (by decide)]
     · rw [tos]; exact matched.ect.symm
 
 /-- So is the datagram handed down with the reply's octets. -/
@@ -75,7 +75,7 @@ theorem OwedItemMatches.unit_reads (matched : OwedItemMatches o entry)
     | reply => exact size.trans matched.reply_bytes_length.symm
     | conn => exact size.trans matched.conn_bytes_length.symm
   cases entry with
-  | reply => exact ⟨reads.1, reads.2.1, reads.2.2.1, reads.2.2.2.trans long.symm, same⟩
+  | reply => exact ⟨reads.1, reads.2.1, reads.2.2.1, reads.2.2.2.1, reads.2.2.2.2.trans long.symm, same⟩
   | conn =>
     obtain ⟨source, destination, protocol, whole, diffserv, ttl, ect, length_⟩ := reads
     exact ⟨source, destination, protocol, whole, diffserv, ttl, ect, length_.trans long.symm, same⟩

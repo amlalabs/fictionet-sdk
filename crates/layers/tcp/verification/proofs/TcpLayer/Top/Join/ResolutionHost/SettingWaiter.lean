@@ -46,7 +46,7 @@ local macro "setting_frame" : tactic => `(tactic| exact ⟨(by keeps_row), rfl�
 
 private theorem refresh_cold_mask_setting_frame {row out : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : SettingFrame out row :=
-  ⟨refresh_cold_mask_keeps_waiter run, congrArg (·.2.1) (refresh_cold_mask_same_waiter run)⟩
+  ⟨refresh_cold_mask_keeps_waiter run, congrArg (·.1.2.1) (refresh_cold_mask_named run)⟩
 
 private theorem arm_idle_setting_frame {row out : conn.Conn B E}
     (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : SettingFrame out row := by

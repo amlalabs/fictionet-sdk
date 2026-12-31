@@ -41,7 +41,7 @@ theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu 
       (stepped_clock s now) (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq])
       (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq])
       (by rw [rows]) (.inl fun i => by rw [rows])
-      (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq])
+      (by rw [stepped_eq]) (by rw [stepped_eq]) (by rw [stepped_eq])
   exact ⟨_, .of_step after ⟨cs, reads1, inv1, notBefore1, due1, fun old =>
       recordsInv_of_rows old (by rw [rows]) fun i => by rw [rows]⟩ records, timed, onTime,
     names.of_call lasting base.toRel after

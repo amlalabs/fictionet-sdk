@@ -81,12 +81,12 @@ theorem retained_time_wait_taken
   let now1 : U64 := effNow s now
   obtain ⟨row2, c', rows_final, hst02, haow, quiet, harr0, hcnt_f, hget_fi, hget_fne, keepsMarker⟩ :=
     frame.donor_run hrel hR hRows hNb hact htw hnot_tw hnot_ut farRto
-  obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, sy, ce, decoded, seg, offers,
+  obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, sy, traffic, decoded, seg, offers,
     events, hb_eq, haddr, hnet, hbytes, hsy, hce0, startHost, sameRows, startSlot, quietEvents,
     hdec, hseg, hign_seg, clockRead, hfind, tick, atClock, preserved, liveActive, related, reads1,
     rows1, timing1, due1, records, clockTime, atEvents, onTime, notDue1, retained, publicRun⟩ := frame
   dsimp only at haow quiet
-  obtain rfl : ce = dgCeBit dg := hce0.symm.trans (ce_of_eq_dgCeBit haddr hnet)
+  subst hce0
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega

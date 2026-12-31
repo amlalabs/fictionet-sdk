@@ -5,18 +5,18 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Handshake.Cookie.SeatedGate
 
 /-!
-# The arrival `take_general` runs on the seated row
+# The arrival `takeGeneral` runs on the seated row
 
-After `open_cookie_listener` seats the connection, `take_general` gives the
+After `open_cookie_listener` seats the connection, `takeGeneral` gives the
 confirmation to the seated row in the same call
-(`TcpLayerCookieTake.take_general_with_mtu_seated_spec`):
+(`TcpLayerTopHandshakeSynRecvTake.take_general_confirmed_row_spec`):
 the reset gate `row_would_owe_reset` first (read only when the owed ring is
-full), then `arrive_row_with`.
+full), then `arrive_row_with_mtu`.
 
 * `seated_no_owed_reset` (`SeatedGate.lean`): the seated row would owe no
   reset for the confirmation, so a full owed ring does not refuse it.
 * `seated_arrive_row_with` (`RowWith.lean`): on the seated row, at its own clock and with no
-  timer due, `arrive_row_with` is the SYN-RECEIVED dispatch `arrive_open_with`.
+  timer due, `arrive_row_with_mtu` is the SYN-RECEIVED dispatch `arrive_open_with`.
 * `seated_arrival`: the arrival answers `.None` and leaves the row ESTABLISHED.
 * `seated_crossing_false`: no decision on the confirmation is a crossing
   <SYN,ACK> (it has no SYN).
@@ -36,7 +36,7 @@ namespace TcpLayerCookieSeatedAck
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **The arrival on the seated row** (RFC 9293 §3.10.7.4, SYN-RECEIVED, with
-RCV.WND = 0): `arrive_row_with` at the row's clock answers no reply and
+RCV.WND = 0): `arrive_row_with_mtu` at the row's clock answers no reply and
 leaves the row ESTABLISHED; its run is `arrive_open_general_with` with the
 SACK blocks and CE bit `arrive_open_with` reads. -/
 theorem seated_arrival
@@ -63,12 +63,12 @@ theorem seated_arrival
     {seg : Segment} (hseg : SegRel sg seg)
     (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) :
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) {mtu : U32} :
     ∃ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool)
       (c' : conn.Conn Bf Rn),
-      arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c key micros decoded sg bytes net sp dp ce twOffers now =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c key micros decoded sg bytes net sp dp ce twOffers now mtu =
         ok (.None, c') ∧
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -86,7 +86,7 @@ theorem seated_arrival
     seated_open listening acceptSyn seatIss synAckEnd acked hc wf bits hseg decoded bytes hbytes ce twOffers
   have st : c.incarnation.state = .SynReceived := by rw [hc]; exact st0
   have clock : c.now = now := by rw [hc]; exact now0
-  have dispatch := seated_arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have dispatch := seated_arrive_row_with (mtu := mtu) mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c key (micros := micros) decoded sg bytes net sp dp ce twOffers now st
     clock hwake

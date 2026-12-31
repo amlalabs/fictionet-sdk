@@ -336,7 +336,7 @@ theorem maybe_clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
   · exact clear_deferred_kept laws hcnt h hq
   · rw [← Library.ok_inj h]; exact hq
 
-/-- A reset that the choice passes over goes to the address of an earlier one, so it was not put off. -/
+/-- A reset that the choice passes over is on the path of an earlier one, so it was not put off. -/
 theorem HostKept.passed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {behind : Usize} {prepared : Prepared}
     (passed : TcpEffect.PassesOver mem s behind) (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ { s with owed_behind := behind, prepared } := by
@@ -347,7 +347,7 @@ theorem HostKept.passed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {beh
   by_contra late
   obtain ⟨place, rfl⟩ : ∃ place : Usize, place.val = nth :=
     ⟨Usize.ofNatCore nth (before.trans (UScalar.hBounds _)), UScalar.ofNatCore_val_eq _⟩
-  obtain ⟨found, run, means⟩ := TcpEffect.Tcp.follows_same_host_spec (stands.ring (owedLaw laws))
+  obtain ⟨found, run, means⟩ := TcpEffect.Tcp.follows_same_path_spec (stands.ring (owedLaw laws))
     (before.trans_le inside) ((owedNth_iff (owedLaw laws)).mp here)
   obtain rfl := Library.ok_inj (run.symm.trans (passed.follow place (Nat.le_of_not_lt late) before))
   obtain ⟨earlier, lt, other, there, same⟩ := means.mp rfl

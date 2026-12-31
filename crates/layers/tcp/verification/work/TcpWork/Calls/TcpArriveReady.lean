@@ -1,10 +1,10 @@
 import FictionetLayerTcpCounted.Tcp_arrive_ready
 import TcpWork.Calls.TcpArriveSlow
-import TcpWork.Calls.TcpTakeWithMtu
+import TcpWork.Calls.TcpTake
 
 /-! # The work of `Tcp.arrive_ready`
 
-A unicast IPv4 segment unmarked: taken at once (`take_with_mtu`, at the
+A unicast IPv4 segment unmarked: taken at once (`take`, at the
 device MTU); anything else by `arrive_slow`. -/
 
 open Aeneas Aeneas.Std Result Counted

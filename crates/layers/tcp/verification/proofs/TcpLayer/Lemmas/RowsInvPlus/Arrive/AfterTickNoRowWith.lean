@@ -3,27 +3,28 @@ import TcpLayer.Step.Data.Arrive.Cookie.ArriveTransportCookieWith
 import TcpLayer.Lemmas.Cookie.OverflowCases
 import TcpLayer.Lemmas.Cookie.OverflowUntaken
 import TcpLayer.Lemmas.Queue.OwedWriteback
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Effect.Tcp.TakeGeneral
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Inv.FreeToAnswer
 
 /-! # The second no-row exit, at a named witness, at any cookie key
 
 The first lookup found a row, its tick closed it, and the second lookup on the
 host `after` the tick left found no row (`lib.rs`, the `find_for` after
-`tick_row_for_take`). `take_general` then asks `cookie_overflow` on `after` at
+`tick_row_for_take`). `takeGeneral` then asks `cookie_overflow` on `after` at
 the clock the call stepped to, as a take on `after` that found no row does
 (`take_general_after_tick_no_match_eq`), so the step is stated from `after`:
 the relation there with the log the tick left, the witness `cs`, and the
 second lookup's `none` (finish plan 2.3 item 2).
 
 `after_tick_no_row_with` states the take on `after` at the device MTU
-(`take_general_with_mtu … deviceMtu`; `lib.rs` passes the MTU the arrival
-read to the second lookup's `cookie_overflow`; at MTU 0 it is `take_general`).
+(`TcpEffect.takeGeneral … deviceMtu`; `lib.rs` passes the MTU the arrival
+read to the second lookup's `cookie_overflow`).
 It splits on what `cookie_overflow` answers at the device MTU
 (`overflow_cases`, at any cookie key), through the general path from the
 clocked host (`after` itself, at its clock):
@@ -81,12 +82,12 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {ce : Bool}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {traffic : U8}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
+    (syns : syns_of dg = ok sy) (mark : dg.traffic_class = traffic)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
@@ -97,15 +98,16 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs l)
-    (nb : NotBeforeInv deviceMtu mem laws after cs l) (due : DueInv deviceMtu mem laws after cs l) :
-    (∃ r next suffix, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) ∧
+    (nb : NotBeforeInv deviceMtu mem laws after cs l) (due : DueInv deviceMtu mem laws after cs l)
+    (free : FreeToAnswer mem after (.Upward (.Transport proto dg)) := by assumption) :
+    (∃ r next suffix, TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu = ok (r, next) ∧
       RowsSameAt mem laws config key cookieKey deviceMtu after cs next (l ++ suffix)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix
         clock.val clock.val) ∨
     (after.owed_len.val = ((owedLaw laws).view after.owed).length ∧
-      ∃ next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (.Untaken, next) ∧
+      ∃ next, TcpEffect.takeGeneral mem after net bytes sy traffic clock deviceMtu = ok (.Untaken, next) ∧
         RowsSameAt mem laws config key cookieKey deviceMtu after cs next l
           (h ++ [.offered (.Upward (.Transport proto dg))])) := by
   obtain ⟨src', dst', net', bytes', sy', ce', input, addresses', network', data', syns', mark',
@@ -170,7 +172,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       TcpLayerCookieCongr.overflowNone_of_one clocked refl0 hsg hov
     by_cases room : after.owed_len.val < ((owedLaw laws).view after.owed).length
     · obtain ⟨next, suffix, raw, same, atTime, onTime⟩ :=
-        arrive_transport_closed_general clock clock proto dg src dst net bytes sy ce input decoded
+        arrive_transport_closed_general clock clock proto dg src dst net bytes sy mark input decoded
           segment prior clocked refl0 network decode syns keepsSyn unmatched room wire header
           inputBytes inputLocal localAddress broadcast sourceValid pairNet below hnone reads rows nb
           due
@@ -180,14 +182,14 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         have := hci.owed_len_le; omega
       have fullEq : after.owed_len = Slice.len ((owedLaw laws).view after.owed) :=
         UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full)
-      exact .inr ⟨full, after, TcpLayerTakeGeneral.of_run_with_mtu mem (.kept stepAfter decode hsg keep
+      exact .inr ⟨full, after, TcpLayerTakeGeneral.of_run mem (.kept stepAfter decode hsg keep
         (.untaken unmatched hov ((owedLaw laws).as_ref after.owed) fullEq)),
         tcpTopRel_offered prior, rfl, fun _ => rfl, reads, rows, nb, due⟩
   · -- A cookie <SYN,ACK> queued.
     subst hr
     obtain ⟨next, suffix, raw, same, atTime, onTime⟩ :=
-      arrive_transport_cookie_general clock clock proto dg src dst net bytes sy ce input decoded
-        segment prior clocked refl0 network decode syns keepsSyn unmatched wire header rep
+      arrive_transport_cookie_general clock clock proto dg src dst net bytes sy traffic input decoded
+        segment prior clocked refl0 addresses data network decode syns keepsSyn unmatched wire header rep
         inputBytes inputLocal localAddress broadcast sourceValid pairNet below (twin hov) reads rows
         nb due
     rw [suffixClock] at atTime onTime
@@ -196,7 +198,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     subst hr
     obtain ⟨next, suffix, raw, same, atTime, onTime⟩ :=
       TcpLayerStepCookieHeld.arrive_transport_cookie_held_general clock clock proto dg src dst net
-        bytes sy ce input decoded segment prior clocked refl0 network decode syns keepsSyn unmatched
+        bytes sy traffic input decoded segment prior clocked refl0 network decode syns keepsSyn unmatched
         wire header inputBytes inputLocal localAddress broadcast sourceValid pairNet below
         (twin hov) reads rows nb due
     rw [suffixClock] at atTime onTime
@@ -207,7 +209,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     have full : after.owed_len.val = ((owedLaw laws).view after.owed).length := by
       have := hci.owed_len_le; omega
     obtain ⟨relN, rowsN, nbN, dueN⟩ := TcpLayerTopInv.owed_writeback hview hshape prior rows nb due
-    refine .inr ⟨full, s2, TcpLayerTakeGeneral.of_run_with_mtu mem (.kept stepAfter decode hsg keep
+    refine .inr ⟨full, s2, TcpLayerTakeGeneral.of_run mem (.kept stepAfter decode hsg keep
       (.cookie unmatched hov)), tcpTopRel_offered relN, ?_, ?_, reads, rowsN, nbN, dueN⟩
     · rw [hshape]
     · intro j; rw [hshape]

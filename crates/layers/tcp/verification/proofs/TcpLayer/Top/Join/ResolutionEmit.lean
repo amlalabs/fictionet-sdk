@@ -24,20 +24,26 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem}
 
 /-- After the segment chosen in `chosen` went or was refused: the row is held as it was, or it is the row
-of that segment, whoever held it holds it, and it waits for nothing. -/
+of that segment, whoever held it holds it, its connection is the same, and it waits for nothing. -/
 def SegmentDone {B E : Type} (chosen : Prepared) (i : Usize) (old row : conn.Conn B E) : Prop :=
-  (SameHolder old row ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6) ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u128)
+  (SameHolder old row ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6) ∨ (chosen = .Row i ∧ HeldAs old row ∧
+    TcpEffect.PairKept (fun _ => False) (TcpEffect.pairOf row) (TcpEffect.pairOf old) ∧ row.incarnation.wait_v6 = 0#u128)
 
 theorem SegmentDone.held {B E : Type} {chosen : Prepared} {i : Usize} {old row : conn.Conn B E}
     (done : SegmentDone chosen i old row) : HeldAs old row :=
   done.elim (·.1.toHeldAs) (·.2.1)
 
+theorem SegmentDone.pair {B E : Type} {chosen : Prepared} {i : Usize} {old row : conn.Conn B E}
+    (done : SegmentDone chosen i old row) :
+    TcpEffect.PairKept (fun _ => False) (TcpEffect.pairOf row) (TcpEffect.pairOf old) :=
+  done.elim (·.1.pair) (·.2.2.1)
+
 theorem SegmentDone.trans {B E : Type} {chosen : Prepared} {i : Usize} {a b c : conn.Conn B E}
     (first : SegmentDone chosen i a b) (second : SegmentDone chosen i b c) : SegmentDone chosen i a c := by
-  rcases second with ⟨same, mark⟩ | ⟨here, held, none_⟩
-  · exact first.imp (fun ⟨earlier, oldMark⟩ => ⟨earlier.trans same, mark.trans oldMark⟩)
-      (fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, mark.trans none_⟩)
-  · exact .inr ⟨here, first.held.trans held, none_⟩
+  rcases second with ⟨same, mark⟩ | ⟨here, held, pair, none_⟩
+  · exact first.imp (fun ⟨earlier, oldMark⟩ => ⟨earlier.trans same, mark.trans oldMark⟩) fun ⟨here, held, pair, none_⟩ =>
+      ⟨here, held.trans same.toHeldAs, same.pair.trans pair same.closed, mark.trans none_⟩
+  · exact .inr ⟨here, first.held.trans held, pair.trans first.pair held.closed, none_⟩
 
 private theorem RowsRel.then_grown {picked chosen : Prepared} {before middle after : Tcp M Bf Rn Rw Ow}
     (first : RowsRel mem (SegmentDone chosen) before middle) (laws : TcpStorageLaws mem)
@@ -48,7 +54,7 @@ private theorem RowsRel.then_grown {picked chosen : Prepared} {before middle aft
 theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow}
     (rows : RowsRel mem (SegmentDone chosen) before after) : WaiterKept mem before after := by
   intro i row present marked
-  obtain ⟨old, slot, ⟨same, mark⟩ | ⟨_, _, gone⟩⟩ := rows.back i row present
+  obtain ⟨old, slot, ⟨same, mark⟩ | ⟨_, _, _, gone⟩⟩ := rows.back i row present
   · exact ⟨old, slot, same.generation, mark⟩
   · exact (marked gone).elim
 
@@ -96,7 +102,8 @@ theorem RowsRel.of_emit
   refine RowsRel.then_grown ?_ laws grow
   exact (RowsRel.of_written rel prep len write).mono fun _ _ _ => .imp (fun same => same ▸ ⟨.refl _, rfl⟩)
     fun ⟨selected, _, sent⟩ =>
-      ⟨selected, { (HeldFront.of_sent sent).toHeldAs with }, TcpLayerSentFrame.sent_ends_wait sent⟩
+      have pair := pairKept_of_sent sent
+      ⟨selected, { (HeldFront.of_sent sent).toHeldAs with }, ⟨pair.live, pair.owes⟩, TcpLayerSentFrame.sent_ends_wait sent⟩
 
 /-- What a refusal that loses the segment chosen in `s` makes of each row: nothing, a lower send MSS, or, of the row of that
 segment, the row that `sent` leaves, with the marks of the refusal, taken back as `unsent` takes it back. -/
@@ -205,7 +212,8 @@ theorem RefusedSent.refused {s : Tcp M Bf Rn Rw Ow} {i : Usize} {old row : conn.
   · exact .inl ⟨.refl _, rfl⟩
   · obtain ⟨_, _, _, _, rfl, _⟩ := segment_limit_written limited
     exact .inl ⟨.of_waiter (by keeps_row), rfl⟩
-  · exact .inr ⟨selected, { HeldFront.of_sent sent with }, rfl⟩
+  · have pair := pairKept_of_sent sent
+    exact .inr ⟨selected, { HeldFront.of_sent sent with }, ⟨pair.live, pair.owes⟩, rfl⟩
 
 /-- The rows after a refusal of the segment that `prepare` chose at the same time. -/
 theorem RowsRel.of_unsent

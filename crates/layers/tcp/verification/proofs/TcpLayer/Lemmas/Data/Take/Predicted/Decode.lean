@@ -22,7 +22,7 @@ import TcpSegmentRfc.Constants
 
 `Tcp::take`'s header-predicted branch (crates/layers/tcp/src/lib.rs) reads the fixed
 header as five big-endian words and, for a 32-octet header, the option area
-as three more; `take_general` decodes the same octets with
+as three more; `takeGeneral` decodes the same octets with
 `segment::decode_received` and builds the `Seg` with `seg_of`. On octets
 `decode_received` accepts:
 

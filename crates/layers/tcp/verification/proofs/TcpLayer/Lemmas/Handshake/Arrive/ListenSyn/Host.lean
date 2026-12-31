@@ -108,10 +108,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
          sourceUnspecified := unspecifiedSource (tcpToAddr srcA) } : TcpProtoSpec.Arrival))
     (hrx_bytes : rx.bytes = segIn.bytes)
     (hrx_act : rx.d.action = .process) (hrx_ver : rx.d.verdict = .accept)
-    (hmore_loc : more.localAddress = tcpToAddr dstA)
-    (hmore_opts : more.ipOptions = [])
+    (hmore : more = segIn.ip)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
-    (hsegIn_opts : segIn.ip.ipOptions = [])
     (hsourceMatch : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -124,6 +122,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
+    (apart : NoneOwed l ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (hdisc_false : TcpProtoSpec.discardsSyn rx.arrival = false)
     (hnotGroup : segIn.facts.broadcastDestination = false)
     (hrst : seg.header.flags.rst = false) (hack : seg.header.flags.ack = false)
@@ -153,7 +153,6 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_nega : row'.retrans.negative_advice_owed = false)
     (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due)
     (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption)
-    (hs2_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs2_dev : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
@@ -257,7 +256,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     apply TagOk.received
     · simp only [Rx.seg, hrx_arr, hseg_hdr, pair']
     · simp only [Rx.seg, hrx_arr, hseg_hdr, pair']
-    · simp only [pair', hmore_loc]
+    · simp only [pair', hmore, hsegIn_loc]
   have huniq_tcb0 : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs0 (toHostLog l) nm').tcbs := by
     intro nm' _ hmem
     by_cases hnm' : nm' ∈ names (toHostLog l)
@@ -285,22 +284,10 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
   -- `Kept`
   have hrx_input : rx.input more = segIn := by
-    cases hsi : segIn with
-    | mk b f ip =>
-      cases hip : ip with
-      | mk la io =>
-        cases hmo : more with
-        | mk mla mio =>
-          simp only [hsi, hip, hmo] at hrx_bytes hrx_arr hsegIn_loc hsegIn_opts hmore_loc hmore_opts hsourceMatch
-          subst hsegIn_loc; subst hsegIn_opts; subst hmore_loc; subst hmore_opts
-          unfold Rx.input
-          simp only [hrx_bytes, hrx_arr]
-          cases f with
-          | mk payload group source more ce route unspecified =>
-            cases payload
-            change unspecified = unspecifiedSource (tcpToAddr srcA) at hsourceMatch
-            subst unspecified
-            rfl
+    obtain ⟨segBytes, ⟨payload, group, source, fragments, ce, route, unspecified⟩, ip⟩ := segIn
+    change unspecified = _ at hsourceMatch
+    subst hmore hsourceMatch
+    simp only [Rx.input, hrx_bytes, hrx_arr]
   have hkept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
     obtain ⟨_, h2, h3, _, unmatched, _, pathOk⟩ := hRel.kept.allowed
     have timers : TimerRunsWhileKept cs' (l ++ [.host he]) :=
@@ -334,6 +321,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs2_clk]; exact hclk_le
+      case resets => exact (·.opened rfl apart)
     · clock_rest
       case clock_lt_far => rw [hs2_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
       case non_decreasing => exact hnd'

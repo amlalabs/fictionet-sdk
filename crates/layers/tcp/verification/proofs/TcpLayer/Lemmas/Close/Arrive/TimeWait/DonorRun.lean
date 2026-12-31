@@ -3,7 +3,6 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffSelected
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.NotWaits
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynMtuFree
 
 /-! # The retained TIME-WAIT donor's run, read at the host before the arrival
 
@@ -146,8 +145,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       TwLiveStep row live (effNow s now) ∧
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst live frame.decoded frame.seg frame.bytes frame.ce
-        frame.offers = ok (arrive.Reply.None, after) ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst live frame.decoded frame.seg frame.bytes
+        (TcpEffect.ceOf frame.traffic) frame.offers = ok (arrive.Reply.None, after) ∧
       (TcpLayerTier1.timeWaitDonorDiscards live frame.seg frame.offers = true → after = live) ∧
       Tcp.arrive_ready mem s now input = ok (.Done,
         { s with
@@ -161,7 +160,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (after.incarnation.state ≠ .Closed → after.incarnation.wait_v6 = row.incarnation.wait_v6) := by
-  obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, ce, decoded, seg, offers,
+  obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, traffic, decoded, seg, offers,
     events, transport, addresses, network, payload, readSyns, readCe, startHost, sameRows, startSlot,
     quietEvents,
     decode, segment, keep, clockRead, find, tick, atClock, preserved, live, related, reads', rows',
@@ -237,7 +236,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
   obtain ⟨liveRow, after, rowTick, rowStep, future, arrived, discarded⟩ :=
     time_wait_donor_receive mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst ticked decoded seg bytes ce offers clock
+      mem.coreconvertAsMutSelf_RunsSliceRunInst ticked decoded seg bytes (TcpEffect.ceOf traffic) offers clock
       hostStep.pres.state hostStep.pres.now
       (by rw [hostStep.pres.recv]; exact recvFin)
       (by rw [hostStep.pres.recv]; exact hB)
@@ -259,18 +258,15 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
   have tickedState : ticked.incarnation.state = .TimeWait := hostStep.pres.state
   have noSynReset : Tcp.syn_would_owe_reset mem { clocked with rows := rows1 } i seg
       decoded.options.mss net deviceMtu = ok false := by
-    rw [TcpLayerArriveSynMtu.syn_would_owe_reset_quiet mem steppedRead
-      (by rw [tickedState]; exact conn.State.noConfusion) seg decoded.options.mss net deviceMtu 0#u32,
-      TcpEffect.syn_would_owe_reset_at_zero,
-      TcpLayerTier1.opening_syn_would_owe_reset_spec mem { clocked with rows := rows1 } i ticked seg
-      decoded.options.mss steppedRead (by rw [tickedState]; exact conn.State.noConfusion)]
-    simp only [tickedState, Bool.and_false]
-  have result := TcpLayerTakeGeneralRowQuiet.row_quiet_with_mtu mem clockRead decode segment keep find
+    exact TcpEffect.syn_would_owe_reset_quiet mem _ _ _ _ steppedRead
+      (by rw [tickedState]; exact conn.State.noConfusion) (by rw [tickedState]; exact conn.State.noConfusion)
+  have result := TcpLayerTakeGeneralRowQuiet.row_quiet mem clockRead decode segment keep find
     tick retained ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow laws.rows
     ((arrive_row_with_mtu_time_wait_reduce
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ticked liveRow clocked.key (micros := clocked.micros) decoded seg bytes net ce offers clock deviceMtu
+      ticked liveRow clocked.key (micros := clocked.micros) decoded seg bytes net
+          (TcpEffect.ceOf traffic) offers clock deviceMtu
           hostStep.pres.now
       rowStep.pres.state future rowTick).trans (by rw [arrived, TcpEffect.thenWaits_ok]))
     (by rw [tickedState]; exact conn.State.noConfusion)

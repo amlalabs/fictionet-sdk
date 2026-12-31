@@ -23,7 +23,7 @@ theorem «TcpEffect.enterSackPreRefresh» {B E : Type} {self row : conn.Conn B E
   ⟨plain.offers, by
     unfold TcpEffect.enterSackPreRefresh TcpEffect.enterSackEcnState
     dsimp only
-    split <;> exact plain.enabled, plain.agreed, plain.lives, plain.reset⟩
+    split <;> exact plain.enabled, plain.agreed, plain.lives, plain.listener, plain.reset⟩
 
 theorem «TcpEffect.EnterSackDupStep»
     {B E : Type} {seat : Seat}

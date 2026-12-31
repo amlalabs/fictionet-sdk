@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Handshake.StatusSet.Setting
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Top.CallForm.OwedEncodes
@@ -15,6 +16,7 @@ import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Top.CallForm.ReportClosed
 import TcpLayer.Effect.Tcp.OweWithTs
 import LayerDeferred
+import TcpLayer.Effect.Conn.ResetTos
 
 /-! # Queueing an owed reset
 
@@ -45,16 +47,17 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (arr : TcpProtoSpec.HostForm.Arriving)
     (hdest : arr.destination = localAddrOf ends.network)
     (hsrc : arr.source = remoteAddrOf ends.network)
+    {traffic : U8} (service : arr.s.ip.diffserv = traffic.val / 4)
     (quiet : rep ≠ .Advise := by nofun) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (o : Owed),
-      Tcp.owe_with_ts mem s ends rep 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
+      Tcp.owe_with_ts mem s ends rep (traffic &&& 252#u8) none ts_present ts_val ts_ecr = ok s' ∧
       o.ends = ends ∧
       (match rep with
         | .None => False
         | .Advise => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) ∧
-      QueueMatch lw cap s' (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) ∧
+      QueueMatch lw cap s' (q ++ [.reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o)]) ∧
       s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧ s'.clock = s.clock := by
   obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
@@ -95,11 +98,11 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         | .Advise => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
-      o.syn_mss = 0#u16 →
+      o.syn_mss = 0#u16 → o.tos = traffic &&& 252#u8 →
       ∀ (places1 : Slice Owed), Slice.update (lw.view s.owed) at1 o = ok places1 →
       QueueMatch lw cap { s with owed := back places1, owed_len := len1 }
-        (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) := by
-    intro o ho_ends _ ho_mss places1 hupd
+        (q ++ [.reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o)]) := by
+    intro o ho_ends _ ho_mss ho_tos places1 hupd
     obtain ⟨p1', hp1', hp1'v⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
     rw [hupd] at hp1'; obtain rfl := ok_inj hp1'
     have hlen_p1 : places1.length = (lw.view s.owed).length := by
@@ -121,7 +124,7 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · have hne_idx : (s.owed_start.val + k) % cap ≠ at1.val := by
         rw [hat1m]
         exact mod_add_ne hq.start_lt (by rw [← hq.q_len]; exact hkq) hlt
-      have hget_q : (q ++ [.reply arr (owedSentSeg o) (owedBytes o)])[k] = q[k] :=
+      have hget_q : (q ++ [.reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o)])[k] = q[k] :=
         List.getElem_append_left hkq
       have hget_v : (lw.view (back places1)).val[(s.owed_start.val + k) % cap]'(by show _ < (lw.view (back places1)).length; rw [hv, hlen_p1, hq.cap_eq]; exact Nat.mod_lt _ hq.cap_pos) =
           (lw.view s.owed).val[(s.owed_start.val + k) % cap]'(by show _ < (lw.view s.owed).length; rw [hq.cap_eq]; exact Nat.mod_lt _ hq.cap_pos) := by
@@ -130,14 +133,16 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
       exact hq.entry k hkq
     · have hkeq : k = q.length := by omega
       subst hkeq
-      have hget_q : (q ++ [.reply arr (owedSentSeg o) (owedBytes o)])[q.length] = .reply arr (owedSentSeg o) (owedBytes o) := by
+      have hget_q : (q ++ [.reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o)])[q.length] =
+          .reply arr arr.s.ip.diffserv (owedSentSeg o) (owedBytes o) := by
         simp
       have hidx_eq : (s.owed_start.val + q.length) % cap = at1.val := by
         rw [hq.q_len, hat1m]
       have hget_v : (lw.view (back places1)).val[(s.owed_start.val + q.length) % cap]'(by show _ < (lw.view (back places1)).length; rw [hv, hlen_p1, hq.cap_eq]; exact Nat.mod_lt _ hq.cap_pos) = o := by
         simp only [hvp, hidx_eq, List.getElem_set_self]
-      exact ⟨arr, owedSentSeg o, owedBytes o, hget_q, by simp [hget_v], by simp [hget_v],
-        by simp [hget_v, ho_ends, hdest], by simp [hget_v, ho_ends, hsrc]⟩
+      exact ⟨arr, _, owedSentSeg o, owedBytes o, hget_q, by simp [hget_v], by simp [hget_v],
+        by simp [hget_v, ho_ends, hdest], by simp [hget_v, ho_ends, hsrc],
+        by rw [hget_v, ho_tos, service, TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask]⟩
     · -- syn_mss: the old items keep theirs, the new one has none
       change (lw.view (back places1)).val[(s.owed_start.val + k) % cap]? = some o' at got
       have hk_le : k ≤ q.length := by simp at hk; omega
@@ -160,22 +165,22 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
   | Reset sq =>
     dsimp only
     let o : Owed :=
-      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16, tos := 0#u8, hop_limit := none,
-        ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
+      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16,
+        tos := traffic &&& 252#u8, hop_limit := none, ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
-    refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
+    refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ (traffic &&& 252#u8) none ts_present ts_val ts_ecr _).mpr
       (.reset (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
         (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
-      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl rfl places1 hupd, rfl, rfl, rfl, rfl, rfl⟩
   | ResetAck ak =>
     dsimp only
     let o : Owed :=
-      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16, tos := 0#u8, hop_limit := none,
-        ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
+      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16,
+        tos := traffic &&& 252#u8, hop_limit := none, ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
-    refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
+    refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ (traffic &&& 252#u8) none ts_present ts_val ts_ecr _).mpr
       (.resetAck (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
         (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
-      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl rfl places1 hupd, rfl, rfl, rfl, rfl, rfl⟩
 
 end TcpLayerTop

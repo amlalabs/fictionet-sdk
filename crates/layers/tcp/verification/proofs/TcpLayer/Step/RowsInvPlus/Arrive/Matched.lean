@@ -27,9 +27,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
-import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Handshake.Listen.UndecodedRoute
 import TcpLayer.Lemmas.Flow.OneConnection
 
 /-! # Carried matched arrivals
@@ -79,7 +78,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (traffic : U8)
     (input : SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
@@ -93,7 +92,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
     (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take mem s net bytes sy now = ok (r, s') →
+      Tcp.take mem s net bytes sy traffic now deviceMtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -120,7 +119,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (by simp [he, CallsEv.down, HostEv.down, downs, answer]) reads rows notBefore due
   obtain ⟨s_out, took, same | ⟨at_, row, r_buf, back, slot, early0, bufLen, bufStart, bufLive,
       bufBytes, rowMut, out⟩⟩ :=
-    TcpLayerTopHandshakeArriveDiscarded.take_decode_error_shape now eff net bytes sy decErr rows
+    TcpLayerTopHandshakeArriveDiscarded.take_decode_error_shape now eff net bytes sy traffic decErr rows
       decode clock
   · obtain ⟨rel', rows', notBefore', due'⟩ :=
       tcpTopRel_of_rowsEquiv_with same rel1 rows1 notBefore1 due1
@@ -170,15 +169,13 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       atNow, onTime⟩
 
 /-- **A unicast segment that does not decode, carried.** The type of
-`ArriveMatchedLeaves.discardedUnicast`. At every device MTU `take_with_mtu` answers what
-`take_with_ce` answers (`take_with_mtu_of_take_with_ce_undecoded`). With the CE mark,
-`Tcp.take_with_ce` only steps the clock (`arrive_transport_discarded_same_plus`); without it, see
-`arrive_transport_discarded_unicast_records`. -/
+`ArriveMatchedLeaves.discardedUnicast`. With the CE mark, `Tcp.take` only steps the clock
+(`arrive_transport_discarded_same_plus`); without it, see `arrive_transport_discarded_unicast_records`. -/
 theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (traffic : U8)
     (input : SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
@@ -192,28 +189,17 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
     (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
+      Tcp.take mem s net bytes sy traffic now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     TakenWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
-  -- The segment does not decode, so every route of `take_with_mtu` answers what
-  -- `take_with_ce` answers (`take_with_mtu_of_take_with_ce_undecoded`).
-  have finishCe : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s') →
-      Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
-    fun r s' took => finish r s'
-      (TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded laws s.device_mtu
-        H.toRel.clock_inv.cookie_ack_mtu_zero
-        (by obtain ⟨_, _, rows, _, _⟩ := H.toRel.witness; obtain ⟨n, counted, -⟩ := rows.count_ok
-            exact ⟨n, counted⟩)
-        (TcpLayerFlow.oneConnection_of_topRel H.toRel net) decode took)
-  cases ce with
+  rw [H.toRel.clock_inv.device_mtu_eq] at finish
+  cases marked : TcpEffect.ceOf traffic with
   | true =>
     obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-    have took : Tcp.take_with_ce mem s net bytes sy true now = ok (.Dropped, { s with clock := eff }) := by
-      rw [TcpLayerTakeWithCe.take_with_ce_eq]
-      simp only [↓reduceIte]
+    have took : Tcp.take mem s net bytes sy traffic now deviceMtu = ok (.Dropped, { s with clock := eff }) := by
+      rw [TcpEffect.Tcp.take_marked mem s net bytes sy now deviceMtu marked]
       exact TcpLayerTakeGeneral.of_run mem (.dropped clock decode)
-    have arrived := finishCe .Dropped { s with clock := eff } took
+    have arrived := finish .Dropped { s with clock := eff } took
     obtain ⟨final, events, run, kept, atTime, onTime⟩ :=
       arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input decErr H
         effVal hostTime arrived inputBytes localAddress pairNet below wire
@@ -222,9 +208,9 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
       ⟨kept, RetiresWaits.of_stable (.of_rows (fun _ _ => rfl) rfl)⟩, atTime, onTime⟩
   | false =>
     obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
-    refine (arrive_transport_discarded_unicast_records now proto dg src dst net bytes sy input decErr
+    refine (arrive_transport_discarded_unicast_records now proto dg src dst net bytes sy traffic input decErr
       H.toRel hostTime decode inputBytes localAddress pairNet below wire
-      (fun r s' took => finishCe r s' (by rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using took))
+      finish
       reads rows notBefore due).mono ?_
     exact fun _ _ _ kept => ⟨TcpTopInvPlus.of_step kept.1.1 kept.1.2 records, kept.2⟩
 

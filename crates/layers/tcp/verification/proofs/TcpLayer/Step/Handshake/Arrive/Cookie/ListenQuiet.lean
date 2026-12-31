@@ -1,7 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Listen.Still
-import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
+import TcpLayer.Lemmas.Handshake.Listen.RowReads
 import TcpLayer.Step.Handshake.Arrive.Cookie.SeatStep
-import TcpLayer.Lemmas.Handshake.Cookie.ListenMtu
 import TcpProtoSpec.WireRoundTrip
 import FictionetLayerTcp
 import RfcFormTcpReading

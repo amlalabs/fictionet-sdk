@@ -77,7 +77,6 @@ structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw 
   at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row')
   /-- The cookie key: only `set_cookie_key` writes it. -/
   cookies : s'.cookies = s.cookies := by first | rfl | assumption
-  cookie_ack_mtu : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption
   device_mtu : s'.device_mtu = s.device_mtu := by first | rfl | assumption
 
 /-- Two hosts that both replaced the same slot of one host differ in that slot alone. -/
@@ -96,7 +95,6 @@ theorem SlotUpdate.replaced {s t t' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : co
   other := fun j elsewhere => (second.other j elsewhere).trans (first.other j elsewhere).symm
   at_row := second.at_row
   cookies := second.cookies.trans first.cookies.symm
-  cookie_ack_mtu := second.cookie_ack_mtu.trans first.cookie_ack_mtu.symm
   device_mtu := second.device_mtu.trans first.device_mtu.symm
 
 theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -260,7 +258,6 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
     · clock_same
       case key => exact hup.key_eq
       case cookies => exact hup.cookies
-      case cookieAckMtu => exact hup.cookie_ack_mtu
       case deviceMtu => exact hup.device_mtu
       case clock => exact hup.clock
       case clockLe => rw [hup.clock]

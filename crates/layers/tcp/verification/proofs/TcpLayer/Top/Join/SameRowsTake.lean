@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.SameRows.TakeWithMtu
+import TcpLayer.Lemmas.SameRows.Take
 
 /-! # What TCP does with a segment depends on what its rows read
 
@@ -20,13 +20,13 @@ every other field of the host the same, and the two tables read the same again. 
 theorem tcp_take_same_rows (law : RowsLawful rowOps)
     {host next : Tcp M Bf Rn Rw Ow} {other : Rw} (same : RowsAgree rowOps host.rows other)
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {answer : Arrived}
-    (run : Tcp.take_with_mtu mem host network bytes syns ce now mtu = ok (answer, next)) :
+    {syns : Syns} {traffic : U8} {now : U64} {mtu : U32} {answer : Arrived}
+    (run : Tcp.take mem host network bytes syns traffic now mtu = ok (answer, next)) :
     ∃ written,
-      Tcp.take_with_mtu mem { host with rows := other } network bytes syns ce now mtu =
+      Tcp.take mem { host with rows := other } network bytes syns traffic now mtu =
         ok (answer, { next with rows := written }) ∧
       RowsAgree rowOps next.rows written :=
-  TcpLayerSameRows.tcp_take_with_mtu_rows law same run
+  TcpLayerSameRows.tcp_take_rows law same run
 
 #print axioms tcp_take_same_rows
 

@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.SlotWfTwStay
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
-import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakePhase3
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -144,14 +144,14 @@ theorem due_control
 options and available reset-ring space at the device MTU `deviceMtu`, when the
 confirm hook at that MTU left the host as it was (`quiet`); a confirmation it
 seats (RFC 4987 §3.6) is the caller's other case
-(`TcpLayerCookieListenSplit.confirm_cases_with_mtu`). With the owed ring full,
+(`TcpLayerCookieListenSplit.confirm_cases`). With the owed ring full,
 a segment the listener would answer with a reset stays offered: an ACK, or a
 SYN whose MSS at the device MTU leaves no room (RFC 9293 section 3.7.1). -/
 theorem dispatch_listener_after_timeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {start clocked after : Tcp M Bf Rn Rw Ow} {P : Prop}
     (now clock : U64) {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    (sy : Syns) (ce : Bool) {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (sy : Syns) (traffic : U8) {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i index : Usize} {listener : conn.Conn Bf Rn}
     (step : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -169,7 +169,7 @@ theorem dispatch_listener_after_timeout
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) → P)
     (onOffered : (seg.flags &&& arrive.RST) = 0#u8 →
       after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-      Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (.Untaken, after) → P)
+      TcpEffect.takeGeneral mem start net bytes sy traffic now deviceMtu = ok (.Untaken, after) → P)
     (onAck : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) ≠ 0#u8 →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
     (onAccept : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
@@ -203,7 +203,7 @@ theorem dispatch_listener_after_timeout
           (Tcp.row_would_owe_reset mem after index seg = ok false ∧
             Tcp.syn_would_owe_reset mem after index seg decoded.options.mss net deviceMtu = ok true)) :
         P :=
-      onOffered noRst full (TcpLayerListenMtu.listen_untaken_with_mtu mem laws (ce := ce)
+      onOffered noRst full (TcpLayerListenMtu.listen_untaken mem laws (traffic := traffic)
         step decode segment keepSeg lookup quiet readRow listening full owes)
     have roomOf (notFull : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed)) :
         after.owed_len.val < ((owedLaw laws).view after.owed).length := by

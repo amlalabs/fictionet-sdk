@@ -6,10 +6,10 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Effect.Tcp.OweWithTs
-import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import TcpLayer.Effect.Cookie.CookieOf
 import TcpLayer.Effect.Cookie.CookieOverflow
 import TcpLayer.Effect.Cookie.OpenCookieListener
+import TcpLayer.Lemmas.Cookie.SlotCongr
 
 /-! Leaf row-agreement congruence lemmas for the general TCP receive path.
 
@@ -29,17 +29,6 @@ variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 
 local notation "Host" => Tcp M B G C O
 local notation "rowOps" => tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-
-private theorem loopFirst_mono {β : Type _} {n start : Usize}
-    {SkipA SkipB : Usize → Prop} {HitA HitB : Usize → β → Prop} {dflt out : β}
-    (hSkip : ∀ i, SkipA i → SkipB i) (hHit : ∀ i r, HitA i r → HitB i r)
-    (run : Loop.LoopFirst n SkipA HitA dflt start out) :
-    Loop.LoopFirst n SkipB HitB dflt start out := by
-  cases run with
-  | hit fromStart below before atHit =>
-    exact .hit fromStart below (fun j h1 h2 => hSkip j (before j h1 h2)) (hHit _ _ atHit)
-  | none all =>
-    exact .none (fun j h1 h2 => hSkip j (all j h1 h2))
 
 /-! ## Clock -/
 
@@ -239,46 +228,13 @@ theorem tcp_owe_with_ts_rows {host next : Host} {other : C}
 
 /-! ## Cookies and cookie listener confirmation -/
 
-private theorem slotSkip_of_rowsAgree {rows other : C}
-    (same : RowsAgree rowOps rows other)
-    {network : fictionet_proto_tcp.segment.Network} {port : U16} {i : Usize}
-    (skip : TcpEffect.SlotSkip tcp rows network port i) :
-    TcpEffect.SlotSkip tcp other network port i := by
-  cases skip with
-  | empty read => exact .empty ((same.row i).symm.trans read)
-  | noPort read listener => exact .noPort ((same.row i).symm.trans read) listener
-  | otherPort read listener otherPort =>
-    exact .otherPort ((same.row i).symm.trans read) listener otherPort
-  | released read listener orphaned =>
-    exact .released ((same.row i).symm.trans read) listener orphaned
-  | closed read listener kept state =>
-    exact .closed ((same.row i).symm.trans read) listener kept state
-  | unbound read listener kept state bound =>
-    exact .unbound ((same.row i).symm.trans read) listener kept state bound
-
-private theorem slotHit_of_rowsAgree {rows other : C}
-    (same : RowsAgree rowOps rows other)
-    {network : fictionet_proto_tcp.segment.Network} {port : U16} {i : Usize} {out : Option Usize}
-    (hit : TcpEffect.SlotHit tcp rows network port i out) :
-    TcpEffect.SlotHit tcp other network port i out := by
-  cases hit with
-  | holds read listener kept state bound =>
-    exact .holds ((same.row i).symm.trans read) listener kept state bound
-
 /-- Searching for a persistent listener port reads only `count` and `row`. -/
 theorem tcp_persistent_listener_slot_rows {host : Host} {other : C}
     (same : RowsAgree rowOps host.rows other)
     {network : fictionet_proto_tcp.segment.Network} {port : U16} {found : Option Usize}
     (run : Tcp.persistent_listener_slot tcp host network port = ok found) :
-    Tcp.persistent_listener_slot tcp { host with rows := other } network port = ok found := by
-  cases (TcpEffect.persistent_listener_slot_effect tcp host network port found).mp run with
-  | scan count search =>
-    refine (TcpEffect.persistent_listener_slot_effect tcp { host with rows := other }
-      network port found).mpr (.scan (same.count.symm.trans count) ?_)
-    exact loopFirst_mono
-      (fun _ h => slotSkip_of_rowsAgree same h)
-      (fun _ _ h => slotHit_of_rowsAgree same h)
-      search
+    Tcp.persistent_listener_slot tcp { host with rows := other } network port = ok found :=
+  TcpLayerCookieCongr.persistent_listener_slot_congr same.count.symm (fun i => (same.row i).symm) run
 
 /-- Validating a cookie confirmation reads only `cookie_sent_at` and `cookies`. -/
 theorem tcp_cookie_of_rows {host : Host} {other : C}
@@ -341,18 +297,18 @@ theorem tcp_cookie_overflow_rows {host next : Host} {other : C}
       network decoded seg now mtu _).mpr
       (.noBucket keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss room
         synAck unmapped), same⟩
-  | queued keyed slot endsOf syn deviceMss room synAck queue unmapped =>
+  | queued keyed slot endsOf syn deviceMss room synAck row queue unmapped =>
     obtain ⟨queueOther, sameNext⟩ := tcp_queue_owed_rows same queue
     exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
       network decoded seg now mtu _).mpr
       (.queued keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss room
-        synAck queueOther unmapped), sameNext⟩
-  | full keyed slot endsOf syn deviceMss room synAck queue unmapped =>
+        synAck ((same.row _).symm.trans row) queueOther unmapped), sameNext⟩
+  | full keyed slot endsOf syn deviceMss room synAck row queue unmapped =>
     obtain ⟨queueOther, sameNext⟩ := tcp_queue_owed_rows same queue
     exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
       network decoded seg now mtu _).mpr
       (.full keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss room
-        synAck queueOther unmapped), sameNext⟩
+        synAck ((same.row _).symm.trans row) queueOther unmapped), sameNext⟩
 
 /-- Confirming a SYN cookie on a listening slot preserves every non-row field
 and returns row-agreeing tables. -/
