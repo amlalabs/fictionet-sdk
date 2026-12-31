@@ -5,6 +5,8 @@ import DhcpEngine.Top.Client.Returns
 import DhcpEngine.Top.Rfc
 import DhcpEngine.Top.Check
 import DhcpEngine.Top.Server.Check
+import DhcpEngine.Top.Server.Clock.Check
+import DhcpEngine.Top.Server.Clock.Keeps
 import DhcpEngine.Top.Server.Total.Check
 import DhcpEngine.Top.Server.Should.Check
 import DhcpEngine.Top.Server.Vendor.Check
@@ -697,6 +699,26 @@ DhcpEngine.Top.Client.Returns 1416390918963133128
 -/
 #guard_msgs in
 #statement_pin DhcpReturns.public_returns
+
+/-! ## The server's clock
+
+A server's clock is the time that the program gave: the one it was built with, and what each `tick` added. That holds after
+every `tick`, `receive` and `clone`, on lawful memory whose copies have the rows of the original. Arrays are such memory. For a
+server that `Builder::build` made it holds as long as no copy is made: that a copy of memory from an allocator has the same rows
+is not proved. Five servers that do not keep the time are refused. -/
+
+#rests_on_foundations
+  DhcpServerClock.server_keeps_time
+  DhcpServerClock.allocated_keeps_time
+  DhcpServerClock.allocated_reached
+  DhcpServerClock.tick_returns
+  DhcpServerClock.arrays_faithful
+  DhcpServerClockCheck.tick_allowed
+  DhcpServerClockCheck.still_refuted
+  DhcpServerClockCheck.back_refuted
+  DhcpServerClockCheck.never_refuted
+  DhcpServerClockCheck.receive_refuted
+  DhcpServerClockCheck.copy_refuted
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
