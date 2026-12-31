@@ -42,8 +42,7 @@ pub fn is_program<B>(r: &ChanReq<B>) -> bool {
     }
 }
 
-/// RFC 4254 sections 5.4, 6.7-6.10 (`SshSpec.isNotice`): requests sent
-/// with want-reply false.
+/// RFC 4254 sections 5.4, 6.7-6.10: requests sent with want-reply false.
 pub fn is_notice<B>(r: &ChanReq<B>) -> bool {
     match r {
         ChanReq::WindowChange { .. } => true,
@@ -63,7 +62,7 @@ pub fn is_session<B>(kind: &ChanType<B>) -> bool {
     }
 }
 
-/// RFC 4254 section 5.4 (`SshSpec.requestReply`).
+/// RFC 4254 section 5.4.
 fn request_reply(peer: u32, accepted: bool) -> Ready {
     if accepted {
         Ready::Success { recipient: peer }
@@ -88,8 +87,8 @@ fn owed_to<B, N>(m: &Msg<B, N>, peer: u32) -> bool {
 }
 
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
-    /// RFC 4254 sections 5.1, 5.3 (`SshSpec.allocate`): the least number
-    /// that no channel or open holds, among one more than their count.
+    /// RFC 4254 sections 5.1, 5.3: the least number that no channel or open
+    /// holds, among one more than their count.
     pub(crate) fn allocate(&self) -> Option<u32> {
         let count = self.channels.len() as u64 + self.openings.len() as u64;
         let mut n: u64 = 0;
@@ -105,8 +104,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         None
     }
 
-    /// RFC 4254 section 5.1 (`SshSpec.channelRoom`): room for one more
-    /// channel or pending open.
+    /// RFC 4254 section 5.1: room for one more channel or pending open.
     pub(crate) fn channel_room(&self) -> bool {
         let limit = self.settings.channels;
         if self.channels.len() >= limit {
@@ -115,12 +113,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.openings.len() < limit - self.channels.len()
     }
 
-    /// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): the oldest packet
-    /// is data `process` would append to a channel already holding
-    /// `channel_segments` segments: admitted for the connection service while
-    /// it is active, for a confirmed channel that has received neither EOF
-    /// nor CLOSE, within the channel's maximum packet, with window left.
-    /// Data `process` would refuse as a protocol error never waits.
+    /// RFC 4254 sections 5.2, 6.6: the oldest packet is data `process` would
+    /// append to a channel already holding `channel_segments` segments:
+    /// admitted for the connection service while it is active, for a confirmed
+    /// channel that has received neither EOF nor CLOSE, within the channel's
+    /// maximum packet, with window left. Data `process` would refuse as a
+    /// protocol error never waits.
     pub(crate) fn buffer_full(&self) -> bool {
         // Data is kept whole, so only a kept packet can be data.
         let Some(p) = self.oldest_kept() else {
@@ -141,8 +139,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// Whether `data` for channel `id` would be appended to its buffer
-    /// (`SshSpec.receiveData`) and the buffer holds `channel_segments` segments.
+    /// Whether `data` for channel `id` would be appended to its buffer and the
+    /// buffer holds `channel_segments` segments.
     fn buffer_full_for(&self, id: u32, data: &B) -> bool {
         let Some(key) = self.find_channel(id) else {
             return false;
@@ -160,11 +158,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             & (self.settings.channel_segments <= ch.buffered.len())
     }
 
-    /// RFC 4254 sections 4, 5.4 (`SshSpec.requestFull`): the oldest packet
-    /// is a request `process` would queue for the application while its
-    /// queue is full. Processing waits for the application's answer, so no
-    /// request it was shown is replaced before it answers. A request that
-    /// is a protocol error never waits: `process` disconnects.
+    /// RFC 4254 sections 4, 5.4: the oldest packet is a request `process`
+    /// would queue for the application while its queue is full. Processing
+    /// waits for the application's answer, so no request it was shown is
+    /// replaced before it answers. A request that is a protocol error never
+    /// waits: `process` disconnects.
     pub(crate) fn request_full(&self) -> bool {
         // Requests of the connection protocol are kept whole.
         let Some(p) = self.oldest_kept() else {
@@ -204,9 +202,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             & (limit <= ch.requests_in.len())
     }
 
-    /// `EngineStep.excessError`: the oldest packet is data, admitted for the
-    /// connection service while it is active, for a known channel, and
-    /// longer than that channel's receive window (RFC 4254 section 5.2).
+    /// Whether the oldest packet is data, admitted for the connection service
+    /// while it is active, for a known channel, and longer than that channel's
+    /// receive window (RFC 4254 section 5.2).
     pub(crate) fn excess_head(&self) -> bool {
         // Data is kept whole, so only a kept packet can be data.
         let Some(p) = self.oldest_kept() else {
@@ -254,7 +252,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.1, 5.3 (`SshSpec.peerFree`).
+    /// RFC 4254 sections 5.1, 5.3.
     pub(crate) fn peer_free(&self, peer: u32) -> bool {
         if self.live_by_peer(peer).is_some() {
             return false;
@@ -273,9 +271,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         true
     }
 
-    /// RFC 4254 section 6.3 (`SshSpec.x11Grant`): the key of the first
-    /// session, in the order of opening, of the given side with an unspent
-    /// X11 forwarding.
+    /// RFC 4254 section 6.3: the key of the first session, in the order of
+    /// opening, of the given side with an unspent X11 forwarding.
     pub(crate) fn x11_grant(&self, local_session: bool) -> Option<usize> {
         let mut pos = 0;
         while pos < self.channels.len() {
@@ -317,7 +314,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         ch.exit_reported
     }
 
-    /// `SshSpec.requestAllowed` for the channel keyed `key`.
+    /// `request_allowed` for the channel keyed `key`.
     pub(crate) fn request_allowed_at(&self, key: usize, r: &ChanReq<B>) -> bool {
         let Some(ch) = self.channels.get(key) else {
             return false;
@@ -325,8 +322,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.request_allowed(ch, r)
     }
 
-    /// RFC 4254 section 6.3: an X11 open spends the first unspent grant
-    /// of a session of the given side (`SshSpec.x11Grant`).
+    /// RFC 4254 section 6.3: an X11 open spends the first unspent grant of a
+    /// session of the given side.
     pub(crate) fn spend_x11(&mut self, kind: &ChanType<B>, local_session: bool) {
         let x11 = match kind {
             ChanType::X11 { .. } => true,
@@ -354,7 +351,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         false
     }
 
-    /// RFC 4254 sections 6.3.2, 7.2 (`SshSpec.incomingOpenAllowed`).
+    /// RFC 4254 sections 6.3.2, 7.2.
     fn incoming_open_allowed(&self, kind: &ChanType<B>) -> bool {
         match kind {
             ChanType::X11 { .. } => self.x11_grant(true).is_some(),
@@ -363,7 +360,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.1, 6.1, 6.3.2, 7.2 (`SshSpec.receiveOpen`).
+    /// RFC 4254 sections 5.1, 6.1, 6.3.2, 7.2.
     #[inline(never)]
     fn receive_open(&mut self, peer: u32, window: u32, max_packet: u32, kind: ChanType<B>) {
         if !self.peer_free(peer) {
@@ -438,7 +435,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         });
     }
 
-    /// RFC 4254 sections 5.1-5.2 (`SshSpec.newChannel`).
+    /// RFC 4254 sections 5.1-5.2.
     pub(crate) fn new_channel(
         &mut self,
         o: Opening<B>,
@@ -475,7 +472,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 6.2-6.10 (`SshSpec.requestAllowed`).
+    /// RFC 4254 sections 6.2-6.10.
     pub(crate) fn request_allowed(&self, ch: &Channel<B>, r: &ChanReq<B>) -> bool {
         let session = is_session(&ch.kind);
         if !session || ch.closing || ch.received_close {
@@ -503,8 +500,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 6.2-6.10 (`SshSpec.applyRequest`) on the channel
-    /// at place `at`.
+    /// RFC 4254 sections 6.2-6.10: carries out a request on the channel at
+    /// place `pos`.
     pub(crate) fn apply_request(&mut self, pos: usize, r: &ChanReq<B>) {
         let program = is_program(r);
         let id = match self.channels.get_mut(pos) {
@@ -555,8 +552,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.2, 6.6 (`SshSpec.receiveData`): keep what fits
-    /// the window, in order, with its type.
+    /// RFC 4254 sections 5.2, 6.6: keep what fits the window, in order, with
+    /// its type.
     fn receive_data(&mut self, pos: usize, code: Option<u32>, data: B) {
         let Some(ch) = self.channels.get_mut(pos) else {
             return;
@@ -580,8 +577,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.3-5.4 (`SshSpec.closeChannel`): fail pending
-    /// requests in order, then send CLOSE once.
+    /// RFC 4254 sections 5.3-5.4: fail pending requests in order, then send
+    /// CLOSE once.
     pub(crate) fn close_channel(&mut self, pos: usize) {
         let Some(ch) = self.channels.get_mut(pos) else {
             return;
@@ -610,7 +607,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.3, 6.10 (`SshSpec.receiveClose`).
+    /// RFC 4254 sections 5.3, 6.10.
     #[inline(never)]
     fn receive_close(&mut self, pos: usize) {
         let Some(ch) = self.channels.get_mut(pos) else {
@@ -664,8 +661,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         None
     }
 
-    /// RFC 4254 section 7.1 (`SshSpec.forwardResult`): the reply to the
-    /// request, REQUEST_FAILURE or REQUEST_SUCCESS with its response data.
+    /// RFC 4254 section 7.1: the reply to the request, REQUEST_FAILURE or
+    /// REQUEST_SUCCESS with its response data.
     pub(crate) fn forward_result(
         &mut self,
         q: &PendingGlobal<B>,
@@ -680,10 +677,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
                 let port = *port;
                 let actual = if port == 0 { allocated } else { port };
                 let privileged = self.privileged();
-                // `SshSpec.forwardAuthorized`. The world is asked even when
-                // the port alone refuses; its answer is then unused. The
-                // tests are joined without short circuits, so each is made
-                // once and the refusal is one branch.
+                // The world is asked even when the port alone refuses; its
+                // answer is then unused. The tests are joined without short
+                // circuits, so each is made once and the refusal is one
+                // branch.
                 let may_bind = (port == 0) | (port >= 1024) | privileged;
                 let authorized =
                     may_bind & self.world.authorize_forward(&self.auth.account, addr, port);
@@ -753,9 +750,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// Removes the newest requested remote forwarding equal to `address`
-    /// and `port` (`SshSpec.eraseNewest`): the record of the request a reply
-    /// answers. An equal record granted earlier stays.
+    /// Removes the newest requested remote forwarding equal to `address` and
+    /// `port`: the record of the request a reply answers. An equal record
+    /// granted earlier stays.
     fn drop_newest_remote_forward(&mut self, address: &B, port: u32) {
         let mut pos = self.remote_forwards.len();
         while pos > 0 {
@@ -767,7 +764,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 4, 7.1 (`SshSpec.receiveGlobalReply`).
+    /// RFC 4254 sections 4, 7.1.
     #[inline(never)]
     fn receive_global_reply(&mut self, success: bool, data: B) {
         let Some(q) = self.global_out.pop() else {
@@ -818,7 +815,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.1-5.2 (`SshSpec.receiveConfirmation`).
+    /// RFC 4254 sections 5.1-5.2.
     #[inline(never)]
     fn receive_confirmation(&mut self, id: u32, peer: u32, window: u32, max_packet: u32, data: B) {
         let Some(key) = self.sent_local_open(id) else {
@@ -830,7 +827,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             return;
         }
         // Numbers are unique across opens and channels, so this removes
-        // every open numbered `id` (`Admission.eraseKey`).
+        // every open numbered `id`.
         let Some(o) = self.openings.remove(key) else {
             return;
         };
@@ -857,7 +854,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let _ = self.openings.remove(id as usize);
     }
 
-    /// RFC 4254 sections 5.1, 5.3 (`SshSpec.receiveOpenFailure`).
+    /// RFC 4254 sections 5.1, 5.3.
     #[inline(never)]
     fn receive_open_failure(&mut self, id: u32, reason: u32) {
         if self.sent_local_open(id).is_some() {
@@ -868,7 +865,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 4, 5.4, 6.5 (`SshSpec.receiveRequestReply`).
+    /// RFC 4254 sections 4, 5.4, 6.5.
     #[inline(never)]
     fn receive_request_reply(&mut self, pos: usize, accepted: bool) {
         let Some(ch) = self.channels.get(pos) else {
@@ -916,9 +913,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 4, 5.4 (`SshSpec.queueChannelRequest`): keep an
-    /// undecided request. `process` waits while the queue is full
-    /// (`request_full`), so a processed request always finds room.
+    /// RFC 4254 sections 4, 5.4: keep an undecided request. `process` waits
+    /// while the queue is full (`request_full`), so a processed request always
+    /// finds room.
     #[inline(never)]
     fn queue_channel_request(&mut self, pos: usize, reply: bool, request: ChanReq<B>) {
         let limit = self.settings.channel_requests;
@@ -944,7 +941,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let _ = self.notices.push(Notice::Request { id, request: shown });
     }
 
-    /// RFC 4254 sections 5-8 (`SshSpec.receiveChannel`).
+    /// RFC 4254 sections 5-8.
     fn receive_channel(&mut self, pos: usize, m: Msg<B, W::Num>) {
         let Some(ch) = self.channels.get_mut(pos) else {
             return;
@@ -1017,7 +1014,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 section 4 (`SshSpec.queueGlobal`).
+    /// RFC 4254 section 4.
     #[inline(never)]
     fn queue_global(&mut self, reply: bool, request: GlobalReq<B>) {
         if self.global_in.len() >= self.settings.global_requests {
@@ -1031,7 +1028,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let _ = self.notices.push(Notice::Global(shown));
     }
 
-    /// RFC 4254 sections 4-7 (`SshSpec.connectionMessage`).
+    /// RFC 4254 sections 4-7.
     pub(crate) fn connection_message(&mut self, m: Msg<B, W::Num>) {
         match m {
             Msg::GlobalRequest {

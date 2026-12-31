@@ -58,8 +58,8 @@ pub fn starts_ssh(text: &[u8]) -> bool {
     }
 }
 
-/// `SshSpec.kexOf`: the Diffie-Hellman method a key exchange name names,
-/// for the methods RFC 4253 section 8 and RFC 9142 section 3.2.2 define.
+/// The Diffie-Hellman method a key exchange name names, for the methods RFC
+/// 4253 section 8 and RFC 9142 section 3.2.2 define.
 pub fn kex_of(label: &[u8]) -> Option<Kex> {
     if label == &GROUP1[..] {
         return Some(Kex::Group1Sha1);

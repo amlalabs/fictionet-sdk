@@ -1,6 +1,5 @@
-//! The engine's state (`SshSpec.State`) and the transport layer of RFC
-//! 4253: identification, key exchange, the send and receive gates, packet
-//! stamping and failure.
+//! The engine's state and the transport layer of RFC 4253: identification, key
+//! exchange, what may be sent and received, packet stamping and failure.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -33,32 +32,32 @@ pub const NO_MORE_AUTH_METHODS: u32 = 14;
 pub const REKEY_BYTES: u64 = 1_073_741_824;
 const REKEY_MICROSECONDS: u64 = 3_600_000_000;
 
-/// RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at
-/// the very most" (`SshSpec.rekeyPackets`).
+/// RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at the
+/// very most".
 pub const REKEY_PACKETS: u64 = 268_435_456;
 
 /// RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the sequence
-/// numbers" (`SshSpec.packetLimit`). The packets one set of sending keys may
-/// stamp: the next one would repeat a sequence number under them.
+/// numbers". The packets one set of sending keys may stamp: the next one would
+/// repeat a sequence number under them.
 pub const PACKET_LIMIT: u64 = 4_294_967_296;
 
-/// RFC 4344 section 3.1: "rekey after receiving more than 2**31 packets"
-/// under one set of receive keys (`SshSpec.rekeyReceived`).
+/// RFC 4344 section 3.1: "rekey after receiving more than 2**31 packets" under
+/// one set of receive keys.
 pub const REKEY_RECEIVED: u32 = 2_147_483_648;
 
 /// RFC 8308 section 2.3: SSH_MSG_EXT_INFO.
 pub const EXT_INFO: u8 = 7;
 
-/// Strict key exchange (draft-miller-sshm-strict-kex-01 section 3,
-/// `SshSpec.Strict`): on when both first KEXINITs carry the markers.
+/// Strict key exchange (draft-miller-sshm-strict-kex-01 section 3): on when
+/// both first KEXINITs carry the markers.
 #[derive(Clone, Copy)]
 pub enum Strict {
     Off,
     On,
 }
 
-/// RFC 8308 sections 2.2 and 2.4 (`SshSpec.ExtInfo`): whether the client
-/// may send SSH_MSG_EXT_INFO, and whether its packet is the next one.
+/// RFC 8308 sections 2.2 and 2.4: whether the client may send
+/// SSH_MSG_EXT_INFO, and whether its packet is the next one.
 #[derive(Clone, Copy)]
 pub enum ExtInfo {
     /// Our first KEXINIT did not list "ext-info-s".
@@ -71,30 +70,23 @@ pub enum ExtInfo {
     Past,
 }
 
-/// The numbers of the spec's `Config`. The setters of [`crate::Builder`],
-/// which have the same names, say what each is.
+/// The setters of [`crate::Builder`], which have the same names, say what each
+/// number is.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub failed_logins: u32,
     pub window_bytes: u32,
     pub data_bytes: u32,
-    /// `Config.channelLimit`.
     pub channels: usize,
-    /// `Config.bufferLimit`.
     pub channel_segments: usize,
     pub channel_requests: usize,
     pub global_requests: usize,
-    /// `Config.inboxLimit`.
     pub received_packets: usize,
-    /// `Config.keptLimit`.
     pub received_whole: usize,
-    /// `Config.inboxPayloadLimit`, in the 32 bits of
-    /// `Arrival::payload_bytes`.
+    /// In the 32 bits of `Arrival::payload_bytes`.
     pub received_login_bytes: u32,
     pub notices: usize,
-    /// `Config.readyLimit`.
     pub replies: usize,
-    /// `Config.heldLimit`.
     pub messages: usize,
     pub transport_messages: usize,
     pub outputs: usize,
@@ -155,8 +147,8 @@ pub struct Segment<B> {
     pub bytes: B,
 }
 
-/// RFC 4254 sections 5.1-5.4, 6 (`SshSpec.Channel`). Windows are within
-/// `0 ..= 2^32 - 1`. The hot fields (numbers, windows, flags) come first.
+/// RFC 4254 sections 5.1-5.4, 6. Windows are within `0 ..= 2^32 - 1`. The hot
+/// fields (numbers, windows, flags) come first.
 #[derive(Clone)]
 pub struct Channel<B> {
     pub id: u32,
@@ -180,7 +172,7 @@ pub struct Channel<B> {
     pub x11: Option<bool>,
     pub buffered: Ring<Segment<B>>,
     pub kind: ChanType<B>,
-    /// `State.requestsIn` and `State.requestsOut` at this channel's number.
+    /// The requests waiting for an answer: the peer's, then this side's.
     pub requests_in: Ring<PendingRequest<B>>,
     pub requests_out: Ring<PendingRequest<B>>,
 }
@@ -206,10 +198,9 @@ pub struct Opening<B> {
     pub sent: bool,
 }
 
-/// RFC 4253 sections 7.1, 7.3 (`SshSpec.Inbound`): a received service
-/// packet kept whole, and whether service traffic was legal when it
-/// arrived. Every message but a USERAUTH_REQUEST is kept this way
-/// (`SshSpec.Message.kept`).
+/// RFC 4253 sections 7.1, 7.3: a received service packet kept whole, and
+/// whether service traffic was legal when it arrived. Every message but a
+/// USERAUTH_REQUEST is kept this way.
 #[derive(Clone)]
 pub struct Inbound<B, N> {
     pub message: Msg<B, N>,
@@ -219,8 +210,8 @@ pub struct Inbound<B, N> {
     pub place: Place,
 }
 
-/// RFC 4252 section 5 (`SshSpec.Inbound` of a USERAUTH_REQUEST): a received
-/// authentication request waiting to be processed, as a small record.
+/// RFC 4252 section 5: a received authentication request waiting to be
+/// processed, as a small record.
 ///
 /// While an authentication reply waits to be sent, processing waits (RFC
 /// 4252 section 5.1), and during a key re-exchange that reply cannot be
@@ -241,8 +232,8 @@ pub struct Arrival<B> {
     pub kept_ahead: u32,
 }
 
-/// RFC 8308 section 2.4 (`SshSpec.Place`): whether a received message came
-/// where the client's SSH_MSG_EXT_INFO may.
+/// RFC 8308 section 2.4: whether a received message came where the client's
+/// SSH_MSG_EXT_INFO may.
 #[derive(Clone, Copy)]
 pub enum Place {
     /// Message number 7, right after the client's first NEWKEYS, with
@@ -251,8 +242,8 @@ pub enum Place {
     Other,
 }
 
-/// One SSH server connection (`SshSpec.State`), with the world's services
-/// `W` and account store `A`.
+/// One SSH server connection, with the world's services `W` and account store
+/// `A`.
 ///
 /// Clone snapshots the engine for replay in a separate run. Only one copy
 /// may drive the live connection because its packet sequence numbers and
@@ -288,27 +279,25 @@ pub struct Server<B, W: World<B>, A> {
     key_since: Time,
     pub(crate) random_index: u64,
     pub(crate) output: Ring<TransportOutput<B, W::Num, W::Material>>,
-    /// The service messages waiting to be sent, oldest first
-    /// (`SshSpec.State.ready`). A message that is only numbers is its
-    /// record; a message kept whole is a `Ready::Held` here and the message
-    /// in `held`.
+    /// The service messages waiting to be sent, oldest first. A message that
+    /// is only numbers is its record; a message kept whole is a `Ready::Held`
+    /// here and the message in `held`.
     pub(crate) ready: Ring<Ready>,
     /// The waiting service messages kept whole, oldest first: one for each
     /// `Ready::Held` in `ready`, in the same order.
     pub(crate) held: Ring<Msg<B, W::Num>>,
     pub(crate) transport_ready: Ring<Msg<B, W::Num>>,
-    /// The received service packets waiting to be processed
-    /// (`SshSpec.State.inbox`) are `inbox` and `arrivals` merged in the
-    /// order `Arrival::kept_ahead` gives: the packets of `inbox` past those
-    /// counted there arrived after the newest of `arrivals`. This queue
-    /// holds those kept whole, oldest first.
+    /// The received service packets waiting to be processed are `inbox` and
+    /// `arrivals` merged in the order `Arrival::kept_ahead` gives: the packets
+    /// of `inbox` past those counted there arrived after the newest of
+    /// `arrivals`. This queue holds those kept whole, oldest first.
     pub(crate) inbox: Ring<Inbound<B, W::Num>>,
     /// The waiting USERAUTH_REQUESTs, oldest first, as small records.
     pub(crate) arrivals: Ring<Arrival<B>>,
     /// The packets of `inbox` that arrived before the newest of `arrivals`:
     /// the sum of their `kept_ahead`, 0 when `arrivals` is empty.
     kept_before: usize,
-    /// The payload octets of `arrivals` (`SshSpec.recordPayload`).
+    /// The payload octets of `arrivals`.
     pub(crate) inbox_payload: u64,
     pub(crate) notices: Ring<Notice<B>>,
     pub(crate) channels: Slab<Channel<B>>,
@@ -334,7 +323,7 @@ pub struct Server<B, W: World<B>, A> {
 }
 
 /// The effects of a sent message, read before the message moves into the
-/// output (`SshSpec.sentEffects` reads only these parts of it).
+/// output.
 pub enum Sent<B> {
     Nothing,
     Kexinit,
@@ -487,10 +476,9 @@ pub fn contains<B: AsRef<[u8]>>(list: &[B], label: &[u8]) -> bool {
     false
 }
 
-/// Strict KEX section 3.1 (`SshSpec.strictOf`): on when the client lists
-/// "kex-strict-c" and the server "kex-strict-s", or the client
-/// "kex-strict-c-v00@openssh.com" and the server
-/// "kex-strict-s-v00@openssh.com"; never for one name of each kind.
+/// Strict KEX section 3.1: on when the client lists "kex-strict-c" and the
+/// server "kex-strict-s", or the client "kex-strict-c-v00@openssh.com" and the
+/// server "kex-strict-s-v00@openssh.com"; never for one name of each kind.
 pub fn strict_of<B: AsRef<[u8]>>(client: &[B], server: &[B]) -> Strict {
     if contains(client, &names::KEX_STRICT_C[..]) && contains(server, &names::KEX_STRICT_S[..]) {
         return Strict::On;
@@ -515,8 +503,8 @@ pub fn kex_method_message(number: u8) -> bool {
     30 <= number && number <= 49
 }
 
-/// Strict KEX section 3.3 (`SshSpec.restart`): the sequence number after a
-/// NEWKEYS, which strict KEX resets to zero.
+/// Strict KEX section 3.3: the sequence number after a NEWKEYS, which strict
+/// KEX resets to zero.
 pub fn restart(strict: Strict, sequence: u32) -> u32 {
     match strict {
         Strict::Off => sequence,
@@ -524,8 +512,7 @@ pub fn restart(strict: Strict, sequence: u32) -> u32 {
     }
 }
 
-/// RFC 8308 section 2.4 (`SshSpec.extInfoAfter`): the place after a packet
-/// received at `place`.
+/// RFC 8308 section 2.4: the place after a packet received at `place`.
 pub fn ext_info_after(place: ExtInfo) -> ExtInfo {
     match place {
         ExtInfo::Next => ExtInfo::Past,
@@ -533,8 +520,8 @@ pub fn ext_info_after(place: ExtInfo) -> ExtInfo {
     }
 }
 
-/// RFC 8308 section 2.4 (`SshSpec.extInfoAtNewkeys`): the client's first
-/// NEWKEYS makes its next packet the place of its EXT_INFO.
+/// RFC 8308 section 2.4: the client's first NEWKEYS makes its next packet the
+/// place of its EXT_INFO.
 pub fn ext_info_at_newkeys(place: ExtInfo) -> ExtInfo {
     match place {
         ExtInfo::Offered => ExtInfo::Next,
@@ -542,8 +529,8 @@ pub fn ext_info_at_newkeys(place: ExtInfo) -> ExtInfo {
     }
 }
 
-/// RFC 8308 sections 2.3, 2.4 (`SshSpec.placeOf`): message number 7 at the
-/// place of the client's EXT_INFO is its EXT_INFO.
+/// RFC 8308 sections 2.3, 2.4: message number 7 at the place of the client's
+/// EXT_INFO is its EXT_INFO.
 pub fn place_of(ext_info: ExtInfo, number: u8) -> Place {
     match ext_info {
         ExtInfo::Next => {
@@ -582,12 +569,12 @@ fn chosen<B: Clone>(list: &[B], pos: Option<usize>) -> Option<B> {
     }
 }
 
-/// RFC 4253 section 7.1 (`SshSpec.negotiate`): the client's first choice in
-/// each category that the server also offers; none if a category has none.
-/// The key exchange method is the client's first name the server lists. If
-/// that name is not a DH method this server runs, there is no exchange to
-/// run: an extension indicator chosen there MUST disconnect (RFC 8308
-/// section 2.2), and so does a strict KEX marker or any other name.
+/// RFC 4253 section 7.1: the client's first choice in each category that the
+/// server also offers; none if a category has none. The key exchange method is
+/// the client's first name the server lists. If that name is not a DH method
+/// this server runs, there is no exchange to run: an extension indicator
+/// chosen there MUST disconnect (RFC 8308 section 2.2), and so does a strict
+/// KEX marker or any other name.
 pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Option<Negotiated<B>> {
     let Some(host_key) = chosen(
         &c.host_key,
@@ -632,9 +619,9 @@ pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Opti
     })
 }
 
-/// RFC 4253 sections 7 and 7.1 (`SshSpec.wrongGuess`, for a negotiation
-/// that succeeded): the client `c` guessed, and its preferred kex or host
-/// key algorithm is not the server's (`s`) preferred one.
+/// RFC 4253 sections 7 and 7.1 for a negotiation that succeeded: whether the
+/// client `c` guessed, and its preferred kex or host key algorithm is not the
+/// server's (`s`) preferred one.
 pub fn wrong_guess<B: AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> bool {
     if !c.first_kex_follows {
         return false;
@@ -655,9 +642,8 @@ fn same_first<B: AsRef<[u8]>>(a: &[B], b: &[B]) -> bool {
 }
 
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
-    /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
-    /// received, no keys. The settings are within the bounds that
-    /// [`crate::Builder::build`] checks.
+    /// RFC 4253 sections 4.2, 6.4: nothing sent or received, no keys. The
+    /// settings are within the bounds that [`crate::Builder::build`] checks.
     pub(crate) fn new(
         now: Time,
         login_ends: Time,
@@ -665,9 +651,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         services: W,
         accounts: A,
     ) -> Self {
-        // The reachable bounds of `SshSpec.Memory`: output and notices keep
-        // two places for failure, the transport queue three for the
-        // exchange.
+        // Beyond the settings, output and notices keep two places for failure,
+        // the transport queue three for the exchange.
         let output = settings.outputs.saturating_add(2);
         let notices = settings.notices.saturating_add(2);
         let transport = settings.transport_messages.saturating_add(3);
@@ -798,8 +783,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         &self.local_forwards
     }
 
-    /// RFC 4253 section 11.1 (`SshSpec.stop`): cease processing, keep what
-    /// was committed, close the stream.
+    /// RFC 4253 section 11.1: cease processing, keep what was committed, close
+    /// the stream.
     #[inline(never)]
     pub(crate) fn stop(&mut self, reason: u32) {
         self.closed = true;
@@ -814,10 +799,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let _ = self.notices.push(Notice::Disconnected { reason });
     }
 
-    /// RFC 4253 sections 6.4, 7.3 (`SshSpec.emit`): stamp a packet with the
-    /// current outgoing sequence, epoch and keys. The sequence wraps after
-    /// 2^32 packets; callers stamp only while `sent_under_keys` is below
-    /// `PACKET_LIMIT`, so no sequence repeats under one set of keys.
+    /// RFC 4253 sections 6.4, 7.3: stamp a packet with the current outgoing
+    /// sequence, epoch and keys. The sequence wraps after 2^32 packets;
+    /// callers stamp only while `sent_under_keys` is below `PACKET_LIMIT`, so
+    /// no sequence repeats under one set of keys.
     pub(crate) fn emit(&mut self, message: Msg<B, W::Num>) {
         let packet = Packet {
             message,
@@ -831,16 +816,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let _ = self.output.push(TransportOutput::Packet(packet));
     }
 
-    /// RFC 4251 section 9.3.3 (`SshSpec.keysSpent`): only the last sequence
-    /// number under the current sending keys is left, and it is kept for
-    /// the DISCONNECT.
+    /// RFC 4251 section 9.3.3: only the last sequence number under the current
+    /// sending keys is left, and it is kept for the DISCONNECT.
     pub(crate) fn keys_spent(&self) -> bool {
         self.sent_under_keys >= PACKET_LIMIT - 1
     }
 
-    /// RFC 4253 sections 10, 11.1 (`SshSpec.disconnect`). The farewell is
-    /// stamped only while a sequence number is left under the current keys
-    /// (RFC 4251 section 9.3.3).
+    /// RFC 4253 sections 10, 11.1. The farewell is stamped only while a
+    /// sequence number is left under the current keys (RFC 4251 section
+    /// 9.3.3).
     #[inline(never)]
     pub(crate) fn disconnect(&mut self, reason: u32) {
         if self.identification_sent && self.sent_under_keys < PACKET_LIMIT {
@@ -853,7 +837,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.stop(reason);
     }
 
-    /// RFC 4253 section 7.1 (`SshSpec.freshOffer`).
+    /// RFC 4253 section 7.1.
     fn fresh_offer(&mut self) -> Box<KexInit<B>> {
         let mut offer = match self.first_offer.take() {
             Some(first) => first,
@@ -865,7 +849,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         offer
     }
 
-    /// RFC 4253 sections 7.1, 9 (`SshSpec.beginExchange`).
+    /// RFC 4253 sections 7.1, 9.
     #[inline(never)]
     pub(crate) fn begin_exchange(&mut self) {
         let sent = self.fresh_offer();
@@ -887,7 +871,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     }
 
     /// RFC 4253 section 9, RFC 4251 sections 9.3.2, 9.3.3, RFC 4344 section
-    /// 3.1 (`SshSpec.rekeyDue`).
+    /// 3.1.
     pub(crate) fn rekey_deadline(&self) -> Option<Time> {
         if self.send_material.is_none() || self.exchange.is_some() {
             return None;
@@ -908,7 +892,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Some(self.login_ends)
     }
 
-    /// RFC 4253 sections 7.1, 7.3, 9 (`SshSpec.maySendService`).
+    /// RFC 4253 sections 7.1, 7.3, 9.
     pub(crate) fn may_send_service(&self) -> bool {
         if self.send_material.is_none() {
             return false;
@@ -919,7 +903,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 section 7.1 (`SshSpec.mayReceiveService`).
+    /// RFC 4253 section 7.1.
     pub(crate) fn may_receive_service(&self) -> bool {
         if self.receive_material.is_none() {
             return false;
@@ -930,7 +914,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 sections 7.1, 9 (`SshSpec.receiveKexinit`).
+    /// RFC 4253 sections 7.1, 9.
     #[inline(never)]
     pub(crate) fn receive_kexinit(&mut self, k: KexInit<B>, payload: B) {
         if self.exchange.is_none() {
@@ -959,9 +943,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// Strict KEX sections 3.1, 3.2 (`SshSpec.firstKexinitRefused`): on the
-    /// first exchange, take the markers of both KEXINITs; with strict KEX
-    /// on, the peer's KEXINIT must have been the first packet received.
+    /// Strict KEX sections 3.1, 3.2: on the first exchange, take the markers
+    /// of both KEXINITs; with strict KEX on, the peer's KEXINIT must have been
+    /// the first packet received.
     fn first_kexinit_refused(&mut self, peer: &KexInit<B>) -> bool {
         if self.session_id.is_some() {
             return false;
@@ -973,8 +957,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// Strict KEX section 3.1, RFC 8308 section 2.1 (`SshSpec.firstKexinit`):
-    /// the markers count only in the first KEXINIT of each side.
+    /// Strict KEX section 3.1, RFC 8308 section 2.1: the markers count only in
+    /// the first KEXINIT of each side.
     fn first_kexinit(&mut self, peer: &KexInit<B>) {
         let Some(x) = &self.exchange else {
             return;
@@ -999,7 +983,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 section 8 (`SshSpec.receiveDh`).
+    /// RFC 4253 section 8.
     #[inline(never)]
     pub(crate) fn receive_dh(&mut self, e: W::Num) {
         let ready = match &self.exchange {
@@ -1060,13 +1044,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             return Err(PROTOCOL_ERROR);
         };
         // RFC 4253 section 8, RFC 9142 section 3.2.2: the negotiated method
-        // fixes the group and the hash (`SshSpec.kexOf`).
+        // fixes the group and the hash.
         let Some(kex) = names::kex_of(n.kex.as_ref()) else {
             return Err(KEY_EXCHANGE_FAILED);
         };
         let group = kex.group();
         // RFC 4253 section 8: the peer's e is checked before any
-        // exponentiation (`SshSpec.receiveDh`).
+        // exponentiation.
         if !self.world.dh_in_range(group, &e) {
             return Err(KEY_EXCHANGE_FAILED);
         }
@@ -1124,7 +1108,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         sid.clone()
     }
 
-    /// RFC 4253 sections 7.3, 9 (`SshSpec.finishExchange`).
+    /// RFC 4253 sections 7.3, 9.
     pub(crate) fn finish_exchange(&mut self) {
         let done = match &self.exchange {
             Some(x) => x.sent_newkeys && x.received_newkeys,
@@ -1135,7 +1119,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 section 7.3 (`SshSpec.receiveNewkeys`).
+    /// RFC 4253 section 7.3.
     pub(crate) fn receive_newkeys(&mut self) {
         let keys = match &self.exchange {
             None => None,
@@ -1164,9 +1148,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.finish_exchange();
     }
 
-    /// RFC 4253 sections 6.4, 7.1, 9, 11, RFC 4344 section 3.1
-    /// (`SshSpec.receive`): take the packet, then start an exchange if
-    /// rekeying is now due, without waiting for a send or a tick.
+    /// RFC 4253 sections 6.4, 7.1, 9, 11, RFC 4344 section 3.1: take the
+    /// packet, then start an exchange if rekeying is now due, without waiting
+    /// for a send or a tick.
     pub(crate) fn receive(&mut self, message: Msg<B, W::Num>, payload: B) {
         self.receive_packet(message, payload);
         if !self.closed && Time::due(self.rekey_deadline(), self.now) {
@@ -1174,10 +1158,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 sections 6.4, 7.1, 11 (`SshSpec.receivePacket`): every
-    /// packet advances the receive sequence; the discarded guess does
-    /// nothing more. Under strict KEX (section 3.2), a message outside the
-    /// exchange before the first NEWKEYS ends the connection.
+    /// RFC 4253 sections 6.4, 7.1, 11: every packet advances the receive
+    /// sequence; the discarded guess does nothing more. Under strict KEX
+    /// (section 3.2), a message outside the exchange before the first NEWKEYS
+    /// ends the connection.
     fn receive_packet(&mut self, message: Msg<B, W::Num>, payload: B) {
         let sequence = self.receive_sequence;
         self.receive_sequence = self.receive_sequence.wrapping_add(1);
@@ -1196,10 +1180,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.receive_message(message, payload, sequence, ext_info);
     }
 
-    /// Strict KEX section 3.2 (`SshSpec.strictRefuses`): a message outside
-    /// the exchange before the first NEWKEYS received. The packet after a
-    /// wrong guess is a message of the guessed method (30 to 49); any other
-    /// packet is one of the exchange the server runs.
+    /// Strict KEX section 3.2: a message outside the exchange before the first
+    /// NEWKEYS received. The packet after a wrong guess is a message of the
+    /// guessed method (30 to 49); any other packet is one of the exchange the
+    /// server runs.
     fn strict_refuses(&self, number: u8) -> bool {
         match self.strict {
             Strict::Off => false,
@@ -1214,8 +1198,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 section 7.1 (`SshSpec.skipping`): the next received packet
-    /// is the discarded wrong guess.
+    /// RFC 4253 section 7.1: the next received packet is the discarded wrong
+    /// guess.
     fn skipping(&self) -> bool {
         match &self.exchange {
             Some(x) => x.skip_next,
@@ -1248,10 +1232,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 8308 sections 2.2, 2.4 (`SshSpec.receive`): a message number 7
-    /// right after the client's first NEWKEYS, when our first KEXINIT listed
-    /// "ext-info-s", is the client's EXT_INFO. Every service message,
-    /// that one included, waits in the inbox.
+    /// RFC 8308 sections 2.2, 2.4: a message number 7 right after the client's
+    /// first NEWKEYS, when our first KEXINIT listed "ext-info-s", is the
+    /// client's EXT_INFO. Every service message, that one included, waits in
+    /// the inbox.
     fn receive_other(
         &mut self,
         message: Msg<B, W::Num>,
@@ -1263,11 +1247,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.queue_inbound(message, payload, sequence, place);
     }
 
-    /// RFC 4253 sections 7.1, 7.3 (`SshSpec.receive`): a service message
-    /// waits in the inbox, marked with whether service traffic was allowed
-    /// when it arrived and whether it came as the client's EXT_INFO. Every
-    /// service message but a USERAUTH_REQUEST (`queue_request`) is kept
-    /// whole this way (`SshSpec.Message.kept`).
+    /// RFC 4253 sections 7.1, 7.3: a service message waits in the inbox,
+    /// marked with whether service traffic was allowed when it arrived and
+    /// whether it came as the client's EXT_INFO. Every service message but a
+    /// USERAUTH_REQUEST (`queue_request`) is kept whole this way.
     fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32, place: Place) {
         let service_allowed = self.may_receive_service();
         let _ = self.inbox.push(Inbound {
@@ -1279,8 +1262,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         });
     }
 
-    /// RFC 4252 section 5 (`SshSpec.receive`): a USERAUTH_REQUEST waits as
-    /// a record in `arrivals` (`SshSpec.Message.kept` is false for it),
+    /// RFC 4252 section 5: a USERAUTH_REQUEST waits as a record in `arrivals`
     /// marked with whether service traffic was allowed when it arrived.
     fn queue_request(&mut self, request: Box<AuthRequest<B>>, payload: &B) {
         let service_allowed = self.may_receive_service();
@@ -1306,8 +1288,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// The count of received service packets waiting
-    /// (`SshSpec.State.inbox.length`).
+    /// The count of received service packets waiting.
     pub(crate) fn inbox_len(&self) -> usize {
         self.inbox.len() + self.arrivals.len()
     }
@@ -1352,8 +1333,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Some(a)
     }
 
-    /// RFC 4253 section 7.3 and RFC 4252 section 5.3 (`SshSpec.sentEffects`):
-    /// the state changes of a message just stamped.
+    /// RFC 4253 section 7.3 and RFC 4252 section 5.3: the state changes of a
+    /// message just stamped.
     pub(crate) fn sent_effects(&mut self, sent: Sent<B>) {
         match sent {
             Sent::Nothing => {}
@@ -1486,8 +1467,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 sections 7.1, 7.3, 9 (`SshSpec.flushTransport`): send the
-    /// oldest transport message.
+    /// RFC 4253 sections 7.1, 7.3, 9: send the oldest transport message.
     pub(crate) fn flush_transport(&mut self) {
         let Some(m) = self.transport_ready.pop() else {
             return;
@@ -1497,9 +1477,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.sent_effects(sent);
     }
 
-    /// Queues a service message that is kept whole (`SshSpec.Message.held`)
-    /// after the newest. The caller has checked room in `ready` and in
-    /// `held`.
+    /// Queues a service message that is kept whole after the newest. The
+    /// caller has checked room in `ready` and in `held`.
     pub(crate) fn hold(&mut self, m: Msg<B, W::Num>) {
         let _ = self.held.push(m);
         let _ = self.ready.push(Ready::Held);
@@ -1547,7 +1526,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 sections 7.1, 7.3 (`SshSpec.flushService`).
+    /// RFC 4253 sections 7.1, 7.3.
     pub(crate) fn flush_service(&mut self) {
         let Some(m) = self.take_ready() else {
             return;
@@ -1580,7 +1559,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             || contains(&offer.kex, &names::KEX_STRICT_S_V00[..])
     }
 
-    /// RFC 4253 section 7.1 (`SshSpec.transportSendAllowed`).
+    /// RFC 4253 section 7.1.
     pub(crate) fn transport_send_allowed(&self, number: u8) -> bool {
         if self.strict_sending() {
             if let Some(x) = &self.exchange
@@ -1604,7 +1583,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 section 9, RFC 4252 section 4 (`SshSpec.tick`).
+    /// RFC 4253 section 9, RFC 4252 section 4.
     pub(crate) fn tick(&mut self) -> bool {
         if Time::due(self.auth_deadline(), self.now) {
             self.disconnect(NO_MORE_AUTH_METHODS);
@@ -1616,7 +1595,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         true
     }
 
-    /// RFC 4253 sections 6.4, 9 (`SshSpec.transmitted`).
+    /// RFC 4253 sections 6.4, 9.
     pub(crate) fn transmitted(&mut self, epoch: u64, bytes: u64) {
         self.unaccounted = None;
         if epoch == self.send_epoch {
@@ -1627,8 +1606,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4253 section 10, RFC 4252 section 5.3 (`SshSpec.activeService`
-    /// is none).
+    /// RFC 4253 section 10, RFC 4252 section 5.3: whether no service runs.
     pub(crate) fn active_is_none(&self) -> bool {
         if self.auth.accepted {
             return false;
@@ -1639,7 +1617,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `SshSpec.activeService`.
+    /// The service that runs: the one the client logged in to, or else the one
+    /// it asked for, unless that is "ssh-userauth".
     pub(crate) fn active_service(&self) -> Option<B> {
         if self.auth.accepted {
             return Some(self.auth.service.clone());
@@ -1656,7 +1635,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 section 4 (`SshSpec.connectionActive`).
+    /// RFC 4254 section 4.
     pub(crate) fn connection_active(&self) -> bool {
         if self.auth.accepted {
             return names::is_connection(self.auth.service.as_ref());
@@ -1673,8 +1652,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// The key of the channel numbered `id` (`SshSpec.channel`). A channel
-    /// is held at its own number, so this is one index.
+    /// The key of the channel numbered `id`. A channel is held at its own
+    /// number, so this is one index.
     pub(crate) fn find_channel(&self, id: u32) -> Option<usize> {
         let key = id as usize;
         match self.channels.get(key) {

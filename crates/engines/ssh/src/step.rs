@@ -225,7 +225,7 @@ fn is_success<B, N>(m: &Msg<B, N>) -> bool {
     }
 }
 
-/// RFC 4253 sections 11.2, 11.3 (`SshSpec.genericSend`): IGNORE or DEBUG.
+/// RFC 4253 sections 11.2, 11.3: IGNORE or DEBUG.
 fn is_generic<B, N>(m: &Msg<B, N>) -> bool {
     match m {
         Msg::Ignore { .. } => true,
@@ -259,11 +259,11 @@ fn is_unsupported<B, N>(m: &Msg<B, N>) -> bool {
 }
 
 /// RFC 4254 section 5.2: the octets of CHANNEL_EXTENDED_DATA besides its data
-/// (message number, recipient, code and the data's length); ordinary data
-/// has fewer (`SshSpec.Config.DataBounds`).
+/// (message number, recipient, code and the data's length); ordinary data has
+/// fewer.
 const DATA_OVERHEAD_BYTES: u64 = 13;
 
-/// `SshSpec.splitCut`: the payload limit less `DATA_OVERHEAD_BYTES`, or 0.
+/// The payload limit less `DATA_OVERHEAD_BYTES`, or 0.
 fn split_cut(payload_limit_bytes: u64) -> u64 {
     if payload_limit_bytes > DATA_OVERHEAD_BYTES {
         payload_limit_bytes - DATA_OVERHEAD_BYTES
@@ -318,8 +318,7 @@ fn drop_data_prefix<B: Bytes, N>(m: &mut Msg<B, N>, cut: u64) {
     }
 }
 
-/// RFC 4254 sections 6.2-6.10 (`SshSpec.outgoingRequestAllowed`), for a
-/// session channel that is open.
+/// RFC 4254 sections 6.2-6.10, for a session channel that is open.
 fn outgoing_request_allowed<B>(local_session: bool, r: &ChanReq<B>) -> bool {
     match r {
         ChanReq::PtyReq { .. }
@@ -356,21 +355,21 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.ready.len() < self.settings.replies
     }
 
-    /// `SshSpec.readyBatchRoom`: room for every reply a close can owe.
+    /// Room for every reply a close can owe.
     fn ready_batch_room(&self) -> bool {
         // `channel_requests < replies` since `Builder::build`.
         self.ready.len() < self.settings.replies - self.settings.channel_requests
     }
 
-    /// `SshSpec.heldRoom`: room for one more waiting message kept whole.
+    /// Room for one more waiting message kept whole.
     fn held_room(&self) -> bool {
         self.held.len() < self.settings.messages
     }
 
-    /// `SshSpec.heldFull`: the oldest packet is one `process` answers with
-    /// a message kept whole (a SERVICE_REQUEST or a USERAUTH_REQUEST) while
-    /// `messages` such messages wait. Every other packet is answered with
-    /// records only, so it never waits for this.
+    /// Whether the oldest packet is one `process` answers with a message kept
+    /// whole (a SERVICE_REQUEST or a USERAUTH_REQUEST) while `messages` such
+    /// messages wait. Every other packet is answered with records only, so it
+    /// never waits for this.
     fn held_full(&self) -> bool {
         if !self.oldest_is_kept() {
             // A USERAUTH_REQUEST waiting as a record.
@@ -399,10 +398,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `SshSpec.receiveRoom`: room for one more waiting packet, one more
-    /// kept whole and one more notice, with the records' payload under its
-    /// limit. Admission comes before the packet is taken, so it does not
-    /// depend on which packet comes next.
+    /// Room for one more waiting packet, one more kept whole and one more
+    /// notice, with the records' payload under its limit. Admission comes
+    /// before the packet is taken, so it does not depend on which packet comes
+    /// next.
     fn receive_room(&self) -> bool {
         (self.inbox_len() < self.settings.received_packets)
             & (self.inbox.len() < self.settings.received_whole)
@@ -414,7 +413,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.transport_ready.len() < self.settings.transport_messages
     }
 
-    /// `Codec.sendFits` under the current sending keys.
+    /// Whether `m` fits a packet under the current sending keys.
     fn fits(&self, m: &Msg<B, W::Num>) -> bool {
         self.world.encoded_size(m) <= self.world.send_payload_limit(&self.send_material)
     }
@@ -610,7 +609,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `EngineStep.identify`.
+    /// RFC 4253 section 4.2: sends the server's identification, once.
     #[inline(never)]
     fn on_identify(&mut self) -> Decision {
         if self.closed || self.identification_sent {
@@ -623,7 +622,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.preamble`.
+    /// RFC 4253 section 4.2: sends a line of text before the identification.
     #[inline(never)]
     fn on_preamble(&mut self, text: B) -> Decision {
         if self.closed || self.identification_sent {
@@ -636,7 +635,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.transportLost` and `transportLostClosed`.
+    /// The stream below is gone: what waits to be sent is dropped.
     #[inline(never)]
     fn on_transport_lost(&mut self) {
         self.output.clear();
@@ -719,7 +718,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         true
     }
 
-    /// `EngineStep.rekey`.
+    /// RFC 4253 section 9: starts a key exchange when none runs.
     #[inline(never)]
     fn on_rekey(&mut self) -> Decision {
         if self.closed || !self.identification_sent || self.exchange.is_some() {
@@ -849,7 +848,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `EngineStep.banner`.
+    /// RFC 4252 section 5.4: a banner, before the client has logged in.
     #[inline(never)]
     fn on_banner(&mut self, text: B, lang: B) -> Decision {
         if self.closed || self.auth.accepted {
@@ -866,7 +865,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.sendGeneric`: IGNORE or DEBUG.
+    /// RFC 4253 sections 11.2, 11.3: sends IGNORE or DEBUG.
     #[inline(never)]
     fn on_send_generic(&mut self, m: Msg<B, W::Num>) -> Decision {
         if self.closed || !self.identification_sent {
@@ -888,7 +887,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         if o.peer.is_some() { Some(key) } else { None }
     }
 
-    /// `EngineStep.answerOpen` (`SshSpec.answerOpen`).
+    /// RFC 4254 section 5.1: the application's answer to an open of the peer.
     #[inline(never)]
     fn on_answer_open(&mut self, id: u32, accepted: bool, reason: u32) -> Decision {
         if self.closed {
@@ -925,7 +924,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.answerGlobal` (`SshSpec.answerGlobal`).
+    /// RFC 4254 section 4: the application's answer to the peer's oldest
+    /// global request.
     #[inline(never)]
     fn on_answer_global(&mut self, accepted: bool, allocated: u32) -> Decision {
         if self.closed {
@@ -958,7 +958,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `EngineStep.answerRequest` (`SshSpec.answerRequest`).
+    /// RFC 4254 section 5.4: the application's answer to the oldest request on
+    /// a channel.
     #[inline(never)]
     fn on_answer_request(&mut self, id: u32, accepted: bool) -> Decision {
         if self.closed {
@@ -993,7 +994,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// RFC 4254 sections 6.3.2, 7.2 (`SshSpec.outgoingOpenAllowed`).
+    /// RFC 4254 sections 6.3.2, 7.2.
     fn outgoing_open_allowed(&self, kind: &ChanType<B>) -> bool {
         match kind {
             ChanType::ForwardedTcpip {
@@ -1021,7 +1022,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `EngineStep.openLocal` (`SshSpec.openLocal`).
+    /// RFC 4254 section 5.1: asks the peer to open a channel.
     #[inline(never)]
     fn on_open_local(&mut self, kind: ChanType<B>) -> Decision {
         if self.closed || !self.connection_active() {
@@ -1070,7 +1071,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `SshSpec.pendingGlobalReplies`.
+    /// The global requests waiting for the peer's reply, and those waiting to
+    /// be sent.
     fn pending_global_replies(&self) -> usize {
         let mut count = self.global_out.len();
         // A GLOBAL_REQUEST waiting to be sent is kept whole.
@@ -1091,7 +1093,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         count
     }
 
-    /// `EngineStep.globalRequest`.
+    /// RFC 4254 section 4: sends the peer a global request.
     #[inline(never)]
     fn on_global_request(&mut self, want_reply: bool, request: GlobalReq<B>) -> Decision {
         if self.closed || !self.connection_active() {
@@ -1108,9 +1110,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// The peer number of the channel at `at` when this side may send it
-    /// the request: a confirmed session channel, open both ways
-    /// (`SshSpec.outgoingRequestAllowed`).
+    /// The peer number of the channel at `at` when this side may send it the
+    /// request: a confirmed session channel, open both ways.
     fn request_peer(&self, pos: usize, r: &ChanReq<B>) -> Option<u32> {
         let Some(ch) = self.channels.get(pos) else {
             return None;
@@ -1140,7 +1141,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Some(peer)
     }
 
-    /// `EngineStep.channelRequest` (`SshSpec.localRequest`).
+    /// RFC 4254 section 5.4: sends the peer a request on a channel.
     #[inline(never)]
     fn on_channel_request(&mut self, id: u32, want_reply: bool, request: ChanReq<B>) -> Decision {
         if self.closed {
@@ -1158,7 +1159,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         if crate::connection::is_program(&request) && !want_reply {
             return Decision::Refused;
         }
-        // `SshSpec.localRequestValue`: a fresh fake cookie for X11.
+        // RFC 4254 section 6.3.1: a fresh fake cookie for X11.
         let (value, real) = match request {
             ChanReq::X11Req {
                 single,
@@ -1216,7 +1217,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// `EngineStep.sendData` (`SshSpec.sendData`).
+    /// RFC 4254 section 5.2: sends data that fits the peer's window and
+    /// largest packet.
     fn on_send_data(&mut self, id: u32, code: Option<u32>, bytes: B) -> Decision {
         if self.closed {
             return Decision::Refused;
@@ -1250,7 +1252,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.endOutput`.
+    /// RFC 4254 section 5.3: sends EOF.
     #[inline(never)]
     fn on_end_output(&mut self, id: u32) -> Decision {
         if self.closed {
@@ -1270,7 +1272,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.closeChannel`.
+    /// RFC 4254 section 5.3: closes a channel.
     #[inline(never)]
     fn on_close_channel(&mut self, id: u32) -> Decision {
         if self.closed {
@@ -1283,7 +1285,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.grantWindow`: never above 2^32 - 1.
+    /// RFC 4254 section 5.2: opens the receive window by `bytes`, never above
+    /// 2^32 - 1.
     #[inline(never)]
     fn on_grant_window(&mut self, id: u32, bytes: u32) -> Decision {
         if self.closed {
@@ -1312,8 +1315,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.read` (`SshSpec.readData`): a prefix of the oldest
-    /// buffered segment.
+    /// Gives the application the first `n` octets of the oldest buffered
+    /// segment.
     fn on_read(&mut self, id: u32, n: usize) -> Decision {
         let Some(pos) = self.find_channel(id) else {
             return Decision::Refused;
@@ -1352,7 +1355,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.deliverEof`.
+    /// Tells the application of the peer's EOF, once the data before it is
+    /// read.
     #[inline(never)]
     fn on_deliver_eof(&mut self, id: u32) -> Decision {
         let Some(pos) = self.find_channel(id) else {
@@ -1369,7 +1373,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.programExit` (`SshSpec.reportExit`).
+    /// RFC 4254 section 6.10: reports how the program of a session ended,
+    /// once.
     #[inline(never)]
     fn on_program_exit(&mut self, id: u32, exit: ChanReq<B>) -> Decision {
         if self.closed || !is_exit(&exit) {
@@ -1406,7 +1411,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.closeAfterExit`.
+    /// RFC 4254 section 6.10: closes a session whose program's end is
+    /// reported.
     #[inline(never)]
     fn on_close_after_exit(&mut self, id: u32) -> Decision {
         if self.closed {
@@ -1422,7 +1428,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.retire`: erase the channel and its requests.
+    /// Erases a channel closed both ways, with its requests, once the
+    /// application has read it to the end.
     #[inline(never)]
     fn on_retire(&mut self, id: u32) -> Decision {
         let Some(key) = self.find_channel(id) else {
@@ -1436,8 +1443,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         if !closed || !ch.buffered.is_empty() || !eof_first {
             return Decision::Disabled;
         }
-        // Numbers are unique, so this removes every channel numbered `id`
-        // (`Admission.eraseKey`).
+        // Numbers are unique, so this removes every channel numbered `id`.
         if let Some(ch) = self.channels.remove(key) {
             self.recycle(ch);
         }
@@ -1445,7 +1451,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// `EngineStep.disconnect`.
+    /// RFC 4253 section 11.1: ends the connection.
     #[inline(never)]
     fn on_disconnect(&mut self, reason: u32) -> Decision {
         if self.closed {

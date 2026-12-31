@@ -111,8 +111,8 @@ fn digest(fields: &[Field<Buf, u64>]) -> Buf {
 #[derive(Clone)]
 struct TestWorld {
     plans: Vec<Vec<Method>>,
-    /// `Codec.sendPayloadLimit`; a test lowers it to stand for new framing
-    /// after a rekey.
+    /// The largest payload that may be sent; a test lowers it to stand for new
+    /// framing after a rekey.
     payload_limit_bytes: u64,
 }
 
@@ -1514,9 +1514,9 @@ fn fill_window(e: &mut Engine, id: u32) {
     assert_eq!(buffered(e, id), window);
 }
 
-/// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): a full buffer makes
-/// `process` wait only for data it would append. Data past a spent window
-/// adds no segment, so `process` takes it and ignores the excess.
+/// RFC 4254 sections 5.2, 6.6: a full buffer makes `process` wait only for
+/// data it would append. Data past a spent window adds no segment, so
+/// `process` takes it and ignores the excess.
 #[test]
 fn data_past_the_window_is_processed_while_the_buffer_is_full() {
     let mut e = engine();
@@ -1568,8 +1568,8 @@ fn data_after_eof_disconnects_while_the_buffer_is_full() {
     assert!(e.is_closed());
 }
 
-/// RFC 4254 section 5.2: data longer than the window left is a peer error
-/// even while a full buffer makes `process` wait (`EngineStep.excessError`).
+/// RFC 4254 section 5.2: data longer than the window left is a peer error even
+/// while a full buffer makes `process` wait.
 #[test]
 fn data_past_the_window_disconnects_while_process_waits() {
     let mut e = engine();
@@ -1923,8 +1923,7 @@ fn receiving_waits_at_the_kept_limit() {
     assert!(!e.is_closed());
 }
 
-/// A waiting record is twelve octets, so the spec's default of 65536
-/// records (`SshSpec.Config.readyLimit`) is under a megabyte.
+/// A waiting record is twelve octets, so 65,536 of them take under a megabyte.
 #[test]
 fn a_ready_record_is_twelve_octets() {
     use core::mem::size_of;
@@ -1933,8 +1932,7 @@ fn a_ready_record_is_twelve_octets() {
 }
 
 /// A waiting authentication request is a record of 24 octets whatever the
-/// buffer handle, so the spec's default of 65536 (`SshSpec.Config.inboxLimit`)
-/// takes 1.5 MiB.
+/// buffer handle, so 65,536 of them take 1.5 MiB.
 #[test]
 fn an_authentication_request_record_is_24_octets() {
     use core::mem::size_of;

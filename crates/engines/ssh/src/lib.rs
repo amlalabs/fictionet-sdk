@@ -44,10 +44,9 @@
 //! # }
 //! ```
 //!
-//! Performance: every queue is allocated at setup with the size the spec
-//! bounds it to, and nothing in a data step allocates. Message bytes are
-//! owned ranges `B` of the adapter's buffers, moved from input to output
-//! without copying. There is no dynamic dispatch.
+//! Performance: every queue is allocated at setup, and nothing in a data step
+//! allocates. Message bytes are owned ranges `B` of the adapter's buffers,
+//! moved from input to output without copying. There is no dynamic dispatch.
 
 extern crate alloc;
 

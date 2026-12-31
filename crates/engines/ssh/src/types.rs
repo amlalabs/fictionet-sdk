@@ -1,9 +1,8 @@
-//! The values the engine takes and gives: the SSH messages of RFC 4253,
-//! 4252 and 4254 as the protocol spec (`SshProtoSpec`) names them, with
-//! every byte field an owned buffer `B` of the world's choosing (in
-//! practice a range of a received packet's buffer, so decoding copies no
-//! payload). Large, rare parts are boxed so that a message, and so every
-//! queue slot, stays small.
+//! The values the engine takes and gives: the SSH messages of RFC 4253, 4252
+//! and 4254 as `SshProtoSpec` names them, with every byte field an owned
+//! buffer `B` of the world's choosing (in practice a range of a received
+//! packet's buffer, so decoding copies no payload). Large, rare parts are
+//! boxed so that a message, and so every queue slot, stays small.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -337,9 +336,8 @@ pub enum Msg<B, N> {
 /// the peer may have any number of requests in flight (RFC 4253 section
 /// 7.1), so the queue has room for many of them (`Settings::replies`).
 ///
-/// A message that carries byte strings (`SshSpec.Message.held`) is kept
-/// whole in a separate queue, oldest first. The k-th `Held` here marks the
-/// k-th message in that queue.
+/// A message that carries byte strings is kept whole in a separate queue,
+/// oldest first. The k-th `Held` here marks the k-th message in that queue.
 #[derive(Clone, Copy)]
 pub enum Ready {
     /// The oldest whole message not marked by an earlier `Held`.

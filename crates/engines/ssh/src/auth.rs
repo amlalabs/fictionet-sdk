@@ -1,6 +1,5 @@
-//! Service requests and user authentication (RFC 4253 section 10, RFC
-//! 4252 sections 4-9), and the processing of the oldest received service
-//! packet (`SshSpec.process`).
+//! Service requests and user authentication (RFC 4253 section 10, RFC 4252
+//! sections 4-9), and the processing of the oldest received service packet.
 
 use alloc::vec::Vec;
 
@@ -31,8 +30,8 @@ fn index(m: Method) -> usize {
     }
 }
 
-/// RFC 4252 section 5.1 (`SshSpec.remaining` is empty): every method the
-/// plan requires, counted with repeats, is among those completed.
+/// RFC 4252 section 5.1: every method the plan requires, counted with repeats,
+/// is among those completed.
 pub fn plan_done(plan: &[Method], completed: &[Method]) -> bool {
     if count(plan, Method::Publickey) > count(completed, Method::Publickey) {
         return false;
@@ -77,7 +76,7 @@ impl Methods {
 }
 
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
-    /// RFC 4252 sections 4, 5.2 (`SshSpec.authComplete`).
+    /// RFC 4252 sections 4, 5.2.
     pub(crate) fn auth_complete(&self) -> bool {
         let plans = self.world.plans(&self.auth.account, &self.auth.service);
         let mut pos = 0;
@@ -90,8 +89,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         false
     }
 
-    /// RFC 4252 section 5.1 (`SshSpec.methodNeeded`): some plan still
-    /// requires another `m`.
+    /// RFC 4252 section 5.1: some plan still requires another `m`.
     pub(crate) fn method_needed(&self, m: Method) -> bool {
         let plans = self.world.plans(&self.auth.account, &self.auth.service);
         let done = count(&self.auth.completed, m);
@@ -105,10 +103,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         false
     }
 
-    /// RFC 4252 sections 4, 5.1 (`SshSpec.canContinue`): the methods some
-    /// plan still requires, each once, in plan order. A plan's `k`-th
-    /// occurrence of a method remains when at least `k` + 1 more than were
-    /// completed occur.
+    /// RFC 4252 sections 4, 5.1: the methods some plan still requires, each
+    /// once, in plan order. A plan's `k`-th occurrence of a method remains
+    /// when at least `k` + 1 more than were completed occur.
     pub(crate) fn can_continue(&self) -> Methods {
         let plans = self.world.plans(&self.auth.account, &self.auth.service);
         let done = [
@@ -136,15 +133,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         out
     }
 
-    /// RFC 4252 sections 5, 5.1 (`SshSpec.authReply`).
+    /// RFC 4252 sections 5, 5.1.
     pub(crate) fn auth_reply(&mut self, m: Msg<B, W::Num>, continuation: bool) {
         self.auth.busy = true;
         self.auth.continuation = continuation;
         self.hold(m);
     }
 
-    /// RFC 4252 sections 5.1, 7-9 (`SshSpec.authResult`). `method` is the
-    /// method that was tried; only a success records it.
+    /// RFC 4252 sections 5.1, 7-9. `method` is the method that was tried; only
+    /// a success records it.
     pub(crate) fn auth_result(&mut self, method: Option<Method>, ok: bool) {
         if ok {
             if let Some(m) = method {
@@ -167,8 +164,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4252 section 8 (`SshSpec.passwordProtected`): both directions
-    /// are encrypted, and for a change also integrity protected.
+    /// RFC 4252 section 8: both directions are encrypted, and for a change
+    /// also integrity protected.
     pub(crate) fn password_protected(&self, change: bool) -> bool {
         let Some(send) = &self.send_material else {
             return false;
@@ -200,7 +197,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4252 sections 5, 7-9 (`SshSpec.authenticate`).
+    /// RFC 4252 sections 5, 7-9.
     #[inline(never)]
     pub(crate) fn authenticate(&mut self, request: AuthRequest<B>) {
         let AuthRequest {
@@ -450,8 +447,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         number >= 80 && self.active_is_none()
     }
 
-    /// RFC 4253 sections 10-11, RFC 4252 sections 5-6 (`SshSpec.process`):
-    /// process the oldest received service packet.
+    /// RFC 4253 sections 10-11, RFC 4252 sections 5-6: process the oldest
+    /// received service packet.
     pub(crate) fn process(&mut self) {
         if !self.oldest_is_kept() {
             let Some(a) = self.take_arrival() else {
@@ -480,8 +477,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.process_message(p, number);
     }
 
-    /// RFC 4252 section 5 (`SshSpec.process`): a USERAUTH_REQUEST, which
-    /// needs service traffic and the "ssh-userauth" service.
+    /// RFC 4252 section 5: a USERAUTH_REQUEST, which needs service traffic and
+    /// the "ssh-userauth" service.
     fn userauth_request(&mut self, request: AuthRequest<B>, service_allowed: bool) {
         if !service_allowed || !self.userauth_started() {
             self.disconnect(PROTOCOL_ERROR);

@@ -98,8 +98,8 @@ pub fn digest(fields: &[Field<Buf, u64>]) -> Buf {
     b(&out)
 }
 
-/// The toy stand-in for `Crypto.hash alg`: 20 octets for SHA-1, 32 for
-/// SHA-256 (the SHA-1 stand-in followed by its first 12 octets).
+/// The toy hash: 20 octets for SHA-1, 32 for SHA-256 (the SHA-1 stand-in
+/// followed by its first 12 octets).
 pub fn hashed(alg: HashAlg, fields: &[Field<Buf, u64>]) -> Buf {
     let short = digest(fields);
     match alg {
@@ -126,13 +126,13 @@ pub struct TestWorld {
     pub holders: Rc<Cell<usize>>,
     pub host_allowed: bool,
     pub login_allowed: bool,
-    /// `Codec.sendPayloadLimit`; a test lowers it to stand for new framing
-    /// after a rekey.
+    /// The largest payload that may be sent; a test lowers it to stand for new
+    /// framing after a rekey.
     pub payload_limit_bytes: u64,
     /// The server offer and an optional replacement for later exchanges.
     pub offered: KexInit<Buf>,
     pub rekey: Option<KexInit<Buf>>,
-    /// `Config.environmentAllowed` for every variable.
+    /// Whether every variable is allowed.
     pub environment: bool,
 }
 

@@ -3,18 +3,16 @@
 //! `Ring` is a first-in, first-out queue, `Slab` a list of keyed items in
 //! insertion order, and `Ordered` a list kept in insertion order. Each holds
 //! its items in a `Vec<Option<T>>` made with the configured size when the
-//! engine is built. Within that size no operation allocates. The spec bounds
-//! the queues and the channels in every reachable state (`SshSpec.Memory`,
-//! `SshChannelCapacity`), and the engine is built with those bounds, so a
-//! `Ring` or `Slab` refuses only when the bound is broken.
+//! engine is built. Within that size no operation allocates. The engine looks
+//! for room before it takes a packet or a call, and a full `Ring` or `Slab`
+//! refuses.
 //!
-//! Three lists grow only by the application's own choice, so the spec gives
-//! them no limit (trusted growth is not bounded; only the peer's is): a
-//! channel's requests awaiting the peer's reply (`Ring::push_growing`, one
-//! per want-reply request the application sends), the forwardings the
-//! application asked the peer for, and the forwardings the application
-//! accepted from the peer (`Ordered`). Those grow past their setup size
-//! instead of refusing a step the spec allows.
+//! Three lists grow only by the application's own choice, so they have no
+//! limit: a channel's requests awaiting the peer's reply
+//! (`Ring::push_growing`, one per want-reply request the application sends),
+//! the forwardings the application asked the peer for, and the forwardings the
+//! application accepted from the peer (`Ordered`). Those grow past their setup
+//! size instead of refusing.
 
 use alloc::vec::Vec;
 
@@ -59,9 +57,7 @@ impl<T> Ring<T> {
     }
 
     /// Puts `item` after the newest. When every slot is held the queue
-    /// refuses: it returns false and is left as it was. The engine's queues
-    /// are built with the spec's reachable bounds, so every push the engine
-    /// makes fits (`SshRefines`: each step's push is proved to succeed).
+    /// refuses: it returns false and is left as it was.
     pub fn push(&mut self, item: T) -> bool {
         let capacity = self.slots.len();
         if self.len >= capacity {
@@ -80,9 +76,8 @@ impl<T> Ring<T> {
     }
 
     /// Puts `item` after the newest, growing the storage when every slot is
-    /// held. Only for a list the spec does not bound (a channel's requests
-    /// awaiting the peer's reply), where refusing would refuse a step the
-    /// spec allows.
+    /// held. Only for a list with no limit: a channel's requests awaiting the
+    /// peer's reply.
     pub fn push_growing(&mut self, item: T) {
         let capacity = self.slots.len();
         if self.len < capacity {
@@ -191,10 +186,9 @@ impl<T> Ring<T> {
 /// Storage is allocated once and never grows.
 ///
 /// The channels and the pending opens are held this way, each at its local
-/// channel number. The spec allocates the least free number among one more
-/// than the count held, and only while the count is below `channelLimit`
-/// (`SshSpec.allocate`, `channelRoom`), so every number is below the limit
-/// and names one item.
+/// channel number. The engine gives out the least free number among one more
+/// than the count held, and only while the count is below its setting
+/// `channels`, so every number is below that and names one item.
 #[derive(Clone)]
 pub struct Slab<T> {
     /// `slots[k]` holds the item keyed `k`.
