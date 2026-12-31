@@ -375,7 +375,7 @@ private theorem fixturePath
   obtain ⟨entries, pmtuView, _, _, -⟩ := inv.pmtu4
   obtain ⟨sizes, run, _, _⟩ := IpLayerPmtu.max_sizes4_native testMem s 0#u64
     (core.num.U32.from_be_bytes fixtureSource, core.num.U32.from_be_bytes fixtureDestination,
-      testRq.tos) minLink maxLink payload entries pmtuView
+      testRq.tos) entries pmtuView
   exact ⟨sizes, minLink, maxLink, payload, run⟩
 
 #rfc_acceptance IpLayerSend.ipv4_send_current_path_rfc

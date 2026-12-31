@@ -476,7 +476,8 @@ input_file layerIpAcceptanceReassemblyPins where
 @[default_target] lean_lib layerIpRfcForm where
   srcDir := "crates/layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpHost.StateRfcQuotes, `RfcFormIpReading, `IpHostAuditR3Witnesses,
-    `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostOneRedirectWitnesses, `IpHostLeftWitnesses, `IpHostHeldTooBigWitnesses,
+    `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostOneRedirectWitnesses, `IpHostLeftWitnesses,
+        `IpHostHeldTooBigWitnesses, `IpHostTooLongWitnesses,
     `IpHostPmtuAgingWitnesses, `IpHostFullTableWitnesses, `IpHostSlotCountWitnesses, `IpHostFullTable6Witnesses, `IpHostExpireWitnesses,
     `IpHostEmptyFragmentWitnesses, `IpHostQuoteCutWitnesses, `RfcFormRouter,
     `RfcFormIpAcquisitionCompletion, `RfcFormIpCalls.Memory,

@@ -353,7 +353,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
           FirstHop cfg q.paths (sendKey req) nextHop ∧
           (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos)) ∧
-        q' = q
+        bytes ≤ cfg.mtu4 ∧ q' = q
   | .send4Refused now clockMs req why, q' =>
         (∀ payload : List UInt8, payload.length = req.length →
           let req := req.send payload
@@ -392,7 +392,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
           FirstHop cfg q.paths (sendKey req) nextHop ∧
           (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos)) ∧
-        q' = q
+        bytes ≤ (q.cfg6 cfg).mtu6 ∧ q' = q
   | .send6Refused req why, q' =>
       (∀ payload : List UInt8, payload.length = req.length →
         let req := req.send payload

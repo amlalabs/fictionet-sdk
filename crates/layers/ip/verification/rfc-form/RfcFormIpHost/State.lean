@@ -32,8 +32,8 @@ IP takes or gives is an input or output of an event the RFC allows:
   `Ipv6NdNoFragment` (RFC 6980 5). A SEND whose octets the transport has not written (`SendRequest`:
   its parameters and its length) is refused (`send4Refused`, `send6Refused`), or refused by the link
   below before the octets are written, a local-network error IP passes up with the exact length and
-  TOS of the built datagram (`send4Unsent`, `send6Unsent`), only as those rules allow for every
-  payload of that length;
+  TOS of the built datagram (`send4Unsent`, `send6Unsent`), no longer than the link MTU, only as
+  those rules allow for every payload of that length;
 * an ICMP error IP passed up that no transport takes is handed back and answered by nothing
   (`errorBack`, RFC 1122 3.2.2);
 * an ICMP message the host decided to send leaves later, to a first hop of its path (`out`:
