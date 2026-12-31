@@ -5,15 +5,15 @@
 //! ACK), and the stack under test's own stall stays its failure.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use std::net::{IpAddr, SocketAddr};
-
 use fictionet_difftest::app::Mode;
 use fictionet_difftest::link::Direction;
 use fictionet_difftest::run::{self, Outcome, SimPeer};
 use fictionet_difftest::scenarios::{self, Scenario, peer_host, subject_host};
-use fictionet_difftest::stack::{Answer, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState};
-use fictionet_difftest::wire::{Packet, Transport};
+#[cfg(not(feature = "smoltcp-main"))]
+use fictionet_difftest::stack::Stack;
 use fictionet_difftest::{ours, smol};
+
+use super::planted::{Fault, Planted, tcp};
 
 fn scenario(name: &str) -> (usize, Scenario) {
     scenarios::all()
@@ -130,96 +130,20 @@ fn a_peer_without_paws_that_stops_probing_is_the_peers_failure() {
 /// it, it sends nothing more and asks never to be polled. It stops probing
 /// the zero window.
 struct NoProbe {
-    inner: ours::Host,
     mute: bool,
 }
 
-impl Stack for NoProbe {
-    fn name(&self) -> &'static str {
-        "ours-no-probe"
+impl Fault for NoProbe {
+    fn hears(&mut self, frame: &mut Vec<u8>) {
+        self.mute |= tcp(frame).is_some_and(|t| t.window == 0);
     }
-    fn receive(&mut self, frame: Vec<u8>) {
-        if let Some(f) = fictionet_difftest::wire::parse(&frame)
-            && let Packet::Ip(ip) = f.packet
-            && let Transport::Tcp(t) = ip.transport
-            && t.window == 0
-        {
-            self.mute = true;
-        }
-        self.inner.receive(frame);
-    }
-    fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        let mut mine = Vec::new();
-        self.inner.poll(now_us, &mut mine);
-        if !self.mute {
-            out.append(&mut mine);
-        }
-    }
-    fn poll_at(&mut self, now_us: i64) -> Option<i64> {
+    fn says(&mut self, sent: &mut Vec<Vec<u8>>) {
         if self.mute {
-            None
-        } else {
-            self.inner.poll_at(now_us)
+            sent.clear();
         }
     }
-    fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
-        self.inner.tcp_socket(options)
-    }
-    fn tcp_listen(&mut self, socket: usize, port: u16) -> Result<(), String> {
-        self.inner.tcp_listen(socket, port)
-    }
-    fn tcp_connect(
-        &mut self,
-        socket: usize,
-        remote: SocketAddr,
-        local_port: u16,
-    ) -> Result<(), String> {
-        self.inner.tcp_connect(socket, remote, local_port)
-    }
-    fn tcp_send(&mut self, socket: usize, data: &[u8]) -> usize {
-        self.inner.tcp_send(socket, data)
-    }
-    fn tcp_recv(&mut self, socket: usize, buffer: &mut [u8]) -> Received {
-        self.inner.tcp_recv(socket, buffer)
-    }
-    fn tcp_close(&mut self, socket: usize) {
-        self.inner.tcp_close(socket);
-    }
-    fn tcp_abort(&mut self, socket: usize) {
-        self.inner.tcp_abort(socket);
-    }
-    fn tcp_set(&mut self, socket: usize, setting: TcpSetting) -> bool {
-        self.inner.tcp_set(socket, setting)
-    }
-    fn tcp_state(&self, socket: usize) -> TcpState {
-        self.inner.tcp_state(socket)
-    }
-    fn tcp_send_queue(&self, socket: usize) -> usize {
-        self.inner.tcp_send_queue(socket)
-    }
-    fn udp_socket(&mut self, port: u16) -> usize {
-        self.inner.udp_socket(port)
-    }
-    fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String> {
-        self.inner.udp_send(socket, data, to)
-    }
-    fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
-        self.inner.udp_recv(socket)
-    }
-    fn dhcp_socket(&mut self) -> usize {
-        self.inner.dhcp_socket()
-    }
-    fn dhcp_lease(&mut self, socket: usize) -> Option<Lease> {
-        self.inner.dhcp_lease(socket)
-    }
-    fn dns_socket(&mut self, servers: &[IpAddr]) -> usize {
-        self.inner.dns_socket(servers)
-    }
-    fn dns_query(&mut self, socket: usize, name: &str, v6: bool) -> Result<usize, String> {
-        self.inner.dns_query(socket, name, v6)
-    }
-    fn dns_answer(&mut self, socket: usize, query: usize) -> Answer {
-        self.inner.dns_answer(socket, query)
+    fn wakes(&self, at: Option<i64>) -> Option<i64> {
+        at.filter(|_| !self.mute)
     }
 }
 
@@ -246,12 +170,12 @@ fn our_side_that_stops_probing_is_ours_to_answer_for() {
         outcome.violations
     );
 
-    let mut mutant = NoProbe {
-        inner: ours::Host::new(&host, 0),
-        mute: false,
+    let mut mutant = Planted {
+        stack: Box::new(ours::Host::new(&host, 0)),
+        fault: NoProbe { mute: false },
     };
     let outcome = run::run(&plan, &mut mutant, &mut SimPeer::new(peer()));
-    assert!(mutant.mute, "the window closed");
+    assert!(mutant.fault.mute, "the window closed");
     assert!(outcome.timed_out);
     assert_eq!(
         stalls(&outcome, Direction::Out),
