@@ -17,7 +17,8 @@ use, and all else is the same. Which one it is, IP's rules say (`rfc/ip/DEVIATIO
 This is said of the lookup in the table, not of the frames that go out. For IPv4 the frames are judged by the same list, by
 `StationsRight` of `NextHop.lean`, whose rule `Leads` is this one (`leadsTo_v4`): `hop4_right` proves that the router of the
 lookup is the hop it asks for, and `CallRan.stationsRight` proves it of the calls. For IPv6 `RoutedOwn` says that the messages of
-the host itself (ICMP) go to the router of the table. No text says it yet of an IPv6 packet of UDP or TCP.
+the host itself (ICMP) go to the router of the table, and `StationsRight6` of `NextHop6.lean` judges the packets of UDP and TCP by
+`ByTheList`.
 
 Not asked: whether the destination needs a router at all, a Redirect, and a router that is a broadcast address, which IP
 does not use. -/

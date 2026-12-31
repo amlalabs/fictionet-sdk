@@ -25,7 +25,7 @@ So none goes of a datagram of which no fragment went before.
 
 Not asked: which of two hardware addresses that came for one hop is the one in force (Link's rules judge it); the hop
 of a frame whose source the interface does not hold now; anything after an ICMP Redirect came, which changes the hop of
-a path; and IPv6. -/
+a path. IPv6 is in `NextHop6.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip.given (GivenRoute)

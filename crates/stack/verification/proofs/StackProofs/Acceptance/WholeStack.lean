@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.DatagramSizes
 import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
-import StackProofs.Acceptance.NextHop
+import StackProofs.Acceptance.NextHop6
 import StackProofs.Acceptance.Reads
 import StackProofs.Acceptance.ProgramTrace
 import StackProofs.Acceptance.PublicNetStart
@@ -607,6 +607,7 @@ structure CallShows (o : Offsets) (s : Settings) (g told : Program) (r more : Re
   out in that poll. -/
   messages : sends step.call = true → MessagesAnswered s g step
   stations : StationsRight s g step
+  stations6 : StationsRight6 s g r more step
   /-- Link's record has a frame of its own as refused only when the device refused one in this call. So every address
   that Link asked for on record it asked for on the device, or tried to. -/
   refusedOwn : step.refused = [] → ∀ why frame, .rule (.deviceRefusedOwn why frame) ∉ more.linkLog

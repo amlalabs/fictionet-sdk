@@ -30,6 +30,7 @@ import StackProofs.Acceptance.WrongListeners
 import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongGateway
 import StackProofs.Acceptance.WrongHiddenOpen
+import StackProofs.Acceptance.WrongHop6
 import StackProofs.Acceptance.WrongInside
 import StackProofs.Acceptance.WrongInsideSize
 import StackProofs.Top.Accept.RestOnLink
@@ -153,6 +154,9 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.WrongRoutes.wrong_order_refuted
   StackAccept.WrongRoutes.wrong_router_refuted
   StackAccept.WrongRoutes.invented_router_refuted
+  StackAccept.right_router
+  StackAccept.wrongHop6_refuted
+  StackAccept.second_default_refuted
   StackAccept.asksEight_refuted
   StackAccept.byOldRoute_refuted
   StackAccept.hidesGroups_refuted
