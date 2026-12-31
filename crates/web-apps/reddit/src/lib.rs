@@ -288,6 +288,7 @@ mod act;
 mod action;
 mod api;
 mod find;
+mod index;
 mod limit;
 mod mail;
 mod mistake;
@@ -355,6 +356,7 @@ fn bare<'a>(name: &'a str, prefix: &str) -> &'a str {
 /// and before the first arrival, they count from that arrival.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reddit {
+    index: index::Index,
     users: Shared<Vec<User>>,
     communities: Shared<Vec<Community>>,
     posts: Shared<Vec<Post>>,
@@ -427,9 +429,10 @@ impl Reddit {
 
     fn user_place(&self, name: &str) -> Result<usize, Mistake> {
         let bare = bare(name, "u/");
-        let mut users = self.users.iter();
-        users
-            .position(|user| user.name.eq_ignore_ascii_case(bare))
+        self.index
+            .users
+            .get(&bare.to_ascii_lowercase())
+            .copied()
             .ok_or_else(|| {
                 let message = format!("there is no user {bare}");
                 Mistake::new(Fault::UserDoesntExist, message).of("name")
@@ -447,9 +450,10 @@ impl Reddit {
 
     fn community_place(&self, name: &str) -> Result<usize, Mistake> {
         let bare = bare(name, "r/");
-        let mut communities = self.communities.iter();
-        communities
-            .position(|community| community.name.eq_ignore_ascii_case(bare))
+        self.index
+            .communities
+            .get(&bare.to_ascii_lowercase())
+            .copied()
             .ok_or_else(|| {
                 let message = format!("there is no community r/{bare}");
                 Mistake::new(Fault::SubredditNoexist, message).of("sr")

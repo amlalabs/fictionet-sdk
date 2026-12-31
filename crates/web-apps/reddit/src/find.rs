@@ -317,7 +317,7 @@ impl Reddit {
             let mut posts = self.feed(reader, &place, sort);
             if sort.has_span() {
                 let since = since(now, query)?;
-                posts.retain(|post| post.created >= since);
+                posts.retain(|post| self.date_at(now, post.created) >= since);
             }
             let list = listing(posts.into_iter().map(Thing::Post).collect(), query)?;
             Ok(View::Posts { place, sort, list })
@@ -525,7 +525,7 @@ impl Reddit {
         if let Some(sort) = Sort::read(query.get("sort")).filter(|_| !part.is_private()) {
             if sort.has_span() {
                 let since = since(now, query)?;
-                list.retain(|thing| thing.created() >= since);
+                list.retain(|thing| self.date_at(now, thing.created()) >= since);
             }
             list.sort_by(|a, b| match (self.votes(a.id()), self.votes(b.id())) {
                 (Some(first), Some(second)) => {
@@ -680,21 +680,10 @@ impl Reddit {
     /// posts and comments, and comments that name it.
     #[must_use]
     pub fn inbox(&self, user: &User) -> Vec<Thing<'_>> {
-        let name = user.name.as_str();
-        let messages = self
-            .messages
-            .iter()
-            .filter(|message| message.to.as_deref() == Some(name));
-        let replies = self
-            .comments
-            .iter()
-            .filter(|comment| {
-                let answers = comment.author != name && self.author(comment.parent) == Some(name);
-                answers || comment.mentions.contains(name)
-            })
-            .filter(|comment| self.shown(name, comment.id) == Shown::Whole);
-        let messages = messages.map(Thing::Message);
-        newest(messages.chain(replies.map(Thing::Comment)).collect())
+        let place = self.user_place(&user.name).ok();
+        let entries = place.into_iter().flat_map(|i| self.index.inboxes[i].iter());
+        let visible = entries.filter(|&&id| self.shown(&user.name, id) == Shown::Whole);
+        newest(visible.filter_map(|&id| self.thing(id)).collect())
     }
 
     /// What was reported in `community` and has not been looked at, the newest
@@ -785,7 +774,7 @@ impl Reddit {
                     let post = self.post(comment.post);
                     let inside = post.is_some_and(|post| place.has(&post.community));
                     let shown = self.shown(reader, comment.id) == Shown::Whole;
-                    let shown = shown && comment.created >= since;
+                    let shown = shown && self.date_at(now, comment.created) >= since;
                     inside && shown && found("", &[&comment.text])
                 });
                 newest(comments.map(Thing::Comment).collect())
@@ -794,7 +783,7 @@ impl Reddit {
                 let sort = Sort::read(query.get("sort")).unwrap_or(Sort::Top);
                 let posts = self.feed(reader, &place, sort).into_iter();
                 let posts = posts.filter(|post| {
-                    if post.created < since {
+                    if self.date_at(now, post.created) < since {
                         return false;
                     }
                     let text = match &post.content {
@@ -828,7 +817,7 @@ impl Reddit {
         query: &Form,
     ) -> Result<View<'_>, Mistake> {
         let named = Id::read(&format!("t3_{post}"));
-        let found = self.posts.iter().find(|found| Some(found.id) == named);
+        let found = named.and_then(|id| self.post(id));
         let post = found.ok_or_else(|| not_there("there is no post", "t3_", post))?;
         self.open_to(reader, &post.community)?;
         let sort = match query.get("sort") {
@@ -837,7 +826,7 @@ impl Reddit {
                 .ok_or_else(|| Mistake::bad("sort is best, top, new, controversial or old"))?,
         };
 
-        let mut comments: Vec<_> = self.comments.iter().filter(|c| c.post == post.id).collect();
+        let mut comments: Vec<_> = self.on_post(post.id).collect();
         let best = |comment: &Comment| confidence(comment.votes.ups(), comment.votes.downs());
         let divides = |comment: &Comment| controversy(comment.votes.ups(), comment.votes.downs());
         comments.sort_by(|a, b| {
@@ -864,7 +853,7 @@ impl Reddit {
         let stays = |comment: &Comment, answered: &BTreeSet<Id>| {
             !comment.changes.deleted || answered.contains(&comment.id)
         };
-        for comment in self.comments.iter().rev().filter(|c| c.post == post.id) {
+        for comment in self.on_post(post.id).rev() {
             if stays(comment, &answered) {
                 answered.insert(comment.parent);
             }

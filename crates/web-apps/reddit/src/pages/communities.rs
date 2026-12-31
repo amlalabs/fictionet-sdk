@@ -4,11 +4,9 @@ use super::Page;
 use super::markdown::rules;
 use super::parts::{form, icon, media, members, sheet};
 use super::words::{capital, compact, date};
-use crate::{Community, CommunityKind, DELETED, Id};
-use alloc::collections::BTreeSet;
+use crate::{Community, CommunityKind, Id};
 use alloc::format;
 use alloc::string::String;
-use alloc::vec::Vec;
 use fictionet_web_app_common::escape;
 
 impl Page<'_> {
@@ -103,7 +101,7 @@ impl Page<'_> {
             escape(&community.public_description),
             self.markdown(&about.join("\n")),
             icon("cake"),
-            date(community.created),
+            date(self.site.date_at(self.now, community.created)),
             icon(sign),
             capital(community.kind.name()),
             self.numbers(community),
@@ -116,25 +114,12 @@ impl Page<'_> {
     /// How many visited `community` in the last seven days, and how many posts
     /// and comments were written there.
     fn numbers(&self, community: &Community) -> String {
-        let week = self.now.saturating_sub(7 * 24 * 3600);
-        let posts = self.site.posts.iter().filter(|post| {
-            let inside = post.community == community.name;
-            inside && post.created > week
-        });
-        let comments = self.site.comments.iter().filter(|comment| {
-            let post = self.site.post(comment.post);
-            comment.created > week && post.is_some_and(|post| post.community == community.name)
-        });
-        let authors = posts.map(|post| &post.author);
-        let authors = authors.chain(comments.map(|comment| &comment.author));
-        let authors: Vec<_> = authors.collect();
-        let writers: BTreeSet<_> = authors.iter().filter(|name| **name != DELETED).collect();
-        let visitors = community.weekly_visitors as usize + writers.len();
+        let (visitors, contributions) = self.site.weekly(community, self.now);
         format!(
             "<dl class=\"numbers\"><div><dt>{}</dt><dd>Weekly visitors</dd></div>\
              <div><dt>{}</dt><dd>Weekly contributions</dd></div></dl>",
             compact(visitors as i64),
-            compact(authors.len() as i64)
+            compact(contributions as i64)
         )
     }
 

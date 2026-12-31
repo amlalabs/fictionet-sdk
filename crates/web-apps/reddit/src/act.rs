@@ -1,6 +1,5 @@
 //! What accounts do, and the rules for it.
 
-use alloc::borrow::Cow;
 use alloc::borrow::ToOwned;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
@@ -249,7 +248,7 @@ impl Reddit {
         }
         let place = self.user_place(user).unwrap_or_else(|_| {
             let place = self.users.len();
-            self.users.push(User::new(Id::User(place), user, time));
+            self.add_user(User::new(Id::User(place), user, time));
             place
         });
         let name = self.users[place].name.clone();
@@ -270,15 +269,14 @@ impl Reddit {
         last.map_or(time, |last| time.max(last))
     }
 
-    /// The site as a reader sees it at `time`. As long as only guests have been
-    /// there its time has not started, and to each it is as if it did now.
-    pub(crate) fn begun(&self, time: i64) -> Cow<'_, Self> {
+    /// Until an account arrives, the initial ages count back from the
+    /// viewer's time. Reading a page leaves the stored times alone.
+    pub(crate) fn date_at(&self, now: i64, stored: i64) -> i64 {
         if self.origin.is_some() {
-            return Cow::Borrowed(self);
+            stored
+        } else {
+            now.saturating_add(stored)
         }
-        let mut begun = self.clone();
-        begun.begin(time);
-        Cow::Owned(begun)
     }
 
     /// Moves what is there from the start, which was made as if the time
@@ -325,6 +323,11 @@ impl Reddit {
             }
         }
         let id = Id::Post(self.posts.len());
+        self.index
+            .discussions
+            .push(crate::shared::Shared::default());
+        self.index
+            .contribution(&community, author, now, self.origin);
         self.posts.push(Post {
             id,
             community,
@@ -361,6 +364,11 @@ impl Reddit {
         };
         let post = post.ok_or_else(|| nothing_named(&parent.to_string()))?;
         post.comments += 1;
+        self.index
+            .contribution(&post.community, author, now, self.origin);
+        if let Id::Post(place) = post.id {
+            self.index.discussions[place].push(self.comments.len());
+        }
         let post = post.id;
         let id = Id::Comment(self.comments.len());
         let answered = self.author(parent).filter(|name| *name != author);
@@ -371,6 +379,7 @@ impl Reddit {
             .filter_map(|name| self.user_place(name).ok());
         let told: Vec<_> = answered.into_iter().chain(mentioned).collect();
         for place in told {
+            self.index.notify(place, id);
             self.users[place].unread.insert(id);
         }
         self.comments.push(Comment {
@@ -538,6 +547,7 @@ impl Reddit {
         written("text", &letter.text, 10_000)?;
         let id = Id::Message(self.messages.len());
         let to = to.map(|place| {
+            self.index.notify(place, id);
             self.users[place].unread.insert(id);
             self.users[place].name.clone()
         });
@@ -644,6 +654,9 @@ impl Reddit {
         }
         good_texts([title, public_description, description])?;
         let id = Id::Community(self.communities.len());
+        self.index
+            .communities
+            .insert(name.to_ascii_lowercase(), self.communities.len());
         self.communities.push(Community {
             id,
             name: name.to_owned(),

@@ -343,7 +343,7 @@ impl Page<'_> {
             whole_number(posts),
             whole_number(comments),
             icon("cake"),
-            date(user.created)
+            date(self.site.date_at(self.now, user.created))
         );
         self.whole(&format!("u/{} - Reddit", user.name), &main, &aside)
     }

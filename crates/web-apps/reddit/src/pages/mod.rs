@@ -462,6 +462,7 @@ impl Page<'_> {
 
     /// The age of what was made at `created`, in the words of `say`.
     fn age(&self, created: i64, say: fn(i64) -> String) -> String {
+        let created = self.site.date_at(self.now, created);
         let made = OffsetDateTime::from_unix_timestamp(created).ok();
         let whole = made.map_or_else(String::new, |made| {
             let (hour, minute, _) = made.to_hms();

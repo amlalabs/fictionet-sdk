@@ -55,7 +55,7 @@ pub fn take(
     // Some that only read take a POST too.
     if matches!(name, "morechildren" | "search_reddit_names") {
         return Ok(sent(
-            super::api(&Show { site, reader }, &[name], form)?,
+            super::api(&Show { site, reader, now }, &[name], form)?,
             query,
         ));
     }
@@ -85,7 +85,7 @@ pub fn take(
         }
         (_, made) => made?,
     };
-    let show = Show { site, reader };
+    let show = Show { site, reader, now };
     let thing = || {
         let named = ["thing_id", "id"].map(|name| form.get(name));
         let named = named.into_iter().find_map(Id::read);

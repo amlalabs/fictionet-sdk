@@ -193,14 +193,11 @@ impl Reddit {
     ) -> Result<Reply, Mistake> {
         match request.head.method {
             "GET" | "HEAD" => {
-                let (site, now) = (
-                    self.begun(request.visit.unix_seconds),
-                    request.visit.unix_seconds,
-                );
+                let now = request.visit.unix_seconds;
                 let reply = if program {
-                    api::get(&site, reader, now, url)?
+                    api::get(self, reader, now, url)?
                 } else {
-                    Reply::page(pages::get(&site, reader, now, url, request.remembered)?)
+                    Reply::page(pages::get(self, reader, now, url, request.remembered)?)
                 };
                 let seen = self.seen_at(reader, url, program);
                 if let Some(seen) = seen {

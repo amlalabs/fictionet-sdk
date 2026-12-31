@@ -289,6 +289,7 @@ impl Reddit {
             let at = |mistake: Mistake| mistake.at(&format!("message {:?}", message.subject));
             site.load_message(message).map_err(at)?;
         }
+        site.index.loaded();
         if let Some(time) = start.time {
             site.begin(time);
         }
@@ -309,7 +310,7 @@ impl Reddit {
         }
         let created = ago(start.hours_ago, i64::MIN)?;
         let id = Id::User(self.users.len());
-        self.users.push(User {
+        self.add_user(User {
             link_karma: start.link_karma.into(),
             comment_karma: start.comment_karma.into(),
             password: start.password.clone(),

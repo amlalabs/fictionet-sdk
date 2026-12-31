@@ -28,7 +28,7 @@ pub const PLACE: &str = "mod/conversations";
 
 /// The answer to a GET of `path` in it at `now`.
 pub fn get(show: &Show<'_>, now: i64, path: &[&str], query: &Form) -> Result<Value, Mistake> {
-    let Show { site, reader } = *show;
+    let Show { site, reader, .. } = *show;
     must_read(site, reader)?;
     match path {
         [] => list(show, query),
@@ -166,7 +166,7 @@ pub fn take(
         form.0.insert("conversationIds".to_owned(), new.join(","));
     }
     let made = does(site, reader, now, &format!("{PLACE}/{name}"), &form)?;
-    let show = Show { site, reader };
+    let show = Show { site, reader, now };
     let created = 201;
     let shown = |id| Ok::<_, Mistake>(whole(&show, site.mail(reader, id)?));
     Ok(match path[..] {
@@ -240,7 +240,7 @@ pub fn chosen<'a>(
 
 /// A page of the list of conversations.
 fn list(show: &Show<'_>, query: &Form) -> Result<Value, Mistake> {
-    let Show { site, reader } = *show;
+    let Show { site, reader, .. } = *show;
     let all = chosen(site, reader, query)?;
     let after = query.given("after").map(named).transpose()?;
     let start = all.iter().position(|its| Some(its.id) == after);
@@ -308,7 +308,7 @@ fn step_id(its: &Conversation, place: usize) -> String {
 }
 
 fn conversation(show: &Show<'_>, its: &Conversation) -> Value {
-    let Show { site, reader } = *show;
+    let Show { site, reader, .. } = *show;
     let entries = its.entries.iter().enumerate();
     let entries = entries.map(|(place, entry)| match entry {
         Entry::Message(id) => json!({ "id": id.short(), "key": "messages" }),

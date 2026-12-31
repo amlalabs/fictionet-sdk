@@ -163,7 +163,7 @@ impl Reddit {
             self.begin(time);
         }
         let id = Id::User(self.users.len());
-        self.users.push(User {
+        self.add_user(User {
             password: Some(password.to_owned()),
             arrived: true,
             ..User::new(id, name, time)

@@ -300,7 +300,7 @@ impl Page<'_> {
             "<section class=\"card\"><p>{}</p><p class=\"weak\">{}, since {}</p>{}{}{}{}</section>",
             self.person(&user.name),
             counted(posts + comments, "karma").trim_end_matches('s'),
-            date(user.created),
+            date(self.site.date_at(self.now, user.created)),
             state.collect::<String>(),
             part("Recent posts", posts_list.collect()),
             part("Recent comments", comments_list.collect()),

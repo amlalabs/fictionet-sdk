@@ -113,7 +113,7 @@ fn escape(value: &mut Value) {
 
 /// The answer to a GET of `reader`.
 pub fn get(site: &Reddit, reader: &str, now: i64, url: &Url) -> Result<Reply, Mistake> {
-    let show = Show { site, reader };
+    let show = Show { site, reader, now };
     let mut url = url.clone();
     let query = &mut url.query.0;
     // The defaults of a program are not those of the pages.
@@ -218,7 +218,7 @@ fn permits(permits: &Permits) -> Vec<&'static str> {
 
 #[expect(clippy::too_many_lines, reason = "one arm for each path")]
 fn answer(show: &Show<'_>, now: i64, parts: &[&str], url: &Url) -> Result<Value, Mistake> {
-    let Show { site, reader } = *show;
+    let Show { site, reader, .. } = *show;
     let query = &url.query;
     Ok(match parts {
         ["api", "mod", "conversations", path @ ..] => return mail::get(show, now, path, query),
@@ -247,7 +247,7 @@ fn answer(show: &Show<'_>, now: i64, parts: &[&str], url: &Url) -> Result<Value,
                     json!({
                         "name": user.name,
                         "id": user.id.to_string(),
-                        "date": show::seconds(community.created.max(user.created)),
+                        "date": show::seconds(site.date_at(now, community.created.max(user.created))),
                         "mod_permissions": permits(may),
                         "author_flair_text": community.flairs.get(&user.name),
                         "author_flair_css_class": null,
@@ -309,7 +309,7 @@ fn answer(show: &Show<'_>, now: i64, parts: &[&str], url: &Url) -> Result<Value,
             json!({ "kind": "subreddit_settings", "data": show::settings(community) })
         }
         ["r", name, "wiki", page @ ..] => return wiki::get(show, name, page, query),
-        ["r", name, "about", "rules"] => show::rules(site.open_to(reader, name)?),
+        ["r", name, "about", "rules"] => show::rules(show, site.open_to(reader, name)?),
         ["message", "messages", id] => {
             let id = Id::read(&format!("t4_{id}"));
             let message = id.and_then(|id| site.message(id));
@@ -338,7 +338,7 @@ fn answer(show: &Show<'_>, now: i64, parts: &[&str], url: &Url) -> Result<Value,
 /// What is at `/api/` and `parts`.
 #[expect(clippy::too_many_lines, reason = "one arm for each path")]
 fn api(show: &Show<'_>, parts: &[&str], query: &Form) -> Result<Value, Mistake> {
-    let Show { site, reader } = *show;
+    let Show { site, reader, .. } = *show;
     let itself = || site.itself(reader);
     Ok(match parts {
         ["info"] => {

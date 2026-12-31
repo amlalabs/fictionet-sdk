@@ -22,6 +22,7 @@ use fictionet_web_app_common::Form;
 pub struct Show<'a> {
     pub site: &'a Reddit,
     pub reader: &'a str,
+    pub now: i64,
 }
 
 /// All fields of the kind of thing that `neutral` has, each with the value it
@@ -144,8 +145,8 @@ impl Show<'_> {
                 "author_flair_text": community.and_then(|c| c.flairs.get(&post.author)),
                 "author_fullname": self.author(&post.author),
                 "clicked": false,
-                "created": seconds(post.created),
-                "created_utc": seconds(post.created),
+                "created": seconds(self.site.date_at(self.now, post.created)),
+                "created_utc": seconds(self.site.date_at(self.now, post.created)),
                 "domain": domain,
                 "hidden": me.is_some_and(|me| me.hidden.contains(&post.id)),
                 "id": short(post.id),
@@ -233,8 +234,8 @@ impl Show<'_> {
                 "author_fullname": self.author(&comment.author),
                 "body": comment.text,
                 "body_html": self.html(&comment.text),
-                "created": seconds(comment.created),
-                "created_utc": seconds(comment.created),
+                "created": seconds(self.site.date_at(self.now, comment.created)),
+                "created_utc": seconds(self.site.date_at(self.now, comment.created)),
                 "id": short(comment.id),
                 "is_submitter": post.is_some_and(|post| post.author == comment.author),
                 "link_id": comment.post.to_string(),
@@ -351,7 +352,7 @@ impl Show<'_> {
             .collect();
         let mut found: Vec<Id> = Vec::new();
         // An answer has a later place than what it answers.
-        for comment in self.site.comments().iter().filter(|c| c.post == post.id) {
+        for comment in self.site.on_post(post.id) {
             if named.contains(&comment.id) || found.contains(&comment.parent) {
                 found.push(comment.id);
             }
@@ -390,8 +391,8 @@ impl Show<'_> {
                 "author_fullname": from.map(|from| self.author(from)),
                 "body": message.text,
                 "body_html": self.html(&message.text),
-                "created": seconds(message.created),
-                "created_utc": seconds(message.created),
+                "created": seconds(self.site.date_at(self.now, message.created)),
+                "created_utc": seconds(self.site.date_at(self.now, message.created)),
                 "dest": to.or_else(|| community.map(|name| format!("#{name}"))),
                 "distinguished": voice.map(|_| "moderator"),
                 "first_message": first.map(|id| id.number()),
@@ -435,8 +436,8 @@ impl Show<'_> {
             include_str!("account.json"),
             json!({
                 "comment_karma": comment,
-                "created": seconds(user.created),
-                "created_utc": seconds(user.created),
+                "created": seconds(self.site.date_at(self.now, user.created)),
+                "created_utc": seconds(self.site.date_at(self.now, user.created)),
                 "id": short(user.id),
                 "is_mod": communities.into_iter().any(|c| c.is_moderator(&user.name)),
                 "link_karma": link,
@@ -490,8 +491,8 @@ impl Show<'_> {
             json!({
                 "banner_background_image": picture(&community.banner),
                 "community_icon": picture(&community.icon),
-                "created": seconds(community.created),
-                "created_utc": seconds(community.created),
+                "created": seconds(self.site.date_at(self.now, community.created)),
+                "created_utc": seconds(self.site.date_at(self.now, community.created)),
                 "description": community.description,
                 "description_html": html(&community.description),
                 "display_name": community.name,
@@ -567,7 +568,7 @@ pub fn settings(community: &Community) -> Value {
 }
 
 /// The rules of `community`, which are in its description.
-pub fn rules(community: &Community) -> Value {
+pub fn rules(show: &Show<'_>, community: &Community) -> Value {
     let (_, rules) = pages::rules(&community.description);
     let rules = rules.iter().enumerate();
     let rules = rules.map(|(place, (rule, longer))| {
@@ -576,7 +577,7 @@ pub fn rules(community: &Community) -> Value {
             "description": longer,
             "short_name": rule,
             "violation_reason": rule,
-            "created_utc": seconds(community.created),
+            "created_utc": seconds(show.site.date_at(show.now, community.created)),
             "priority": place,
         })
     });

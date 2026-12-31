@@ -15,7 +15,7 @@ use fictionet_web_app_common::Form;
 
 /// The answer to a GET of the wiki of the community `name`, at `path` in it.
 pub fn get(show: &Show<'_>, name: &str, path: &[&str], query: &Form) -> Result<Value, Mistake> {
-    let Show { site, reader } = *show;
+    let Show { site, reader, .. } = *show;
     let community = site.wiki_of(reader, name)?;
     Ok(match path {
         ["pages"] => {
@@ -63,7 +63,7 @@ pub fn get(show: &Show<'_>, name: &str, path: &[&str], query: &Form) -> Result<V
                     "may_revise": community.may_revise(reader, &name),
                     "reason": revision.reason,
                     "revision_by": author(show, revision),
-                    "revision_date": revision.created,
+                    "revision_date": show.site.date_at(show.now, revision.created),
                     "revision_id": revision.id,
                 },
             })
@@ -110,7 +110,7 @@ fn revisions<'a>(
         json!({
             "id": revision.id,
             "page": page,
-            "timestamp": seconds(revision.created),
+            "timestamp": seconds(show.site.date_at(show.now, revision.created)),
             "reason": revision.reason,
             "revision_hidden": false,
             "author": author(show, revision),
