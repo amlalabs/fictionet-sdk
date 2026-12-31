@@ -1,12 +1,14 @@
 import RestsOnFoundations
 import SshEngine.Top.Slice
 import SshEngine.Top.Strict
+import SshEngine.Top.WindowRun
 import StatementPin
 
 #rests_on_foundations
   SshEngine.strict_send
   SshEngine.strict_run
   SshEngine.strict_run_slice
+  SshEngine.window_run
 
 /-! The pins of the packet order, over public calls and over the steps below them: for each file that has a part of its text, the hash of the definitions it rests on
 there, outside the translation of the Rust. A change to one of them fails this file, and the new pin goes in with the commit that changes
