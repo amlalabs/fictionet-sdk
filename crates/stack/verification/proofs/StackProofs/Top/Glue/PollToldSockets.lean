@@ -7,7 +7,6 @@ import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollReceivePrep
-import StackProofs.Top.Glue.PollUdpSizesUnread
 import StackProofs.Top.Glue.SocketSync
 
 /-! # Sockets told of the addresses before a poll
@@ -83,12 +82,6 @@ def TellsFirst (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory 
     (s : ifaceOn! lm im) (ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop :=
   ∃ synced quiet, iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
       ok synced ∧ iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s synced = ok (quiet, s, told)
-
-/-- The sizes UDP had before are not read. -/
-theorem TellsFirst.sized (tells : TellsFirst tcp udp s ss told) (sizes : Usize × Usize) :
-    TellsFirst tcp udp s { ss with udp := StackGlue.Poll.sized ss.udp sizes } told := by
-  obtain ⟨synced, quiet, sync, pull⟩ := tells
-  exact ⟨synced, quiet, (sync_sockets_slow_sized s _ sizes).trans sync, pull⟩
 
 /-- The first addresses a socket set is told of. -/
 theorem set_ip_addrs_first {cidrs : Slice fictionet_core.addresses.Cidr}

@@ -205,7 +205,7 @@ structure NewRows (rows : R) (n : Usize) (rows' : R) : Prop where
 structure NewState (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) (b : Bootstrap)
     (ad : UdpEffect.AddressLists) (n : Usize) (s : Udp X M P R AD) : Prop where
   /-- Every field but the rows. -/
-  fields : s = UdpBuild.udp s.rows arenas.addresses host.size4_max host.size6_max
+  fields : s = UdpBuild.udp s.rows arenas.addresses
     (source4 := UdpEffect.source4Of host.source4 ad) (source6 := host.source6)
     (ephemeral_key := host.ephemeral_key) (bootstrap := UdpBuild.bootstrapMode b)
   /-- The rows. -/

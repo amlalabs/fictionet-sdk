@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 private theorem _root_.IpLayerTop.InsideMove.host {c : Config} {st : IpEvolvedState} {now : Nat} {ev : Whole.Ev}
     {taken : TakenAddress} {start : InsideStart} {q : Whole.State} (move : InsideMove c st now ev taken start q)
     (plain : sendsError6 ev = false) :
-    let hosts := Whole.Hosts.fixed (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c) taken)))
+    let hosts := Whole.Hosts.fixed (sizesInside ev st.q (insideHost (hostConfigTaking (st.hostConfig c) taken)))
     Whole.HostStepAnyIds4 hosts IpLayerHost.ipChoices { start.state st.q with six := (start.state st.q).six.onlyHeld } ev
       { q with sent4 := (start.state st.q).sent4 ++ q.sent4, six := (start.state st.q).six.onlyHeld } := by
   have ordinary : ¬ ev.Reconfig := by

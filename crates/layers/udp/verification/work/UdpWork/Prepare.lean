@@ -14,8 +14,6 @@ set_option autoImplicit false
 
 counted_work fictionet_layer_udp.Counted.Udp.retry_at {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
-counted_work fictionet_layer_udp.Counted.Udp.sendable_unspecified {n : Usize}
-  (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.prepare_unspecified {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 

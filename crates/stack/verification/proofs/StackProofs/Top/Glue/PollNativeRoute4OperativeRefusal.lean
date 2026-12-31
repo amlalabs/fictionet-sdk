@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpSendEvent
 import StackProofs.Top.Glue.PollAnyIpSender4First
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
-import StackProofs.Top.Glue.PollStaticRouteUnsentReplay
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip

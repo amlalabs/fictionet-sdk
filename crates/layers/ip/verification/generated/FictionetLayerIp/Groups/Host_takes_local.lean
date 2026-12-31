@@ -4,11 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
-public import FictionetLayerIp.Groups.Host_holds6_loop
-public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.Host_routed_here4
-public import FictionetLayerIp.Groups.Host_on_prefix6_loop
+public import FictionetLayerIp.Groups.Host_takes_local_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,32 +40,6 @@ def Host.takes_local
   (address : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  match address with
-  | fictionet_core.addresses.Address.V4 o =>
-    let dst ← lift (core.num.U32.from_be_bytes o)
-    let b ← Host.holds4 memoryMemoryInst self dst
-    if b
-    then ok true
-    else
-      if self.config.any_ip
-      then Host.routed_here4 memoryMemoryInst self dst
-      else ok false
-  | fictionet_core.addresses.Address.V6 o =>
-    let dst ← lift (core.num.U128.from_be_bytes o)
-    let b ← Host.holds6 memoryMemoryInst self dst
-    if b
-    then ok true
-    else
-      if self.config.any_ip
-      then
-        let i ← dst >>> 118#i32
-        if i != 1018#u128
-        then
-          let b1 ← Host.on_prefix6 memoryMemoryInst self dst
-          if b1
-          then ok false
-          else v6.Host.any_ip_ours6 memoryMemoryInst self dst
-        else ok false
-      else ok false
+  Host.takes_local_at memoryMemoryInst self address self.now
 
 end fictionet_layer_ip

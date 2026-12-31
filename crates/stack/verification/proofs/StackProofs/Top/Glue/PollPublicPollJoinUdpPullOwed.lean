@@ -53,7 +53,7 @@ theorem PublicUdpAt.reported {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publ
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) {why : fictionet_interface_datagrams.SendRefusal}
     (owed : u.send_error = some why) (owner : ∀ r, next.refusal = some r → r.2 = why ∧ u.send_error_at = r.1.slot) :
-    ∃ id entry accepted', accepted[id]? = some entry ∧ u.send_error_at = entry.accepted.slot ∧
+    ∃ id entry accepted', accepted[id]? = some entry ∧ u.send_error_at = entry.accepted.slot ∧ UdpReportOwed accepted owing id ∧
       PublicUdpOrdinalAlignment accepted' { next with refusal := none } tagged ∧
       UdpLedger accepted' (m.ended ++ (ends ++ [(id, .reported why)])) none ∧
       UdpLedgerKept accepted accepted' := by
@@ -68,7 +68,7 @@ theorem PublicUdpAt.reported {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publ
         refusal := none })
       at_.ledger (Option.not_isSome_iff_eq_none.mp (by rw [slot]; simp)) refusal rfl rfl rfl
     have sends := at_.ledger.reports entry (List.mem_iff_getElem?.mpr ⟨id, read⟩) _ owes
-    refine ⟨id, entry, accepted', read, row.trans ?_, aligned, ?_, kept⟩
+    refine ⟨id, entry, accepted', read, row.trans ?_, .inr ⟨entry, read, by rw [owes]; rfl⟩, aligned, ?_, kept⟩
     · exact PublicSourceOccurrence.Sends.slot sends
     · rw [← List.append_assoc]; exact ledger
   | none =>
@@ -81,7 +81,7 @@ theorem PublicUdpAt.reported {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publ
     rw [same_, list_set_same read] at moved
     obtain ⟨_, read', row⟩ := at_.owing.row id holds
     obtain rfl := Option.some.inj (read.symm.trans read')
-    exact ⟨id, entry, accepted, read, row, at_.aligned.of_same rfl refusal.symm rfl,
+    exact ⟨id, entry, accepted, read, row, .inl holds, at_.aligned.of_same rfl refusal.symm rfl,
       by rw [← List.append_assoc]; exact moved, UdpLedgerKept.refl _⟩
 
 theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} {now : U64}
@@ -91,7 +91,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     PublicUdpOn m u' (h ++ pulled a) := by
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   obtain ⟨rfl, owner, lost, q', tagged', scan, state⟩ := at_.state.pull_owed p.storage.udpLayer owed run
-  obtain ⟨id, entry, accepted₁, atId, row, aligned₁, ledger₁, kept₁⟩ := at_.reported owed owner
+  obtain ⟨id, entry, accepted₁, atId, row, mine, aligned₁, ledger₁, kept₁⟩ := at_.reported owed owner
   let report : Ab := .IpResult (some u.send_error_at) (.Refused why)
   let added : PublicUdpLog := publicSourceRecordLog next.refusal why report ++ lost.log
   let after := next.next (publicSourceRecordEvents next.refusal why ++ lost.events) added
@@ -104,19 +104,27 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
   have sends : after.log.sends = next.log.sends := by
     change PublicUdpLog.sends (next.log ++ added) = _
     rw [PublicUdpLog.sends_append, addedSends, List.append_nil]
-  obtain ⟨accepted', owing', aligned, ledger, owes, kept₂⟩ := ledger₁.scanned (u := { u with send_error := none })
-    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan rfl rfl sends
+  have crosses {old l crossed} (before : PublicUdpCrossing old l crossed) :
+      PublicUdpCrossing old (l ++ added) (crossed ++ [.up (.record report)]) := by
+    have passed := (before.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).lost lost
+    rwa [List.append_assoc] at passed
+  have free (some_ : owing.isSome) : next.refusal = none := by
+    have slot := at_.owing.slot
+    rw [some_, owed] at slot
+    simpa using slot.symm
+  have told₁ := at_.told.reported (u' := { u with send_error := none }) (owing' := none) owed crosses (by simp)
+    (aligned₁.sends.trans at_.aligned.sends.symm) rfl fun _ other => other.unique at_.aligned.owed free mine
+  rw [List.append_assoc] at told₁
+  obtain ⟨accepted', owing', aligned, ledger, owes, told, kept₂⟩ := ledger₁.scanned (u := { u with send_error := none })
+    (after := after) ⟨rfl, fun _ no => nomatch no⟩ told₁ aligned₁ at_.state.body.ordered (fun _ => rfl) scan rfl rfl sends
   exact ⟨after, log ++ added, accepted', ends ++ [(id, .reported why)], owing', q', tagged', {
-    run := at_.run.more rfl (.append (.none (by unfold publicSourceRecordEvents; split <;> rfl))
-      (.none lost.events_unset))
+    run := at_.run.more rfl
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by rw [PublicUdpLog.sends_append, at_.quiet, addedSends]; rfl
-    crossing := by
-      have crossed := (at_.crossing.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).lost lost
-      rw [List.append_assoc] at crossed
-      exact crossed
+    crossing := crosses at_.crossing
     ledger
     owing := owes
+    told := by change UdpTooLongTold _ _ (next.log ++ added) _ _; exact told
     read := by
       refine (at_.read.append (more := [(id, .reported why)]) (added := [.up (.record report)])
         (.cons ⟨entry, atId, ?_⟩ .nil)).kept (more := []) (by

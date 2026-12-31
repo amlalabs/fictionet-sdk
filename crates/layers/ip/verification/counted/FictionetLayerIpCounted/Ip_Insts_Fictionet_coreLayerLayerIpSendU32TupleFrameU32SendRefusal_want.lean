@@ -4,8 +4,8 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetCoreCounted.layer_call_time
 public import FictionetLayerIpCounted.Host_header_for
-public import FictionetLayerIpCounted.Host_header_local
 public import FictionetLayerIpCounted.Host_takes_local
+public import FictionetLayerIpCounted.Ip_header_inside
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,8 +53,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       if b1
       then
         let s1 ←
-          Host.header_local memoryMemoryInst self.host
-            { request with options := () }
+          Ip.header_inside memoryMemoryInst self { request with options := () }
         match s1 with
         | fictionet_core.layer.Sending.Now _ => _root_.Counted.C.pure false
         | fictionet_core.layer.Sending.Later => _root_.Counted.C.pure true
@@ -90,7 +89,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.
   have := @fictionet_core.Counted.layer.call_time.up
   have := @fictionet_layer_ip.Counted.Host.header_for.up
   have := @fictionet_layer_ip.Counted.Host.takes_local.up
-  have := @fictionet_layer_ip.Counted.Host.header_local.up
+  have := @fictionet_layer_ip.Counted.Ip.header_inside.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   count_walk
 
@@ -111,7 +110,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.
   have := @fictionet_core.Counted.layer.call_time.down
   have := @fictionet_layer_ip.Counted.Host.header_for.down
   have := @fictionet_layer_ip.Counted.Host.takes_local.down
-  have := @fictionet_layer_ip.Counted.Host.header_local.down
+  have := @fictionet_layer_ip.Counted.Ip.header_inside.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   count_walk
 

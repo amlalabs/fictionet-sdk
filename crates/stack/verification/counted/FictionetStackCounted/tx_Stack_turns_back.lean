@@ -2,9 +2,7 @@
 module
 public import FictionetStack.Groups.tx_Stack_turns_back
 import all FictionetStack.Groups.tx_Stack_turns_back
-public import FictionetLayerIpCounted.Host_takes_local
-public import FictionetLayerIpCounted.Ip_loopback
-public import FictionetStackCounted.Stack_is_ip_medium
+public import FictionetStackCounted.tx_Stack_turns_back_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,16 +39,8 @@ def tx.Stack.turns_back
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let b ←
-    fictionet_layer_ip.Counted.Ip.loopback fictionet_layer_ipmemoryMemoryInst self.ip
-  let b1 ←
-    Stack.is_ip_medium fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst self
-  if b && b1
-  then _root_.Counted.C.pure false
-  else
-    fictionet_layer_ip.Counted.Host.takes_local fictionet_layer_ipmemoryMemoryInst
-      self.ip.host address
+  tx.Stack.turns_back_at fictionet_layer_linkmemoryMemoryInst
+    fictionet_layer_ipmemoryMemoryInst self address self.ip.host.now
 
 theorem tx.Stack.turns_back.up
   {LM : Type _} {IM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
@@ -74,9 +64,7 @@ theorem tx.Stack.turns_back.up
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (address : fictionet_core.addresses.Address)  :
     Up (fictionet_stack.tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self address) (tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self address) := by
-  have := @fictionet_layer_ip.Counted.Ip.loopback.up
-  have := @fictionet_stack.Counted.Stack.is_ip_medium.up
-  have := @fictionet_layer_ip.Counted.Host.takes_local.up
+  have := @fictionet_stack.Counted.tx.Stack.turns_back_at.up
   unfold fictionet_stack.tx.Stack.turns_back tx.Stack.turns_back
   count_walk
 
@@ -102,9 +90,7 @@ theorem tx.Stack.turns_back.down
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (address : fictionet_core.addresses.Address)  :
     Down (fictionet_stack.tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self address) (tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self address) := by
-  have := @fictionet_layer_ip.Counted.Ip.loopback.down
-  have := @fictionet_stack.Counted.Stack.is_ip_medium.down
-  have := @fictionet_layer_ip.Counted.Host.takes_local.down
+  have := @fictionet_stack.Counted.tx.Stack.turns_back_at.down
   unfold fictionet_stack.tx.Stack.turns_back tx.Stack.turns_back
   count_walk
 

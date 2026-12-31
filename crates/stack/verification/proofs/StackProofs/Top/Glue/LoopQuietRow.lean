@@ -30,6 +30,12 @@ private theorem LookupsRow.around {mid : p.State} {steps : Steps} (row : Lookups
   obtain ⟨first, face, set, calls, rest, rfl⟩ := row
   exact ⟨a ++ first, face, set, calls, rest ++ b, by simp only [List.append_assoc, List.cons_append]⟩
 
+/-- The loop first settles. -/
+theorem EgressSteps.settles {start : p.State} {before : Bool} {steps : Steps}
+    (made : EgressSteps p isIp udpEmpty now start before steps) : SettleFirst start.begun steps := by
+  obtain ⟨_, _, _, _, _, _, -, -, ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, rfl⟩, _, rfl⟩ := made
+  exact ⟨_, _, rfl⟩
+
 variable (laws : PublicPollStepLaws p)
 
 private theorem left_before {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out)
@@ -123,10 +129,8 @@ theorem EgressSteps.quiet_row {start out : p.State} {before changed : Bool} {ste
       LoopQuiet p isIp now last udpEmpty tcpIdle start.begun mid ∧ LookupsRow mid steps ∧
       (out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT → LoopAfter p isIp now mid out ∧ ∃ asked, last = .quiet
           asked) := by
+  refine ⟨made.settles, ?_⟩
   obtain ⟨_, _, _, _, _, _, choice, phase', first, rest, rfl⟩ := made
-  refine ⟨?_, ?_⟩
-  · obtain ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, rfl⟩ := first
-    exact ⟨_, _, rfl⟩
   obtain ⟨_, none, run⟩ : ∃ noFull, true = noFull ∧
       EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull := ⟨_, rfl, run⟩
   cases run with

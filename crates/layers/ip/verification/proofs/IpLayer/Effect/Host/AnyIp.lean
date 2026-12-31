@@ -36,7 +36,7 @@ theorem any_ip_ours6_answers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (lookedUp : routes.lookup6 table h.routes6_len h.default6 a h.now = ok gateway)
     (holds : ∀ g, gateway = some g → v6.Host.own6 mem h g = ok (own g)) :
     v6.Host.any_ip_ours6 mem h a = ok (h.config.any_ip && unicast && gateway.any own) := by
-  unfold v6.Host.any_ip_ours6
+  unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at
   cases h.config.any_ip <;> cases unicast <;> cases gateway <;> simp_all
 
 end IpEffect
@@ -54,7 +54,7 @@ theorem any_ip_ours4_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U32)
 /-- `any_ip` off takes nothing in. -/
 theorem any_ip_ours6_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U128)
     (off : h.config.any_ip = false) : v6.Host.any_ip_ours6 mem h a = ok false := by
-  unfold v6.Host.any_ip_ours6
+  unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at
   simp [off]
 
 end IpLayerAnyIpOff
@@ -97,7 +97,7 @@ theorem any_ip_ours6_taken (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       ∃ table gateway, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok table ∧
         routes.lookup6 table h.routes6_len h.default6 a h.now = ok (some gateway) ∧
         v6.Host.own6 mem h gateway = ok true := by
-  unfold v6.Host.any_ip_ours6 at taken
+  unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at at taken
   split at taken
   · rename_i anyIp
     obtain ⟨_, unicast, taken⟩ := Library.bind_ok_inv taken
@@ -128,7 +128,7 @@ theorem any_ip_ours4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 theorem any_ip_ours6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U128) :
     v6.Host.any_ip_ours6 mem a x = v6.Host.any_ip_ours6 mem b x := by
-  unfold v6.Host.any_ip_ours6
+  unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at
   simp only [same.config, same.routes6, same.routes6_len, same.default6, same.now, own6_reads mem same]
 
 end IpLayerHost

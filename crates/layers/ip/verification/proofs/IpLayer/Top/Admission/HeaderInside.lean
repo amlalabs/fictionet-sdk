@@ -1,18 +1,18 @@
-import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Effect.Host.HeaderInside
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Effect.Constants
 import IpLayer.Effect.Initialization4
-import IpLayer.Effect.PayloadMax4
-import IpLayer.Effect.PayloadMax6
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Top.Admission.TakesLocal
 import IpLayer.Top.HeaderSizes
+import IpLayer.Top.MaxSizes4
+import IpLayer.Top.MaxSizes6
 
 /-! # The header of a packet that stays inside always gets an answer
 
-`header_local_answers`: on a host whose addresses, routes and learned path sizes can be read, `Host::header_local`
+`header_inside_answers`: on a host whose addresses, routes and learned path sizes can be read, `Ip::header_inside`
 answers every request. -/
 
 open Aeneas Aeneas.Std Result
@@ -49,31 +49,17 @@ private theorem header_to_answers (send : fictionet_interface_datagrams.IpSend U
       obtain ⟨total, sum, _⟩ := ok_of_spec (U32.add_spec (x := .cast .U32 len) (y := send.payload) (by scalar_tac))
       simp [width, sum]
 
-private theorem header4_answers {table : Slice PathMtu4} (learned : Pmtu4View mem host table)
-    (small : host.payload_max.1.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U32)
-    (hop : Option fictionet_core.addresses.Address) :
-    ∃ answer, Host.header4 mem host send destination hop = ok answer := by
-  obtain ⟨most, limit, value⟩ := payload_max4_native mem host table learned destination
-  unfold Host.header4
-  rw [limit, bind_ok]
-  exact header_to_answers send hop (by rw [v4_HEADER_eq]; decide) (by split at value <;> omega)
-
-private theorem inside4_answers {table : Slice PathMtu4} (learned : Pmtu4View mem host table)
-    (small : host.payload_max.1.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 Unit)
-    (destination : U32) : ∃ answer, Inside4 mem host send destination answer := by
+private theorem inside4_answers {most : U32} (small : most.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 Unit)
+    (destination : U32) : ∃ answer, Inside4 send most destination answer := by
   obtain ⟨top, shift⟩ := first4 destination
   by_cases refused : top = 0#u32 ∨ top = 127#u32
   · exact ⟨_, .badDestination shift refused⟩
-  · obtain ⟨answer, header⟩ := header4_answers learned small send destination (some send.destination)
+  · obtain ⟨answer, header⟩ := header_to_answers send (some send.destination) (len := v4.HEADER)
+      (by rw [v4_HEADER_eq]; decide) small
     exact ⟨answer, .routed shift (fun zero => refused (.inl zero)) (fun loop => refused (.inr loop)) header⟩
 
-/-- `Host::header_local` answers on a host that can be read. -/
-theorem header_local_answers (reads : IpAdmissionReads mem host view) {table4 : Slice PathMtu4}
-    {table6 : Slice Pmtu6} (learned4 : Pmtu4View mem host table4) (learned6 : Pmtu6View mem host table6)
-    (small4 : host.payload_max.1.val ≤ 65535) (small6 : host.payload_max.2.val ≤ 65535)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) :
-    ∃ answer, Host.header_local mem host send = ok answer := by
-  simp only [header_local_effect]
+private theorem header_local_answers (reads : IpAdmissionReads mem host view) {most : U32} (small : most.val ≤ 65535)
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ answer, HeaderLocalRun mem host send most answer := by
   cases aim : send.destination with
   | V4 d =>
     cases source : send.source with
@@ -82,7 +68,7 @@ theorem header_local_answers (reads : IpAdmissionReads mem host view) {table4 : 
       by_cases ttl : ttl4 host send = 0#u8
       · exact ⟨_, .zeroTtl aim source ttl⟩
       obtain ⟨top, shift⟩ := first4 (core.num.U32.from_be_bytes s)
-      obtain ⟨answer, inside⟩ := inside4_answers learned4 small4 send (core.num.U32.from_be_bytes d)
+      obtain ⟨answer, inside⟩ := inside4_answers small send (core.num.U32.from_be_bytes d)
       by_cases zero : top = 0#u32
       · cases asked : initializing4 send (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d) with
         | true => exact ⟨_, .unspecified aim source ttl shift zero (asked ▸ initialization4_eq ..) inside⟩
@@ -128,13 +114,25 @@ theorem header_local_answers (reads : IpAdmissionReads mem host view) {table4 : 
       | false => exact ⟨_, .v6Refused aim (.foreign check (is ▸ own))⟩
       | true =>
         rw [is] at own
-        obtain ⟨most, limit, _⟩ := payload_max6_native mem host table6 learned6 (core.num.U128.from_be_bytes d)
-        have fits := finish_hop6_eq mem host send (core.num.U128.from_be_bytes d) (some send.destination)
-        rw [limit, bind_ok] at fits
-        split at fits
-        · exact ⟨_, .v6Refused aim (.passed check own fits)⟩
-        · obtain ⟨answer, header⟩ := header_to_answers send (some send.destination) (len := v6.HEADER)
-            (by rw [v6_header_eq]; decide) small6
-          exact ⟨_, .v6 aim (.passed check own fits) header⟩
+        obtain ⟨answer, header⟩ := header_to_answers send (some send.destination) (len := v6.HEADER)
+          (by rw [v6_header_eq]; decide) small
+        exact ⟨_, .v6 aim (.passed check own) header⟩
+
+/-- `Ip::header_inside` answers on a host that can be read. -/
+theorem header_inside_answers {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (reads : IpAdmissionReads mem s.host view)
+    {table4 : Slice PathMtu4} {table6 : Slice Pmtu6} (learned4 : Pmtu4View mem s.host table4)
+    (learned6 : Pmtu6View mem s.host table6) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+    ∃ answer, Ip.header_inside mem s send = ok answer := by
+  simp only [header_inside_effect]
+  suffices ∃ most, InsideMost mem s send.tos send.destination most ∧ most.val ≤ 65535 by
+    obtain ⟨most, inside, small⟩ := this
+    exact (header_local_answers reads small send).imp fun _ run => ⟨most, inside, run⟩
+  cases send.destination with
+  | V4 d =>
+    obtain ⟨_, sizes, most, _⟩ := max_sizes4_native mem s s.host.now (0#u32, core.num.U32.from_be_bytes d, send.tos) _ learned4
+    exact ⟨_, .v4 sizes, by omega⟩
+  | V6 d =>
+    obtain ⟨_, sizes, most, _⟩ := max_sizes6_native mem s _ learned6 (core.num.U128.from_be_bytes d)
+    exact ⟨_, .v6 sizes, by omega⟩
 
 end IpLayerTop

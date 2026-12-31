@@ -8,7 +8,7 @@ public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.send_of
-public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
+public import FictionetLayerUdp.Groups.Udp_boots
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +38,7 @@ def Udp.prepare_unspecified
     (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let b ← Udp.sendable_unspecified memoryMemoryInst self m
+  let b ← Udp.boots memoryMemoryInst self m
   if b
   then
     let i ← HEADER + m.len

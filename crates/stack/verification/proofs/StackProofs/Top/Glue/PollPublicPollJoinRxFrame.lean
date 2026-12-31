@@ -51,7 +51,7 @@ private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (a
     (synced : PublicSynced p state m) (control : Control) {T : U64} :
     PairInv ipUpRouted (PublicTcpSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T) (PublicUdpSince m)
       (publicView state control).upper [] :=
-  ⟨[], [], at_.tcp.since synced.1 T, ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩, .nil⟩
+  ⟨[], [], at_.tcp.since synced T, ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩, .nil⟩
 
 /-- Where a frame was delivered, the facts the layers do not say. -/
 private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m)
@@ -107,7 +107,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl whole joined
     exact (PublicJoinedOver.ran (after := after) (shown := [.received frame])
       (device := fun events => events = [.received frame]) at_ reached (PublicLinkSince.remains (after := after.ifaceState)) (·.2)
-          (at_.deliver_frame_facts run limit (reached.synced at_ synced))
+          (at_.deliver_frame_facts run limit reached.synced)
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up)) written
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
@@ -150,7 +150,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · rw [same_]; rfl
     exact (PublicJoinedOver.ran (after := after) (shown := [.overLimit frame]) (H := [])
       (device := fun events => events = [.received frame]) at_ rested PublicLinkSince.remains (·.2)
-          (at_.deliver_frame_facts run limit (rested.synced at_ synced))
+          (at_.deliver_frame_facts run limit rested.synced)
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim False.elim (absurd rfl)))
       (.none (unblocked_kept over.told))
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)

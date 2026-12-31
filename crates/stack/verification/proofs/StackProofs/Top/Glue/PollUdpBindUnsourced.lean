@@ -2,18 +2,15 @@ import StackProofs.Effect.BindUdp
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import StackProofs.Top.Glue.PollStandardStackCopy
 import StackProofs.Top.Glue.SocketSync
-import UdpLayer.Top.BindSizes
 import StackProofs.Lemmas.SameVec
 import StackProofs.Lemmas.SliceWritten
 import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Top.CheckSourcesUnsourced
 
-/-! # UDP's sizes before the sockets are told of an address
+/-! # A bind before the sockets are told of an address
 
-A bind copies the interface's sizes to UDP's table. No later bind reads them there, and the word of the addresses writes
-them again. So a program that binds its sockets before the interface has an address goes on as one whose table has no sizes
-yet (`bind_udp_unsourced`, `sync_sockets_slow_sized`). -/
+While the interface has no address and no socket names one, the settings a bind copies to UDP's table are those it has. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -27,35 +24,6 @@ namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {tcp : sockets.TcpMemory TM TE B G C O} {handle : sockets.UdpHandle}
-local notation "Table" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- The table with other sizes. -/
-def sized (table : Table) (sizes : Usize × Usize) : Table :=
-  { table with udp := { table.udp with size4_max := sizes.1, size6_max := sizes.2 } }
-
-theorem bind_sized {table next : Table} {endpoint : sockets.ListenEndpoint} (sizes : Usize × Usize)
-    (named : endpoint.port ≠ 0#u16)
-    (run : sockets.udp_calls.UdpSockets.bind udp table handle endpoint = ok (.Ok (), next)) :
-    sockets.udp_calls.UdpSockets.bind udp (sized table sizes) handle endpoint = ok (.Ok (), sized next sizes) := by
-  generalize answered : (core.result.Result.Ok () : core.result.Result Unit sockets.udp.BindError) = answer at run ⊢
-  cases udpSockets_checked_bind_of_run run with
-  | checked _ _ _ _ found there free layer =>
-    exact udpSockets_checked_bind_of_layer_run (before := sized table sizes) found there free
-      (UdpLayerTop.bind_at_sized sizes.1 sizes.2 named layer)
-  | _ => cases answered
-
-/-- The sizes a sync finds are not read. -/
-theorem sync_sockets_slow_sized (s : ifaceOn! lm im) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
-    (sizes : Usize × Usize) :
-    iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s { set with udp := sized set.udp sizes } =
-      iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s set := by
-  have copy : ∀ sources addresses, iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s (sized set.udp sizes) sources addresses =
-      iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s set.udp sources addresses := fun _ _ => by
-    unfold iface.InterfaceOf.copy_to_udp
-    simp only [udp_set_sizes_run]
-    rfl
-  unfold iface.InterfaceOf.sync_sockets_slow
-  simp only [copy]
 
 /-- A table on plain storage has only such rows when its list has. -/
 theorem rows_unsourced {T : Type} {read : core.convert.AsRef T (Slice (fictionet_layer_udp.Socket U P))}
@@ -95,12 +63,7 @@ private theorem no_source :
   unfold UdpEffect.source4Of fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
   simp [Array.val_to_slice, Array.repeat_val, UdpEffect.source4Test]
 
-theorem UnsourcedTable.sized {udp : sockets.UdpMemory UM UE U P Rows UdpAddresses}
-    {table : sockets.udp.UdpSockets UM UE U P Rows UdpAddresses} (cold : UnsourcedTable udp table)
-    (sizes : Usize × Usize) : UnsourcedTable udp (sized table sizes) :=
-  ⟨cold.addresses, cold.source4, cold.source6, cold.rows⟩
-
-/-- A bind of a named port, while the interface has no address and no socket names one. -/
+/-- A bind, while the interface has no address and no socket names one. -/
 theorem bind_udp_unsourced {udp : sockets.UdpMemory UM UE U P Rows UdpAddresses} {s : ifaceOn! lm im}
     {set : sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses}
     {next : sockets.udp.UdpSockets UM UE U P Rows UdpAddresses} {endpoint : sockets.ListenEndpoint}
@@ -108,17 +71,17 @@ theorem bind_udp_unsourced {udp : sockets.UdpMemory UM UE U P Rows UdpAddresses}
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (list : udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst = udpAddressListInst)
     (stores : ∀ old new, udp.set_addresses old new = ok new) (fresh : Unaddressed s.stack)
-    (cold : UnsourcedTable udp set.udp) (named : endpoint.port ≠ 0#u16)
+    (cold : UnsourcedTable udp set.udp)
     (run : sockets.udp_calls.UdpSockets.bind udp set.udp handle endpoint = ok (.Ok (), next)) :
     iface.InterfaceOf.bind_udp lm.mem im.mem tcp udp s set handle endpoint =
-      ok (.Ok (), { set with udp := sized next s.stack.sizes }) := by
+      ok (.Ok (), { set with udp := next }) := by
   obtain ⟨no4, no6, off⟩ := fresh
   have all := all_addresses_empty s.stack no4 no6
   rw [off] at all
-  refine StackEffect.bind_udp_iff.mpr ⟨_, sized set.udp s.stack.sizes, _,
+  refine StackEffect.bind_udp_iff.mpr ⟨_, set.udp, _,
     ⟨_, _, first_addresses_empty no4 no6, all, rfl⟩,
-    copy_to_udp_iff.mpr ⟨_, _, stores _ _, ?_, rfl⟩, bind_sized _ named run, rfl⟩
-  have checked := UdpLayerTop.check_sources_unsourced (u := (sized set.udp s.stack.sizes).udp) metas cold.rows cold.source4
+    copy_to_udp_iff.mpr ⟨_, _, stores _ _, ?_, rfl⟩, run, rfl⟩
+  have checked := UdpLayerTop.check_sources_unsourced (u := set.udp.udp) metas cold.rows cold.source4
     cold.source6 (by rw [list]; exact (congrArg _ cold.addresses).trans no_source)
   have same : { fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE with any_ip := false } =
       set.udp.udp.addresses :=

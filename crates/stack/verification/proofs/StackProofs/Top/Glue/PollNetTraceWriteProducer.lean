@@ -49,7 +49,7 @@ theorem ipCallUnit_wrap {ip after : StackEffect.StackIp im} {at_ : U64}
 theorem ipCallUnit_crosses {ip after : StackEffect.StackIp im} {at_ : U64}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {head : layer.Header (fictionet_interface_packets.Frame U32)}
     {written : Slice U8}
-    (header : fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem im) ip.host request = ok (.Now head)) :
+    (header : fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) ip request = ok (.Now head)) :
     ipCallUnit ⟨.crosses request written, at_, ip, after⟩ = some (request, written.val.drop head.len.val) := by
   dsimp only [ipCallUnit]
   rw [header]
@@ -113,7 +113,7 @@ inductive TurnProduced (isIp : Bool) (s s' : stackOn! lm im) (now : time.Instant
   | crossed {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
       {head : layer.Header (fictionet_interface_packets.Frame U32)} {lent body packet : Slice U8} {host : Host}
       (asked : prepared unit)
-      (header : fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem im) s.ip.host unit.requested = ok (.Now head))
+      (header : fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) s.ip unit.requested = ok (.Now head))
       (length : lent.length = unit.len.val) (wrote : writer lent = ok (host, body))
       (one : ipCallsWriting calls = [⟨.crosses unit.requested packet, s.last_now, s.ip, s'.ip⟩])
       (unitOf : ipCallUnit ⟨.crosses unit.requested packet, s.last_now, s.ip, s'.ip⟩ =

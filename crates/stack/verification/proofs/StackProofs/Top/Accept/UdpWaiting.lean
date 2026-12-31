@@ -24,7 +24,7 @@ theorem waiting_queued (reached : PublicUdpReached p before.sockets m) (records 
     (waiting r slot).map Prod.snd =
       (m.accepted.filter fun e => e.accepted.slot = slot ∧ e.queued.isSome).map fun e => datagramOf e.accepted := by
   obtain ⟨_, _, state, aligned⟩ := reached.aligned
-  obtain ⟨owing, ledger, owes⟩ := reached.ledger
+  obtain ⟨owing, ledger, owes, _⟩ := reached.ledger
   have refused : m.udp.refusal = none := by
     have report := state.body.report
     cases h : m.udp.refusal with

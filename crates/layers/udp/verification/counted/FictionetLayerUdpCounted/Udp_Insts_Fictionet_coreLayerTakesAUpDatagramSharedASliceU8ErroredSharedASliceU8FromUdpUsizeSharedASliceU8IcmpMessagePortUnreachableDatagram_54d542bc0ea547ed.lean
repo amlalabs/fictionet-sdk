@@ -2,12 +2,12 @@
 module
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 import all FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
+public import FictionetLayerUdpCounted.Udp_boots
 public import FictionetLayerUdpCounted.Udp_first
 public import FictionetLayerUdpCounted.Udp_next_sender_loop
 public import FictionetLayerUdpCounted.Udp_queue_failed_v6_loop
 public import FictionetLayerUdpCounted.Udp_retry_at
 public import FictionetLayerUdpCounted.Udp_sendable
-public import FictionetLayerUdpCounted.Udp_sendable_unspecified
 public import FictionetLayerUdpCounted.Udp_unsendable
 public import FictionetLayerUdpCounted.unspecified_source
 public import CoreProofs.Lemmas.CountedBound
@@ -48,7 +48,7 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
         let sendable ←
           if b
-          then Udp.sendable_unspecified memoryMemoryInst self1 m
+          then Udp.boots memoryMemoryInst self1 m
           else Udp.sendable memoryMemoryInst self1 m
         if sendable
         then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
@@ -72,7 +72,7 @@ theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   have := @fictionet_layer_udp.Counted.Udp.next_sender.up
   have := @fictionet_layer_udp.Counted.Udp.first.up
   have := @fictionet_layer_udp.Counted.unspecified_source.up
-  have := @fictionet_layer_udp.Counted.Udp.sendable_unspecified.up
+  have := @fictionet_layer_udp.Counted.Udp.boots.up
   have := @fictionet_layer_udp.Counted.Udp.sendable.up
   have := @fictionet_layer_udp.Counted.Udp.unsendable.up
   have := @fictionet_layer_udp.Counted.Udp.queue_failed_v6.up
@@ -90,7 +90,7 @@ theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   have := @fictionet_layer_udp.Counted.Udp.next_sender.down
   have := @fictionet_layer_udp.Counted.Udp.first.down
   have := @fictionet_layer_udp.Counted.unspecified_source.down
-  have := @fictionet_layer_udp.Counted.Udp.sendable_unspecified.down
+  have := @fictionet_layer_udp.Counted.Udp.boots.down
   have := @fictionet_layer_udp.Counted.Udp.sendable.down
   have := @fictionet_layer_udp.Counted.Udp.unsendable.down
   have := @fictionet_layer_udp.Counted.Udp.queue_failed_v6.down

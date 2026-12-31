@@ -90,7 +90,7 @@ private theorem kept {c : Config} {q q' : State} {e : Ev} (step : Step c q e q')
     | withdraw _ => same_table step
     | install _ => rw [step]; split <;> rfl
   | up _ _ =>
-    obtain ⟨_, _, _, next⟩ := step
+    obtain ⟨_, _, next⟩ := step
     dsimp only at next
     split at next <;> same_table next
   | evict _ claim _ =>

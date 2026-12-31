@@ -176,9 +176,9 @@ theorem disabled_up_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
     (empty : ∀ a, q.nd.routers a = none) (told : q.nd.routerTold = none)
     (head : q.nd.owedUp = item :: rest) :
     _root_.Link.Calls.Step c q (.up item none) { q with nd := { q.nd with owedUp := rest } } := by
-  refine ⟨[], rest, head, ?_⟩
+  refine ⟨rest, head, ?_⟩
   split
-  · exact ⟨empty, by simp only [told, ↓reduceIte, List.nil_append]⟩
+  · exact ⟨empty, by simp only [told, ↓reduceIte]⟩
   · rfl
 
 theorem DisabledV6EthInv.solicit_inv {c : _root_.Link.Calls.Config} {s : lm.State}

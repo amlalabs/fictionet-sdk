@@ -195,7 +195,7 @@ private theorem step_arp_record_without_receive_sound {c : _root_.Link.Calls.Con
     rcases branches with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;>
       exact ⟨.refl _, (fun _ member => member), id⟩
   case up =>
-    obtain ⟨_, _, _, chosen⟩ := step
+    obtain ⟨_, _, chosen⟩ := step
     split at chosen
     · obtain ⟨_, rfl⟩ := chosen
       exact ⟨.refl _, (fun _ member => member), id⟩

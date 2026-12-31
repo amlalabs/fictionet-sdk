@@ -1,5 +1,5 @@
 import LayerJoin.Pair.Merge
-import StackProofs.Lemmas.Answered
+import StackProofs.Lemmas.RefusedSends
 
 /-! # The answers on both sides of a pair
 
@@ -61,24 +61,32 @@ theorem Answered.of_merge (merged : Merge num n₁ n₂ H h₁ h₂) (first : An
   · obtain ⟨rq, there⟩ := second.asked why there
     exact none_ rq ((sides.1 rq).mpr (.inr there))
 
-/-- What crossed the pair is `Answered`, and so is what crossed each layer. -/
+/-- What crossed the pair is `Answered`, and so is what crossed each layer. What came back to the pair came back to the layer
+that had asked. -/
 structure SidesAnswered (H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
     (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either A₁ A₂) N))
     (h₁ : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ A₁ N)) (h₂ : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ A₂ N)) : Prop where
   pair : Answered H
   first : Answered h₁
   second : Answered h₂
+  back : Interleave (refusedSends H) (refusedSends h₁) (refusedSends h₂)
 
 theorem SidesAnswered.append {H' h₁' h₂'} (before : SidesAnswered H h₁ h₂) (after : SidesAnswered H' h₁' h₂') :
-    SidesAnswered (H ++ H') (h₁ ++ h₁') (h₂ ++ h₂') :=
-  ⟨before.pair.append after.pair, before.first.append after.first, before.second.append after.second⟩
+    SidesAnswered (H ++ H') (h₁ ++ h₁') (h₂ ++ h₂') where
+  pair := before.pair.append after.pair
+  first := before.first.append after.first
+  second := before.second.append after.second
+  back := by
+    rw [before.pair.refusedSends_append after.pair, before.first.refusedSends_append after.first,
+      before.second.refusedSends_append after.second]
+    exact before.back.append after.back
 
 private theorem of_lift {fa : Ab → Ab'} {fr : Rq → Rq'} {fu : Ur → Ur'} {ff : Rf → Rf'} {fq : Q → Q'} {fx : A → A'}
     {a : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (silent : came (a.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = [] ∧
       downs (a.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = []) :
-    Answered (a.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) ∧ Answered a := by
-  refine ⟨.of_silent silent.1 silent.2, .of_none (fun rq here => ?_) fun why here => ?_⟩
+    (∀ rq, .down (.request rq) ∉ a) ∧ ∀ why, .unsent why ∉ a := by
+  refine ⟨fun rq here => ?_, fun why here => ?_⟩
   · have : Item.request rq ∈ downs (a.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) :=
       List.mem_filterMap.mpr ⟨_, request_lift.mpr here, rfl⟩
     simp [silent.2] at this
@@ -92,7 +100,12 @@ theorem SidesAnswered.on_first {fa fr fu ff fq fx} {items : List (Ev Bl Ab₁ Rq
     (silent : came (items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = [] ∧
       downs (items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = []) :
     SidesAnswered (H ++ items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) (h₁ ++ items) h₂ :=
-  ⟨before.pair.append (of_lift silent).1, before.first.append (of_lift silent).2, before.second⟩
+  have ⟨asked, refused⟩ := of_lift silent
+  { pair := before.pair.append (.of_silent silent.1 silent.2)
+    first := before.first.append (.of_none asked refused)
+    second := before.second
+    back := by
+      rw [refusedSends_more _ fun why here => refused why (unsent_lift.mp here), refusedSends_more _ refused]; exact before.back }
 
 /-- The second layer went on and passed nothing below it. -/
 theorem SidesAnswered.on_second {fa fr fu ff fq fx} {items : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ A₂ N)}
@@ -100,6 +113,11 @@ theorem SidesAnswered.on_second {fa fr fu ff fq fx} {items : List (Ev Bl Ab₂ R
     (silent : came (items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = [] ∧
       downs (items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = []) :
     SidesAnswered (H ++ items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) h₁ (h₂ ++ items) :=
-  ⟨before.pair.append (of_lift silent).1, before.first, before.second.append (of_lift silent).2⟩
+  have ⟨asked, refused⟩ := of_lift silent
+  { pair := before.pair.append (.of_silent silent.1 silent.2)
+    first := before.first
+    second := before.second.append (.of_none asked refused)
+    back := by
+      rw [refusedSends_more _ fun why here => refused why (unsent_lift.mp here), refusedSends_more _ refused]; exact before.back }
 
 end StackAccept

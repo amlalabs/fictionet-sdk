@@ -77,21 +77,20 @@ def UdpSetPulled (udp : sockets.UdpMemory UM UE U P Rows Addr) (now : U64) (s s'
 
 /-- The set a `report_failed_v6_loop` answers with, field by field. Its last answer is whether the set may have
 changed. -/
-abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
+abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
     fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
     UE × Usize × Usize × Bool) : UdpSet :=
   { set := out.1,
     udp :=
       { rows := out.2.1, turn := out.2.2.1, chosen := out.2.2.2.1, source4 := out.2.2.2.2.1,
-        source6 := out.2.2.2.2.2.1, addresses := out.2.2.2.2.2.2.1, size4_max := out.2.2.2.2.2.2.2.1,
-        size6_max := out.2.2.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.2.2.1,
-        send_error_at := out.2.2.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.2.2.1,
-        ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
-    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    leaving := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
+        source6 := out.2.2.2.2.2.1, addresses := out.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.1,
+        send_error_at := out.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.1,
+        ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.1,
+        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
+    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    leaving := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
 
 /-- `pull_all` is a run of UDP's own pulls. Their refusals are noted, in order, and nothing else in
 the set's UDP part changes. It says so when one of them handed a report up. -/
@@ -142,14 +141,14 @@ owed one. -/
 theorem report_failed_v6_loop_drained {s : UdpSet} {changed : Bool} {now : U64} {out}
     (run : sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out) :
     UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
+      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
   revert run
   suffices all : ∀ s changed out, sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out →
       UdpSetDrained udp now s (udpSetOfFailed out) ∧
-        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
+        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
   apply sockets.upper.SocketSet.report_failed_v6_loop.fixpoint_induct udp now
     (motive := fun loop => ∀ s changed out, loop s changed = ok out → UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
+      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
     (Loop.answers_admissible2 _)
   intro loop ih s changed out run
   cases owed : s.udp.send_error with
@@ -184,8 +183,7 @@ theorem socket_failed_v6_eq {TM TE B Runs TcpRows Owed : Type} {tcp : sockets.Tc
   obtain ⟨⟨reports, pulls, noted⟩, flag⟩ := report_failed_v6_loop_drained loop
   cases Library.ok_inj run
   exact ⟨host, failed, reports, told, lost, pulls,
-    ⟨noted.run, noted.sizes.trans (UdpLayerTop.udp_failed_v6_keeps_host _ lost).sizes⟩,
-    by rw [← flag]⟩
+    ⟨noted.run⟩, by rw [← flag]⟩
 
 #print axioms socket_failed_v6_eq
 #print axioms pull_all_pulled

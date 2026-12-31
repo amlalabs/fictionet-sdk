@@ -44,56 +44,50 @@ private theorem rechecks_pass_nothing {old : List PublicUdpSend} {log : PublicUd
 
 variable {p : PublicProfile} {m : PublicModel p}
 
-/-- UDP went from `u` to `u'` by taking the settings of `stack`, with nothing past its sides. -/
-def PublicUdpTook (m : PublicModel p) (stack : stackOn! p.link p.ip) (u u' : Udp p.UM p.U p.P p.Rows p.Addr)
+/-- UDP went on to `u'` by taking the settings of `stack`, with nothing past its sides. -/
+def PublicUdpTook (m : PublicModel p) (stack : stackOn! p.link p.ip) (u' : Udp p.UM p.U p.P p.Rows p.Addr)
     (h : List PublicUdpHistoryItem) (next : PublicSourceHistory) (log : PublicUdpLog) : Prop :=
   ∃ run last log' accepted' ends' owing' q' tagged',
     PublicUdpAt m u' h last log' accepted' ends' owing' q' tagged' ∧ last.ordinary = next.ordinary ++ run ∧
-    SlowSyncRun stack u.size4_max u.size6_max run ∧
-    (∃ added, log' = log ++ added ∧ UdpSilentLog added) ∧ udpSizes u' = stack.sizes
+    SlowSyncRun stack run ∧ ∃ added, log' = log ++ added ∧ UdpSilentLog added
 
 variable {s : p.Iface} {h : List PublicUdpHistoryItem} {next : PublicSourceHistory} {log : PublicUdpLog}
   {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
   {tagged : List (Usize × Udp.Host.PendingSend)}
 
 private theorem PublicUdpAt.took {u u' : Udp p.UM p.U p.P p.Rows p.Addr}
-    (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
+    (at_ : PublicUdpAt m u h next log accepted ends owing q tagged)
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState (udpMemOf p.udp) m.base.udpCfg m.base.udpFacts m.udpRows u'
-      (next.ordinary ++ [.refresh (udpSyncTold s.stack u.size4_max u.size6_max),
-        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
-        .refresh (udpSyncLive s.stack)])
+      (next.ordinary ++ [.configured (.configure (udpSyncTold s.stack)), .refresh (udpSyncLive s.stack)])
       next.log.model { q with live := some (udpSyncLive s.stack) } tagged
       (next.entries.map
         (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) next.refusal) :
-    PublicUdpTook m s.stack u u' h next log := by
-  obtain ⟨crossing, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
+    PublicUdpTook m s.stack u' h next log := by
+  obtain ⟨-, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
   exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_wait _ _ _⟩)
-    (.rechecked _ _ _) crossing
+    (.rechecked _ _ _) (fun before => (rechecks_pass_nothing _ next.entries before).1)
     ⟨publicSourceSyncRechecks_model .., publicSourceSyncRechecks_sends .., looks⟩
-    slot state
-    fun _ last => by cases Option.some.inj last; exact sizes, rfl, rfl, ⟨_, rfl,
-    publicSourceSyncRechecks_sends .., publicSourceSyncRechecks_model ..,
-      fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩, state.sizes.trans (by
-        rw [List.filterMap_append, List.getLast?_append]; rfl)⟩
+    slot state, rfl, rfl, _, rfl, publicSourceSyncRechecks_sends .., publicSourceSyncRechecks_model ..,
+    fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩
 
 /-- UDP after the slow sync, and what it logged. -/
 theorem PublicUdpAt.synced {ss ss' : p.Sockets} (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged)
-    (sources : StackUdpSourcesValid s.stack) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
+    (sources : StackUdpSourcesValid s.stack)
     (run : iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s ss = ok ss') :
-    PublicUdpTook m s.stack ss.udp.udp ss'.udp.udp h next log := by
+    PublicUdpTook m s.stack ss'.udp.udp h next log := by
   obtain ⟨⟨_, _, _, _, _, _, table, cleared⟩, state⟩ :=
     at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
-  exact at_.took sizes ⟨by rw [cleared, table.fields], by rw [cleared, table.fields]⟩ state
+  exact at_.took ⟨by rw [cleared, table.fields], by rw [cleared, table.fields]⟩ state
 
 /-- UDP after the copy, and what it logged. -/
 theorem PublicUdpAt.copied {t t' : p.UdpTable} (at_ : PublicUdpAt m t.udp h next log accepted ends owing q tagged)
-    (sources : StackUdpSourcesValid s.stack) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
-    (run : iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp s t s.stack.sources s.stack.addresses = ok t') :
-    PublicUdpTook m s.stack t.udp t'.udp h next log := by
+    (sources : StackUdpSourcesValid s.stack)
+    (run : iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp t s.stack.sources s.stack.addresses = ok t') :
+    PublicUdpTook m s.stack t'.udp h next log := by
   obtain ⟨_, _, stored, checks, rfl⟩ := copy_to_udp_iff.1 run
   obtain ⟨_, table, state⟩ := at_.state.copied p.storage.udpLayer p.storage.setAddresses sources stored checks
-  exact at_.took sizes ⟨by rw [table.fields], by rw [table.fields]⟩ state
+  exact at_.took ⟨by rw [table.fields], by rw [table.fields]⟩ state
 
 #print axioms PublicUdpAt.synced
 #print axioms PublicUdpAt.copied

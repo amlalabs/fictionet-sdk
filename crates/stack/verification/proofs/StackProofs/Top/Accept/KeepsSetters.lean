@@ -55,7 +55,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unclocked] using clock
   obtain ⟨now, ran, at_, _⟩ := shown.device
   have same := Program.after_unnoted o s g step (r.and (recordsSeen seen [])) (recordsSeen seen []) g.tcpNow
-    noPoll noFrame quiet.tcps fun _ _ => rfl
+    noPoll noFrame quiet.tcps fun _ => rfl
   have clocked : g.tcpNow = after.sockets.tcp.now.val := by rw [entries.now]; exact stands.program.tcpNow
   exact (stands.program.frame_entries entries same held.limit held.anyIp ⟨now, ran, at_⟩ ⟨_, shown.addressing, rfl⟩
     held.givenOf clocked settled).and_silent quiet.tcpSteps quiet.tcps rfl

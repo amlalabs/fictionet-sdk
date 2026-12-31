@@ -33,8 +33,6 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   source4 : Std.U32
   source6 : Std.U128
   addresses : Clause0_Addresses
-  size4_max : Std.Usize
-  size6_max : Std.Usize
   send_error : Option fictionet_interface_datagrams.SendRefusal
   send_error_at : Std.Usize
   ephemeral_key : Array Std.U8 32#usize

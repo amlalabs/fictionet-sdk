@@ -55,24 +55,4 @@ theorem borrow_check_wildcard4_loopback (addrs : UdpAddresses) :
   unfold check
   simp [hZero, lift, bareIpLoopbackAddr_not_group4, bareIpLoopbackAddr_ne_zero]
 
-theorem borrow_fits_family_v4_1480 (len : Usize) (hFit : len.val ≤ 1452) :
-    fits_family (.V4 borrowedBareIpLoopbackOctets) len 1480#usize 1460#usize = ok true := by
-  unfold fits_family fits
-  have hHdrVal : fictionet_layer_udp.HEADER.val = 8 := by unfold fictionet_layer_udp.HEADER; rfl
-  have hMaxVal : fictionet_layer_udp.LENGTH4_MAX.val = 65515 := by
-    unfold fictionet_layer_udp.LENGTH4_MAX; rfl
-  obtain ⟨diff, hSub, hDiff⟩ := Library.ok_of_spec
-    (Usize.sub_spec (x := fictionet_layer_udp.LENGTH4_MAX) (y := fictionet_layer_udp.HEADER)
-      (by rw [hHdrVal, hMaxVal]; omega))
-  have hNotGt : ¬ len > diff := by
-    change ¬ diff.val < len.val; rw [hDiff.1, hHdrVal, hMaxVal]; omega
-  obtain ⟨tot, hAdd, hTot⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := fictionet_layer_udp.HEADER) (y := len)
-      (by rw [hHdrVal]; have := usize_max_ge_6000; omega))
-  have hLe : decide (tot ≤ 1480#usize) = true := by
-    apply decide_eq_true; change tot.val ≤ (1480#usize : Usize).val
-    rw [hTot, hHdrVal]; exact Nat.le_trans (Nat.add_le_add_left hFit 8) (by decide)
-  rw [hSub, Std.bind_ok, ite_eq_right hNotGt, hAdd, Std.bind_ok]
-  exact congrArg ok hLe
-
 end StackGlue.Poll

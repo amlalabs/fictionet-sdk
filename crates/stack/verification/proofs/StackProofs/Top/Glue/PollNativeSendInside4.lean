@@ -1,11 +1,12 @@
-import IpLayer.Top.Wrap
-import IpLayer.Top.PayloadMax4Later
 import IpLayer.Top.Inside.Answer
 import IpLayer.Top.Inside.Answered
 import IpLayer.Top.Inside.HeaderSize
 import IpLayer.Top.Inside.HeaderSource
+import IpLayer.Top.Inside.Receives
 import IpLayer.Top.Inside.Send4
+import IpLayer.Top.Inside.Wrap
 import IpLayer.Top.Inside.Written4
+import IpLayer.Top.Wrap
 import StackProofs.Top.Glue.PollNativeArriveInside
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4
@@ -13,7 +14,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4HeaderReplay
 
 /-! # An IPv4 datagram that a transport sends to the host itself goes on IP's record
 
-`wrap` returns when `header_local` gave a header, and what it wrote is on its way inside the host. -/
+`wrap_inside` returns when `header_inside` gave a header, and what it wrote is on its way inside the host. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -34,23 +35,19 @@ variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Address
   {was : StackAccept.Turning} {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
       {but : List UInt8 → Prop}
 
-/-- An IPv4 send to the host itself has addresses and a hop limit that are allowed, with up to `most` octets of payload. -/
+/-- An IPv4 send to the host itself has addresses and a hop limit that are allowed. -/
 def MaySend4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (s : StackDriven.IpState im) (rq : IpSend U32 Unit)
-    (dst most : U32) : Prop :=
+    (dst : U32) : Prop :=
   ∃ sa, rq.source = .V4 sa ∧ (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
     SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) dst ∧
-    (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127) ∧
-    Host.payload_max4 (ipMem im) s.host dst = ok most
+    (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127)
 
 /-- What may be sent may still be sent when IP's clock goes on, since IP's clock is already there when it holds a route. -/
 theorem IpNativeEvolvedInv.maySend4_at {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (behind : s.host.now.val ≤ now.val) (settled : HasRoutes s → s.host.now = now) {dst most : U32}
-    (may : MaySend4 c e4 r4 s rq dst most) :
-    ∃ most', most.val ≤ most'.val ∧ MaySend4 c e4 r4 { s with host := { s.host with now } } rq dst most' := by
-  obtain ⟨sa, source, ttl, from_, top, limit⟩ := may
-  obtain ⟨entries, view, -⟩ := inv.pmtu4
-  obtain ⟨most', limit', more⟩ := IpLayerPmtu.payload_max4_later view behind limit
-  refine ⟨most', more, sa, source, ttl, from_.imp id (.imp id (.imp id fun takes => ?_)), top, limit'⟩
+    (settled : HasRoutes s → s.host.now = now) {dst : U32} (may : MaySend4 c e4 r4 s rq dst) :
+    MaySend4 c e4 r4 { s with host := { s.host with now } } rq dst := by
+  obtain ⟨sa, source, ttl, from_, top⟩ := may
+  refine ⟨sa, source, ttl, from_.imp id (.imp id (.imp id fun takes => ?_)), top⟩
   rwa [settled (.of_routes4 fun none_ => by
     rw [← inv.routes4Take, none_, takenSender4_nil] at takes; cases takes)] at takes
 
@@ -69,23 +66,25 @@ theorem IpNativeEvolvedInv.sendSource4 {q : Whole.State} (inv : IpNativeEvolvedI
     | true => exact .inl (inv.held4 holdsRun)
     | false => exact .inr (by rw [is]; simpa using own)
 
-/-- An IPv4 send inside the host that is not refused for its arguments may be sent, if it is not too long. -/
-theorem IpNativeEvolvedInv.header_local4 {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (destination : rq.destination = .V4 da) {answer} (header : Host.header_local (ipMem im) s.host rq = ok answer)
+/-- An IPv4 send inside the host that is not refused for its arguments may be sent, if the host receives datagrams of its length. -/
+theorem IpNativeEvolvedInv.header_inside4 {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (destination : rq.destination = .V4 da) {answer} (header : Ip.header_inside (ipMem im) s rq = ok answer)
     (legal : answer ≠ .Never .Arguments := by nofun) :
-    ∃ most, MaySend4 c e4 r4 s rq (core.num.U32.from_be_bytes da) most ∧ SizedAnswer rq most answer := by
-  obtain ⟨sa, most, source, ttl, from_, -, zero, loopback, limit, sized⟩ := inv.sender_reads.1.header_local4 destination header
+    MaySend4 c e4 r4 s rq (core.num.U32.from_be_bytes da) ∧
+      ∃ most : U32, most.val + 20 = receives4 (hostOf c e4 e6 g4 g6) q ∧ SizedAnswer rq most answer := by
+  obtain ⟨sa, most, source, ttl, from_, -, zero, loopback, limit, sized⟩ := inv.sender_reads.1.header_inside4 destination header
       legal
   rw [inv.cfgEq] at ttl
-  exact ⟨most, ⟨sa, source, fun none_ => ttl (UScalar.eq_of_val_eq none_), inv.sendSource4 from_, ⟨zero, loopback⟩, limit⟩, sized⟩
+  exact ⟨⟨sa, source, fun none_ => ttl (UScalar.eq_of_val_eq none_), inv.sendSource4 from_, ⟨zero, loopback⟩⟩,
+    most, inv.routed.receives4 (destination ▸ limit), sized⟩
 
 /-- The source of a send that gets a header inside the host is an address of the host itself. -/
 private theorem IpNativeUnifiedAt.source_self4
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (destination : rq.destination = .V4 da)
-    (header : Host.header_local (ipMem im) s.host rq = ok (.Now hd))
+    (header : Ip.header_inside (ipMem im) s rq = ok (.Now hd))
     (self : st.ToSelf c₀ s.host.now.val (RfcFormIpReading.ipAddrOf rq.destination)) :
     st.ToSelf c₀ s.host.now.val (RfcFormIpReading.ipAddrOf rq.source) := by
-  obtain ⟨_, _, -, -, -, own | all, -⟩ := atSt.inv.sender_reads.1.header_local4 destination header nofun
+  obtain ⟨_, _, -, -, -, own | all, -⟩ := atSt.inv.sender_reads.1.header_inside4 destination header nofun
   · obtain ⟨_, ran, same⟩ := atSt.routedAt.takes_itself rq.source
     exact ipAddrOf_eq _ ▸ same.mp (Library.ok_inj (ran.symm.trans own))
   · have single := atSt.routedAt.self_single4 (d := core.num.U32.from_be_bytes da) (by
@@ -97,11 +96,11 @@ private theorem IpNativeUnifiedAt.source_self4
 theorem IpNativeUnifiedAt.sends_inside4
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (quiet : EventTailFrom (IpEvQuiet True) l₀ l)
     (free : ∀ now f rest, was ≠ .sent now f rest) (within : callNow now = now) (here : s.host.now = now)
-    (destination : rq.destination = .V4 da) {most : U32} (may : MaySend4 c e4 r4 s rq (core.num.U32.from_be_bytes da) most)
-    (fits : rq.payload.val ≤ most.val)
+    (destination : rq.destination = .V4 da) (may : MaySend4 c e4 r4 s rq (core.num.U32.from_be_bytes da))
+    (fits : 20 + rq.payload.val ≤ receives4 (hostOf c e4 e6 st.groups4 st.groups6) st.q)
     (self : st.ToSelf c₀ now.val (RfcFormIpReading.ipAddrOf rq.destination)) (other : rq.protocol.val ≠ 1) {out : Slice U8}
     (length : out.length = 20 + rq.payload.val) :
-    ∃ host out' sent4 sent, (ipLayer im).wrap s now rq out = ok ({ s with host }, out') ∧ out'.length = out.length ∧
+    ∃ host out' sent4 sent, Host.wrap_inside (ipMem im) s.host now rq out = ok (host, out') ∧ out'.length = out.length ∧
       out'.val.drop 20 = out.val.drop 20 ∧
       WentInside sent now rq (out.val.drop 20) out'.val ∧ CameOn c₀ e4₀ g4 g6 six₀ l₀ l sent now ∧ host.now = now ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 { s with host } (l ++ sent)
@@ -111,27 +110,34 @@ theorem IpNativeUnifiedAt.sends_inside4
       Simple4 (wire out'.val) ∧ v4Protocol (wire out'.val) = rq.protocol.val ∧
       source4 (wire out'.val) = RfcFormIpReading.ipAddrOf rq.source ∧
       destination4 (wire out'.val) = RfcFormIpReading.ipAddrOf rq.destination := by
-  obtain ⟨sa, source, ttl, from_, ⟨zero, loopback⟩, limit⟩ := may
-  obtain ⟨host, out', dg, run, wrote⟩ := ipNativeRoutedInv_wrap4_written atSt.inv atSt.aged source destination ttl from_ zero
-    loopback limit fits now out length
-  obtain ⟨keep, mayForget, built⟩ := wrote.built
+  obtain ⟨sa, source, ttl, from_, zero, loopback⟩ := may
+  have short := atSt.inv.routed.receives4_le
+  obtain ⟨host, out', dg, run, wrote⟩ := ipNativeRoutedInv_wrap4_written (rq := wholeInside rq) atSt.inv atSt.aged
+    source destination ttl from_ zero
+    loopback (by change rq.payload.val ≤ _; omega) now out length
+  obtain ⟨_, -, built⟩ := wrote.built
+  replace built := built_inside built
+  have wraps : Host.wrap_inside (ipMem im) s.host now rq out = ok (host, out') := by
+    obtain ⟨_, is, ran⟩ := IpLayerTop.wrap_iff.mp run
+    cases is
+    exact wrap_inside_eq.trans ran
   have clock : host.now = now := UScalar.eq_of_val_eq (by
     rw [wrote.clock, here, show callTime now = (callNow now).val from (callNow_val now).symm, within, Nat.max_self])
-  rw [clock] at mayForget
   have inv := wrote.inv
   rw [clock, ← atSt.hostConfig_eq] at inv
   have step := inHost_send4 (now := now) (atSt.aged.trans (congrArg _ here)).le
     (senderOf_taking (clock := now) (rq := rq) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq atSt.inv.six.held
-      atSt.hostConfig_eq) self mayForget (by rw [atSt.hostConfig_eq]; rw [here] at built; exact built)
-    (by rw [atSt.hostConfig_eq]; rfl) (by rw [atSt.hostConfig_eq]; exact wrote.fits)
-    (by rw [atSt.hostConfig_eq]; exact wrote.hands _) (by rw [atSt.hostConfig_eq]; simp [hostOf, RfcFormIpReading.ipHostOf])
+      atSt.hostConfig_eq) self (by rw [atSt.hostConfig_eq]; rw [here] at built; exact built)
+    (by rw [atSt.hostConfig_eq]; rfl) (by rw [atSt.hostConfig_eq, wrote.total]; exact fits)
+    (by rw [atSt.hostConfig_eq]; exact wrote.hands _ fits) (by rw [atSt.hostConfig_eq]; simp [hostOf, RfcFormIpReading.ipHostOf])
   have ids := (wrote.ids (RfcFormIpReading.ipSendOf rq (wire (out.val.drop 20))) (RfcFormIpReading.ipAddrOf rq.destination)
     ⟨RfcFormIpReading.ipAddrOf rq.destination, wire out'.val, rq.tos.val⟩).of_key (c₀ := c₀) (by rw [atSt.cfgBase])
   rw [clock, ← atSt.hostConfig_eq] at ids
   have fitted := SameFitted.of ((wrap_reads StackDriven.ipMem_laws run).mono fun _ _ => Wrapped.fitted)
   have at_ := atSt.routedAt
   have fields := built.fields
-  have encodes : Ipv4Encodes dg (wire out'.val) := ((wrote.hands []).2 (dg, _) (.head _)).2.1
+  have encodes : Ipv4Encodes dg (wire out'.val) :=
+    ((wrote.hands (cfg := { hostOf c e4 e6 g4 g6 with mtu4 := _ }) [] le_rfl).2 (dg, _) (.head _)).2.1
   obtain ⟨plain, protocol, from_, to_⟩ := simple4_of_encodes encodes (by
     rw [fields.payload_eq]
     change _ = 20 + (wire (out.val.drop 20)).length
@@ -160,7 +166,7 @@ theorem IpNativeUnifiedAt.sends_inside4
       have old := atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside)
       ⟨old.stored, ⟨old.routes.gateway, old.routes.learned⟩, old.hops.left .of_q fun _ inside _ => inside⟩
   have time : callTime now = now.val := by rw [show callTime now = (callNow now).val from (callNow_val now).symm, within]
-  refine ⟨host, out', st.q.sent4 ++ [(now.val, (st.hostConfig c₀).mdl, dg)], _, run, wrote.length, wrote.payload,
+  refine ⟨host, out', st.q.sent4 ++ [(now.val, (st.hostConfig c₀).mdl, dg)], _, wraps, wrote.length, wrote.payload,
     ⟨_, _, _, by rw [time]; exact .head _, .inl ⟨dg, by rw [time]; rfl⟩⟩, ⟨tail, at_inHost, onTime, rfl⟩, clock, record, plain, protocol, ?_, ?_⟩
   · rw [from_, fields.src_eq]
     exact natBytes_addr4 _ fields.source_len
@@ -182,37 +188,36 @@ hands it back, that call returns too, and is on the record. -/
 theorem IpNativeUnifiedAt.crosses_inside4
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (quiet : EventTailFrom (IpEvQuiet True) l₀ l)
     (free : ∀ now f rest, was ≠ .sent now f rest) (within : callNow now = now) (ready : IpTurnReadyAt now s)
-    (destination : rq.destination = .V4 da) (header : Host.header_local (ipMem im) s.host rq = ok (.Now hd))
+    (destination : rq.destination = .V4 da) (header : Ip.header_inside (ipMem im) s rq = ok (.Now hd))
     (self : st.ToSelf c₀ s.host.now.val (RfcFormIpReading.ipAddrOf rq.destination)) (other : rq.protocol.val ≠ 1)
     (aims : ∀ b, st.ToSelf c₀ now.val (aimOf b) → but b) {out : Slice U8} (length : out.length = hd.requested.bytes.val) :
-    ∃ host out', (ipLayer im).wrap s now rq out = ok ({ s with host }, out') ∧ out'.length = out.length ∧
+    ∃ host out', Host.wrap_inside (ipMem im) s.host now rq out = ok (host, out') ∧ out'.length = out.length ∧
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       CrossesInside c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 st s l₀ l h now rq (out.val.drop hd.len.val) host out' but := by
   have there : callTime now = now.val := (callNow_val now).symm.trans (congrArg _ within)
   have behind := ready.ceiling.trans there.le
   have settled := fun routes => UScalar.eq_of_val_eq ((ready.settled routes).trans there)
-  have size := header_local_size header
+  have size := (header_inside_size header).1
   have twenty : hd.len.val = 20 := by
-    rcases size.family with ⟨_, _, _, _, is, -⟩ | ⟨_, _, six, -⟩
+    rcases size.family with ⟨_, _, _, _, is⟩ | ⟨_, _, six, -⟩
     · exact is
     · cases destination.symm.trans six
   rw [size.whole, twenty] at length
   rw [twenty]
   obtain ⟨q, owed, moved⟩ := atSt.at_clock quiet free behind (by rw [← within, callNow_val]; scalar_tac)
   obtain ⟨-, table, es, before, came⟩ := moved
-  obtain ⟨_, may, sized⟩ := atSt.inv.header_local4 destination header
-  obtain ⟨_, more, may⟩ := atSt.inv.maySend4_at behind settled may
+  obtain ⟨may, _, most, sized⟩ := atSt.inv.header_inside4 destination header
+  replace may := atSt.inv.maySend4_at settled may
+  have fits : 20 + rq.payload.val ≤ receives4 (hostOf c e4 e6 st.groups4 st.groups6) st.q := by have := sized.fits; omega
   obtain ⟨host, out', sent4, sent, wrote, same, body, went, came', clock, record, plain, protocol, from_, to_⟩ :=
-    before.sends_inside4 came.tail nofun within rfl destination may (sized.fits.trans more)
+    before.sends_inside4 came.tail nofun within rfl destination may
+        (fits.trans_eq (atSt.inv.routed.receives_same before.inv.routed rfl _).1.symm)
         (atSt.toSelf_at before table settled self) other length
-  have wraps : (ipLayer im).wrap s now rq out = ok ({ s with host }, out') := by
-    obtain ⟨_, is, ran⟩ := IpLayerTop.wrap_iff.mp wrote
-    cases is
-    exact IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_at_clock (by rwa [within]) rq out).symm.trans (by rwa [within])⟩
-  have head : HeadReady (ipMem im) now.val host := by
-    obtain ⟨_, is, ran⟩ := IpLayerTop.wrap_iff.mp wraps
-    cases is
-    exact (there ▸ ready.head).wrapped ran (congrArg _ clock).le
+  have ran : Host.wrap (ipMem im) s.host now (wholeInside rq) out = ok (host, out') :=
+    (IpLayerTop.host_wrap_at_clock (by rwa [within]) (wholeInside rq) out).symm.trans
+      (by rw [within]; exact wrap_of_inside wrote)
+  have wraps := wrap_inside_eq.trans ran
+  have head : HeadReady (ipMem im) now.val host := (there ▸ ready.head).wrapped ran (congrArg _ clock).le
   have own := atSt.toSelf_at record table settled self
   have back := atSt.toSelf_at record table settled (atSt.source_self4 destination header self)
   rw [← within, ← to_] at own

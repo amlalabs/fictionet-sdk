@@ -3,11 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_takes_local
-public import FictionetLayerIp.Groups.Ip_loopback
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Lookups
-public import FictionetStack.Groups.Stack_is_ip_medium
+public import FictionetStack.Groups.tx_Stack_turns_back_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,15 +48,7 @@ def tx.Stack.turns_back
   (address : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  let b ←
-    fictionet_layer_ip.Ip.loopback fictionet_layer_ipmemoryMemoryInst self.ip
-  let b1 ←
-    Stack.is_ip_medium fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst self
-  if b && b1
-  then ok false
-  else
-    fictionet_layer_ip.Host.takes_local fictionet_layer_ipmemoryMemoryInst
-      self.ip.host address
+  tx.Stack.turns_back_at fictionet_layer_linkmemoryMemoryInst
+    fictionet_layer_ipmemoryMemoryInst self address self.ip.host.now
 
 end fictionet_stack

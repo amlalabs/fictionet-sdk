@@ -44,14 +44,6 @@ def Udp.query
       else
         let a ← fictionet_core.Counted.addresses.Address.v6 self.source6
         _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.SrcAddr (some a))
-  | fictionet_interface_datagrams.Query.MaxSizes _ remote _ =>
-    match remote with
-    | fictionet_core.addresses.Address.V4 _ =>
-      _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.MaxSizes LENGTH4_MAX
-        self.size4_max)
-    | fictionet_core.addresses.Address.V6 _ =>
-      _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.MaxSizes LENGTH6_MAX
-        self.size6_max)
   | fictionet_interface_datagrams.Query.Advise positive local_address remote
     tos =>
     _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.Advise positive local_address

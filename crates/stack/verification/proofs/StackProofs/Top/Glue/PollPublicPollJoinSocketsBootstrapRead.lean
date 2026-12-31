@@ -15,11 +15,11 @@ variable {p : PublicProfile}
 
 /-- A step that writes nothing of either table. -/
 theorem PublicSynced.sameTables {before : p.State} {m : PublicModel p} {next : p.Sockets}
-    (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp) (udp : next.udp = before.sockets.udp) :
+    (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp) :
     PublicSynced p (before.withSockets next) m := by
   unfold PublicSynced
-  change next.tcp.host.device_mtu = _ ∧ PayloadsAt _ (udpSizes next.udp.udp)
-  rw [tcp, udp]; exact synced
+  change next.tcp.host.device_mtu = _
+  rw [tcp]; exact synced
 
 theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p.Sockets}
     (at_ : PublicPollAt p before m) (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp)
@@ -36,7 +36,7 @@ theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p
     · rw [udp]; exact ledger
     · rw [udp]; exact rooms
   crossed := at_.crossed
-  synced := .inl (synced.sameTables tcp udp)
+  synced := .inl (synced.sameTables tcp)
   linkLeft := at_.linkLeft
 
 theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p := by
@@ -50,7 +50,7 @@ theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p
   refine ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
     .of_none rfl rfl (refresh_ipv4_bootstrap_kept run) (.same (congrArg (·.host) fields.1)),
       .same rfl rfl rfl rfl (congrArg (·.host.micros) fields.1), at_.sameTables synced fields.1 fields.2,
-      synced.sameTables fields.1 fields.2, .same⟩
+      synced.sameTables fields.1, .same⟩
 
 #print axioms PublicPollAt.sameTables
 #print axioms public_bootstrap_read_law

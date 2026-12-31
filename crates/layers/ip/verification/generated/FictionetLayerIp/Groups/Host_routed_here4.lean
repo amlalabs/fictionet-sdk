@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,7 +36,7 @@ def Host.routed_here4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32) :
+  (destination : Std.U32) (now : Std.U64) :
   Result Bool
   := do
   let b ← v4.on_arrival_net memoryMemoryInst self destination
@@ -45,7 +45,7 @@ def Host.routed_here4
   else
     let i ← destination >>> 16#i32
     if i != 43518#u32
-    then v4.Host.any_ip_ours4 memoryMemoryInst self destination
+    then v4.Host.any_ip_ours4_at memoryMemoryInst self destination now
     else ok false
 
 end fictionet_layer_ip

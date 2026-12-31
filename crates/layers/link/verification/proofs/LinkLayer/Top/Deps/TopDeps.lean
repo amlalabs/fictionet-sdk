@@ -398,13 +398,12 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm)
         · rw [LinkEffect.retryAfterPop_ethernet lm.mem (popped := s3) inv2.medium rfl,
             ite_eq_left full, default_router_eq _ inv2.router_next.2, Std.bind_ok]
           exact retry
-        · refine ⟨[], _, hq2_up, ?_⟩
+        · refine ⟨_, hq2_up, ?_⟩
           rw [ite_eq_left ⟨inv2.bareIp_false, full_iff.mpr full⟩]
           exact ⟨selectedRouter_default inv2, rfl⟩
         · rwa [told]
-      · refine ⟨s3, q3, none, by rw [LinkEffect.retryAfterPop, ite_eq_right full], ⟨[], _, hq2_up, ?_⟩, inv3, rfl⟩
+      · refine ⟨s3, q3, none, by rw [LinkEffect.retryAfterPop, ite_eq_right full], ⟨_, hq2_up, ?_⟩, inv3, rfl⟩
         rw [ite_eq_right (fun h => full (full_iff.mp h.2))]
-        rfl
     let event := _root_.Link.Calls.Ev.up (readOwedUp item) selected
     have hrun_all := runs_append (runs_append start.runs hrun2) (runs_single step)
     have now4 : s4.now = s2.now := by rw [frame]

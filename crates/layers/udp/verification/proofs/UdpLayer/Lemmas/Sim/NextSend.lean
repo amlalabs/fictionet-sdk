@@ -83,28 +83,6 @@ theorem next_send_at (within : at_.val < n.val)
 theorem NextSend.first (next : NextSend mem c s.rows n g at_ sock es met pay m taken) : Udp.first mem s at_ = ok (some m) :=
   (first_effect mem s at_ (some m)).2 (.socket next.read (by rw [at_view _ _ _ _ next.queue.view, next.place]))
 
-/-- What `fits_family` refuses does not fit `rfc/udp`'s limit. -/
-theorem NextSend.not_fits (sim : Sim mem c s q ups n) (next : NextSend mem c s.rows n g at_ sock es met pay m taken)
-    (large : fits_family m.remote m.len s.size4_max s.size6_max = ok false) (ended : Bool) :
-    ¬ Udp.Host.SendFits (heldFacts (sendFactsOf c q.host.ports q.host.bootstrap taken.req) ended) taken.req := by
-  have send := next.send
-  obtain ⟨o, out⟩ := send.outbound
-  have inside : m.offset.val + m.len.val ≤ pay.val.length :=
-    UdpRing.layout_bounds next.queue.view.layout (UdpQueue.run m)
-      (List.mem_map_of_mem (List.mem_of_getElem? next.place))
-  have length : taken.req.data.length = m.len.val := by
-    rw [← send.data, octs_length, octetsOf, List.length_take, List.length_drop]; omega
-  have family : taken.req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
-    rw [← send.destination]; cases m.remote <;> rfl
-  have limit : (sendFactsOf c q.host.ports q.host.bootstrap taken.req).mmsS =
-      (match m.remote with | .V4 _ => s.size4_max.val | .V6 _ => s.size6_max.val) := by
-    show (if taken.req.destination.isV4 then c.z4.val else c.z6.val) = _
-    rw [family]
-    cases m.remote <;> simp [sim.config.size4_max, sim.config.size6_max]
-  have refused := not_fits_rfc m.remote m.len s.size4_max s.size6_max (by simp [large]) _ taken.req family length
-    send.no_options.1 (by rw [← out.src_port]; scalar_tac) (by rw [← send.dst_port]; scalar_tac) rfl rfl limit
-  cases ended <;> exact refused
-
 /-- A send from 0.0.0.0 whose permission no socket on its port holds any more
 may not go. -/
 private theorem NextSend.not_local (sim : Sim mem c s q ups n)
@@ -151,17 +129,16 @@ private theorem NextSend.not_local (sim : Sim mem c s q ups n)
   · simp [Udp.Host.InitializationSend, no_permission] at initializing
 
 /-- **How `pull` and `prepare` judge the datagram.** It can go; or `unsendable`
-finds its source gone or the datagram too large, and `rfc/udp` allows that
-refusal. It never waits for an address. -/
+finds its source gone, and `rfc/udp` allows that refusal. It never waits for an
+address. -/
 theorem NextSend.can_go (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n)
     (next : NextSend mem c s.rows n g at_ sock es met pay m taken) :
     ∃ can, CanGo mem s m can ∧
-      (can = true → fits_family m.remote m.len s.size4_max s.size6_max = ok true ∧
-        ∃ initializing, GoesFrom mem s n m m.local initializing ∧
-          unspecified_source mem m s.bootstrap = ok initializing) ∧
-      (can = false → ∃ notLocal, Verdict mem s at_ m false notLocal ∧
+      (can = true → ∃ initializing, GoesFrom mem s n m m.local initializing ∧
+        unspecified_source mem m s.bootstrap = ok initializing) ∧
+      (can = false → Verdict mem s at_ m false ∧
         Udp.Host.RefusalAllowed (heldFacts (sendFactsOf c q.host.ports q.host.bootstrap taken.req) taken.ended)
-          taken.req (udpSendRefusalOf (if notLocal then .SourceNotLocal else .DoesNotFit))) := by
+          taken.req .sourceNotLocal) := by
   have mode := sim.boot.mode
   have reads (i : Usize) : ∃ slot, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok slot :=
     let ⟨slot, _, access⟩ := rows.law.agree s.rows i
@@ -170,30 +147,23 @@ theorem NextSend.can_go (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocke
   have source : unspecified_source mem m s.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
     rw [← UdpLayerMemory.with_boot mem mode]
     exact unspecified_source_spec mem c.boot m s.bootstrap sim.bootstrapMode
-  obtain ⟨fits, judged, _⟩ := fits_family_ok m.remote m.len s.size4_max s.size6_max
   cases unspecified : unspecOf m.entry && acquiringOf c.boot with
   | true =>
     rw [unspecified] at source
-    obtain ⟨can, asked, goes⟩ : ∃ can, Udp.sendable_unspecified mem s m = ok can ∧
+    obtain ⟨can, asked, goes⟩ : ∃ can, Udp.boots mem s m = ok can ∧
         (can = true ↔ (bootOf m.entry && acquiringOf c.boot) = true ∧
-          BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m ∧
-          fits_family m.remote m.len s.size4_max s.size6_max = ok true) := by
+          BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m) := by
       rw [← UdpLayerMemory.with_boot mem mode]
-      exact sendable_unspecified_spec mem c.boot s sim.bootstrapMode m n sim.count reads
-    refine ⟨can, .acquiring source asked, fun yes => ?_, fun no => ⟨fits, .unspecified copied source judged, ?_⟩⟩
-    · obtain ⟨marked, held, small⟩ := goes.1 yes
-      simp only [Bool.and_eq_true] at marked
-      refine ⟨small, true, .inr ⟨rfl, rfl, marked.1, ?_, held⟩, source⟩
-      rw [mode]
-      cases boot : c.boot with
-      | Acquiring => rfl
-      | Off => rw [boot] at marked; cases marked.2
-    · cases fits with
-      | false => exact next.not_fits sim judged _
-      | true =>
-        refine next.not_local sim unspecified fun ⟨marked, held⟩ => ?_
-        rw [no] at goes
-        cases goes.2 ⟨marked, held, judged⟩
+      exact boots_spec mem c.boot s sim.bootstrapMode m n sim.count reads
+    refine ⟨can, .acquiring source asked, fun yes => ?_, fun no => ⟨.unspecified copied source,
+      next.not_local sim unspecified fun holds => Bool.false_ne_true (no.symm.trans (goes.2 holds))⟩⟩
+    obtain ⟨marked, held⟩ := goes.1 yes
+    simp only [Bool.and_eq_true] at marked
+    refine ⟨true, .inr ⟨rfl, rfl, marked.1, ?_, held⟩, source⟩
+    rw [mode]
+    cases boot : c.boot with
+    | Acquiring => rfl
+    | Off => rw [boot] at marked; cases marked.2
   | false =>
     rw [unspecified] at source
     obtain ⟨o, out⟩ := next.send.outbound
@@ -205,23 +175,13 @@ theorem NextSend.can_go (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocke
       · rw [out.entry, revoked.revoked, revoked.boot.acquiring] at unspecified
         cases unspecified
     obtain ⟨can, asked, goes⟩ := sendable_spec mem s m
-    refine ⟨can, .sourced source asked, fun yes => ⟨(goes.1 yes).2, false, .inl ⟨rfl, fun b is => ?_, ?_⟩, source⟩,
-      fun no => ?_⟩
+    obtain rfl : can = true := goes.2 (checked.held.symm.imp (fun other => by rw [out.entry, other.2]; rfl)
+      fun own => by rw [sim.config.source4, sim.config.source6]; exact own)
+    refine ⟨true, .sourced source asked, fun _ => ⟨false, .inl ⟨rfl, fun b is => ?_, ?_⟩, source⟩, nofun⟩
     · rw [← Library.ok_inj (mode.symm.trans is)]
       exact unspecified
     · rw [sim.config.source4, sim.config.source6]
       exact checked.resolved
-    · have large : fits_family m.remote m.len s.size4_max s.size6_max = ok false := by
-        cases fits with
-        | false => exact judged
-        | true =>
-          rw [no] at goes
-          refine (Bool.false_ne_true (goes.2 ⟨?_, judged⟩)).elim
-          rcases checked.held with own | other
-          · exact .inr (by rw [sim.config.source4, sim.config.source6]; exact own)
-          · exact .inl (by rw [out.entry, other.2]; rfl)
-      exact ⟨false, .specified copied source (held_source_false_of_unfit mem s m c.addrs sim.config.addresses large)
-        large, next.not_fits sim large _⟩
 
 /-- **Taking the datagram out of its queue**, whatever is chosen or owed to the
 application then. -/
@@ -259,8 +219,8 @@ theorem NextSend.refused
     (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n)
     (view : RowsWithSends mem c s q ups n g) (next : NextSend mem c s.rows n g at_ sock es met pay m taken)
-    {notLocal : Bool} (verdict : Verdict mem s at_ m false notLocal) :
-    ∃ s' sending new, Udp.unsendable mem s at_ = ok (answerOf at_ m false notLocal, s') ∧
+    (verdict : Verdict mem s at_ m false) :
+    ∃ s' sending new, Udp.unsendable mem s at_ = ok (answerOf at_ m false, s') ∧
       ConsumedSend mem c s s' q { q with sending } ups n g taken at_ sock.waiting.val sock new ∧
       Sim mem c s' { q with sending } ups n := by
   obtain ⟨back, tx, sending, write, drop, consumed, after⟩ := next.removed hM hP rows sim view s.turn s.chosen

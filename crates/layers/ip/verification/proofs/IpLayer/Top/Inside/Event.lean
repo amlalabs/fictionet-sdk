@@ -30,11 +30,11 @@ theorem inHost_step {ev : Whole.Ev} {taken : TakenAddress} {address : List UInt8
     (link : q.linkMtu6 = st.q.linkMtu6 := by rfl) :
     IpNativeRoutedStep c₀ st (.inHost now.val ev taken) { st with q } := by
   have arrives : sentTo ev = none := by cases ev <;> first | rfl | cases came
-  have same (cfg : HostConfig) : owedInside ev cfg = cfg := by cases ev <;> first | rfl | cases came
+  have same (cfg : HostConfig) : sizesInside ev st.q cfg = cfg := by cases ev <;> first | rfl | cases came
   refine ⟨aged, time, ⟨now, rfl, takes⟩, ⟨address, self, .inr ⟨came, by rwa [same]⟩⟩, st.q, q, [], ?_,
     by rw [same, same]; exact .of_taken step, (absurd arrives ·), ?_⟩
-  · cases ev <;> first | exact ⟨rfl, rfl⟩ | cases came
-  · rw [ite_eq_left arrives, List.append_nil, ← link]
+  · cases ev <;> first | exact ⟨(ite_eq_left arrives).symm, rfl⟩ | cases came
+  · simp only [ite_eq_left arrives, List.append_nil, ← link]
 
 /-- An address off the networks of the host is no broadcast address of them. -/
 theorem bcast4_off_net {e4 : List Cidr4} {d : U32} (unicast : unicastSource4 d = true) (off : onNet4 e4 d = false) :

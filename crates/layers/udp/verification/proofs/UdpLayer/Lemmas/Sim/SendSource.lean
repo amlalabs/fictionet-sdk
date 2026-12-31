@@ -114,7 +114,7 @@ queue either already holds an entry or has payload buffer shorter than `data`. -
 theorem queue_anywhere_loop_spec
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
-    (data : Slice U8) (n : Usize) :
+    (data : Slice U8) (allowed : LengthAllowed dst (Slice.len data)) (n : Usize) :
     ∀ (k : Nat) (at' : Usize) (t : R), n.val - at'.val = k → at'.val ≤ n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n →
       (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
@@ -185,7 +185,7 @@ theorem queue_anywhere_loop_spec
           refine ⟨fun i => by rw [hsame', hsame], fun i s hi1 hi2 hs => ?_⟩
           by_cases e : i = at'
           · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs
-            exact ⟨es, met, pay, { view := hv, full := hfull0 }⟩
+            exact ⟨es, met, pay, { view := hv, full := hfull0 allowed }⟩
           · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
             exact hfull' i s (by omega) hi2 (by rw [hsame]; exact hs)
       · have hwrit := hRows.law.write t at' s0 back hrm { s0 with tx := q' }

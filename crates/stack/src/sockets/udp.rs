@@ -3,8 +3,8 @@
 
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, Endpoint};
-use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult, length};
-use fictionet_interface_datagrams_with_ports::{FromUdp, SendRefusal as UdpRefusal};
+use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult};
+use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, QueueSizes, Udp};
 
 use super::{
@@ -219,7 +219,8 @@ pub enum UdpError {
     Icmp(IcmpMessage),
     /// The network itself did not send it, for example because the route went away after the
     /// send. For [`SendRefusal::TooLarge`], the number counts the 8 bytes of the UDP header.
-    /// (Linux: `EMSGSIZE`.)
+    /// (Linux: `EMSGSIZE`.) [`SendRefusal::Arguments`] also says that the address you sent it
+    /// from is no longer one of yours (RFC 1122 section 3.3.4.2).
     Refused(SendRefusal),
 }
 
@@ -590,28 +591,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         total
     }
 
-    /// The error a socket reads for a datagram to `destination` UDP dropped
-    /// unsent for `why`: what IP answers the same SEND, with the most octets
-    /// that go, zero when the link carries none of the destination's family.
-    const fn unsent_error(&self, why: UdpRefusal, destination: &Address) -> UdpError {
-        match why {
-            UdpRefusal::DoesNotFit => {
-                let (size, length_max) = match destination {
-                    Address::V4(_) => (self.udp.size4_max, fictionet_layer_udp::LENGTH4_MAX),
-                    Address::V6(_) => (self.udp.size6_max, fictionet_layer_udp::LENGTH6_MAX),
-                };
-                let most = if size < length_max { size } else { length_max };
-                UdpError::Refused(SendRefusal::TooLarge(length(most)))
-            }
-            UdpRefusal::SourceNotLocal
-            | UdpRefusal::NoSourceAddress
-            | UdpRefusal::FamilyMismatch
-            | UdpRefusal::PortNotSenders
-            | UdpRefusal::BufferFull
-            | UdpRefusal::OptionsUnsupported => UdpError::Refused(SendRefusal::Arguments),
-        }
-    }
-
     /// Takes UDP's next report, keeping a refusal of a datagram a socket
     /// queued as that socket's error; whether another pull is needed.
     #[inline]
@@ -625,13 +604,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 self.note_error(at, error_of(why));
                 true
             }
-            Pulled::Up(FromUdp::Unsent {
-                handle,
-                why,
-                destination,
-            }) => {
-                let error = self.unsent_error(why, &destination);
-                self.note_error(handle, error);
+            Pulled::Up(FromUdp::Unsent { handle, .. }) => {
+                self.note_error(handle, UdpError::Refused(SendRefusal::Arguments));
                 true
             }
             Pulled::Taken | Pulled::Up(_) => true,

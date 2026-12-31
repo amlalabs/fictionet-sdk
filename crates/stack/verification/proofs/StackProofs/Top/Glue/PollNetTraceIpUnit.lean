@@ -94,7 +94,7 @@ def ipCallUnit (call : IpCallAt im) : Option (fictionet_interface_datagrams.IpSe
     | .ok (.Now head, _) => some (request, room.val.drop head.len.val)
     | _ => none
   | .crosses request written =>
-    match (fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem im) call.before.host request).match with
+    match (fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) call.before request).match with
     | .ok (.Now head) => some (request, written.val.drop head.len.val)
     | _ => none
   | _ => none

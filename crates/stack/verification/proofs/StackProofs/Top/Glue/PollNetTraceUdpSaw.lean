@@ -39,7 +39,7 @@ theorem PublicCall.StepsSaw.udpRan {next : p.UdpTable} {call : PublicCall p befo
 theorem PublicCall.StepsSaw.udpStays {call : PublicCall p before (before.withUdp before.sockets.udp)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (named : call.UdpCallsOf model (.ran [] [])) (ip : call.IpSteps [] := by exact rfl) : call.StepsSaw model :=
-  .udpRan device reached named (fun _ here => nomatch here) reached.udp.carrier.table reached.udp.rooms ⟨rfl, rfl, rfl⟩
+  .udpRan device reached named (fun _ here => nomatch here) reached.udp.carrier.table reached.udp.rooms ⟨rfl, rfl⟩
     (fun q _ st => ⟨q, by simpa using st⟩) (ip := ip)
 
 /-- A successful push names the same datagram in the native receipt and the model step. -/

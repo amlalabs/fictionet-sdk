@@ -37,12 +37,11 @@ def sockets.udp.UdpSockets.pull_heads_loop
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   (now : Std.U64) (handed : Bool) :
   Result (Std.U32 × Clause0_Clause0_Rows × Std.Usize × Std.Usize × Std.U32
-    × Std.U128 × Clause0_Clause0_Addresses × Std.Usize × Std.Usize ×
-    (Option fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array
-    Std.U8 32#usize) × Std.U64 × Std.U64 ×
-    (fictionet_layer_udp.BootstrapMode UM) × (Option
-    fictionet_interface_datagrams.TooBig) × Clause0_Entries × Std.Usize ×
-    Std.Usize × Bool)
+    × Std.U128 × Clause0_Clause0_Addresses × (Option
+    fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array Std.U8
+    32#usize) × Std.U64 × Std.U64 × (fictionet_layer_udp.BootstrapMode UM)
+    × (Option fictionet_interface_datagrams.TooBig) × Clause0_Entries ×
+    Std.Usize × Std.Usize × Bool)
   := do
   let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
@@ -52,8 +51,7 @@ def sockets.udp.UdpSockets.pull_heads_loop
     then
       ok (self1.set, self1.udp.rows, self1.udp.turn, self1.udp.chosen,
         self1.udp.source4, self1.udp.source6, self1.udp.addresses,
-        self1.udp.size4_max, self1.udp.size6_max, self1.udp.send_error,
-        self1.udp.send_error_at, self1.udp.ephemeral_key,
+        self1.udp.send_error, self1.udp.send_error_at, self1.udp.ephemeral_key,
         self1.udp.ephemeral_binds, self1.udp.deferred_at, self1.udp.bootstrap,
         self1.udp.too_big, self1.entries, self1.count, self1.leaving, handed)
     else sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst self1 now handed
@@ -74,8 +72,8 @@ def sockets.udp.UdpSockets.pull_heads
     Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
     Clause0_Clause0_Addresses))
   := do
-  let (i, t, i1, i2, i3, i4, t1, i5, i6, o, i7, a, i8, i9, bm, o1, t2, i10,
-    i11, handed) ←
+  let (i, t, i1, i2, i3, i4, t1, o, i5, a, i6, i7, bm, o1, t2, i8, i9, handed)
+    ←
     sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst self now false
   ok (handed,
     {
@@ -88,19 +86,17 @@ def sockets.udp.UdpSockets.pull_heads
           source4 := i3,
           source6 := i4,
           addresses := t1,
-          size4_max := i5,
-          size6_max := i6,
           send_error := o,
-          send_error_at := i7,
+          send_error_at := i5,
           ephemeral_key := a,
-          ephemeral_binds := i8,
-          deferred_at := i9,
+          ephemeral_binds := i6,
+          deferred_at := i7,
           bootstrap := bm,
           too_big := o1
         },
       entries := t2,
-      count := i10,
-      leaving := i11
+      count := i8,
+      leaving := i9
     })
 
 end fictionet_stack

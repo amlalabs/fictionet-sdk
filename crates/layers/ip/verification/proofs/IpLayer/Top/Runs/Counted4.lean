@@ -84,14 +84,13 @@ theorem RoutedIds.counted {ev : IpNativeRoutedEv} (ids : RoutedIds c₀ st i ev 
       subst is
       rw [first]
       exact h.leaves waiting (by rw [List.drop_left]; exact takenStep_out_sent move.step) ids
-    · obtain ⟨same, none_⟩ := move.stays fun t f is => out ⟨t, f, is⟩
-      rw [routedDraws4_inHost fun t f is => out ⟨t, f, is⟩, draws4_next_plain (H' := st.hosts c₀) (q := st.q)
-        (q₁' := st'.q) (q' := { q with sent4 := st.q.sent4 ++ q.sent4 }) move.ordinary rfl rfl
+    · have ⟨same, none_⟩ := move.stays fun t f is => out ⟨t, f, is⟩
+      rw [routedDraws4_inHost fun t f is => out ⟨t, f, is⟩, draws4_next_plain (H' := st.hosts c₀)
+        (q := start.state st.q) (q₁' := st'.q) (q' := { q with sent4 := st.q.sent4 ++ q.sent4 }) move.ordinary same.symm rfl
         (by rw [is, none_, List.append_nil]) (by rw [is])]
       subst is
-      have one := move.step
-      rw [same] at one
-      exact counted_taken move.ordinary one places ids h
+      exact counted_taken move.ordinary move.step (by change List.Forall₂ _ start.owed _; rw [same]; exact places)
+        (by change i.Step _ _ _ (start.owed ≠ []) _ ev i'; rw [same]; exact ids) h
   | evolved ev =>
     replace step := step.1
     cases ev with

@@ -130,7 +130,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
     .unwrap()
 }
 
-fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
+fn udp(last: u8) -> Udp<Datagrams> {
     let config = UdpConfig { sockets: 1 };
     let row = Socket {
         port: 0,
@@ -146,8 +146,6 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
     let host = HostConfig {
         source4: v4(last),
         source6: v6(last),
-        size4_max: mtu - fictionet_layer_ip::HEADER4,
-        size6_max: mtu.saturating_sub(fictionet_layer_ip::HEADER6),
         ephemeral_key: [last; 32],
     };
     Udp::new(
@@ -196,7 +194,7 @@ impl Node {
         assert!(stack.configure(&addrs4, 1, &addrs6, 1, &Routing::NONE));
         let node = Self {
             stack,
-            up: egress::upper(tcp(last), udp(last, mtu), mtu as u32, 5000),
+            up: egress::upper(tcp(last), udp(last), mtu as u32, 5000),
         };
         node.own();
         node

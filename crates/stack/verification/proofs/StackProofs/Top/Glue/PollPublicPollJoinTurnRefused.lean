@@ -24,7 +24,7 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {T : U
 private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (ready : PublicTurnReady p before m)
     (clock : IpEgressClockReadyAt before.ifaceState.stack.last_now before.ifaceState.stack.ip) (control : Control)
     {rq : IpSend U32 Unit} {why}
-    (headed : fictionet_layer_ip.Host.header_local (ipMem p.ip) before.ifaceState.stack.ip.host rq = ok (.Never why))
+    (headed : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) before.ifaceState.stack.ip rq = ok (.Never why))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem before.ifaceState.stack rq.destination = ok true) :
     Unlessoned ipLessonCall ipLessonAnswer
         (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m before.ifaceState.stack.last_now)

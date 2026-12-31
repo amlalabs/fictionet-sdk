@@ -267,7 +267,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       let q2 : _root_.Link.Calls.State :=
         { q1 with nd := { q1.nd with owedUp := (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val s2.owed_up.val.length).map readOwedUp } }
       have hstep_up : _root_.Link.Calls.Step c q1 (.up (readOwedUp item) none) q2 :=
-        ⟨[], (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val s2.owed_up.val.length).map readOwedUp,
+        ⟨(ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val s2.owed_up.val.length).map readOwedUp,
           by rw [inv1.owed_up_eq, hring_cons]; rfl, by simp [inv1.bareIp_true, q2]⟩
       have inv2 : BareIpInv c s2 q2 :=
         (LinkBareIpFrame.inv_frame inv1 [.owedUpStart, .owedUpLen] [.ndOwedUp]

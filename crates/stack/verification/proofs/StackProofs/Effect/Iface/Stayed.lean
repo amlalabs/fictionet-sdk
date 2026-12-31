@@ -30,7 +30,7 @@ inductive TcpStayed (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMe
   | mk {unit} {host : fictionet_layer_tcp.Tcp TM B G C O} {header} {total : Usize}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host self.stack.last_now = ok (some unit, host))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) self.stack.ip.host unit.requested = ok (.Now header))
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok (.Now header))
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (size : header.len + unit.len = ok total)
       (back : TurnBackTcp tcp udp { self with stack := { self.stack with turn := .First } }
@@ -45,7 +45,7 @@ inductive UdpStayed (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMe
   | mk {unit} {host : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {header} {total : Usize}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp self.stack.last_now = ok (some unit, host))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) self.stack.ip.host unit.requested = ok (.Now header))
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok (.Now header))
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (size : header.len + unit.len = ok total)
       (back : TurnBackUdp tcp udp { self with stack := { self.stack with turn := .Second } }
@@ -60,7 +60,7 @@ inductive TcpUnheaded (tcp : sockets.TcpMemory TM TE B G C O)
   | waits {unit} {host kept : fictionet_layer_tcp.Tcp TM B G C O} {ip}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host self.stack.last_now = ok (some unit, host))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) self.stack.ip.host unit.requested = ok .Later)
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok .Later)
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want (ipMem im)
         self.stack.ip self.stack.last_now unit.requested = ok ip)
@@ -71,7 +71,7 @@ inductive TcpUnheaded (tcp : sockets.TcpMemory TM TE B G C O)
   | refused {unit} {host told : fictionet_layer_tcp.Tcp TM B G C O} {why}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host self.stack.last_now = ok (some unit, host))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) self.stack.ip.host unit.requested = ok (.Never why))
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok (.Never why))
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
         tcp.fictionet_layer_tcpmemoryMemoryInst host self.stack.last_now why = ok told) :
@@ -86,7 +86,7 @@ inductive UdpUnheaded (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addres
   | waits {unit} {host kept : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {ip}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp self.stack.last_now = ok (some unit, host))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) self.stack.ip.host unit.requested = ok .Later)
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok .Later)
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want (ipMem im)
         self.stack.ip self.stack.last_now unit.requested = ok ip)
@@ -97,7 +97,7 @@ inductive UdpUnheaded (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addres
   | refused {unit} {host told : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {why}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp self.stack.last_now = ok (some unit, host))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) self.stack.ip.host unit.requested = ok (.Never why))
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok (.Never why))
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
         udp.fictionet_layer_udpmemoryMemoryInst host self.stack.last_now why = ok told) :

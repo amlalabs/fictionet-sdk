@@ -39,7 +39,7 @@ theorem Program.after_heard (on : (ofListener step.call || onListener step.call)
     rintro d ⟨_, _, _, _, _, _, _, _, _, _, _, came, _⟩
     rw [read] at came
     cases came
-  have udp h : ((g.port h).bind fun at_ => (errorsOn s.mtu.val at_.1 (passedIn more.udpLog)).getLast?).orElse
+  have udp h : ((g.port h).bind fun at_ => (errorsOn at_.1 (passedIn more.udpLog)).getLast?).orElse
       (fun _ => g.udpError h) = g.udpError h := by
     rw [quiet]
     cases g.port h <;> rfl

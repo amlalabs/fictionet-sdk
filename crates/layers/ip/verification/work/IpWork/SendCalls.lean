@@ -16,6 +16,10 @@ import FictionetLayerIpCounted.id4_Identifications_take
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import FictionetLayerIpCounted.wrap6
 import IpLayer.Effect.Constants
+import FictionetLayerIpCounted.Host_takes_local_at
+import FictionetLayerIpCounted.Host_header4_out
+import FictionetLayerIpCounted.Ip_header_inside
+import IpWork.ConstantCalls
 
 /-! # Work of outbound call composition -/
 
@@ -24,7 +28,9 @@ open Aeneas Aeneas.Std Result Counted
 counted_work fictionet_layer_ip.Counted.id4.Identifications.take
 counted_work fictionet_layer_ip.Counted.Host.header4
 counted_work fictionet_layer_ip.Counted.Host.routed_here4
+counted_work fictionet_layer_ip.Counted.Host.takes_local_at
 counted_work fictionet_layer_ip.Counted.Host.takes_local
+counted_work fictionet_layer_ip.Counted.Host.header4_out
 counted_work fictionet_layer_ip.Counted.Host.header_any_ip4
 namespace fictionet_layer_ip.Counted
 
@@ -60,25 +66,26 @@ variable {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _
   (send : fictionet_interface_datagrams.IpSend U32 Unit)
 
 private theorem Host.decide_header.work_elsewhere :
-    Bounded (Host.decide_header memoryMemoryInst self send false)
+    Bounded (Host.decide_header memoryMemoryInst self send none)
       (100 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
         self.routes4_len.val + self.routes6_len.val)) := by
   cases h : send.hop_limit <;> unfold Host.decide_header <;>
-    simp only [h, Bool.false_eq_true, ↓reduceIte] <;> bound_done_split
+    simp only [h, core.option.Option.is_some] <;> bound_done_split
 
-private theorem Host.decide_header.work_inside :
-    Bounded (Host.decide_header memoryMemoryInst self send true)
+private theorem Host.decide_header.work_inside (most : U32) :
+    Bounded (Host.decide_header memoryMemoryInst self send (some most))
       (100 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
         self.routes4_len.val + self.routes6_len.val)) := by
-  cases h : send.hop_limit <;> unfold Host.decide_header <;> simp only [h, ↓reduceIte] <;> bound_done_split
+  cases h : send.hop_limit <;> unfold Host.decide_header <;>
+    simp only [h, core.option.Option.is_some] <;> bound_done_split
 
-theorem Host.decide_header.work («local» : Bool) :
-    Bounded (Host.decide_header memoryMemoryInst self send «local»)
+theorem Host.decide_header.work (inside : Option U32) :
+    Bounded (Host.decide_header memoryMemoryInst self send inside)
       (100 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
         self.routes4_len.val + self.routes6_len.val)) := by
-  cases «local»
-  · exact work_elsewhere memoryMemoryInst self send
-  · exact work_inside memoryMemoryInst self send
+  cases inside with
+  | none => exact work_elsewhere memoryMemoryInst self send
+  | some most => exact work_inside memoryMemoryInst self send most
 
 end
 
@@ -86,6 +93,18 @@ end fictionet_layer_ip.Counted
 counted_work fictionet_layer_ip.Counted.Host.header_for
 counted_work fictionet_layer_ip.Counted.Host.header_local
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+
+theorem fictionet_layer_ip.Counted.Ip.header_inside.work
+  {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}
+  (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+  (self : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+    Bounded (header_inside mem self send)
+      (102 + max max_sizes4.cost max_sizes6.cost + 205 + 20 * (self.host.v4_len.val + self.host.v6_len.val +
+        self.host.routes4_len.val + self.host.routes6_len.val)) := by
+  obtain ⟨source, destination⟩ := send
+  unfold header_inside
+  bound_walk_split <;> bound_le
+
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
 counted_work fictionet_layer_ip.Counted.wrap6
 

@@ -17,13 +17,13 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
   {config : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD} {s : Udp X M P R AD}
 
-/-- The host `Udp::new` made is the fresh host on its own rows and the addresses given, with the sizes, the key
+/-- The host `Udp::new` made is the fresh host on its own rows and the addresses given, with the key
 and the IPv6 source given, and the memory's bootstrap mode. Its IPv4 source is the one given, or with none given
 the first address held that is not zero. -/
 theorem udp_new_host (made : Udp.new mem config host arenas = ok (some s)) :
     ∃ (boot : Bootstrap) (lists : UdpEffect.AddressLists), mem.BOOTSTRAP = ok boot ∧
       UdpEffect.ReadsAs mem.AddressListInst arenas.addresses lists ∧
-      s = UdpBuild.udp s.rows arenas.addresses host.size4_max host.size6_max
+      s = UdpBuild.udp s.rows arenas.addresses
         (source4 := if host.source4 ≠ 0#u32 then host.source4 else (lists.v4.val.find? (· ≠ 0#u32)).getD 0#u32)
         (source6 := host.source6) (ephemeral_key := host.ephemeral_key)
         (bootstrap := UdpBuild.bootstrapMode boot) := by

@@ -30,7 +30,7 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
     core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError → Prop
   /-- The layer has no row there. -/
   | noRow {limits : Usize × Usize}
-      (found : sockets.udp_calls.limits_to lm.mem im.mem st mode to_.remote.address = ok limits)
+      (found : sockets.udp_calls.limits_to lm.mem im.mem st mode to_.remote.address len = ok limits)
       (missing : (rowsOf udp).row table.udp.rows slot = ok none) :
       UdpEndsNow udp table st slot mode to_ len (.Err .InvalidHandle)
   /-- The addresses, the ports or the size are refused. -/
@@ -55,9 +55,10 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpS
   {im : IpMemory} {st : stackOn! lm im} {slot : Usize} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo} {len : Usize}
   {answer : core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError}
 
-/-- A socket that does not ask for `Do` is judged under the interface's own sizes. -/
+/-- A datagram that the interface sends whole, of a socket that does not ask for `Do`, is judged under the interface's own sizes. -/
 theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × SourceCheck}
-    (other : mode ≠ .Do) (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
+    (other : mode ≠ .Do) (short : len ≤ familyPart to_.remote.address (udpLimits st))
+    (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
     (found : udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -68,7 +69,7 @@ theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × Sou
     (named : ends.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true)
     (reaches : Stack.reaches lm.mem im.mem st ends.1 to_.remote.address = ok true) :
     UdpEndsNow udp table st slot mode to_ len (.Ok ends) :=
-  .taken read (by rw [udpSendEnds, limits_to_of_not_do st other, Std.bind_ok]; exact found)
+  .taken read (by rw [udpSendEnds, limits_to_of_not_do st other short, Std.bind_ok]; exact found)
     (udpMayGo_of_reaches named holds reaches)
 
 /-- The entries are not read. -/

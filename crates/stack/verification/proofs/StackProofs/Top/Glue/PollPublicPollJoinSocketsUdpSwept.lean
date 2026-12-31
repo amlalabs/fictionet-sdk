@@ -22,17 +22,13 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem}
   {tells : Nat → Nat → Prop}
 
-/-- Other queues are no settings. -/
-theorem UdpRefits.sizes_written (refits : UdpRefits tells run items) (mtu : Nat) : SizesWritten mtu run :=
-  .none (List.filterMap_eq_nil_iff.mpr fun e here => by obtain rfl | ⟨_, _, rfl⟩ := refits.run e here <;> rfl)
-
 /-- The entry of a socket stays when rows that no handle names are reused. -/
 theorem _root_.StackEffect.UdpTableReused.errors {table next : p.UdpTable} (reused : UdpTableReused p.udp table next)
-    (refits : UdpRefits tells run items) (mtu : Nat) :
-    UdpErrorsKept mtu table next (items.map PublicUdpHistoryItem.layerEvent) := fun old read => by
+    (refits : UdpRefits tells run items) :
+    UdpErrorsKept table next (items.map PublicUdpHistoryItem.layerEvent) := fun old read => by
   obtain ⟨new, readNew, each⟩ := reused.entries old read
   refine ⟨new, readNew, fun slot e here named => ?_⟩
-  have silent : StackAccept.errorsOn mtu slot (items.map PublicUdpHistoryItem.layerEvent) = [] :=
+  have silent : StackAccept.errorsOn slot (items.map PublicUdpHistoryItem.layerEvent) = [] :=
     List.filterMap_eq_nil_iff.mpr fun item here => by
       obtain ⟨asked, there, rfl⟩ := List.mem_map.mp here
       obtain ⟨_, _, _, rfl⟩ | rfl := refits.items asked there <;> rfl
@@ -63,12 +59,12 @@ theorem public_udp_swept {next : p.UdpTable} (swept : StackEffect.UdpSwept p.udp
     exacts [.inl ⟨gives, _, rfl⟩, .inr rfl]
   have on := since.items run items (udpRan_host_items_cross refits.host _)
     (UdpEndsRead.quiet (ended := []) (crossed := []) .nil fun item here => by obtain ⟨-, _, rfl⟩ | rfl := events item here <;> rfl)
-    (by rw [fields]; exact ⟨rfl, rfl⟩) st
-    (fun item here => by obtain ⟨gives, _, is⟩ | is := events _ (List.mem_map_of_mem here) <;> simp [UdpUserEvent, *]) (refits.sizes_written _)
-  exact (at_.udpStep (synced.withUdp (by rw [fields]))
+    (fun why here => by obtain ⟨_, _, _, no⟩ | no := refits.items _ here <;> cases no) (by rw [fields]; exact ⟨rfl, rfl⟩) st
+    (fun item here => by obtain ⟨gives, _, is⟩ | is := events _ (List.mem_map_of_mem here) <;> simp [UdpUserEvent, *])
+  exact (at_.udpStep (next := next) synced
     (fun item here => by obtain ⟨-, _, rfl⟩ | rfl := events item here <;> trivial) on rfl table
     (at_.udp.rooms.added p.storage.udpEntries reused.added)
     (Or.rec id fun ⟨t, here, other⟩ => by obtain ⟨-, _, is⟩ | is := events _ here <;> cases is; exact absurd rfl other)
-    (reused.errors refits _)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.link⟩
+    (reused.errors refits)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.link⟩
 
 end StackGlue.Poll

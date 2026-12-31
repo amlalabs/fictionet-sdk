@@ -24,10 +24,10 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.udpRows)
     (rooms : UdpRoomsMade p.udp next)
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items ∧ t ≠ .answer (.inl (.inr (.refitted true)))) → told)
-    (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
+    (errors : UdpErrorsKept before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicBookStill model last ∧ PublicTransportsLogged model last [] [] ordinary log) := by
-  obtain ⟨_, logged, noSend, crossing, ledger, owes, written, lookups, st, ordinals, ledgerKept, noUdpCall⟩ := since
+  obtain ⟨_, logged, noSend, crossing, ledger, longTold, owes, written, lookups, st, ordinals, ledgerKept, noUdpCall⟩ := since
   have shown : PublicObservation.udps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = log := by
     simp [PublicObservation.udps, List.filterMap_map]
@@ -62,7 +62,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
   · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
   · have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.udpRows
         { before.sockets with udp := next } := ⟨lookups, q, tagged, st⟩
-    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms,
+    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes, longTold⟩, rooms,
       ledgerKept.order at_.udp.order⟩
   · obtain ⟨lower, ip, tcp, _, stays, crossed, H, old, before_, linked, merge, answered⟩ := at_.crossed
     refine ⟨lower, ip, tcp, st.kept.toKept, stays, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_,
@@ -76,7 +76,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     · intro b here; rw [(above_only_below above).1] at here; cases here
     · exact (above_only_below above).2
 
-/-- The same where the transports hold what the interface's MTU gives: they still do. -/
+/-- The same where TCP holds the interface's device MTU: it still does. -/
 theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withUdp next) model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
     {history : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
@@ -86,7 +86,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.udpRows)
     (rooms : UdpRoomsMade p.udp next)
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items ∧ t ≠ .answer (.inl (.inr (.refitted true)))) → told)
-    (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
+    (errors : UdpErrorsKept before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last [] [] ordinary log) :=

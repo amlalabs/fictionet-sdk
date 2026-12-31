@@ -66,6 +66,7 @@ public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Queue_rebase_loop
 public import FictionetLayerUdp.Groups.Queue_wrap_runs
 public import FictionetLayerUdp.Groups.Queue_move_down_loop
+public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.Queue_shorten_last
@@ -145,8 +146,6 @@ public import FictionetLayerUdp.Groups.from_remote
 public import FictionetLayerUdp.Groups.source_ok
 public import FictionetLayerUdp.Groups.bootstrap_send
 public import FictionetLayerUdp.Groups.unspecified_source
-public import FictionetLayerUdp.Groups.fits
-public import FictionetLayerUdp.Groups.fits_family
 public import FictionetLayerUdp.Groups.matches_remote
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_find_loop
@@ -169,10 +168,8 @@ public import FictionetLayerUdp.Groups.Udp_first_copy
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_queued_is_sendable
 public import FictionetLayerUdp.Groups.Udp_boots
-public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
 public import FictionetLayerUdp.Groups.Udp_prepare_unspecified
 public import FictionetLayerUdp.Groups.Udp_first_boots
-public import FictionetLayerUdp.Groups.Udp_set_sizes
 public import FictionetLayerUdp.Groups.Udp_held_source
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_unsendable

@@ -150,11 +150,12 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
-  | inHost =>
+  | inHost _ ev =>
     obtain ⟨_, _, one, rfl⟩ := h1.inside; obtain ⟨_, _, two, rfl⟩ := h2.inside
     have det := ipEvolved_takenStep_det
-      (congrArg (fun cfg => owedInside _ (insideHost (hostConfigTaking cfg _)))
-        (ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4 hqg))
+      (fun reads => by
+        rw [show s1.hostConfig c₀ = s2.hostConfig c₀ from ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4 hqg]
+        cases ev <;> first | rfl | exact absurd reads (by simp [IpLayerRuns.TouchesReasm]))
       (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) (by exact hsi) (by exact hlb) (by exact hto4)
       (by exact hqg) one.step two.step
     exact ⟨hgw, he4, hr4, hr6, det⟩

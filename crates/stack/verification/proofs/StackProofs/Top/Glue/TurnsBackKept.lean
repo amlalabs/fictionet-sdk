@@ -30,8 +30,7 @@ theorem turns_back_kept {c₁ e4₁ g4₁ g6₁ six₁ ctor₁ l h l' h'}
   obtain ⟨w, new, kept⟩ := hops v old
   have loopback : b.ip.host.config.loopback = a.ip.host.config.loopback := by
     rw [← new.config, ← old.config, show w.toIpAdmissionView = _ from kept]
-  unfold tx.Stack.turns_back fictionet_layer_ip.Ip.loopback
-  simp only [StackEffect.is_ip_medium_eq, loopback, medium,
+  simp only [StackEffect.Tx.turns_back_eq, StackEffect.is_ip_medium_eq, loopback, medium,
     takes_local_kept (oldAt.inv.routed.admission_reads old) (newAt.inv.routed.admission_reads new) old new oldTime.2
       (clock ▸ newTime.2) kept address]
 

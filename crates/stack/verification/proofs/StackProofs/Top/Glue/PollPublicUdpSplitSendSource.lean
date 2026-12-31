@@ -96,20 +96,31 @@ private theorem ends_of_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {li
         | cases Library.ok_inj found
 
 /-- Every datagram `send_room` and `send_slice` take is from a bound port to a port that
-is not zero, within the size for its family, and its source is one of three: the source of
+is not zero, within what the Length field of its family allows, and its source is one of three: the source of
 the send with the source `sourced` answers, the host's own when none was named. -/
 theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : _root_.Ip.Calls.IpMemory}
     {st : stackOn! lm im} {row : Socket U P}
     {to_ : sockets.udp.UdpTo} {len : Usize} {loc : addresses.Address} {check : SourceCheck}
     (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, check))) :
     row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ udpSameFamily loc to_.remote.address ∧
-      len ≤ (match (generalizing := false) to_.remote.address with | .V4 _ => (udpLimits st).1 | .V6 _ => (udpLimits st).2) ∧
+      len ≤ (match (generalizing := false) to_.remote.address with | .V4 _ => udpMost.1 | .V6 _ => udpMost.2) ∧
       ∃ given, UdpSourced st row.address row.bootstrap to_ given ∧
         UdpRoomSource udp (table.udp.source4, table.udp.source6) row given loc check := by
   obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv found
   obtain ⟨port, remotePort, family, size, source⟩ := ends_of_source ends
   rw [sourced.remote] at remotePort family size
   exact ⟨port, remotePort, family, size, given, sourced, source⟩
+
+/-- And it is no longer than the Length fields can say. -/
+theorem udpSplitEnds_allowed {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}
+    {st : stackOn! lm im} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
+    {ends : addresses.Address × SourceCheck} (found : udpSplitEnds udp table st row to_ len = ok (.Ok ends)) :
+    UdpLayerRfc.LengthAllowed to_.remote.address len := by
+  obtain ⟨_, _, _, size, _⟩ := udpSplitEnds_source found
+  have most := udpMost_val
+  unfold UdpLayerRfc.LengthAllowed
+  cases is : to_.remote.address <;> rw [is] at size <;>
+    simp [UdpLayerRfc.toAddress, Udp.Host.Address.isV4, Udp.Host.lengthLimit, Udp.headerLen] <;> scalar_tac
 
 /-- And it goes to a remote that a datagram may go to. -/
 theorem udpSplitEnds_remote {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}

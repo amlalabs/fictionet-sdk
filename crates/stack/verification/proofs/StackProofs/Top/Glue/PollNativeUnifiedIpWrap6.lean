@@ -55,7 +55,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop hd.len.val))) [frame] .sent)
       st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)
-  have wrapStep' : IpNativeRoutedStep c₀ st ev afterWrap := wrapStep
+  have wrapStep' : JudgedStep c₀ st ev afterWrap := wrapStep
   have forward : q₁.aged ≤ s'.host.now.val := by
     change st.q.aged ≤ s'.host.now.val
     rw [atSt.aged, clock]
@@ -67,7 +67,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     refine ⟨(IpEvolvedStep.normal id q₂ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [atSt.hostConfig_eq]
-  have localRun := (CountedRun.one (c₀ := c₀) wrapStep' (.silent rfl
+  have localRun := (CountedRun.one (c₀ := c₀) wrapStep'.1 (.silent rfl
     (IpLayerId4.hostIds_idle ident (by rw [clock]; exact Nat.le_max_right _ _)))).snoc
     (i' := IpLayerId4.hostIds s'.host) ageStep (.still rfl)
   have eff : s'.host.now.val = r.clock l now := by
@@ -98,7 +98,9 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
   have reached := atSt.of_unjudged_suffix localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
-    (crosses := by simp [xs])
+    (about := .inr ⟨.snoc (.snoc (log := []) (.nil rfl) wrapStep') (judgedStep_plain ageStep (by rintro _ ⟨⟩; rfl)),
+      by simp [HandsNoneBack, ev, ageEv, ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps]⟩)
+    (passes := (·.append (by simp [xs])))
   exact ⟨s', out', es, actual, wroteLen, suffix, fresh, rfl,
     ⟨⟨c, e4, e6, r4, r6, _, reached⟩,
       htail.append (fun e he => by

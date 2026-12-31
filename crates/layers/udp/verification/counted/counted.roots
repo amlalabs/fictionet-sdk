@@ -19,4 +19,3 @@ fictionet_layer_udp.Udp.check_sources
 fictionet_layer_udp.Udp.end_bootstrap
 fictionet_layer_udp.Udp.new
 fictionet_layer_udp.Udp.permit_bootstrap
-fictionet_layer_udp.Udp.set_sizes

@@ -78,7 +78,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
       r0.address = none ∧ r1.address = none ∧ r0.tx.len = 0#usize ∧ r1.tx.len = 0#usize := by
     rw [hUdpRows]
     exact ⟨_, _, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨checked, gen, run, _, genCall, _⟩ := bare_ip_loopback_sync_pair ifc ss r0 r1 _ _ hQuiet.sourcesEq hQuiet.sizesEq
+  obtain ⟨checked, gen, run, _, genCall, _⟩ := bare_ip_loopback_sync_pair ifc ss r0 r1 _ _ hQuiet.sourcesEq
     rows hTcpDef hUdpDef (tcp_loopback_has_aux_flag_false_of_clear _ hCfgClear)
     (bare_ip_loopback_check_empty_send r0 _ addr0 tx0) (bare_ip_loopback_check_empty_send r1 _ addr1 tx1)
   obtain rfl := Library.ok_inj ((tcp_loopback_aux_gen_set_false_of_clear _ hQuiet.configGenNoAux).symm.trans genCall)

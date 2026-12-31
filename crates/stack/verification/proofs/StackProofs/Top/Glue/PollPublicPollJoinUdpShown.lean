@@ -64,17 +64,15 @@ private theorem ttl_injective : Function.Injective fun t : U8 => (⟨t.bv⟩ : U
   rintro ⟨a⟩ ⟨b⟩ same_
   exact congrArg UScalar.mk (congrArg UInt8.toBitVec same_)
 
-/-- An ordinary packet. -/
-theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}
+/-- The SEND of an ordinary packet asks for the datagram it holds. -/
+theorem ordinary_asked {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {packet : Udp.Host.PendingSend}
     {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem u n unit)
     (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs out unit)
     {send : PublicUdpSend} {slot : Usize} {pos : Nat}
-    (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) {wire : List U8}
-    (octets : Udp.Encodes { addrs := addrs } (udpDatagramOf packet) (octs wire)) :
-    UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
+    (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) : send.Asked unit.requested := by
   obtain ⟨_, request, source, check, nonzero⟩ := held
   obtain ⟨_, payload, receiver⟩ := ready.request
   obtain ⟨_, _, _, _, _, next, entry⟩ := selected.entry
@@ -102,7 +100,7 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
   rw [request] at ttl df tos
   have off : unit.requested.initializing = false := (congrArg (·.initializing) is_).trans plain
   have source_ : unit.requested.source = send.source := (congrArg (·.source) is_).trans (from_local.trans local_)
-  refine .sent {
+  exact {
     destination := (congrArg (·.destination) is_).trans (toAddress_inj (entry.destination.trans (by rw [request]; rfl)))
     source := fun _ => source_
     permitted := by rw [off, check]; exact ⟨fun no => (nomatch no), fun no => (nomatch no)⟩
@@ -113,9 +111,22 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
     hop := (congrArg (·.hop_limit) is_).trans (Option.map_injective ttl_injective ttl)
     df := (congrArg (·.df_mode) is_).trans (udpDfMode_injective df)
     payload := by rw [payload, selected.len, request]; exact congrArg _ (List.length_map _)
-    receiver } selected.sameIp ?_
+    receiver }
+
+/-- An ordinary packet. -/
+theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}
+    {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
+    {packet : Udp.Host.PendingSend}
+    {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem u n unit)
+    (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs out unit)
+    {send : PublicUdpSend} {slot : Usize} {pos : Nat}
+    (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) {wire : List U8}
+    (octets : Udp.Encodes { addrs := addrs } (udpDatagramOf packet) (octs wire)) :
+    UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
+  refine .sent (ordinary_asked ready selected held) selected.sameIp ?_
   unfold udpDatagramOf at octets
-  rw [request] at octets
+  rw [held.2.1] at octets
   exact octets
 
 #print axioms PublicSourceEntry.asked_send

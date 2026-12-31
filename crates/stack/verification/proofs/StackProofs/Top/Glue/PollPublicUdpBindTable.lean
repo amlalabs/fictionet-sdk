@@ -20,7 +20,7 @@ variable {p : PublicProfile} {before : p.State} {read : p.Iface} {copied : p.Udp
 /-- `copied` is UDP's table with the settings of `read`, the interface with IP's addresses read again. -/
 def UdpBindTable (before : p.State) (read : p.Iface) (copied : p.UdpTable) : Prop :=
   StackEffect.AddressesReread before.ifaceState read ∧
-    iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp read before.sockets.udp read.stack.sources read.stack.addresses = ok copied
+    iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp before.sockets.udp read.stack.sources read.stack.addresses = ok copied
 
 /-- There is one such table. -/
 theorem UdpBindTable.unique {read' : p.Iface} {copied' : p.UdpTable} (one : UdpBindTable before read copied)

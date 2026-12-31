@@ -57,7 +57,7 @@ theorem PublicReached.udpFacade (reached : PublicReached p before model) {next :
     · simpa only [layer] using sends
     · simpa only [layer] using ledger
   crossed := reached.crossed
-  synced := reached.synced.imp_left (·.withUdp (congrArg udpSizes layer))
+  synced := reached.synced
   linkLeft := reached.linkLeft
 
 /-- A call that leaves the stack, the clock and the device MTU. The routes the interface shows may change. -/

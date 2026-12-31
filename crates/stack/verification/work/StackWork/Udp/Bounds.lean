@@ -14,9 +14,6 @@ def unblockedBound (n : Nat) : Nat := 2 * n + 3
 /-- `wake`: up to two scans of the rows. -/
 def wakeBound (n : Nat) : Nat := 4 * n + 5
 
-/-- `set_sizes`: the two sizes stored. -/
-def setSizesBound : Nat := 1
-
 /-- `deferred`: a fixed number of steps. -/
 def deferredBound : Nat := 4
 

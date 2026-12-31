@@ -65,7 +65,7 @@ theorem PublicPollAt.tcp_rel {state : p.State} {m : PublicModel p} (at_ : Public
       m.base.cookieKey m.base.mtu state.sockets.tcp.host m.tcpLog m.tcpEvents := by
   have rel := at_.tcp
   unfold PublicTcpReached at rel
-  rw [← synced.1] at rel ⊢
+  rw [← synced] at rel ⊢
   exact rel.1
 
 /-- A step of TCP that found nothing: `prepare` offered no segment. -/

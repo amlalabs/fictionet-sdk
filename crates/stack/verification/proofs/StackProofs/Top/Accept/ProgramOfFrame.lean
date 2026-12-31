@@ -153,7 +153,7 @@ theorem Program.after_tcp (o : Offsets) (s : Settings) (g : Program) (step : Ste
 /-- The same of all sockets, where UDP handed up no error. -/
 theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
-    (udp : ∀ mtu slot, errorsOn mtu slot (passedIn more.udpLog) = []) :
+    (udp : ∀ slot, errorsOn slot (passedIn more.udpLog) = []) :
     Program.SameSockets (g.reported more.tcpEvents) (g.after o s step r more tcpNow) :=
   { Program.after_tcp o s g step r more tcpNow noPoll read, Program.SameSockets.refl (g.reported more.tcpEvents) with
     udpError := by
@@ -165,7 +165,7 @@ theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step 
 theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
     (tcp : more.tcpEvents = [])
-    (udp : ∀ mtu slot, errorsOn mtu slot (passedIn more.udpLog) = []) :
+    (udp : ∀ slot, errorsOn slot (passedIn more.udpLog) = []) :
     Program.SameSockets g (g.after o s step r more tcpNow) := by
   have same := Program.after_reported o s g step r more tcpNow noPoll read udp
   rwa [tcp, Program.reported_nothing] at same
@@ -175,7 +175,7 @@ theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step :
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
     (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :
     Program.SameSockets g (g.after o s step r more tcpNow) :=
-  Program.after_unnoted o s g step r more tcpNow noPoll read tcp fun _ _ => by rw [udp]; rfl
+  Program.after_unnoted o s g step r more tcpNow noPoll read tcp fun _ => by rw [udp]; rfl
 
 /-- The step gives the interface no group, address or route. -/
 def Step.givesNothing (step : Step) : Prop :=

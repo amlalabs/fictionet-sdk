@@ -290,10 +290,17 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     /// device where the device itself brings every sent packet back.
     #[inline]
     pub(crate) fn turns_back(&self, address: &Address) -> bool {
+        self.turns_back_at(address, self.ip.host.now)
+    }
+
+    /// `turns_back` by the routes unexpired at `now`. Between two polls IP's
+    /// own clock may be behind the stack's.
+    #[inline]
+    pub(crate) fn turns_back_at(&self, address: &Address, now: u64) -> bool {
         if self.ip.loopback() & self.is_ip_medium() {
             return false;
         }
-        self.ip.host.takes_local(address)
+        self.ip.host.takes_local_at(address, now)
     }
 
     /// Whether the `i`-th message IP owes is addressed to this host. One
@@ -409,7 +416,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         };
         let out = &mut self.ip.reasm.memory.as_mut()[from..from + plan.total];
         tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
-        self.ip.host.wrap(now, &plan.request, out);
+        self.ip.host.wrap_inside(now, &plan.request, out);
         self.turn = Turn::Second;
         Some(from)
     }
@@ -433,7 +440,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         };
         let out = &mut self.ip.reasm.memory.as_mut()[from..from + plan.total];
         udp.emit(now, &mut out[plan.hdr_len..plan.total]);
-        self.ip.host.wrap(now, &plan.request, out);
+        self.ip.host.wrap_inside(now, &plan.request, out);
         self.turn = Turn::First;
         Some(from)
     }
@@ -703,7 +710,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         now: u64,
         unit: &Header<ToIp>,
     ) -> Option<IpPlan> {
-        match self.ip.host.header_local(&unit.requested) {
+        match self.ip.header_inside(&unit.requested) {
             Sending::Now(ip_hdr) => return Some(plan_ip(unit, ip_hdr.len)),
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -725,7 +732,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         now: u64,
         unit: &Header<ToIp>,
     ) -> Option<IpPlan> {
-        match self.ip.host.header_local(&unit.requested) {
+        match self.ip.header_inside(&unit.requested) {
             Sending::Now(ip_hdr) => return Some(plan_ip(unit, ip_hdr.len)),
             Sending::Later => {
                 self.ip.want(now, &unit.requested);

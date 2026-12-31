@@ -103,7 +103,7 @@ theorem Controlled.set {e : IpNativeRoutedEv} (before : Controlled c₀ start l 
   before.longer (.snoc (log := []) (.nil rfl) step)
     (.inl fun _ inside _ _ _ shown => by rw [List.mem_singleton.mp inside, above] at shown; cases shown)
     (fun run => run.next step (controlled_plain step (fun _ is_ => nomatch none_.symm.trans is_)
-      ⟨leavesRoute_of_none none_, whole, fun _ _ => clean⟩)) outside
+      (.of_none none_ whole fun _ _ => clean))) outside
 
 /-- The record grows by a run of judged steps. -/
 theorem Controlled.covered (before : Controlled c₀ start l st was but) (crossed : Crossed c₀ (l ++ es) next)

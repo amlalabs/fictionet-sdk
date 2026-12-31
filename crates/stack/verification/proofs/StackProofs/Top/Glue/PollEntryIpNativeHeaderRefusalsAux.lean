@@ -78,6 +78,31 @@ theorem SendSource4.built_or_long
   · exact .inl (built pay fits)
   · exact .inr ⟨Nat.lt_of_not_le fits, built [] (by simp)⟩
 
+/-- An IPv4 datagram has a header of 20 octets or more, and its data. -/
+theorem built4_length {cfg : HostConfig} {clockMs : Nat} {req : Send} {dg : Ipv4Datagram} {floorHeld : Bool}
+    (built : Ipv4Built cfg clockMs req dg floorHeld) : 20 + req.payload.length ≤ dg.header.totalLength.toNat := by
+  obtain ⟨b, henc'⟩ := built.fields.encodes
+  have hpay' := built.fields.payload_eq
+  have hlen_ge : 20 + dg.payload.length ≤ dg.header.totalLength.toNat := by
+    have hmd := henc'.fields.meaning
+    unfold ipv4Meaning at hmd
+    dsimp only at hmd
+    split at hmd
+    · split at hmd
+      · cases hmd
+        have hbl : v4TotalLength b < 65536 := by
+          unfold v4TotalLength be16
+          have := IpLayerWire.beNat_lt b 2 2
+          omega
+        have hpl : (slice b (v4HeaderLen b) (v4TotalLength b - v4HeaderLen b)).length ≤
+            v4TotalLength b - v4HeaderLen b := by simp [slice]
+        have hhl : 20 ≤ v4HeaderLen b := by unfold v4HeaderLen; omega
+        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbl]
+        omega
+      · cases hmd
+    · cases hmd
+  rwa [hpay'] at hlen_ge
+
 /-- An IPv4 datagram with more payload than the path allows is longer than the limit of its send. -/
 theorem ipNative_built4_over
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
@@ -101,29 +126,8 @@ theorem ipNative_built4_over
     have hdisc : (hostOf c e4 e6 g4 g6).discover4 = false := rfl
     rw [hdisc, ite_eq_right (by decide), hsend, hdst, hcap]
   rw [hlimit]
-  obtain ⟨b, henc'⟩ := hbd'.fields.encodes
-  have hpay' := hbd'.fields.payload_eq
-  have hlen_ge : 20 + dg'.payload.length ≤ dg'.header.totalLength.toNat := by
-    have hmd := henc'.fields.meaning
-    unfold ipv4Meaning at hmd
-    dsimp only at hmd
-    split at hmd
-    · split at hmd
-      · cases hmd
-        have hbl : v4TotalLength b < 65536 := by
-          unfold v4TotalLength be16
-          have := IpLayerWire.beNat_lt b 2 2
-          omega
-        have hpl : (slice b (v4HeaderLen b) (v4TotalLength b - v4HeaderLen b)).length ≤
-            v4TotalLength b - v4HeaderLen b := by simp [slice]
-        have hhl : 20 ≤ v4HeaderLen b := by unfold v4HeaderLen; omega
-        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbl]
-        omega
-      · cases hmd
-    · cases hmd
-  have hpay_len : dg'.payload.length = rq.payload.val := by
-    dsimp only [sendOf, RfcFormIpReading.ipSendOf] at hpay'
-    rw [hpay', hpay]
+  have length := built4_length hbd'
+  rw [show (sendOf rq pay).payload.length = rq.payload.val from hpay] at length
   omega
 
 end NativeHeaderRefusalsAux

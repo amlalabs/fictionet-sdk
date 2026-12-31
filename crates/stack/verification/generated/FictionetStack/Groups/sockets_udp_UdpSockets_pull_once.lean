@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.SendResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_UdpSockets_unsent_error
 public import FictionetStack.Groups.sockets_udp_UdpSockets_note_error
 public import FictionetStack.Groups.sockets_udp_error_of
 public section
@@ -73,14 +74,11 @@ def sockets.udp.UdpSockets.pull_once
             sockets.udp.UdpSockets.note_error UdpMemoryInst
               { self with udp := u } «at» ue
           ok (true, self1)
-    | fictionet_interface_datagrams_with_ports.FromUdp.Unsent handle why
-      destination =>
-      let error ←
-        sockets.udp.UdpSockets.unsent_error UdpMemoryInst
-          { self with udp := u } why destination
+    | fictionet_interface_datagrams_with_ports.FromUdp.Unsent handle _ _ =>
       let self1 ←
         sockets.udp.UdpSockets.note_error UdpMemoryInst { self with udp := u }
-          handle error
+          handle (sockets.udp.UdpError.Refused
+          fictionet_interface_datagrams.SendRefusal.Arguments)
       ok (true, self1)
     | fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall _ _ =>
       ok (true, { self with udp := u })

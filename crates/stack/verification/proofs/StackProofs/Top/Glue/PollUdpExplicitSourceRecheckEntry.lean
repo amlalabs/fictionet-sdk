@@ -5,8 +5,7 @@ import UdpLayer.Lemmas.Sim.HostAddress
 
 A native source check marks the entry held when the host has the address, and
 otherwise leaves it unchecked, or withdrawn when an earlier check held it. Its
-addresses, ports, options and octets stay. When the source is held and the
-datagram fits, the entry satisfies `RetainedSendOf` for the request it was
+addresses, ports, options and octets stay. When the source is held, the entry satisfies `RetainedSendOf` for the request it was
 queued for: the host facts come from the check itself. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -59,32 +58,7 @@ theorem ExplicitUdpEntry.recheck {occ : ExplicitUdpOccurrence} {sc : SourceCheck
     · rw [(checkOf_unchecked_iff_not_mem_hostAddressesOf hOk occ.nonzero).mpr hHost] at hCheck
       exact Or.inr ⟨hHost, hCheck.symm⟩
   · rw [hRest]
-    exact ⟨e.localEq, e.remoteEq, e.portEq, hNew, e.octetsEq, e.lenEq⟩
-
-/-- The native size check of the entry is the model's, for the request it was
-queued for. -/
-theorem ExplicitUdpEntry.fits_iff {occ : ExplicitUdpOccurrence} {sc : SourceCheck} {pay : List U8}
-    {m : Meta} {c : Cfg} {ps : Udp.Host.PendingSend} (ports boots : List Udp.Host.ReceivePort)
-    (e : ExplicitUdpEntry occ sc pay m) (req : ExplicitUdpRequest occ ps) :
-    fits_family m.remote m.len c.z4 c.z6 = ok true ↔
-      Udp.Host.SendFits (sendFactsOf c ports boots ps.request) ps.request := by
-  have hFam : ps.request.destination.isV4 =
-      (match m.remote with | .V4 _ => true | .V6 _ => false) := by
-    rw [← req.destination, e.remoteEq]; cases occ.remote <;> rfl
-  have hMms : (sendFactsOf c ports boots ps.request).mmsS =
-      (match m.remote with | .V4 _ => c.z4.val | .V6 _ => c.z6.val) := by
-    change (if ps.request.destination.isV4 then c.z4.val else c.z6.val) = _
-    rw [hFam]; cases m.remote <;> rfl
-  obtain ⟨b, hb, hbFit⟩ := UdpLayerSend.fits_family_rfc m.remote m.len c.z4 c.z6
-    (sendFactsOf c ports boots ps.request) ps.request hFam
-    (by rw [← req.data, octs_length, e.lenEq]) req.options.1 rfl
-    (by rw [← req.srcPort]; exact occ.srcPort.hBounds)
-    (by rw [← req.dstPort]; exact occ.dstPort.hBounds) rfl (by
-      revert hFam
-      generalize m.remote = remote at hMms ⊢
-      cases remote <;> exact fun _ => hMms)
-  rw [hb, Result.ok.injEq]
-  exact hbFit
+    exact ⟨e.localEq, e.remoteEq, e.portEq, hNew, e.octetsEq, e.lenEq, e.allowed⟩
 
 /-- One of the host's addresses, named as the source, is what `sendable`
 accepts once it is checked, and is never replaced. -/
@@ -96,20 +70,16 @@ theorem explicit_host_source {occ : ExplicitUdpOccurrence} {c : Cfg}
   obtain ⟨resolves, _, accepted⟩ := hostAddress_source hOk occ.sameFamily hHost
   exact ⟨resolves, accepted⟩
 
-/-- An entry the native check holds, that fits, stands for its request: the
+/-- An entry the native check holds stands for its request: the
 request's source is a host address at `c`, where the check was made. -/
 theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : List U8} {m : Meta}
     {c : Cfg} {ps : Udp.Host.PendingSend} (ports boots : List Udp.Host.ReceivePort)
     (hOk : CfgOk c) (e : ExplicitUdpEntry occ .Held pay m)
     (hHost : toAddress occ.source ∈ hostAddressesOf c) (req : ExplicitUdpRequest occ ps)
-    (hFits : fits_family m.remote m.len c.z4 c.z6 = ok true)
     (waits : EntryResolution m.wait_v6 ps.resolution) : RetainedSendOf c ports boots pay m ps := by
   obtain ⟨hResolved, hAccepts⟩ := explicit_host_source hHost hOk
   obtain ⟨A, facts⟩ := src_facts hAccepts hResolved
   obtain ⟨hNamed, _⟩ := accepted_named_source_check hOk facts
-  have hLen : m.len.val + 8 ≤ Udp.maxLength := by
-    obtain ⟨b, hb, hbLen⟩ := fits_family_ok m.remote m.len c.z4 c.z6
-    exact hbLen (Library.ok_inj (hb.symm.trans hFits))
   have hSend : SendOf c pay m ps.taken :=
     { outbound := ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df⟩,
         { entry := e.entryEq
@@ -132,14 +102,13 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
       source := by
         change Udp.Host.sendSource _ ps.request = _
         simp only [Udp.Host.sendSource, req.source, e.localEq]
-      fits := hLen
+      fits := e.allowed
       ended := by
         change ps.ended = _
         rw [req.notEnded]; simp [revokedEntry, e.entryEq] }
   have hAllowed := sendOf_allowed ports boots (A := A) hSend
     (by rw [e.localEq, e.remoteEq]; exact facts.same_ip)
     (by rw [e.localEq]; exact Or.inl ⟨hHost, facts.not_group, occ.nonzero⟩)
-    ((e.fits_iff ports boots req).mp hFits)
   have hReported : ps.taken.source = some (toAddress m.local) := by
     rw [e.localEq]; exact req.reported
   have hAllowed' := hAllowed
@@ -154,7 +123,6 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
     · rw [e.localEq]; exact facts.not_group
 
 #print axioms ExplicitUdpEntry.recheck
-#print axioms ExplicitUdpEntry.fits_iff
 #print axioms explicit_host_source
 #print axioms ExplicitUdpEntry.retainedSendOf
 

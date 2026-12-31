@@ -123,10 +123,11 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
 /-- An event without a packet, with the reason IP gives, is accounted for. -/
 theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (one : ReasonedStep c₀ st e st') (between : Between t e) : AccountedStep c₀ st e st' := by
-  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ Orderly st e := by
+  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ Orderly c₀ st e := by
     cases e with
-    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> first | exact False.elim between | exact ⟨rfl, trivial, rfl, rfl, nofun⟩
-    | orderedExpire4 => exact ⟨rfl, trivial, rfl, rfl, nofun⟩
+    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> first | exact False.elim between |
+        exact ⟨rfl, trivial, rfl, rfl, nofun, nofun⟩
+    | orderedExpire4 => exact ⟨rfl, trivial, rfl, rfl, nofun, nofun⟩
     | routedRedirect4 | inHost => exact False.elim between
   exact ⟨one.1, fun log =>
     have told := explained_of_reasoned (errors4 log) one rest.1

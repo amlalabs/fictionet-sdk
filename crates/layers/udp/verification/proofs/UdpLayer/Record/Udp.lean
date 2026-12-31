@@ -25,7 +25,7 @@ namespace UdpLayerRecord
 
 /-- The fields of the translated `Udp` record. -/
 inductive Part where
-  | rows | turn | chosen | source4 | source6 | addresses | size4Max | size6Max
+  | rows | turn | chosen | source4 | source6 | addresses
   | sendError | sendErrorAt | ephemeralKey | ephemeralBinds | deferredAt | bootstrap
   deriving DecidableEq
 
@@ -37,8 +37,6 @@ def Part.Same {X M P R AD : Type} : Part → Udp X M P R AD → Udp X M P R AD �
   | .source4, s, s' => s'.source4 = s.source4
   | .source6, s, s' => s'.source6 = s.source6
   | .addresses, s, s' => s'.addresses = s.addresses
-  | .size4Max, s, s' => s'.size4_max = s.size4_max
-  | .size6Max, s, s' => s'.size6_max = s.size6_max
   | .sendError, s, s' => s'.send_error = s.send_error
   | .sendErrorAt, s, s' => s'.send_error_at = s.send_error_at
   | .ephemeralKey, s, s' => s'.ephemeral_key = s.ephemeral_key

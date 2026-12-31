@@ -1,7 +1,6 @@
 import IpLayer.Lemmas.LowerPmtu4
 import IpLayer.Lemmas.Pmtu6Records
-import DatagramsInterface.Effect.Length
-import IpLayer.Effect.Constants
+import IpLayer.Top.MaxSizes4
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -94,75 +93,6 @@ theorem lower_path_plateau
     lower_path_plateau_from mem h dst corrected plateaus floor 9 0#usize (by decide)
   exact ⟨mtu, run, by simpa only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hvalues] using value, bound⟩
 
-/-- The IPv4 receive limit is the data one reassembly slot holds, or the
-payload the link carries whole when that is more, at most 65,515 octets; the
-send limit uses the cache entry for the remote address when the entry matches
-and has not expired. -/
-theorem max_sizes4_native
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (query : U32 × U32 × U8)
-    (hlo : 576 ≤ s.host.config.mtu.val) (hhi : s.host.config.mtu.val ≤ 65535)
-    (hpayload : s.host.payload_max.1.val = s.host.config.mtu.val - 20)
-    (entries : Slice PathMtu4) (view : Pmtu4View mem s.host entries) :
-    ∃ ans : U32 × U32,
-      Ip.max_sizes4 mem s now query = ok ans ∧
-      ans.1.val = min (max s.reasm.data_max.val (s.host.config.mtu.val - 20)) 65515 ∧
-      ans.2.val =
-        if holds4 (pathSlot4 entries s.host.path_mtu_entries.1.val query.2.1) query.2.1
-            s.host.now s.host.config.path_mtu_expiry_ms.1 then
-          min (s.host.config.mtu.val - 20) ((pathSlot4 entries s.host.path_mtu_entries.1.val query.2.1).mtu.val - 20)
-        else s.host.config.mtu.val - 20 := by
-  -- The receive size does not need the MTU bounds: it is capped at 65,515 octets.
-  have _ := hlo
-  have _ := hhi
-  have hlenMax : LENGTH_MAX = 65535#usize := IpEffect.LENGTH_MAX_eq
-  have hhdr4 : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
-  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem s.host entries view query.2.1
-  obtain ⟨reassembly, hlen, hlenv⟩ := DatagramsEffect.length_val s.reasm.data_max
-  obtain ⟨d, hd, hdv, -⟩ :=
-    ok_of_spec (UScalar.sub_spec (x := (65535#usize : Usize)) (y := 20#usize) (by scalar_tac))
-  have h20 : (20#usize : Usize).val = 20 := rfl
-  have h65535 : (65535#usize : Usize).val = 65535 := rfl
-  rw [h65535, h20] at hdv
-  rcases query with ⟨src, dst, tos⟩
-  dsimp only at hr hrv
-  rcases hp : s.host.payload_max with ⟨link, other⟩
-  have hlink : link.val = s.host.config.mtu.val - 20 := by rw [← hpayload, hp]
-  let receive := if reassembly > link then reassembly else link
-  have hreceive : (if reassembly > link then ok reassembly else ok link) = ok receive := by
-    by_cases h : reassembly > link <;> simp [receive, h]
-  let cap : U32 := UScalar.cast .U32 d
-  have hcap : cap.val = 65515 := by
-    have hlt : 65515 < 2 ^ UScalarTy.U32.numBits := by decide
-    simp only [cap]
-    rw [UScalar.cast_val_eq, hdv, Nat.mod_eq_of_lt hlt]
-  let receive1 := if receive > cap then cap else receive
-  have hreceive1 : (if receive > cap then ok cap else ok receive) = ok receive1 := by
-    by_cases h : receive > cap <;> simp [receive1, h]
-  have hrun : Ip.max_sizes4 mem s now (src, dst, tos) = ok (receive1, r) := by
-    unfold Ip.max_sizes4
-    rw [hlenMax, hhdr4, hp]
-    simp only [Std.uncurry_apply_pair]
-    rw [hlen, bind_ok, hreceive, bind_ok, hd, bind_ok, lift, bind_ok, hreceive1, bind_ok, hr, bind_ok]
-  have hrecv : receive.val = max reassembly.val link.val := by
-    simp only [receive]
-    split_ifs with h
-    · have : link.val < reassembly.val := h
-      omega
-    · have : ¬ link.val < reassembly.val := h
-      omega
-  have hrecv1 : receive1.val = min receive.val 65515 := by
-    simp only [receive1]
-    split_ifs with h
-    · have : cap.val < receive.val := h
-      omega
-    · have : ¬ cap.val < receive.val := h
-      omega
-  refine ⟨(receive1, r), hrun, ?_, by rw [hrv, hpayload]⟩
-  show receive1.val = _
-  rw [hrecv1, hrecv, hlenv, hlink]
-  omega
-
 /-- A successful transport query reads its send ceiling from the IPv4 cache. -/
 theorem max_sizes4_send_result {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {src dst : U32} {tos : U8}
@@ -199,7 +129,8 @@ theorem max_sizes4_observed
       Whole.MaxSizesWithPmtu4 cfg paths
         (ipv4CacheAt entries s.host.path_mtu_entries.1.val s.host.now s.host.config.path_mtu_expiry_ms.1)
         ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ ans.1.val ans.2.val := by
-  obtain ⟨ans, hquery, hr, hs⟩ := max_sizes4_native mem s now query hlo hhi hpayload entries view
+  obtain ⟨ans, hquery, hr, hs⟩ := max_sizes4_native mem s now query entries view
+  rw [hpayload] at hr hs
   refine ⟨ans, hquery, rfl, ?_, ?_⟩
   · change ans.1.val + 20 = cfg.emtu4
     omega

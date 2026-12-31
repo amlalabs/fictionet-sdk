@@ -24,7 +24,6 @@ namespace fictionet_interface_datagrams
 @[discriminant isize]
 inductive Query (A : Type _) where
 | SrcAddr : A → Std.U8 → Query A
-| MaxSizes : A → A → Std.U8 → Query A
 | Advise : Bool → A → A → Std.U8 → Query A
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Query<A>}::clone]:
@@ -39,11 +38,6 @@ def Query.Insts.CoreCloneClone.clone
     let t ← corecloneCloneInst.clone __self_0
     let i ← lift (core.clone.impls.CloneU8.clone __self_1)
     ok (Query.SrcAddr t i)
-  | Query.MaxSizes __self_0 __self_1 __self_2 =>
-    let t ← corecloneCloneInst.clone __self_0
-    let t1 ← corecloneCloneInst.clone __self_1
-    let i ← lift (core.clone.impls.CloneU8.clone __self_2)
-    ok (Query.MaxSizes t t1 i)
   | Query.Advise __self_0 __self_1 __self_2 __self_3 =>
     let b ← lift (core.clone.impls.CloneBool.clone __self_0)
     let t ← corecloneCloneInst.clone __self_1

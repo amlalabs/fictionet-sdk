@@ -304,7 +304,7 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     exact { quiet with }
   | request => obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := step <;> exact .of_same rfl rfl rfl rfl rfl
   | up =>
-    obtain ⟨_, _, -, step⟩ := step
+    obtain ⟨_, -, step⟩ := step
     split at step
     · obtain ⟨-, rfl⟩ := step
       dsimp only

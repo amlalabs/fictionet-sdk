@@ -26,6 +26,7 @@ public import FictionetLayerIpCounted.Host_gateway4_hop
 public import FictionetLayerIpCounted.Host_has_group4
 public import FictionetLayerIpCounted.Host_has_group6
 public import FictionetLayerIpCounted.Host_header4
+public import FictionetLayerIpCounted.Host_header4_out
 public import FictionetLayerIpCounted.Host_header_any_ip4
 public import FictionetLayerIpCounted.Host_header_for
 public import FictionetLayerIpCounted.Host_header_local
@@ -76,6 +77,7 @@ public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.Host_source_for6_loop
 public import FictionetLayerIpCounted.Host_take_redirect4
 public import FictionetLayerIpCounted.Host_takes_local
+public import FictionetLayerIpCounted.Host_takes_local_at
 public import FictionetLayerIpCounted.Host_testing6_loop
 public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.Host_too_big6
@@ -109,6 +111,7 @@ public import FictionetLayerIpCounted.Ip_deprecate6_loop
 public import FictionetLayerIpCounted.Ip_end_slot
 public import FictionetLayerIpCounted.Ip_expire_key
 public import FictionetLayerIpCounted.Ip_expire_loop
+public import FictionetLayerIpCounted.Ip_header_inside
 public import FictionetLayerIpCounted.Ip_loopback
 public import FictionetLayerIpCounted.Ip_max_sizes4
 public import FictionetLayerIpCounted.Ip_max_sizes6
@@ -320,6 +323,7 @@ public import FictionetLayerIpCounted.v4_taken
 public import FictionetLayerIpCounted.v4_taken_ingress
 public import FictionetLayerIpCounted.v4_timed_out
 public import FictionetLayerIpCounted.v6_Host_any_ip_ours6
+public import FictionetLayerIpCounted.v6_Host_any_ip_ours6_at
 public import FictionetLayerIpCounted.v6_Host_for_us6_loop
 public import FictionetLayerIpCounted.v6_Host_own6_loop
 public import FictionetLayerIpCounted.v6_MTU_MIN

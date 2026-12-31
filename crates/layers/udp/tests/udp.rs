@@ -14,8 +14,8 @@ use fictionet_interface_datagrams_with_ports::{
 use fictionet_interface_packets::LinkCast;
 use fictionet_layer_udp::{
     Addresses, Arenas, Bootstrap, BootstrapRefusal, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry,
-    FromIp, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta, Queue, RowMemory, Socket, SourceCheck,
-    Udp,
+    FromIp, HEADER, HostConfig, LENGTH4_MAX, LENGTH6_MAX, MIN_RECEIVE_BUFFER, Memory, Meta, Queue,
+    RowMemory, Socket, SourceCheck, Udp,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -120,7 +120,6 @@ fn a_failed_resolution_takes_only_its_own_datagrams() {
     let (gone, there) = (Address::v6(ME6 + 1), Address::v6(ME6 + 2));
     let mut u = layer();
     u.source6 = ME6;
-    u.set_sizes(1480, 1440);
     for (to, data) in [(gone, b"1"), (there, b"2"), (gone, b"3")] {
         assert!(u.rows[0].tx.push(Address::v6(ME6), to, 9, out(53), data));
     }
@@ -188,7 +187,6 @@ fn a_later_lookup_that_fails_refuses_no_datagram_once_the_one_that_waited_went()
     const HOP: u128 = 7;
     let host = HostConfig {
         source6: 0x2001_0db8 << 96 | 1,
-        size6_max: 1280,
         ..HostConfig::ZERO
     };
     let arenas = Arenas {
@@ -289,7 +287,6 @@ fn a_socket_is_bound_once_it_has_memory() {
         &CONFIG,
         &HostConfig {
             source4: ME,
-            size4_max: 1480,
             ..HostConfig::ZERO
         },
         Arenas {
@@ -561,7 +558,6 @@ fn a_bad_checksum_is_dropped_and_none_is_taken_on_ipv4_only() {
 fn queued_datagrams_are_written_with_their_checksum() {
     let mut u = layer();
     u.source4 = ME;
-    u.size4_max = 1480;
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
     assert!(
         u.rows[0]
@@ -731,7 +727,6 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
     let none = Address::V4([0; 4]);
     let mut u = layer();
-    u.size4_max = 28 + 8;
     assert!(
         u.rows[0]
             .tx
@@ -766,17 +761,16 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
             .tx
             .push(none, Address::v6(2), 4000, out(53), b"two families")
     );
-    assert!(u.rows[0].tx.push(none, you, 4000, out(53), &[0; 29]));
     assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[7; 28]));
-    for expected in [
-        UdpSendRefusal::SourceNotLocal,
-        UdpSendRefusal::DoesNotFit,
-        UdpSendRefusal::DoesNotFit,
-    ] {
+    for _ in 0..2 {
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Unsent { handle: 0, why, .. }) if why == expected
+            Pulled::Up(FromUdp::Unsent {
+                handle: 0,
+                why: UdpSendRefusal::SourceNotLocal,
+                ..
+            })
         ));
     }
     let h = u.prepare(0).expect("the last one fits");
@@ -803,7 +797,6 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
         v6: [0; 4],
         any_ip: false,
     };
-    u.size4_max = 1480;
     assert!(
         u.rows[0]
             .tx
@@ -909,10 +902,7 @@ fn a_held_address_without_a_primary_sends_normally() {
         v6: [0; 4],
         any_ip: false,
     };
-    let host = HostConfig {
-        size4_max: 1480,
-        ..HostConfig::ZERO
-    };
+    let host = HostConfig { ..HostConfig::ZERO };
     let made = Udp::<Heap>::new(
         &CONFIG,
         &host,
@@ -923,7 +913,6 @@ fn a_held_address_without_a_primary_sends_normally() {
     )
     .expect("arenas fit");
     let mut synced = layer();
-    synced.size4_max = 1480;
     synced.addresses = held;
     synced.check_sources();
     for mut u in [made, synced] {
@@ -967,7 +956,6 @@ fn under_any_ip_a_source_the_host_does_not_hold_is_left_to_ip() {
     let (you, site) = (Address::v4(YOU), Address::v4(SITE));
     let mut u = layer();
     u.source4 = ME;
-    u.size4_max = 1480;
     u.addresses = Addresses {
         v4: [ME, 0, 0, 0],
         v6: [0; 4],
@@ -1040,7 +1028,6 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     let (you, other) = (Address::v4(YOU), Address::v4(OTHER));
     let mut u = layer();
     u.source4 = ME;
-    u.size4_max = 1480;
     u.addresses = Addresses {
         v4: [ME, OTHER, 0, 0],
         v6: [0; 4],
@@ -1388,7 +1375,6 @@ fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
 fn a_send_goes_with_its_own_port_tos_and_ttl_even_after_close() {
     let mut u = layer();
     u.source4 = ME;
-    u.size4_max = 1480;
     let mut out = [0u8; 64];
     assert!(matches!(
         u.call(0, send_req(53, b"hi"), &mut out),
@@ -1435,7 +1421,6 @@ fn a_receive_through_call_copies_the_datagram() {
 fn queries_answer_for_the_interface() {
     let mut u = layer();
     u.source4 = ME;
-    u.size4_max = 1480;
     let mut out = [0u8; 4];
     assert!(matches!(
         u.call(
@@ -1463,18 +1448,6 @@ fn queries_answer_for_the_interface() {
             local_address: None
         }))
     ));
-    assert!(matches!(
-        u.call(
-            0,
-            ToUdp::Query(Query::MaxSizes {
-                local_address: Address::v4(ME),
-                remote: Address::v4(YOU),
-                tos: 0
-            }),
-            &mut out
-        ),
-        Some(FromUdp::Reply(Reply::MaxSizes { send: 1480, .. }))
-    ));
 }
 
 #[test]
@@ -1482,8 +1455,6 @@ fn explicit_unspecified_source_is_not_sent() {
     let mut u = layer();
     u.source4 = ME;
     u.source6 = 1;
-    u.size4_max = 1480;
-    u.size6_max = 1480;
     let mut out = [0u8; 64];
     for (src, dst) in [
         (Address::V4([0; 4]), Address::v4(YOU)),
@@ -1593,8 +1564,6 @@ fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors(
     let mut u = layer();
     u.source4 = ME;
     u.source6 = 1;
-    u.size4_max = 1480;
-    u.size6_max = 1480;
     let mut out = [0u8; 64];
     assert!(matches!(
         u.call(
@@ -1715,8 +1684,6 @@ fn net_zero_source_draws_no_icmp_and_cross_family_sockets_do_not_overlap() {
     let host = HostConfig {
         source4: ME,
         source6: 1,
-        size4_max: 200,
-        size6_max: 1460,
         ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
@@ -1775,8 +1742,6 @@ fn dhcp_pre_address_broadcast_send_and_limited_broadcast_receive() {
     let host = HostConfig {
         source4: 0,
         source6: 0,
-        size4_max: 1480,
-        size6_max: 1460,
         ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
@@ -1894,8 +1859,6 @@ fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
     let host = HostConfig {
         source4: ME,
         source6: 0,
-        size4_max: 1480,
-        size6_max: 0,
         ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
@@ -1998,7 +1961,6 @@ fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
 fn deferred_skips_blocked_row_and_unblocks_on_event_or_time() {
     let mut u = layer();
     u.source4 = ME;
-    u.size4_max = 1480;
     let peer_a = Address::v4(YOU);
     let peer_b = Address::v4(0x0a00_0003);
     assert!(
@@ -2129,47 +2091,23 @@ fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
     assert_eq!(&got.quoted[..8], &udp);
 }
 
-/// A datagram that stopped fitting after it was queued is not prepared once
-/// IP's `MMS_S` changes (`set_sizes`): `pull` drops it and reports it once,
-/// with its socket and destination, and the datagrams queued behind it go.
+/// The UDP Length field is two octets, and IP's length field counts the IPv4
+/// header too (RFC 768; RFC 791 section 3.1). A send queue with room for more
+/// takes the longest datagram that they can say, and none longer.
 #[test]
-fn a_queued_datagram_that_stops_fitting_is_dropped_when_the_sizes_change() {
-    let (you, me) = (Address::v4(YOU), Address::v4(ME));
-    let mut u = layer();
-    u.source4 = ME;
-    u.size4_max = 28 + 100;
-    assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[1; 100]));
-    assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[2; 10]));
-    // RFC 1191 6.2 / RFC 8201 5.2: a Path MTU decrease; the first queued
-    // datagram no longer fits.
-    u.set_sizes(28 + 50, u.size6_max);
-    let mut reports = 0;
-    let mut header = None;
-    for _ in 0..4 {
-        if let Some(h) = u.prepare(0) {
-            header = Some(h);
-            break;
-        }
-        match u.pull(0) {
-            Pulled::Up(FromUdp::Unsent {
-                handle,
-                why,
-                destination,
-            }) => {
-                assert_eq!(
-                    (handle, why, destination),
-                    (0, UdpSendRefusal::DoesNotFit, you)
-                );
-                reports += 1;
-            }
-            Pulled::Nothing => {}
-            _ => panic!("only the dropped datagram is reported"),
-        }
+fn a_send_queue_takes_no_datagram_past_the_length_field() {
+    for (remote, most) in [
+        (Address::v4(YOU), LENGTH4_MAX - HEADER),
+        (Address::v6(2), LENGTH6_MAX - HEADER),
+    ] {
+        let mut q = queue(4, 200_000);
+        assert!(!q.push(remote, remote, 4000, out(53), &vec![0; most + 1]));
+        assert_eq!(q.reserve(remote, remote, 4000, out(53), most + 1), None);
+        assert_eq!(q.len, 0);
+        assert!(q.push(remote, remote, 4000, out(53), &vec![0; most]));
+        assert_eq!(q.reserve(remote, remote, 4000, out(53), most), Some(most));
+        assert_eq!(q.len, 2);
     }
-    assert_eq!(reports, 1, "the dropped datagram is reported once");
-    let h = header.expect("the datagram behind it goes");
-    assert_eq!(h.len, 18);
-    assert_eq!(u.rows[0].tx.len, 1);
 }
 
 /// A layer of three rows on a host with no IPv4 address yet (or `source4`),
@@ -2178,8 +2116,6 @@ fn acquiring_layer(source4: u32, port: u16) -> Udp<Heap> {
     let host = HostConfig {
         source4,
         source6: 0,
-        size4_max: 1480,
-        size6_max: 1460,
         ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
@@ -2235,77 +2171,6 @@ fn send_from(
         }),
         &mut out,
     )
-}
-
-/// Three sockets each queue two datagrams that fit no more after `set_sizes`
-/// and one that does. `set_sizes` reports nothing; `pull` answers each of the
-/// six once, by its destination, the three that fit go, and then nothing is
-/// left to send or report.
-#[test]
-fn every_datagram_that_stops_fitting_is_reported_once_and_the_rest_go() {
-    let mut u = acquiring_layer(ME, 1000);
-    let mut out = [0u8; 8];
-    for port in [1001, 1002] {
-        let request = BindRequest {
-            address: None,
-            port,
-            remote: None,
-        };
-        assert!(matches!(
-            u.call(0, ToUdp::Bind(request), &mut out),
-            Some(FromUdp::Bound {
-                outcome: BindOutcome::Bound(_),
-                ..
-            })
-        ));
-    }
-    let last = |a: &Address| match a {
-        Address::V4(a) => a[3],
-        Address::V6(a) => a[15],
-    };
-    let to = |port: u16, n: u32| Address::v4(YOU + u32::from(port - 1000) * 8 + n);
-    for port in [1000, 1001, 1002] {
-        for (n, len) in [(0, 100), (1, 101), (2, 10)] {
-            assert!(matches!(
-                send_from(&mut u, port, None, to(port, n), &vec![1; len]),
-                Some(FromUdp::Sent(SendOutcome::Sent { .. }))
-            ));
-        }
-    }
-    u.set_sizes(8 + 50, 1460);
-    let (mut dropped, mut went, mut idle) = (vec![], vec![], 0);
-    for _ in 0..64 {
-        if let Some(h) = u.prepare(0) {
-            went.push((h.requested.destination, h.len));
-            u.emit(0, &mut vec![0; h.len]);
-            idle = 0;
-            continue;
-        }
-        match u.pull(0) {
-            Pulled::Up(FromUdp::Unsent {
-                why, destination, ..
-            }) => {
-                assert_eq!(why, UdpSendRefusal::DoesNotFit);
-                dropped.push(destination);
-                idle = 0;
-            }
-            Pulled::Nothing => idle += 1,
-            _ => panic!("only dropped datagrams are reported"),
-        }
-        if idle == 2 {
-            break;
-        }
-    }
-    assert_eq!(idle, 2, "it comes to rest");
-    went.sort_by_key(|(destination, _)| last(destination));
-    dropped.sort_by_key(last);
-    let ports = [1000, 1001, 1002];
-    assert_eq!(went, ports.map(|port| (to(port, 2), 18)));
-    let expected: Vec<_> = ports
-        .iter()
-        .flat_map(|&port| [to(port, 0), to(port, 1)])
-        .collect();
-    assert_eq!(dropped, expected);
 }
 
 /// RFC 1122 3.2.1.3 (a): {0, 0} "MUST NOT be sent, except as a source
@@ -2544,8 +2409,6 @@ fn a_memory_without_the_permission_never_gives_it() {
     let host = HostConfig {
         source4: 0,
         source6: 0,
-        size4_max: 1480,
-        size6_max: 1460,
         ephemeral_key: [7; 32],
     };
     let mut u = Udp::<NoBootstrap>::new(
@@ -2771,7 +2634,6 @@ fn a_datagram_goes_from_any_of_six_host_addresses() {
     let (you, sixth) = (Address::v4(YOU), Address::v4(held[5]));
     let host = HostConfig {
         source4: ME,
-        size4_max: 1480,
         ..HostConfig::ZERO
     };
     let mut u: Udp<Wide> = Udp::new(

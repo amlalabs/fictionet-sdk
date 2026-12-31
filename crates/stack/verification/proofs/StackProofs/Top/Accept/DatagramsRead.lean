@@ -29,11 +29,11 @@ theorem finishes {send : PublicUdpSend} {outcome : UdpOutcome} {finish : UdpFini
   · unfold udpReportFinish at is_
     split at is_ <;> cases is_ <;> cases shown
     · exact .reported _ rfl _ (.inl rfl)
-    · exact .refused _ rfl _ (.inl rfl)
+    · exact .refused rfl _ (.inl rfl)
   · unfold udpReportFinish at is_
     split at is_ <;> cases is_ <;> cases shown
     · exact .reported _ rfl _ (.inr rfl)
-    · exact .refused _ rfl _ (.inr rfl)
+    · exact .refused rfl _ (.inr rfl)
   · cases is_
 
 /-- A list that goes with the readings of some items goes with the items that have one. -/

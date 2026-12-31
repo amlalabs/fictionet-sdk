@@ -69,7 +69,7 @@ theorem borrowed_udp_told_poll1_egress
   have own : resolved m.local set.udp.udp.source4 set.udp.udp.source6 = ok (.V4 borrowedBareIpLoopbackOctets) := by
     rw [hLoc, ← borrowedBareIpLoopbackOctets_to_be_bytes]
     exact bare_ip_loopback_own_resolved _ _
-  have sendable := borrow_udp_sendable set.udp.udp m rfl rfl rfl hLoc hRem (by omega)
+  have sendable := borrow_udp_sendable set.udp.udp m rfl hLoc hRem
   have noError : set.udp.udp.send_error = none := by
     change s₄.udp.udp.send_error = _; rw [pair.udp₄]; exact start.udpSendErr
   have noDeferred : set.udp.udp.deferred_at = core.num.U64.MAX := by

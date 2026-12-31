@@ -82,8 +82,8 @@ def iface.InterfaceOf.bind_udp
       fictionet_layer_ipmemoryMemoryInst self.stack
   let us ←
     iface.InterfaceOf.copy_to_udp fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst socketsUdpMemoryInst self
-      socket_set.udp sources addresses
+      fictionet_layer_ipmemoryMemoryInst socketsUdpMemoryInst socket_set.udp
+      sources addresses
   let (r, us1) ←
     sockets.udp_calls.UdpSockets.bind socketsUdpMemoryInst us h «local»
   ok (r, { socket_set with udp := us1 })

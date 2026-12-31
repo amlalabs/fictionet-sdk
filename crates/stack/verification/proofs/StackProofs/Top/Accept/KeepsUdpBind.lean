@@ -36,7 +36,7 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag â
   Â· cases udpSockets_checked_bind_of_run bind with
     | checked _ _ _ _ lookup read free => exact (none_ _ _ âŸ¨lookup, read, stands.udp_unbound minted table lookup read freeâŸ©).elim
     | _ =>
-      exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl) told_.2.2.1 table.entries grown
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ => rfl) told_.2.2.1 table.entries grown
         (by simp)
   have queues : UdpQueuesGrown before.sockets (before.withUdp { copied with udp := heard }).sockets :=
     grown.trans (udpBindAt_queues p.storage.udpLayer layer)
@@ -44,7 +44,7 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag â
     (bind.symm.trans (udpSockets_checked_bind_of_layer_run enters.1 enters.2.1 enters.2.2.port layer)))
   cases outcome with
   | Refused why =>
-    exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl)
+    exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ => rfl)
       (by cases why <;> exact told_.2.2.1)
       table.entries queues fun _ => âŸ¨boundAt_append_call .., permittedAt_append_call ..âŸ©
   | Bound port =>
@@ -52,7 +52,7 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag â
     cases (calls : [UdpCall.bound _ port slot] = _)
     have table := stands.program.udpTable.same_entries table.entries queues
     have old := table.at_ handle
-    refine stands.keeps_udp saw shown rfl tells clock rfl (fun _ _ => rfl) { Program.SameTcp.refl g with }
+    refine stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) { Program.SameTcp.refl g with }
       (table.at_handle held (fun h ne => by constructor <;> simp [put, ne]) rfl table.udpOnce (fun j ne => ?_)
         (by simp [Records.and])
         { old with

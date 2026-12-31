@@ -1,8 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinReports
-import StackProofs.Top.Glue.PollStackSizesCopied
 import StackProofs.Top.Glue.SliceEntryWritten
 import StackProofs.Top.Glue.SocketUdpDrains
-import UdpLayer.Top.Limits
 import UdpLayer.Top.Pull
 
 /-! # The entries after UDP's reports are noted
@@ -16,13 +14,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.UdpTable} {mtu : Nat} {items : List PublicUdpHistoryItem}
+variable {p : PublicProfile} {before after : p.UdpTable} {items : List PublicUdpHistoryItem}
 
 /-- One error noted for `row`. -/
 theorem UdpErrorsKept.noted {row : Usize} {error : sockets.udp.UdpError}
     (run : sockets.udp.UdpSockets.note_error p.udp before row error = ok after)
-    (told : ∀ slot, StackAccept.errorsOn mtu slot items = if row = slot then [error] else []) :
-    UdpErrorsKept mtu before after items := by
+    (told : ∀ slot, StackAccept.errorsOn slot items = if row = slot then [error] else []) :
+    UdpErrorsKept before after items := by
   obtain ⟨_, _, read, wrote, kept⟩ := socket_note_error_eq p.udp p.storage.udpEntries before row error
   obtain rfl := Library.ok_inj (wrote.symm.trans run)
   intro old readOld
@@ -33,37 +31,15 @@ theorem UdpErrorsKept.noted {row : Usize} {error : sockets.udp.UdpError}
   · simp [same, named]
   · simp only [same, ↓reduceIte, Option.map_some]; rfl
 
-/-- The longest datagram UDP sends with these sizes is the longest the rules let through. -/
-theorem udpLongest_eq {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) (remote : addresses.Address) :
-    (udpLongest sizes remote).val = StackAccept.longestTo mtu remote := by
-  obtain ⟨four, six⟩ := at_
-  have top4 := UdpLayerTop.length4_max_val
-  have top6 := UdpLayerTop.length6_max_val
-  cases remote with
-  | V4 _ => unfold udpLongest StackAccept.longestTo; dsimp only; split <;> scalar_tac
-  | V6 _ =>
-    unfold udpLongest StackAccept.longestTo
-    dsimp only
-    split at six <;> split <;> simp only [*] <;> scalar_tac
-
-theorem udpUnsentError_eq {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) (remote : addresses.Address) (why) :
-    udpUnsentError sizes remote why = .Refused (StackAccept.unsentError mtu why remote) := by
-  cases why with
-  | DoesNotFit =>
-    refine congrArg (fun length => sockets.udp.UdpError.Refused (.TooLarge length)) (UScalar.eq_of_val_eq ?_)
-    rw [UScalar.cast_val_eq, udpLongest_eq at_]
-    exact (BitVec.toNat_ofNat ..).symm
-  | _ => rfl
-
-private theorem one_noted {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes)
+private theorem one_noted
     {report : fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage}
     (pulled : ∀ row sent error, report ≠ .Icmp row sent error)
-    (run : udpNoted p.udp before (udpReportNotes sizes [report]) = ok after) :
-    UdpErrorsKept mtu before after [.up (.record report)] := by
-  have quiet (none_ : udpReportNotes sizes [report] = [])
-      (silent : ∀ slot, StackAccept.errorsOn mtu slot [.up (.record report)] = []) :
-      UdpErrorsKept mtu before after [.up (.record report)] := by
+    (run : udpNoted p.udp before (udpReportNotes [report]) = ok after) :
+    UdpErrorsKept before after [.up (.record report)] := by
+  have quiet (none_ : udpReportNotes [report] = [])
+      (silent : ∀ slot, StackAccept.errorsOn slot [.up (.record report)] = []) :
+      UdpErrorsKept before after [.up (.record report)] := by
     rw [none_] at run; cases Library.ok_inj run; exact .of_entries rfl silent
   cases report with
   | Icmp => exact absurd rfl (pulled _ _ _)
@@ -80,20 +56,19 @@ private theorem one_noted {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes)
       | _ => exact quiet rfl fun _ => rfl
   | Unsent row why remote =>
     refine .noted ((udpNoted_one before row _).symm.trans run) fun slot => ?_
-    rw [udpUnsentError_eq at_]
     by_cases same : row = slot <;> simp [StackAccept.errorsOn, same]
   | _ => exact quiet rfl fun _ => rfl
 
-/-- What pulls handed up is noted in the entries, at the payload sizes UDP had. -/
+/-- What pulls handed up is noted in the entries. -/
 theorem UdpErrorsKept.pulled {now : U64} {start out}
     {reports : List (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)}
     (pulls : UdpPulls p.udp.fictionet_layer_udpmemoryMemoryInst now start reports out)
-    (noted : UdpSetAfter p.udp before after out reports) (sizes : PayloadsAt mtu (udpSizes out)) :
-    UdpErrorsKept mtu before after (reports.map fun report => .up (.record report)) := by
+    (noted : UdpSetAfter p.udp before after out reports) :
+    UdpErrorsKept before after (reports.map fun report => .up (.record report)) := by
   have plain : ∀ row sent error, .Icmp row sent error ∉ reports := by
     intro row sent error
-    clear noted sizes
+    clear noted
     induction pulls with
     | nil _ => exact List.not_mem_nil
     | cons pull _ ih =>
@@ -105,9 +80,9 @@ theorem UdpErrorsKept.pulled {now : U64} {start out}
       · cases here
   suffices all : ∀ (reports : List (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
         fictionet_interface_datagrams.IcmpMessage)) (a b : p.UdpTable),
-      udpNoted p.udp a (udpReportNotes (udpSizes out) reports) = ok b →
+      udpNoted p.udp a (udpReportNotes reports) = ok b →
       (∀ row sent error, .Icmp row sent error ∉ reports) →
-      UdpErrorsKept mtu a b (reports.map fun report => .up (.record report)) from
+      UdpErrorsKept a b (reports.map fun report => .up (.record report)) from
     all reports { before with udp := out } after noted.run plain
   intro reports
   induction reports with
@@ -116,12 +91,10 @@ theorem UdpErrorsKept.pulled {now : U64} {start out}
     intro a b run plain
     rw [← List.singleton_append, udpReportNotes_append, udpNoted_append] at run
     obtain ⟨mid, one, run⟩ := Library.bind_ok_inv run
-    exact (one_noted sizes (fun row sent error same => plain row sent error (same ▸ List.mem_cons_self)) one).trans
+    exact (one_noted (fun row sent error same => plain row sent error (same ▸ List.mem_cons_self)) one).trans
       (ih mid b run fun row sent error here => plain row sent error (List.mem_cons_of_mem _ here))
 
 #print axioms UdpErrorsKept.noted
-#print axioms udpLongest_eq
-#print axioms udpUnsentError_eq
 #print axioms UdpErrorsKept.pulled
 
 end StackGlue.Poll

@@ -37,5 +37,7 @@ structure ExplicitUdpEntry (occ : ExplicitUdpOccurrence) (sc : SourceCheck)
   entryEq : m.entry = .Outbound occ.srcPort sc 0#u8 occ.hop occ.df
   octetsEq : octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
+  /-- It is no longer than the Length fields can say. -/
+  allowed : LengthAllowed m.remote m.len
 
 end StackGlue.Poll

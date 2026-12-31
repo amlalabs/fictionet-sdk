@@ -94,14 +94,16 @@ theorem datagramRefused_of_ends_now (stands : StandsWith o s n before m g r)
       exact .remote (none_.imp_left fun no => not_not.mp (mt remoteGiven_iff.mpr no))
     | disabled off =>
       rw [remote] at off
-      obtain ⟨six, small⟩ := narrow_of_disabled stands.reached stands.holds found off
+      obtain ⟨six, small⟩ := narrow_of_disabled stands.reached stands.holds (limits_to_found found) off
       exact .narrow six small
     | large enabled over =>
       rw [remote] at enabled over
-      rcases large_of_limits stands.reached stands.holds log found enabled over with more | ⟨asks, less⟩
-      · exact .large more
+      rcases large_of_limits stands.reached stands.holds log (limits_to_found found) enabled over with
+        ⟨leaves, more⟩ | ⟨leaves, asks, less⟩ | ⟨stays, more⟩
+      · exact .large leaves more
       · have options := (stands.program.udp handle entry (udpNamed_of_selected minted selected)).options
-        exact .whole (by rw [options]; exact asks) to_.remote.address (less _)
+        exact .whole (by rw [options]; exact asks) leaves to_.remote.address (less _)
+      · exact .toItself stays more
     | @source a named other =>
       rw [remote, sameFamily_iff] at other
       refine .source a ?_ (.inl other)

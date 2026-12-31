@@ -187,7 +187,7 @@ private theorem bareConfig_drain_owedUp {c : _root_.Link.Calls.Config} (bare : c
     intro q hup
     let q1 : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
     have hstep : _root_.Link.Calls.Step c q (.up u none) q1 :=
-      ⟨[], rest, by simpa using hup, by simp [bare, q1]⟩
+      ⟨rest, hup, by simp [bare, q1]⟩
     obtain ⟨q', hrun', hq'⟩ := ih q1 rfl
     refine ⟨q', ?_, by rw [hq']⟩
     simpa using LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep) hrun'

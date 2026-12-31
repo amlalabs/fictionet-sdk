@@ -125,6 +125,6 @@ theorem tcpRanOn_made {larger next : p.TcpTable} {more : Bool} {iface : p.Iface}
       · rw [linked.2, downs_append, (lifted_app_events calls _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(app_events_below calls).1] at here; cases here
     · exact (app_events_below calls).2
-  · exact reached.synced.imp_left fun was => ⟨mtu.elim (·.trans ((congrArg (·.device_mtu) grown.host).trans was.1)) id, was.2⟩
+  · exact reached.synced.imp_left fun was => mtu.elim (·.trans ((congrArg (·.device_mtu) grown.host).trans was)) id
 
 end StackGlue.Poll

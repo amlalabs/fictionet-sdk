@@ -7,8 +7,8 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_takes_local
 public import FictionetLayerIp.Groups.Host_header_for
-public import FictionetLayerIp.Groups.Host_header_local
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.Ip_header_inside
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,8 +63,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       if b1
       then
         let s1 ←
-          Host.header_local memoryMemoryInst self.host
-            { request with options := () }
+          Ip.header_inside memoryMemoryInst self { request with options := () }
         match s1 with
         | fictionet_core.layer.Sending.Now _ => ok false
         | fictionet_core.layer.Sending.Later => ok true

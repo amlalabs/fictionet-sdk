@@ -55,7 +55,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
   | Err why =>
     obtain ⟨_, same_, _⟩ := udp_send_slice_refused_of_run storage p.storage.udpEntries ran
     exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here) table rooms
-      ⟨by rw [same_.sameFields], by rw [same_.sameFields], by rw [same_.sameFields]⟩ fun q tagged st =>
+      ⟨by rw [same_.sameFields], by rw [same_.sameFields]⟩ fun q tagged st =>
       ⟨q, by simpa using st.framed laws (same_.sourceFrame _)⟩
   | Ok result =>
     cases result

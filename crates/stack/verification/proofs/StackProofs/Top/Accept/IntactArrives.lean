@@ -23,7 +23,7 @@ theorem tcp_synced (reached : PublicReached p state m) (synced : PublicSynced p 
     TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
       m.base.cookieKey m.base.mtu state.sockets.tcp.host m.tcpLog m.tcpEvents := by
   have rel := reached.tcp.1
-  rwa [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← synced.1]] at rel
+  rwa [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← synced]] at rel
 
 theorem header_segmentOf (frame : List U8) :
     let header := TcpProtoSpec.parseHeader (segmentOf frame)

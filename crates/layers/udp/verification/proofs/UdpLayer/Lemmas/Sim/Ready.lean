@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Top.LengthAllowed
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
 
@@ -128,15 +129,21 @@ theorem sendOf_source {c : Cfg} {pay : List U8} {m : Meta}
             { unspec := hun, acquiring := hbs.acquiring, permitted := hb, source_ok := Or.inr hi,
               init := hi }) }⟩
 
-/-- The IP send of a queued send whose source `rfc/udp` finds valid and
-that fits, with the pseudo-header addresses `A` and the initialization flag
-of the send (`InitializationSend`): allowed by `rfc/udp`. -/
+/-- A queued send fits. -/
+theorem SendOf.sendFits {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken} (send : SendOf c pay m t)
+    (ports boots : List Udp.Host.ReceivePort) :
+    Udp.Host.SendFits (sendFactsOf c ports boots t.req) t.req := by
+  obtain ⟨_, out⟩ := send.outbound
+  exact send.fits.sendFits (by rw [send.destination]) (by rw [← send.data, octs_length]; exact List.length_take_le _ _)
+    send.no_options.1 rfl (by rw [← out.src_port]; scalar_tac) (by rw [← send.dst_port]; scalar_tac) rfl
+
+/-- The IP send of a queued send whose source `rfc/udp` finds valid, with the pseudo-header addresses `A` and the initialization
+flag of the send (`InitializationSend`): allowed by `rfc/udp`. -/
 theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     (ports boots : List Udp.Host.ReceivePort) {A : Udp.IpAddrs}
     (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (hA : SameIp m.local m.remote A)
-    (hsok : Udp.Host.SourceOk (sendFactsOf c ports boots req) (toAddress m.local) req.destination)
-    (hsfits : Udp.Host.SendFits (sendFactsOf c ports boots req) req) :
+    (hsok : Udp.Host.SourceOk (sendFactsOf c ports boots req) (toAddress m.local) req.destination) :
     Udp.Host.SendAllowed (sendFactsOf c ports boots req) req
       (.sent { ipv6 := !req.destination.isV4
                source := (toAddress m.local).octets
@@ -160,6 +167,7 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
     cases A <;> rfl
   have hssrc' : Udp.Host.sendSource (sendFactsOf c ports boots req) req = some (toAddress m.local) :=
     hssrc
+  have hsfits := hsend.sendFits ports boots
   have hdf := UdpClause.datagramFits_iff.mp (UdpClause.sendFits_iff.mp hsfits).datagram
   exact UdpClause.sent_allowed_iff.mpr ⟨toAddress m.local,
     { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := hopt.symm, hop_limit := rfl,
@@ -210,8 +218,7 @@ def Ready
   ∃ at' sock es met pay m addrR initializing,
     s.chosen = at' ∧ at'.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock) ∧
     View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧
-    es[sock.waiting.val]? = some m ∧
-    fits_family m.remote m.len s.size4_max s.size6_max = ok true ∧
+    es[sock.waiting.val]? = some m ∧ LengthAllowed m.remote m.len ∧
     HEADER + m.len = ok hd.len ∧
     send_of addrR m.remote m.entry hd.len initializing = ok hd.requested ∧
     hd.least = 0#usize ∧ GoesFrom mem s n m addrR initializing

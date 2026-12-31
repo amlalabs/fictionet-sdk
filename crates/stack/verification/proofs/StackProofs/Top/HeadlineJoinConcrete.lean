@@ -99,7 +99,6 @@ theorem iface_reach_joined_open_api_borrowed
       (fictionet_layer_udp.source4_of (borrowUdpMemory boot).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade (borrowUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -199,7 +198,6 @@ theorem stack_reach_joined_open_api_borrowed
       (fictionet_layer_udp.source4_of (borrowUdpMemory boot).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade (borrowUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -299,7 +297,6 @@ theorem iface_reach_joined_open_api_vec
       (fictionet_layer_udp.source4_of (vecUdpMemory boot).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade (vecUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -399,7 +396,6 @@ theorem stack_reach_joined_open_api_vec
       (fictionet_layer_udp.source4_of (vecUdpMemory boot).AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade (vecUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,

@@ -69,7 +69,7 @@ abbrev udpSplitPlace (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket
     row.tx len
 
 /-- The source and its check that native code finds for a datagram of `len` octets to `to_` from
-`row` of `table`, under the interface's own sizes. A send that names no source has
+`row` of `table`, under the sizes of UDP's Length field. A send that names no source has
 the one the host chooses now (`UdpSourced`). -/
 abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {im : _root_.Ip.Calls.IpMemory}
     (st : stackOn! lm im) (row : Socket U P)
@@ -77,7 +77,7 @@ abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSo
     Result (core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError) :=
   udpEndsFrom (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
     (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (udpLimits st)
+    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len udpMost
     (table.udp.source4, table.udp.source6)
 
 /-- The entry with the reservation `pending`. -/

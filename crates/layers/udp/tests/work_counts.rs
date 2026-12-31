@@ -162,8 +162,6 @@ fn host() -> HostConfig {
     HostConfig {
         source4: 0,
         source6: ME,
-        size4_max: 1480,
-        size6_max: 1460,
         ephemeral_key: [0; 32],
     }
 }
@@ -183,9 +181,6 @@ fn wake_bound(n: usize) -> usize {
 }
 fn unblocked_bound(n: usize) -> usize {
     2 * n + 3
-}
-fn set_sizes_bound(n: usize) -> usize {
-    12 * n + 3
 }
 fn prepare_bound(n: usize) -> usize {
     8 * n + 60
@@ -266,11 +261,6 @@ fn wake_unblocked_prepare_pull_scan_the_rows_once() {
             })
         },
     );
-    check("set_sizes", set_sizes_bound, 0, |n| {
-        let t = Tally::default();
-        let mut u = layer(&t, n);
-        counted(&t, || u.set_sizes(1480, 1460))
-    });
 }
 
 /// A full table in which the first and the last datagram wait for the hop

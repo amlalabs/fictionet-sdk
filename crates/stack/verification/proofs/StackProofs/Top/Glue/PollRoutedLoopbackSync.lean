@@ -39,12 +39,11 @@ unbound, IPv4 source held, IPv6 source unchecked. -/
 def routedCheckedRow (x : RoutedUdpRow) : RoutedUdpRow := { x with address := none, checked4 := .Held, checked6 := .Unchecked }
 
 /-- The slow socket synchronization on the routed loopback with two equal
-unbound, empty UDP rows: the UDP source, addresses, sizes and checked rows are
+unbound, empty UDP rows: the UDP source, addresses and checked rows are
 installed, the TCP host takes the device MTU, and the generation is copied
 with the bootstrap bit clear. -/
 theorem routed_sync_rows (ifc : ifaceOn! lm im) (ss : AppVecSockets) (x : RoutedUdpRow)
     (hSources : ifc.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
-    (hSizes : ifc.stack.sizes = (1480#usize, 1460#usize))
     (hTcpDef : ss.tcp.host.deferred_mask = 0#u8)
     (hClear : (ss.config_gen &&& 9223372036854775808#u64) = 0#u64)
     (hUdpDef : ss.udp.udp.deferred_at = core.num.U64.MAX)
@@ -62,14 +61,12 @@ theorem routed_sync_rows (ifc : ifaceOn! lm im) (ss : AppVecSockets) (x : Routed
               source4 := bareIpLoopbackCidr.address
               source6 := 0#u128
               addresses := ifc.stack.addresses
-              size4_max := 1480#usize
-              size6_max := 1460#usize
               rows } },
           config_gen := gen } ∧
       facade.aux_gen_set ifc.stack.config_gen false = ok gen ∧
       rows.slice.val = [routedCheckedRow x, routedCheckedRow x] := by
   have checked := bare_ip_loopback_check_empty_send x ifc.stack.addresses hxAddr hxTx
-  obtain ⟨rows, gen, run, now_, genCall, _⟩ := bare_ip_loopback_sync_pair ifc ss x x _ _ hSources hSizes hRows hTcpDef
+  obtain ⟨rows, gen, run, now_, genCall, _⟩ := bare_ip_loopback_sync_pair ifc ss x x _ _ hSources hRows hTcpDef
     hUdpDef (tcp_loopback_has_aux_flag_false_of_clear _ hClear) checked checked
   exact ⟨rows, gen, run, genCall, now_⟩
 

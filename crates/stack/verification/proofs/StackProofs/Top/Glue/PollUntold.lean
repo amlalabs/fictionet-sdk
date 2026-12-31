@@ -350,7 +350,8 @@ theorem tcp_stayed {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM T
     cases emitted with
     | wrote _ _ emit wraps =>
       exact ⟨_, _, _, _, _, offered, emit, ((own_packet delivered).trans (own_messages rest) fun one two =>
-        two.trans one).imp fun kept => .of_routing (.refl _) (kept.trans (host_wrap_keeps wraps).1.routing) rfl id id⟩
+        two.trans one).imp fun kept => .of_routing (.refl _)
+          (kept.trans (host_wrap_keeps (wrap_of_inside wraps)).1.routing) rfl id id⟩
 
 theorem udp_stayed {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (stayed : StackEffect.Iface.UdpStayed tcp udp s set .Sent s' set') :
@@ -365,7 +366,8 @@ theorem udp_stayed {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM T
     cases emitted with
     | wrote _ _ emit wraps =>
       exact ⟨_, _, _, _, _, offered, emit, ((own_packet delivered).trans (own_messages rest) fun one two =>
-        two.trans one).imp fun kept => .of_routing (.refl _) (kept.trans (host_wrap_keeps wraps).1.routing) rfl id id⟩
+        two.trans one).imp fun kept => .of_routing (.refl _)
+          (kept.trans (host_wrap_keeps (wrap_of_inside wraps)).1.routing) rfl id id⟩
 
 end Egress
 

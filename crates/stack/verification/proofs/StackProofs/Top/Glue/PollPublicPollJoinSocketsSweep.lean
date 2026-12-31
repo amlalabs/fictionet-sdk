@@ -64,7 +64,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
       (.since top.clock_inv.device_mtu_eq (by rwa [synced.tcp_at_mtu]) (by rwa [synced.tcp_at_mtu]))
     listeners.micros).weaken
     (fun _ h => h)
-    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1, h.2.2.link⟩
+    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact top.clock_inv.device_mtu_eq, h.2.1, h.2.2.link⟩
 
 /-- The state after host calls on the TCP table at any times is reached, and TCP still has the device MTU. -/
 theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {next : p.TcpTable}
@@ -77,7 +77,7 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
   obtain ⟨steps, after, _⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }, rfl,
-    at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq, synced.2⟩
+    at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq⟩
 
 /-- TCP's reports. Link is not called. -/
 theorem public_tcp_reports_ran {p : PublicProfile} {before : p.State} {told : p.Sockets}

@@ -15,6 +15,11 @@
 //! about a datagram a socket sent goes up as it arrives. A socket's
 //! queued datagram goes down written in place behind IP's header, unless
 //! UDP may not send it: then it is dropped.
+//!
+//! UDP takes a datagram of any length its Length field can say, so whoever
+//! puts it on another IP layer has to keep datagrams within what that layer
+//! and the path take (RFC 1122 section 3.3.3, RFC 1191 section 6.2); in our
+//! stack IP does it.
 
 mod connected;
 mod memory;
@@ -353,7 +358,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// Appends a datagram whose data is `data`. Answers whether there was
-    /// room.
+    /// room, and it was no longer than a datagram to `remote` can be.
     #[inline]
     pub fn push(
         &mut self,
@@ -371,7 +376,8 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// Appends a datagram of `len` octets whose data is written in place
-    /// after: answers where it lies, or `None` when there is no room.
+    /// after: answers where it lies, or `None` when there is no room, or when
+    /// it is longer than a datagram to `remote` can be.
     #[inline]
     pub fn reserve(
         &mut self,
@@ -381,6 +387,9 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         entry: Entry,
         len: usize,
     ) -> Option<usize> {
+        if !fits(&remote, len) {
+            return None;
+        }
         let Some(at) = self.place(len) else {
             return None;
         };
@@ -1152,12 +1161,6 @@ pub struct Udp<M: Memory> {
     /// Every address of the host, any of which a datagram may go from
     /// besides `source4` and `source6` (RFC 1122 section 3.3.4.2).
     pub addresses: M::Addresses,
-    /// The largest datagram, header included, IP sends whole to an IPv4
-    /// destination: `MMS_S` (RFC 1122 section 3.3.3: a host that does not
-    /// fragment sends no larger one).
-    pub size4_max: usize,
-    /// The same for an IPv6 destination.
-    pub size6_max: usize,
     /// Pending IP SEND refusal from `unsent`, handed up by `pull`
     /// (RFC 1122 3.4, 4.1.4).
     pub send_error: Option<SendRefusal>,
@@ -1192,8 +1195,6 @@ where
             source4: self.source4,
             source6: self.source6,
             addresses: self.addresses.clone(),
-            size4_max: self.size4_max,
-            size6_max: self.size6_max,
             send_error: self.send_error,
             send_error_at: self.send_error_at,
             ephemeral_key: self.ephemeral_key,
@@ -1249,8 +1250,6 @@ impl<M: Memory> Udp<M> {
             source4: source4_of(host.source4, &addresses),
             source6: host.source6,
             addresses,
-            size4_max: host.size4_max,
-            size6_max: host.size6_max,
             send_error: None,
             send_error_at: 0,
             ephemeral_key: host.ephemeral_key,
@@ -1658,22 +1657,13 @@ const fn unspecified_source<M: Memory>(m: &Meta, mode: &BootstrapMode<M>) -> boo
     ) && mode.acquiring()
 }
 
-/// Whether a datagram of `len` data octets fits: the UDP Length field and
-/// IP's length field (`length_max`), and `size_max`, IP's `MMS_S` (RFC
-/// 768; RFC 1122 section 3.3.3).
-const fn fits(len: usize, length_max: usize, size_max: usize) -> bool {
-    if len > length_max - HEADER {
-        return false;
-    }
-    HEADER + len <= size_max
-}
-
-/// Whether a datagram of `len` data octets to `remote` fits (`fits`),
-/// with `size4_max` or `size6_max` as its family's `MMS_S`.
-const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: usize) -> bool {
-    match *remote {
-        Address::V4(_) => fits(len, LENGTH4_MAX, size4_max),
-        Address::V6(_) => fits(len, LENGTH6_MAX, size6_max),
+/// Whether the UDP Length field and IP's own length field can say how long a
+/// datagram of `len` data octets to `remote` is (RFC 768; RFC 791 section 3.1;
+/// RFC 8200 section 3).
+const fn fits(remote: &Address, len: usize) -> bool {
+    len <= match remote {
+        Address::V4(_) => LENGTH4_MAX - HEADER,
+        Address::V6(_) => LENGTH6_MAX - HEADER,
     }
 }
 
@@ -2154,7 +2144,7 @@ impl<M: Memory> Udp<M> {
     /// section 3.3.4.2), or it names the unspecified address and goes from
     /// there as its socket's permission now allows (`boot`,
     /// `SourceCheck::Unspecified`), or its addresses are the interface's
-    /// (`source_ok`); and it fits (`fits_family`).
+    /// (`source_ok`).
     #[allow(
         clippy::inline_always,
         reason = "checked on every datagram prepare chooses"
@@ -2168,10 +2158,7 @@ impl<M: Memory> Udp<M> {
                 ..
             }
         );
-        if !checked && !source_ok(&m.local, &m.remote, self.source4, self.source6) {
-            return false;
-        }
-        fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+        checked || source_ok(&m.local, &m.remote, self.source4, self.source6)
     }
 
     /// Whether the queued datagram is immediately sendable without acquiring
@@ -2182,26 +2169,15 @@ impl<M: Memory> Udp<M> {
         !unspecified_source(m, &self.bootstrap) && self.sendable(m)
     }
 
-    /// Whether UDP may send the datagram queued with `m`, which names the
-    /// unspecified address under the bootstrap permission
-    /// (`SourceCheck::Unspecified`): its port's binding holds the permission
-    /// now and it goes to the limited broadcast address (`boots`), and it
-    /// fits.
-    #[cold]
-    #[inline(never)]
-    fn sendable_unspecified(&self, m: &Meta) -> bool {
-        self.boots(m) && fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
-    }
-
     /// `prepare` for the datagram queued with `m` on the socket at `at`,
     /// which names the unspecified address under its socket's bootstrap
     /// permission: from 0.0.0.0, its SEND marked as part of the host's
     /// address initialization (RFC 1122 section 3.2.1.3 (a)), when UDP may
-    /// send it (`sendable_unspecified`); else nothing, for `pull`.
+    /// send it (`boots`); else nothing, for `pull`.
     #[cold]
     #[inline(never)]
     fn prepare_unspecified(&mut self, at: usize, m: &Meta) -> Option<Header<ToIp>> {
-        if !self.sendable_unspecified(m) {
+        if !self.boots(m) {
             self.chosen = usize::MAX;
             return None;
         }
@@ -2253,20 +2229,8 @@ impl<M: Memory> Udp<M> {
         }
     }
 
-    /// IP's `MMS_S` is now `size4_max` and `size6_max` (the link MTU or the
-    /// stack's configuration changed; RFC 1122 section 3.3.3). A queued
-    /// datagram that no longer fits is not prepared: at its socket's turn
-    /// `pull` drops it and hands up its `DoesNotFit` with the socket, so
-    /// the datagrams behind it go.
-    #[cold]
-    #[inline(never)]
-    pub const fn set_sizes(&mut self, size4_max: usize, size6_max: usize) {
-        self.size4_max = size4_max;
-        self.size6_max = size6_max;
-    }
-
     /// Whether the datagram queued with `m`, which UDP may not send as it
-    /// stands (`sendable`), fits and goes from one of the host's addresses
+    /// stands (`sendable`), goes from one of the host's addresses
     /// (RFC 1122 section 3.3.4.2): its source looked up once.
     fn held_source(&self, m: &Meta) -> bool {
         same_family(&m.local, &m.remote)
@@ -2274,34 +2238,24 @@ impl<M: Memory> Udp<M> {
                 check(self.source4, self.source6, &self.addresses, &m.local),
                 SourceCheck::Held
             )
-            & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
     /// The datagram next on the socket at `at`, which UDP may not send as
-    /// it stands: when its source is one of the host's addresses and it
-    /// fits, it goes at the next `prepare`; otherwise it is dropped and
-    /// refused. A fitting datagram reports `SourceNotLocal` when the host
-    /// does not hold the source it names (RFC 1122 section 3.3.4.2), when it
-    /// left its source to an interface with no address of its family, or
-    /// when its bootstrap permission ended; one that does not fit reports
-    /// `DoesNotFit`. The socket's sources are checked again
-    /// (`Socket::check_source`), this datagram's among them, so the
-    /// next send from a checked one never looks it up.
+    /// it stands: when its source is one of the host's addresses, it goes at
+    /// the next `prepare`; otherwise it is dropped and refused
+    /// (`SourceNotLocal`): the host does not hold the source it names (RFC
+    /// 1122 section 3.3.4.2), or it left its source to an interface with no
+    /// address of its family, or its bootstrap permission ended. The
+    /// socket's sources are checked again (`Socket::check_source`), this
+    /// datagram's among them, so the next send from a checked one never
+    /// looks it up.
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize) -> Pulled<ToUser<'a>> {
-        let (held, not_local, destination) = match self.first_copy(at) {
-            Some(m) => {
-                let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
-                if unspecified_source(&m, &self.bootstrap) {
-                    (false, fits, m.remote)
-                } else {
-                    let family = same_family(&m.local, &m.remote);
-                    (self.held_source(&m), fits & family, m.remote)
-                }
-            }
-            None => return Pulled::Nothing,
+        let Some(m) = self.first_copy(at) else {
+            return Pulled::Nothing;
         };
+        let held = !unspecified_source(&m, &self.bootstrap) && self.held_source(&m);
         if !held {
             self.refuse(at);
         }
@@ -2310,17 +2264,11 @@ impl<M: Memory> Udp<M> {
         }
         if held {
             Pulled::Nothing
-        } else if not_local {
-            Pulled::Up(FromUdp::Unsent {
-                handle: at,
-                why: UdpSendRefusal::SourceNotLocal,
-                destination,
-            })
         } else {
             Pulled::Up(FromUdp::Unsent {
                 handle: at,
-                why: UdpSendRefusal::DoesNotFit,
-                destination,
+                why: UdpSendRefusal::SourceNotLocal,
+                destination: m.remote,
             })
         }
     }
@@ -2826,12 +2774,7 @@ impl<M: Memory> Udp<M> {
         if !req.options.is_empty() {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::OptionsUnsupported));
         }
-        if !fits_family(
-            &req.destination,
-            req.data.len(),
-            self.size4_max,
-            self.size6_max,
-        ) {
+        if !fits(&req.destination, req.data.len()) {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::DoesNotFit));
         }
         let acquiring = self.acquiring_of(req.source, req.src_port, &req.destination);
@@ -2914,16 +2857,6 @@ impl<M: Memory> Udp<M> {
                             Some(Address::v6(self.source6))
                         }
                     }
-                },
-            },
-            Query::MaxSizes { remote, .. } => match remote {
-                Address::V4(_) => Reply::MaxSizes {
-                    receive: LENGTH4_MAX,
-                    send: self.size4_max,
-                },
-                Address::V6(_) => Reply::MaxSizes {
-                    receive: LENGTH6_MAX,
-                    send: self.size6_max,
                 },
             },
             Query::Advise {
@@ -3031,7 +2964,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
             Some(at) => match self.first(at) {
                 Some(m) => {
                     let sendable = if unspecified_source(m, &self.bootstrap) {
-                        self.sendable_unspecified(m)
+                        self.boots(m)
                     } else {
                         self.sendable(m)
                     };

@@ -80,11 +80,10 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
   obtain ⟨_, _, _, since⟩ := PublicPollAt.udpSince at_
   obtain ⟨_, ran, after⟩ := since.unblocked
   obtain rfl := Library.ok_inj (told.symm.trans ran)
-  have fields := unblocked_shape p.udp.fictionet_layer_udpmemoryMemoryInst told
   have aged : UdpTableAged p.udp before.sockets.udp { before.sockets.udp with udp := layer } :=
     .of_rows rfl rfl rfl (unblocked_aged p.storage.udpLayer.rows told)
   exact (PublicPollAt.udpStep at_
-    (synced.withUdp (next := { before.sockets.udp with udp := layer }) (by rw [fields])) (items := [])
+    (next := { before.sockets.udp with udp := layer }) synced (items := [])
     (List.forall_mem_nil _) after (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
     (aged.rooms p.storage.udpEntries at_.udp.rooms)

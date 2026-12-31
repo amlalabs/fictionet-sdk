@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 /-- The datagram `accepted` ended with `outcome`: what was written is its octets in a
 UDP datagram with its ports. -/
 def UdpOutcome.Ends (accepted : PublicUdpSend) : UdpOutcome → Prop
-  | .reported _ | .refused _ => True
+  | .reported _ | .refused => True
   | .sent wire => ∃ addrs : Udp.IpAddrs, Udp.Encodes { addrs := addrs }
       ⟨accepted.srcPort.val, accepted.to_.remote.port.val, octs accepted.data⟩ (octs wire)
 
@@ -106,7 +106,7 @@ def UdpLedgerReports (accepted : List PublicUdpOrdinalEntry) : Prop :=
 
 def UdpOutcome.wire? : UdpOutcome → Option (List U8)
   | .sent wire => some wire
-  | .reported _ | .refused _ => none
+  | .reported _ | .refused => none
 
 /-- The datagrams that ended as sent are the units UDP gave IP, in order. -/
 def UdpEndsWritten (ends : List (Nat × UdpOutcome)) (crossed : List PublicUdpHistoryItem) : Prop :=

@@ -107,8 +107,6 @@ fn udp(last: u8) -> Udp<Datagrams> {
     let host = HostConfig {
         source4: v4(last),
         source6: 0,
-        size4_max: MTU as usize - fictionet_layer_ip::HEADER4,
-        size6_max: MTU as usize - fictionet_layer_ip::HEADER6,
         ephemeral_key: [last; 32],
     };
     Udp::new(

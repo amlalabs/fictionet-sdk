@@ -8,6 +8,7 @@ public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Queue_wrap_runs
+public import FictionetLayerUdp.Groups.fits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,38 +40,43 @@ def Queue.reserve
   (len : Std.Usize) :
   Result ((Option Std.Usize) × (Queue M P))
   := do
-  let o ←
-    Queue.place coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-      coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self len
-  match o with
-  | none => ok (none, self)
-  | some «at» =>
-    let self1 ←
-      if «at» < self.tail
-      then
-        Queue.wrap_runs coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst self
-      else ok self
-    let s ← coreconvertAsRefMSliceMetaInst.as_ref self1.meta
-    let entries := Slice.len s
-    let i ← self1.start + self1.len
-    let slot ← wrap_slot i entries
-    let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut self1.meta
-    let s2 ←
-      Slice.update s1 slot
-        ({
-           «local»,
-           remote,
-           port,
-           offset := «at»,
-           len,
-           entry,
-           wait_v6 := WaitV6.None
-         } : Meta)
-    let i1 ← self1.len + 1#usize
-    let i2 ← «at» + len
-    let t := as_mut_back s2
-    ok (o, { self1 with «meta» := t, len := i1, tail := i2 })
+  let b ← fits remote len
+  if b
+  then
+    let o ←
+      Queue.place coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self len
+    match o with
+    | none => ok (none, self)
+    | some «at» =>
+      let self1 ←
+        if «at» < self.tail
+        then
+          Queue.wrap_runs coreconvertAsRefMSliceMetaInst
+            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+            coreconvertAsMutPSliceU8Inst self
+        else ok self
+      let s ← coreconvertAsRefMSliceMetaInst.as_ref self1.meta
+      let entries := Slice.len s
+      let i ← self1.start + self1.len
+      let slot ← wrap_slot i entries
+      let (s1, as_mut_back) ←
+        coreconvertAsMutMSliceMetaInst.as_mut self1.meta
+      let s2 ←
+        Slice.update s1 slot
+          ({
+             «local»,
+             remote,
+             port,
+             offset := «at»,
+             len,
+             entry,
+             wait_v6 := WaitV6.None
+           } : Meta)
+      let i1 ← self1.len + 1#usize
+      let i2 ← «at» + len
+      let t := as_mut_back s2
+      ok (o, { self1 with «meta» := t, len := i1, tail := i2 })
+  else ok (none, self)
 
 end fictionet_layer_udp

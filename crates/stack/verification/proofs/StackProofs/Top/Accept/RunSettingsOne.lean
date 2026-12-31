@@ -35,8 +35,8 @@ private theorem settings_one {s t : Settings} (mtu : s.mtu = t.mtu) (medium : s.
   cases s; cases t; simp_all
 
 /-- Two UDP configurations with the same fields are one. -/
-private theorem cfg_one {c d : UdpLayerSim.Cfg} (s4 : c.s4 = d.s4) (s6 : c.s6 = d.s6) (z4 : c.z4 = d.z4)
-    (z6 : c.z6 = d.z6) (key : c.ephemeralKey = d.ephemeralKey)
+private theorem cfg_one {c d : UdpLayerSim.Cfg} (s4 : c.s4 = d.s4) (s6 : c.s6 = d.s6)
+    (key : c.ephemeralKey = d.ephemeralKey)
     (addrs : c.addrs = d.addrs) (boot : c.boot = d.boot) : c = d := by
   cases c; cases d; simp_all
 
@@ -84,9 +84,7 @@ theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Sett
     obtain ⟨reads, _, s6, s4⟩ := a.asked.udpAddresses
     obtain ⟨reads', _, s6', s4'⟩ := b.asked.udpAddresses
     have addrs := addresses_one reads reads'
-    refine cfg_one ?_ (s6.trans s6'.symm) (a.asked.udpSizes.1.trans b.asked.udpSizes.1.symm)
-      (a.asked.udpSizes.2.trans b.asked.udpSizes.2.symm)
-      (a.asked.udpKey.trans b.asked.udpKey.symm) addrs
+    refine cfg_one ?_ (s6.trans s6'.symm) (a.asked.udpKey.trans b.asked.udpKey.symm) addrs
       (ok_one (a.asked.udpBootstrap.symm.trans b.asked.udpBootstrap))
     rw [s4, s4', addrs]
   have udpFacts : s.udpFacts = t.udpFacts := UdpFactsOf.one a.asked.udpFacts (by rw [udpStart]; exact b.asked.udpFacts)

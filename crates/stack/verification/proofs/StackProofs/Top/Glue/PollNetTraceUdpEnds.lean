@@ -31,9 +31,8 @@ inductive UdpOutcome.Shown (send : PublicUdpSend) : UdpOutcome → UdpFinish →
   /-- The report was for the datagram's own row, with this reason. -/
   | reported (why : fictionet_interface_datagrams.SendRefusal) :
       UdpOutcome.Shown send (.reported why) (.result send.slot why)
-  /-- The report was for the datagram's own row and destination, with this reason. -/
-  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) :
-      UdpOutcome.Shown send (.refused why) (.refused send.slot why send.to_.remote.address)
+  /-- The report was for the datagram's own row and destination: the host does not hold its source. -/
+  | refused : UdpOutcome.Shown send .refused (.refused send.slot .SourceNotLocal send.to_.remote.address)
 
 /-- The ends are the finishing items of `crossed`, one to one and in order, each read for
 the datagram accepted under that number. -/

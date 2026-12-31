@@ -104,7 +104,9 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from readDown]
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
     (errorTimes4_request step (readAbove.trans rfl))
-    (unjudged_of_request (readAbove.trans rfl)) (by simp [xs])
+    (.inl (unjudged_of_request (readAbove.trans rfl)))
+    (·.refuse atSt.kept.up rfl (by simp [xs]) (by rw [show ipNativeRoutedUp c₀ ev = _ from readUp]; nofun)
+      fun _ _ _ _ none_ => nomatch (show ipNativeRoutedBelow c₀ ev = _ from readBelow).symm.trans none_)
   have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [ev] := by
     intro e member t time
     rw [List.mem_singleton.mp member, show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time ev = none from untimed] at time

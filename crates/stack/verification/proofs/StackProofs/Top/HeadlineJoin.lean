@@ -159,7 +159,6 @@ theorem iface_reach_joined_real
       (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -197,7 +196,7 @@ theorem iface_reach_joined_real
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
-  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
     udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
@@ -360,7 +359,6 @@ theorem stack_reach_joined_real
       (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -398,7 +396,7 @@ theorem stack_reach_joined_real
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
-  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
     udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
@@ -560,7 +558,6 @@ theorem iface_reach_joined_open_api
       (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -600,7 +597,7 @@ theorem iface_reach_joined_open_api
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
-  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
     udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
@@ -747,7 +744,6 @@ theorem stack_reach_joined_open_api
       (fictionet_layer_udp.source4_of udpMem.AddressListInst udpHost.source4 udpArenas.addresses) udpHost.source4
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
-        udpHost.size4_max udpHost.size6_max
         udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -787,7 +783,7 @@ theorem stack_reach_joined_open_api
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
-  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
+  let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
     udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)

@@ -98,9 +98,10 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl ⟨[], numbers.symm⟩ links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
-        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms,
+        fun e => (keeps e).1), ⟨held.2.1.slot.trans (by rw [slot.1]), fun id here => ?_⟩,
+        (held.2.2.host host slot.1).source g⟩, rooms,
         (UdpLedgerKept.mapSource _ keepsBoot).order reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
+      reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> try exact .mapSource _ keepsBoot
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
@@ -109,8 +110,8 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
-  · obtain ⟨entry, read, row⟩ := held.2.row id here
-    exact ⟨entry.mapSource g, (List.getElem?_map ..).trans (congrArg _ read), slot.2.1.trans row⟩
+  · obtain ⟨entry, read, row⟩ := held.2.1.row id here
+    exact ⟨entry.mapSource g, (List.getElem?_map ..).trans (congrArg _ read), slot.2.trans row⟩
   · obtain ⟨lower, ip, tcp, _, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
       (udpRan_host_items_cross host _)
@@ -148,8 +149,8 @@ theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : s
   refine ⟨(udpPermit_aged call).steady.occupied table storage.rows,
     rooms.steady_same (udpPermit_aged call).steady call.entries, ?_⟩
   cases call with
-  | invalidHandle | refused => exact ⟨rfl, rfl, rfl, rfl⟩
-  | again _ _ _ _ _ frame | fresh _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl, rfl⟩
+  | invalidHandle | refused => exact ⟨rfl, rfl, rfl⟩
+  | again _ _ _ _ _ frame | fresh _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl⟩
 
 /-- What a permitted call writes beside the UDP rows. -/
 theorem UdpPermitCall.generation {TM UM TE UE B G C O U P Rows Addr : Type}

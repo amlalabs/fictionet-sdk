@@ -70,17 +70,19 @@ end
 variable {p : PublicProfile} {start a b : stackOn! p.link p.ip} {who : Option fictionet_layer_tcp.Owed}
   {network : fictionet_proto_tcp.segment.Network}
 
-/-- **A segment that waits inside the host, or is refused there for its addresses, has a foreign source.** -/
+/-- **A segment that waits in IP, or is refused there for its addresses, has a foreign source.** -/
 theorem LowerAt.foreign_source {m : PublicModel p} (at_ : LowerAt m (unlimitedStack a)) {tos : U8}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} (asks : TcpTop.AsksFor who network tos rq)
-    (refused : fictionet_layer_ip.Host.header_local (ipMem p.ip) a.ip.host rq = ok .Later ∨
+    (refused : (∃ next, (ipTakes p.ip).LayerInst.header a.ip rq = ok (.Later, next)) ∨
       tx.Stack.turns_back p.link.mem p.ip.mem a rq.destination = ok true ∧
-        fictionet_layer_ip.Host.header_local (ipMem p.ip) a.ip.host rq = ok (.Never .Arguments)) :
+        fictionet_layer_ip.Ip.header_inside (ipMem p.ip) a.ip rq = ok (.Never .Arguments)) :
     fictionet_layer_ip.Host.takes_local (ipMem p.ip) a.ip.host rq.source = ok false := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := at_.ip
   have routed := atSt.routedAt
-  rcases refused with later | ⟨home, never⟩
-  · exact routed.inv.reads.later_source later
+  rcases refused with ⟨_, later⟩ | ⟨home, never⟩
+  · obtain ⟨-, _, inside⟩ := routed.inv.inside_answers rq
+    cases IpLayerTop.header_inside_later (IpLayerTop.header_ready.mp later).1 inside
+    exact routed.inv.reads.later_source inside
   · refine routed.refused_source (IpLayerTop.ipAddrOf_eq _ ▸ turns_back_self routed home) ?_ asks.lives ?_ never
     · cases network with
       | V4 => exact iff_of_true ⟨_, (asks.four rfl).1⟩ ⟨_, (asks.four rfl).2⟩

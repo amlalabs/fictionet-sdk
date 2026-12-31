@@ -103,9 +103,9 @@ theorem LowerAt.header_found {s : stackOn! p.link p.ip} (at_ : LowerAt m s) (rq 
 
 /-- The length of a packet that stays inside the host. -/
 theorem inside_total {s : stackOn! p.link p.ip} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head} {len : Usize}
-    (inside : fictionet_layer_ip.Host.header_local (ipMem p.ip) s.ip.host rq = ok (.Now head))
+    (inside : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.ip rq = ok (.Now head))
     (size : len.val = rq.payload.val) : ∃ total, head.len + len = ok total := by
-  have whole := (IpLayerTop.header_local_size inside).whole
+  have whole := (IpLayerTop.header_inside_size inside).1.whole
   obtain ⟨total, adds, -⟩ := Library.ok_of_spec (Usize.add_spec (x := head.len) (y := len) (by scalar_tac))
   exact ⟨total, adds⟩
 

@@ -2,23 +2,21 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.initialization4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
-public import FictionetLayerIp.Groups.Host_finish_hop6
 public import FictionetLayerIp.Groups.Host_check_send6
 public import FictionetLayerIp.Groups.Host_hop6_for
 public import FictionetLayerIp.Groups.header_to
-public import FictionetLayerIp.Groups.Host_header4
+public import FictionetLayerIp.Groups.Host_header4_out
 public import FictionetLayerIp.Groups.Host_header_any_ip4
 public import FictionetLayerIp.Groups.Host_takes_local
 public section
@@ -52,8 +50,8 @@ def Host.decide_header
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) («local» : Bool)
-  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  (inside : Option Std.U32) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
@@ -86,52 +84,23 @@ def Host.decide_header
               ok (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
             else
-              let (self2, hop) ←
-                if «local»
-                then ok (self1, some send.destination)
-                else
-                  do
-                  let (p, hop1) ←
-                    if i = 0#u32
-                    then
-                      do
-                      let hop2 ←
-                        Host.next_hop4_for_at memoryMemoryInst self1 source
-                          destination send.tos self1.now
-                      ok (self1.last4, hop2)
-                    else
-                      do
-                      let (i2, o1) := self1.last4
-                      let o2 ←
-                        match o1 with
-                        | none =>
-                          Host.next_hop4_for_at memoryMemoryInst self1 source
-                            destination send.tos self1.now
-                        | some _ =>
-                          if i2 = destination
-                          then ok o1
-                          else
-                            Host.next_hop4_for_at memoryMemoryInst self1 source
-                              destination send.tos self1.now
-                      ok (self1.last4, o2)
-                  let o1 ←
-                    match hop1 with
-                    | none => ok none
-                    | some nh =>
-                      do
-                      let a ← fictionet_core.addresses.Address.v4 nh
-                      ok (some a)
-                  ok ({ self1 with last4 := p }, o1)
-              Host.header4 memoryMemoryInst self2
-                { send with hop_limit := o, options := () } destination hop
+              match inside with
+              | none =>
+                Host.header4_out memoryMemoryInst self1
+                  { send with hop_limit := o, options := () } source
+                  destination (i = 0#u32)
+              | some most =>
+                header_to { send with hop_limit := o, options := () } 
+                  v4.HEADER most (some send.destination)
           else
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
         else
-          if «local»
+          let b := core.option.Option.is_some inside
+          if b
           then
-            let b ← Host.takes_local memoryMemoryInst self1 send.source
-            if b
+            let b1 ← Host.takes_local memoryMemoryInst self1 send.source
+            if b1
             then
               let i1 ← destination >>> 24#i32
               if (i1 = 0#u32) || (i1 = 127#u32)
@@ -139,50 +108,20 @@ def Host.decide_header
                 ok (fictionet_core.layer.Sending.Never
                   fictionet_interface_datagrams.SendRefusal.Arguments)
               else
-                let (self2, hop) ←
-                  if «local»
-                  then ok (self1, some send.destination)
-                  else
-                    do
-                    let (p, hop1) ←
-                      if i = 0#u32
-                      then
-                        do
-                        let hop2 ←
-                          Host.next_hop4_for_at memoryMemoryInst self1 source
-                            destination send.tos self1.now
-                        ok (self1.last4, hop2)
-                      else
-                        do
-                        let (i2, o1) := self1.last4
-                        let o2 ←
-                          match o1 with
-                          | none =>
-                            Host.next_hop4_for_at memoryMemoryInst self1 source
-                              destination send.tos self1.now
-                          | some _ =>
-                            if i2 = destination
-                            then ok o1
-                            else
-                              Host.next_hop4_for_at memoryMemoryInst self1
-                                source destination send.tos self1.now
-                        ok (self1.last4, o2)
-                    let o1 ←
-                      match hop1 with
-                      | none => ok none
-                      | some nh =>
-                        do
-                        let a ← fictionet_core.addresses.Address.v4 nh
-                        ok (some a)
-                    ok ({ self1 with last4 := p }, o1)
-                Host.header4 memoryMemoryInst self2
-                  { send with hop_limit := o, options := () } destination hop
+                match inside with
+                | none =>
+                  Host.header4_out memoryMemoryInst self1
+                    { send with hop_limit := o, options := () } source
+                    destination (i = 0#u32)
+                | some most =>
+                  header_to { send with hop_limit := o, options := () }
+                    v4.HEADER most (some send.destination)
             else
               ok (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
           else
-            let b ← Host.holds4 memoryMemoryInst self1 source
-            if b
+            let b1 ← Host.holds4 memoryMemoryInst self1 source
+            if b1
             then
               let i1 ← destination >>> 24#i32
               if (i1 = 0#u32) || (i1 = 127#u32)
@@ -190,47 +129,17 @@ def Host.decide_header
                 ok (fictionet_core.layer.Sending.Never
                   fictionet_interface_datagrams.SendRefusal.Arguments)
               else
-                let (self2, hop) ←
-                  if «local»
-                  then ok (self1, some send.destination)
-                  else
-                    do
-                    let (p, hop1) ←
-                      if i = 0#u32
-                      then
-                        do
-                        let hop2 ←
-                          Host.next_hop4_for_at memoryMemoryInst self1 source
-                            destination send.tos self1.now
-                        ok (self1.last4, hop2)
-                      else
-                        do
-                        let (i2, o1) := self1.last4
-                        let o2 ←
-                          match o1 with
-                          | none =>
-                            Host.next_hop4_for_at memoryMemoryInst self1 source
-                              destination send.tos self1.now
-                          | some _ =>
-                            if i2 = destination
-                            then ok o1
-                            else
-                              Host.next_hop4_for_at memoryMemoryInst self1
-                                source destination send.tos self1.now
-                        ok (self1.last4, o2)
-                    let o1 ←
-                      match hop1 with
-                      | none => ok none
-                      | some nh =>
-                        do
-                        let a ← fictionet_core.addresses.Address.v4 nh
-                        ok (some a)
-                    ok ({ self1 with last4 := p }, o1)
-                Host.header4 memoryMemoryInst self2
-                  { send with hop_limit := o, options := () } destination hop
+                match inside with
+                | none =>
+                  Host.header4_out memoryMemoryInst self1
+                    { send with hop_limit := o, options := () } source
+                    destination (i = 0#u32)
+                | some most =>
+                  header_to { send with hop_limit := o, options := () }
+                    v4.HEADER most (some send.destination)
             else
-              let b1 ← v4.Host.any_ip_ours4 memoryMemoryInst self1 source
-              if b1
+              let b2 ← v4.Host.any_ip_ours4 memoryMemoryInst self1 source
+              if b2
               then
                 Host.header_any_ip4 memoryMemoryInst self1
                   { send with hop_limit := o, options := () } source
@@ -243,9 +152,16 @@ def Host.decide_header
         fictionet_interface_datagrams.SendRefusal.Arguments)
   | fictionet_core.addresses.Address.V6 d =>
     let destination ← lift (core.num.U128.from_be_bytes d)
-    let found ←
-      if «local»
-      then
+    let (most, found) ←
+      match inside with
+      | none =>
+        do
+        let (_, i) := self.payload_max
+        let r ←
+          Host.hop6_for memoryMemoryInst self { send with options := () }
+            destination
+        ok (i, r)
+      | some most1 =>
         do
         let r ←
           Host.check_send6 memoryMemoryInst self { send with options := () }
@@ -253,21 +169,17 @@ def Host.decide_header
         match r with
         | core.result.Result.Ok _ =>
           let b ← Host.takes_local memoryMemoryInst self send.source
-          if b
-          then
-            Host.finish_hop6 memoryMemoryInst self { send with options := () }
-              destination (some send.destination)
-          else
-            ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.Arguments))
-        | core.result.Result.Err _ => ok r
-      else
-        Host.hop6_for memoryMemoryInst self { send with options := () }
-          destination
+          let r1 ←
+            if b
+            then ok (core.result.Result.Ok (some send.destination))
+            else
+              ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+                fictionet_interface_datagrams.SendRefusal.Arguments))
+          ok (most1, r1)
+        | core.result.Result.Err _ => ok (most1, r)
     match found with
     | core.result.Result.Ok hop =>
-      let (_, i) := self.payload_max
-      header_to { send with options := () } v6.HEADER i hop
+      header_to { send with options := () } v6.HEADER most hop
     | core.result.Result.Err answer => ok answer
 
 end fictionet_layer_ip

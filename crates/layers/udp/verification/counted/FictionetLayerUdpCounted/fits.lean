@@ -15,32 +15,32 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_udp.Counted
 
 def fits
-  (len : Std.Usize) (length_max : Std.Usize) (size_max : Std.Usize) :
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize) :
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← _root_.Counted.lift (length_max - HEADER)
-  if len > i
-  then _root_.Counted.C.pure false
-  else let i1 ← _root_.Counted.lift (HEADER + len)
-       _root_.Counted.C.pure (decide (i1 <= size_max))
+  let i ←
+    match remote with
+    | fictionet_core.addresses.Address.V4 _ => LENGTH4_MAX - HEADER
+    | fictionet_core.addresses.Address.V6 _ => LENGTH6_MAX - HEADER
+  _root_.Counted.C.pure (decide (len <= i))
 
 theorem fits.up
-  (len : Std.Usize) (length_max : Std.Usize) (size_max : Std.Usize)  :
-    Up (fictionet_layer_udp.fits len length_max size_max) (fits len length_max size_max) := by
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize)  :
+    Up (fictionet_layer_udp.fits remote len) (fits remote len) := by
   unfold fictionet_layer_udp.fits fits
   count_walk
 
 theorem fits.down
-  (len : Std.Usize) (length_max : Std.Usize) (size_max : Std.Usize)  :
-    Down (fictionet_layer_udp.fits len length_max size_max) (fits len length_max size_max) := by
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize)  :
+    Down (fictionet_layer_udp.fits remote len) (fits remote len) := by
   unfold fictionet_layer_udp.fits fits
   count_walk
 
 theorem fits.erase
-  (len : Std.Usize) (length_max : Std.Usize) (size_max : Std.Usize)  :
-    Erases (fictionet_layer_udp.fits len length_max size_max) (fits len length_max size_max) :=
-  Erases.of (fits.up len length_max size_max) (fits.down len length_max size_max)
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize)  :
+    Erases (fictionet_layer_udp.fits remote len) (fits remote len) :=
+  Erases.of (fits.up remote len) (fits.down remote len)
 
 end fictionet_layer_udp.Counted
 

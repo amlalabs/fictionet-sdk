@@ -239,7 +239,7 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     obtain ⟨start, _, move, rfl⟩ := step.inside
     obtain ⟨first, behind⟩ := List.forall_mem_append.mp (move.each OwnHop.datagram hops.owed)
     have before : OwnHops { st with q := { start.state st.q with sent4 := [] } } := { hops with owed := first }
-    have wide : OwnGateways (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c₀) taken))) := by
+    have wide : OwnGateways (sizesInside ev st.q (insideHost (hostConfigTaking (st.hostConfig c₀) taken))) := by
       cases ev <;> exact hops.gateways (c₀ := c₀)
     have after := before.taken move.step wide (routed4 _ _ rfl) fun is f made => routed6 _ _ rfl (by
       rcases move.first.cases with ⟨same, none_⟩ | ⟨⟨_, _, rfl⟩, -⟩

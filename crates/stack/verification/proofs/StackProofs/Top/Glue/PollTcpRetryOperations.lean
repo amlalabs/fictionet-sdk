@@ -382,14 +382,14 @@ private theorem network_refuses {why : SendRefusal} (netPending : layer.Pending 
     rw [hIpHdr, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
   exact .refused hTcpPrep hNetHdr hTcpUnsent rfl rfl rfl rfl away
 
-/-- The segment is for the host itself, and IP refuses it for its addresses or its length (`IpLayerTop.header_local_never`).
+/-- The segment is for the host itself, and IP refuses it for its addresses or its length (`IpLayerTop.header_inside_never`).
 TCP is told, and nothing else moves. -/
 inductive TcpRefusedInside (tcp : sockets.TcpMemory TM TE B G C O) (s : ifaceOn! lm im) (set : Sockets) :
     ifaceOn! lm im → Sockets → Prop
   | mk {unit : layer.Header (IpSend U32 Unit)} {offered told : fictionet_layer_tcp.Tcp TM B G C O} {why}
       (prepared : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok
           (some unit, offered))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host unit.requested =
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip unit.requested =
         ok (.Never why))
       (home : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok true)
       (unsent : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unsent offered s.stack.last_now why = ok told) :
@@ -398,7 +398,7 @@ inductive TcpRefusedInside (tcp : sockets.TcpMemory TM TE B G C O) (s : ifaceOn!
 
 /-- A segment for the host itself that gets no header is refused, or it waits as the network would have it wait. -/
 theorem TcpUnheaded.network (unheaded : StackEffect.Iface.TcpUnheaded tcp s set s' set')
-    (outside : ∀ {rq}, fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host rq = ok .Later →
+    (outside : ∀ {rq}, fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip rq = ok .Later →
       (ipLayer im).header s.stack.ip rq = ok (.Later, s.stack.ip)) (netPending : layer.Pending (Frame U32)) :
     TcpRefusedInside tcp s set s' set' ∨ TcpRetryNetworkOps tcp s s' set set' netPending := by
   cases unheaded with

@@ -138,8 +138,6 @@ const UDP_CONFIG: UdpConfig = UdpConfig { sockets: PORTS };
 const UDP_HOST: HostConfig = HostConfig {
     source4: u32::from_be_bytes(HERE),
     source6: 0,
-    size4_max: 1480,
-    size6_max: 1460,
     ephemeral_key: [3; 32],
 };
 
@@ -623,9 +621,7 @@ fn set_up<M: Made>() {
     let mut tcp = <M as Made>::tcp();
     tcp.set_cookie_key(CookieKey::new([9; 32]));
     tcp.set_device_mtu(1500);
-    let mut udp = M::udp();
-    udp.set_sizes(1400, 1400);
-    assert!(set(tcp, udp).is_ok());
+    assert!(set(tcp, M::udp()).is_ok());
 }
 
 /// Layers used and wholly settled again are taken, and their first

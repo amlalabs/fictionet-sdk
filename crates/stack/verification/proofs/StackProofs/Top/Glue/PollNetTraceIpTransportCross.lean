@@ -25,7 +25,7 @@ inductive CrossCalls {Host : Type} (emit : Slice U8 → Result (Host × Slice U8
   | crossed {lent body room packet : Slice U8} {host : Host} {wrapped} {after : stackOn! lm im}
       (wrote : emit lent = ok (host, body))
       (stood : BodyWritten plan lent body room)
-      (wraps : fictionet_layer_ip.Host.wrap (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
+      (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
       (ran : IpNativeCall (.crosses plan.request packet) s.last_now s.ip after.ip) :
       CrossCalls emit s plan .Sent after [⟨.crosses plan.request packet, s.last_now, s.ip, after.ip⟩]
 

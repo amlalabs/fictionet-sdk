@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.SocketSync
 import StackProofs.Top.Glue.TwoUdpRows
-import UdpLayer.Lemmas.Send
+import UdpLayer.Top.LengthAllowed
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open _root_.Ip.Calls (IpMemory)
@@ -36,24 +36,13 @@ theorem owned_udp_layer_row_at (u : AppVecUdpState) (at_ : Usize) (row : Row)
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows at_ = ok (some row) :=
   (owned_udp_layer_row u.rows at_).trans (congrArg ok read)
 
-theorem bare_ip_loopback_ipv4_fits (m : Meta) (ip : Array U8 4#usize)
-    (remote : m.remote = .V4 ip) (length : m.len.val ≤ 1472) :
-    fits_family m.remote m.len 1480#usize 1460#usize = ok true := by
-  obtain ⟨b, run, fits⟩ := UdpLayerSend.fits_spec m.len LENGTH4_MAX 1480#usize
-    (by rw [UdpLayerTop.length4_max_val]; decide)
-  have okFit : b = true := fits.mpr (by rw [UdpLayerTop.length4_max_val]; change _ ∧ m.len.val + 8 ≤ 1480; omega)
-  rw [remote]
-  exact run.trans (congrArg ok okFit)
-
 /-- A datagram from the host's own address may go once UDP has been told of that address. -/
 theorem bare_ip_loopback_sendable (u : AppVecUdpState) (m : Meta) (ip : Array U8 4#usize)
     (loc : m.local = .V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)) (remote : m.remote = .V4 ip)
-    (source4 : u.source4 = bareIpLoopbackCidr.address)
-    (sizes : u.size4_max = 1480#usize ∧ u.size6_max = 1460#usize) (length : m.len.val ≤ 1472) :
+    (source4 : u.source4 = bareIpLoopbackCidr.address) :
     Udp.sendable mem u m = ok true :=
   UdpLayerTop.own_source_sendable mem loc remote (by rw [UdpLayerRfc.from_to_u32, source4]) (by rw [source4]; decide)
     (by rw [source4, UdpEffect.group4_eq]; exact congrArg ok (by decide))
-    (by rw [sizes.1, sizes.2]; exact bare_ip_loopback_ipv4_fits m ip remote length)
 
 theorem owned_udp_layer_count (rows : alloc.vec.Vec Row) :
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok rows.slice.len := thenOk (a := rows.slice) rfl rfl

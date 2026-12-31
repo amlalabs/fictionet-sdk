@@ -6,8 +6,6 @@ public import FictionetLayerUdpCounted.Socket_check_source
 public import FictionetLayerUdpCounted.Udp_first_copy
 public import FictionetLayerUdpCounted.Udp_held_source
 public import FictionetLayerUdpCounted.Udp_refuse
-public import FictionetLayerUdpCounted.fits_family
-public import FictionetLayerUdpCounted.same_family
 public import FictionetLayerUdpCounted.unspecified_source
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -37,16 +35,11 @@ def Udp.unsendable
   match o with
   | none => _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self)
   | some m =>
-    let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
     let b ← unspecified_source memoryMemoryInst m self.bootstrap
-    let (held, not_local) ←
+    let held ←
       if b
-      then _root_.Counted.C.pure (false, fits1)
-      else
-        counted_do
-        let family ← same_family m.local m.remote
-        let b1 ← Udp.held_source memoryMemoryInst self m
-        _root_.Counted.C.pure (b1, fits1 && family)
+      then _root_.Counted.C.pure false
+      else Udp.held_source memoryMemoryInst self m
     let self1 ←
       if held
       then _root_.Counted.C.pure self
@@ -71,17 +64,10 @@ def Udp.unsendable
     if held
     then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, { self1 with rows := t })
     else
-      if not_local
-      then
-        _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-          (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
-          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal
-          m.remote), { self1 with rows := t })
-      else
-        _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-          (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
-          fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit
-          m.remote), { self1 with rows := t })
+      _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
+        (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
+        fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal
+        m.remote), { self1 with rows := t })
 
 theorem Udp.unsendable.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -91,9 +77,7 @@ theorem Udp.unsendable.up
   («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at») (Udp.unsendable memoryMemoryInst self «at») := by
   have := @fictionet_layer_udp.Counted.Udp.first_copy.up
-  have := @fictionet_layer_udp.Counted.fits_family.up
   have := @fictionet_layer_udp.Counted.unspecified_source.up
-  have := @fictionet_layer_udp.Counted.same_family.up
   have := @fictionet_layer_udp.Counted.Udp.held_source.up
   have := @fictionet_layer_udp.Counted.Udp.refuse.up
   have := @fictionet_layer_udp.Counted.Socket.check_source.up
@@ -108,9 +92,7 @@ theorem Udp.unsendable.down
   («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at») (Udp.unsendable memoryMemoryInst self «at») := by
   have := @fictionet_layer_udp.Counted.Udp.first_copy.down
-  have := @fictionet_layer_udp.Counted.fits_family.down
   have := @fictionet_layer_udp.Counted.unspecified_source.down
-  have := @fictionet_layer_udp.Counted.same_family.down
   have := @fictionet_layer_udp.Counted.Udp.held_source.down
   have := @fictionet_layer_udp.Counted.Udp.refuse.down
   have := @fictionet_layer_udp.Counted.Socket.check_source.down

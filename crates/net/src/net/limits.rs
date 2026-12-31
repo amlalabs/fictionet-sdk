@@ -158,6 +158,9 @@ impl<'a> Limits<'a> {
     /// takes as much. The default is 1500, which is what most Ethernet carries. It must
     /// be at least 68, and above 65,535 it only takes more memory.
     ///
+    /// A UDP datagram to an address of the network itself may be this long whatever the device
+    /// takes, for it never reaches the device. A loopback device does carry it, and bounds it.
+    ///
     /// Set it for a device with jumbo frames:
     /// [the guide](crate::guide::devices#large-packets) has a program. The memory for it
     /// is about four times this number to put packets back together in, and once for each of

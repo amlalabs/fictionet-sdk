@@ -3,7 +3,7 @@ import CodecMeaning.Copy
 import UdpDatagram
 import Udp.Facts.HostSpec
 import UdpLayer.Effect.BoundTo
-import UdpLayer.Lemmas.Send
+import UdpLayer.Top.LengthAllowed
 import UdpLayer.Lemmas.Ring
 import UdpLayer.Effect.UdpAddresses
 import UdpLayer.Top.HostAddress

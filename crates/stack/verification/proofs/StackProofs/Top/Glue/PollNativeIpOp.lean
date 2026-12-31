@@ -1,3 +1,4 @@
+import FictionetLayerIp.Groups.Host_wrap_inside
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Effect.Stack.DrainNotice
@@ -113,7 +114,7 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp im → StackEffect
   /-- IP wraps the unit and takes the packet in, and then takes in what it owes the host itself for it. These are one
   call here: what IP is after them depends on the sockets between them. -/
   | crosses {U : Type} {above : Upper U} {now ip after request room written wrapped memory} {upper upper' : U}
-      (wraps : Host.wrap (StackEffect.Tx.ipMem im) ip.host now request room = ok (wrapped, written))
+      (wraps : Host.wrap_inside (StackEffect.Tx.ipMem im) ip.host now request room = ok (wrapped, written))
       (inside : StackEffect.Tx.InsideRun above now
         ({ ip with host := wrapped, reasm := { ip.reasm with memory := memory } }, upper) (after, upper')) :
       IpNativeCall (.crosses request written) now ip after

@@ -4,6 +4,7 @@ import IpLayer.Top.MessageAt
 import FictionetStack.Groups.tx_Stack_first_owed_inside_loop
 import FictionetStack.Groups.tx_ip_packet_destination
 import StackProofs.Effect.Tx.Memory
+import StackProofs.Effect.Tx.TxIpHeader
 import Library
 
 /-! # The first message owed that is for the host itself
@@ -89,8 +90,7 @@ theorem owed_inside_reads (at_ : RoutedAt (ipMem im) c₀ h s.ip st) {i : Usize}
     obtain ⟨to_, found, is⟩ := packet_destination same message.version
     obtain ⟨yes, taken, means⟩ := at_.takes_itself to_
     refine ⟨yes, ?_, by rw [and_iff_right rfl, ← is]; exact means⟩
-    unfold tx.Stack.turns_back fictionet_layer_ip.Ip.loopback
-    simp only [read, found, medium, apart, taken, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    simp only [StackEffect.Tx.turns_back_eq, read, found, medium, apart, taken, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-- What the search answers: no message before `place` that has not begun to leave is for the host itself, and the one there is, if
 it is not the end of the queue. -/

@@ -4,12 +4,10 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp_check_sources_loop
-public import FictionetLayerUdp.Groups.Udp_set_sizes
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Stack_impl_sizes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,11 +47,6 @@ def iface.InterfaceOf.copy_to_udp
   Clause1_PathMtu4 Clause1_PathMtu6) (socketsUdpMemoryInst : sockets.UdpMemory
   UM Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
   Clause2_Clause0_Rows Clause2_Clause0_Addresses)
-  (self : iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
-  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-  Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
-  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
-  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (udp : sockets.udp.UdpSockets UM Clause2_Entries Clause2_Clause0_Meta
   Clause2_Clause0_Payload Clause2_Clause0_Rows Clause2_Clause0_Addresses)
   (sources : (Std.U32 × Std.U128))
@@ -63,17 +56,11 @@ def iface.InterfaceOf.copy_to_udp
     Clause2_Clause0_Payload Clause2_Clause0_Rows Clause2_Clause0_Addresses)
   := do
   let (v4, v6) := sources
-  let (s4, s6) ←
-    Stack.impl.sizes fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst self.stack
   let t ← socketsUdpMemoryInst.set_addresses udp.udp.addresses addresses
   let u ←
-    fictionet_layer_udp.Udp.set_sizes
-      socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
-      { udp.udp with source4 := v4, source6 := v6, addresses := t } s4 s6
-  let u1 ←
     fictionet_layer_udp.Udp.check_sources
-      socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-  ok { udp with udp := u1 }
+      socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
+      { udp.udp with source4 := v4, source6 := v6, addresses := t }
+  ok { udp with udp := u }
 
 end fictionet_stack

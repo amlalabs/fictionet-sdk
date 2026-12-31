@@ -45,7 +45,7 @@ theorem PublicPollAt.tcpAlone {before : p.State} {m : PublicModel p} (at_ : Publ
         rw [synced.tcp_at_mtu]
         exact listeners.grows (xs := []) (by rwa [List.append_nil]) (by simp [NoneHeard])
           (by simp [NoneDown]))) listeners.micros).weaken (fun _ h => h)
-    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨mtu, synced.2⟩, h.2.1⟩
+    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact mtu, h.2.1⟩
 
 theorem public_text_waits_law (p : PublicProfile) : PublicTextWaitsLaw p := by
   intro before host run m at_ synced

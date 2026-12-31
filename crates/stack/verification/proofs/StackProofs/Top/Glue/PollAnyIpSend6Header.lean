@@ -110,11 +110,11 @@ theorem SendView.unsent6_step {st : IpEvolvedState} {entries : List RouteEntry}
       (sendEv (.send6Unsent t (RfcFormIpReading.ipRequestOf rq) why (addrOf hd.requested.next_hop)
           hd.requested.bytes.val hd.requested.tos.val) s.host.now
         (senderOf c e4 e6 r4 r6 s.host.now rq) none selected) st := by
-  obtain ⟨sa, nh, args, _, bytes, tos, hop, ⟨selected, longest, chosen⟩, _, fits⟩ :=
+  obtain ⟨sa, nh, args, _, bytes, tos, hop, ⟨selected, longest, chosen⟩, fits, _⟩ :=
     ipNative_header6_now_arguments_of_fresh inv aged destination header
   refine ⟨selected, fun t why => view.send6_step (q' := st.q) (by simp [Whole.Ev.Reconfig]) rfl rfl aged
     (fun router h => by rw [h] at longest; exact longest)
-    (Whole.StepSend6UnsentFacts.step ⟨fun pay length => ?_, rfl⟩)⟩
+    (Whole.StepSend6UnsentFacts.step ⟨fun pay length => ?_, bytes ▸ fits.trans (Nat.min_le_left ..), rfl⟩)⟩
   have length : pay.length = rq.payload.val := length
   obtain ⟨out, built, size⟩ := args.packet e4 g4 g6 r4 nh pay (by omega)
   rw [RfcFormIpReading.ipRequestOf_send]

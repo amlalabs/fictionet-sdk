@@ -40,7 +40,7 @@ theorem PublicCall.StepsSaw.udpClosed {p : PublicProfile} {before : p.State} {mo
     obtain rfl := Library.ok_inj (st.body.count.symm.trans table.rowCount)
     obtain ⟨valid, there⟩ := reached.udpRanExact
       (fun item here => (List.mem_append.mp here).elim (udpCloseCalls_host slot row item) (are.host item)) table .same
-      (closed.rooms_made reached.udp.rooms) (by rw [closed.fields]; exact ⟨rfl, rfl, rfl⟩) ⟨q', tagged, st, ordinals⟩
+      (closed.rooms_made reached.udp.rooms) (by rw [closed.fields]; exact ⟨rfl, rfl⟩) ⟨q', tagged, st, ordinals⟩
       fun item here => (List.mem_append.mp here).elim (udpCloseCalls_finish slot row item) (are.finish item)
     exact ⟨_, _, .udp call model _ (named _ ⟨slot, row, run, refits, _, closed.lookup, closed.priorRow, table.rowCount, are, rfl⟩),
       valid call device ip, there⟩

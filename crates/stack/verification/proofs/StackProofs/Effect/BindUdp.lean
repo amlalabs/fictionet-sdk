@@ -28,7 +28,7 @@ def AddressesReread (self read : ifaceOn! lm im) : Prop :=
 theorem bind_udp_iff :
     iface.InterfaceOf.bind_udp lm.mem im.mem tcp udp self set handle endpoint = ok (answer, after) ↔
       ∃ read copied table, AddressesReread self read ∧
-        iface.InterfaceOf.copy_to_udp lm.mem im.mem udp read set.udp read.stack.sources read.stack.addresses = ok copied ∧
+        iface.InterfaceOf.copy_to_udp lm.mem im.mem udp set.udp read.stack.sources read.stack.addresses = ok copied ∧
         sockets.udp_calls.UdpSockets.bind udp copied handle endpoint = ok (answer, table) ∧
         after = { set with udp := table } := by
   unfold iface.InterfaceOf.bind_udp
@@ -41,7 +41,7 @@ theorem bind_udp_iff :
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨_, copied, table, ⟨sources, addresses, first, all, rfl⟩, copy, bind, rfl⟩
   · rintro ⟨_, copied, table, ⟨sources, addresses, first, all, rfl⟩, copy, bind, rfl⟩
-    have copy : iface.InterfaceOf.copy_to_udp lm.mem im.mem udp self set.udp sources addresses = ok copied := copy
+    have copy : iface.InterfaceOf.copy_to_udp lm.mem im.mem udp set.udp sources addresses = ok copied := copy
     simp [first, all, copy, bind]
 
 #print axioms bind_udp_iff

@@ -65,7 +65,7 @@ def linkEventOf : LinkConfigEv → LinkEvent
 def outcomeOf : UdpOutcome → Outcome
   | .sent wire => .sent wire
   | .reported why => .reported why
-  | .refused why => .refused why
+  | .refused => .refused
 
 /-- The datagram of an accepted send. It goes from 0.0.0.0 by the permission when the source check it
 was queued with says so. -/

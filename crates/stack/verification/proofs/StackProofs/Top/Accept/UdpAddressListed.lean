@@ -55,8 +55,7 @@ theorem listed_of_ipHas (reached : PublicReached p state m) (valid : AddressesHe
 /-- And while the host takes no other address, a bind may name only those of IP's tables. -/
 theorem ipHas_of_listed (reached : PublicReached p state m) {read : p.Iface} {copied : p.UdpTable}
     (table : UdpBindTable state read copied) (off : state.ifaceState.stack.ip.host.config.any_ip = false) {c : Cfg}
-    (config : SimConfig p.udp.fictionet_layer_udpmemoryMemoryInst c copied.udp.source4 copied.udp.source6
-      copied.udp.size4_max copied.udp.size6_max copied.udp.addresses)
+    (config : SimConfig p.udp.fictionet_layer_udpmemoryMemoryInst c copied.udp.source4 copied.udp.source6 copied.udp.addresses)
     {a : addresses.Address} (held : toAddress a ∈ hostAddressesOf c) : IpHas state.ifaceState.stack.ip a := by
   have reads := table.reads
   have four : c.addrs.v4 = read.stack.addresses.v4.to_slice := Library.ok_inj (config.addresses.ipv4.symm.trans reads.ipv4)

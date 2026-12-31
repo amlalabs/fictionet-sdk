@@ -103,7 +103,7 @@ theorem scheduled_upper_retry_of_native_step
       (ipLayer im).header before.ifaceState.stack.ip req =
         ok (.Now header, before.ifaceState.stack.ip) → header.len.val ≤ U32.max)
     (outside : ∀ {rq},
-      fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem im) before.ifaceState.stack.ip.host rq = ok .Later →
+      fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) before.ifaceState.stack.ip rq = ok .Later →
       (ipLayer im).header before.ifaceState.stack.ip rq = ok (.Later, before.ifaceState.stack.ip)) :
     after.dev = before.dev ∧
       (TurnRefusedInside tcp udp turn before after ∨

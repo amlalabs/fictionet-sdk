@@ -29,8 +29,7 @@ theorem judged_handBack6
   have is_ : wholeEvent (routedEv (.handBack6 t.val p link why owe) t address none) =
       some (.handBack6 t.val p link why owe) := by unfold routedEv; split <;> rfl
   refine ⟨one.1, fun _ _ => ⟨?_, fun _ more is f inside => ?_, ?_, .other fun ev known => ?_,
-    (fun _ _ _ _ _ _ known => nomatch is_.symm.trans known), leavesRoute_of_whole is_ rfl, by unfold routedEv; split <;> rfl,
-    fun _ same => absurd same (settingClock_of_whole is_)⟩⟩
+    (fun _ _ _ _ _ _ known => nomatch is_.symm.trans known), .of_whole is_ rfl (by unfold routedEv; split <;> rfl)⟩⟩
   · unfold Explained
     rw [is_]
     exact ⟨six, fun none_ => quietError6_reasons (by rw [← seen_eq_seenBy, routedEv_seen]; exact quiet none_)⟩

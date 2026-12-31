@@ -122,8 +122,7 @@ theorem RoutedV4Returned.control
       fun _ _ _ _ _ _ is_ => by
         cases wholeEvent_arrivalEv4.symm.trans is_
         exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩,
-      leavesRoute_of_whole wholeEvent_arrivalEv4 rfl, by unfold arrivalEv4; split <;> rfl,
-      fun _ same => absurd same (settingClock_of_whole wholeEvent_arrivalEv4)⟩
+      .of_whole wholeEvent_arrivalEv4 rfl (by unfold arrivalEv4; split <;> rfl)⟩
     have run3 := rest.control quietTail run2
     rw [List.append_assoc, List.append_assoc] at run3
     exact run3

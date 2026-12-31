@@ -5,9 +5,8 @@ import UdpLayer.Lemmas.Sim.HeldRefusal
 /-! # The layer recovers
 
 `recoverable_udp`: every reachable `Sim` state in `Udp.Host.form Msg facts`
-is `Recoverable` from any time: every queued send can be drained by `.send`
-(when it fits IP's `MMS_S`) or `.failSend .doesNotFit` (when it no longer
-fits), and every queued IP SEND error then by `.deliverError`. -/
+is `Recoverable` from any time: every queued send can be drained by `.send`,
+or by `.failSend .sourceNotLocal` once its source is gone, and every queued IP SEND error then by `.deliverError`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -64,20 +63,16 @@ theorem send_allowed_in_sim
       exact hmem hfa hpg
     obtain ⟨m, -, hsm⟩ := hex
     rcases p with ⟨req, rep, slot, ended⟩
-    by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req
-    · cases ended
-      · rcases sendOf_sendAllowed hsm hsf with h | h
-        · exact Or.inl ⟨rfl, h⟩
-        · exact Or.inr ⟨.sourceNotLocal, h⟩
-      · exact Or.inr ⟨.sourceNotLocal, hsm.ended_not_local rfl _ rfl⟩
-    · cases ended
-      · exact Or.inr ⟨.doesNotFit, hsf⟩
-      · exact Or.inr ⟨.doesNotFit, hsf⟩
+    cases ended
+    · rcases sendOf_sendAllowed hsm with h | h
+      · exact Or.inl ⟨rfl, h⟩
+      · exact Or.inr ⟨.sourceNotLocal, h⟩
+    · exact Or.inr ⟨.sourceNotLocal, hsm.ended_not_local rfl _ rfl⟩
 
 variable {mem} in
 /-- Every reachable `Sim` state in `Udp.Host.form Msg facts` is `Recoverable`
-from any time `t`: every queued send can be drained by `.send` (when it fits
-IP's `MMS_S`) or `.failSend .doesNotFit` (when it no longer fits), and every queued IP SEND error can then be drained by
+from any time `t`: every queued send can be drained by `.send`,
+or by `.failSend .sourceNotLocal` once its source is gone, and every queued IP SEND error can then be drained by
 `.deliverError` (since `q.errors.length ≤ q.host.sent`). -/
 theorem recoverable_udp
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {ups : List Up'} {n : Usize}

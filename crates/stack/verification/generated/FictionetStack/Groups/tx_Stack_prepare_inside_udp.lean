@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_header_local
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerIp.Groups.Ip_header_inside
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
@@ -71,8 +71,8 @@ def tx.Stack.prepare_inside_udp
     Clause2_Payload Clause2_Rows Clause2_Addresses))
   := do
   let s ←
-    fictionet_layer_ip.Host.header_local fictionet_layer_ipmemoryMemoryInst
-      self.ip.host unit.requested
+    fictionet_layer_ip.Ip.header_inside fictionet_layer_ipmemoryMemoryInst
+      self.ip unit.requested
   match s with
   | fictionet_core.layer.Sending.Now ip_hdr =>
     let ip ← tx.plan_ip unit ip_hdr.len

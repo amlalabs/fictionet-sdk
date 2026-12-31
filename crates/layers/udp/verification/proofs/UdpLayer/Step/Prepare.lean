@@ -90,16 +90,14 @@ theorem prepare_sim
     cases can with
     | false =>
       refine ⟨none, _, out (.unfit free next sends.first goes) (fun _ s'' pull => ?_) fun _ h => nomatch h⟩
-      obtain ⟨notLocal, verdict, _⟩ := no rfl
+      obtain ⟨verdict, _⟩ := no rfl
       obtain ⟨_, _, _, refused, _⟩ := sends2.refused hM hP hRows sim2 view verdict
       have dropped := pull_of_pulls mem (s := s2) (.judged free1 ⟨retry_at_current current, next.next⟩ sends2.first goes2
         (unsendable_to_run mem refused))
       cases Library.ok_inj (dropped.symm.trans pull)
     | true =>
-      obtain ⟨fits, initializing, source, unspecified⟩ := yes rfl
-      have small : m.len.val + 8 ≤ Udp.maxLength := by
-        obtain ⟨_, judged, bound⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
-        exact bound (Library.ok_inj (judged.symm.trans fits))
+      obtain ⟨initializing, source, unspecified⟩ := yes rfl
+      have small := sends.send.fits.small
       have header := UdpLayerSend.header_val
       simp only [Udp.maxLength] at small
       obtain ⟨len, total, value⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by scalar_tac))
@@ -111,6 +109,6 @@ theorem prepare_sim
       refine ⟨_, _, out (.ready free next sends.first goes unspecified from_ total asked) (fun h => nomatch h) ?_⟩
       rintro _ ⟨⟩
       exact ⟨by show len.val ≤ _; omega, free1, at_, sock, es, met, pay, m, m.local, initializing, rfl, sends.within,
-        sends.read, sends.queue.view, sends.place, fits, total, asked, rfl, source⟩
+        sends.read, sends.queue.view, sends.place, sends.send.fits, total, asked, rfl, source⟩
 
 end UdpLayerSim

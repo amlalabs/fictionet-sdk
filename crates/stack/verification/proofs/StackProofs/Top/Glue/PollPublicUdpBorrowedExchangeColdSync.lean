@@ -58,8 +58,7 @@ theorem borrow_cold_sync_sockets_slow
   let rowA' := borrowedBoundRow portA .Held
   let rowB' := borrowedBoundRow portB .Held
   let u2 : AppBorrowUdpState := { s.udp.udp with
-    source4 := bareIpLoopbackCidr.address, source6 := 0#u128, addresses := iface1.stack.addresses
-    size4_max := 1480#usize, size6_max := 1460#usize }
+    source4 := bareIpLoopbackCidr.address, source6 := 0#u128, addresses := iface1.stack.addresses }
   let u3 : AppBorrowUdpState := { u2 with rows := mkSlice [rowA', rowB'] (by simp) }
   have hCount2 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.udp.udp.rows = ok 2#usize := by
     rw [hRows]; exact borrow_rows_count2 rowA rowB
@@ -113,7 +112,7 @@ theorem borrow_cold_sync_sockets_slow
     exact thenOk hL0 rfl
   refine sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, false, _,
     { stored := rfl
-      checks := by unfold syncedUdp; rw [cfg.sourcesEq, cfg.sizesEq]; exact hChkSources
+      checks := by unfold syncedUdp; rw [cfg.sourcesEq]; exact hChkSources
       flag := by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
       keeps := cfg.configGenNoAux
       unblocked := ?_ }⟩

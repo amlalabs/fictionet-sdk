@@ -2045,6 +2045,34 @@ impl<M: Memory> Host<M> {
         header_to(send, v4::HEADER, self.payload_max4(destination), hop)
     }
 
+    /// The IPv4 header for a send onto the link from `source`, an address of
+    /// the host, or none yet when `init_src`. Its next hop is that of the last
+    /// send when that went to `destination` too, else the route lookup's.
+    #[allow(clippy::inline_always, reason = "part of decide_header (hot path)")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn header4_out(
+        &self,
+        send: &Send,
+        source: u32,
+        destination: u32,
+        init_src: bool,
+    ) -> Sending<Frame<u32>, SendRefusal> {
+        let hop = if init_src {
+            self.next_hop4_for_at(source, destination, send.tos, self.now)
+        } else if let Some(nh) = self.last4.1
+            && self.last4.0 == destination
+        {
+            Some(nh)
+        } else {
+            self.next_hop4_for_at(source, destination, send.tos, self.now)
+        };
+        let hop = match hop {
+            Some(nh) => Some(Address::v4(nh)),
+            None => None,
+        };
+        self.header4(send, destination, hop)
+    }
+
     /// The IPv4 header for a send from `source`, an address the host does
     /// not hold and takes datagrams for under `any_ip`, to `destination`.
     /// From a broadcast address of the host's networks nothing is sent
@@ -2072,16 +2100,17 @@ impl<M: Memory> Host<M> {
         self.header4(send, destination, hop)
     }
 
-    /// Shared send header check for [`Self::header_for`] (`local == false`)
-    /// and [`Self::header_local`] (`local == true`): runs one set of source,
-    /// TTL, destination, protocol, and path-MTU checks and chooses the first
-    /// hop (`Some(send.destination)` when `local`, else the route lookup).
+    /// Shared send header check for [`Self::header_for`] (`inside` is `None`)
+    /// and [`Self::header_local`] (the most octets of payload that the host
+    /// receives): runs one set of source, TTL, destination, protocol, and size
+    /// checks and chooses the first hop (`Some(send.destination)` inside the
+    /// host, else the route lookup).
     #[allow(
         clippy::inline_always,
         reason = "inlined into header_for (hot path) and header_local (cold wrapper)"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn decide_header(&self, send: &Send, local: bool) -> Sending<Frame<u32>, SendRefusal> {
+    fn decide_header(&self, send: &Send, inside: Option<u32>) -> Sending<Frame<u32>, SendRefusal> {
         match send.destination {
             Address::V4(d) => {
                 let Address::V4(s) = send.source else {
@@ -2101,7 +2130,7 @@ impl<M: Memory> Host<M> {
                     if !initialization4(send, source, destination) {
                         return Sending::Never(SendRefusal::Arguments);
                     }
-                } else if local {
+                } else if inside.is_some() {
                     if !self.takes_local(&send.source) {
                         return Sending::Never(SendRefusal::Arguments);
                     }
@@ -2114,40 +2143,27 @@ impl<M: Memory> Host<M> {
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                let hop = if local {
-                    Some(send.destination)
-                } else {
-                    let hop = if init_src {
-                        self.next_hop4_for_at(source, destination, send.tos, self.now)
-                    } else if let Some(nh) = self.last4.1
-                        && self.last4.0 == destination
-                    {
-                        Some(nh)
-                    } else {
-                        self.next_hop4_for_at(source, destination, send.tos, self.now)
-                    };
-                    match hop {
-                        Some(nh) => Some(Address::v4(nh)),
-                        None => None,
-                    }
-                };
-                self.header4(send, destination, hop)
+                if let Some(most) = inside {
+                    return header_to(send, v4::HEADER, most, Some(send.destination));
+                }
+                self.header4_out(send, source, destination, init_src)
             }
             Address::V6(d) => {
                 let destination = u128::from_be_bytes(d);
-                let found = if local {
-                    match self.check_send6(send, destination, false) {
+                let (most, found) = if let Some(most) = inside {
+                    let found = match self.check_send6(send, destination, false) {
                         Ok(_) if !self.takes_local(&send.source) => {
                             Err(Sending::Never(SendRefusal::Arguments))
                         }
-                        Ok(_) => self.finish_hop6(send, destination, Some(send.destination)),
+                        Ok(_) => Ok(Some(send.destination)),
                         Err(answer) => Err(answer),
-                    }
+                    };
+                    (most, found)
                 } else {
-                    self.hop6_for(send, destination)
+                    (self.payload_max.1, self.hop6_for(send, destination))
                 };
                 match found {
-                    Ok(hop) => header_to(send, v6::HEADER, self.payload_max.1, hop),
+                    Ok(hop) => header_to(send, v6::HEADER, most, hop),
                     Err(answer) => answer,
                 }
             }
@@ -2175,7 +2191,7 @@ impl<M: Memory> Host<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn header_for(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
-        self.decide_header(send, false)
+        self.decide_header(send, None)
     }
 
     /// Whether `destination` is on the network of an IPv6 address held or
@@ -2196,14 +2212,14 @@ impl<M: Memory> Host<M> {
         hit
     }
 
-    /// Whether `any_ip` takes in the off-link address `destination`: a route
-    /// to one of the host's own addresses.
+    /// Whether `any_ip` takes in the off-link address `destination` at `now`:
+    /// a route to one of the host's own addresses.
     #[cold]
     #[inline(never)]
-    fn routed_here4(&self, destination: u32) -> bool {
+    fn routed_here4(&self, destination: u32, now: u64) -> bool {
         !v4::on_arrival_net(self, destination)
             && (destination >> 16) != 0xa9fe
-            && self.any_ip_ours4(destination)
+            && self.any_ip_ours4_at(destination, now)
     }
 
     /// Whether `address` is this host's, so that a datagram to it stays inside
@@ -2216,10 +2232,21 @@ impl<M: Memory> Host<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn takes_local(&self, address: &Address) -> bool {
+        self.takes_local_at(address, self.now)
+    }
+
+    /// `takes_local` by the routes unexpired at `now`.
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "asked for every unit sent: a few compares when the address is not the host's"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn takes_local_at(&self, address: &Address, now: u64) -> bool {
         match *address {
             Address::V4(o) => {
                 let dst = u32::from_be_bytes(o);
-                self.holds4(dst) || (self.config.any_ip && self.routed_here4(dst))
+                self.holds4(dst) || (self.config.any_ip && self.routed_here4(dst, now))
             }
             Address::V6(o) => {
                 let dst = u128::from_be_bytes(o);
@@ -2227,7 +2254,7 @@ impl<M: Memory> Host<M> {
                     || (self.config.any_ip
                         && (dst >> 118) != 0x3fa
                         && !self.on_prefix6(dst)
-                        && self.any_ip_ours6(dst))
+                        && self.any_ip_ours6_at(dst, now))
             }
         }
     }
@@ -2239,12 +2266,14 @@ impl<M: Memory> Host<M> {
     /// such an address too ([`Self::takes_local`]): "When a host sends any
     /// datagram, the IP source address MUST be one of its own IP addresses"
     /// (RFC 1122 section 3.2.1.3), and one on a connected network that the
-    /// host does not hold is a neighbor's.
+    /// host does not hold is a neighbor's. Such a unit crosses no link, so no
+    /// MTU bounds it: it carries at most `most` octets, what the host receives
+    /// ([`Ip::header_inside`]).
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub fn header_local(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
-        self.decide_header(send, true)
+    pub fn header_local(&self, send: &Send, most: u32) -> Sending<Frame<u32>, SendRefusal> {
+        self.decide_header(send, Some(most))
     }
 
     /// Writes the IP header of `request` into the front of `out`, whose rest
@@ -2303,6 +2332,25 @@ impl<M: Memory> Host<M> {
             }
             _ => {}
         }
+    }
+
+    /// [`Self::wrap`] for a unit that stays inside the host. It crosses no
+    /// link, so no estimate of a path clears Don't Fragment (as in Linux,
+    /// where a local address has a route of its own).
+    #[inline]
+    pub fn wrap_inside(&mut self, now: u64, request: &Send, out: &mut [u8]) {
+        let df_mode = match request.df_mode {
+            DfMode::Want | DfMode::Do => DfMode::Do,
+            DfMode::Dont => DfMode::Dont,
+        };
+        self.wrap(
+            now,
+            &Send {
+                df_mode,
+                ..*request
+            },
+            out,
+        );
     }
 
     /// Takes the `i`-th queued ICMP packet into `out`, advancing the clock.
@@ -2852,6 +2900,19 @@ impl<M: Memory> Ip<M> {
         (receive, self.host.payload_max6(destination))
     }
 
+    /// The header for a transport's unit to the host itself, no longer than
+    /// the host receives ([`Host::header_local`]).
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn header_inside(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
+        let (most, _) = match send.destination {
+            Address::V4(d) => self.max_sizes4(self.host.now, (0, u32::from_be_bytes(d), send.tos)),
+            Address::V6(d) => self.max_sizes6(u128::from_be_bytes(d)),
+        };
+        self.host.header_local(send, most)
+    }
+
     /// Forgets the routes looked up and the Redirect learned, after a change
     /// to the configuration, and offers a message again that the layer below
     /// put off: its next hop may be a broadcast address now. A learned path
@@ -3291,7 +3352,7 @@ impl<M: Memory> Layer for Ip<M> {
         let now = call_time(now);
         let waits = matches!(self.host.header_for(request), Sending::Later)
             || (self.host.takes_local(&request.destination)
-                && matches!(self.host.header_local(request), Sending::Later));
+                && matches!(self.header_inside(request), Sending::Later));
         if waits {
             let eff = if now > self.host.now {
                 now

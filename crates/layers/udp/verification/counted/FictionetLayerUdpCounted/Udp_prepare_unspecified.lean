@@ -2,7 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.Udp_prepare_unspecified
 import all FictionetLayerUdp.Groups.Udp_prepare_unspecified
-public import FictionetLayerUdpCounted.Udp_sendable_unspecified
+public import FictionetLayerUdpCounted.Udp_boots
 public import FictionetLayerUdpCounted.send_of
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -27,7 +27,7 @@ def Udp.prepare_unspecified
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := counted_do
   _root_.Counted.tick.{0}
-  let b ← Udp.sendable_unspecified memoryMemoryInst self m
+  let b ← Udp.boots memoryMemoryInst self m
   if b
   then
     let i ← _root_.Counted.lift (HEADER + m.len)
@@ -43,7 +43,7 @@ theorem Udp.prepare_unspecified.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) (m : Meta)  :
     Up (fictionet_layer_udp.Udp.prepare_unspecified memoryMemoryInst self «at» m) (Udp.prepare_unspecified memoryMemoryInst self «at» m) := by
-  have := @fictionet_layer_udp.Counted.Udp.sendable_unspecified.up
+  have := @fictionet_layer_udp.Counted.Udp.boots.up
   have := @fictionet_layer_udp.Counted.send_of.up
   unfold fictionet_layer_udp.Udp.prepare_unspecified Udp.prepare_unspecified
   count_walk
@@ -55,7 +55,7 @@ theorem Udp.prepare_unspecified.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) (m : Meta)  :
     Down (fictionet_layer_udp.Udp.prepare_unspecified memoryMemoryInst self «at» m) (Udp.prepare_unspecified memoryMemoryInst self «at» m) := by
-  have := @fictionet_layer_udp.Counted.Udp.sendable_unspecified.down
+  have := @fictionet_layer_udp.Counted.Udp.boots.down
   have := @fictionet_layer_udp.Counted.send_of.down
   unfold fictionet_layer_udp.Udp.prepare_unspecified Udp.prepare_unspecified
   count_walk

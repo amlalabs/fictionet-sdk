@@ -28,9 +28,8 @@ theorem not_held_of_away (reached : PublicReached p state m) (ethernet : state.i
   have admission := at_.inv.routed.admission_reads reads
   obtain ⟨_, table, -, same⟩ := admission.addresses4
   cases Library.ok_inj table
-  unfold tx.Stack.turns_back Ip.loopback at away
-  simp only [StackEffect.is_ip_medium_eq, ethernet, bind_ok, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-    admission.takes_local_run] at away
+  simp only [StackEffect.Tx.turns_back_eq, StackEffect.is_ip_medium_eq, ethernet, bind_ok, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte, admission.takes_local_run] at away
   have none_ := (Bool.or_eq_false_iff.mp (Library.ok_inj away)).1
   simp only [IpAdmissionView.holds4, List.any_eq_false, decide_eq_true_eq] at none_
   intro here

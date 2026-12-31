@@ -116,7 +116,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
     ∃ holder H, PublicJoinedSince m host T (PublicAtMost p T) (SocketsMarked after) takes
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
-      (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := by
+      (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold before after (outs H) := by
   have hosts_ := socket_hosts_read (tcp := p.tcp) p.storage.udpEntries s control
   have hostsRan := hosts_.deliver_frame ran
   subst now
@@ -130,7 +130,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
       PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after) takes
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
-      (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := fun same_ => by
+      (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold before after (outs H) := fun same_ => by
     obtain ⟨_, holder, arrived⟩ := delivered_view hostsRan same_
     obtain ⟨H, kept, frames, downward, made⟩ := publicJoined_arrive spec linkMtu cap udpLaws linked
       (fun handed => (deliver_frame_tells ran first handed).1) at_ arrived

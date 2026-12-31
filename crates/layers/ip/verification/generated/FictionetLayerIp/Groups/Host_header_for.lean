@@ -44,6 +44,6 @@ def Host.header_for
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
-  Host.decide_header memoryMemoryInst self send false
+  Host.decide_header memoryMemoryInst self send none
 
 end fictionet_layer_ip

@@ -80,7 +80,6 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
     (congrArg Udp.deferred_at sent.udp).trans sent.idle.udpDeferred
   have source4 : queued.udp.udp.source4 = bareIpLoopbackCidr.address := congrArg Udp.source4 sent.udp
   have sendable := bare_ip_loopback_sendable queued.udp.udp m _ sent.loc sent.remote source4
-    ⟨congrArg Udp.size4_max sent.udp, congrArg Udp.size6_max sent.udp⟩ (by omega)
   have own : resolved m.local queued.udp.udp.source4 queued.udp.udp.source6 = ok (.V4 bareIpLoopbackOctets) := by
     rw [sent.loc]; exact bare_ip_loopback_own_resolved _ _
   have tcpIdle : OwnedTcpIdle queued.tcp.host := by rw [sent.tcp]; exact { sent.idle.tcpIdle with }

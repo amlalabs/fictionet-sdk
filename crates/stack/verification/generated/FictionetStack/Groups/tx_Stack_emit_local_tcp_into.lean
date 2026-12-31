@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_wrap
+public import FictionetLayerIp.Groups.Host_wrap_inside
 public import FictionetLayerIp.Groups.reasm_Reassembly_local_scratch
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerTcp.Groups.Owed
@@ -94,8 +94,9 @@ def tx.Stack.emit_local_tcp_into
             fictionet_layer_tcpmemoryMemoryInst tcp self.last_now s1
         let out1 := index_mut_back1 s2
         let (h, out2) ←
-          fictionet_layer_ip.Host.wrap fictionet_layer_ipmemoryMemoryInst
-            self.ip.host self.last_now plan.request out1
+          fictionet_layer_ip.Host.wrap_inside
+            fictionet_layer_ipmemoryMemoryInst self.ip.host self.last_now
+            plan.request out1
         let s3 := index_mut_back out2
         let t := as_mut_back s3
         ok (o,

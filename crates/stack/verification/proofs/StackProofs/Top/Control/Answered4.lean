@@ -74,7 +74,7 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
     obtain ⟨same, none_⟩ := move.stays (by rintro _ _ rfl; exact answers rfl)
     rw [none_, List.append_nil] at added
     exact wholeStep_answer answers (takenStep_plain (by cases ev <;> first | rfl | exact absurd rfl answers) move.step)
-      (added.trans (by rw [same]))
+      (added.trans (congrArg (· ++ _) same.symm))
   | _ => cases is_
 
 /-- An event of these kinds is accounted for once its answer goes by its own path. -/
@@ -85,9 +85,8 @@ theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step :
   obtain ⟨now, clock, routed⟩ := timed answers
   have sees := seenBy_of_outside rule.1.1
   refine ⟨?_, fun _ more added f inside => ?_, ?_, ⟨fun _ _ known => ?_, fun ev' known => ?_, fun _ known _ f inside _ => ?_⟩,
-    fun _ _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers), leavesRoute_of_whole is_ ?_,
-        whole_of_outside rule.1.1,
-    fun _ same => absurd same (settingClock_of_whole is_)⟩
+    fun _ _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers), .of_whole is_ ?_
+      (whole_of_outside rule.1.1)⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
   · rw [step_answer step is_ answers added] at inside
     obtain ⟨four, -, first⟩ := routed f inside

@@ -86,18 +86,26 @@ theorem Returned4.none {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {
     Returned4 c₀ log e :=
   fun _ _ p link why _ is_ => (none_ p link why (hand_back_shown step is_)).elim
 
+/-- The IPv6 SEND that goes to the link in the event, with its packet. -/
+def sent6 : IpNativeRoutedEv → Option (Send × StackBoundary.Frame)
+  | .evolved (.routedWrap6 (.send6 _ req [frame] _) ..) => some (req, frame)
+  | _ => none
+
 /-- No packet that the event sends leaves a route, and no fragment crosses inside the host. A change of the settings finds sound
-headers on the fragments owed. -/
-structure Orderly (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop where
+headers on the fragments owed. An IPv6 packet is no longer than the estimate of its path: a larger one may go as a probe (RFC 8201
+4), which this host never sends. -/
+structure Orderly (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop where
   path : e.leavesRoute = false
   whole : e.partInside = false
   clean : ∀ t, e.settingClock = some t → CleanParts st.q.owed
+  within6 : ∀ req frame, sent6 e = some (req, frame) →
+    frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (sendKey req)
 
 /-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4`, `Returned4` and `Orderly` ask of a step to `st'` behind `log`. -/
 def Accounted (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) (e : IpNativeRoutedEv)
     (st' : IpEvolvedState) : Prop :=
   StackAccept.Explained c₀ (errors4 log) st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e ∧
-    Answered4 c₀ st e st' ∧ Returned4 c₀ log e ∧ Orderly st e
+    Answered4 c₀ st e st' ∧ Returned4 c₀ log e ∧ Orderly c₀ st e
 
 /-- What the text asks of the step. -/
 theorem Accounted.text {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
@@ -182,6 +190,29 @@ theorem leavesRoute_of_none {e : IpNativeRoutedEv} (none_ : wholeEvent e = none)
   | evolved e => cases e <;> first | rfl | cases none_
   | _ => rfl
 
+/-- An event of the rules whose packets leave no route is in order, unless a fragment crosses in it. -/
+theorem Orderly.of_whole {st : IpEvolvedState} {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEvent e = some ev)
+    (quiet : IpLayerTop.leavesRoute ev = false) (whole : e.partInside = false) : Orderly c₀ st e where
+  path := leavesRoute_of_whole is_ quiet
+  whole
+  clean := fun _ same => absurd same (settingClock_of_whole is_)
+  within6 := fun req frame sent => by
+    unfold sent6 at sent
+    split at sent <;> cases sent
+    cases is_
+    cases quiet
+
+/-- An event that is none of the rules' own is in order, if a change of the settings finds sound headers. -/
+theorem Orderly.of_none {st : IpEvolvedState} {e : IpNativeRoutedEv} (none_ : wholeEvent e = none) (whole : e.partInside = false)
+    (clean : ∀ t, e.settingClock = some t → CleanParts st.q.owed) : Orderly c₀ st e where
+  path := leavesRoute_of_none none_
+  whole
+  clean
+  within6 := fun req frame sent => by
+    unfold sent6 at sent
+    split at sent <;> cases sent
+    cases none_
+
 /-- A run whose further steps are accounted for is a run in which every step is. -/
 theorem controlRun_append {start : IpEvolvedState → Prop} {log es : List IpNativeRoutedEv}
     {st st' : IpEvolvedState} (before : AccountedLog c₀ start log st)
@@ -210,6 +241,6 @@ theorem controlled_age {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {
     (step : IpNativeRoutedStep c₀ st (.evolved (.normal (.age now k4 k6))) st') :
     Accounted c₀ log st (.evolved (.normal (.age now k4 k6))) st' :=
   ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, (fun _ _ _ _ _ _ is_ => nomatch is_),
-      rfl, rfl, nofun⟩
+      rfl, rfl, nofun, nofun⟩
 
 end StackGlue.Poll

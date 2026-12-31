@@ -180,12 +180,13 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       tcp := ⟨tcpNext, reached.tcp.2.1, reached.tcp.2.2.1, reached.tcp.2.2.2.of_unblocked reached.tcp.1 told⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
-        ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms,
+        ⟨q, tagged, udpNext.state, udpNext.aligned⟩,
+          ⟨owing, by simpa using udpNext.ledger, udpNext.owing, by simpa using udpNext.told⟩, rooms,
           udpNext.ledgerKept.order reached.udp.order⟩
       crossed := { reached.crossed with
         lower := { reached.crossed.lower with
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } }
-      synced := reached.synced.imp_left fun synced => ⟨mtu.trans synced.1, udpNext.sizes reached synced.2⟩
+      synced := reached.synced.imp_left mtu.trans
       linkLeft := reached.linkLeft.append_log }
 
 

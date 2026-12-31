@@ -1,10 +1,11 @@
+import IpLayer.Effect.Host.HeaderInside
 import IpLayer.Top.Admission.TakesLocal
 import IpLayer.Top.HeaderReadback
 import IpLayer.Top.HeaderReplay6
 
 /-! # A packet that IP puts off, when it is for the host itself
 
-It waits for its source, as one for the link does (`header_local_later`). Which addresses are the host's own stays while the
+It waits for its source, as one for the link does (`header_inside_later`). Which addresses are the host's own stays while the
 reading of its routing does (`takes_local_kept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip IpEffect
@@ -16,11 +17,13 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- A request that waits for a link would wait inside the host too. -/
-theorem header_local_later {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} (waits : Host.header_for mem host request = ok .Later) :
-    Host.header_local mem host request = ok .Later := by
+theorem header_inside_later {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} (waits : Host.header_for mem s.host request = ok .Later) {answer}
+    (run : Ip.header_inside mem s request = ok answer) : answer = .Later := by
+  obtain ⟨_, _, run⟩ := (header_inside_effect ..).mp run
   obtain ⟨_, dest, route⟩ := header_later waits
-  refine (header_local_effect ..).mpr (.v6Refused dest (.refused ((check_send6_effect ..).mpr ?_)))
+  refine Library.ok_inj (((header_local_effect ..).mpr run).symm.trans
+    ((header_local_effect ..).mpr (.v6Refused dest (.refused ((check_send6_effect ..).mpr ?_)))))
   cases route with
   | checked source plain scope top away first allowed pick =>
     cases pick with
@@ -50,7 +53,7 @@ theorem takes_local_kept {before after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {v 
     simp only [takes6_kept routed beforeAt afterAt old new]
     rw [same]; rfl
 
-#print axioms header_local_later
+#print axioms header_inside_later
 #print axioms takes_local_kept
 
 end IpLayerTop

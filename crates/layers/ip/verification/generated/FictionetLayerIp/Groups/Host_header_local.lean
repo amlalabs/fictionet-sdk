@@ -40,10 +40,10 @@ def Host.header_local
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (most : Std.U32) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
-  Host.decide_header memoryMemoryInst self send true
+  Host.decide_header memoryMemoryInst self send (some most)
 
 end fictionet_layer_ip

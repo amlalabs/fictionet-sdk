@@ -103,11 +103,10 @@ theorem takenStep_slots {q q' : Whole.State} {e : Whole.Ev}
   | _ => exact step_slots (takenStep_plain rfl hs)
 
 theorem takenStep_det {wide' cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
-    (same : wide = wide') (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
+    (same : IpLayerRuns.TouchesReasm e → wide = wide') (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hslots : q1.slots = q2.slots)
     (h1 : TakenStep wide cfg ch q1 e q1') (h2 : TakenStep wide' cfg' ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
-  subst same
   cases e with
   | reject6 _ _ _ _ owe =>
     obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; cases owe <;> exact ⟨hreasm, hheld⟩
@@ -117,7 +116,7 @@ theorem takenStep_det {wide' cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {e
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h2
     exact ⟨by simp only [hreasm], by simp only [hheld]⟩
-  | _ => exact IpLayerRuns.step_det hpw hreasm hheld hslots (takenStep_plain rfl h1) (takenStep_plain rfl h2)
+  | _ => exact IpLayerRuns.step_det same hpw hreasm hheld hslots (takenStep_plain rfl h1) (takenStep_plain rfl h2)
 
 theorem takenStep_overdue {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     (hs : TakenStep wide cfg ch q e q')

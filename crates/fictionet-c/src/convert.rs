@@ -23,7 +23,8 @@ pub const UDP_ERROR_NONE: u8 = 0;
 /// `FNET_UDP_ERROR_ICMP`: a machine on the way, or the other side, sent it
 /// back; over IPv6 also: the next hop did not answer.
 pub const UDP_ERROR_ICMP: u8 = 1;
-/// `FNET_UDP_ERROR_ARGUMENTS`: IP does not send between such addresses.
+/// `FNET_UDP_ERROR_ARGUMENTS`: IP does not send between such addresses, or the
+/// source is no longer one of the host's.
 pub const UDP_ERROR_ARGUMENTS: u8 = 2;
 /// `FNET_UDP_ERROR_NO_ROUTE`: its route went away before it went.
 pub const UDP_ERROR_NO_ROUTE: u8 = 3;

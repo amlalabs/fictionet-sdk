@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.StepInside
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import IpLayer.Top.MaxSizes6
 import StackProofs.Effect.UdpMaxSizes
@@ -85,25 +86,33 @@ theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (set
   rw [sets, Std.bind_ok, syncs, Std.bind_ok]
   exact ⟨_, _, rfl⟩
 
-private theorem max_sizes_returns {im : IpMemory} {s : stackOn! lm im} (reads : IpTablesRead s.ip)
-    (source remote : addresses.Address) (tos : U8) : ∃ sizes, Stack.udp_max_sizes lm.mem im.mem s source remote tos = ok sizes := by
+theorem max_sizes_returns {im : IpMemory} {s : stackOn! lm im} (reads : IpTablesRead s.ip)
+    (source remote : addresses.Address) (tos : U8)
+    (home : ∃ home, tx.Stack.turns_back_at lm.mem im.mem s remote s.last_now = ok home) :
+    ∃ sizes, Stack.udp_max_sizes lm.mem im.mem s source remote tos = ok sizes := by
+  obtain ⟨_, turned⟩ := home
   cases remote with
   | V4 octets =>
     obtain ⟨entries, view⟩ := reads.paths4
-    obtain ⟨_, asked, _⟩ := max_sizes4_native_ge_68 _ _ s.last_now _ reads.bounds.mtuGe reads.bounds.mtuLe
-      reads.payload4 entries view
-    obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v4 source asked
+    obtain ⟨_, asked, _⟩ := IpLayerPmtu.max_sizes4_native _ _ s.last_now _ entries view
+    obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v4 source asked turned
     exact ⟨answer, ran⟩
   | V6 octets =>
     obtain ⟨entries, view⟩ := reads.paths6
     obtain ⟨_, asked, _⟩ := IpLayerPmtu.max_sizes6_native (StackEffect.Tx.ipMem im) s.ip entries view
       (core.num.U128.from_be_bytes octets)
-    obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v6 source tos asked
+    obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v6 source tos asked turned
     exact ⟨answer, ran⟩
+
+theorem PublicReached.turnsBack_returns (reached : PublicReached p before m) (remote : addresses.Address) (now : U64) :
+    ∃ home, tx.Stack.turns_back_at p.link.mem p.ip.mem before.ifaceState.stack remote now = ok home :=
+  have ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
+  have ⟨home, run, _⟩ := turns_back_at_kept at_.routedAt remote now
+  ⟨home, run⟩
 
 theorem PublicReached.udpMaxSizes_returns (reached : PublicReached p before m) (source remote : addresses.Address)
     (tos : U8) : (PublicAsk.udpMaxSizes source remote tos : PublicAsk p).Returns before :=
-  max_sizes_returns reached.ipRead source remote tos
+  max_sizes_returns reached.ipRead source remote tos (reached.turnsBack_returns remote _)
 
 #print axioms PublicReached.setAnyIp_returns
 #print axioms PublicReached.udpMaxSizes_returns

@@ -17,23 +17,13 @@ namespace UdpLayerTop
 
 /-- Native code has one verdict on a head. -/
 theorem udpVerdict_unique {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-    {s : Udp UM U P Rows Addr} {i : Usize} {m m' : Meta} {a b a' b' : Bool} (one : Verdict mem s i m a b)
-    (two : Verdict mem s i m' a' b') : m' = m ∧ a' = a ∧ b' = b := by
+    {s : Udp UM U P Rows Addr} {i : Usize} {m m' : Meta} {a a' : Bool} (one : Verdict mem s i m a)
+    (two : Verdict mem s i m' a') : m' = m ∧ a' = a := by
   cases one <;> cases two <;> simp_all
-
-/-- The verdict on a head whose source is named and of its destination's family: whether the host
-holds the source, and whether the datagram fits. -/
-theorem udpVerdict_named {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-    {s : Udp UM U P Rows Addr} {i : Usize} {m : Meta} {held fits : Bool}
-    (first : Udp.first_copy mem s i = ok (some m)) (named : unspecified_source mem m s.bootstrap = ok false)
-    (family : same_family m.local m.remote = ok true) (lookup : Udp.held_source mem s m = ok held)
-    (size : fits_family m.remote m.len s.size4_max s.size6_max = ok fits) : Verdict mem s i m held fits := by
-  have one : oneFamily m = true := Library.ok_inj ((same_family_eq m).symm.trans family)
-  simpa [one] using Verdict.specified first named lookup size
 
 /-- A verdict is on the head. -/
 theorem udpVerdict_first {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-    {s : Udp UM U P Rows Addr} {i : Usize} {m : Meta} {held notLocal : Bool} (verdict : Verdict mem s i m held notLocal) :
+    {s : Udp UM U P Rows Addr} {i : Usize} {m : Meta} {held : Bool} (verdict : Verdict mem s i m held) :
     Udp.first_copy mem s i = ok (some m) := by
   cases verdict <;> assumption
 
@@ -43,24 +33,24 @@ theorem udp_unsendable_head {UM U P Rows Addr : Type} {mem : memory.Memory UM U 
     {s s' : Udp UM U P Rows Addr} {i : Usize} {p : layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)} {m : Meta} (first : Udp.first_copy mem s i = ok (some m))
     (run : Udp.unsendable mem s i = ok (p, s')) :
-    ∃ held notLocal mid rows', p = answerOf i m held notLocal ∧ Verdict mem s i m held notLocal ∧
+    ∃ held mid rows', p = answerOf i m held ∧ Verdict mem s i m held ∧
       Dropped mem s i held mid ∧ Rechecked mem mid i rows' ∧ s' = { mid with rows := rows' } := by
   cases unsendable_to_run mem run with
   | empty none_ => cases Library.ok_inj (none_.symm.trans first)
   | checked verdict drop recheck =>
     obtain rfl := Option.some.inj (Library.ok_inj ((udpVerdict_first verdict).symm.trans first))
-    exact ⟨_, _, _, _, rfl, verdict, drop, recheck, rfl⟩
+    exact ⟨_, _, _, rfl, verdict, drop, recheck, rfl⟩
 
 /-- What a native run did with a head whose source the host does not hold. -/
 theorem udp_unsendable_dropped {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     {s s' : Udp UM U P Rows Addr} {i : Usize} {p : layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
-      fictionet_interface_datagrams.IcmpMessage)} {m : Meta} {notLocal : Bool}
-    (verdict : Verdict mem s i m false notLocal)
+      fictionet_interface_datagrams.IcmpMessage)} {m : Meta}
+    (verdict : Verdict mem s i m false)
     (run : Udp.unsendable mem s i = ok (p, s')) :
-    p = answerOf i m false notLocal ∧ ∃ mid rows', Udp.refuse mem s i = ok mid ∧ Rechecked mem mid i rows' ∧
+    p = answerOf i m false ∧ ∃ mid rows', Udp.refuse mem s i = ok mid ∧ Rechecked mem mid i rows' ∧
       s' = { mid with rows := rows' } := by
-  obtain ⟨_, _, mid, rows', rfl, other, drop, recheck, rfl⟩ := udp_unsendable_head (udpVerdict_first verdict) run
-  obtain ⟨_, rfl, rfl⟩ := udpVerdict_unique verdict other
+  obtain ⟨_, mid, rows', rfl, other, drop, recheck, rfl⟩ := udp_unsendable_head (udpVerdict_first verdict) run
+  obtain ⟨_, rfl⟩ := udpVerdict_unique verdict other
   cases drop with
   | dropped refuse => exact ⟨rfl, _, _, refuse, recheck, rfl⟩
 

@@ -22,7 +22,7 @@ theorem send_boot_step {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf 
     {ups : List Up'} {n : Usize} (sim : Sim mem c s q ups n) {g : Nat → List Udp.Host.Taken}
     (view : RowsWithSends mem c s q ups n g)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8)
-    (takes : UdpEffect.SendFitsLayer s req) (no_options : (sendOf req).options = [])
+    (takes : UdpEffect.SendFitsLayer req) (no_options : (sendOf req).options = [])
     (fits : Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req)) {j : Usize}
     (asks : Udp.acquiring_of mem s req.source req.src_port req.destination = ok (some j))
     {a : fictionet_core.addresses.Address} {sock : Socket M P}
@@ -43,6 +43,7 @@ theorem send_boot_step {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf 
   have count := count.trans sim.count
   cases queued
   · obtain ⟨rfl, full⟩ := push.full rfl
+    replace full := full takes.fits
     have same_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock)) i =
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := fun i => by
       rw [rows]; split <;> simp_all [holder.row]

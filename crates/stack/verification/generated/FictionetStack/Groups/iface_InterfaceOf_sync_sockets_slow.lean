@@ -81,8 +81,8 @@ def iface.InterfaceOf.sync_sockets_slow
       fictionet_layer_ipmemoryMemoryInst self.stack
   let us ←
     iface.InterfaceOf.copy_to_udp fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst socketsUdpMemoryInst self
-      socket_set.udp sources addresses
+      fictionet_layer_ipmemoryMemoryInst socketsUdpMemoryInst socket_set.udp
+      sources addresses
   let t ←
     fictionet_layer_tcp.Tcp.set_device_mtu
       socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst

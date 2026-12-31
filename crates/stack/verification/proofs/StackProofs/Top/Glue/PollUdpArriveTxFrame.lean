@@ -97,7 +97,6 @@ private theorem queue_arrival_sameNonTx {mem : memory.Memory UM U P Rows Addr}
       SameNonTxRows mem n s'.rows s0'.rows ∧
       SameSendQueues mem s.rows s'.rows ∧
       s'.source4 = s0'.source4 ∧ s'.source6 = s0'.source6 ∧
-      s'.size4_max = s0'.size4_max ∧ s'.size6_max = s0'.size6_max ∧
       s'.addresses = s0'.addresses ∧ s'.send_error = s0'.send_error ∧
       s'.send_error_at = s0'.send_error_at ∧ s'.bootstrap = s0'.bootstrap ∧
       s'.ephemeral_key = s0'.ephemeral_key ∧ s'.ephemeral_binds = s0'.ephemeral_binds := by
@@ -113,7 +112,7 @@ private theorem queue_arrival_sameNonTx {mem : memory.Memory UM U P Rows Addr}
     refine ⟨{ s with rows := back1 none }, UdpEffect.queue_arrival_of_run (.empty prep acc1.row_mut),
       by rw [hEq1, hEq0]; exact hSame,
       by rw [hEq1]; exact SameSendQueues.refl rows s.rows,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | queued prep hrm0 push0 =>
     rename_i options chk s2 back0 b qRx
     obtain ⟨o0, back0', acc0⟩ := rows.law.agree r0 at_
@@ -152,7 +151,7 @@ private theorem queue_arrival_sameNonTx {mem : memory.Memory UM U P Rows Addr}
              exact hSame.some_eq j sa sb hj ha hb⟩
       exact ⟨{ s with rows := back1 (some { s1 with rx := qRx }) }, hRun1, hSame',
         SameSendQueues.write rows acc1.row acc1.row_mut rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def reportSelection {memoryMemoryInst : memory.Memory UM U P Rows Addr}
     (self : UdpState)
@@ -361,7 +360,6 @@ theorem arrive_sameNonTx {mem : memory.Memory UM U P Rows Addr}
       SameNonTxRows mem n s'.rows s0'.rows ∧
       SameSendQueues mem s.rows s'.rows ∧
       s'.source4 = s0'.source4 ∧ s'.source6 = s0'.source6 ∧
-      s'.size4_max = s0'.size4_max ∧ s'.size6_max = s0'.size6_max ∧
       s'.addresses = s0'.addresses ∧ s'.send_error = s0'.send_error ∧
       s'.send_error_at = s0'.send_error_at ∧ s'.bootstrap = s0'.bootstrap ∧
       s'.ephemeral_key = s0'.ephemeral_key ∧ s'.ephemeral_binds = s0'.ephemeral_binds := by
@@ -370,30 +368,30 @@ theorem arrive_sameNonTx {mem : memory.Memory UM U P Rows Addr}
   | probe_due =>
     rename_i proto notice
     exact ⟨s, arriveOfEffect (mem := mem) (now := now) (.probe_due (proto := proto) (pn := notice)), hSame, SameSendQueues.refl rows s.rows,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | error hrep hslot =>
     rename_i proto e slot
     rw [← report_sameNonTx rows hSame] at hrep
     exact ⟨{ s with too_big := slot }, arriveOfEffect (mem := mem) (now := now)
       (.error (proto := proto) (e := e) hrep hslot), hSame,
-      SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | transport hTake =>
     cases hTake with
     | acquiring_branch hacq hAcq =>
       cases hAcq with
       | bad_header hdec =>
         exact ⟨s, arriveOfEffect (.transport (.acquiring_branch hacq (.bad_header hdec))),
-          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | bad_checksum hdec htr hck =>
         exact ⟨s, arriveOfEffect (.transport (.acquiring_branch hacq (.bad_checksum hdec htr hck))),
-          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | bad_source hdec htr hck hsi =>
         exact ⟨s, arriveOfEffect (.transport (.acquiring_branch hacq (.bad_source hdec htr hck hsi))),
-          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | unmatched hval hpts hfa =>
         have hfa1 := UdpEffect.find_acquiring_to_run ((find_acquiring_sameNonTx rows hSame _).trans (UdpEffect.find_acquiring_of_run hfa))
         exact ⟨s, arriveOfEffect (.transport (.acquiring_branch hacq (.unmatched hval hpts hfa1))),
-          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | matched hval hpts hfa hq =>
         have hfaOk := UdpEffect.find_acquiring_of_run hfa
         have hfa1 := UdpEffect.find_acquiring_to_run ((find_acquiring_sameNonTx rows hSame _).trans hfaOk)
@@ -416,13 +414,13 @@ theorem arrive_sameNonTx {mem : memory.Memory UM U P Rows Addr}
             hSame', hSQ, hCfg⟩
     | bad_header hna hdec =>
       exact ⟨s, arriveOfEffect (.transport (.bad_header hna hdec)),
-        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | bad_checksum hna hdec htr hck =>
       exact ⟨s, arriveOfEffect (.transport (.bad_checksum hna hdec htr hck)),
-        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | bad_source hna hdec htr hch =>
       exact ⟨s, arriveOfEffect (.transport (.bad_source hna hdec htr hch)),
-        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | unmatched_silent hna hval hlk hun =>
       have hEq (port : U16) (specific : Option addresses.Address)
           (src : addresses.Address) (srcPort : U16) :
@@ -432,7 +430,7 @@ theorem arrive_sameNonTx {mem : memory.Memory UM U P Rows Addr}
         exact find_loop_sameNonTx rows hSame port specific src srcPort n.val 0#usize (by simp) (by scalar_tac)
       have hf1 := UdpEffect.find_to_run ((hEq _ _ _ _).trans (UdpEffect.find_of_run hlk.find_run))
       exact ⟨s, arriveOfEffect (.transport (.unmatched_silent hna hval ⟨hlk.ports, hlk.spec_run, hf1⟩ hun)),
-        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | unmatched_refused hna hval hlk hun =>
       have hEq (port : U16) (specific : Option addresses.Address)
           (src : addresses.Address) (srcPort : U16) :
@@ -442,7 +440,7 @@ theorem arrive_sameNonTx {mem : memory.Memory UM U P Rows Addr}
         exact find_loop_sameNonTx rows hSame port specific src srcPort n.val 0#usize (by simp) (by scalar_tac)
       have hf1 := UdpEffect.find_to_run ((hEq _ _ _ _).trans (UdpEffect.find_of_run hlk.find_run))
       exact ⟨s, arriveOfEffect (.transport (.unmatched_refused hna hval ⟨hlk.ports, hlk.spec_run, hf1⟩ hun)),
-        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        hSame, SameSendQueues.refl rows s.rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | matched hna hval hlk hqa =>
       rename_i slot
       have hfOk := UdpEffect.find_of_run hlk.find_run

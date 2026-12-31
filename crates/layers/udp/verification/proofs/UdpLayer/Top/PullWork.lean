@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SameFamily
 import UdpLayer.Top.CheckSources
 import UdpLayer.Top.NextJudged
 import UdpLayer.Top.PullSettles
@@ -44,9 +45,8 @@ theorem pullWork_le (queued : burst mem n s' ≤ burst mem n s) (owed : s'.send_
 private theorem held_returns {u : Udp X M P R AD} {a : UdpEffect.AddressLists}
     (reads : UdpEffect.ReadsAs mem.AddressListInst u.addresses a) (m : Meta) :
     ∃ b, Udp.held_source mem u m = ok b := by
-  obtain ⟨b, fit, _⟩ := fits_family_ok m.remote m.len u.size4_max u.size6_max
   unfold Udp.held_source
-  rw [same_family_eq, Std.bind_ok, UdpEffect.check_eq reads, Std.bind_ok, fit]
+  rw [UdpEffect.same_family_spec, Std.bind_ok, UdpEffect.check_eq reads, Std.bind_ok]
   cases UdpEffect.checkOf u.source4 u.source6 a m.local <;> simp
 
 /-- One pull of UDP returns, keeps the table readable, and never raises `pullWork`; it lowers
@@ -88,7 +88,7 @@ theorem udp_pull_work
       | true =>
         exact ⟨.Nothing, s1, pull_of_pulls mem (.ready owed next first canGo), turned.table, work1, .inr ⟨rfl, turned.same_turn⟩⟩
       | false =>
-        have ends (held notLocal : Bool) (verdict : Verdict mem s1 i m held notLocal) :
+        have ends (held : Bool) (verdict : Verdict mem s1 i m held) :
             ∃ p next, (UdpTakes mem).pull s now = ok (p, next) ∧ TableReads mem n next ∧
               pullWork mem n now next ≤ pullWork mem n now s ∧
               (pullWork mem n now next < pullWork mem n now s ∨ p = .Nothing ∧ next.turn = s.turn) := by
@@ -105,13 +105,12 @@ theorem udp_pull_work
               ((drains.free_le (.inl rfl)).trans (dropped.free_le (.inl rfl)))).trans_le work1
             exact ⟨_, _, pull_of_pulls mem (.judged owed next first canGo (.checked verdict (.dropped refused) again)),
               drains.reads (dropped.reads turned.table), less.le, .inl less⟩
-        obtain ⟨fits, fit, _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
         cases unspecified with
-        | true => exact ends _ _ (.unspecified copied unspecified_ fit)
+        | true => exact ends _ (.unspecified copied unspecified_)
         | false =>
           obtain ⟨a, addresses⟩ := turned.table.addresses
           obtain ⟨held, isHeld⟩ := held_returns addresses m
-          exact ends _ _ (.specified copied unspecified_ isHeld fit)
+          exact ends _ (.specified copied unspecified_ isHeld)
 
 /-- A pull that answers `Nothing` leaves UDP settled. -/
 theorem udp_pull_quiet_settles

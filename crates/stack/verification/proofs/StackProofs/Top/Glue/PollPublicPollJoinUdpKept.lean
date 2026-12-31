@@ -40,8 +40,8 @@ theorem UdpKept.imp {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM p.U p.
 theorem PublicReached.udpCarried {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
     ∃ owing, UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.udpRows
       state.sockets.udp.udp m.udp m.accepted m.ended owing := by
-  obtain ⟨owing, ledger, owes⟩ := reached.udp.ledger
-  exact ⟨owing, ledger, owes, reached.udp.carrier.rows.1, reached.udp.aligned⟩
+  obtain ⟨owing, ledger, owes, told⟩ := reached.udp.ledger
+  exact ⟨owing, ledger, owes, told, reached.udp.carrier.rows.1, reached.udp.aligned⟩
 
 /-- A row that holds the permission after `prepare` held it before. -/
 private theorem UdpHolds.before_prepare {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
@@ -76,13 +76,13 @@ theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt
   obtain ⟨_, _, st, _⟩ := carried.state
   obtain ⟨_, _, ran, after, answered⟩ := carried.prepare p.storage.udpLayer tick
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-  obtain ⟨_, _, id, emitted, _, ⟨next, ordinary, log, accepted, owing, grew, unset, logged, quiet, crosses, read, left,
+  obtain ⟨_, _, id, emitted, _, ⟨next, ordinary, log, accepted, owing, grew, logged, quiet, crosses, read, left,
       kept, noCall⟩, goes⟩ :=
     after.emit p.storage.udpLayer m.base.udpLayer.send_facts (answered _ rfl) tick size
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (emitted.symm.trans wrote)
   obtain ⟨q, tagged, state_, aligned⟩ := left.state
-  refine ⟨next, log, accepted, _, owing, q, tagged, ⟨⟨ordinary, grew, .none unset⟩, logged, quiet,
-    crosses (l := []) (List.append_nil _) .nil, left.ledger, left.owes, read, left.logged, state_, aligned, kept,
+  refine ⟨next, log, accepted, _, owing, q, tagged, ⟨⟨ordinary, grew⟩, logged, quiet,
+    crosses (l := []) (List.append_nil _) .nil, left.ledger, left.told, left.owes, read, left.logged, state_, aligned, kept,
       fun item here => noCall item here _⟩,
     id, rfl, fun acquires => ?_⟩
   obtain ⟨entry, t, there, queued, check, i, holds⟩ := goes acquires

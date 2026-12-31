@@ -72,11 +72,11 @@ theorem step_owed {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q
     u ∈ q'.nd.owedUp ∨ u ∈ (_root_.Link.Calls.rfc c).up e := by
   cases e with
   | up told selected =>
-    obtain ⟨pre, post, owed, step⟩ := step
+    obtain ⟨post, owed, step⟩ := step
     rw [owed] at old
     by_cases is : u = told
     · exact .inr (List.mem_singleton.mpr is)
-    have kept : u ∈ pre ++ post := by simpa [is] using old
+    have kept : u ∈ post := by simpa [is] using old
     dsimp only at step
     grind
   | nd b f t ip icmp out disables declined router =>

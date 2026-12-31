@@ -36,9 +36,7 @@ abbrev loopbackTold {im : IpMemory} {TM UM TE B G C O UE U P Rows : Type} (s : i
       rows
       source4 := bareIpLoopbackCidr.address
       source6 := 0#u128
-      addresses := s.stack.addresses
-      size4_max := 1480#usize
-      size6_max := 1460#usize } }
+      addresses := s.stack.addresses } }
     config_gen := generation }
 
 /-- `ss` after `set_ip_addrs` gave the interface `s` the loopback's address: told of it, at its time, and pulled. -/
@@ -61,7 +59,6 @@ theorem owned_unblocked_cold (ss : AppVecSockets)
 theorem bare_ip_loopback_sync_pair {im : IpMemory} (s : ifaceOn! lm im) (ss : AppVecSockets)
     (rowA rowB a' b' : Row)
     (sources : s.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
-    (sizes : s.stack.sizes = (1480#usize, 1460#usize))
     (rows : ss.udp.udp.rows.slice.val = [rowA, rowB])
     (tcpCold : ss.tcp.host.deferred_mask = 0#u8)
     (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX)
@@ -80,10 +77,10 @@ theorem bare_ip_loopback_sync_pair {im : IpMemory} (s : ifaceOn! lm im) (ss : Ap
     rowA rowB a' b' rows (congrArg Prod.fst sources) (congrArg Prod.snd sources) checkedA checkedB
   obtain ⟨generation, keeps, auxFlag⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
   refine ⟨u.rows, generation, ?_, checkedRows, keeps, auxFlag⟩
-  simp only [syncedUdp, sources, sizes] at run frame
+  simp only [syncedUdp, sources] at run frame
   exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, false, generation,
     { stored := rfl
-      checks := by unfold syncedUdp; rw [sources, sizes]; exact run
+      checks := by unfold syncedUdp; rw [sources]; exact run
       flag := bootOff
       keeps
       unblocked := by rw [frame]; exact owned_unblocked_cold _ tcpCold udpCold }⟩

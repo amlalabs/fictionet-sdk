@@ -7,10 +7,7 @@ import UdpLayer.Top.Form.RetainedProjects
 /-! Over the evolving UDP configuration form (`UdpLayerTop.udpConfiguredForm`): minimal
 native-vs-RFC counterexamples.
 
-`FittingQueueSourcesCompatible` is what a sync asks of the queued sends.
-Not covered: the link takes 1500 octets and the host has 10.0.0.1; a socket queues 1,400
-octets; the link takes 1279 and the host has 10.0.0.9 instead; the link takes 1500 again. The
-datagram stays queued, fits again, and its source is no longer one the settings give. -/
+`FittingQueueSourcesCompatible` is what a sync asks of the queued sends. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -31,15 +28,6 @@ theorem static_facts_blocks_source_change
     False := by
   change hPre = facts.host at h1; change hPost = facts.host at h2
   exact hDiff (by rw [h1, h2])
-
-/-- Minimal counterexample to emitting `DoesNotFit` for a fitting queued send
-whose local source was removed (`crates/layers/udp/src/lib.rs:2018, 2040-2043`
-`Udp::unsendable` vs `rfc/udp` `RefusalAllowed`). -/
-theorem unsendable_removed_source_doesNotFit_conflict
-    (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
-    (hFits : Udp.Host.SendFits f req)
-    (hAllowed : Udp.Host.SendAllowed f req (.refused .doesNotFit)) : False :=
-  hAllowed hFits
 
 /-- Minimal counterexample to primary-source drift on a queued unspecified-source
 send (`UdpLayer/Inv/Sim.lean:404` and `rfc/udp` `SendAllowed`). -/
@@ -72,12 +60,7 @@ theorem queueSourcesCompatible_of_subset {c' : Cfg} {q q' : Udp.Host.Run}
     QueueSourcesCompatible c' q' :=
   fun p hp => hCompat p (hSub p hp)
 
-/-- `QueueSourcesCompatible`, asked only of the queued sends that fit under `c'`: one that does not fit
-is refused for its size when its turn comes, whatever its source.
-
-Not covered: the link takes 1500 octets and the host has 10.0.0.1; a socket queues 1,400
-octets; the link takes 1279 and the host has 10.0.0.9 instead; the link takes 1500 again. The
-datagram stays queued, fits again, and its source is no longer one the settings give. -/
+/-- `QueueSourcesCompatible`, asked only of the queued sends that fit under `c'`. -/
 def FittingQueueSourcesCompatible (c' : Cfg) (q : Udp.Host.Run) : Prop :=
   ∀ p ∈ q.sending, Udp.Host.SendFits (sendFactsOf c' [] [] p.req) p.req →
     ∃ a, p.source = some a ∧
@@ -99,7 +82,6 @@ theorem FittingQueueSourcesCompatible.suit {c' : Cfg} {q : Udp.Host.Run}
 end OrthogonalRelationAndEmbeddings
 
 #print axioms static_facts_blocks_source_change
-#print axioms unsendable_removed_source_doesNotFit_conflict
 #print axioms primary_source_change_blocks_unspecified_queued_send
 #print axioms queueSourcesCompatible_nil
 #print axioms queueSourcesCompatible_of_subset

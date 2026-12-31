@@ -1,5 +1,5 @@
 import UdpLayer.Effect.Call
-import UdpLayer.Lemmas.Send
+import UdpLayer.Top.LengthAllowed
 import UdpLayer.Lemmas.Sim.SendBoot
 
 /-! # A send is one event
@@ -22,16 +22,6 @@ private theorem options_empty (req : SendRequest (Slice U8)) :
   obtain ⟨empty, run, is⟩ := ok_of_spec (core.slice.Slice.is_empty_spec req.options)
   exact ⟨empty, run, by simpa [sendOf, List.length_eq_zero_iff] using is⟩
 
-/-- `fits_family` tells whether the datagram fits as `rfc/udp` has it. -/
-private theorem fits_iff {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (sim : Sim mem c s q ups n) {req : SendRequest (Slice U8)} (no_options : (sendOf req).options = []) :
-    ∃ fits, fits_family req.destination (Slice.len req.data) s.size4_max s.size6_max = ok fits ∧
-      (fits = true ↔ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req)) := by
-  cases there : req.destination <;>
-  exact UdpLayerSend.fits_family_rfc _ _ _ _ _ _ (by simp [sendOf, there, toAddress, Udp.Host.Address.isV4])
-    (by simp [sendOf]) no_options rfl (by simp only [sendOf]; scalar_tac) (by simp only [sendOf]; scalar_tac) rfl
-    (by simp [sendFactsOf, sendOf, there, toAddress, Udp.Host.Address.isV4, sim.config.size4_max, sim.config.size6_max])
-
 /-- An ordinary send: its source is chosen and checked, and the first queue with room takes it. -/
 private theorem send_ordinary {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf c facts)
     (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -39,7 +29,7 @@ private theorem send_ordinary {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerF
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c) {s : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (sim : Sim mem c s q ups n) {g : Nat → List Udp.Host.Taken}
     (view : RowsWithSends mem c s q ups n g) (req : SendRequest (Slice U8)) (out : Slice U8)
-    (takes : UdpEffect.SendFitsLayer s req) (no_options : (sendOf req).options = [])
+    (takes : UdpEffect.SendFitsLayer req) (no_options : (sendOf req).options = [])
     (fits : Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req))
     (asks : Udp.acquiring_of mem s req.source req.src_port req.destination = ok none)
     (ordinary : ∀ a, req.source = some a → bootSendOf .Acquiring a req.destination = true →
@@ -61,7 +51,7 @@ private theorem send_ordinary {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerF
     obtain ⟨addrs, is⟩ := src_facts accepted resolves
     let check := UdpEffect.checkOf c.s4 c.s6 c.addrs source
     obtain ⟨after, queued, run⟩ := queue_anywhere_loop_spec mem metas payloads laws req.destination source req.dst_port
-      (UdpEffect.sendEntry req check) req.data n n.val 0#usize s.rows (by simp) (by simp) sim.count
+      (UdpEffect.sendEntry req check) req.data takes.fits n n.val 0#usize s.rows (by simp) (by simp) sim.count
       fun i sock _ inside read => by
         obtain ⟨es, met, pay, tx⟩ := (view.1 i sock inside read).tx
         exact ⟨es, met, pay, tx.view⟩
@@ -104,16 +94,20 @@ theorem send_step {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf c fac
   cases empty
   · exact refused (.options asked) ⟨0, rfl, List.length_pos_iff.mpr fun is => Bool.false_ne_true (none_.mpr is)⟩
   have no_options := none_.mp rfl
-  obtain ⟨passes, run, iff⟩ := fits_iff mem sim no_options
-  cases passes
-  · exact refused (.too_big asked run) fun fits => Bool.false_ne_true (iff.mpr fits)
+  have iff : LengthAllowed req.destination (Slice.len req.data) ↔
+      Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req) :=
+    lengthAllowed_iff rfl (by simp [sendOf]) no_options rfl (by simp only [sendOf]; scalar_tac)
+      (by simp only [sendOf]; scalar_tac) rfl
+  by_cases fits : LengthAllowed req.destination (Slice.len req.data)
+  swap
+  · exact refused (.too_big asked fits) fun suits => fits (iff.mpr suits)
   obtain ⟨holder, asks, none_, some_⟩ := acquiring_of_spec laws sim req.source req.src_port req.destination
   cases holder with
   | some j =>
     obtain ⟨a, sock, holds⟩ := some_ j rfl
-    exact send_boot_step mem rules metas payloads laws sim view req out ⟨asked, run⟩ no_options (iff.mp rfl) asks holds
+    exact send_boot_step mem rules metas payloads laws sim view req out ⟨asked, fits⟩ no_options (iff.mp fits) asks holds
   | none =>
-    exact send_ordinary mem rules metas payloads laws cfg sim view req out ⟨asked, run⟩ no_options (iff.mp rfl) asks
+    exact send_ordinary mem rules metas payloads laws cfg sim view req out ⟨asked, fits⟩ no_options (iff.mp fits) asks
       (none_ rfl)
 
 end UdpLayerSim

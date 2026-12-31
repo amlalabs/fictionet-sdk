@@ -16,8 +16,7 @@ Constructs the 2-row borrowed-slice `SocketSet` (`borrowTcpSocketsMemory`,
 `borrowUdpSocketsMemory .Off`) in the actual cold builder order:
 - `Tcp.new` without any preceding `Tcp.set_device_mtu` (`device_mtu = 0#u32`),
 - `Udp.new` with cold `{ HostConfig.ZERO with ephemeral_key := udpKey }` and
-  empty `UdpAddresses.NONE` (`source4 = 0`, `source6 = 0`, `size4_max = 0`,
-  `size6_max = 0`, `addresses = NONE`),
+  empty `UdpAddresses.NONE` (`source4 = 0`, `source6 = 0`, `addresses = NONE`),
 - passed directly into `SocketSet.new` (`config_gen = 0#u64`),
 for arbitrary `(id : U32)` and `(tcpKey udpKey : Std.Array U8 32#usize)`. -/
 
@@ -96,8 +95,6 @@ structure StandardBorrowedSocketStartBeforeSync
   udpDeferredAt : ss.udp.udp.deferred_at = core.num.U64.MAX
   udpSource4 : ss.udp.udp.source4 = 0#u32
   udpSource6 : ss.udp.udp.source6 = 0#u128
-  udpSize4Max : ss.udp.udp.size4_max = 0#usize
-  udpSize6Max : ss.udp.udp.size6_max = 0#usize
   udpAddresses : ss.udp.udp.addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
 
 /-- Constructive witness of `StandardBorrowedSocketStartBeforeSync` for any
@@ -110,7 +107,7 @@ theorem standard_borrowed_socket_start_before_sync
   -- 1. Construct cold `Tcp.new` (`device_mtu = 0#u32`, `rows = Slice.new _`).
   obtain ⟨tcpHost, hTcpNew, hTcpRows, hTcpMtu, hTcpOwed, hTcpPrep, hTcpTooBig,
     hTcpRep, hTcpAdv, hTcpDef⟩ := concrete_tcp_new tcpKey
-  -- 2. Construct cold `Udp.new` (`source4 = 0`, `source6 = 0`, `size4_max = 0`, `size6_max = 0`, `NONE`).
+  -- 2. Construct cold `Udp.new` (`source4 = 0`, `source6 = 0`, `NONE`).
   have hUdpNew : ∃ udpState,
       fictionet_layer_udp.Udp.new (borrowUdpMemory .Off) concreteUdpCfg
         (coldBorrowedUdpHost udpKey) coldBorrowedUdpArenas = ok (some udpState) ∧
@@ -118,15 +115,14 @@ theorem standard_borrowed_socket_start_before_sync
       udpState.chosen = core.num.Usize.MAX ∧ udpState.send_error = none ∧
       udpState.too_big = none ∧ udpState.bootstrap = { mode := .Off, memory := () } ∧
       udpState.deferred_at = core.num.U64.MAX ∧ udpState.source4 = 0#u32 ∧
-      udpState.source6 = 0#u128 ∧ udpState.size4_max = 0#usize ∧
-      udpState.size6_max = 0#usize ∧
+      udpState.source6 = 0#u128 ∧
       udpState.addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE := by
     have run := UdpLayerTop.udp_new_unaddressed (mem := borrowUdpMem) rfl (borrowUdpStorageLaws .Off).rows
       (sliceRows_injective _) rfl concreteUdpCfg udpKey concrete_udp_rows_count
       fun i inside => ⟨_, _, _, _, _, _, _, .inr ⟨by decide, le_rfl⟩, concrete_udp_row i inside, concrete_udp_socket_fits⟩
-    exact ⟨_, run, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, run, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨udpState, hUdpNew, hUdpRows, hUdpTurn, hUdpChosen, hUdpSendErr, hUdpTooBig,
-    hUdpBoot, hUdpDef, hUdpSrc4, hUdpSrc6, hUdpS4, hUdpS6, hUdpAddrs⟩ := hUdpNew
+    hUdpBoot, hUdpDef, hUdpSrc4, hUdpSrc6, hUdpAddrs⟩ := hUdpNew
   -- 3. Construct `SocketSet.new` directly from cold `(tcpHost, udpState)`.
   have hSockNew : ∃ ss,
       sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) id
@@ -246,8 +242,6 @@ theorem standard_borrowed_socket_start_before_sync
     by rw [hF.udpLayerEq]; exact hUdpDef,
     by rw [hF.udpLayerEq]; exact hUdpSrc4,
     by rw [hF.udpLayerEq]; exact hUdpSrc6,
-    by rw [hF.udpLayerEq]; exact hUdpS4,
-    by rw [hF.udpLayerEq]; exact hUdpS6,
     by rw [hF.udpLayerEq]; exact hUdpAddrs⟩
 
 end BorrowedColdStart

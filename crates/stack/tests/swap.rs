@@ -199,7 +199,6 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
     let config = UdpConfig { sockets: 1 };
     let host = UdpHostConfig {
         source4: v4_bits(last),
-        size4_max: MTU - fictionet_layer_ip::HEADER4,
         ..UdpHostConfig::ZERO
     };
     let mut udp: Udp<Datagrams> = Udp::new(

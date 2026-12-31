@@ -500,14 +500,14 @@ private theorem network_refuses {why : SendRefusal} (netPending : layer.Pending 
     rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
   exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl rfl away
 
-/-- The datagram is for the host itself, and IP refuses it for its addresses or its length (`IpLayerTop.header_local_never`).
+/-- The datagram is for the host itself, and IP refuses it for its addresses or its length (`IpLayerTop.header_inside_never`).
 UDP is told, and nothing else moves. -/
 inductive UdpRefusedInside (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm im)
     (set : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr) :
     ifaceOn! lm im → UdpRetrySockets TM UM TE UE B G C O U P Rows Addr → Prop
   | mk {unit : layer.Header (IpSend U32 Unit)} {offered told : fictionet_layer_udp.Udp UM U P Rows Addr} {why}
       (prepared : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
-      (headed : fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host unit.requested =
+      (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip unit.requested =
         ok (.Never why))
       (home : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok true)
       (unsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now why = ok told) :
@@ -516,7 +516,7 @@ inductive UdpRefusedInside (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : if
 
 /-- A datagram for the host itself that gets no header is refused, or it waits as the network would have it wait. -/
 theorem UdpUnheaded.network (unheaded : StackEffect.Iface.UdpUnheaded udp s set s' set')
-    (outside : ∀ {rq}, fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host rq = ok .Later →
+    (outside : ∀ {rq}, fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip rq = ok .Later →
       (ipLayer im).header s.stack.ip rq = ok (.Later, s.stack.ip)) (netPending : layer.Pending (Frame U32)) :
     UdpRefusedInside udp s set s' set' ∨ UdpRetryNetworkOps udp s s' set set' netPending := by
   cases unheaded with

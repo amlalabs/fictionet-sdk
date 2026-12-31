@@ -38,7 +38,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
           refine ⟨none, ⟨List.nodup_nil, fun _ _ member => (by simp at member), fun _ owes => (by cases owes),
             fun _ _ member => (by simp at member), fun _ member => (by simp at member),
             fun _ member => (by simp at member)⟩,
-            ⟨?_, fun _ owes => (by cases owes)⟩⟩
+            ⟨?_, fun _ owes => (by cases owes)⟩, by rw [historyEq]; exact .start (by rw [host]; exact made.layerSendError)⟩
           rw [historyEq]
           change false = (_ && true)
           rw [host, made.layerSendError]

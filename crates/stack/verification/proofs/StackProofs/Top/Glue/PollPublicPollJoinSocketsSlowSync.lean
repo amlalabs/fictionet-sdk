@@ -6,8 +6,8 @@ import StackProofs.Top.Glue.PollNetTraceTcpSince
 
 /-! # The law of `sync_sockets_slow`
 
-TCP gets the device MTU and may send again. UDP takes the interface's sources and
-sizes. Its datagrams stay queued: the pull at a socket's turn refuses one that cannot go. -/
+TCP gets the device MTU and may send again. UDP takes the interface's sources
+and addresses. Its datagrams stay queued: the pull at a socket's turn refuses one that cannot go. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -63,10 +63,9 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
       (List.not_mem_nil no).elim) (.of_entries kept.tcpEntries) (.since mtu texts listeners) listeners.micros
   refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  have took := on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, sizes⟩ := took
-  have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ :=
-    ⟨by rw [base₁]; exact mtu, by change PayloadsAt _ (udpSizes next.udp.udp); rw [sizes]; exact at₁.lower.sizesCopied⟩
+  have took := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
+  have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ := by
+    unfold PublicSynced; rw [base₁]; exact mtu
   have aged := udpSyncSlow_aged p.storage.udpLayer run
   refine ((at₁.udpTook (next := next.udp) (.inl synced₁) aged kept.udpEntries took).weaken (e' := fun last => last.base = m₁.base ∧ _) (fun _ h => h) fun _ base _ h => ⟨base, h⟩).then
       (fun m₂ at₂ ⟨base₂, same₂, _, _, shown, alone₂, silent⟩ => ?_)

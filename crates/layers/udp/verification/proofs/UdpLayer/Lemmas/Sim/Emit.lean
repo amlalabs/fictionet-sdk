@@ -86,11 +86,9 @@ structure InitSend (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendRequest) 
 datagram, satisfies `rfc/udp`'s `SendAllowed` under the configured send facts
 (with its reported source) and matches `downRel` both for `.unit`
 (`emit`) and `.request` (`unsent`). -/
-theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : List U8} {m : Meta}
+theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     {addrR : fictionet_core.addresses.Address} {hdLen : Usize} {initializing : Bool} {rq : Rd}
-    (hz4 : z4 = c.z4) (hz6 : z6 = c.z6)
-    (hfam : fits_family m.remote m.len z4 z6 = ok true)
     (hadd : HEADER + m.len = ok hdLen)
     (hrq : send_of addrR m.remote m.entry hdLen initializing = ok rq)
     (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (hfit : m.offset.val + m.len.val ≤ pay.length)
@@ -136,9 +134,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
   subst haddr_eq
   have hdatalen : req.data.length = m.len.val := by
     rw [← hdata, octs_length, octetsOf, List.length_take, List.length_drop]; omega
-  have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
-    obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len z4 z6
-    rw [hfam, Result.ok.injEq] at hb2; exact hb2v hb2.symm
+  have hsmall := hsend.fits.small
   have hHv : HEADER.val = 8 := UdpLayerSend.header_val
   have hdLen_val : hdLen.val = 8 + m.len.val := by
     obtain ⟨i', hi', hiv'⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
@@ -151,32 +147,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
   clear sends hl_min
   have hfam_dst : req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
     rw [← hdest]; cases m.remote <;> rfl
-  have hsfits : Udp.Host.SendFits effF req := by
-    have hmms : effF.mmsS = (match m.remote with | .V4 _ => z4.val | .V6 _ => z6.val) := by
-      rw [heffF]
-      show (if req.destination.isV4 then c.z4.val else c.z6.val) = _
-      rw [hfam_dst]
-      cases m.remote <;> simp [hz4, hz6]
-    have hfrag : effF.localFragmentation = false := by
-      rw [heffF]; rfl
-    have hroute : effF.route = [] := by
-      rw [heffF]; rfl
-    revert hfam_dst hmms hfam
-    cases m.remote with
-    | V4 a =>
-      intro hfam hfam_dst hmms
-      obtain ⟨b3, hb3, hb3v⟩ := UdpLayerSend.fits_family_rfc (.V4 a) m.len z4 z6
-        effF req hfam_dst hdatalen hopt hroute (by rw [← hsp]; scalar_tac)
-        (by rw [← hdp]; scalar_tac) hfrag hmms
-      rw [hfam, Result.ok.injEq] at hb3
-      exact hb3v.1 hb3.symm
-    | V6 a =>
-      intro hfam hfam_dst hmms
-      obtain ⟨b3, hb3, hb3v⟩ := UdpLayerSend.fits_family_rfc (.V6 a) m.len z4 z6
-        effF req hfam_dst hdatalen hopt hroute (by rw [← hsp]; scalar_tac)
-        (by rw [← hdp]; scalar_tac) hfrag hmms
-      rw [hfam, Result.ok.injEq] at hb3
-      exact hb3v.1 hb3.symm
+  have hsfits : Udp.Host.SendFits effF req := hsend.sendFits _ _
   have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := hdest ▸ hA.ipAddrs
   have hhl_map : req.ttl.map UInt8.toNat = ob.ttl.map (·.val) := by
     rw [← hhl]; cases ob.ttl <;> rfl
@@ -205,7 +176,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     rw [heffF]; exact hssrc
   have hmode : req.dfMode = Udp.Host.udpDfMode ob.df := hdf.symm
   refine ⟨o, ?_, ?_, ?_⟩
-  · rw [hodef, hout]; exact sendOf_allowed st.ports st.bootstrap hsend hA hsrcOk hsfits
+  · rw [hodef, hout]; exact sendOf_allowed st.ports st.bootstrap hsend hA hsrcOk
   · exact {
       ipv6 := hipv6, source := toAddress_octets' m.local,
       destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
@@ -219,21 +190,20 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
       receiver_limit := rfl, options := rfl, payload := hraw.symm,
       length := (by show l.val = raw.length; rw [← octs_length, hraw]; omega) }
 
-/-- Every entry satisfying `SendOf` that fits is allowed by `rfc/udp` an IP
+/-- Every entry satisfying `SendOf` is allowed by `rfc/udp` an IP
 send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap
 permission, a `SourceNotLocal` refusal. -/
 theorem sendOf_sendAllowed {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
-    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩)
-    (hsfits : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req) :
+    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) :
     (∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨
     Udp.Host.RefusalAllowed (sendFactsOf c st.ports st.bootstrap req) req .sourceNotLocal := by
   obtain ⟨A, hsr⟩ := sendOf_source (sendFactsOf c st.ports st.bootstrap req) rfl hsend
   have hA := hsr.same_ip
   rcases hsr.verdict with hc | hb | hr
-  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hc.source_ok hsfits⟩
-  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hb.source_ok hsfits⟩
+  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hc.source_ok⟩
+  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hb.source_ok⟩
   · exact Or.inr hr.refusal
 
 /-- **The send behind a prepared datagram**: the one its socket sends next,
@@ -245,7 +215,7 @@ theorem Ready.sends {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cf
       NextSend mem c s.rows n g s.chosen sock es met pay m ⟨req, rep, slot, false⟩ ∧
       GoesFrom mem s n m source initializing ∧ HEADER + m.len = ok hd.len ∧
       SendableOut c q.host req rep source m hd.len hd.requested A port := by
-  obtain ⟨_, at_, sock, es, met, pay, m, source, initializing, rfl, within, read, queue, place, fits, total, asked, _,
+  obtain ⟨_, at_, sock, es, met, pay, m, source, initializing, rfl, within, read, queue, place, _, total, asked, _,
     goes⟩ := ready
   obtain ⟨⟨req, rep, slot, ended⟩, next⟩ := next_send_at within read queue place view
   have send := next.send
@@ -255,7 +225,7 @@ theorem Ready.sends {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cf
     · exact send.not_ended_of_boot boot
   have inside : m.offset.val + m.len.val ≤ pay.val.length :=
     UdpRing.layout_bounds queue.layout (UdpQueue.run m) (List.mem_map_of_mem (List.mem_of_getElem? place))
-  obtain ⟨A, port, out⟩ := sendable_ipSend (st := q.host) sim.config.size4_max sim.config.size6_max fits total asked send
+  obtain ⟨A, port, out⟩ := sendable_ipSend (st := q.host) total asked send
     inside (by
       rcases goes with ⟨own, not_boot, from_⟩ | ⟨init, from_, boot, acquiring, held⟩
       · exact .inl ⟨own, not_boot c.boot sim.boot.mode, by rw [← sim.config.source4, ← sim.config.source6]; exact from_⟩

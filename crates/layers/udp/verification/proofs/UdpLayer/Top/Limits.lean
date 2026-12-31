@@ -27,10 +27,10 @@ theorem length6_max_val : LENGTH6_MAX.val = 65535 := by
   unfold LENGTH6_MAX
   rfl
 
-/-- A host with no address, and no room for a datagram before it has one. -/
+/-- A host with no address. -/
 theorem zero_host (key : Std.Array U8 32#usize) :
     { memory.HostConfig.ZERO with ephemeral_key := key } =
-      (⟨0#u32, 0#u128, 0#usize, 0#usize, key⟩ : memory.HostConfig) := by
+      (⟨0#u32, 0#u128, key⟩ : memory.HostConfig) := by
   unfold memory.HostConfig.ZERO
   rfl
 

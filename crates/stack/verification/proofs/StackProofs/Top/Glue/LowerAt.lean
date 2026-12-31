@@ -34,11 +34,11 @@ theorem LowerAt.medium {s : stackOn! p.link p.ip} (at_ : LowerAt m s) : s.link.m
   exact (configuredLinkRelForMedium_media link).1
 
 /-- A packet for the host itself that waits would wait for the link too. -/
-theorem LowerAt.header_of_local {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))
+theorem LowerAt.header_of_inside {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))
     {rq : fictionet_interface_datagrams.IpSend U32 Unit}
-    (inside : fictionet_layer_ip.Host.header_local (ipMem p.ip) i.stack.ip.host rq = ok .Later) :
+    (inside : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) i.stack.ip rq = ok .Later) :
     (ipTakes p.ip).LayerInst.header i.stack.ip rq = ok (.Later, i.stack.ip) :=
   have ⟨_, _, _, _, _, _, unified⟩ := at_.ip
-  layer_header_of_host (unified.inv.routed.header_of_local inside)
+  layer_header_of_host (unified.inv.routed.header_of_inside inside)
 
 end StackGlue.Poll

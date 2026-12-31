@@ -124,6 +124,8 @@ structure ReserveQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_c
     (pay' : Slice U8) : Prop where
   /-- The octets are as many. -/
   pay_len : pay'.length = pay.length
+  /-- The new datagram is no longer than the Length fields can say. -/
+  allowed : LengthAllowed rem len
   /-- The new run lies inside them. -/
   fits : at'.val + len.val ≤ pay.length
   /-- The queue holds `es` then the new entry. -/
@@ -147,7 +149,7 @@ structure ReserveOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
   /-- The call. -/
   call : Queue.reserve refM mutM refP mutP q loc rem port entry len = ok (place, q')
   /-- Refused, nothing changed. -/
-  full : place = none → q' = q ∧ (es ≠ [] ∨ NoPlaces refM q ∨ pay.length < len.val)
+  full : place = none → q' = q ∧ (LengthAllowed rem len → es ≠ [] ∨ NoPlaces refM q ∨ pay.length < len.val)
   /-- The places for entries are as many. -/
   places : ∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length
   /-- Appended. -/
@@ -160,23 +162,27 @@ theorem reserve_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (len : Usize) :
     ∃ place q', ReserveOut refM mutM refP mutP q es pay loc rem port entry len place q' := by
+  by_cases allowed : LengthAllowed rem len
+  case neg =>
+    exact ⟨none, q, UdpEffect.queue_reserve_effect.2 (.too_long allowed), fun _ => ⟨rfl, fun yes => absurd yes allowed⟩,
+      fun met read => ⟨met, read, rfl⟩, fun _ h => by cases h⟩
   obtain ⟨o, found, placed⟩ := place_view refM mutM refP mutP v len
   cases o with
   | none =>
-    exact ⟨none, q, UdpEffect.queue_reserve_effect.2 (.full found), fun _ => ⟨rfl, placed⟩,
+    exact ⟨none, q, UdpEffect.queue_reserve_effect.2 (.full allowed found), fun _ => ⟨rfl, fun _ => placed⟩,
       fun met read => ⟨met, read, rfl⟩, fun _ h => by cases h⟩
   | some at' =>
     obtain ⟨gap, ready, met₁, pay₁, r⟩ := ready_view refM mutM refP mutP hM hP v placed
     obtain ⟨next, q', met', hnext, commit, payload, places, view⟩ := append_view refM mutM refP hM r.view r.placed
       (UdpBuild.queueMeta loc rem port at' len entry)
     refine ⟨some at', q', {
-      call := UdpEffect.queue_reserve_effect.2 (.placed found r.call hnext commit)
+      call := UdpEffect.queue_reserve_effect.2 (.placed allowed found r.call hnext commit)
       full := by intro h; cases h
       places := fun met read => ⟨met', view.hmeta, places.trans (r.room met read)⟩
       queued := ?_ }⟩
     intro other eq
     obtain rfl := Option.some.inj eq
-    refine ⟨gap, met', pay₁, r.pay_len, placed.fits, view, r.keeps,
+    refine ⟨gap, met', pay₁, r.pay_len, allowed, placed.fits, view, r.keeps,
       fun e he => (placed_layout refM refP r.view r.placed).1 _ (List.mem_map.2 ⟨e, he, rfl⟩), r.untouched,
       fun packed => ?_⟩
     have layout := r.view.layout
@@ -194,6 +200,8 @@ structure PushTxQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_co
     (pay' : Slice U8) : Prop where
   /-- The octets are as many. -/
   pay_len : pay'.length = pay.length
+  /-- The new datagram is no longer than the Length fields can say. -/
+  allowed : LengthAllowed rem (Slice.len data)
   /-- The queue holds `es` then the new entry. -/
   view : View refM refP q'
     (es.map (moved gap) ++ [UdpBuild.queueMeta loc rem port at' (Slice.len data) entry]) met' pay'
@@ -214,14 +222,14 @@ structure PushTxOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
   /-- The call. -/
   call : Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q')
   /-- Refused, nothing changed. -/
-  full : b = false → q' = q ∧ (es ≠ [] ∨ NoPlaces refM q ∨ pay.length < data.length)
+  full : b = false → q' = q ∧ (LengthAllowed rem (Slice.len data) → es ≠ [] ∨ NoPlaces refM q ∨ pay.length < data.length)
   /-- The places for entries are as many. -/
   places : ∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length
   /-- Appended. -/
   queued : b = true → ∃ (at' : Usize) (gap : Nat) (met' : Slice Meta) (pay' : Slice U8),
     PushTxQueued refM refP es q' loc rem port entry data pay at' gap met' pay'
 
-/-- `push` appends one entry holding `data`, or, when `place` finds no room,
+/-- `push` appends one entry holding `data`, or, when it is too long or `place` finds no room,
 changes nothing. -/
 theorem push_tx_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
@@ -258,7 +266,7 @@ theorem push_tx_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     have inside : at'.val + copied.val.length ≤ pay₁.val.length := by
       simp only [Slice.length] at dataVal size fits ⊢; omega
     refine ⟨true, { q₁ with payload := back (put_ copied) }, ?_, fun h => (by cases h), out.places, fun _ =>
-      ⟨at', gap, met', put_ copied, by omega,
+      ⟨at', gap, met', put_ copied, by omega, r.allowed,
         { view with hpay := keep _ size', layout := by rw [size']; exact view.layout,
                     fitsP := by rw [size']; exact twice },
         fun e he => ?_, ?_, r.packed⟩⟩

@@ -40,8 +40,6 @@ theorem new_sim
           { s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses)
               host.source4,
             s6 := host.source6,
-            z4 := host.size4_max,
-            z6 := host.size6_max,
             ephemeralKey := host.ephemeral_key,
             addrs := ad,
             boot := b }
@@ -71,8 +69,6 @@ theorem new_sim
   set c : Cfg :=
         { s4 := i4,
           s6 := host.source6,
-          z4 := host.size4_max,
-          z6 := host.size6_max,
           ephemeralKey := host.ephemeral_key,
           addrs := ad,
           boot := b }
@@ -108,7 +104,7 @@ theorem new_sim
   -- `new` builds `Sim` from nothing: no earlier `Sim` to frame from, so every field is given.
   exact
     { config :=
-        { source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl, addresses := had
+        { source4 := rfl, source6 := rfl, addresses := had
           cfg_ok := hcfgok }
       ephemeral := ⟨rfl, rfl⟩
       count := hrows.count

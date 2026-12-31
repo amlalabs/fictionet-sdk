@@ -157,7 +157,7 @@ theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAd
   | true => simp [IpAdmissionView.sends6, held]
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, IpAdmissionView.sends6, held, Bool.false_or]
-    unfold v6.Host.any_ip_ours6
+    unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at
     rw [← reads.config]
     cases view.config.any_ip with
     | false => simp

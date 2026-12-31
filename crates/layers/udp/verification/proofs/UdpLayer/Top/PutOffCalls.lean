@@ -213,7 +213,7 @@ theorem pull_kept {answer}
     refine (turn_kept laws turn).trans ?_
     cases verdict with
     | empty _ => exact .of_rows rfl rfl
-    | @checked _ _ _ s2 _ _ drop recheck =>
+    | @checked _ _ s2 _ _ drop recheck =>
       have dropped : SendsKept mem s1 s2 := by
         cases drop with
         | kept => exact .of_rows rfl rfl

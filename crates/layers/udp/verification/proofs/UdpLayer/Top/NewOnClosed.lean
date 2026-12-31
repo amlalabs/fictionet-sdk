@@ -42,7 +42,7 @@ theorem udp_new_on_closed (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_R
         (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp)) entries octets
         (Usize.max / 2) places) :
     Udp.new mem config host { rows, addresses } =
-      ok (some (UdpBuild.udp rows addresses host.size4_max host.size6_max
+      ok (some (UdpBuild.udp rows addresses
         (source4 := if host.source4 ≠ 0#u32 then host.source4 else (lists.v4.val.find? (· ≠ 0#u32)).getD 0#u32)
         (source6 := host.source6) (ephemeral_key := host.ephemeral_key)
         (bootstrap := UdpBuild.bootstrapMode boot))) := by
@@ -98,7 +98,7 @@ theorem udp_new_unaddressed {X M P R : Type}
           (Usize.max / 2) places) :
     Udp.new mem config { memory.HostConfig.ZERO with ephemeral_key := key }
         { rows, addresses := memory.AddressesArrayU324ArrayU1284.NONE } =
-      ok (some (UdpBuild.udp rows memory.AddressesArrayU324ArrayU1284.NONE 0#usize 0#usize (ephemeral_key := key)
+      ok (some (UdpBuild.udp rows memory.AddressesArrayU324ArrayU1284.NONE (ephemeral_key := key)
         (bootstrap := UdpBuild.bootstrapMode boot))) := by
   obtain ⟨lists, reads, noGroup, noAny⟩ := UdpLayerSim.no_addresses_read
   have none4 : lists.v4.val.find? (· ≠ 0#u32) = none := by
@@ -106,7 +106,7 @@ theorem udp_new_unaddressed {X M P R : Type}
     simp [memory.AddressesArrayU324ArrayU1284.NONE, Array.repeat_val]
   rw [← addressed] at reads
   rw [zero_host key]
-  have run := udp_new_on_closed lawful alike booted reads (host := ⟨0#u32, 0#u128, 0#usize, 0#usize, key⟩)
+  have run := udp_new_on_closed lawful alike booted reads (host := ⟨0#u32, 0#u128, key⟩)
     ⟨.inl rfl, .inl rfl, noGroup, noAny, le_rfl⟩ counted each
   rw [none4] at run
   simpa using run

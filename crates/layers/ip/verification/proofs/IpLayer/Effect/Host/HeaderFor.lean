@@ -14,8 +14,9 @@ other source is refused. A destination in `0/8` or `127/8` is refused.
 
 They differ in the next hop too. For `header_for` (`HeaderOutRun`) it is the last-route cache's when it
 names this destination and the source is not `0/8`, else the route table's; for `header_local`
-(`HeaderLocalRun`) it is the destination. `header4` then makes the IPv4 header at the destination's
-path limit, and `header_to` the IPv6 header at the host's IPv6 payload limit.
+(`HeaderLocalRun`) it is the destination. `header4` then makes the IPv4 header of `header_for` at the
+destination's path limit, and `header_to` the IPv6 header at the host's IPv6 payload limit. Of
+`header_local`, `header_to` makes both, at the payload limit that the caller names.
 
 Only the proofs here unfold `Host.decide_header`. -/
 
@@ -72,17 +73,15 @@ inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (header : Host.header4 mem host send destination address = ok r) :
       Route4 host send top source destination r
 
-/-- The IPv4 tail of `header_local` for an allowed source: the next hop is the destination. -/
-inductive Inside4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U32) : Answer → Prop
+/-- The IPv4 tail of `header_local` for an allowed source: the next hop is the destination, and the payload at most `most`. -/
+inductive Inside4 (send : fictionet_interface_datagrams.IpSend U32 Unit) (most destination : U32) : Answer → Prop
   /-- A destination in `0/8` or `127/8`: refused. -/
   | badDestination {first : U32} (destinationTop : destination >>> 24#i32 = ok first)
-      (refused : first = 0#u32 ∨ first = 127#u32) : Inside4 host send destination (.Never .Arguments)
+      (refused : first = 0#u32 ∨ first = 127#u32) : Inside4 send most destination (.Never .Arguments)
   /-- The header toward the destination. -/
   | routed {first : U32} {r : Answer} (destinationTop : destination >>> 24#i32 = ok first)
       (notZero : first ≠ 0#u32) (notLoopback : first ≠ 127#u32)
-      (header : Host.header4 mem host send destination (some send.destination) = ok r) :
-      Inside4 host send destination r
+      (header : header_to send v4.HEADER most (some send.destination) = ok r) : Inside4 send most destination r
 
 /-- The IPv6 next hop `header_local` finds, the destination, or the refusal of the send. -/
 inductive InsideHop6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -96,27 +95,25 @@ inductive InsideHop6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (own : Host.takes_local mem host send.source = ok false) :
       InsideHop6 host send destination (.Err (.Never .Arguments))
   | passed {hop : Option fictionet_core.addresses.Address}
-      {found : core.result.Result (Option fictionet_core.addresses.Address) Answer}
       (check : Host.check_send6 mem host send destination false = ok (.Ok hop))
-      (own : Host.takes_local mem host send.source = ok true)
-      (fits : Host.finish_hop6 mem host send destination (some send.destination) = ok found) :
-      InsideHop6 host send destination found
+      (own : Host.takes_local mem host send.source = ok true) :
+      InsideHop6 host send destination (.Ok (some send.destination))
 
 /-- The answer to a send, by the family and the source: `Held` says whether an IPv4 source is allowed as one the host
 holds, `Ours` whether another is accepted under the any-IP rule, `Route` answers for one that is allowed, given its first
-octet, and `Hop6` finds the IPv6 next hop. -/
+octet, `Hop6` finds the IPv6 next hop, and an IPv6 payload is at most `most6`. -/
 inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (Held Ours : Std.Array U8 4#usize → Result Bool)
     (Route : U32 → U32 → U32 → Answer → Prop)
-    (Hop6 : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop) : Answer → Prop
+    (Hop6 : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop) (most6 : U32) : Answer → Prop
   /-- An IPv4 destination and an IPv6 source: refused. -/
   | mixed {d : Std.Array U8 4#usize} {s : Std.Array U8 16#usize}
       (destination : send.destination = .V4 d) (source : send.source = .V6 s) :
-      HeaderForRun host send Held Ours Route Hop6 (.Never .Arguments)
+      HeaderForRun host send Held Ours Route Hop6 most6 (.Never .Arguments)
   /-- A TTL of zero: refused. -/
   | zeroTtl {d s : Std.Array U8 4#usize}
       (destination : send.destination = .V4 d) (source : send.source = .V4 s)
-      (ttl : ttl4 host send = 0#u8) : HeaderForRun host send Held Ours Route Hop6 (.Never .Arguments)
+      (ttl : ttl4 host send = 0#u8) : HeaderForRun host send Held Ours Route Hop6 most6 (.Never .Arguments)
   /-- A source in `0/8` of a send that is not an initializing host's broadcast: refused. -/
   | unspecifiedRefused {d s : Std.Array U8 4#usize} {top : U32}
       (destination : send.destination = .V4 d) (source : send.source = .V4 s)
@@ -124,7 +121,7 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (sourceTop : core.num.U32.from_be_bytes s >>> 24#i32 = ok top) (zero : top = 0#u32)
       (initialization : initialization4 send (core.num.U32.from_be_bytes s)
         (core.num.U32.from_be_bytes d) = ok false) :
-      HeaderForRun host send Held Ours Route Hop6 (.Never .Arguments)
+      HeaderForRun host send Held Ours Route Hop6 most6 (.Never .Arguments)
   /-- A source in `0/8` of an initializing host's broadcast: the IPv4 tail. -/
   | unspecified {d s : Std.Array U8 4#usize} {top : U32} {r : Answer}
       (destination : send.destination = .V4 d) (source : send.source = .V4 s)
@@ -133,7 +130,7 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (initialization : initialization4 send (core.num.U32.from_be_bytes s)
         (core.num.U32.from_be_bytes d) = ok true)
       (route : Route top (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d) r) :
-      HeaderForRun host send Held Ours Route Hop6 r
+      HeaderForRun host send Held Ours Route Hop6 most6 r
   /-- A source the host holds: the IPv4 tail. -/
   | held {d s : Std.Array U8 4#usize} {top : U32} {r : Answer}
       (destination : send.destination = .V4 d) (source : send.source = .V4 s)
@@ -141,7 +138,7 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (sourceTop : core.num.U32.from_be_bytes s >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)
       (holds : Held s = ok true)
       (route : Route top (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d) r) :
-      HeaderForRun host send Held Ours Route Hop6 r
+      HeaderForRun host send Held Ours Route Hop6 most6 r
   /-- A source the host accepts under its any-IP rule: `Host.header_any_ip4`. -/
   | anyIp {d s : Std.Array U8 4#usize} {top : U32} {r : Answer}
       (destination : send.destination = .V4 d) (source : send.source = .V4 s)
@@ -150,7 +147,7 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (holds : Held s = ok false)
       (ours : Ours s = ok true)
       (header : Host.header_any_ip4 mem host send (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d) = ok r) :
-      HeaderForRun host send Held Ours Route Hop6 r
+      HeaderForRun host send Held Ours Route Hop6 most6 r
   /-- Any other source: refused. -/
   | unowned {d s : Std.Array U8 4#usize} {top : U32}
       (destination : send.destination = .V4 d) (source : send.source = .V4 s)
@@ -158,78 +155,29 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (sourceTop : core.num.U32.from_be_bytes s >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)
       (holds : Held s = ok false)
       (ours : Ours s = ok false) :
-      HeaderForRun host send Held Ours Route Hop6 (.Never .Arguments)
-  /-- An IPv6 destination with a next hop (or none): the header at the IPv6 payload limit. -/
+      HeaderForRun host send Held Ours Route Hop6 most6 (.Never .Arguments)
+  /-- An IPv6 destination with a next hop (or none): the header. -/
   | v6 {d : Std.Array U8 16#usize} {hop : Option fictionet_core.addresses.Address} {r : Answer}
       (destination : send.destination = .V6 d)
       (found : Hop6 (core.num.U128.from_be_bytes d) (.Ok hop))
-      (header : header_to send v6.HEADER host.payload_max.2 hop = ok r) : HeaderForRun host send Held Ours Route Hop6 r
+      (header : header_to send v6.HEADER most6 hop = ok r) : HeaderForRun host send Held Ours Route Hop6 most6 r
   /-- An IPv6 destination `Hop6` refuses: its answer. -/
   | v6Refused {d : Std.Array U8 16#usize} {r : Answer} (destination : send.destination = .V6 d)
       (found : Hop6 (core.num.U128.from_be_bytes d) (.Err r)) :
-      HeaderForRun host send Held Ours Route Hop6 r
+      HeaderForRun host send Held Ours Route Hop6 most6 r
 
 /-- What `Host.header_for mem host send` answers. -/
 abbrev HeaderOutRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) : Answer → Prop :=
   HeaderForRun mem host send (fun source => Host.holds4 mem host (core.num.U32.from_be_bytes source))
     (fun source => v4.Host.any_ip_ours4 mem host (core.num.U32.from_be_bytes source)) (Route4 mem host send)
-    (fun destination found => Host.hop6_for mem host send destination = ok found)
+    (fun destination found => Host.hop6_for mem host send destination = ok found) host.payload_max.2
 
-/-- What `Host.header_local mem host send` answers. -/
+/-- What `Host.header_local mem host send most` answers. -/
 abbrev HeaderLocalRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) : Answer → Prop :=
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32) : Answer → Prop :=
   HeaderForRun mem host send (fun _ => Host.takes_local mem host send.source) (fun _ => ok false)
-    (fun _ _ => Inside4 mem host send) (InsideHop6 mem host send)
-
-/-- The IPv4 tail of `decide_header`, which the translation writes twice. -/
-private def tail4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (inside : Bool) (top source destination : U32) :
-    Result Answer := do
-    let i1 ← destination >>> 24#i32
-    if (i1 = 0#u32) || (i1 = 127#u32)
-    then
-      ok (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.Arguments)
-    else
-      let (self2, hop) ←
-        if inside
-        then ok (host, some send.destination)
-        else
-          do
-          let (p, hop1) ←
-            if top = 0#u32
-            then
-              do
-              let hop2 ←
-                Host.next_hop4_for_at mem host source
-                  destination send.tos host.now
-              ok (host.last4, hop2)
-            else
-              do
-              let (i2, o1) := host.last4
-              let o2 ←
-                match o1 with
-                | none =>
-                  Host.next_hop4_for_at mem host source
-                    destination send.tos host.now
-                | some _ =>
-                  if i2 = destination
-                  then ok o1
-                  else
-                    Host.next_hop4_for_at mem host source
-                      destination send.tos host.now
-              ok (host.last4, o2)
-          let o1 ←
-            match hop1 with
-            | none => ok none
-            | some nh =>
-              do
-              let a ← fictionet_core.addresses.Address.v4 nh
-              ok (some a)
-          ok ({ host with last4 := p }, o1)
-      Host.header4 mem self2
-        send destination hop
+    (fun _ _ => Inside4 send most) (InsideHop6 mem host send) most
 
 /-- The next hop as an address, as the translation makes it. -/
 private theorem address4_iff {hop : Option U32} {address : Option fictionet_core.addresses.Address} :
@@ -250,9 +198,70 @@ private theorem address4_iff {hop : Option U32} {address : Option fictionet_core
     · rfl
     · simp only [made, bind_ok]
 
+/-- What `Host.header4_out` answers for a source whose first octet is `top`. -/
+private theorem header4_out_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {send : fictionet_interface_datagrams.IpSend U32 Unit} {top source destination : U32} {r : Answer} :
+    Host.header4_out mem host send source destination (top = 0#u32) = ok r ↔
+      ∃ hop address, Hop4 mem host top source destination send.tos hop ∧ Address4 hop address ∧
+        Host.header4 mem host send destination address = ok r := by
+  unfold Host.header4_out
+  constructor
+  · intro run
+    obtain ⟨⟨_, _, hop⟩, found, run⟩ := Library.bind_ok_inv run
+    obtain ⟨address, made, header⟩ := Library.bind_ok_inv run
+    refine ⟨hop, address, ?_⟩
+    split at found
+    next zero =>
+      obtain ⟨_, route, found⟩ := Library.bind_ok_inv found
+      cases Library.ok_inj found
+      exact ⟨.lookup (.inl (of_decide_eq_true zero)) route, address4_iff.mp made, header⟩
+    next assigned =>
+      replace assigned : top ≠ 0#u32 := by simpa using assigned
+      rcases last : host.last4 with ⟨lastDestination, lastHop⟩
+      simp only [last, uncurry_apply_pair] at found
+      obtain ⟨⟨_, _⟩, picked, found⟩ := Library.bind_ok_inv found
+      cases Library.ok_inj found
+      rw [← last] at header
+      cases lastHop with
+      | none =>
+        obtain ⟨_, route, picked⟩ := Library.bind_ok_inv picked
+        cases Library.ok_inj picked
+        exact ⟨.lookup (.inr (by simp only [cachedHop4, last])) route, address4_iff.mp made, header⟩
+      | some nextHop =>
+        dsimp only at picked
+        split at picked
+        next hit =>
+          cases Library.ok_inj picked
+          exact ⟨.cached assigned (by simp only [cachedHop4, last, hit, ↓reduceIte]), address4_iff.mp made, header⟩
+        next miss =>
+          obtain ⟨_, route, picked⟩ := Library.bind_ok_inv picked
+          cases Library.ok_inj picked
+          exact ⟨.lookup (.inr (by simp only [cachedHop4, last, miss, ↓reduceIte])) route, address4_iff.mp made, header⟩
+  · rintro ⟨hop, address, found, made, header⟩
+    refine Library.bind_eq_ok.mpr ⟨(host.last4, send, hop), ?_, Library.bind_eq_ok.mpr ⟨_, address4_iff.mpr made, header⟩⟩
+    rcases last : host.last4 with ⟨lastDestination, lastHop⟩
+    cases found with
+    | cached assigned cache => cases lastHop <;> simp_all [cachedHop4]
+    | lookup fresh route =>
+      by_cases zero : top = 0#u32
+      · simp [zero, route]
+      · have missing := fresh.resolve_left zero
+        cases lastHop <;> simp_all [cachedHop4]
+
+/-- The IPv4 tail of `decide_header`, which the translation writes three times. -/
+private def tail4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (inside : Option U32) (top source destination : U32) :
+    Result Answer := do
+  let first ← destination >>> 24#i32
+  if (first = 0#u32) || (first = 127#u32) then ok (.Never .Arguments)
+  else
+    match inside with
+    | none => Host.header4_out mem host send source destination (top = 0#u32)
+    | some most => header_to send v4.HEADER most (some send.destination)
+
 private theorem tail4_outside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {top source destination : U32} {r : Answer} :
-    tail4 mem host send false top source destination = ok r ↔ Route4 mem host send top source destination r := by
+    tail4 mem host send none top source destination = ok r ↔ Route4 mem host send top source destination r := by
   unfold tail4
   constructor
   · intro run
@@ -261,52 +270,18 @@ private theorem tail4_outside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     next refused => cases Library.ok_inj run; exact .badDestination destinationTop (by simpa using refused)
     next allowed =>
       obtain ⟨notZero, notLoopback⟩ : first ≠ 0#u32 ∧ first ≠ 127#u32 := by simpa using allowed
-      obtain ⟨⟨_, address⟩, hopped, header⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨_, hop⟩, found, hopped⟩ := Library.bind_ok_inv hopped
-      obtain ⟨_, made, hopped⟩ := Library.bind_ok_inv hopped
-      cases Library.ok_inj hopped
-      split at found
-      next zero =>
-        obtain ⟨_, route, found⟩ := Library.bind_ok_inv found
-        cases Library.ok_inj found
-        exact .routed destinationTop notZero notLoopback (.lookup (.inl zero) route) (address4_iff.mp made) header
-      next assigned =>
-        rcases last : host.last4 with ⟨lastDestination, lastHop⟩
-        simp only [last, uncurry_apply_pair] at found
-        obtain ⟨_, picked, found⟩ := Library.bind_ok_inv found
-        cases Library.ok_inj found
-        rw [← last] at header
-        refine .routed destinationTop notZero notLoopback ?_ (address4_iff.mp made) header
-        cases lastHop with
-        | none => exact .lookup (.inr (by simp only [cachedHop4, last])) picked
-        | some nextHop =>
-          dsimp only at picked
-          split at picked
-          next hit =>
-            cases Library.ok_inj picked
-            exact .cached assigned (by simp only [cachedHop4, last, hit, ↓reduceIte])
-          next miss => exact .lookup (.inr (by simp only [cachedHop4, last, miss, ↓reduceIte])) picked
+      obtain ⟨hop, address, found, made, header⟩ := (header4_out_effect mem).mp run
+      exact .routed destinationTop notZero notLoopback found made header
   · intro route
     cases route with
     | badDestination destinationTop refused => rcases refused with rfl | rfl <;> simp [destinationTop]
-    | @routed _ hop _ _ destinationTop notZero notLoopback found made header =>
-      refine Library.bind_eq_ok.mpr ⟨_, destinationTop, (ite_eq_right (by simp [notZero, notLoopback])).trans ?_⟩
-      refine Library.bind_eq_ok.mpr ⟨(host, _), Library.bind_eq_ok.mpr ⟨(host.last4, hop), ?_,
-        Library.bind_eq_ok.mpr ⟨_, address4_iff.mpr made, rfl⟩⟩, header⟩
-      rcases last : host.last4 with ⟨lastDestination, lastHop⟩
-      cases found with
-      | cached assigned cache =>
-        cases lastHop <;> simp_all [cachedHop4]
-      | lookup fresh route =>
-        split
-        next => exact Library.bind_eq_ok.mpr ⟨_, route, rfl⟩
-        next assigned =>
-          have missing := fresh.resolve_left assigned
-          cases lastHop <;> simp_all [cachedHop4]
+    | routed destinationTop notZero notLoopback found made header =>
+      exact Library.bind_eq_ok.mpr ⟨_, destinationTop, (ite_eq_right (by simp [notZero, notLoopback])).trans
+        ((header4_out_effect mem).mpr ⟨_, _, found, made, header⟩)⟩
 
 private theorem tail4_inside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {top source destination : U32} {r : Answer} :
-    tail4 mem host send true top source destination = ok r ↔ Inside4 mem host send destination r := by
+    {send : fictionet_interface_datagrams.IpSend U32 Unit} {most top source destination : U32} {r : Answer} :
+    tail4 mem host send (some most) top source destination = ok r ↔ Inside4 send most destination r := by
   unfold tail4
   constructor
   · intro run
@@ -315,56 +290,61 @@ private theorem tail4_inside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     next refused => cases Library.ok_inj run; exact .badDestination destinationTop (by simpa using refused)
     next allowed =>
       obtain ⟨notZero, notLoopback⟩ : first ≠ 0#u32 ∧ first ≠ 127#u32 := by simpa using allowed
-      simp only [↓reduceIte, bind_ok, uncurry_apply_pair] at run
       exact .routed destinationTop notZero notLoopback run
   · intro route
     cases route with
     | badDestination destinationTop refused => rcases refused with rfl | rfl <;> simp [destinationTop]
     | routed destinationTop notZero notLoopback header =>
-      refine Library.bind_eq_ok.mpr ⟨_, destinationTop, (ite_eq_right (by simp [notZero, notLoopback])).trans ?_⟩
-      simpa only [↓reduceIte, bind_ok, uncurry_apply_pair] using header
+      exact Library.bind_eq_ok.mpr ⟨_, destinationTop, (ite_eq_right (by simp [notZero, notLoopback])).trans header⟩
 
 /-- Which IPv4 sources each caller allows, as one question that both ask. -/
 private theorem sender4_eq {inside : Bool} {own holds ours : Result Bool} {routed anyIp : Result Answer} :
     (if inside then do
         let own ← own
-        if own then routed else ok (.Never .Arguments)
+        if own then routed else ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.Arguments)
       else do
         let holds ← holds
         if holds then routed
         else do
           let ours ← ours
-          if ours then anyIp else ok (.Never .Arguments)) = (do
+          if ours then anyIp else ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.Arguments)) = (do
       let held ← if inside then own else holds
       if held then routed
       else do
         let ours ← if inside then ok false else ours
-        if ours then anyIp else ok (.Never .Arguments)) := by
+        if ours then anyIp else ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.Arguments)) := by
   cases inside
   · simp
   · simp; rfl
 
 /-- The run of `decide_header` for one of its two callers, given what each part of it answers for that caller. -/
 private theorem decide_header_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {inside : Bool} {r : Answer}
+    {send : fictionet_interface_datagrams.IpSend U32 Unit} {inside : Option U32} {most6 : U32} {r : Answer}
     {Route : U32 → U32 → U32 → Answer → Prop}
     {Hop6 : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop}
     (route : ∀ {top source destination r}, tail4 mem host send inside top source destination = ok r ↔
       Route top source destination r)
-    (hop6 : ∀ {destination found}, (if inside then do
+    (hop6 : ∀ {destination most found}, (match inside with
+      | none => do
+        let (_, most) := host.payload_max
+        let hop ← Host.hop6_for mem host send destination
+        ok (most, hop)
+      | some most => do
         let checked ← Host.check_send6 mem host send destination false
         match checked with
         | .Ok _ => do
           let own ← Host.takes_local mem host send.source
-          if own then Host.finish_hop6 mem host send destination (some send.destination)
-          else ok (.Err (.Never .Arguments))
-        | .Err _ => ok checked
-      else Host.hop6_for mem host send destination) = ok found ↔ Hop6 destination found) :
+          let hop ← if own then ok (core.result.Result.Ok (some send.destination))
+            else ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+                fictionet_interface_datagrams.SendRefusal.Arguments))
+          ok (most, hop)
+        | .Err _ => ok (most, checked)) = ok (most, found) ↔ most = most6 ∧ Hop6 destination found) :
     Host.decide_header mem host send inside = ok r ↔ HeaderForRun mem host send
-      (fun source => if inside then Host.takes_local mem host send.source
+      (fun source => if core.option.Option.is_some inside then Host.takes_local mem host send.source
         else Host.holds4 mem host (core.num.U32.from_be_bytes source))
-      (fun source => if inside then ok false else v4.Host.any_ip_ours4 mem host (core.num.U32.from_be_bytes source))
-      Route Hop6 r := by
+      (fun source => if core.option.Option.is_some inside then ok false
+        else v4.Host.any_ip_ours4 mem host (core.num.U32.from_be_bytes source))
+      Route Hop6 most6 r := by
   have limits : (match send.hop_limit with
       | none => ok (host, none, host.config.hop_limit)
       | some h => ok (host, send.hop_limit, h)) = ok (host, send.hop_limit, ttl4 host send) := by
@@ -401,8 +381,9 @@ private theorem decide_header_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       next s source => cases Library.ok_inj run; exact .mixed destination source
     next d destination =>
       simp only [lift, bind_ok] at run
-      obtain ⟨found, hop, run⟩ := Library.bind_ok_inv run
-      have hop := hop6.mp hop
+      obtain ⟨⟨most, found⟩, hop, run⟩ := Library.bind_ok_inv run
+      obtain ⟨is, hop⟩ : most = most6 ∧ Hop6 _ found := hop6.mp hop
+      subst is
       cases found with
       | Ok hop' => exact .v6 destination hop run
       | Err refusal => cases Library.ok_inj run; exact .v6Refused destination hop
@@ -413,11 +394,11 @@ private theorem decide_header_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     | v6 destination found header =>
       cases destination
       simp only [lift, bind_ok]
-      exact Library.bind_eq_ok.mpr ⟨_, hop6.mpr found, header⟩
+      exact Library.bind_eq_ok.mpr ⟨_, hop6.mpr ⟨rfl, found⟩, header⟩
     | v6Refused destination found =>
       cases destination
       simp only [lift, bind_ok]
-      exact Library.bind_eq_ok.mpr ⟨_, hop6.mpr found, rfl⟩
+      exact Library.bind_eq_ok.mpr ⟨_, hop6.mpr ⟨rfl, found⟩, rfl⟩
     | zeroTtl destination source ttl =>
       cases destination
       cases source
@@ -459,23 +440,28 @@ private theorem decide_header_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P
 theorem header_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (r : Answer) :
     Host.header_for mem host send = ok r ↔ HeaderOutRun mem host send r :=
-  decide_header_effect mem (tail4_outside mem) Iff.rfl
+  decide_header_effect mem (tail4_outside mem) ⟨fun run => by
+    obtain ⟨_, found, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    exact ⟨rfl, found⟩, fun ⟨is, found⟩ => is ▸ Library.bind_eq_ok.mpr ⟨_, found, rfl⟩⟩
 
 theorem header_local_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (r : Answer) :
-    Host.header_local mem host send = ok r ↔ HeaderLocalRun mem host send r := by
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32) (r : Answer) :
+    Host.header_local mem host send most = ok r ↔ HeaderLocalRun mem host send most r := by
   refine decide_header_effect mem (tail4_inside mem) ⟨fun run => ?_, fun run => ?_⟩
   · obtain ⟨checked, check, run⟩ := Library.bind_ok_inv run
     cases checked with
     | Ok hop =>
       obtain ⟨own, is, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, picked, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
       cases own with
-      | true => exact .passed check is run
-      | false => cases Library.ok_inj run; exact .foreign check is
-    | Err refusal => cases Library.ok_inj run; exact .refused check
-  · cases run with
+      | true => cases Library.ok_inj picked; exact ⟨rfl, .passed check is⟩
+      | false => cases Library.ok_inj picked; exact ⟨rfl, .foreign check is⟩
+    | Err refusal => cases Library.ok_inj run; exact ⟨rfl, .refused check⟩
+  · obtain ⟨rfl, run⟩ := run
+    cases run with
     | refused check => exact Library.bind_eq_ok.mpr ⟨_, check, rfl⟩
-    | foreign check own => exact Library.bind_eq_ok.mpr ⟨_, check, Library.bind_eq_ok.mpr ⟨_, own, rfl⟩⟩
-    | passed check own fits => exact Library.bind_eq_ok.mpr ⟨_, check, Library.bind_eq_ok.mpr ⟨_, own, fits⟩⟩
+    | foreign check own | passed check own => exact Library.bind_eq_ok.mpr ⟨_, check, by simp [own]⟩
 
 end IpEffect

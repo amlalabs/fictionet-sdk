@@ -21,7 +21,7 @@ variable {im : IpMemory} {c₀ : Config} {h : Hosted} {s : stackOn! lm im} {st :
 theorem turns_back_returns (at_ : RoutedAt (ipMem im) c₀ h s.ip st) (address : fictionet_core.addresses.Address) :
     ∃ home, tx.Stack.turns_back lm.mem im.mem s address = ok home := by
   obtain ⟨_, taken, -⟩ := at_.takes_itself address
-  unfold tx.Stack.turns_back fictionet_layer_ip.Ip.loopback
+  rw [StackEffect.Tx.turns_back_eq]
   simp only [StackEffect.is_ip_medium_eq, taken, bind_ok, ← apply_ite ok]
   exact ⟨_, rfl⟩
 

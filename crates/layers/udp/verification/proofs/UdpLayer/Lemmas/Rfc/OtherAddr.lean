@@ -62,58 +62,16 @@ def portOfEntry : Entry → U16
   | .Outbound sp _ _ _ _ => sp
   | .Datagram _ _ _ => 0#u16
 
-/-- `sendable`: the source checked when the datagram was queued, or
-`source_ok`, and the datagram fits. -/
-theorem sendable_eq
-    (self : Udp X M P R AD) (m : Meta) :
-    Udp.sendable mem self m =
-      if checkedOf m.entry then fits_family m.remote m.len self.size4_max self.size6_max
-      else (do
-        let b ← source_ok m.local m.remote self.source4 self.source6
-        if b then fits_family m.remote m.len self.size4_max self.size6_max else ok false) := by
+/-- What `sendable` answers: the source was checked when the datagram was
+queued (`checkedOf`), or `source_ok` accepts it. -/
+theorem sendable_spec (self : Udp X M P R AD) (m : Meta) :
+    ∃ b, Udp.sendable mem self m = ok b ∧
+      (b = true ↔ checkedOf m.entry = true ∨ source_ok m.local m.remote self.source4 self.source6 = ok true) := by
+  obtain ⟨c, source⟩ := source_ok_ok m.local m.remote self.source4 self.source6
   unfold Udp.sendable
   cases m.entry with
-  | Outbound _ sc _ _ _ => cases sc <;> simp [checkedOf]
-  | Datagram _ _ _ => simp [checkedOf]
-
-/-- What `sendable` answers: the source was checked when the datagram was
-queued (`checkedOf`) or `source_ok` accepts it, and the datagram fits
-(`fits_family`). -/
-theorem sendable_iff
-    (self : Udp X M P R AD) (m : Meta) (b : Bool)
-    (h : Udp.sendable mem self m = ok b) :
-    b = true ↔ ((checkedOf m.entry = true ∨
-        source_ok m.local m.remote self.source4 self.source6 = ok true) ∧
-      fits_family m.remote m.len self.size4_max self.size6_max = ok true) := by
-  rw [sendable_eq] at h
-  obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
-  obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote self.source4 self.source6
-  rw [hf] at h ⊢
-  rw [hc]
-  cases hck : checkedOf m.entry
-  · rw [hc] at h
-    cases c
-    · simp only [hck, Bool.false_eq_true, ↓reduceIte, bind_ok, Result.ok.injEq] at h
-      subst h; simp
-    · simp only [hck, Bool.false_eq_true, ↓reduceIte, bind_ok, Result.ok.injEq] at h
-      subst h; simp
-  · simp only [hck, ↓reduceIte, Result.ok.injEq] at h
-    subst h; simp
-
-/-- `sendable` always answers. -/
-theorem sendable_spec
-    (self : Udp X M P R AD) (m : Meta) :
-    ∃ b, Udp.sendable mem self m = ok b ∧
-      (b = true ↔ ((checkedOf m.entry = true ∨
-          source_ok m.local m.remote self.source4 self.source6 = ok true) ∧
-        fits_family m.remote m.len self.size4_max self.size6_max = ok true)) := by
-  have hex : ∃ b, Udp.sendable mem self m = ok b := by
-    obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
-    obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote self.source4 self.source6
-    rw [sendable_eq, hf, hc]
-    cases checkedOf m.entry <;> cases c <;> simp
-  obtain ⟨b, hb⟩ := hex
-  exact ⟨b, hb, sendable_iff mem self m b hb⟩
+  | Outbound _ check _ _ _ => cases check <;> simp [checkedOf, source]
+  | Datagram _ _ _ => simp [checkedOf, source]
 
 /-- A socket among the first `n` rows of `t`, bound to `port` (not zero),
 holds the bootstrap permission. -/
@@ -234,25 +192,6 @@ theorem boots_spec (b : Bootstrap)
       · exact ⟨false, by simp, by simp [bootOf]⟩
       · rw [hm] at hu; simp [unspecOf] at hu
     · rw [hm] at hu; simp [unspecOf] at hu
-
-/-- What `sendable_unspecified` answers once the memory's bound has a value. -/
-theorem sendable_unspecified_spec (b : Bootstrap)
-    (self : Udp X M P R AD) (hmode : self.bootstrap.mode = b) (m : Meta) (n : Usize) (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
-    (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o) :
-    ∃ c, Udp.sendable_unspecified { mem with BOOTSTRAP := ok b } self m = ok c ∧
-      (c = true ↔ (bootOf m.entry && acquiringOf b) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m ∧
-        fits_family m.remote m.len self.size4_max self.size6_max = ok true) := by
-  unfold Udp.sendable_unspecified
-  obtain ⟨c, hc, hcv⟩ := boots_spec mem b self hmode m n hn hrow
-  obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
-  rw [hc]
-  cases c
-  · exact ⟨false, by simp, by simp only [Bool.false_eq_true, false_iff]; intro h; exact absurd (hcv.2 ⟨h.1, h.2.1⟩) (by simp)⟩
-  · refine ⟨f, by simp [hf], ?_⟩
-    rw [hf]
-    constructor
-    · intro h; subst h; exact ⟨(hcv.1 rfl).1, (hcv.1 rfl).2, rfl⟩
-    · rintro ⟨-, -, h⟩; simpa using h
 
 /-- `s1` is socket `s0` with some of the first datagrams of its send queue
 dropped, each one that `unsendable` holds of. -/

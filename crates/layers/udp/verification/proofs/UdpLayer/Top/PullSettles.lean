@@ -86,20 +86,18 @@ private theorem entry_of {q : Queue M P} {es : List Meta} {met : Slice Meta} {pa
     es[before.val]? = some m :=
   Library.ok_inj ((at_view _ _ _ _ view before).symm.trans read)
 
-/-- A source found held is of its destination's family, `check` answers `Held` of it, and the datagram fits. -/
+/-- A source found held is of its destination's family, and `check` answers `Held` of it. -/
 private theorem held_source_reads {s : Udp X M P R AD} {m : Meta} {a : UdpEffect.AddressLists}
     (reads : UdpEffect.ReadsAs mem.AddressListInst s.addresses a) (held : Udp.held_source mem s m = ok true) :
-    same_family m.local m.remote = ok true ∧ UdpEffect.checkOf s.source4 s.source6 a m.local = .Held ∧
-      fits_family m.remote m.len s.size4_max s.size6_max = ok true := by
+    same_family m.local m.remote = ok true ∧ UdpEffect.checkOf s.source4 s.source6 a m.local = .Held := by
   unfold Udp.held_source at held
   obtain ⟨family, same_, held⟩ := Library.bind_ok_inv held
   rw [UdpEffect.check_eq reads, Std.bind_ok] at held
   obtain ⟨found, checked, held⟩ := Library.bind_ok_inv held
-  obtain ⟨fits, fit, held⟩ := Library.bind_ok_inv held
   have all := Library.ok_inj held
   simp only [Bool.and_eq_true] at all
-  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := all
-  refine ⟨same_, ?_, fit⟩
+  obtain ⟨rfl, rfl⟩ := all
+  refine ⟨same_, ?_⟩
   revert checked
   cases UdpEffect.checkOf s.source4 s.source6 a m.local <;> simp
 
@@ -154,7 +152,7 @@ private theorem rechecked_settles (metas : Lawful mem.coreconvertAsRefSelf_MetaS
     simp only [List.get_eq_getElem] at checked
     generalize es[sock.waiting.val] = head at *
     generalize es'[sock.waiting.val] = m' at *
-    obtain ⟨family, answer, fits⟩ := held_source_reads reads held
+    obtain ⟨family, answer⟩ := held_source_reads reads held
     obtain ⟨rest_, entry⟩ := checked
     have source {x : Meta} (alike : x.entry = head.entry) : unspecified_source mem x s.bootstrap = ok false := by
       rw [← plain]; unfold unspecified_source; rw [alike]
@@ -162,7 +160,7 @@ private theorem rechecked_settles (metas : Lawful mem.coreconvertAsRefSelf_MetaS
         CanGo mem { s with rows := back' (some found) } m' true := by
       refine .sourced (by simp [unspecified_source, written]) ?_
       obtain ⟨b, sendable, iff_⟩ := sendable_spec mem { s with rows := back' (some found) } m'
-      rw [sendable, iff_.mpr ⟨.inl (by rw [written]; rfl), by rw [rest_]; exact fits⟩]
+      rw [sendable, iff_.mpr (.inl (by rw [written]; rfl))]
     cases was : head.entry with
     | Datagram _ _ _ =>
       rw [was] at entry
@@ -219,7 +217,7 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
     exact can
   | @judged at_ m s1 _ _ free turn first cannot judged =>
     obtain ⟨again, kept, from_⟩ := next_turn_again turn
-    obtain ⟨held, _, mid, t, told, verdict, drop, checked, rfl⟩ :=
+    obtain ⟨held, _, mid, told, verdict, drop, checked, rfl⟩ :=
       udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) (unsendable_of_run mem judged)
     cases held with
     | false => cases told
@@ -228,7 +226,7 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
       | kept =>
         obtain ⟨a, reads⟩ := addresses
         cases verdict with
-        | specified _ plain found _ =>
+        | specified _ plain found =>
           exact rechecked_settles (.of_chain metas) laws (kept.trans free) again first plain found (from_ ▸ reads)
             (fun sock row => views s1 at_ sock turn row) checked firsts
 

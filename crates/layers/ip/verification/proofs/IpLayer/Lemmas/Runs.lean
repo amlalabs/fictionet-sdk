@@ -515,13 +515,15 @@ theorem step_det_frag6 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8
   · exact absurd hf1 hn2
   · exact ⟨hkeep, rfl⟩
 
-theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
+/-- What a step does to the reassemblies follows from them and the event, and from the host when the event is about them. -/
+theorem step_det {cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev} (same : TouchesReasm e → cfg = cfg')
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hslots : q1.slots = q2.slots)
-    (h1 : Whole.Step cfg ch q1 e q1') (h2 : Whole.Step cfg ch q2 e q2') :
+    (h1 : Whole.Step cfg ch q1 e q1') (h2 : Whole.Step cfg' ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
   by_cases ht : TouchesReasm e
-  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
+  · cases same ht
+    rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
       ⟨now, k1, p, g, pos, fld, rfl⟩
     · obtain ⟨a1, a2, _⟩ := step_remove h1 hk
       obtain ⟨b1, b2, _⟩ := step_remove h2 hk
@@ -556,7 +558,8 @@ theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
       have s2 := (Whole.hostStep_iff he).1 h2
       have hnow : H.now q1 = H.now q2 := by simp only [Whole.Hosts.now, hsix, hlb, hto, hgw]
       rw [hnow] at s1
-      first | exact (step_det hpw hreasm hheld hslots s1 s2).1 | exact (step_det hpw hreasm hheld hslots s1 s2).2
+      first | exact (step_det (fun _ => rfl) hpw hreasm hheld hslots s1 s2).1 |
+          exact (step_det (fun _ => rfl) hpw hreasm hheld hslots s1 s2).2
 
 theorem hostStepAnyIds4_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))

@@ -22,7 +22,7 @@ structure PublicTransportsKept (before after : p.Sockets) (m : PublicModel p) (s
   heard : SocketsMarked before ∨ ¬ PublicUnheard seen → told
   tcpReports : TcpReportsKept before.tcp after.tcp (PublicObservation.tcps seen)
   udpErrors : ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed ∧
-    UdpErrorsKept m.base.mtu.val before.udp after.udp crossed
+    UdpErrorsKept before.udp after.udp crossed
   placed : SegmentsPlaced m.base.ipCfg m.base.linkCfg (PublicObservation.tcpSteps seen) (PublicObservation.tcps seen)
     (PublicObservation.ipSteps seen) (PublicObservation.linkSteps seen)
   stood : PublicTcpStood m before.tcp.host after.tcp.host (PublicObservation.tcpSteps seen)

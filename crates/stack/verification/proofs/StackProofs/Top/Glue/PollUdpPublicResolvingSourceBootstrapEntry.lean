@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendState
 import UdpLayer.Lemmas.QueueRevoke
 import UdpLayer.Top.DatagramWaits
+import UdpLayer.Top.LengthAllowed
 import UdpLayer.Top.SendQueue
 import UdpLayer.Top.SocketSizes
 import UdpLayer.Effect.FindAcquiring
@@ -49,6 +50,8 @@ structure BootstrapUdpEntry (occ : BootstrapUdpOccurrence) (check : SourceCheck)
   portEq : m.port = occ.dstPort
   octetsEq : octetsOf pay m = occ.payload
   entryEq : m.entry = .Outbound occ.srcPort check 0#u8 occ.hop occ.df
+  /-- It is no longer than the Length fields can say. -/
+  allowed : UdpLayerRfc.LengthAllowed m.remote m.len
 
 /-- A native entry queued under a permission, whether or not that has ended. -/
 def IsBootstrapMeta (m : Meta) : Prop :=
@@ -59,14 +62,14 @@ def IsBootstrapMeta (m : Meta) : Prop :=
 theorem BootstrapUdpEntry.same {occ : BootstrapUdpOccurrence} {check : SourceCheck} {pay pay' : List U8} {m m' : Meta}
     (entry : BootstrapUdpEntry occ check pay m) (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) :
     BootstrapUdpEntry occ check pay' m' := by
-  obtain ⟨local_, remote, port, _, sent, _, octets⟩ := UdpLayerTop.Waiting.mk.inj same_
+  obtain ⟨local_, remote, port, len, sent, _, octets⟩ := UdpLayerTop.Waiting.mk.inj same_
   exact ⟨entry.checkOf, local_.trans entry.localEq, remote.trans entry.remoteEq, port.trans entry.portEq,
-    octets.trans entry.octetsEq, sent.trans entry.entryEq⟩
+    octets.trans entry.octetsEq, sent.trans entry.entryEq, by rw [remote, len]; exact entry.allowed⟩
 
 /-- It says nothing of the lookup its entry waits for. -/
 theorem BootstrapUdpEntry.waiting {occ : BootstrapUdpOccurrence} {check : SourceCheck} {pay : List U8} {m : Meta}
     (entry : BootstrapUdpEntry occ check pay m) (wait : WaitV6) : BootstrapUdpEntry occ check pay (waitingFor wait m) :=
-  ⟨entry.checkOf, entry.localEq, entry.remoteEq, entry.portEq, entry.octetsEq, entry.entryEq⟩
+  ⟨entry.checkOf, entry.localEq, entry.remoteEq, entry.portEq, entry.octetsEq, entry.entryEq, entry.allowed⟩
 
 theorem isBootstrapMeta_same {pay pay' : List U8} {m m' : Meta}
     (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) : IsBootstrapMeta m' ↔ IsBootstrapMeta m := by

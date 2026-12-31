@@ -491,31 +491,25 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     ) -> Result<(), BindError> {
         let sources = self.stack.first_addresses();
         let addresses = self.stack.all_addresses();
-        self.copy_to_udp(&mut socket_set.udp, sources, addresses);
+        Self::copy_to_udp(&mut socket_set.udp, sources, addresses);
         socket_set.udp.bind(h, local)
     }
 
-    /// Copies the interface's sources, addresses and sizes to the UDP
-    /// sockets, and checks the source of every datagram queued.
+    /// Copies the interface's sources and addresses to the UDP sockets, and checks the source of every datagram queued.
     fn copy_to_udp<UM: UdpMemory>(
-        &self,
         udp: &mut UdpSockets<UM>,
         sources: (u32, u128),
         addresses: Addresses,
     ) {
         let (v4, v6) = sources;
-        let (s4, s6) = self.stack.sizes();
         udp.udp.source4 = v4;
         udp.udp.source6 = v6;
         UM::set_addresses(&mut udp.udp.addresses, addresses);
-        // A queued datagram that no longer fits is refused at its socket's
-        // turn (`pull_once`).
-        udp.udp.set_sizes(s4, s6);
         udp.udp.check_sources();
     }
 
-    /// Copies the interface's sources, addresses, sizes and device MTU to
-    /// the sockets.
+    /// Copies the interface's sources, addresses and device MTU to the
+    /// sockets.
     #[cold]
     #[inline(never)]
     pub(crate) fn sync_sockets_slow<TM: TcpMemory, UM: UdpMemory>(
@@ -524,7 +518,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     ) {
         let sources = self.stack.sources();
         let addresses = self.stack.addresses();
-        self.copy_to_udp(&mut socket_set.udp, sources, addresses);
+        Self::copy_to_udp(&mut socket_set.udp, sources, addresses);
         socket_set.tcp.host.set_device_mtu(self.cx.device_ip_mtu);
         let acquiring = socket_set.has_ipv4_bootstrap();
         socket_set.config_gen = aux_gen_set(self.stack.config_gen(), acquiring);

@@ -3,15 +3,13 @@ import Library
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
 import StackProofs.Effect.Stack.Addresses
 import StackProofs.Effect.Stack.ConfigGen
-import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
-import StackProofs.Top.Glue.SocketUdpSizes
 import TcpLayer.Top.DeviceMtu.Write
 
 /-! # One sync of the sockets
 
-`sync_sockets_slow` gives the transports what the interface learned: UDP its source addresses, its
-address list and the sizes IP takes, TCP the link's MTU. UDP then checks its sockets' sources, and
+`sync_sockets_slow` gives the transports what the interface learned: UDP its source addresses and its
+address list, TCP the link's MTU. UDP then checks its sockets' sources, and
 both transports may send again. It pulls nothing: what UDP owes stays owed. UDP's part, `copy_to_udp`, is also what
 a UDP bind does first, with IP's addresses read again. -/
 
@@ -29,11 +27,9 @@ variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
 
-/-- `u` told the interface's sources, its address list `addrs` and its sizes. -/
+/-- `u` told the interface's sources and its address list `addrs`. -/
 abbrev syncedUdp (s : ifaceOn! lm im) (u : UdpState) (addrs : Addr) : UdpState :=
-  { u with
-    source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs
-    size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2 }
+  { u with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs }
 
 /-- One sync from `ss` to `next`: the address list it stored, UDP after its check of the sources,
 whether a socket still acquires an address, and the generation that keeps that flag. -/
@@ -54,7 +50,7 @@ structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
 /-- The copy to UDP is the call with its parts named. Only this file unfolds `copy_to_udp`. -/
 theorem copy_to_udp_iff {udp : sockets.UdpMemory UM UE U P Rows Addr} {s : ifaceOn! lm im}
     {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} :
-    iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s before s.stack.sources s.stack.addresses = ok after ↔
+    iface.InterfaceOf.copy_to_udp lm.mem im.mem udp before s.stack.sources s.stack.addresses = ok after ↔
       ∃ addrs checked, udp.set_addresses before.udp.addresses s.stack.addresses = ok addrs ∧
         fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
           (syncedUdp s before.udp addrs) = ok checked ∧
@@ -62,26 +58,19 @@ theorem copy_to_udp_iff {udp : sockets.UdpMemory UM UE U P Rows Addr} {s : iface
   constructor
   · intro run
     unfold iface.InterfaceOf.copy_to_udp at run
-    obtain ⟨_, sizes, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj ((StackEffect.sizes_eq s.stack).symm.trans sizes)
     obtain ⟨addrs, addresses, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, resize, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj ((udp_set_sizes_run _ _ _ _).symm.trans resize)
     obtain ⟨checked, check, run⟩ := Library.bind_ok_inv run
     exact ⟨addrs, checked, addresses, check, (Library.ok_inj run).symm⟩
   · rintro ⟨addrs, checked, stored, checks, rfl⟩
     unfold iface.InterfaceOf.copy_to_udp
-    simp only [StackEffect.sizes_eq]
-    rw [show s.stack.sources = (s.stack.sources.1, s.stack.sources.2) from rfl,
-      show s.stack.sizes = (s.stack.sizes.1, s.stack.sizes.2) from rfl]
-    simp only [Std.bind_ok, uncurry_apply_pair, stored]
-    rw [udp_set_sizes_run, Std.bind_ok, checks, Std.bind_ok]
+    rw [show s.stack.sources = (s.stack.sources.1, s.stack.sources.2) from rfl]
+    simp only [uncurry_apply_pair, stored, checks, Std.bind_ok]
 
 /-- UDP's part of a sync is the copy alone. -/
 theorem SocketsSync.copied {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s : ifaceOn! lm im} {ss next : Socks} {addrs : Addr} {checked : UdpState} {acquiring : Bool}
     {generation : U64} (sync : SocketsSync tcp udp s ss next addrs checked acquiring generation) :
-    iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s ss.udp s.stack.sources s.stack.addresses = ok { ss.udp with udp := checked } :=
+    iface.InterfaceOf.copy_to_udp lm.mem im.mem udp ss.udp s.stack.sources s.stack.addresses = ok { ss.udp with udp := checked } :=
   copy_to_udp_iff.2 ⟨addrs, checked, sync.stored, sync.checks, rfl⟩
 
 /-- The sync is the call with its parts named. Only this file unfolds `sync_sockets_slow`. -/

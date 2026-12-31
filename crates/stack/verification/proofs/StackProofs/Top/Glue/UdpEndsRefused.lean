@@ -11,12 +11,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The part of `limits` a send to `remote` is held to: the first for IPv4, the second for IPv6. -/
-def familyPart (remote : addresses.Address) (limits : Usize × Usize) : Usize :=
-  match remote with
-  | .V4 _ => limits.1
-  | .V6 _ => limits.2
-
 /-- Whether `remote`'s family is enabled under `limits`: IPv4 always is; IPv6 is while its limit is
 not zero (a link MTU under 1280 sets it to zero, RFC 8200 section 5). -/
 def familyEnabled (remote : addresses.Address) (limits : Usize × Usize) : Prop :=

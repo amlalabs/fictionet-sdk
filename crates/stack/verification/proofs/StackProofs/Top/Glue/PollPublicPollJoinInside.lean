@@ -93,7 +93,7 @@ private theorem publicJoined_settles (udpLaws : PublicUdpLawfulSince p) (linked 
     IpLayerTop.routing next.ip.host = IpLayerTop.routing s.stack.ip.host ∧ InsideTakesWork s.stack next before after ∧
       ∃ holder H, PublicJoinedOver links m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after)
         (joinedView { s with stack := next } after { initControl with holder }) H ∧
-      PublicHeard m.base.mtu.val before after H ∧ HearsErrors (socketUpper p.tcp p.udp) s.stack.last_now False before after ∧
+      PublicHeard before after H ∧ HearsErrors (socketUpper p.tcp p.udp) s.stack.last_now False before after ∧
           InsideSettled next ∧
       SettleLeaves s.stack next.ip := by
   cases settles with
@@ -220,7 +220,7 @@ theorem public_inside_law : PublicInsideLaw p := by
     (public_udp_lawful_since p) at_.crossed.lower.linked
     (by rintro _ _ ⟨-, rfl⟩; exact (at_.link_rests before.ifaceState.stack.ip).related.imp fun _ rel => ⟨_, rel⟩)
     settles at_.apart (at_.joined_over synced ⟨by rw [most]; exact clock, .nil⟩ initControl ⟨rfl, rfl⟩)
-  have facts := at_.settles_facts settles (reached.synced at_ synced)
+  have facts := at_.settles_facts settles reached.synced
   refine (PublicJoinedOver.ran (shown := []) (device := PublicNoDevice before _) (placed := fun next => LinkPlaced m next.linkLog)
     at_ reached ?_ (·.2) facts
     (·.elim (settles.keeps (Kept := (SocketsMarked ·.2)) inside_call_marks fun _ mark => mark) (·.elim id up)) written (by simp)

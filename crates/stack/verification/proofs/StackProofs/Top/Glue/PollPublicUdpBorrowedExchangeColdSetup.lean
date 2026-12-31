@@ -271,7 +271,7 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
     cold_empty_queue_view (.V4 src) (.V4 ip) portB outbound data
   have hPushTrue : okPush = true := by
     cases okPush
-    · rcases (hPushRun.refused rfl).2 with hImp | hPlaces | hTooLarge
+    · rcases (hPushRun.refused rfl).2 (.of_small (by rw [UdpLayerRfc.slice_len_val]; omega)) with hImp | hPlaces | hTooLarge
       · exact (hImp rfl).elim
       · cases (hPlaces _ rfl).symm.trans concrete_udp_socket_fits.rx_entries
       · rw [hPayLen, UdpLayerRfc.slice_len_val] at hTooLarge; omega

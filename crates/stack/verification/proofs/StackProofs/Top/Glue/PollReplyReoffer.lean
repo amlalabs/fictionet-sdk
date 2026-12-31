@@ -58,7 +58,7 @@ theorem ReplyWaitsBelow.found {im : IpMemory} {s : stackOn! lm im} {rq : fiction
       exact .inl (Library.ok_inj (header.symm.trans ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans
         (StackGlue.tx_ip_header_nonready_eq _ _ _ _ wait nofun))))
     | stays header =>
-      exact .inl (Library.ok_inj (header.symm.trans (IpLayerTop.header_local_later (IpLayerTop.header_ready.mp wait).1)))
+      exact .inl (IpLayerTop.header_inside_later (IpLayerTop.header_ready.mp wait).1 header)
   · cases found with
     | leaves header =>
       exact .inr ⟨rfl, ethernet, hd, link, Library.ok_inj

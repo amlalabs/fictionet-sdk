@@ -103,7 +103,7 @@ private theorem tosOf_val : (UdpEffect.tosOf req).val = Udp.Host.sendTos (sendOf
 private theorem SendOf.queued {pay : List U8} {source : fictionet_core.addresses.Address} {check : SourceCheck}
     {at_ : Usize} {slot : Nat} {ports boots : List Udp.Host.ReceivePort}
     (no_options : (sendOf req).options = [])
-    (small : (Slice.len req.data).val + 8 ≤ Udp.maxLength)
+    (allowed : LengthAllowed req.destination (Slice.len req.data))
     (reads : octetsOf pay (UdpBuild.queueMeta source req.destination req.dst_port at_ (Slice.len req.data)
       (UdpEffect.sendEntry req check)) = req.data.val)
     (chosen : Udp.Host.sendSource (sendFactsOf c ports boots (sendOf req)) (sendOf req) = some (toAddress source))
@@ -122,7 +122,7 @@ private theorem SendOf.queued {pay : List U8} {source : fictionet_core.addresses
   no_options := ⟨no_options, rfl⟩
   reported := rfl
   source := chosen
-  fits := small
+  fits := allowed
   ended := revokedEntry_false rfl fun revoked =>
     (how (UdpBuild.queueMeta source req.destination req.dst_port at_ (Slice.len req.data) (UdpEffect.sendEntry req check))
       rfl rfl).elim
@@ -154,7 +154,6 @@ theorem SendStep.taken (rules : LayerFactsOf c facts)
     (UdpEffect.sendEntry req check) req.data
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (at_.push.symm.trans push.call)
   obtain ⟨offset, gap, met', pay', new⟩ := push.queued rfl
-  have small := (UdpClause.datagramFits_iff.mp (UdpClause.sendFits_iff.mp fits).datagram).length
   have holds : q.sockets.Holds j.val (sendOf req).data.length := by
     obtain ⟨memory, there, is⟩ := sim.sockets.socket at_.row
     obtain ⟨_, _, metas, octets, length, none_⟩ := is.tx
@@ -175,7 +174,7 @@ theorem SendStep.taken (rules : LayerFactsOf c facts)
     funext fun i => by split <;> simp_all
   have next := sends_replaced view at_.lt at_.row at_.rows same_
     (left := g j.val ++ [⟨sendOf req, some (toAddress source), j.val, false⟩])
-    ⟨_, met', pay', new.view, sends_moved was.sends new.keeps (.queued no_options (by simpa [sendOf, octs_length, Udp.headerLen, Nat.add_comm] using small) new.reads chosen how)⟩
+    ⟨_, met', pay', new.view, sends_moved was.sends new.keeps (.queued no_options new.allowed new.reads chosen how)⟩
     (by simpa [or_imp, forall_and] using (view.1 j sock at_.lt at_.row).slot)
     (shape ▸ (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress source), j.val, false⟩ at_.lt).trans
       (view.2.2.append_right _))

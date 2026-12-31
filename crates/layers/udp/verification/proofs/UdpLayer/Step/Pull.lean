@@ -133,10 +133,10 @@ theorem pull_sim_from_rows
       cases can with
       | true => exact quiet (.ready free next sends.first goes)
       | false =>
-        obtain ⟨notLocal, verdict, allowed⟩ := no rfl
+        obtain ⟨verdict, allowed⟩ := no rfl
         obtain ⟨s', sending, new, run, consumed, after⟩ := sends.refused hM hP hRows sim view verdict
         obtain ⟨earlier, later, split, rfl⟩ := consumed.split
-        refine ⟨.Up (.Unsent at_ (if notLocal then .SourceNotLocal else .DoesNotFit) m.remote), s',
+        refine ⟨.Up (.Unsent at_ .SourceNotLocal m.remote), s',
           pull_of_pulls mem (.judged free next sends.first goes (unsendable_to_run mem run)), _, _, {
             factual := fun _ member => by
               obtain rfl := List.mem_singleton.1 member
@@ -144,7 +144,7 @@ theorem pull_sim_from_rows
             steps := .one _ _ (refuseEv_step split allowed)
             below := by rw [List.flatMap_singleton, refuseEv_below]
             above := by rw [List.flatMap_singleton, refuseEv_above]
-            up := by rw [List.flatMap_singleton, refuseEv_up]; exact .cons (by cases notLocal <;> rfl) .nil
+            up := by rw [List.flatMap_singleton, refuseEv_up]; exact .cons rfl .nil
             down := by rw [List.flatMap_singleton, refuseEv_down]
             sim := sim_ups after fun handle => handlePort_append ups _ handle
             not_taken := (fun h => nomatch h), shrinks := fun _ _ => by simp [split]

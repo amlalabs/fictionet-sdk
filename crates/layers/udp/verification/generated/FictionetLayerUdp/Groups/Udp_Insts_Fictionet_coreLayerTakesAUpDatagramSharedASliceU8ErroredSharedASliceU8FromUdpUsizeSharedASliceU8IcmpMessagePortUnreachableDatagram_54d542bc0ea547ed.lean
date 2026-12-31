@@ -12,7 +12,7 @@ public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_retry_at
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
+public import FictionetLayerUdp.Groups.Udp_boots
 public import FictionetLayerUdp.Groups.Udp_unsendable
 public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop
 public section
@@ -61,7 +61,7 @@ def
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
         let sendable ←
           if b
-          then Udp.sendable_unspecified memoryMemoryInst self1 m
+          then Udp.boots memoryMemoryInst self1 m
           else Udp.sendable memoryMemoryInst self1 m
         if sendable
         then ok (fictionet_core.layer.Pulled.Nothing, self1)

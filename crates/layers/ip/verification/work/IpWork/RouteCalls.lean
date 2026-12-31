@@ -9,6 +9,7 @@ import FictionetLayerIpCounted.Host_hop6_for
 import FictionetLayerIpCounted.Host_next_hop6_v6
 import FictionetLayerIpCounted.Host_route6_for
 import FictionetLayerIpCounted.v6_Host_any_ip_ours6
+import FictionetLayerIpCounted.v6_Host_any_ip_ours6_at
 import FictionetLayerIpCounted.Host_next_hop4_for
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 
@@ -19,6 +20,7 @@ open Aeneas Aeneas.Std Result Counted
 counted_work fictionet_layer_ip.Counted.Host.next_hop4_for
 counted_work fictionet_layer_ip.Counted.Host.next_hop6
 counted_work fictionet_layer_ip.Counted.Host.next_hop6_v6
+counted_work fictionet_layer_ip.Counted.v6.Host.any_ip_ours6_at
 counted_work fictionet_layer_ip.Counted.v6.Host.any_ip_ours6
 counted_work fictionet_layer_ip.Counted.Host.testing6
 counted_work fictionet_layer_ip.Counted.Host.check_send6

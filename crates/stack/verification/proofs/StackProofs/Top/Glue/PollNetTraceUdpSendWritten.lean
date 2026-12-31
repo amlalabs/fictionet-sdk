@@ -56,10 +56,10 @@ theorem UdpSendWrittenCall.report_slot {before after : UdpSocks} {handle : socke
     (call : UdpSendWrittenCall udp before st handle answer after) :
     UdpCallKept before after := by
   cases call with
-  | invalidHandle => exact ⟨rfl, rfl, rfl⟩
+  | invalidHandle => exact ⟨rfl, rfl⟩
   | noRoom _ _ _ frame | noRow _ _ _ _ frame | moved _ _ _ _ _ _ _ frame | refused _ _ _ _ _ _ _ frame
   | queued _ _ _ _ _ _ _ frame =>
-    rw [frame]; exact ⟨rfl, rfl, rfl⟩
+    rw [frame]; exact ⟨rfl, rfl⟩
 
 end Native
 

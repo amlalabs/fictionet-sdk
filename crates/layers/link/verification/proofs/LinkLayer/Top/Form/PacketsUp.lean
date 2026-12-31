@@ -45,7 +45,7 @@ theorem packet_up_takes_frame {q q' : State} {e : Ev} (step : Step c q e q') (no
   cases e with
   | station se => cases se <;> simp_all [rfc, Rfc.ofSteps]
   | up u selected =>
-    obtain ⟨_, _, owed, -⟩ := step
+    obtain ⟨_, owed, -⟩ := step
     obtain rfl := List.mem_singleton.mp up
     exact (none_ x (by simp [owed])).elim
   | _ => simp_all [rfc, Rfc.ofSteps]

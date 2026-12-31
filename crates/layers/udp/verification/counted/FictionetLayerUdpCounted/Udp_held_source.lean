@@ -3,7 +3,6 @@ module
 public import FictionetLayerUdp.Groups.Udp_held_source
 import all FictionetLayerUdp.Groups.Udp_held_source
 public import FictionetLayerUdpCounted.check
-public import FictionetLayerUdpCounted.fits_family
 public import FictionetLayerUdpCounted.same_family
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -37,8 +36,7 @@ def Udp.held_source
     | SourceCheck.Unspecified => _root_.Counted.C.pure false
     | SourceCheck.Revoked => _root_.Counted.C.pure false
     | SourceCheck.Withdrawn => _root_.Counted.C.pure false
-  let b2 ← fits_family m.remote m.len self.size4_max self.size6_max
-  _root_.Counted.C.pure ((b && b1) && b2)
+  _root_.Counted.C.pure (b && b1)
 
 theorem Udp.held_source.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -49,7 +47,6 @@ theorem Udp.held_source.up
     Up (fictionet_layer_udp.Udp.held_source memoryMemoryInst self m) (Udp.held_source memoryMemoryInst self m) := by
   have := @fictionet_layer_udp.Counted.same_family.up
   have := @fictionet_layer_udp.Counted.check.up
-  have := @fictionet_layer_udp.Counted.fits_family.up
   unfold fictionet_layer_udp.Udp.held_source Udp.held_source
   count_walk
 
@@ -62,7 +59,6 @@ theorem Udp.held_source.down
     Down (fictionet_layer_udp.Udp.held_source memoryMemoryInst self m) (Udp.held_source memoryMemoryInst self m) := by
   have := @fictionet_layer_udp.Counted.same_family.down
   have := @fictionet_layer_udp.Counted.check.down
-  have := @fictionet_layer_udp.Counted.fits_family.down
   unfold fictionet_layer_udp.Udp.held_source Udp.held_source
   count_walk
 

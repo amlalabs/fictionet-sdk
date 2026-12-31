@@ -108,8 +108,8 @@ theorem ipNativeRoutedInv_header_never4_event
     · have step : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices st.q
           (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments) st.q :=
         .of_empty_same (Whole.StepSend4RefusedFacts.step ⟨fun pay length =>
-          ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => invalid pay length ⟨dg, sendable.1⟩⟩,
-            Or.inl ⟨rfl, invalid pay length⟩⟩, Whole.uniqueEach_nil, rfl⟩)
+          ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => invalid pay length _ ⟨dg, sendable.1⟩⟩,
+            Or.inl ⟨rfl, invalid pay length _⟩⟩, Whole.uniqueEach_nil, rfl⟩)
       exact ⟨.normal (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
         (IpEvolvedStep.any id st.q (by simp [Whole.Ev.Reconfig]) (anyIds4_iff.2 (by
           change Whole.StepAnyIds4 (st.hostConfig c₀) ipChoices st.q _ st.q

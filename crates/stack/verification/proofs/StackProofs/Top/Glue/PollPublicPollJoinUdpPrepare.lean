@@ -35,7 +35,8 @@ theorem UdpCarried.prepare {u : UdpState} (storage : UdpStorageLaws mem)
   obtain ⟨q, tagged, st, aligned⟩ := carried.state
   obtain ⟨o, u', run⟩ := udp_prepare_returns storage.rows st.body.reads now
   obtain ⟨frame, _⟩ := udp_prepare_kept laws st.body.count run
-  refine ⟨o, u', run, ⟨carried.ledger, carried.owes.kept (by rw [frame]; exact ⟨rfl, rfl⟩), carried.logged, q, tagged,
+  refine ⟨o, u', run, ⟨carried.ledger, carried.owes.kept (by rw [frame]; exact ⟨rfl, rfl⟩), carried.told.framed (by rw [frame]),
+    carried.logged, q, tagged,
     st.prepare_kept storage run, aligned⟩, fun unit is_ => ?_⟩
   subst is_
   obtain ⟨_, ⟨_, prepared⟩, _⟩ := st.prepare_front laws run

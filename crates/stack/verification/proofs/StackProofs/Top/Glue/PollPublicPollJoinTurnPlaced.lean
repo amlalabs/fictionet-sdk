@@ -195,12 +195,12 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain ⟨done, stands, clock, link, gives, frames, arrived, silent, ⟨ipSaid, tcpSaid, holds⟩, inside⟩ := passed.done calls
     obtain ⟨_, _, _, since⟩ := id stands.udp
     obtain ⟨_, _, _, _, _, _, live⟩ := id ready.lower.ip
-    obtain ⟨frame, sameClock⟩ := at_.turn_frame step (stands.synced at_ synced)
+    obtain ⟨frame, sameClock⟩ := at_.turn_frame step stands.synced
     have dev : ∀ o ∈ writes.map fun op => (.transmitted (publicWriteOf isIp op) : PublicObservation p), o.ofDevice := by
       intro o here; obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; trivial
     have away made is_ := (listed made is_).2.1
     obtain ⟨routed, owes, paths, later⟩ := turn_asks_kept step away
-    refine ⟨entries, calls, unit, order, all, stands.turn medium step at_ inside synced
+    refine ⟨entries, calls, unit, order, all, stands.turn medium step at_ inside
       ⟨clock, ready.ip.head.kept paths later clock.ceiling live.inv.owed (owes ▸ live.inv.owed) (by rw [owes])⟩
       (ready.settled.turn at_ stands.ip.1.1 step sameClock frame.medium away) link gives sent octets trace written frames
       (fun was => kept.marked (was.resolve_right fun loud => loud (unheard_of_calls dev stands.merged since.crossing
@@ -268,7 +268,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   | Retry =>
     obtain ⟨-, refused | retried⟩ := scheduled_upper_retry_of_native_step (turn := turn) (before := u) (after := v)
       control ran (fun _ request header run => at_.header_bound spec request header run)
-      ready.lowerAt.header_of_local
+      ready.lowerAt.header_of_inside
     · exact finish (control := control) [] (at_.refused_passed udpLaws synced ready clock refused) (unsent_trace order nofun).1
         (unsent_trace order nofun).2 (by simp) (by simp) nofun (unsentUnits nofun) (still nofun) fun _ _ _ _ no => nomatch no
     obtain ⟨L, U, below, above, linked, cameNone, downNone, units, arrivedNone, upNone, one, named, answered, goes⟩ :=
@@ -379,7 +379,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         obtain ⟨_, _, ranEmit, _, -, calls_⟩ := canEmit room roomLen
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ranEmit.symm.trans wroteTcp)
         have still : after.sockets.udp.udp = before.sockets.udp.udp := other
-        have same : tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host := by rw [← synced.1]
+        have same : tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host := by rw [← synced]
         obtain ⟨es, rel, stamped, syns⟩ := TcpLeftRel.emits (show PublicTcpReached p before.sockets.tcp m from at_.tcp)
           (by rw [same]; exact ready_) roomLen wroteTcp
         exact ⟨⟨_, ready_⟩, sized, kept, fun away => unit_passed at_ settled away (tells := tells) (below sized)

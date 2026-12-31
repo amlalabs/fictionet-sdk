@@ -251,7 +251,8 @@ theorem PublicSourceEntry.Match.waiting {e : PublicSourceEntry} {pay : List U8} 
       | wildcard t => exact ColdWildcardEntryMatch.of_fields h.entry rfl rfl rfl rfl rfl rfl
       | named t =>
         have entry : ExplicitUdpEntry t.occ t.check pay m := h.entry
-        exact (⟨entry.localEq, entry.remoteEq, entry.portEq, entry.entryEq, entry.octetsEq, entry.lenEq⟩ :
+        exact (⟨entry.localEq, entry.remoteEq, entry.portEq, entry.entryEq, entry.octetsEq, entry.lenEq,
+          entry.allowed⟩ :
           ExplicitUdpEntry t.occ t.check pay (waitingFor w.native m))
       | bootstrap t => exact BootstrapUdpEntry.waiting h.entry _,
     by rw [is_]; rfl⟩

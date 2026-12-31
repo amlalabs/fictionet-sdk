@@ -163,7 +163,7 @@ theorem PublicUdpOn.arrive {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
       rw [arrival_items b a notHeld]
       cases a with
       | Refused why => exact ⟨trivial, ⟨b, by simp, hands⟩, trivial⟩
-      | _ => simp [answer]) quiet slot state
+      | _ => simp [answer]) quiet (fun why here => by cases a <;> simp [answer] at here) slot state
     (by cases a <;> simp [answer, udpRecord_not_user] <;> simp [PublicUdpHistoryItem.layerEvent, UdpUserEvent])⟩
 
 /-- What UDP hands up for an arrival ends no datagram of the program. -/
@@ -181,7 +181,8 @@ theorem PublicUdpOn.refused {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
     ∃ u', (udpOf).refused u now why = ok u' ∧ PublicUdpOn m u' (h ++ [.above (.refusal why)]) := by
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   exact ⟨u, rfl, _, _, _, _, _, _, _,
-    at_.items _ [.above (.refusal why)] (by simp [PublicUdpHistoryItem.layerEvent]) .nil ⟨rfl, rfl⟩ (at_.state.upper_refusal why)
+    at_.items _ [.above (.refusal why)] (by simp [PublicUdpHistoryItem.layerEvent]) .nil (by simp) ⟨rfl, rfl⟩
+        (at_.state.upper_refusal why)
       (by simp [PublicUdpHistoryItem.layerEvent, UdpUserEvent])⟩
 
 #print axioms PublicUdpOn.arrive

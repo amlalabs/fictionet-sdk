@@ -25,7 +25,7 @@ noncomputable def tx.owedInsideBound (host : StackHost im) : Nat :=
 
 theorem tx.Stack.owed_inside.work (i : Usize) :
     Bounded (tx.Stack.owed_inside lm.mem im.mem self i) (tx.owedInsideBound self.ip.host) := by
-  unfold tx.Stack.owed_inside tx.Stack.turns_back Stack.is_ip_medium tx.owedInsideBound
+  unfold tx.Stack.owed_inside tx.Stack.turns_back tx.Stack.turns_back_at Stack.is_ip_medium tx.owedInsideBound
   bound_done_split
 
 theorem tx.Stack.first_owed_inside_loop_rounds_le (i : Usize) :

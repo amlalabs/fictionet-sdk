@@ -35,7 +35,7 @@ theorem Program.withoutUdp_other {h : sockets.UdpHandle} (ne : h ≠ handle) :
 private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {run : List RetainedUdpEvent}
     {more : List UdpPullHistoryItem} (refits : ∀ e ∈ more.map PublicUdpHistoryItem.layerEvent, IsRefit e)
     (read : UdpItemsOf (PublicObservation.udps (udpRanSeen (p := p) run (udpCloseCalls closed row ++ more))) items) :
-    (∀ mtu slot, errorsOn mtu slot (passedIn items) = []) ∧
+    (∀ slot, errorsOn slot (passedIn items) = []) ∧
       (∀ slot, udpCalls (ordinaryIn items) = [] ∨ slot ≠ closed →
         boundAt slot (udpCalls (ordinaryIn (r.udpLog ++ items))) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
           permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false) ∧
@@ -47,9 +47,9 @@ private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {
     rw [ordinaryIn_append, (itemsOf_read more).1, udpCalls_append_refits _ refits]
   have after := fun slot => append_refits (items := r.udpLog ++ itemsOf (udpCloseCalls closed row)) refits slot
   simp only [List.append_assoc] at after
-  refine ⟨fun mtu slot => ?_, fun slot => ?_, ?_⟩
+  refine ⟨fun slot => ?_, fun slot => ?_, ?_⟩
   · rw [show passedIn (_ ++ _) = _ from List.filterMap_append .., errorsOn_append]
-    refine (congrArg _ (errorsOn_refit_items refits mtu slot)).trans ?_
+    refine (congrArg _ (errorsOn_refit_items refits slot)).trans ?_
     cases row <;> rfl
   all_goals
     rw [calls, (after _).1, (after _).2]
@@ -84,7 +84,7 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
     obtain rfl := outcome.2
     obtain rfl := record
     obtain rfl := no_items read rfl
-    exact stands.keeps_udp_told_nothing saw shown on tells clock rfl (fun _ _ => rfl) told_.2.2.2 rfl
+    exact stands.keeps_udp_told_nothing saw shown on tells clock rfl (fun _ => rfl) told_.2.2.2 rfl
       (.of_same fun _ => rfl) (by simp)
   | Ok _ =>
     obtain ⟨slot, row, _, _, _, selected, priorRow, -, refits, rfl⟩ := record

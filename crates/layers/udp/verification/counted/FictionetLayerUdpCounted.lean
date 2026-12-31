@@ -84,9 +84,7 @@ public import FictionetLayerUdpCounted.Udp_revoke_ended_loop
 public import FictionetLayerUdpCounted.Udp_select_ephemeral_loop
 public import FictionetLayerUdpCounted.Udp_send
 public import FictionetLayerUdpCounted.Udp_sendable
-public import FictionetLayerUdpCounted.Udp_sendable_unspecified
 public import FictionetLayerUdpCounted.Udp_sender_loop
-public import FictionetLayerUdpCounted.Udp_set_sizes
 public import FictionetLayerUdpCounted.Udp_take
 public import FictionetLayerUdpCounted.Udp_take_acquiring
 public import FictionetLayerUdpCounted.Udp_unsendable
@@ -102,7 +100,6 @@ public import FictionetLayerUdpCounted.checksum_ok
 public import FictionetLayerUdpCounted.checksummed
 public import FictionetLayerUdpCounted.ephemeral_draw
 public import FictionetLayerUdpCounted.fits
-public import FictionetLayerUdpCounted.fits_family
 public import FictionetLayerUdpCounted.from_remote
 public import FictionetLayerUdpCounted.group4
 public import FictionetLayerUdpCounted.group6

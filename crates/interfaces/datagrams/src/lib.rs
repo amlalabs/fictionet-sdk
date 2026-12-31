@@ -556,16 +556,6 @@ pub enum Query<A> {
         /// `tos`: the type of service.
         tos: u8,
     },
-    /// `maxSizes`: `GET_MAXSIZES(local, remote, TOS) -> MMS_R, MMS_S` (RFC
-    /// 1122 3.4).
-    MaxSizes {
-        /// `localAddress`: the local address.
-        local_address: A,
-        /// `remote`: the remote address.
-        remote: A,
-        /// `tos`: the type of service.
-        tos: u8,
-    },
     /// `advise`: `ADVISE_DELIVPROB(sense, local, remote, TOS)` (RFC 1122 3.4).
     ///
     /// Positive advice from a transport is the upper-layer hint RFC 4861 7.3.1
@@ -592,14 +582,6 @@ pub enum Reply<A> {
     SrcAddr {
         /// `localAddress`: the chosen source.
         local_address: Option<A>,
-    },
-    /// `maxSizes`: `GET_MAXSIZES`'s `MMS_R` and `MMS_S` (RFC 1122 3.3.2, 3.3.3).
-    MaxSizes {
-        /// `receive`: `MMS_R`, the largest transport message that can be
-        /// received.
-        receive: usize,
-        /// `send`: `MMS_S`, the largest transport message that can be sent.
-        send: usize,
     },
     /// `advise`: the advice, as passed to IP.
     Advise {

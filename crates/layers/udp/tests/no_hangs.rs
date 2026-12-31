@@ -52,7 +52,6 @@ fn made(source4: u32) -> Udp<Heap> {
         &CONFIG,
         &HostConfig {
             source4,
-            size4_max: 1480,
             ..HostConfig::ZERO
         },
         Arenas {
@@ -256,7 +255,6 @@ fn made_n(n: usize) -> Udp<Heap> {
         &config,
         &HostConfig {
             source4: ME,
-            size4_max: 1480,
             ..HostConfig::ZERO
         },
         Arenas {

@@ -101,7 +101,7 @@ theorem pull_of_pulls {s s' : Udp X M P R AD} {now : U64} {p : PulledUp}
   unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   have ask {s1 : Udp X M P R AD} {m : Meta} {can : Bool} (goes : CanGo mem s1 m can) :
       ∃ b, unspecified_source mem m s1.bootstrap = ok b ∧
-        (if b then Udp.sendable_unspecified mem s1 m else Udp.sendable mem s1 m) = ok can := by
+        (if b then Udp.boots mem s1 m else Udp.sendable mem s1 m) = ok can := by
     cases goes with
     | acquiring source sendable => exact ⟨_, source, sendable⟩
     | sourced source sendable => exact ⟨_, source, sendable⟩

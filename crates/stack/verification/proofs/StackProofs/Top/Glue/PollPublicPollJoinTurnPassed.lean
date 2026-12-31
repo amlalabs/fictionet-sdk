@@ -269,7 +269,7 @@ theorem StepPassed.done {after : p.State} {m : PublicModel p} {host : fictionet_
     alone, arrivedNone, upNone, most, answered, udpAnswered⟩ := passed
   obtain ⟨linkLog, left, linkRel, -⟩ := since.1.left
   obtain ⟨udp, log, accepted, ends, owing, q, tagged, at_, holds⟩ := udpSince
-  obtain ⟨ordinary, ran, _⟩ := id at_.run
+  obtain ⟨ordinary, ran⟩ := id at_.run
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
     · exact none_
@@ -301,7 +301,7 @@ theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p s
       PublicUdpSince m state.sockets.udp.udp [] := by
   exact ⟨⟨[], ⟨[], [], link_start at_ ready,
     ⟨LayerTimed.start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩, clock⟩, Linked.nil, rfl,
-    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, at_.tcp.since synced.1 T,
+    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, at_.tcp.since synced T,
     ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩⟩
 
 /-- A pair of transports that gave no unit: neither did. -/

@@ -53,15 +53,14 @@ theorem PublicSourceLost.log_quiet (lost : PublicSourceLost) : lost.log.model = 
 
 variable {im : IpMemory}
 
-/-- What UDP holds during the sync, at the sizes `z4` and `z6`: the new addresses, and the
-stack's sources as they are. Only the source check, last, fills a zero IPv4 source from the
-addresses. -/
-def udpSyncTold (st : stackOn! lm im) (z4 z6 : Usize) : UdpLiveCfg :=
-  { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6 }
+/-- What UDP holds during the sync: the new addresses, and the stack's sources as they are. Only the source check, last,
+fills a zero IPv4 source from the addresses. -/
+def udpSyncTold (st : stackOn! lm im) : UdpLiveCfg :=
+  { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses }
 
 /-- The UDP configuration a sync from this stack leaves current. -/
 def udpSyncLive (st : stackOn! lm im) : UdpLiveCfg :=
   { s4 := UdpEffect.source4Of st.sources.1 (addressListsOf st.addresses), s6 := st.sources.2
-    addrs := addressListsOf st.addresses, z4 := st.sizes.1, z6 := st.sizes.2 }
+    addrs := addressListsOf st.addresses }
 
 end StackGlue.Poll

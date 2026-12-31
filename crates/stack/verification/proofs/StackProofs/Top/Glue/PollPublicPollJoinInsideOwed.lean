@@ -104,7 +104,7 @@ theorem publicJoined_takes {n : Nat} {ip : StackDriven.IpState p.ip} {before aft
         (PublicIpLeft m T errsOnly older frames n) m host T heard
         (joinedView { s with stack := { s.stack with ip := { ip with host := last, reasm := { ip.reasm with memory } } } } after
           { control with holder }) (H ++ more) ∧
-      PublicHeard m.base.mtu.val before after more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly before after := by
+      PublicHeard before after more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly before after := by
   obtain ⟨⟨a, taken⟩, arrives, -⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨since, -⟩, -⟩, -⟩, -, -⟩ := id at_
   obtain ⟨brings, routed, more_, went, back⟩ :=
@@ -140,7 +140,7 @@ theorem publicJoined_drained {away : Bool} (medium : Stack.is_ip_medium p.link.m
       (b = a ∨ b.1.host.icmp.len.val < left ∧ ∀ x ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) b.1.host.icmp < x + left) ∧
       ∃ holder more, PublicJoinedOver links m host T (PublicAtMost p T) heard
         (joinedView { s with stack := { s.stack with ip := b.1 } } b.2 { control with holder }) (H ++ more) ∧
-      PublicHeard m.base.mtu.val a.2 b.2 more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly a.2 b.2 ∧
+      PublicHeard a.2 b.2 more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly a.2 b.2 ∧
       (T.val < a.1.reasm.earliest.val → InsideSettled { s.stack with ip := b.1 }) ∧ OwesOf older b.1 := by
   have medium_ ip : Stack.is_ip_medium p.link.mem p.ip.mem { s.stack with ip } = ok away := by
     rw [StackEffect.is_ip_medium_eq] at medium ⊢; exact medium
@@ -151,7 +151,7 @@ theorem publicJoined_drained {away : Bool} (medium : Stack.is_ip_medium p.link.m
         (joinedView { s with stack := { s.stack with ip } } set control) H) :
       ∃ holder more, PublicJoinedOver links m host T (PublicAtMost p T) heard
           (joinedView { s with stack := { s.stack with ip } } set { control with holder }) (H ++ more) ∧
-        PublicHeard m.base.mtu.val set set more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly set set ∧
+        PublicHeard set set more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly set set ∧
         (T.val < ip.reasm.earliest.val → InsideSettled { s.stack with ip }) ∧ OwesOf older ip := by
     have settled {h} (left : PublicIpLeft m T errsOnly older frames n ip h) :=
       publicIp_settled (s := { s.stack with ip }) left.1 here (medium_ ip) apart takes (none_ left.2.2.1)

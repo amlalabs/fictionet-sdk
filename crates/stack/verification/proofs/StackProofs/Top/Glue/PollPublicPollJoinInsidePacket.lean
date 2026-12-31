@@ -93,19 +93,19 @@ abbrev JoinedEv := StackEv (fictionet_interface_frames.Wire (Slice U8)) TcpNotic
 
 /-- What the joined layers handed up in `more` while nothing passed below Link: it marks the sockets, their entries hold it, and it
 ends no datagram of the program. -/
-structure PublicHeard (mtu : Nat) (before after : p.Sockets) (more : List JoinedEv) : Prop where
+structure PublicHeard (before after : p.Sockets) (more : List JoinedEv) : Prop where
   quiet : NoFrames more
   marks : outs more ≠ [] → SocketsMarked after
-  told : EntriesTold mtu before after (outs more)
+  told : EntriesTold before after (outs more)
   unended : ∀ x, .record (.Second x) ∈ outs more → udpReportFinish x = none
 
-theorem PublicHeard.none {mtu : Nat} {before after : p.Sockets} (kept : SocketsKept before after) : PublicHeard mtu before after
+theorem PublicHeard.none {before after : p.Sockets} (kept : SocketsKept before after) : PublicHeard before after
     [] :=
   ⟨.nil, fun up => (up rfl).elim, .none kept, nofun⟩
 
-theorem PublicHeard.append {mtu : Nat} {before mid after : p.Sockets} {a b : List JoinedEv} (first : PublicHeard mtu before mid a)
-    (next : PublicHeard mtu mid after b) (keeps : SocketsMarked mid → SocketsMarked after) :
-    PublicHeard mtu before after (a ++ b) where
+theorem PublicHeard.append {before mid after : p.Sockets} {a b : List JoinedEv} (first : PublicHeard before mid a)
+    (next : PublicHeard mid after b) (keeps : SocketsMarked mid → SocketsMarked after) :
+    PublicHeard before after (a ++ b) where
   quiet := first.quiet.append next.quiet
   marks some := by
     rw [outs_append] at some
@@ -180,7 +180,7 @@ theorem publicJoined_packet (udpLaws : PublicUdpLawfulSince p)
         ips { ip with host := told } (h ++ [.up (.record x), .above (.refusal why)])) :
     ∃ holder more, PublicJoinedAs links ips m host T heard
         (joinedView { s with stack := { s.stack with ip := { ip with host := last } } } after { control with holder }) (H ++ more) ∧
-      PublicHeard m.base.mtu.val before after more := by
+      PublicHeard before after more := by
   subst now
   have hosts := socket_hosts_read (tcp := p.tcp) p.storage.udpEntries s control
   unfold tx.deliver_local_packet at delivered
@@ -249,7 +249,7 @@ theorem publicJoined_packet (udpLaws : PublicUdpLawfulSince p)
     · cases reply with
       | Up _ => exact .inl (kept.arrived (ofUp took))
       | _ => exact (up rfl).elim
-    · refine Eq.mpr (congrArg (EntriesTold _ _ _) ?_) ((socket_arrive_told gave took).trans (.none kept))
+    · refine Eq.mpr (congrArg (EntriesTold _ _) ?_) ((socket_arrive_told gave took).trans (.none kept))
       cases reply <;> rfl
     · cases reply <;> simp [handedOn, answer] at here
       exact unended y (by rw [here])

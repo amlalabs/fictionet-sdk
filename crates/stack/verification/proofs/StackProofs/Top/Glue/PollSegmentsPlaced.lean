@@ -5,6 +5,7 @@ import RfcFormIpReading
 import RfcFormLinkReading
 import RfcFormTcpSettle.Form
 import LayerJoin.Recorded
+import StackProofs.Lemmas.RefusedSends
 import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 import TcpLayer.Top.Join.SettleSpec
@@ -62,6 +63,42 @@ def asksSend {R F : Type} : Item R F → Bool
 def OneSend (mtu : Nat) {Bl Ab Rq Ur Rf Q A : Type} (H : List (Calls.Ev Bl Ab Rq Ur
     (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q A fictionet_interface_datagrams.SendRefusal)) : Prop :=
   (downs H).countP asksSend ≤ 1 ∧ ∀ most, .unsent (.TooLarge most) ∈ H → ∃ rq, .down (.request rq) ∈ H ∧ OverMost mtu rq most
+
+section OneRequest
+
+variable {Bl Ab Rq Ur Rd Rf Q A N Ab' Rq' Ur' Q' A' : Type} {ip : List (Calls.Ev Bl Ab Rd Rf Rq Ur Q A N)}
+  {H : List (Calls.Ev Ab Ab' Rq' Ur' Rd Rf Q' A' N)} {ci : Q → Bool} {ai : A → Bool}
+
+/-- Where IP was asked to send nothing, the transports asked for nothing. -/
+theorem NoUnitAbove.no_request (none_ : NoUnitAbove ip) (upper : LinkedRecords (Calls.unlesson ci ai ip) H) (asked : Rd) :
+    .down (.request asked) ∉ H := fun here => by
+  have there : .request asked ∈ aboves (Calls.unlesson ci ai ip) :=
+    upper.down ▸ List.mem_map.mpr ⟨_, List.mem_filterMap.mpr ⟨_, here, rfl⟩, rfl⟩
+  exact none_.unlesson.2 asked (mem_aboves.mp there)
+
+private theorem requests_le (H : List (Calls.Ev Ab Ab' Rq' Ur' Rd Rf Q' A' N)) :
+    (StackAccept.requests H).length ≤ (downs H).countP asksSend := by
+  induction H with
+  | nil => exact Nat.le_refl _
+  | cons e _ ih => rcases e with _ | _ | _ | _ | _ | (_ | _ | _) <;>
+    simp only [StackAccept.requests, downs, List.filterMap_cons, Ev.asDown, List.countP_cons, asksSend, List.length_cons] at ih ⊢
+        <;> grind
+
+end OneRequest
+
+/-- The transports asked IP at most once for a SEND without the octets. -/
+theorem one_request {mtu : Nat} {Bl Ab Rq Ur Ab' Rq' Ur' Rf Q A Q' A' : Type}
+    {ip : List (Calls.Ev Bl Ab (fictionet_interface_datagrams.IpSend U32 Unit) Rf Rq Ur Q A
+        fictionet_interface_datagrams.SendRefusal)}
+    {H : List (Calls.Ev Ab Ab' Rq' Ur' (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q' A'
+      fictionet_interface_datagrams.SendRefusal)} {ci : Q → Bool} {ai : A → Bool} (one : NoUnitAbove ip ∨ OneSend mtu H)
+    (upper : LinkedRecords (unlesson ci ai ip) H) : (StackAccept.requests H).length ≤ 1 := by
+  rcases one with none_ | one
+  · rw [StackAccept.requests, List.filterMap_eq_nil_iff.mpr]
+    · exact Nat.zero_le _
+    · intro e here
+      rcases e with _ | _ | _ | _ | _ | (_ | _ | _) <;> first | rfl | exact (none_.no_request upper _ here).elim
+  · exact (requests_le H).trans one.1
 
 /-- Where the segments of TCP's steps `tcpLog`, in which `tcp` crossed, are in the steps of IP and Link beside them. -/
 structure SegmentsPlaced (c : fictionet_layer_ip.Config) (l : _root_.Link.Calls.Config) (tcpLog : List TcpSettleEv)
@@ -164,13 +201,13 @@ private theorem link_pairs {c : _root_.Link.Calls.Config} {e : LinkConfigEv} {cs
       | _ => rfl
     | bareIpIn _ out => cases out <;> rfl
     | up u =>
-      obtain ⟨⟨_, _, owed, -⟩, -⟩ := step
-      have notice := notices u (by rw [owed]; simp)
+      obtain ⟨⟨_, owed, -⟩, -⟩ := step
+      have notice := notices u (owed ▸ List.mem_cons_self)
       cases u <;> first | rfl | exact notice.elim
     | _ => rfl
   | _ => rfl
 
-private theorem zip_flatMap {α β γ : Type} {f : α → List β} {g : α → List γ} (l : List α)
+theorem zip_flatMap {α β γ : Type} {f : α → List β} {g : α → List γ} (l : List α)
     (same : ∀ e ∈ l, (f e).length = (g e).length) :
     (l.flatMap f).zip (l.flatMap g) = l.flatMap fun e => (f e).zip (g e) := by
   induction l with
@@ -179,7 +216,7 @@ private theorem zip_flatMap {α β γ : Type} {f : α → List β} {g : α → L
     simp only [List.flatMap_cons, List.zip_append (same e List.mem_cons_self),
       ih fun e' later => same e' (List.mem_cons_of_mem _ later)]
 
-private theorem forall₂_filterMap {α β γ : Type} {R : α → β → Prop} {f : α → Option γ} {g : β → Option γ}
+theorem forall₂_filterMap {α β γ : Type} {R : α → β → Prop} {f : α → Option γ} {g : β → Option γ}
     (same : ∀ x y, R x y → f x = g y) {xs : List α} {ys : List β} (read : List.Forall₂ R xs ys) :
     xs.filterMap f = ys.filterMap g := by
   induction read with
@@ -187,7 +224,7 @@ private theorem forall₂_filterMap {α β γ : Type} {R : α → β → Prop} {
   | cons one _ ih => rw [List.filterMap_cons, List.filterMap_cons, same _ _ one, ih]
 
 /-- **What IP asked of Link and had refused** is on Link's record, for the same hop, size and reason. -/
-private theorem link_side {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config} {ipLog : List IpNativeRoutedEv}
+theorem link_side {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config} {ipLog : List IpNativeRoutedEv}
     {linkLog : List LinkConfigEv} {ip doneIp : List (Calls.Ev ..)} {link doneLink : List (Calls.Ev ..)} (linked : LinkedRecords link ip)
     (ipSteps : ∀ e ∈ ipLog, ∃ st st', IpNativeRoutedStep c st e st')
     (linkSteps : ∀ e ∈ linkLog, ∃ cs cs', (∀ u ∈ cs.state.nd.owedUp, LinkMtu.Notice u) ∧ LinkConfigStep l cs e cs')
@@ -210,7 +247,7 @@ private theorem link_side {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls
     rw [below, tookBelow_filterMap (g := fun | .never f => some (RfcFormIpReading.ipSendRefusalOf f) | _ => none)
       (by intro _ x; cases x with
           | record x => rcases x with (_ | _ | _) | _ | _ | _ <;> rfl
-          | never => rfl) (fun _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩]
+          | never => rfl) (fun _ => ⟨rfl, rfl, rfl⟩) _ _ fun _ _ => rfl]
     refine Eq.trans ?_ (forall₂_filterMap (f := fun | .never f => some (RfcFormIpReading.ipSendRefusalOf f) | _ => none)
       (fun x y read => ?_) up)
     · rw [linked.up, List.filterMap_map]

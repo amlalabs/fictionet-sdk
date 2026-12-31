@@ -21,23 +21,18 @@ local notation "UdpTakes" =>
 /-- UDP's `pull`. -/
 abbrev udpPull := (UdpTakes mem).pull
 
-/-- `s'` has the sources, addresses, size limits and path lesson of `s`. -/
+/-- `s'` has the sources, addresses and path lesson of `s`. -/
 structure HostKept (s s' : Udp X M P R AD) : Prop where
   source4 : s'.source4 = s.source4
   source6 : s'.source6 = s.source6
   addresses : s'.addresses = s.addresses
-  size4 : s'.size4_max = s.size4_max
-  size6 : s'.size6_max = s.size6_max
   tooBig : s'.too_big = s.too_big
-
-theorem HostKept.sizes {s s' : Udp X M P R AD} (kept : HostKept s s') :
-    (s'.size4_max, s'.size6_max) = (s.size4_max, s.size6_max) := by rw [kept.size4, kept.size6]
 
 private theorem HostKept.of_settings {s s' : Udp X M P R AD} (same : UdpSettings s' = UdpSettings s) :
     HostKept s s' := by
   simp only [UdpSettings, Prod.mk.injEq] at same
-  obtain ⟨source4, source6, addresses, size4, size6, tooBig⟩ := same
-  exact { source4, source6, addresses, size4, size6, tooBig }
+  obtain ⟨source4, source6, addresses, tooBig⟩ := same
+  exact { source4, source6, addresses, tooBig }
 
 /-- A pull keeps what the host set. -/
 theorem udp_pull_keeps_host {s s' : Udp X M P R AD} {now : U64} {p}

@@ -1,8 +1,10 @@
+import IpLayer.Top.HeaderMost
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 import StackProofs.Top.Glue.PollAnyIpSend6Unified
+import StackProofs.Acceptance.Takes
 
 /-! Exact terminal header observations on the unified native relation. -/
 
@@ -22,13 +24,41 @@ variable {apart : Prop}
 
 variable {im : IpMemory}
 
+/-- IP names what the path takes. -/
+private theorem IpNativeUnifiedAt.names_most
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} (atSt : IpNativeUnifiedAt
+        (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {rq : IpSend U32 Unit} {most : U32} (header : Host.header_for (ipMem im) s.host rq = ok (.Never (.TooLarge most)))
+        {e : IpEvolvedEv}
+    (above : ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)]) :
+    NamesMost c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l (.evolved e) most := by
+  intro req asked _ covered
+  cases (show ipNativeRoutedAbove c₀ (.evolved e) = _ from above).symm.trans asked
+  refine ⟨st, (atSt.control.reasons covered).control, ?_⟩
+  obtain ⟨-, limit⟩ := atSt.inv.routed.header_limit atSt.aged header
+  change _ = StackAccept.pathTakes c₀ st (sendKey (RfcFormIpReading.ipSendOf rq []))
+  cases destination : rq.destination with
+  | V4 to_ =>
+    rw [destination] at limit
+    rw [pathTakes4 (by simp [sendKey, RfcFormIpReading.ipSendOf, destination]), atSt.hostConfig_eq]
+    change _ = st.q.pmtu4.limit c.mtu.val (addr4 (RfcFormIpReading.ipAddrOf rq.destination))
+    rw [destination, ipAddrOf_eq, addrOf, ← u32_from_be_bytes_wire, addr4_natBytes]
+    simpa [RfcFormIpReading.ipRequestOf, destination] using limit
+  | V6 to_ =>
+    rw [destination] at limit
+    unfold StackAccept.pathTakes
+    rw [atSt.hostConfig_eq]
+    simpa [sendKey, RfcFormIpReading.ipSendOf, RfcFormIpReading.ipRequestOf, destination, ipAddrOf_eq, addrOf,
+      u128_from_be_bytes_wire] using limit (RfcFormIpReading.ipAddrOf rq.source) rq.tos.val
+
 /-- An untimed terminal header event records the native request and response
 without changing the reached state, keeping the quiet-event tail from `l₀`. -/
 theorem IpNativeUnifiedAt.record_header_never_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
-    (rq : IpSend U32 Unit) (why : SendRefusal) (now : U64) (e : IpEvolvedEv)
+    {rq : IpSend U32 Unit} {why : SendRefusal} (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) (now : U64)
+        (e : IpEvolvedEv)
     (hquiet : IpEvQuiet apart (.evolved e))
     (step : IpEvolvedStep c₀ st e st) (ids : ∀ i, RoutedIds c₀ st i (.evolved e) st i) (below : ipEvolvedBelow c₀ e = [])
     (above : ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)])
@@ -51,7 +81,8 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
       (h ++ [.above (.request rq), .up (.never why)]) st := { atSt with
     runs
     control := atSt.control.step routed (unjudged_of_request above)
-    passed := atSt.passed.append (by simp)
+    passed := atSt.passed.refuse atSt.kept.up rfl (by simp) (by rw [show ipNativeRoutedUp c₀ ev = _ from up]; nofun)
+      fun _ is_ => atSt.names_most (is_ ▸ header) above
     redirects := atSt.redirects_after
     hops := atSt.hops_step routed (touchesHops4_of_request above)
     errors := atSt.errors_after rfl (errorTimes4_request (rq := RfcFormIpReading.ipRequestOf rq) routed above)
@@ -158,7 +189,7 @@ theorem IpNativeUnifiedAt.header_never_v6_quiet
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, ids, six, below, above, up, down, untimed⟩ :=
     header_never_v6_event atSt.inv atSt.sendView atSt.aged destination header
-  exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
+  exact atSt.record_header_never_quiet htail header now ev (ipEvQuiet_of_evolved_preservesSix six)
     step ids below above up down untimed
 
 theorem IpNativeUnifiedAt.header_never_v6

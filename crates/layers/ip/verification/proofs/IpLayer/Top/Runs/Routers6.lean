@@ -61,8 +61,8 @@ private theorem Routers6.gateways (known : Routers6 R st) : Gateways true R (st.
 
 /-- So it is of the host for a packet that stays inside. -/
 private theorem Gateways.inside (gateways : Gateways true R (st.hostConfig c)) {ev : Whole.Ev} {taken : TakenAddress} :
-    Gateways true R (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c) taken))) := by
-  unfold owedInside
+    Gateways true R (sizesInside ev st.q (insideHost (hostConfigTaking (st.hostConfig c) taken))) := by
+  unfold sizesInside
   split <;> exact gateways
 
 private theorem Routers6.withStatic (known : Routers6 R st) {now : Nat} {sg4 : Option U32} {sg6 : Option U128}

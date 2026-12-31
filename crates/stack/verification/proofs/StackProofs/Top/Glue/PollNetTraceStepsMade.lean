@@ -84,7 +84,7 @@ def PublicIpSent {p : PublicProfile} (start : stackOn! p.link p.ip) (m next : Pu
 /-- The request is for the host itself from `s`, and IP has a header for it. -/
 def SentHome {p : PublicProfile} (s : stackOn! p.link p.ip) (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
   tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true ∧
-    ∃ head, fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem p.ip) s.ip.host rq = ok (.Now head)
+    ∃ head, fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem p.ip) s.ip rq = ok (.Now head)
 
 /-- What passed TCP in a step from the host `start` that gave IP `unit` where the layers below stood at `below`. What a SYN among
 it passed in the queue of replies, `start` had put off. A unit that did not stay inside the host passed alone. -/

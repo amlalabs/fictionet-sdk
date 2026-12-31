@@ -32,7 +32,7 @@ def plainEvent : Whole.Ev → Bool
 /-- An event that is about no packet to be judged is accounted for. -/
 theorem controlled_plain {c₀ : Config} {log : List IpNativeRoutedEv} {st st' : IpEvolvedState}
     {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
-    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : Orderly st e) : Accounted c₀ log st e st' := by
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : Orderly c₀ st e) : Accounted c₀ log st e st' := by
   cases known : wholeEvent e with
   | none =>
     refine ⟨?_, fun some => absurd known some, ?_, .other (fun _ is_ => nomatch known.symm.trans is_),

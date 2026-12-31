@@ -277,10 +277,10 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
   | send4 _ _ _ _ _ _ =>
     obtain ⟨_, paths, hsend, _, _, _, rfl⟩ := hstep
     exact sendAtCachedLimit4_routes_subset hsend
-  | send4Unsent _ _ _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
+  | send4Unsent _ _ _ _ _ _ _ => rw [hstep.2.2]; exact fun _ hm => Or.inl hm
   | send4Refused _ _ _ _ => rw [hstep.2.2]; exact fun _ hm => Or.inl hm
   | send6 _ _ _ _ => rw [hclean]; exact fun _ hm => Or.inl hm
-  | send6Unsent _ _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
+  | send6Unsent _ _ _ _ _ _ => rw [hstep.2.2]; exact fun _ hm => Or.inl hm
   | send6Refused _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | errorBack _ _ => rw [hstep]; exact fun _ hm => Or.inl hm
   | setLoopback _ | setAnyIp _ | setGateway4 _ _ => rw [hstep]; exact fun _ hm => Or.inl hm

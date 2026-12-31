@@ -191,9 +191,8 @@ fn tcp(key_byte: u8) -> Tcp<Streams> {
     .expect("tcp arenas")
 }
 
-/// A UDP layer for a host at `address` with one socket bound to `port`,
-/// sending datagrams of up to `size_max` octets.
-fn udp(address: [u8; 4], port: u16, size_max: usize) -> Udp<Datagrams> {
+/// A UDP layer for a host at `address` with one socket bound to `port`.
+fn udp(address: [u8; 4], port: u16) -> Udp<Datagrams> {
     let row = UdpRow {
         port: 0,
         waiting: 0,
@@ -208,7 +207,6 @@ fn udp(address: [u8; 4], port: u16, size_max: usize) -> Udp<Datagrams> {
     let config = UdpConfig { sockets: 1 };
     let host = UdpHostConfig {
         source4: u32::from_be_bytes(address),
-        size4_max: size_max,
         ..UdpHostConfig::ZERO
     };
     let mut udp: Udp<Datagrams> = Udp::new(
@@ -552,7 +550,7 @@ type UdpOverUdp =
 fn udp_over_udp(last: u8, port: u16) -> UdpOverUdp {
     Chain::new(
         Chain::new(lower(last), carrier(last, fictionet_layer_udp::PROTOCOL)),
-        udp(inner(last), port, MTU - HEADER4 - 8 - HEADER4),
+        udp(inner(last), port),
     )
 }
 
@@ -783,7 +781,6 @@ fn inner_stack(last: u8) -> Inner {
                 } else {
                     INNER_PORT_B
                 },
-                INNER_MTU - HEADER4,
             ),
             fictionet_layer_udp::PROTOCOL,
         ),
@@ -796,7 +793,7 @@ fn outer_stack(last: u8) -> Outer {
         Pair::new(
             tcp(last ^ 0x40),
             fictionet_layer_tcp::PROTOCOL,
-            udp(outer(last), VXLAN_PORT, MTU - HEADER4),
+            udp(outer(last), VXLAN_PORT),
             fictionet_layer_udp::PROTOCOL,
         ),
     )

@@ -229,7 +229,8 @@ theorem ipEvolved_takenStep_gateway4 {wide cfg : HostConfig} {q q' : Whole.State
 
 /-- Steps of the same event from states with the same reassemblies and settings lead to such states. -/
 theorem ipEvolved_takenStep_det {wide wide' cfg cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {ev : Whole.Ev}
-    (same : wide = wide') (apart : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1)) (reasm : q1.reasm = q2.reasm)
+    (same : IpLayerRuns.TouchesReasm ev → wide = wide') (apart : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
+        (reasm : q1.reasm = q2.reasm)
     (held : q1.held = q2.held) (slots : q1.slots = q2.slots) (six : q1.six = q2.six) (loopback : q1.loopback = q2.loopback)
     (timeout : q1.timeout4 = q2.timeout4) (gateway : q1.gateway4 = q2.gateway4)
     (one : TakenStep wide cfg ipChoices q1 ev q1') (two : TakenStep wide' cfg' ipChoices q2 ev q2') :
@@ -320,7 +321,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, ⟨q1', hs1, rfl⟩, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, ⟨q2', hs2, rfl⟩, rfl⟩ := h2
     rw [hCfg] at hs1
-    obtain ⟨a, b⟩ := IpLayerRuns.step_det (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
+    obtain ⟨a, b⟩ := IpLayerRuns.step_det (fun _ => rfl) (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
     obtain ⟨d, e⟩ := ipEvolved_step_lbto_det (by exact hlb) (by exact hto4) hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, (Whole.step_six hs1).trans (hsi.trans (Whole.step_six hs2).symm), d, e,
       (Whole.step_gateway4 hs1).trans (hqg.trans (Whole.step_gateway4 hs2).symm)⟩
@@ -328,7 +329,8 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, _, ⟨q1', hs1, rfl⟩, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, _, ⟨q2', hs2, rfl⟩, rfl⟩ := h2
     have det := ipEvolved_takenStep_det
-      (congrArg (fun cfg => hostConfigTaking (hostConfigWithStatic cfg sg4 sg6) address) hCfg) (by exact hpw) (by exact hre)
+      (fun _ => congrArg (fun cfg => hostConfigTaking (hostConfigWithStatic cfg sg4 sg6) address) hCfg) (by exact hpw)
+          (by exact hre)
       (by exact hhe) (by exact hslots) (by exact hsi) (by exact hlb) (by exact hto4) (by exact hqg) hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, det⟩
   | routedWrap4 _ _ _ _ _ =>

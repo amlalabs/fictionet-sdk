@@ -43,7 +43,7 @@ theorem _root_.IpLayerTop.CameInside.judged (inside : CameInside mem c₀ h s st
     rw [List.self_eq_append_right.mp same] at member
     cases member
   · refine ⟨inside.step, fun _ _ => ⟨trivial, routedOwn_of_none inside.step rfl, trivial, ⟨?_, ?_, ?_⟩,
-      .none inside.step (by simp [untold]), rfl, inside.whole, nofun⟩⟩
+      .none inside.step (by simp [untold]), rfl, inside.whole, nofun, nofun⟩⟩
     · intro _ _ is_; cases is_; trivial
     · intro _ is_ _; cases is_; exact (List.append_nil _).symm
     · intro _ is_ _ f member; cases is_; cases member

@@ -1,12 +1,11 @@
 import UdpWork.Calls
 import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
-import FictionetLayerUdpCounted.Udp_set_sizes
 import UdpLayer.Step.Wake
 import UdpLayer.Step.Deferred
 import StackWork.Udp.Bounds
 import StackWork.Udp.SendQueues
 
-/-! # The work of UDP's timer calls: `wake`, `unblocked`, `deferred`, `unsent`, `set_sizes`
+/-! # The work of UDP's timer calls: `wake`, `unblocked`, `deferred`, `unsent`
 
 Under the layer's invariant (`Sim`, its `n` rows), each call returns, and its
 counted run takes at most the bound of `Bounds`. -/
@@ -48,10 +47,6 @@ theorem udp_deferred_work (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSo
   refine ⟨s', w, hw, Nat.le_trans ((fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred.bounded mem s now).run_le hw) ?_⟩
   unfold deferredBound
   bound_le
-
-theorem udp_set_sizes_work (s : Udp X M P R AD) (size4 size6 : Usize) :
-    Bounded (fictionet_layer_udp.Counted.Udp.set_sizes mem s size4 size6) setSizesBound :=
-  (fictionet_layer_udp.Counted.Udp.set_sizes.bounded mem s size4 size6).mono (by unfold setSizesBound; bound_le)
 
 theorem udp_unsent_work
     (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)

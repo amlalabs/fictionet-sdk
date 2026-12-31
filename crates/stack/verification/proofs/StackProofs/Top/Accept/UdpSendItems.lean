@@ -24,7 +24,7 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 /-- The user side of UDP made no call but SEND, and no error of a socket came up. -/
 structure SendItems (items : List UdpItem) : Prop where
   noCall : NoUdpCall (ordinaryIn items)
-  noError : ∀ mtu slot, errorsOn mtu slot (passedIn items) = []
+  noError : ∀ slot, errorsOn slot (passedIn items) = []
 
 theorem _root_.StackGlue.Poll.UdpSendEvents.send_items {sent : PublicUdpSend} {log : PublicUdpLog}
     (events : UdpSendEvents sent log) (read : UdpItemsOf log items) : SendItems items := by
@@ -37,8 +37,8 @@ theorem _root_.StackGlue.Poll.UdpSendEvents.send_items {sent : PublicUdpSend} {l
     · rw [made]; constructor <;> simp [publicUdpReadySendItems]
   · rw [passed]
     rcases events.model with none_ | made
-    · rw [none_]; exact fun _ _ => rfl
-    · rw [made]; exact fun _ _ => rfl
+    · rw [none_]; exact fun _ => rfl
+    · rw [made]; exact fun _ => rfl
 
 /-- A SEND showed nothing, as one that queued no datagram does, or the datagram it queued. -/
 theorem _root_.StackGlue.Poll.PublicCall.Saw.send_seen (saw : call.Saw m next seen)
@@ -64,7 +64,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.send_items (saw : call.Saw m next s
     SendItems items := by
   rcases saw.send_seen send with ⟨rfl, -⟩ | made
   · obtain rfl := no_items read rfl
-    exact ⟨⟨fun _ => (nomatch ·), fun _ => (nomatch ·)⟩, fun _ _ => rfl⟩
+    exact ⟨⟨fun _ => (nomatch ·), fun _ => (nomatch ·)⟩, fun _ => rfl⟩
   · obtain ⟨_, run, added, events, rfl⟩ : ∃ sent run added, UdpSendEvents sent added ∧ seen = udpSendSeen run added := by
       cases call with
       | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>

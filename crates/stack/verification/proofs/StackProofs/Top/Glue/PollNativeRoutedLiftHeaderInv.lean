@@ -169,10 +169,9 @@ theorem ipNativeRoutedInv_header_v4
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
   have mkArg : ∀ (hhf : Host.header_for (ipMem im) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
-        ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)),
+        ∀ held, ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg held),
       ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := fun hhf hbad =>
     ⟨.Never .Arguments,
       { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
@@ -182,7 +181,7 @@ theorem ipNativeRoutedInv_header_v4
   cases hsrc_eq : rq.source with
   | V6 sa =>
     exact mkArg ((IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.mixed hdst_eq hsrc_eq))
-      (fun _ _ ⟨_, hb⟩ => by
+      (fun _ _ _ ⟨_, hb⟩ => by
         have hlen : (addrOf rq.source).length = 4 := hb.2.1
         rw [hsrc_eq] at hlen; change (wire sa.val).length = 4 at hlen
         rw [wire_length] at hlen
@@ -210,7 +209,7 @@ theorem ipNativeRoutedInv_header_v4
     have httl4 : IpEffect.ttl4 s.host rq = ttl := by unfold IpEffect.ttl4; rw [hcfg]
     by_cases httl0 : ttl = 0#u8
     · exact mkArg ((IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.zeroTtl hdst_eq hsrc_eq (httl4.trans httl0)))
-        (fun _ _ ⟨dg, hb⟩ => by
+        (fun _ _ _ ⟨dg, hb⟩ => by
           have httl_v : dg.header.ttl.toNat = 0 := by
             have h1 : dg.header.ttl.toNat = (rq.hop_limit.map (·.val)).getD (hostOf c e4 e6 g4 g6).defaultTtl := by
               simpa [sendOf, RfcFormIpReading.ipSendOf] using hb.fields.ttl_eq
@@ -244,7 +243,7 @@ theorem ipNativeRoutedInv_header_v4
         intro hsrc_ok hConfHop hhop hrun
         by_cases hdst0 : dst32.val / 2 ^ 24 = 0
         · have heq0 : d24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst0]; rfl)
-          exact mkArg (hrun _ (.badDestination hd24 (Or.inl heq0))) (fun _ _ ⟨dg, hb⟩ => by
+          exact mkArg (hrun _ (.badDestination hd24 (Or.inl heq0))) (fun _ _ _ ⟨dg, hb⟩ => by
             have hdg_dst : dg.header.dst.toNat = dst32.val := by
               have h1 : dg.header.dst = addr4 (wire da.val) := by
                 simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] using hb.fields.dst_eq
@@ -254,7 +253,7 @@ theorem ipNativeRoutedInv_header_v4
         · have hne0 : d24 ≠ 0#u32 := fun h => hdst0 (by rw [← hd24v, h]; rfl)
           by_cases hdst_lb : dst32.val / 2 ^ 24 = 127
           · have heq127 : d24 = 127#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst_lb]; rfl)
-            exact mkArg (hrun _ (.badDestination hd24 (Or.inr heq127))) (fun _ _ ⟨dg, hb⟩ => by
+            exact mkArg (hrun _ (.badDestination hd24 (Or.inr heq127))) (fun _ _ _ ⟨dg, hb⟩ => by
               have hdg_dst : dg.header.dst.toNat = dst32.val := by
                 have h1 : dg.header.dst = addr4 (wire da.val) := by
                   simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] using hb.fields.dst_eq
@@ -300,7 +299,7 @@ theorem ipNativeRoutedInv_header_v4
               have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                   (IpEffect.header4_now (ipMem im) cap hheader))
               have hWrapCore := ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
-                httl_nz hsrc_ok hdst0 hdst_nlb hle_pay
+                httl_nz hsrc_ok hdst0 hdst_nlb (by omega)
               refine ⟨.Now hd, {
                 header_eq := hhf, layer_header_eq := layer_header_of_host hhf
                 now := fun hd' heq => by
@@ -345,7 +344,7 @@ theorem ipNativeRoutedInv_header_v4
             · simp [hi]
           exact mkArg ((IpEffect.header_for_effect (ipMem im) _ _ _).mpr
               (.unspecifiedRefused hdst_eq hsrc_eq httl4ne hs24 heq0 hinitf))
-            (fun _ _ ⟨dg, hb⟩ => by
+            (fun _ _ _ ⟨dg, hb⟩ => by
               have hsrc_v : dg.header.src.toNat = src32.val := by
                 have h1 : dg.header.src = addr4 (wire sa.val) := by
                   simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] using hb.fields.src_eq
@@ -405,7 +404,7 @@ theorem ipNativeRoutedInv_header_v4
               hinv.header_taken4 hsrc_eq hdst_eq httl4ne hs24 hne0 is route
           | false =>
           exact mkArg (hinv.header_unsent4 hsrc_eq hdst_eq httl4ne hs24 hne0 (by rw [hholds4, hheld_f]) is)
-            (fun _ _ ⟨dg, hb⟩ => by
+            (fun _ _ _ ⟨dg, hb⟩ => by
               have hdg_src : dg.header.src.toNat = src32.val := by
                 have h1 : dg.header.src = addr4 (wire sa.val) := by
                   simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] using hb.fields.src_eq

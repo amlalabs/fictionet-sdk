@@ -120,13 +120,12 @@ theorem udp_prepare_returns (rows : RowsLawful mem.fictionet_corelayerRowsSelf_R
     | none => exact ⟨_, _, .idle free next⟩
     | some at_ =>
       have turned := table.turned laws next
-      obtain ⟨m, unspecified, can, first, unspecified_, canGo, small⟩ :=
+      obtain ⟨m, unspecified, can, first, unspecified_, canGo, inside⟩ :=
         next_judged laws turned.table (turned.next _ rfl)
       cases can with
       | false => exact ⟨_, _, .unfit free next first canGo⟩
       | true =>
-        obtain ⟨len, total, _⟩ := Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
-          have := small rfl; simp only [Udp.maxLength] at this; simp only [HEADER]; scalar_tac))
+        obtain ⟨len, total, _⟩ := Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) inside)
         obtain ⟨source, from_⟩ : ∃ source,
             (if unspecified then ok m.local else resolved m.local s1.source4 s1.source6) = ok source := by
           cases unspecified with

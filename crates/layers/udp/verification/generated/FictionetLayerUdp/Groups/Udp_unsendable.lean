@@ -5,12 +5,10 @@ public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
-public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.unspecified_source
-public import FictionetLayerUdp.Groups.fits_family
 public import FictionetLayerUdp.Groups.Udp_first_copy
 public import FictionetLayerUdp.Groups.Udp_held_source
 public import FictionetLayerUdp.Groups.Udp_refuse
@@ -48,16 +46,11 @@ def Udp.unsendable
   match o with
   | none => ok (fictionet_core.layer.Pulled.Nothing, self)
   | some m =>
-    let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
     let b ← unspecified_source memoryMemoryInst m self.bootstrap
-    let (held, not_local) ←
+    let held ←
       if b
-      then ok (false, fits1)
-      else
-        do
-        let family ← same_family m.local m.remote
-        let b1 ← Udp.held_source memoryMemoryInst self m
-        ok (b1, fits1 && family)
+      then ok false
+      else Udp.held_source memoryMemoryInst self m
     let self1 ←
       if held
       then ok self
@@ -82,16 +75,9 @@ def Udp.unsendable
     if held
     then ok (fictionet_core.layer.Pulled.Nothing, { self1 with rows := t })
     else
-      if not_local
-      then
-        ok (fictionet_core.layer.Pulled.Up
-          (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
-          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal
-          m.remote), { self1 with rows := t })
-      else
-        ok (fictionet_core.layer.Pulled.Up
-          (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
-          fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit
-          m.remote), { self1 with rows := t })
+      ok (fictionet_core.layer.Pulled.Up
+        (fictionet_interface_datagrams_with_ports.FromUdp.Unsent «at»
+        fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal
+        m.remote), { self1 with rows := t })
 
 end fictionet_layer_udp

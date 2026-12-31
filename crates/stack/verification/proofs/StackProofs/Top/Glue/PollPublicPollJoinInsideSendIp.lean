@@ -1,4 +1,3 @@
-import IpLayer.Top.HostWrap
 import StackProofs.Effect.Tx.TxIpHeader
 import StackProofs.Top.Glue.InsideSettled
 import StackProofs.Top.Glue.PollNativeSendInside4
@@ -16,7 +15,6 @@ open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip (Host)
 open IpLayerTop Machines Machines.Calls
 open StackEffect.Tx (ipMem WroteScratch turns_back_loopback)
-open StackDriven.Prepare (ipLayer)
 open FictionetSpec.Ip.Host (destination4)
 open FictionetSpec.Ip.Host.Whole (frameKey laterFragment)
 
@@ -44,8 +42,7 @@ theorem turns_back_self {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {h : 
         true) :
     st.ToSelf c₀ s.ip.host.now.val (RfcFormIpReading.ipAddrOf address) := by
   obtain ⟨_, taken, means⟩ := at_.takes_itself address
-  unfold tx.Stack.turns_back at home
-  obtain ⟨_, -, home⟩ := Library.bind_ok_inv home
+  rw [StackEffect.Tx.turns_back_eq] at home
   obtain ⟨_, -, home⟩ := Library.bind_ok_inv home
   split at home
   · cases Library.ok_inj home
@@ -66,7 +63,7 @@ theorem IpNativeUnifiedAt.leaves_away (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6
   obtain ⟨_, medium, apart⟩ := apart
   obtain ⟨to_, is, goes⟩ := leaves
   obtain ⟨_, taken, means⟩ := atSt.routedAt.takes_itself to_
-  unfold tx.Stack.turns_back fictionet_layer_ip.Ip.loopback at goes
+  rw [StackEffect.Tx.turns_back_eq] at goes
   simp only [medium, apart, taken, bind_ok, Bool.false_eq_true, ↓reduceIte] at goes
   cases Library.ok_inj goes
   refine absurd (means.mpr ?_) Bool.false_ne_true
@@ -107,14 +104,14 @@ the record of the model that has the unit, and the clock is that of the step. Wh
 the packet is UDP's, IP owes the host only errors about UDP datagrams; what it owes that is not for the host itself stays, and
 with an error at most the places for replies are taken. -/
 theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.ip} (ready : IpTurnReadyAt T s.ip) {rq hd}
-    (header : Host.header_local (ipMem p.ip) s.ip.host rq = ok (.Now hd))
+    (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.ip rq = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true) (not4 : rq.protocol.val ≠ 1)
     (not6 : rq.protocol.val ≠ 58)
     {room : Slice U8} (length : room.length = hd.requested.bytes.val) {memory} (written : WroteScratch s.ip memory)
     (since : PublicIpTimed m T s.ip []) (now : s.last_now = T) {errsOnly : Prop}
         (errs : errsOnly → rq.protocol.val = 17 ∧ InsideSettled s) :
     let unit := (rq, room.val.drop hd.len.val)
-    ∃ log wrapped packet a taken, Host.wrap (ipMem p.ip) s.ip.host T rq room = ok (wrapped, packet) ∧
+    ∃ log wrapped packet a taken, Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (wrapped, packet) ∧
       PublicIpGave m T unit packet.val log ∧
       Host.arrive_local (ipMem p.ip) wrapped T packet = ok (a, taken) ∧
       IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
@@ -137,21 +134,19 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
   replace atSt := atSt.forget (but' := fun b => st.ToSelf m.base.ipCfg T.val (aimOf b)) fun _ no => no.elim
   have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
   obtain ⟨_, packet, wrote, -, -, es, _, _, table, went, came, here, record, a, taken, ran, routed, goes, ⟨_, on, keep⟩, back⟩ :
-      ∃ host packet, (ipLayer p.ip).wrap s.ip T rq room = ok ({ s.ip with host }, packet) ∧ packet.length = room.length ∧
+      ∃ host packet, Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (host, packet) ∧ packet.length = room.length ∧
         packet.val.drop hd.len.val = room.val.drop hd.len.val ∧
           CrossesInside (but := fun b => st.ToSelf m.base.ipCfg T.val (aimOf b)) .. := by
     cases to_ : rq.destination with
     | V4 => exact atSt.crosses_inside4 (quiet.mono (·.mono fun _ => trivial)) nofun within ready to_ header self not4 (fun _ => id) length
     | V6 => exact atSt.crosses_inside6 (quiet.mono (·.mono fun _ => trivial)) nofun within ready to_ header self not6 (fun _ => id) length
-  obtain ⟨_, is, wraps⟩ := IpLayerTop.wrap_iff.mp wrote
-  cases is
   have clock : m.ipClockRules.clock (m.ipLog ++ l) T = T.val := by
     rw [Rfc.clock, time, ← atSt.now_eq]; exact Nat.max_eq_left (ready.ceiling.trans_eq time)
   have aims {b} := (atSt.same_self record table (t := T.val) (address := aimOf b)).mpr
   have split := List.append_assoc m.ipLog l es
   rw [split] at record on
   have few := on.few atSt keep.2
-  refine ⟨l ++ es, _, packet, a, taken, wraps, ⟨went.mono (List.subset_append_right ..), ?_, ?_, ?_⟩, ran, routed, goes, on.1,
+  refine ⟨l ++ es, _, packet, a, taken, wrote, ⟨went.mono (List.subset_append_right ..), ?_, ?_, ?_⟩, ran, routed, goes, on.1,
     (on.scratch written).starts within here record (fun _ => aims) ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2.away ▸ stays⟩, few,
     fun is holds => ?_⟩
   · exact EventTailFrom.extract (l₀ := m.ipLog) (split ▸ came.tail)

@@ -159,7 +159,7 @@ theorem StandsWith.udpTable_polled {o : Offsets} (stands : StandsWith o s n befo
       obtain ⟨_, again, entries⟩ := errors es was
       obtain rfl := Library.ok_inj (read'.symm.trans again)
       obtain rfl := Option.some.inj (here'.symm.trans (place ▸ entries at_ old (place ▸ here) before_.named))
-      simp [Program.after, port, stands.holds.mtu, before_.error, recordsSeen]
+      simp [Program.after, port, before_.error, recordsSeen]
   subst ledger
   have records := table.same_records (r' := r.and (recordsSeen seen items)) (fun slot => ?_) (by simp [Records.and])
   · exact { records with udp := fun h e named => { records.udp h e named with } }

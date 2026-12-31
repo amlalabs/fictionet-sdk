@@ -3,10 +3,12 @@ import LinkLayer.Top.OwnBefore
 import StackProofs.Top.Accept.Hop6
 import StackProofs.Top.Accept.HopRefused6
 import StackProofs.Top.Accept.InForceCalls
+import StackProofs.Top.Accept.LinkRefusal
 import StackProofs.Top.Accept.QuietSends
 import StackProofs.Top.Accept.RefusedOwn
 import StackProofs.Top.Accept.RefusedSource
 import StackProofs.Top.Accept.SourceAssigned
+import StackProofs.Top.Accept.UnsentFits
 
 /-! # Every call keeps the cause of a segment lost below
 
@@ -50,19 +52,6 @@ private theorem had_address {q : LinkConfigState}
     · rw [LinkConfigEv.normal.inj is] at plain; exact nomatch (show true = false from plain)
     · cases is
 
-/-- What Link itself refuses, by its rule. -/
-private theorem refusable {q q' : LinkConfigState} (step : LinkConfigStep c q (.normal own) q') {bytes : Nat}
-    {why : StackBoundary.SendRefusal} (asked : .sendRequest hop bytes ∈ (linkConfigRfc c).above (.normal own))
-    (told : .sendRefused why ∈ (linkConfigRfc c).up (.normal own))
-    (device : ∀ why, .deviceRefused why ∉ (linkConfigRfc c).below (.normal own)) :
-    SendRefusable (effectiveConfig c q) q.state hop bytes why ∧ q'.state = q.state := by
-  cases own
-  case station e => cases e <;> rcases asked with _ | ⟨_, ⟨⟩⟩
-  all_goals rcases asked with _ | ⟨_, ⟨⟩⟩
-  all_goals rcases told with _ | ⟨_, ⟨⟩⟩
-  · exact step.1
-  · exact (device _ (.head _)).elim
-
 /-- **Link, with an address, refuses an IPv4 hop** for a local network error only while it holds the hop back. -/
 private theorem refused_cools {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {bytes : Nat}
     (refused : SendRefusable c q hop bytes .localNetwork) (some_ : q.addrs4 ≠ []) (four : hop.length = 4) :
@@ -86,21 +75,6 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
   {call : PublicCall p before after} {m next : PublicModel p} {seen : List (PublicObservation p)}
   {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program}
   {r : Records} {step : Step}
-
-private theorem gateway_four {gateway : U32} {g : List UInt8} (mem : g ∈ (RfcFormIpReading.ipGateway4 gateway).toList) :
-    g.length = 4 := by
-  unfold RfcFormIpReading.ipGateway4 at mem
-  split at mem
-  · cases mem
-  · rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
-
-private theorem rules_four {c : fictionet_layer_ip.Config} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
-    (runs : IpNativeRoutedRuns c [] [] [] publicInitialSix log st) : Four st := by
-  induction log using List.reverseRecOn generalizing st with
-  | nil =>
-    obtain ⟨-, -, -, -, -, -, initial, ⟨-, router, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
-    exact ⟨initial.1.1 ▸ (fun _ no => nomatch no), fun g mem => gateway_four (router ▸ mem)⟩
-  | append_singleton log e ih => obtain ⟨_, runs, step⟩ := ipNativeRoutedRuns_snoc_inv runs; exact (ih runs).step step
 
 /-- The state of IP's rules at an event of a call. -/
 private theorem asked_at (c : CallRan o s n call m next seen entries calls items g r step) {e : IpNativeRoutedEv}

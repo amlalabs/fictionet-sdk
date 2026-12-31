@@ -6,9 +6,8 @@ import UdpLayer.Lemmas.Sim.Deferred
 
 /-! # A pull keeps the host's settings
 
-`UdpSettings` is what the user and the host set: the source addresses, the address list, the sizes
-a datagram may have, and the path lesson. `pull` hands up what UDP owes, drops at most one queued
-datagram and marks sockets deferred; it writes none of these. -/
+`UdpSettings` is what the user and the host set: the source addresses, the address list, and the path lesson. `pull` hands up
+what UDP owes, drops at most one queued datagram and marks sockets deferred; it writes none of these. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -21,9 +20,9 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 local notation "UdpTakes" =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
 
-/-- The settings of a UDP state: sources, addresses, sizes and path lesson. -/
+/-- The settings of a UDP state: sources, addresses and path lesson. -/
 abbrev UdpSettings (s : Udp X M P R AD) :=
-  (s.source4, s.source6, s.addresses, s.size4_max, s.size6_max, s.too_big)
+  (s.source4, s.source6, s.addresses, s.too_big)
 
 theorem refuse_settings {s s' : Udp X M P R AD} {at_ : Usize} (run : Udp.refuse mem s at_ = ok s') :
     UdpSettings s' = UdpSettings s := by

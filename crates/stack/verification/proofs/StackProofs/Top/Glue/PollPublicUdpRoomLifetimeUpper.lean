@@ -147,7 +147,7 @@ theorem UdpTableAged.noted (entriesLaw : EntriesLaw udp) {before after : UdpSock
     {reports : List UdpLayerSim.Ab} (noted : UdpSetAfter udp before after out reports)
     (aged : UdpAged (memOf udp) before.udp out)
     (others : ∀ i, UdpRowIdle (memOf udp) before.udp i →
-      ∀ note ∈ udpReportNotes (udpSizes out) reports, note.1 ≠ i) : UdpTableAged udp before after :=
+      ∀ note ∈ udpReportNotes reports, note.1 ≠ i) : UdpTableAged udp before after :=
   have first : UdpTableMoved udp before { before with udp := out } := .of_rows rfl rfl rfl aged.rows
   { first.trans (noted.frame (fun _ => .of_rows rfl rfl rfl (.refl _)) .trans (udpNoteError_moved entriesLaw)) with
     idle := fun i was => ⟨noted.udp_eq ▸ aged.idle i was,
@@ -169,11 +169,11 @@ theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : Ent
     {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) : UdpTableAged udp before after :=
   let ⟨_, pulls, noted, _⟩ := pull_all_pulled run
   let ⟨aged, silent⟩ := udpPulls_aged storage.rows pulls
-  .noted entriesLaw noted aged fun i was => silent i was _
+  .noted entriesLaw noted aged silent
 
-/-- The copy of the interface's settings: new sources, sizes and checks. -/
+/-- The copy of the interface's settings: new sources and checks. -/
 theorem udpCopy_aged (storage : UdpStorageLaws (memOf udp)) {cfg : ifaceOn! lm im} {before after : UdpSocks}
-    (run : iface.InterfaceOf.copy_to_udp lm.mem im.mem udp cfg before cfg.stack.sources cfg.stack.addresses = ok after) :
+    (run : iface.InterfaceOf.copy_to_udp lm.mem im.mem udp before cfg.stack.sources cfg.stack.addresses = ok after) :
     UdpTableAged udp before after := by
   obtain ⟨addresses, _, _, checks, rfl⟩ := copy_to_udp_iff.1 run
   exact .of_rows rfl rfl rfl
@@ -301,7 +301,7 @@ theorem udpSocketFailedV6_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
   obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
   have first := failed_v6_aged storage.rows (now := now) lost
   obtain ⟨aged, silent⟩ := udpPulls_aged storage.rows pulls.toPulls
-  exact .noted entriesLaw noted (first.trans aged) fun i was => silent i (first.idle i was) _
+  exact .noted entriesLaw noted (first.trans aged) fun i was => silent i (first.idle i was)
 
 /-- Everything one delivered frame, or a run of them, asks of the sockets. -/
 theorem udpReceiveUpper_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)

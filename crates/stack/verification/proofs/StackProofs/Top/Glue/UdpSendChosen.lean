@@ -58,7 +58,7 @@ theorem UdpEndsNow.of_chosen4 {slot len : Usize} {mode : fictionet_interface_dat
     (given : (if core.num.U32.from_be_bytes src = table.udp.source4 then row.checked4 else .Unchecked) = check)
     (judged : check ≠ .Unspecified) (reaches : Stack.reaches lm.mem im.mem st (.V4 src) (.V4 ip) = ok true) :
     UdpEndsNow udp table st slot mode ⟨⟨.V4 ip, port⟩, none⟩ len (.Ok (.V4 src, check)) := by
-  refine .of_not_do other read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_)
+  refine .of_not_do other small read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_)
     judged (picked.held4 fits) reaches
   have nonzero := explicit_address_nonzero picked.nonzero
   simp only [remoteGiven, UScalar.lt_equiv, UScalar.le_equiv] at remote

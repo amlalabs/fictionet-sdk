@@ -67,7 +67,7 @@ theorem up_owed {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} 
   cases e with
   | station se => cases se <;> simp_all [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   | up u selected =>
-    obtain ⟨_, _, owed, -⟩ := step
+    obtain ⟨_, owed, -⟩ := step
     obtain rfl := List.mem_singleton.mp up
     simp [owed]
   | _ => simp_all [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]

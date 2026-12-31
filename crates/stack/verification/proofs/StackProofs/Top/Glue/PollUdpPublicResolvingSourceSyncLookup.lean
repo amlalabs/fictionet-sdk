@@ -5,8 +5,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 
 /-! # Native `sync_sockets_slow` on the history of every public SEND
 
-From any entries, lookups and owed report, and any number of rows in use. The sources, addresses
-and sizes are written, every source queued is checked, and no datagram waits for the layer below any more. No
+From any entries, lookups and owed report, and any number of rows in use. The sources and addresses
+are written, every source queued is checked, and no datagram waits for the layer below any more. No
 entry leaves its row, and the report owed stays owed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -37,9 +37,7 @@ theorem PublicSourceState.copied {s : ifaceOn! lm im} {u checked : Udp UM U P Ro
     UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
     UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s u addrs) checked ∧
     PublicSourceState (udpMemOf udp) c₀ facts₀ n checked
-      (l ++ [.refresh (udpSyncTold s.stack u.size4_max u.size6_max),
-        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
-        .refresh (udpSyncLive s.stack)])
+      (l ++ [.configured (.configure (udpSyncTold s.stack)), .refresh (udpSyncLive s.stack)])
       h { q with live := some (udpSyncLive s.stack) } tagged
       (entries.map
         (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) refusal := by
@@ -48,7 +46,7 @@ theorem PublicSourceState.copied {s : ifaceOn! lm im} {u checked : Udp UM U P Ro
     have target := sources.targetCfgOk (live := c₀)
     exact { target with }
   exact ⟨reads, udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads checks,
-    st.synced storage _ _ (live := udpSyncLive s.stack) rfl rfl reads installedOk checks⟩
+    st.synced storage _ (live := udpSyncLive s.stack) rfl rfl reads installedOk checks⟩
 
 /-- One sync, on the state. The ordinary queue stays as it is. -/
 theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Sockets}
@@ -65,9 +63,7 @@ theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Socke
       UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
       ss'.udp.udp = { checked with rows := ss'.udp.udp.rows, deferred_at := core.num.U64.MAX }) ∧
     PublicSourceState (udpMemOf udp) c₀ facts₀ n ss'.udp.udp
-      (l ++ [.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max),
-        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
-        .refresh (udpSyncLive s.stack)])
+      (l ++ [.configured (.configure (udpSyncTold s.stack)), .refresh (udpSyncLive s.stack)])
       h { q with live := some (udpSyncLive s.stack) } tagged
       (entries.map
         (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) refusal := by

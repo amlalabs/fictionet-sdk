@@ -132,7 +132,7 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
 
 /-- UDP takes the settings of an interface. -/
 theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads UdpMem m.udpRows us.udp) (set : AddressesSet p)
-    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp s us s.stack.sources s.stack.addresses = ok next ∧
+    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp us s.stack.sources s.stack.addresses = ok next ∧
       UdpLayerTop.TableReads UdpMem m.udpRows next.udp := by
   obtain ⟨kept, keeps⟩ := set us.udp.addresses s.stack.addresses
   obtain ⟨checked, checks, after⟩ := UdpLayerTop.udp_check_sources_reads p.storage.udpLayer.metas p.storage.udpLayer.rows

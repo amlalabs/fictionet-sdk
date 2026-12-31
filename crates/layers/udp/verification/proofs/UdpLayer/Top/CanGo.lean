@@ -14,7 +14,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 the host acquires one. -/
 inductive CanGo (s : Udp X M P R AD) (m : Meta) (can : Bool) : Prop
   | acquiring (source : unspecified_source mem m s.bootstrap = ok true)
-      (sendable : Udp.sendable_unspecified mem s m = ok can) : CanGo s m can
+      (sendable : Udp.boots mem s m = ok can) : CanGo s m can
   | sourced (source : unspecified_source mem m s.bootstrap = ok false)
       (sendable : Udp.sendable mem s m = ok can) : CanGo s m can
 

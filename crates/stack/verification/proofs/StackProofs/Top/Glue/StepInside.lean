@@ -24,17 +24,29 @@ namespace StackGlue.Poll
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
+/-- `Stack::turns_back_at` answers whether a packet stays inside by the rules, at the time asked for. -/
+theorem turns_back_at_kept {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {h : Hosted} {s : stackOn! lm im} {st : IpEvolvedState}
+    (at_ : RoutedAt (ipMem im) c₀ h s.ip st) (to_ : addresses.Address) (now : U64) :
+    ∃ home, tx.Stack.turns_back_at lm.mem im.mem s to_ now = ok home ∧
+      (home = true ↔ st.Keeps c₀ (s.link.medium = .Ip) now.val (addrOf to_)) := by
+  obtain ⟨own, taken, means⟩ := at_.takes_itself_at to_ now
+  have loopback : s.ip.host.config.loopback = st.q.loopback := by rw [at_.inv.loopback, at_.inv.cfgEq]
+  refine ⟨!(st.q.loopback && (s.link.medium matches .Ip)) && own, ?_, ?_⟩
+  · unfold tx.Stack.turns_back_at fictionet_layer_ip.Ip.loopback
+    simp only [StackEffect.is_ip_medium_eq, taken, loopback, Std.bind_ok]
+    cases s.link.medium <;> cases st.q.loopback <;> rfl
+  · unfold IpEvolvedState.Keeps
+    rw [Bool.and_eq_true, means]
+    cases s.link.medium <;> cases st.q.loopback <;> simp
+
 /-- What `Stack::turns_back` sends out stays inside by no rule. -/
 theorem not_kept_of_leaves {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {h : Hosted} {s : stackOn! lm im} {st : IpEvolvedState}
     (at_ : RoutedAt (ipMem im) c₀ h s.ip st) {to_ : addresses.Address} (leaves : tx.Stack.turns_back lm.mem im.mem s to_ = ok
         false) :
     ¬ st.Keeps c₀ (s.link.medium = .Ip) s.ip.host.now.val (addrOf to_) := by
-  rintro ⟨away, self⟩
-  obtain ⟨_, taken, means⟩ := at_.takes_itself to_
-  have loopback : s.ip.host.config.loopback = st.q.loopback := by rw [at_.inv.loopback, at_.inv.cfgEq]
-  unfold tx.Stack.turns_back fictionet_layer_ip.Ip.loopback at leaves
-  rw [StackEffect.is_ip_medium_eq, taken, means.mpr self, loopback] at leaves
-  cases medium : s.link.medium <;> cases back : st.q.loopback <;> simp_all
+  obtain ⟨_, home, means⟩ := turns_back_at_kept at_ to_ s.ip.host.now
+  cases Library.ok_inj (leaves.symm.trans home)
+  exact fun keeps => Bool.false_ne_true (means.mpr keeps)
 
 /-- So it is at the host's clock and at the time of the call. -/
 theorem IpNativeUnifiedAt.not_kept {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l h st was

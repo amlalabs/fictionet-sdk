@@ -362,7 +362,7 @@ private theorem ipNativeRoutedStep_zero_destination6 {e : IpNativeRoutedEv}
     obtain ⟨_, _, move, -⟩ := step.inside
     have ⟨_, taking⟩ := move.taking
     have own := takenStep_zero_destination6 move.step up other zero
-    exact taking_unspecified6 taking (by unfold owedInside at own; split at own <;> exact own)
+    exact taking_unspecified6 taking (by unfold sizesInside at own; split at own <;> exact own)
   | _ => cases up
 
 private theorem configured_from_commit {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List Aeneas.Std.U32}

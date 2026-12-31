@@ -283,7 +283,7 @@ private theorem send_written_run {im : IpMemory} {udp : sockets.UdpMemory UM UE 
               simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, out, mutRow,
                 uncurry_apply_pair] at ran
               obtain ⟨⟨taken, tx⟩, reserved, ran⟩ := Library.bind_ok_inv ran
-              obtain rfl := UdpLayerTop.reserve_place _ _ _ _ placed reserved
+              obtain rfl := UdpLayerTop.reserve_place _ _ _ _ (udpSplitEnds_allowed (udpSendEnds_taken found)) placed reserved
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
               have wrote := udpSplitRowWritten_of_back rows mutRow { row with tx := tx }
               exact ⟨fun storage => .queued selected spent placed reserved

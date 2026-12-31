@@ -81,7 +81,8 @@ theorem TurnBackTcp.keeps_ip {tcp : sockets.TcpMemory TM TE B G C O}
   | sent _ _ emitted delivered rest =>
     cases emitted with
     | wrote _ _ _ wraps =>
-      exact InsideRun.keeps_ip inside ((deliver_local_packet_run delivered).trans rest.run) (inside (.wraps wraps) holds)
+      exact InsideRun.keeps_ip inside ((deliver_local_packet_run delivered).trans rest.run)
+        (inside (.wraps (IpLayerTop.wrap_of_inside wraps)) holds)
 
 private theorem turn_counted {before after : U8} (count : before + 1#u8 = ok after) : after.val = before.val + 1 := by
   have more := UScalar.add_equiv before 1#u8
@@ -167,7 +168,8 @@ theorem TurnBackUdp.keeps_ip {tcp : sockets.TcpMemory TM TE B G C O}
   | sent _ _ emitted delivered rest =>
     cases emitted with
     | wrote _ _ _ wraps =>
-      exact InsideRun.keeps_ip inside ((deliver_local_packet_run delivered).trans rest.run) (inside (.wraps wraps) holds)
+      exact InsideRun.keeps_ip inside ((deliver_local_packet_run delivered).trans rest.run)
+        (inside (.wraps (IpLayerTop.wrap_of_inside wraps)) holds)
 
 /-- A datagram that is taken in leaves the interface but for IP and the turns. -/
 theorem TurnBackUdp.beside {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}

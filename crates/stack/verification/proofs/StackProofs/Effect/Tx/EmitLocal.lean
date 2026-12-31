@@ -1,11 +1,12 @@
-import StackProofs.Acceptance.OnMemory
-import StackProofs.Effect.Tx.Memory
 import FictionetStack.Groups.tx_Stack_emit_local_tcp_into
 import FictionetStack.Groups.tx_Stack_emit_local_udp_into
-import StackProofs.Lemmas.IpWrapLength
-import StackProofs.Lemmas.StackMemory
-import StackProofs.Lemmas.RangeWritten
+import IpLayer.Top.Inside.Wrap
 import Library
+import StackProofs.Acceptance.OnMemory
+import StackProofs.Effect.Tx.Memory
+import StackProofs.Lemmas.IpWrapLength
+import StackProofs.Lemmas.RangeWritten
+import StackProofs.Lemmas.StackMemory
 
 /-! # `emit_local_tcp_into`, `emit_local_udp_into`: a transport's packet to the host itself is written -/
 
@@ -80,7 +81,7 @@ inductive EmitLocalTcp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Ro
       (header : plan.hdr_len ≤ plan.total) (fits : tx.can_wrap_local_len plan.request plan.total = ok true)
       (emitted : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
         host s.last_now out = ok (host', out'))
-      (wraps : fictionet_layer_ip.Host.wrap (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
+      (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
       (written : WroteScratch s.ip memory) (body : BodyWritten plan out out' room) :
       EmitLocalTcp mem s host plan (some packet)
         { s with ip := { s.ip with host := wrapped, reasm := { s.ip.reasm with memory := memory } }, turn := .Second } host'
@@ -113,7 +114,7 @@ theorem EmitLocalTcp.of_run {mem : fictionet_layer_tcp.memory.Memory M Buffer Ru
     obtain ⟨⟨_, _⟩, wraps, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     obtain ⟨written, reads, stands⟩ := scratch_written gives lends opened
-      ((StackGlue.Poll.host_wrap_length wraps).trans ((Counted.len_index_mut_range body).2.2 _))
+      ((StackGlue.Poll.host_wrap_length (IpLayerTop.wrap_of_inside wraps)).trans ((Counted.len_index_mut_range body).2.2 _))
     exact .inr ⟨place, stop, _, rfl, reach, ⟨_, reads, stands⟩,
       .wrote (Nat.le_of_not_lt header) asked emitted wraps written
         ⟨_, _, StackGlue.Poll.slice_range_length opened reach, body, rfl⟩⟩
@@ -147,7 +148,7 @@ inductive EmitLocalUdp (mem : fictionet_layer_udp.memory.Memory M Meta Payload R
       (header : plan.hdr_len ≤ plan.total) (fits : tx.can_wrap_local_len plan.request plan.total = ok true)
       (emitted : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
         host s.last_now out = ok (host', out'))
-      (wraps : fictionet_layer_ip.Host.wrap (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
+      (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
       (written : WroteScratch s.ip memory) (body : BodyWritten plan out out' room) :
       EmitLocalUdp mem s host plan (some packet)
         { s with ip := { s.ip with host := wrapped, reasm := { s.ip.reasm with memory := memory } }, turn := .First } host'
@@ -180,7 +181,7 @@ theorem EmitLocalUdp.of_run {mem : fictionet_layer_udp.memory.Memory M Meta Payl
     obtain ⟨⟨_, _⟩, wraps, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     obtain ⟨written, reads, stands⟩ := scratch_written gives lends opened
-      ((StackGlue.Poll.host_wrap_length wraps).trans ((Counted.len_index_mut_range body).2.2 _))
+      ((StackGlue.Poll.host_wrap_length (IpLayerTop.wrap_of_inside wraps)).trans ((Counted.len_index_mut_range body).2.2 _))
     exact .inr ⟨place, stop, _, rfl, reach, ⟨_, reads, stands⟩,
       .wrote (Nat.le_of_not_lt header) asked emitted wraps written
         ⟨_, _, StackGlue.Poll.slice_range_length opened reach, body, rfl⟩⟩

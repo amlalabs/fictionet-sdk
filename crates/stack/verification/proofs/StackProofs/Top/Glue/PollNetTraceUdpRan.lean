@@ -76,6 +76,19 @@ theorem udpRan_host_items_cross {items : List UdpPullHistoryItem} (host : UdpHos
     refine ⟨?_, ih (fun item here => host item (.tail _ here)) _⟩
     rcases host head (.head _) with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
 
+/-- No SEND comes back among them. -/
+theorem UdpTooLongTold.host {UM U P Rows Addr : Type} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {accepted : List PublicUdpOrdinalEntry} {log : PublicUdpLog} {ended : List (Nat × UdpOutcome)} {owing : Option Nat}
+    (told : UdpTooLongTold u accepted log ended owing) {items : List UdpPullHistoryItem} (host : UdpHostItems items)
+    (slot : u'.send_error = u.send_error) :
+    UdpTooLongTold u' accepted (log ++ items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)) ended owing :=
+  told.passes (fun below => by
+      have through := below.items (items.map PublicUdpHistoryItem.layerEvent) (udpRan_host_items_cross host _)
+      rwa [List.map_map] at through)
+    (fun why here => by
+      obtain ⟨item, there, is_⟩ := List.mem_map.mp here
+      rcases host item there with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases is_) slot
+
 /-- They finish no datagram. -/
 def UdpFinishNothing (items : List UdpPullHistoryItem) : Prop :=
   ∀ item ∈ items, (PublicUdpHistoryItem.layerEvent item).finish = none
@@ -160,8 +173,8 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} {capacity : Usize} (reache
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl List.prefix_rfl links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals.source_positions,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
-      ledger.imp fun _ held => ⟨held.1, held.2.kept ⟨slot.1, slot.2.1⟩⟩, rooms, reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
+      ledger.imp fun _ held => ⟨held.1, held.2.1.kept slot, held.2.2.host host slot.1⟩, rooms, reached.udp.order⟩ ?_
+      reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items', UdpLedgerKept.refl]

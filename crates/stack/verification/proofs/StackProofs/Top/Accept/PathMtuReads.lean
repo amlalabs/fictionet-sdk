@@ -24,13 +24,6 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- The octets of the longest packet that goes whole from `from_` to `to_`, at the state `st` of IP's rules. -/
-def pathTakes (c : fictionet_layer_ip.Config) (st : IpLayerTop.IpEvolvedState) (from_ to_ : addresses.Address) : Nat :=
-  let host := st.q.cfg6 (st.hostConfig c)
-  let path : PathKey := ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_, RfcFormIpReading.ipAddrOf to_, 0⟩
-  let limit := st.q.paths.sendLimit host path
-  if isV6 to_ then min host.mtu6 limit else st.q.pmtu4.limit limit (addr4 path.destination)
-
 private theorem header4 : (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER).val = 20 := by
   rw [IpEffect.v4_HEADER_eq, UScalar.cast_val_eq]; rfl
 
@@ -43,7 +36,8 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings
 that is no less than every IPv6 link must take (RFC 8200 5), if the interface takes as much. -/
 theorem pathMtu_reads (reached : PublicReached p state m) (holds : HoldsSettings s m) (to_ : addresses.Address) :
     ∃ st mtu, Machines.Rfc.Runs (ipStart s) (IpLayerTop.IpNativeRoutedStep s.ip) m.ipLog st ∧
-      Stack.path_mtu p.link.mem p.ip.mem state.ifaceState.stack to_ = ok mtu ∧ (∀ from_, mtu.val = min 65575 (pathTakes s.ip st from_ to_)) ∧
+      Stack.path_mtu p.link.mem p.ip.mem state.ifaceState.stack to_ = ok mtu ∧ (∀ from_, mtu.val =
+        min 65575 (pathTakes s.ip st ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_, RfcFormIpReading.ipAddrOf to_, 0⟩)) ∧
       (isV6 to_ = true → min state.ifaceState.stack.ip.host.config.mtu.val 1280 ≤ mtu.val) := by
   obtain ⟨c, _, _, _, _, st, at_⟩ := reached_ip reached
   have run_ : ControlRun s.ip (ipStart s) m.ipLog st :=

@@ -478,7 +478,7 @@ typedef struct {
 
 #define FNET_UDP_ERROR_NONE 0          /* no news */
 #define FNET_UDP_ERROR_ICMP 1          /* sent back on the way or by the other side */
-#define FNET_UDP_ERROR_ARGUMENTS 2     /* IP does not send between such addresses */
+#define FNET_UDP_ERROR_ARGUMENTS 2     /* IP does not send between such addresses, or yours is no longer yours */
 #define FNET_UDP_ERROR_NO_ROUTE 3      /* the route went away after the send */
 #define FNET_UDP_ERROR_TOO_LARGE 4     /* too large for the way to its remote */
 #define FNET_UDP_ERROR_LOCAL_NETWORK 5 /* the device or the next hop did not take it */

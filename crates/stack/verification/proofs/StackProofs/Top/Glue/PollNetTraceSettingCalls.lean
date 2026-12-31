@@ -51,12 +51,11 @@ def ipSettingStep (m : PublicModel p) (event : IpNativeRoutedEv) (ip : StackEffe
     (next : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   next = m.configured m.applied m.linkTarget [] [event] ⟨ip⟩ ∧ seen = configurationSeen [] [event]
 
-/-- The step from `before` in which UDP alone took the settings of `stack`, with nothing past its sides. -/
-abbrev SettingsCopied (stack : stackOn! p.link p.ip) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+/-- The step in which UDP alone took the settings of `stack`, with nothing past its sides. -/
+abbrev SettingsCopied (stack : stackOn! p.link p.ip) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   n.tcpLog = m.tcpLog ∧ PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] ∧
   PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
-  SlowSyncRun stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
-    (PublicObservation.udpSteps seen) ∧
+  SlowSyncRun stack (PublicObservation.udpSteps seen) ∧
   UdpSilentLog (PublicObservation.udps seen)
 
 /-- Taking a list of addresses, before the sockets hear of it. -/
@@ -86,7 +85,7 @@ def RoutesGiven (before : p.State) (next : p.Iface) (m n : PublicModel p) (seen 
 generation, else one slow sync. -/
 def SocketsTold (stack : stackOn! p.link p.ip) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   (facade.needs_config_sync before.sockets.config_gen stack.config_gen = ok false ∧ n = m ∧ seen = []) ∨
-  (facade.needs_config_sync before.sockets.config_gen stack.config_gen = ok true ∧ SettingsCopied stack before m n seen)
+  (facade.needs_config_sync before.sockets.config_gen stack.config_gen = ok true ∧ SettingsCopied stack m n seen)
 
 /-- The model after a settings call and what the call showed. -/
 def PublicCall.SettingOf {before after : p.State} :

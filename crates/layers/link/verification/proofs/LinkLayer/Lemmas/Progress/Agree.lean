@@ -628,12 +628,12 @@ theorem step_agree {c : _root_.Link.Calls.Config}
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at h1 h2
       exact step_agree h hb1 hb2 h1 h2
   | up u selected =>
-    obtain ⟨pre₁, post₁, hu1, next₁⟩ := h1
-    obtain ⟨pre₂, post₂, hu2, next₂⟩ := h2
-    let popped₁ := { q₁ with nd := { q₁.nd with owedUp := pre₁ ++ post₁ } }
-    let popped₂ := { q₂ with nd := { q₂.nd with owedUp := pre₂ ++ post₂ } }
+    obtain ⟨post₁, hu1, next₁⟩ := h1
+    obtain ⟨post₂, hu2, next₂⟩ := h2
+    let popped₁ := { q₁ with nd := { q₁.nd with owedUp := post₁ } }
+    let popped₂ := { q₂ with nd := { q₂.nd with owedUp := post₂ } }
     have popped : StateAgree popped₁ popped₂ :=
-      { h with owedUp_perm := perm_remove_middle h.owedUp_perm hu1 hu2 }
+      { h with owedUp_perm := (hu1 ▸ hu2 ▸ h.owedUp_perm).cons_inv }
     have len := h.owedUp_perm.length_eq
     rw [len] at next₁
     by_cases full : c.bareIp = false ∧ c.maxOwedUp = some q₂.nd.owedUp.length

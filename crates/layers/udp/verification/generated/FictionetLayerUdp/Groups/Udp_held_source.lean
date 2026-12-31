@@ -7,7 +7,6 @@ public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.check
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.fits_family
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,7 +45,6 @@ def Udp.held_source
     | SourceCheck.Unspecified => ok false
     | SourceCheck.Revoked => ok false
     | SourceCheck.Withdrawn => ok false
-  let b2 ← fits_family m.remote m.len self.size4_max self.size6_max
-  ok ((b && b1) && b2)
+  ok (b && b1)
 
 end fictionet_layer_udp

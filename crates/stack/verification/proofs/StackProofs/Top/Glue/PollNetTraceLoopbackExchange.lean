@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeCold
 import StackProofs.Top.Glue.PollToldSockets
-import StackProofs.Top.Glue.PollUdpSizesUnread
+import StackProofs.Top.Glue.PollUdpBindUnsourced
 
 /-! # A public trace that a network really runs: one datagram from socket to socket
 
@@ -209,13 +209,14 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       limited := interface_set_receive_limit _ _
       tcpNew := start.tcpNew, installed := rfl, udpNew := start.udpNew, socketsNew := start.sockNew },
     { iface1, iface2, iface3, added₁ := s₁, added₂ := s₂, told, emitted := s₆, delivered := s₇
-      bound₁ := { s₂ with udp := sized u₃ iface0.stack.sizes }, bound₂ := { s₂ with udp := sized u₄ iface0.stack.sizes }
+      bound₁ := { s₂ with udp := u₃ }
+      bound₂ := { s₂ with udp := u₄ }
       queued := u₅, taken := u₈, handleA := hA, handleB := hB, mintedA := pair.mintedA, mintedB := pair.mintedB, pkt
       filled := buf, count, addA := pair.addA, addB := pair.addB
-      bindA := bind_udp_unsourced (borrowUdpLayerRfcLawfulMeta .Off) rfl (fun _ _ => rfl) unaddressed cold₂ nonzeroA bindA
-      bindB := bind_udp_unsourced (next := sized _ iface0.stack.sizes) (borrowUdpLayerRfcLawfulMeta .Off) rfl
-        (fun _ _ => rfl) unaddressed (cold₃.sized _) nonzeroB (bind_sized _ nonzeroB bindB)
-      setIpAddrs := set_ip_addrs_first cfg.ifaceSetIpAddrs fresh marked (tells.sized _)
+      bindA := bind_udp_unsourced (borrowUdpLayerRfcLawfulMeta .Off) rfl (fun _ _ => rfl) unaddressed cold₂ bindA
+      bindB := bind_udp_unsourced (borrowUdpLayerRfcLawfulMeta .Off) rfl
+        (fun _ _ => rfl) unaddressed cold₃ bindB
+      setIpAddrs := set_ip_addrs_first cfg.ifaceSetIpAddrs fresh marked tells
       send := sent, earlyA := recv_same earlyA, earlyB := recv_same earlyB, firstPoll := poll1, secondPoll := poll2
       lateA := recv_same lateA, recvB, againB := recv_same againB },
     udpOut, d, pair.distinct, total, octets, encodes, src, dst, proto, payload, udpEncodes⟩

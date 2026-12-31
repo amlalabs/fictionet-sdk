@@ -34,7 +34,7 @@ theorem PublicStepDone.Stands.turn {done : PublicStepDone p} {before after : p.S
     (stands : done.Stands m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now after)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
-        (inside : m.Inside m.ipLog → m.Inside (m.ipLog ++ done.ipLog)) (synced : PublicSynced p before m)
+        (inside : m.Inside m.ipLog → m.Inside (m.ipLog ++ done.ipLog))
     (clock : IpTurnReadyAt before.ifaceState.stack.last_now after.ifaceState.stack.ip)
     (settled : InsideSettled after.ifaceState.stack)
     (link : m.base.link.Rel₁ (unlimitedStack after.ifaceState.stack).link (m.linkLog ++ done.linkLog) (m.linkEvents ++ done.link))
@@ -46,13 +46,13 @@ theorem PublicStepDone.Stands.turn {done : PublicStepDone p} {before after : p.S
     (frames : linkDeviceFrames done.link = writes.map fun write => .transmitted write.emitted.val)
     (told : SocketsMarked before.sockets ∨ ¬ PublicUnheard (done.seen (writes.map fun op => .transmitted (publicWriteOf isIp op))) →
       SocketsMarked after.sockets)
-    (entries : EntriesTold m.base.mtu.val before.sockets after.sockets (ups done.pair))
+    (entries : EntriesTold before.sockets after.sockets (ups done.pair))
     (native : PublicTurnNative p turn isIp now calls before after m (done.next m after.ifaceState.stack.ip) unit) :
     PublicPollRan p before after m
       (fun events => PublicDeviceSent p now before after events ∧ events = calls.filterMap PublicDeviceCall.written)
       (fun next => PublicSynced p after next ∧ PublicTurnReady p after next ∧ PublicTurnUnit turn went calls m next unit ∧
         PublicSentStill m next ∧ PublicTurnNative p turn isIp now calls before after m next unit) := by
-  obtain ⟨frame, sameClock⟩ := at_.turn_frame step (stands.synced at_ synced)
+  obtain ⟨frame, sameClock⟩ := at_.turn_frame step stands.synced
   have dev : ∀ o ∈ writes.map fun op => (.transmitted (publicWriteOf isIp op) : PublicObservation p), o.ofDevice := by
     intro o here; obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; trivial
   refine (stands.ran at_ inside frame sameClock dev told entries

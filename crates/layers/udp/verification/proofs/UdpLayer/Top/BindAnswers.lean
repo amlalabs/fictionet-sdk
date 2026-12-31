@@ -135,7 +135,7 @@ private theorem written {s next : Udp X M P R AD} {at_ : Usize} {req : BindReque
 
 /-- What `bind_at` answers has its condition, on a table whose bound sockets are the receive ports of a host. -/
 theorem bind_at_answers {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Run}
-    (config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses)
+    (config : SimConfig mem c s.source4 s.source6 s.addresses)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
     (ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s')
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c) {at_ : Usize} {req : BindRequest}

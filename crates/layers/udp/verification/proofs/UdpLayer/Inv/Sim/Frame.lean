@@ -51,10 +51,8 @@ theorem Fld.frame (f : Fld) (hs : ∀ p ∈ f.reads, p.Same s s')
   case config =>
     have e1 : s'.source4 = s.source4 := hs .source4 (by decide)
     have e2 : s'.source6 = s.source6 := hs .source6 (by decide)
-    have e3 : s'.size4_max = s.size4_max := hs .size4Max (by decide)
-    have e4 : s'.size6_max = s.size6_max := hs .size6Max (by decide)
-    have e5 : s'.addresses = s.addresses := hs .addresses (by decide)
-    rw [e1, e2, e3, e4, e5]
+    have e3 : s'.addresses = s.addresses := hs .addresses (by decide)
+    rw [e1, e2, e3]
     exact h
   case ephemeral =>
     have e1 : s'.ephemeral_key = s.ephemeral_key := hs .ephemeralKey (by decide)

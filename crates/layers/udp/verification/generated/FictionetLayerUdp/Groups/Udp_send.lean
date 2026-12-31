@@ -10,11 +10,11 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.check
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.fits_family
 public import FictionetLayerUdp.Groups.Udp_acquiring_of
 public import FictionetLayerUdp.Groups.Udp_queue_anywhere_loop
 public import FictionetLayerUdp.Groups.Udp_choose_source
@@ -51,7 +51,7 @@ def Udp.send
   if b
   then
     let i := Slice.len req.data
-    let b1 ← fits_family req.destination i self.size4_max self.size6_max
+    let b1 ← fits req.destination i
     if b1
     then
       let acquiring1 ←

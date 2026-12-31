@@ -1,4 +1,5 @@
 import IpLayer.Top.Inside.Itself
+import IpLayer.Top.Inside.Limit
 import IpLayer.Top.Inside.Send4
 import IpLayer.Top.Inside.Send6
 import IpLayer.Top.NotOwnSource6
@@ -20,31 +21,34 @@ namespace IpLayerTop
 variable {c₀ : Config} {st : IpEvolvedState} {now : U64} {req : SendRequest} {why : StackBoundary.SendRefusal}
   {taken : TakenAddress}
 
-/-- Why the host `cfg` refuses the IPv4 datagram `send` inside: it may not be sent, or it may be but for its length. -/
-def RefusedInside4 (cfg : HostConfig) (q : State) (why : StackBoundary.SendRefusal) (send : Send) : Prop :=
-  let Built (send : Send) dg := Ipv4Built cfg 0 send dg (floorHeld := q.paths.floorHeld (sendKey send))
+/-- Why the host `cfg`, which receives datagrams of `most` octets, refuses the IPv4 datagram `send` inside: it may not be sent, or
+it may be but for its length. -/
+def RefusedInside4 (cfg : HostConfig) (most : Nat) (why : StackBoundary.SendRefusal) (send : Send) : Prop :=
+  let Built (send : Send) dg := Ipv4Built cfg 0 send dg
   why = .arguments ∧ (¬ ∃ dg, Built send dg) ∨
-  why = .tooLarge ∧ (¬ ∃ dg, Built send dg ∧ dg.header.totalLength.toNat ≤ sendLimit4 cfg q.paths q.pmtu4 send) ∧
+  why = .tooLarge ∧ (¬ ∃ dg, Built send dg ∧ dg.header.totalLength.toNat ≤ most) ∧
     ((∃ dg, Built send dg) ∨ 20 + send.payload.length > 65535 ∧ ∃ dg, Built { send with payload := [] } dg)
 
-/-- Why the host `cfg` refuses the IPv6 packet `send` inside: it may not be sent, or it may be but for its length. -/
-def RefusedInside6 (cfg : HostConfig) (q : State) (why : StackBoundary.SendRefusal) (send : Send) : Prop :=
+/-- The same for the IPv6 packet `send`. -/
+def RefusedInside6 (cfg : HostConfig) (most : Nat) (why : StackBoundary.SendRefusal) (send : Send) : Prop :=
   why = .arguments ∧ (¬ ∃ f, Ipv6Built cfg send f) ∨
-  why = .tooLarge ∧ (((∃ f, Ipv6Built cfg send f) ∧ ∀ f, Ipv6Built cfg send f →
-      min (q.cfg6 cfg).mtu6 (q.paths.sendLimit (q.cfg6 cfg) (sendKey send)) < f.bytes.length) ∨
+  why = .tooLarge ∧ (((∃ f, Ipv6Built cfg send f) ∧ ∀ f, Ipv6Built cfg send f → most < f.bytes.length) ∨
     send.payload.length > 65535 ∧ ∃ f, Ipv6Built cfg { send with payload := [] } f)
 
 /-- **An IPv4 datagram to an address of the host itself that the rules refuse is refused inside.** -/
 theorem inHost_refused4 (aged : st.q.aged ≤ now.val) (takes : st.Taking c₀ now taken none)
     (self : st.ToSelf c₀ now.val req.destination)
     (refused : ∀ payload, payload.length = req.length →
-      RefusedInside4 (hostConfigTaking (st.hostConfig c₀) taken) st.q why (req.send payload)) :
+      RefusedInside4 (hostConfigTaking (st.hostConfig c₀) taken) (receives4 (st.hostConfig c₀) st.q) why (req.send payload)) :
     IpNativeRoutedStep c₀ st (.inHost now.val (.send4Refused now.val 0 req why) taken) st := by
-  refine ⟨aged, nofun, ⟨now, rfl, takes⟩, ⟨req.destination, self, .inl rfl⟩, st.q, _, [], ⟨rfl, rfl⟩,
-    ⟨{ st.q with sent4 := [] }, StepSend4RefusedFacts.step (ch := ipChoices) ⟨fun payload length => ?_, uniqueEach_nil, rfl⟩, by simp⟩, fun _ => rfl, by rw [List.append_nil]; rfl⟩
+  refine ⟨aged, nofun, ⟨now, rfl, takes⟩, ⟨req.destination, self, .inl rfl⟩, st.q.withoutSizes, _, [], ⟨rfl, rfl⟩,
+    ⟨{ st.q.withoutSizes with sent4 := [] },
+      StepSend4RefusedFacts.step (ch := ipChoices) ⟨fun payload length => ?_, uniqueEach_nil, rfl⟩, rfl⟩,
+    fun _ => rfl, by simp only [List.append_nil]; rfl⟩
   rcases refused payload length with ⟨rfl, unbuilt⟩ | ⟨rfl, long, built⟩
   · exact ⟨⟨rfl, fun ⟨_, dg, _, may, _⟩ => unbuilt ⟨dg, may.1⟩⟩, .inl ⟨rfl, unbuilt⟩⟩
-  · refine ⟨⟨rfl, fun ⟨_, dg, _, may, fits⟩ => long ⟨dg, may.1, fits⟩⟩, .inr (.inr ⟨rfl, built, _, .onLink ?_⟩)⟩
+  · refine ⟨⟨rfl, fun ⟨_, dg, _, may, fits⟩ => long ⟨dg, may.1,
+      fits.trans (sendLimit4_withoutSizes (cfg := sizesInside _ _ _) may.1.1 rfl).1⟩⟩, .inr (.inr ⟨rfl, built, _, .onLink ?_⟩)⟩
     rcases built with ⟨_, built⟩ | ⟨-, _, built⟩
     all_goals
       rw [show (sendKey (req.send payload)).ipv6 = false from built.1]
@@ -55,14 +59,15 @@ theorem inHost_refused4 (aged : st.q.aged ≤ now.val) (takes : st.Taking c₀ n
 theorem inHost_refused6 (aged : st.q.aged ≤ now.val) (takes : st.Taking c₀ now taken none)
     (self : st.ToSelf c₀ now.val req.destination)
     (six : req.ipv6 = true) (refused : ∀ payload, payload.length = req.length →
-      RefusedInside6 (hostConfigTaking (st.hostConfig c₀) taken) st.q why (req.send payload)) :
+      RefusedInside6 (hostConfigTaking (st.hostConfig c₀) taken) (receives6 (st.hostConfig c₀) st.q) why (req.send payload)) :
     IpNativeRoutedStep c₀ st (.inHost now.val (.send6Refused req why) taken) st := by
-  refine ⟨aged, nofun, ⟨now, rfl, takes⟩, ⟨req.destination, self, .inl rfl⟩, st.q, _, [], ⟨rfl, rfl⟩,
+  refine ⟨aged, nofun, ⟨now, rfl, takes⟩, ⟨req.destination, self, .inl rfl⟩, _, _, [], ⟨rfl, rfl⟩,
     .of_taken (StepSend6RefusedFacts.step (ch := ipChoices) ⟨fun payload length => ?_, rfl⟩), fun _ => rfl, by rw [List.append_nil]; rfl⟩
   rcases refused payload length with ⟨rfl, unbuilt⟩ | ⟨rfl, built⟩
   · exact ⟨six, nofun, .inr ⟨rfl, .inl ⟨rfl, unbuilt⟩⟩, fun _ _ => .inr (.inl ⟨rfl, rfl⟩), fun _ _ _ no => by cases no⟩
-  · refine ⟨six, nofun, .inr ⟨rfl, .inr (.inr (.inl ⟨rfl, built, _, .onLink ?_⟩))⟩,
+  · refine ⟨six, nofun, .inr ⟨rfl, .inr (.inr (.inl ⟨rfl, built.imp_left (.imp_right fun long f made => ?_), _, .onLink ?_⟩))⟩,
       fun _ _ => .inr (.inr (.inr (.inl ⟨rfl, rfl⟩))), fun _ _ _ no => by cases no⟩
+    · exact (min_le_left _ _).trans_lt (long f made)
     simp [sendKey, show (req.send payload).ipv6 = true from six, direct, direct6, onLinkTo6]
     exact .inr (.inl (.inl rfl))
 

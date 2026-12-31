@@ -107,7 +107,7 @@ theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm im} {id 
     {tcpKey udpKey : Std.Array U8 32#usize} {mtu : U32} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
     (gives : iface.InterfaceOf.give_ip_addrs lm.mem im.mem fresh bareIpLoopbackCidrs = ok (true, next))
-    (source : next.stack.sources = (bareIpLoopbackCidr.address, 0#u128)) (sizes : next.stack.sizes = (1480#usize, 1460#usize))
+    (source : next.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
     (generation : StackConfigGenMarked next.stack.config_gen) (noNotices : next.stack.link.owed_up_len = 0#usize)
     (linkLater : next.stack.last_now < next.stack.link_due)
     (sixCurrent : next.stack.ip.host.six.changes = next.stack.generation) :
@@ -118,7 +118,7 @@ theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm im} {id 
       ss.udp.udp.rows.slice.val = [x, x] ∧ x.address = none ∧ x.tx.len = 0#usize := by
     rw [udpRowsEq]; exact ⟨_, rfl, rfl, rfl⟩
   obtain ⟨checked, marked, sync, _, rows⟩ := routed_sync_rows next (clockedSockets ss next.stack.last_now next.clockMicros) x source
-    sizes still.tcpDeferred (by simp [still.generation]) still.udpDeferred rowsNow addr empty
+    still.tcpDeferred (by simp [still.generation]) still.udpDeferred rowsNow addr empty
   have pull := bare_ip_loopback_pull_after_receive next
     (loopbackTold next (clockedSockets ss next.stack.last_now next.clockMicros) checked marked) _ _ rows empty empty
     still.udpError still.tcpReports still.tcpDeferred noNotices linkLater sixCurrent
@@ -145,7 +145,7 @@ theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas}
   obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured (iface_new_given_routes make) made.ip_idle
   have free : 0 < next.stack.ip.reasm.count.val := by rw [table, made.ip_slots]; decide
   -- the sockets, told of the address
-  obtain ⟨told, row, given, current, quietSockets⟩ := set.set_ip_addrs configured source sizes generation noNotices linkLater
+  obtain ⟨told, row, given, current, quietSockets⟩ := set.set_ip_addrs configured source generation noNotices linkLater
     sixCurrent
   refine ⟨fresh, next, told, loopback_new_any loopedDevice make, given, fun m reached => ?_⟩
   -- the fragment is for this host, and is kept

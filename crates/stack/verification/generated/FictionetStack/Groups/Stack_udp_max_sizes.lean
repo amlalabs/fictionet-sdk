@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Lookups
+public import FictionetStack.Groups.tx_Stack_turns_back_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,27 +52,34 @@ def Stack.udp_max_sizes
   (remote : fictionet_core.addresses.Address) (tos : Std.U8) :
   Result (Std.Usize × Std.Usize)
   := do
-  match remote with
-  | fictionet_core.addresses.Address.V4 bytes =>
-    let source ←
-      match «local» with
-      | fictionet_core.addresses.Address.V4 bytes1 =>
-        ok (core.num.U32.from_be_bytes bytes1)
-      | fictionet_core.addresses.Address.V6 _ => ok 0#u32
-    let i ← lift (core.num.U32.from_be_bytes bytes)
-    let (receive, send) ←
+  let (receive, send) ←
+    match remote with
+    | fictionet_core.addresses.Address.V4 bytes =>
+      do
+      let source ←
+        match «local» with
+        | fictionet_core.addresses.Address.V4 bytes1 =>
+          ok (core.num.U32.from_be_bytes bytes1)
+        | fictionet_core.addresses.Address.V6 _ => ok 0#u32
+      let i ← lift (core.num.U32.from_be_bytes bytes)
       fictionet_layer_ip.Ip.max_sizes4 fictionet_layer_ipmemoryMemoryInst
         self.ip self.last_now (source, i, tos)
-    let i1 ← lift (UScalar.cast .Usize receive)
-    let i2 ← lift (UScalar.cast .Usize send)
-    ok (i1, i2)
-  | fictionet_core.addresses.Address.V6 bytes =>
-    let i ← lift (core.num.U128.from_be_bytes bytes)
-    let (receive, send) ←
+    | fictionet_core.addresses.Address.V6 bytes =>
+      do
+      let i ← lift (core.num.U128.from_be_bytes bytes)
       fictionet_layer_ip.Ip.max_sizes6 fictionet_layer_ipmemoryMemoryInst
         self.ip i
+  let b ←
+    tx.Stack.turns_back_at fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst self remote self.last_now
+  if b
+  then
+    let i ← lift (UScalar.cast .Usize receive)
     let i1 ← lift (UScalar.cast .Usize receive)
-    let i2 ← lift (UScalar.cast .Usize send)
-    ok (i1, i2)
+    ok (i, i1)
+  else
+    let i ← lift (UScalar.cast .Usize receive)
+    let i1 ← lift (UScalar.cast .Usize send)
+    ok (i, i1)
 
 end fictionet_stack

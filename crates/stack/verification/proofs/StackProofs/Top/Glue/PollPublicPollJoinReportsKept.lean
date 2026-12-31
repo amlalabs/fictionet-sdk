@@ -25,7 +25,7 @@ structure PublicPollKept (before after : p.State) (seen : List (PublicObservatio
     extends PublicPollQuiet before after seen m.udp.log.sends told where
   tcpReports : TcpReportsKept before.sockets.tcp after.sockets.tcp (PublicObservation.tcps seen)
   udpErrors : ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed ∧
-    UdpErrorsKept m.base.mtu.val before.sockets.udp after.sockets.udp crossed
+    UdpErrorsKept before.sockets.udp after.sockets.udp crossed
   placed : SegmentsPlaced m.base.ipCfg m.base.linkCfg (PublicObservation.tcpSteps seen) (PublicObservation.tcps seen)
     (PublicObservation.ipSteps seen) (PublicObservation.linkSteps seen)
   /-- Text that waited through the step counts its wait as before, and the numbers of the connections of listeners stand. -/
@@ -72,7 +72,6 @@ theorem PublicPollKept.trans {a b c : p.State} {mid : PublicModel p} {seen₁ se
     obtain ⟨_, crossed₁, one⟩ := first.udpErrors
     obtain ⟨_, crossed₂, two⟩ := next.udpErrors
     rw [follows.udpLog, PublicUdpLog.sends_append] at crossed₂
-    rw [follows.base] at two
     rw [PublicObservation.udps_append]
     exact ⟨_, crossed₁.append crossed₂, one.trans two⟩
   placed := by

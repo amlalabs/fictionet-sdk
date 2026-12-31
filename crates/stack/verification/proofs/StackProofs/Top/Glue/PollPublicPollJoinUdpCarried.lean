@@ -23,6 +23,7 @@ structure UdpCarried (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg)
     (accepted : List PublicUdpOrdinalEntry) (ended : List (Nat × UdpOutcome)) (owing : Option Nat) : Prop where
   ledger : UdpLedger accepted ended owing
   owes : UdpOrdinaryOwing u accepted next.refusal owing
+  told : UdpTooLongTold u accepted next.log ended owing
   logged : PublicSourceLookupsLogged next.entries next.log.lookups
   state : ∃ q tagged, PublicSourceState mem c₀ facts₀ n u next.ordinary next.log.model q tagged next.entries next.refusal ∧ PublicUdpOrdinalAlignment accepted next tagged
 
@@ -34,7 +35,7 @@ def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Ud
     (items : List PublicUdpHistoryItem) : Prop :=
   ∃ (after : PublicSourceHistory) (ordinary : List RetainedUdpEvent) (log : PublicUdpLog)
     (accepted : List PublicUdpOrdinalEntry) (owing : Option Nat),
-    after.ordinary = next.ordinary ++ ordinary ∧ ordinary.filterMap writtenSizes = [] ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
+    after.ordinary = next.ordinary ++ ordinary ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
     (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
       PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
     UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing ∧
@@ -68,7 +69,7 @@ theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   ⟨next, log, accepted, ends, owing, at_.run, ⟨at_.logged, at_.quiet⟩, at_.crossing, ⟨accepted, at_.aligned.sends, at_.read⟩,
     at_.ledgerKept, at_.noUdpCall,
-    ⟨at_.ledger, at_.owing, at_.lookups, q, tagged, at_.state, at_.aligned⟩⟩
+    ⟨at_.ledger, at_.owing, at_.told, at_.lookups, q, tagged, at_.state, at_.aligned⟩⟩
 
 theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
@@ -82,7 +83,7 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
   let ⟨q, tagged, state, aligned⟩ := carried.state
   let ⟨_, sends, reads⟩ := written
   ⟨next, log, accepted, ends, owing, q, tagged,
-    ⟨run, logged.1, logged.2, crossing, carried.ledger, carried.owes,
+    ⟨run, logged.1, logged.2, crossing, carried.ledger, carried.told, carried.owes,
       reads.kept (more := []) (by rw [aligned.sends, sends, List.append_nil]), carried.logged, state, aligned,
       ledgerKept, noUdpCall⟩⟩
 
@@ -95,11 +96,11 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
     (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted₀)
     (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent p.udp item) :
     PublicUdpOn m u' (h ++ items) := by
-  obtain ⟨after, ordinary', log', accepted, owing, run', unset, logged', quiet, crosses, written', carried,
+  obtain ⟨after, ordinary', log', accepted, owing, run', logged', quiet, crosses, written', carried,
     boot', noUdpCall'⟩ := step
   obtain ⟨_, sends, reads⟩ := written
   refine UdpCarried.on (ends := ends ++ ends') (List.append_assoc .. ▸ carried)
-    (run.more run' (.none unset)) ⟨by rw [logged', logged.1, List.append_assoc], by
+    (run.more run') ⟨by rw [logged', logged.1, List.append_assoc], by
       rw [PublicUdpLog.sends_append, logged.2, quiet]; rfl⟩
     (crosses (by rw [logged.1, PublicUdpLog.sends_append]) crossing)
     ⟨accepted, UdpCarried.sends carried, (reads.kept (more := log'.sends) (by

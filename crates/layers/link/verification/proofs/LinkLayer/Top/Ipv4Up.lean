@@ -71,8 +71,8 @@ private theorem ipv4_up
       exact ⟨frame, crossed, LinkLayerReceive.map_ofWire_inj whole⟩
     | up _ _ =>
       cases List.mem_singleton.mp made
-      obtain ⟨⟨_, _, owed, _⟩, _⟩ := step
-      exact absurd rfl (noIpOwed reached _ (owed ▸ List.mem_append_right _ List.mem_cons_self) _)
+      obtain ⟨⟨_, owed, _⟩, _⟩ := step
+      exact absurd rfl (noIpOwed reached _ (owed ▸ List.mem_cons_self) _)
     | _ => simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at made
   | _ => cases made
 

@@ -23,6 +23,7 @@ theorem PublicUdpAt.framed {next log accepted ends owing q tagged}
     rw [frame.fields]; exact ⟨rfl, rfl⟩
   exact { at_ with
     owing := ⟨by rw [slot.1]; exact at_.owing.slot, fun id owes => by rw [slot.2]; exact at_.owing.row id owes⟩
+    told := at_.told.framed slot.1
     state := at_.state.framed (udpRowsOkOfLawful p.storage.udpLayer.rows) frame }
 
 theorem PublicUdpOn.framed (on : PublicUdpOn m u h)

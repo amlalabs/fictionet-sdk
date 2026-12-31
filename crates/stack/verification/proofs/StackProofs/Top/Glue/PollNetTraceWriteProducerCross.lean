@@ -24,7 +24,7 @@ local notation "Head" => layer.Header (fictionet_interface_packets.Frame U32)
 
 /-- The plan of a packet that stays inside the host. -/
 structure InsidePlan (s : stackOn! lm im) (plan : tx.IpPlan) (unit : Unit') (head : Head) : Prop where
-  header : fictionet_layer_ip.Host.header_local (ipMem im) s.ip.host unit.requested = ok (.Now head)
+  header : fictionet_layer_ip.Ip.header_inside (ipMem im) s.ip unit.requested = ok (.Now head)
   headLen : plan.hdr_len = head.len
   total : plan.total.val = head.len.val + unit.len.val
   request : plan.request = unit.requested
@@ -80,12 +80,12 @@ theorem CrossCalls.order {D : Type} {driver : device.Device D} {dev : D} {isIp :
 /-- The unit of a packet that crossed is what the transport wrote behind IP's header. -/
 theorem crossed_unit {s : stackOn! lm im} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head : Head} {total : Usize}
     {lent body room packet : Slice U8} {wrapped} {now : U64} {after : StackEffect.StackIp im}
-    (header : fictionet_layer_ip.Host.header_local (ipMem im) s.ip.host rq = ok (.Now head))
+    (header : fictionet_layer_ip.Ip.header_inside (ipMem im) s.ip rq = ok (.Now head))
     (stood : StackEffect.Tx.BodyWritten ⟨head.len, total, rq⟩ lent body room) (same : body.length = lent.length)
-    (wraps : fictionet_layer_ip.Host.wrap (ipMem im) s.ip.host now rq room = ok (wrapped, packet)) :
+    (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host now rq room = ok (wrapped, packet)) :
     ipCallUnit ⟨.crosses rq packet, now, s.ip, after⟩ = some (rq, body.val) := by
-  have size := IpLayerTop.header_local_size header
-  rw [ipCallUnit_crosses header, host_wrap_behind wraps size.least size.six, (stood.stands same).2.2]
+  have size := (IpLayerTop.header_inside_size header).1
+  rw [ipCallUnit_crosses header, host_wrap_behind (IpLayerTop.wrap_of_inside wraps) size.least size.six, (stood.stands same).2.2]
 
 /-- **The calls of a turn inside the host.** The transport's octets are behind IP's header in the packet that crossed. -/
 theorem CrossCalls.produced {D : Type} {isIp : Bool} {now : time.Instant}

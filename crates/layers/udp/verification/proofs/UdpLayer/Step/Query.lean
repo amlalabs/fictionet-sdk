@@ -20,7 +20,7 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- Any IP/transport query (`GET_SRCADDR`, `GET_MAXSIZES`, `ADVISE_DELIVPROB`)
+/-- Any IP/transport query (`GET_SRCADDR`, `ADVISE_DELIVPROB`)
 is `rfc/udp`'s query rule and keeps `Sim`. -/
 theorem query_sim
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
@@ -31,8 +31,6 @@ theorem query_sim
         (x, out) s' q ups n) := by
   have hs4 := hs.config.source4
   have hs6 := hs.config.source6
-  have hz4 := hs.config.size4_max
-  have hz6 := hs.config.size6_max
   have hsA := hs.config.addresses
   cases qy with
   | Advise p l r t =>
@@ -82,23 +80,5 @@ theorem query_sim
                           Udp.Host.Address.isV4, h0], rfl⟩,
                         answer := rfl,
                         sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
-  | MaxSizes l remote tos =>
-    cases remote with
-    | V4 a =>
-      refine ⟨some (.Reply (.MaxSizes LENGTH4_MAX s.size4_max)), s,
-          { returns := UdpEffect.call_query now out (by simp [Udp.query]),
-            after := ⟨.maxSizes 65515 s.size4_max.val,
-                    { step := ⟨by simp [Udp.Host.QueryAllowed, Udp.Host.lengthLimit, hostViewOf, queryOf,
-                        toAddress, Udp.Host.Address.isV4, hz4], rfl⟩,
-                      answer := by simp [answerUp, replyOf, UdpLayerTop.length4_max_val],
-                      sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
-    | V6 a =>
-      refine ⟨some (.Reply (.MaxSizes LENGTH6_MAX s.size6_max)), s,
-          { returns := UdpEffect.call_query now out (by simp [Udp.query]),
-            after := ⟨.maxSizes 65535 s.size6_max.val,
-                    { step := ⟨by simp [Udp.Host.QueryAllowed, Udp.Host.lengthLimit, hostViewOf, queryOf,
-                        toAddress, Udp.Host.Address.isV4, hz6], rfl⟩,
-                      answer := by simp [answerUp, replyOf, UdpLayerTop.length6_max_val],
-                      sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
 
 end UdpLayerSim

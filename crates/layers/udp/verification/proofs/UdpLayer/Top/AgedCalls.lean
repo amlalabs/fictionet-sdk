@@ -153,7 +153,7 @@ theorem pull_aged {answer} (run : (UdpTakes mem).pull s now = ok (answer, s')) :
     have turned := turn_aged rows turn
     cases verdict with
     | empty _ => exact ⟨turned, nofun⟩
-    | @checked m held _ s2 _ _ drop recheck =>
+    | @checked m held s2 _ _ drop recheck =>
       have dropped : UdpAged mem s1 s2 := by
         cases drop with
         | kept => exact .refl _

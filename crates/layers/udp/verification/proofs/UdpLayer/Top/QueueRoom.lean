@@ -49,14 +49,16 @@ theorem place_none {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Sl
           exact past)
       rwa [← List.map_cons, List.map_map] at room
 
-/-- A refused push found no place. -/
+/-- A refused push of a datagram that is not too long found no place. -/
 theorem push_none {q q' : Queue M P} {loc rem : fictionet_core.addresses.Address} {port : U16} {entry : Entry}
-    {data : Slice U8} (ran : Queue.push refM mutM refP mutP q loc rem port entry data = ok (false, q')) :
+    {data : Slice U8} (allowed : LengthAllowed rem (Slice.len data))
+    (ran : Queue.push refM mutM refP mutP q loc rem port entry data = ok (false, q')) :
     Queue.place refM mutM refP mutP q (Slice.len data) = ok none := by
   unfold Queue.push at ran
   obtain ⟨⟨place, _⟩, reserved, ran⟩ := Library.bind_ok_inv ran
   cases queue_reserve_effect.1 reserved with
-  | full found => exact found
+  | too_long over => exact absurd allowed over
+  | full _ found => exact found
   | placed =>
     simp only [uncurry_apply_pair] at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

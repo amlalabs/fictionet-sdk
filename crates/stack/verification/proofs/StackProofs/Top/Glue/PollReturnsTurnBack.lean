@@ -68,7 +68,7 @@ private theorem tcp_stays_returns (reached : PublicReached p before m) (synced :
     (start : TurnStart m i.stack) {unit hd next} {total : Usize}
     (offered : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare before.sockets.tcp.host i.stack.last_now =
       ok (some unit, next))
-    (header : fictionet_layer_ip.Host.header_local (ipMem p.ip) i.stack.ip.host unit.requested = ok (.Now hd))
+    (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) i.stack.ip unit.requested = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem i.stack unit.requested.destination = ok true)
         (sum : hd.len + unit.len = ok total) (turn : layer.Turn) :
     ∃ r, iface.egress.InterfaceOf.turn_back_tcp p.link.mem p.ip.mem p.tcp p.udp { i with stack := { i.stack with turn } }
@@ -77,7 +77,7 @@ private theorem tcp_stays_returns (reached : PublicReached p before m) (synced :
   have payload := length_min payload
   have not4 : unit.requested.protocol.val ≠ 1 := by rw [protocol, tcp_protocol_number]; decide
   have not6 : unit.requested.protocol.val ≠ 58 := by rw [protocol, tcp_protocol_number]; decide
-  obtain ⟨_, _, run, sends⟩ := reached.tcp_prepares synced.1 i.stack.last_now
+  obtain ⟨_, _, run, sends⟩ := reached.tcp_prepares synced i.stack.last_now
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (offered.symm.trans run)
   obtain ⟨place, stop, room⟩ := inside_room (turn := turn) rfl start.within start.ready header home not4 not6 payload sum
       start.since
@@ -94,7 +94,7 @@ private theorem tcp_stays_returns (reached : PublicReached p before m) (synced :
   | wrote _ _ emitted wraps written stood =>
     have long := tcp_emit_length emitted
     obtain ⟨_, gave, -⟩ := publicTcp_gave (mid := { before.sockets with tcp := { before.sockets.tcp with host := after } })
-      reached.tcp synced.1 (PublicPollAt.udpSince reached) rfl offered (inside_out_length stood long sum) emitted
+      reached.tcp synced (PublicPollAt.udpSince reached) rfl offered (inside_out_length stood long sum) emitted
     obtain ⟨⟨_, _⟩, back⟩ := deliver_local_scratch_returns (public_udp_lawful_since p) start.linked
       (links := fun l h => l = i.stack.link ∧ h = []) (by rintro _ _ ⟨rfl, rfl⟩; rw [List.append_nil]; exact ⟨_, start.link⟩) rfl
           start.within
@@ -108,7 +108,7 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
     (start : TurnStart m i.stack) {unit hd next} {total : Usize}
     (offered : (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare before.sockets.udp.udp i.stack.last_now =
       ok (some unit, next))
-    (header : fictionet_layer_ip.Host.header_local (ipMem p.ip) i.stack.ip.host unit.requested = ok (.Now hd))
+    (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) i.stack.ip unit.requested = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem i.stack unit.requested.destination = ok true)
         (sum : hd.len + unit.len = ok total) (turn : layer.Turn) :
     ∃ r, iface.egress.InterfaceOf.turn_back_udp p.link.mem p.ip.mem p.tcp p.udp { i with stack := { i.stack with turn } }
@@ -136,7 +136,7 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
     obtain ⟨_, _, _, _, _, gave, -⟩ := publicUdp_gave (host := tcpAtMtu before.sockets.tcp.host m.base.mtu)
         (public_udp_lawful_since p)
         reached
-      (mid := { before.sockets with udp := { before.sockets.udp with udp := after } }) (reached.tcp.since synced.1 _) offered
+      (mid := { before.sockets with udp := { before.sockets.udp with udp := after } }) (reached.tcp.since synced _) offered
       (inside_out_length stood long sum) emitted
     obtain ⟨⟨_, _⟩, back⟩ := deliver_local_scratch_returns (public_udp_lawful_since p) start.linked
       (links := fun l h => l = i.stack.link ∧ h = []) (by rintro _ _ ⟨rfl, rfl⟩; rw [List.append_nil]; exact ⟨_, start.link⟩) rfl

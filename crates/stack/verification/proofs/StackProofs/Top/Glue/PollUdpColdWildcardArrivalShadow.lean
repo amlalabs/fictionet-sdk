@@ -60,7 +60,7 @@ theorem SameNonTxRows.each {mem : memory.Memory UM U P Rows Addr} {n : Usize} {r
 /-- A UDP table outside its send queues. -/
 structure UdpNonTxBody (mem : memory.Memory UM U P Rows Addr)
     (c : Cfg) (s : UdpState) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
+  config : SimConfig mem c s.source4 s.source6 s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   count : (uRowsNt mem).count s.rows = ok n
@@ -89,15 +89,14 @@ theorem UdpNonTxBody.with_state {mem : memory.Memory UM U P Rows Addr}
     (rows : RowsOk (uRowsNt mem)) (b : UdpNonTxBody mem c s q ups n)
     (agree : SameNonTxRows mem n s.rows s'.rows)
     (fields : s'.source4 = s.source4 ∧ s'.source6 = s.source6 ∧
-      s'.size4_max = s.size4_max ∧ s'.size6_max = s.size6_max ∧
       s'.addresses = s.addresses ∧ s'.send_error = s.send_error ∧
       s'.send_error_at = s.send_error_at ∧ s'.bootstrap = s.bootstrap ∧
       s'.ephemeral_key = s.ephemeral_key ∧ s'.ephemeral_binds = s.ephemeral_binds) :
     UdpNonTxBody mem c s' { q with sending := sending } ups n := by
-  obtain ⟨source4, source6, size4, size6, addresses, error, errorAt, bootstrap, key, binds⟩ := fields
+  obtain ⟨source4, source6, addresses, error, errorAt, bootstrap, key, binds⟩ := fields
   exact
   { b with
-    config := by rw [source4, source6, size4, size6, addresses]; exact b.config
+    config := by rw [source4, source6, addresses]; exact b.config
     bootstrapMode := by rw [bootstrap]; exact b.bootstrapMode
     ephemeral := by rw [key, binds]; exact b.ephemeral
     errs := by rw [error]; exact b.errs
@@ -221,7 +220,7 @@ theorem UdpNonTxBody.toEmptyTxSim {mem : memory.Memory UM U P Rows Addr}
       Sim mem c { s with rows := r0 } { q with sending := [] } ups n := by
   obtain ⟨r0, agree, empty⟩ := exists_clearedTxRows rows b.count
   have b0 : UdpNonTxBody mem c { s with rows := r0 } { q with sending := [] } ups n :=
-    b.with_state rows agree ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    b.with_state rows agree ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨r0, agree,
     { config := b0.config, bootstrapMode := b0.bootstrapMode, ephemeral := b0.ephemeral
       count := b0.count, ports := b0.ports, nodup := b0.nodup

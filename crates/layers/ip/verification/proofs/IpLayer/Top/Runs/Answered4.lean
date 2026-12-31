@@ -128,7 +128,7 @@ theorem ipNativeRoutedStep_answers4 {c₀ : fictionet_layer_ip.Config} {came : L
   | routedRedirect4 => cases member
   | inHost _ ev =>
     obtain ⟨_, _, move, rfl⟩ := step.inside
-    have same (cfg : HostConfig) : owedInside ev cfg = cfg := by cases ev <;> first | rfl | cases member
+    have same (cfg : HostConfig) : sizesInside ev st.q cfg = cfg := by cases ev <;> first | rfl | cases member
     have step := move.step
     rw [same, same] at step
     exact takenStep_answers4 rfl step (block _ _ rfl) mtu rfl began member version

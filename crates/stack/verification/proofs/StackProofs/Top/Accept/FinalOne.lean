@@ -96,6 +96,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       have ip := (congrArg (·.medium) c.ordered.valid.follows.base).symm.trans ip
       (c.stood.bare ip).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw ip
     routers := c.routersStand
+    carries := c.stood.carries.step c.stood.with_.reached c.there c.ordered.valid
     stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells c.left
     lost := c.lostPlaced c.stood.lost

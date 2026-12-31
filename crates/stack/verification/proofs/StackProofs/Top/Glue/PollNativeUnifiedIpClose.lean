@@ -97,7 +97,7 @@ theorem IpNativeUnifiedAt.on_record
   have result := atSt.of_routed_suffix crossed own ids
     (fun plain => (hops plain (fitsClock_of_latest clock fun e inside => (shows.quiet e inside).2.1)).hops) live same.settled limit4
         redirect routes left.stored
-    clock aged shows.below shows.above shows.up shows.down shows.quiet4 (.inr run) shows.crosses
+    clock aged shows.below shows.above shows.up shows.down shows.quiet4 (.inr run) (·.append shows.crosses)
     (atSt.reports.kept same.groups)
   exact ⟨result, quiet.append shows.quiet,
     atSt.onTime result timed⟩

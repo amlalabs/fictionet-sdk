@@ -41,8 +41,9 @@ variable {UM U P Rows Addr : Type}
 in the slot. -/
 theorem UdpLedger.scanned {u u' : Udp UM U P Rows Addr} {history after : PublicSourceHistory}
     {lost : PublicSourceLost} {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)}
-    {owing : Option Nat} {tagged tagged' : List (Usize × Udp.Host.PendingSend)}
+    {owing : Option Nat} {tagged tagged' : List (Usize × Udp.Host.PendingSend)} {log : PublicUdpLog}
     (ledger : UdpLedger accepted ended owing) (owes : UdpOrdinaryOwing u accepted history.refusal owing)
+    (told : UdpTooLongTold u accepted log ended owing)
     (aligned : PublicUdpOrdinalAlignment accepted history tagged)
     (ordered : history.entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos)
     (idle : u.send_error = none → history.refusal = none)
@@ -50,13 +51,19 @@ theorem UdpLedger.scanned {u u' : Udp UM U P Rows Addr} {history after : PublicS
     (entries : after.entries = lost.entries history.entries) (refusal : after.refusal = lost.refusal history.refusal)
     (sends : after.log.sends = history.log.sends) :
     ∃ accepted' owing', PublicUdpOrdinalAlignment accepted' after tagged' ∧ UdpLedger accepted' ended owing' ∧
-      UdpOrdinaryOwing u' accepted' after.refusal owing' ∧ UdpLedgerKept accepted accepted' := by
+      UdpOrdinaryOwing u' accepted' after.refusal owing' ∧ UdpTooLongTold u' accepted' log ended owing' ∧
+      UdpLedgerKept accepted accepted' := by
   have empty (free : u.send_error = none) : owing = none :=
     Option.not_isSome_iff_eq_none.mp (by rw [owes.slot, free]; simp)
+  -- The datagram that a failed lookup took is not too long.
+  have still {accepted' owing'} (free : u.send_error = none) (owed : u'.send_error = some .AddressUnreachable6)
+      (now : PublicUdpOrdinalAlignment accepted' after tagged') : UdpTooLongTold u' accepted' log ended owing' := by
+    simpa using told.free free (items := []) (ends := []) (fun below => by rwa [List.append_nil]) (fun _ => List.not_mem_nil)
+      (aligned.numbers now sends) rfl (by rw [owed]; rfl)
   cases scan with
   | nothing same_ =>
     subst same_
-    exact ⟨accepted, owing, aligned.of_same entries refusal sends, ledger, by rw [refusal]; exact owes, .refl _⟩
+    exact ⟨accepted, owing, aligned.of_same entries refusal sends, ledger, by rw [refusal]; exact owes, told, .refl _⟩
   | @entry e _ free owed queued _ =>
     obtain rfl := empty free
     let middle : PublicSourceHistory := { after with refusal := history.refusal }
@@ -66,7 +73,7 @@ theorem UdpLedger.scanned {u u' : Udp UM U P Rows Addr} {history after : PublicS
       aligned.set_owed (after := after) left.left (idle free) e.occ .AddressUnreachable6 rfl refusal rfl
     have sent : e.occ.Sends entry.accepted := ledger.holds entry (List.mem_of_getElem? left.at_) _ place
     exact ⟨_, none, owes, by simpa using left.move ledger (.owes e.occ .AddressUnreachable6 sent),
-      ⟨by rw [refusal, owed]; rfl, fun _ no => nomatch no⟩,
+      ⟨by rw [refusal, owed]; rfl, fun _ no => nomatch no⟩, still free owed owes,
       left.ledgerKept.trans (.set _ left.left (fun _ => rfl) fun _ => nofun)⟩
   | packet free owed at_ split ordinary place =>
     obtain rfl := empty free
@@ -74,7 +81,8 @@ theorem UdpLedger.scanned {u u' : Udp UM U P Rows Addr} {history after : PublicS
     obtain ⟨id, entry, next, _, queued, left, aligned⟩ :=
       aligned.packet_leaves (after := after) split ordinary place entries (none_.trans (idle free).symm) sends
     have row := (ledger.holds entry (List.mem_of_getElem? left.at_) _ queued).1
-    refine ⟨next, some id, aligned, left.slot ledger, ⟨by rw [none_, owed]; rfl, fun _ here => ?_⟩, left.ledgerKept⟩
+    refine ⟨next, some id, aligned, left.slot ledger, ⟨by rw [none_, owed]; rfl, fun _ here => ?_⟩, still free owed aligned,
+      left.ledgerKept⟩
     obtain rfl := Option.some.inj here
     exact ⟨_, left.left, at_.trans row⟩
 
@@ -118,24 +126,30 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
       (PublicUdpOrdinalEntry.mapSource (·.failLookup token))) :=
     .trans (.map accepted (fun entry t' is_ => ⟨t', (entry.mapPacket_source mark) ▸ is_, rfl, .inl rfl⟩)
       fun entry => entry.mapPacket_place mark) (.mapSource _ (.failLookup token))
-  obtain ⟨accepted', owing', aligned, ledger', owes, moved⟩ := ledger.scanned (u := { u with rows := rows' }) (history := marked) (after := after)
+  have crosses {old l crossed} (before : PublicUdpCrossing old l crossed) :
+      PublicUdpCrossing old (l ++ added) (crossed ++ [.failed token.val]) := by
+    have passed := ((before.layer [.failed token.val] (by simp [PublicUdpHistoryItem.layerEvent])).lookupFailures next.entries
+        token).lost lost
+    rw [List.append_assoc, List.append_assoc] at passed
+    rw [show added = _ from List.append_assoc ..]
+    exact passed
+  have told := (at_.told.map (u' := { u with rows := rows' }) (PublicUdpOrdinalEntry.mapPacket mark) (fun _ => ⟨rfl, rfl⟩) crosses
+    (by simp) rfl).source (·.failLookup token)
+  obtain ⟨accepted', owing', aligned, ledger', owes, told, moved⟩ :=
+      ledger.scanned (u := { u with rows := rows' }) (history := marked) (after := after)
     ⟨at_.owing.slot, fun id here => by
       obtain ⟨entry, read, row⟩ := at_.owing.row id here
       exact ⟨(entry.mapPacket mark).mapSource (·.failLookup token), by rw [List.getElem?_map, List.getElem?_map, read]; rfl, row⟩⟩
-    marks (List.pairwise_map.mpr (by simpa using at_.state.body.ordered)) (fun free => (at_.state.body.free free).1)
+    told marks (List.pairwise_map.mpr (by simpa using at_.state.body.ordered)) (fun free => (at_.state.body.free free).1)
     scan rfl rfl sends
   exact ⟨after, log ++ added, accepted', ends, owing', q', tagged', {
-    run := at_.run.more rfl (.append (first := [retainedFailedV6 token]) (.none rfl) (.none lost.events_unset))
+    run := at_.run.more rfl
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by rw [PublicUdpLog.sends_append, at_.quiet, addedSends]; rfl
-    crossing := by
-      have crossed := ((at_.crossing.layer [.failed token.val] (by simp [PublicUdpHistoryItem.layerEvent])).lookupFailures
-          next.entries token).lost lost
-      rw [List.append_assoc, List.append_assoc] at crossed
-      rw [show added = _ from List.append_assoc ..]
-      exact crossed
+    crossing := crosses at_.crossing
     ledger := ledger'
     owing := owes
+    told
     read := by
       simpa using (at_.read.kept (more := []) (by
         rw [aligned.sends, sends, at_.aligned.sends, List.append_nil])).append (more := [])

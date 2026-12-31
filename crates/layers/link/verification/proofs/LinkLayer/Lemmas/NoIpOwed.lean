@@ -187,9 +187,8 @@ theorem noIpOwed_of_step {q q' : State} {e : Ev} (step : Step c q e q') (none_ :
     | reply _ _ | request _ _ _ _ _ => obtain ⟨_, _, -, -, rfl, -⟩ := step; exact none_
     | _ => owes none_ step
   | up _ _ =>
-    obtain ⟨before, rest, owed, next⟩ := step
-    have less : NoIpOwed { q.nd with owedUp := before ++ rest } := fun u there =>
-      none_ u (by rw [owed]; exact List.mem_append.mpr ((List.mem_append.mp there).imp_right (.tail _)))
+    obtain ⟨rest, owed, next⟩ := step
+    have less : NoIpOwed { q.nd with owedUp := rest } := fun u there => none_ u (by rw [owed]; exact .tail _ there)
     dsimp only at next
     split at next
     · obtain ⟨-, rfl⟩ := next

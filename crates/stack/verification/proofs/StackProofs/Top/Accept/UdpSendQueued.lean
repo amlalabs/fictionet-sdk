@@ -72,8 +72,7 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     exact (hop_iff_reaches stands.reached stands.holds log same).imp fun _ is => is.imp_right (·.mpr reaches)
   · change _ + octets.length ≤ _
     rw [length]
-    exact fits_of_interface stands.reached stands.holds
-      (by cases is : to_.remote.address <;> rw [is] at fits <;> exact fits)
+    exact fits_of_most (by cases is : to_.remote.address <;> rw [is] at fits <;> exact fits)
   · intro zero
     obtain rfl : check = .Unspecified := by cases check <;> first | rfl | cases zero
     obtain ⟨boot, -⟩ := unspecified_check ends rfl

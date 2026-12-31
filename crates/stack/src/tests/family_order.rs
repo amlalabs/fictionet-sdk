@@ -146,8 +146,6 @@ fn udp(stack: &HostStack) -> Udp<Datagrams> {
     let host = HostConfig {
         source4: ME4,
         source6: ME6,
-        size4_max: 1500 - fictionet_layer_ip::HEADER4,
-        size6_max: 1500 - fictionet_layer_ip::HEADER6,
         ephemeral_key: [0; 32],
     };
     let mut udp: Udp<Datagrams> = Udp::new(

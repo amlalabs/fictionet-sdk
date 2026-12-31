@@ -71,6 +71,7 @@ def sockets.udp_calls.UdpSockets.ends_now
   let limits ←
     sockets.udp_calls.limits_to fictionet_layer_linkmemoryMemoryInst
       fictionet_layer_ipmemoryMemoryInst stack df_mode «to».remote.address
+      len
   let o ←
     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       self.udp.rows «at»

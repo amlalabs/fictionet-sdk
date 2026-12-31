@@ -319,8 +319,8 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
       exact act_owed here
     · exact .still
   | up =>
-    obtain ⟨pre, post, owed, step⟩ := step
-    have rest : ∀ u ∈ pre ++ post, u ∈ q.nd.owedUp := by rw [owed]; simp only [List.mem_append]; grind
+    obtain ⟨post, owed, step⟩ := step
+    have rest : ∀ u ∈ post, u ∈ q.nd.owedUp := by rw [owed]; exact fun _ => .tail _
     dsimp only at step
     split_ifs at step
     · obtain ⟨-, rfl⟩ := step; exact .of_own rfl fun u here => .inl (rest u here)

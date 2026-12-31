@@ -389,8 +389,6 @@ mod direct {
         let udp_host = UdpHostConfig {
             source4: v4_bits(last),
             source6: v6_bits(last),
-            size4_max: 1500 - fictionet_layer_ip::HEADER4,
-            size6_max: 1500 - fictionet_layer_ip::HEADER6,
             ephemeral_key: [0; 32],
         };
         let mut udp: Udp<DirectUdp> = Udp::new(

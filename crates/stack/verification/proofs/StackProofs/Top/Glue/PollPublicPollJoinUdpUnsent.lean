@@ -45,14 +45,21 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
       (by simp [middle, after, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl)
     have sent : e.occ.Sends entry.accepted := carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place
     have error : u'.send_error = some why := by rw [write.frame]
+    have asks : entry.accepted.Asked unit.requested := e.asked_send sent asked ready
+    have sends : after.log.sends = next.log.sends := by
+      simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl
+    have crosses {old l crossed} (same_ : old ++ l.sends = next.log.sends) (crossing : PublicUdpCrossing old l crossed) :=
+      crossing.refused (e.select_selects u) (e.unsent_refused why) (asked.asks ready) ⟨entry.accepted, by
+        rw [same_, ← carried.sends]; exact List.mem_map_of_mem (List.mem_of_getElem? left.at_), asks⟩
     refine ⟨after, [], _, _, none, by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next],
-      rfl, rfl, rfl, fun {old l crossed} same_ crossing => crossing.refused (e.select_selects u) (e.unsent_refused why)
-        (asked.asks ready) ⟨entry.accepted, by
-          rw [same_, ← carried.sends]; exact List.mem_map_of_mem (List.mem_of_getElem? left.at_),
-          e.asked_send sent asked ready⟩,
-      .nil, ⟨left.move carried.ledger (.owes e.occ why sent), ⟨by rw [error]; rfl, fun _ no => nomatch no⟩, ?_, q,
+      rfl, rfl, crosses,
+      .nil, ⟨left.move carried.ledger (.owes e.occ why sent), ⟨by rw [error]; rfl, fun _ no => nomatch no⟩, ?_, ?_, q,
         tagged, ?_, owes⟩, left.ledgerKept.trans (.set _ left.left (fun _ => rfl) fun _ => nofun),
       fun _ h => by cases e <;> cases h⟩
+    · rw [List.append_nil]
+      have here {new : PublicUdpOrdinalEntry} : (next'.set id new)[id]? = some new :=
+        List.getElem?_set_self (List.getElem?_eq_some_iff.mp left.left).1
+      exact carried.told.refused at_.free (crosses rfl) (at_.aligned.numbers owes sends) error here asks (.inr ⟨_, here, rfl⟩)
     · have same_ : after.log.lookups = next.log.lookups := by
         simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl
       rw [same_]; exact carried.logged.left e.slot e.pos
@@ -63,17 +70,22 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     obtain ⟨id, entry, next', _, place, left, aligned⟩ := at_.aligned.packet_leaves (after := after) selected.split
       selected.ordinary selected.before rfl at_.noRefusal.symm
       (by simp [after, PublicSourceHistory.ordinaryRetried, PublicSourceHistory.next, publicLayerLog_sends])
-    have row := (carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place).1
+    have held := carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place
     have error : u'.send_error = some why := by rw [write.frame]
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
-    refine ⟨after, _, _, next', some id, rfl, rfl, rfl, publicLayerLog_sends _,
-      fun {old l crossed} _ crossing => crossing.layer [.down (.request unit.requested), .unsent why]
-          (by simp [PublicUdpHistoryItem.layerEvent]),
-      .nil, ⟨by rw [List.append_nil]; exact left.slot carried.ledger, ⟨by rw [error]; rfl, fun j some_ => ?_⟩, ?_,
+    have crosses {old l crossed} (crossing : PublicUdpCrossing old l crossed) :=
+      crossing.layer [.down (.request unit.requested), .unsent why] (by simp [PublicUdpHistoryItem.layerEvent])
+    refine ⟨after, _, _, next', some id, rfl, rfl, publicLayerLog_sends _,
+      fun _ => crosses,
+      .nil, ⟨by rw [List.append_nil]; exact left.slot carried.ledger, ⟨by rw [error]; rfl, fun j some_ => ?_⟩, ?_, ?_,
         udpRunRefused q (earlier ++ later) why, earlier ++ later, ?_, aligned⟩, left.ledgerKept,
       by simp [(publicLayerLog_model _).1, udpRetriedItems, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     · obtain rfl := Option.some.inj some_
-      exact ⟨_, left.left, owedRow.trans row⟩
+      exact ⟨_, left.left, owedRow.trans held.1⟩
+    · rw [List.append_nil]
+      exact carried.told.refused at_.free crosses (at_.aligned.numbers aligned (by
+          simp [after, PublicSourceHistory.ordinaryRetried, PublicSourceHistory.next, publicLayerLog_sends])) error left.left
+        (ordinary_asked ready selected held) (.inl rfl)
     · change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ _))
       rw [PublicUdpLog.lookups_append, (publicLayerLog_model _).2, List.append_nil]
       exact carried.logged.left u.chosen k

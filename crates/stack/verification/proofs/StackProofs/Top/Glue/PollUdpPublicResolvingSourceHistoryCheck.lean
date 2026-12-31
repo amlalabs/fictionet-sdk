@@ -106,9 +106,7 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
         obtain ⟨o, ho, rfl⟩ := List.mem_map.mp he
         rw [PublicSourceEntry.rechecked_occ]; exact b.waits o ho (by simpa using some_) }
   · rw [fields]
-    have old := b.config
-    rw [installed] at old
-    exact ⟨rfl, rfl, old.size4_max, old.size6_max, reads, hOk⟩
+    exact ⟨rfl, rfl, reads, hOk⟩
   · rw [fields]; have old := b.bootstrapMode; rw [installed] at old; exact old
   · rw [fields]; have old := b.ephemeral; rw [installed] at old; exact old
   · rw [b.ports p, hRows]

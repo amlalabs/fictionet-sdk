@@ -24,7 +24,7 @@ private abbrev uRowsSh (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- `RetainedSendOf` is invariant under arbitrary changes to the host's receive
-port and bootstrap port lists (`SameWireSendFacts` depends only on wire limits). -/
+port and bootstrap port lists (`SameWireSendFacts` does not read them). -/
 theorem RetainedSendOf.with_ports_boots {c : Cfg}
     {ports₁ boots₁ ports₂ boots₂ : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}

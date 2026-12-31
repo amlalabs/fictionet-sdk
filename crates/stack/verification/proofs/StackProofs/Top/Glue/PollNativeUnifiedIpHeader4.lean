@@ -37,7 +37,7 @@ theorem IpNativeUnifiedAt.header_never_v4_quiet
   obtain ⟨ev, step, ids, six, below, above, up, down, untimed⟩ :=
     ipNativeRoutedInv_header_never4_event atSt.inv atSt.aged atSt.hostConfig_eq
       (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
-  exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
+  exact atSt.record_header_never_quiet htail header now ev (ipEvQuiet_of_evolved_preservesSix six)
     step ids below above up down untimed
 
 theorem IpNativeUnifiedAt.header_never_v4
@@ -96,7 +96,9 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
     (errorTimes4_request (rq := RfcFormIpReading.ipRequestOf rq)
       ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩ above)
-    (unjudged_of_request above) (by simp [xs])
+    (.inl (unjudged_of_request above))
+    (·.refuse atSt.kept.up rfl (by simp [xs]) (by rw [show ipNativeRoutedUp c₀ ev = _ from up]; nofun)
+      fun _ _ _ _ none_ => nomatch (show ipNativeRoutedBelow c₀ ev = _ from below).symm.trans none_)
   have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [ev] := by
     intro event member t time
     rw [List.mem_singleton.mp member, show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time ev = none from untimed] at time

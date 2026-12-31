@@ -4231,3 +4231,52 @@ fn identifications_follow_the_counter_rule_on_random_sends() {
         assert!(n > 0, "arm {arm} not reached");
     }
 }
+
+/// Fragmentation Needed from a router for a datagram of 1,000 octets to `YOU`: the next link takes 300 octets, less than the
+/// least estimate, so the estimate is locked and datagrams on that path go without DF.
+fn a_narrow_link_on_the_way(ip: &mut Ip<Heap>) {
+    const ROUTER: u32 = 0x0a00_0003;
+    let sent = v4(6, ME, YOU, &[0; 1000]);
+    let mut notice = vec![3, 4, 0, 0, 0, 0];
+    notice.extend_from_slice(&300u16.to_be_bytes());
+    notice.extend_from_slice(&sent[..28]);
+    let checksum = internet(&notice);
+    notice[2..4].copy_from_slice(&checksum.to_be_bytes());
+    let error = v4(1, ROUTER, ME, &notice);
+    let Arrival::Up(record) = arrive4(ip, &error) else {
+        panic!("up to TCP");
+    };
+    ip.path_too_big(0, report(&record).unwrap());
+}
+
+/// Whether a datagram that the host sends to its own address `YOU` has DF set.
+fn df_inside(ip: &mut Ip<Heap>) -> bool {
+    let mut request = send(ME, YOU);
+    request.payload = 1000;
+    let admitted = now(ip.header_inside(&request));
+    let mut packet = vec![0; admitted.requested.bytes as usize];
+    ip.host.wrap_inside(0, &request, &mut packet);
+    header4(&packet).unwrap().dont_fragment
+}
+
+/// Linux gives a local address a route of its own, which knows nothing of an estimate for the path that led there before.
+#[test]
+fn a_datagram_inside_the_host_keeps_df_after_a_narrow_path() {
+    let mut ip = layer();
+    a_narrow_link_on_the_way(&mut ip);
+    let mut own = ip.host.addresses4()[0];
+    own.address = YOU;
+    assert!(ip.host.add4(own));
+    assert!(df_inside(&mut ip));
+}
+
+/// A datagram inside the host crosses no link, so a router's word about its path changes nothing.
+#[test]
+fn a_datagram_inside_the_host_keeps_df_after_a_notice_about_it() {
+    let mut ip = layer();
+    let mut own = ip.host.addresses4()[0];
+    own.address = YOU;
+    assert!(ip.host.add4(own));
+    a_narrow_link_on_the_way(&mut ip);
+    assert!(df_inside(&mut ip));
+}

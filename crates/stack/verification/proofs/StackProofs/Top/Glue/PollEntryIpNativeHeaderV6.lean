@@ -491,7 +491,8 @@ theorem ipNativeEvolvedInv_header_v6_both
                         · intro t why
                           refine ⟨.send6Unsent t (RfcFormIpReading.ipRequestOf rq)
                               (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-                            .of_step ⟨fun pay hpay => ?_, rfl⟩, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+                            .of_step ⟨fun pay hpay => ?_, by simp only [hd, hbytes6_val]; omega, rfl⟩, by simp [Whole.Ev.Reconfig],
+                                rfl, rfl, rfl, rfl, rfl⟩
                           have hpay : pay.length = rq.payload.val := hpay
                           dsimp only; rw [RfcFormIpReading.ipRequestOf_send]
                           have hbuf_max : 40 + pay.length ≤ Usize.max := by

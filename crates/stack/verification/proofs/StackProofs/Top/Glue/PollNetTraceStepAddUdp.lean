@@ -26,7 +26,9 @@ theorem PublicCall.addUdp_stepsSaw {p : PublicProfile} {before : p.State} {model
   obtain rfl := Library.ok_inj (st.body.count.symm.trans table.rowCount)
   obtain ⟨valid, there⟩ := reached.udpRanExact are.host table
     ⟨Nat.le_of_eq made, Nat.le_trans table.few (Nat.le_max_right ..)⟩
-    (reached.udp.rooms.added p.storage.udpEntries added) (by have layer := added.layer; dsimp only at layer; dsimp only [UdpCallKept, udpSizes]; rw [layer]; exact ⟨rfl, rfl, rfl⟩) ⟨q', tagged, st, ordinals⟩ are.finish
+    (reached.udp.rooms.added p.storage.udpEntries added)
+      (by have layer := added.layer; dsimp only at layer; dsimp only [UdpCallKept]; rw [layer]; exact ⟨rfl, rfl⟩)
+      ⟨q', tagged, st, ordinals⟩ are.finish
   exact ⟨_, _, .udp _ model (.resized run refits rows') ⟨run, refits, rows', table.rowCount, are, rfl⟩,
     valid (.addUdp _ _ _ ran) rfl rfl, there⟩
 

@@ -3,7 +3,7 @@ import IpLayer.Lemmas.SpecFields.StepSend
 import StackProofs.Top.Glue.PollAnyIpSend6Header
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollNativeStaticRoute6Replay
-import StackProofs.Top.Glue.PollStaticRouteUnsentReplay
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
 
 /-! The step `IpEvolvedEv.routedWrap6`, an IPv6 datagram sent by a static route, and that it changes no cached route. -/
 

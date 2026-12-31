@@ -44,7 +44,7 @@ theorem udp_prepare_head_of_run {mem : memory.Memory X M P R AD}
     (bootstrap : s.bootstrap.mode = boot)
     (queues : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       ∃ es met, ∃ pay : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧ ∀ m ∈ es, LengthAllowed m.remote m.len)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some header, s')) :
     ∃ s1, UdpPreparedHead mem n s s1 s' now header := by
   cases prepares_of_prepare mem run with
@@ -52,9 +52,9 @@ theorem udp_prepare_head_of_run {mem : memory.Memory X M P R AD}
   have sel := udp_select_of_turn laws count turn
   obtain ⟨lt, _⟩ := sel.chosen i rfl
   obtain ⟨sock, read, place⟩ := udp_first_is_next first
-  obtain ⟨es, met, pay, view⟩ : ∃ es met, ∃ pay : Slice U8,
+  obtain ⟨es, met, pay, view, allowed⟩ : ∃ es met, ∃ pay : Slice U8,
       View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        sock.tx es met pay := by
+        sock.tx es met pay ∧ ∀ m ∈ es, LengthAllowed m.remote m.len := by
     obtain ⟨o, _, acc⟩ := laws.law.agree s.rows i
     cases o with
     | none => rw [(sel.rows i lt).1 acc.row] at read; cases Library.ok_inj read
@@ -67,30 +67,29 @@ theorem udp_prepare_head_of_run {mem : memory.Memory X M P R AD}
   have bootstrap1 : s1.bootstrap.mode = boot := by rw [frame]; exact bootstrap
   have marked := unspecified_source_spec mem boot m s1.bootstrap bootstrap1
   rw [UdpLayerMemory.with_boot mem mode] at marked
-  obtain ⟨fits, goes, sendable⟩ : fits_family m.remote m.len s1.size4_max s1.size6_max = ok true ∧
-      GoesFrom mem s1 n m source initializing ∧
+  replace allowed := allowed m (List.mem_of_getElem? (place view))
+  obtain ⟨goes, sendable⟩ : GoesFrom mem s1 n m source initializing ∧
       ((unspecOf m.entry && acquiringOf boot) = false → Udp.sendable mem s1 m = ok true) := by
     cases can with
     | acquiring source' asked' =>
       obtain rfl := Library.ok_inj (source'.symm.trans unspecified)
       obtain rfl := Library.ok_inj from_
-      obtain ⟨_, judged, iff_⟩ := sendable_unspecified_spec mem boot s1 bootstrap1 m n sel.count fun j =>
+      obtain ⟨_, judged, iff_⟩ := boots_spec mem boot s1 bootstrap1 m n sel.count fun j =>
         let ⟨o, _, acc⟩ := laws.law.agree s1.rows j; ⟨o, acc.row⟩
       rw [UdpLayerMemory.with_boot mem mode] at judged
-      obtain ⟨isBoot, held, fits⟩ := iff_.mp (Library.ok_inj (judged.symm.trans asked'))
+      obtain ⟨isBoot, held⟩ := iff_.mp (Library.ok_inj (judged.symm.trans asked'))
       obtain ⟨isBoot, acquiring⟩ := (Bool.and_eq_true _ _).mp isBoot
       have is_ : boot = .Acquiring := by cases boot <;> simp [acquiringOf] at acquiring ⊢
-      refine ⟨fits, .inr ⟨rfl, rfl, isBoot, is_ ▸ mode, held⟩, fun no => ?_⟩
+      refine ⟨.inr ⟨rfl, rfl, isBoot, is_ ▸ mode, held⟩, fun no => ?_⟩
       cases Library.ok_inj ((marked.symm.trans source').trans rfl) ▸ no
     | sourced source' asked' =>
       obtain rfl := Library.ok_inj (source'.symm.trans unspecified)
-      obtain ⟨_, judged, iff_⟩ := sendable_spec mem s1 m
-      refine ⟨(iff_.mp (Library.ok_inj (judged.symm.trans asked'))).2, .inl ⟨rfl, fun b is_ => ?_, from_⟩, fun _ => asked'⟩
+      refine ⟨.inl ⟨rfl, fun b is_ => ?_, from_⟩, fun _ => asked'⟩
       obtain rfl := Library.ok_inj (mode.symm.trans is_)
       exact Library.ok_inj (marked.symm.trans source')
-  refine ⟨s1, noError, sel, rfl, fits_length fits total,
+  refine ⟨s1, noError, sel, rfl, allowed.whole total,
     ⟨by change s1.send_error = _; rw [frame]; exact noError, i, sock, es, met, pay, m, source, initializing, rfl, lt, read,
-      view, place view, fits, total, asked, rfl, goes⟩, ?_⟩
+      view, place view, allowed, total, asked, rfl, goes⟩, ?_⟩
   intro sock2 es2 met2 pay2 m2 read2 view2 place2 plain
   obtain rfl := Option.some.inj (Library.ok_inj (read2.symm.trans read))
   obtain ⟨rfl, _, _⟩ := view_det view2 view
@@ -114,8 +113,8 @@ theorem RetainedReady.request {mem : memory.Memory X M P R AD} {n : Usize}
     {s : Udp X M P R AD} {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (ready : RetainedReady mem s n unit) : unit.len.val ≤ Udp.maxLength ∧
       unit.requested.payload.val = unit.len.val ∧ unit.requested.receiver_limit = none := by
-  obtain ⟨_, _, _, _, _, _, m, source, initializing, _, _, _, _, _, fits, total, request, _⟩ := ready.ready
-  have small := fits_length fits total
+  obtain ⟨_, _, _, _, _, _, m, source, initializing, _, _, _, _, _, allowed, total, request, _⟩ := ready.ready
+  have small := allowed.whole total
   have exact_ : ∀ i, fictionet_interface_datagrams.length unit.len = ok i → i.val = unit.len.val := by
     intro i run
     have bound := small

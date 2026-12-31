@@ -56,7 +56,7 @@ private theorem push_nonempty (q : TxQueue)
     v (.V4 src) dest port outbound data
   have success : okPush = true := by
     cases okPush
-    · rcases (run.refused rfl).2 with impossible | none_ | tooLarge
+    · rcases (run.refused rfl).2 (.of_small (by rw [UdpLayerRfc.slice_len_val]; omega)) with impossible | none_ | tooLarge
       · exact (impossible rfl).elim
       · exact absurd (none_ _ rfl) (by omega)
       · rw [UdpLayerRfc.slice_len_val] at tooLarge

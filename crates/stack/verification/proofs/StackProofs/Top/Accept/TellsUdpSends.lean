@@ -144,7 +144,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx)
         exact datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected now
       | full selected read found _ push =>
         exact full_of_place stands minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1
-          (UdpLayerTop.push_none push) _ _
+          (UdpLayerTop.push_none (udpSplitEnds_allowed (udpSendEnds_taken found)) push) _ _
     · cases done with
       | invalidHandle refused => exact (not_named_of_refused refused named).elim
       | refused selected _ entries | full selected _ _ _ _ _ entries =>

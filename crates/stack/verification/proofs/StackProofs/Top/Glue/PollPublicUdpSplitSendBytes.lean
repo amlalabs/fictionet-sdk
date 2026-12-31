@@ -146,18 +146,18 @@ theorem UdpRoomFilled.place {refM : core.convert.AsRef M (Slice Meta)} {mutM : c
   unfold Queue.place
   simp only [ho, hn, Std.bind_ok, size]
 
-/-- `reserve` returns wherever `Queue.place` found a run on a queue that holds `es`. -/
+/-- `reserve` returns wherever `Queue.place` found a run on a queue that holds `es`, for an allowed length. -/
 theorem udpQueue_reserve_of_view {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
     {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) (payload : SliceLawful refP mutP)
     {q : Queue M P} {len place : Usize}
     {es : List Meta} {met : Slice Meta} {pay : Slice U8} (view : UdpQueue.View refM refP q es met pay)
     (found : Queue.place refM mutM refP mutP q len = ok (some place)) (loc rem : addresses.Address) (port : U16)
-    (entry : Entry) :
+    (entry : Entry) (allowed : UdpLayerRfc.LengthAllowed rem len) :
     ∃ after, Queue.reserve refM mutM refP mutP q loc rem port entry len = ok (some place, after) := by
   obtain ⟨taken, after, call, _⟩ := UdpLayerTop.reserve_joins refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
     (UdpLayerRfc.Lawful.of_chain payload) view loc rem port entry len
-  obtain rfl := UdpLayerTop.reserve_place _ _ _ _ found call
+  obtain rfl := UdpLayerTop.reserve_place _ _ _ _ allowed found call
   exact ⟨after, call⟩
 
 /-- The entry `reserve` appends. -/

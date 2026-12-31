@@ -57,7 +57,7 @@ theorem udp_meets_rfc_with_relation
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
     let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
     ∃ (c : Cfg) (n : Usize) (facts : Udp.Host.Facts),
-      facts = Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
+      facts = Udp.Host.udpLayerFacts s4 host.source6 v4 v6
         host.ephemeral_key (socketsMade mem arenas.rows) ephemeral_draw ∧
       facts.sendFacts = sendFactsOf c ∧
       (∃ q tagged, StableCallRel mem c facts n s₀ [] [] q tagged) ∧
@@ -117,7 +117,7 @@ theorem udp_meets_rfc_sim
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
+          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6
             host.ephemeral_key (socketsMade mem arenas.rows) ephemeral_draw))
         Udp.Host.udpResolutionReading
         Udp.maxLength
@@ -169,7 +169,7 @@ theorem udp_meets_rfc
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
+          (Udp.Host.udpLayerFacts s4 host.source6 v4 v6
             host.ephemeral_key sockets ephemeral_draw))
         Udp.Host.udpResolutionReading
         Udp.maxLength

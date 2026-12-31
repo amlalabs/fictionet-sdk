@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Host_routed_here4
 import all FictionetLayerIp.Groups.Host_routed_here4
-public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
+public import FictionetLayerIpCounted.v4_Host_any_ip_ours4_at
 public import FictionetLayerIpCounted.v4_on_arrival_net_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -28,7 +28,7 @@ def Host.routed_here4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32) :
+  (destination : Std.U32) (now : Std.U64) :
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
@@ -38,7 +38,7 @@ def Host.routed_here4
   else
     let i ← _root_.Counted.lift (destination >>> 16#i32)
     if i != 43518#u32
-    then v4.Host.any_ip_ours4 memoryMemoryInst self destination
+    then v4.Host.any_ip_ours4_at memoryMemoryInst self destination now
     else _root_.Counted.C.pure false
 
 theorem Host.routed_here4.up
@@ -53,10 +53,10 @@ theorem Host.routed_here4.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32)  :
-    Up (fictionet_layer_ip.Host.routed_here4 memoryMemoryInst self destination) (Host.routed_here4 memoryMemoryInst self destination) := by
+  (destination : Std.U32) (now : Std.U64)  :
+    Up (fictionet_layer_ip.Host.routed_here4 memoryMemoryInst self destination now) (Host.routed_here4 memoryMemoryInst self destination now) := by
   have := @fictionet_layer_ip.Counted.v4.on_arrival_net.up
-  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.up
+  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4_at.up
   unfold fictionet_layer_ip.Host.routed_here4 Host.routed_here4
   count_walk
 
@@ -72,10 +72,10 @@ theorem Host.routed_here4.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32)  :
-    Down (fictionet_layer_ip.Host.routed_here4 memoryMemoryInst self destination) (Host.routed_here4 memoryMemoryInst self destination) := by
+  (destination : Std.U32) (now : Std.U64)  :
+    Down (fictionet_layer_ip.Host.routed_here4 memoryMemoryInst self destination now) (Host.routed_here4 memoryMemoryInst self destination now) := by
   have := @fictionet_layer_ip.Counted.v4.on_arrival_net.down
-  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.down
+  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4_at.down
   unfold fictionet_layer_ip.Host.routed_here4 Host.routed_here4
   count_walk
 
@@ -91,8 +91,8 @@ theorem Host.routed_here4.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32)  :
-    Erases (fictionet_layer_ip.Host.routed_here4 memoryMemoryInst self destination) (Host.routed_here4 memoryMemoryInst self destination) :=
-  Erases.of (Host.routed_here4.up memoryMemoryInst self destination) (Host.routed_here4.down memoryMemoryInst self destination)
+  (destination : Std.U32) (now : Std.U64)  :
+    Erases (fictionet_layer_ip.Host.routed_here4 memoryMemoryInst self destination now) (Host.routed_here4 memoryMemoryInst self destination now) :=
+  Erases.of (Host.routed_here4.up memoryMemoryInst self destination now) (Host.routed_here4.down memoryMemoryInst self destination now)
 
 end fictionet_layer_ip.Counted

@@ -1,8 +1,6 @@
 import StackProofs.Top.Glue.SocketIcmp
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import FictionetStack.Groups.sockets_udp_error_of
-import FictionetStack.Groups.sockets_udp_UdpSockets_unsent_error
-import UdpLayer.Top.Limits
 import UdpLayer.Top.Pull
 import FictionetStack.Groups.sockets_udp_UdpSockets_pull_once
 
@@ -32,64 +30,16 @@ theorem udp_error_of_eq (why : fictionet_interface_datagrams.SendRefusal) :
     sockets.udp.error_of why = ok (udpRefusalError why) := by
   cases why <;> rfl
 
-/-- The sizes UDP's datagrams may have now, for IPv4 and for IPv6: the 8 octets of the header and
-the payload. -/
-abbrev udpSizes {X M P R AD : Type} (u : fictionet_layer_udp.Udp X M P R AD) : Usize × Usize :=
-  (u.size4_max, u.size6_max)
-
-/-- The longest datagram, header included, that goes to `remote` when IP takes `sizes`: IP's size,
-or the longest one IP's own length field holds when that is less. -/
-def udpLongest (sizes : Usize × Usize) : addresses.Address → Usize
-  | .V4 _ => if sizes.1 < fictionet_layer_udp.LENGTH4_MAX then sizes.1 else fictionet_layer_udp.LENGTH4_MAX
-  | .V6 _ => if sizes.2 < fictionet_layer_udp.LENGTH6_MAX then sizes.2 else fictionet_layer_udp.LENGTH6_MAX
-
-/-- The error a socket reads for a datagram to `remote` that UDP dropped: the longest that goes when
-it no longer fits, and that its addresses do not go when the host gave up its source. -/
-def udpUnsentError (sizes : Usize × Usize) (remote : addresses.Address) :
-    fictionet_interface_datagrams_with_ports.SendRefusal → sockets.udp.UdpError
-  | .DoesNotFit => .Refused (.TooLarge (UScalar.cast .U32 (udpLongest sizes remote)))
-  | _ => .Refused .Arguments
-
-private theorem length_read (n : Usize) (small : n.val ≤ 65535) :
-    fictionet_interface_datagrams.length n = ok (UScalar.cast .U32 n) := by
-  unfold fictionet_interface_datagrams.length
-  have top : ¬ n > UScalar.cast .Usize core.num.U32.MAX := by
-    have : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = 4294967295 := by
-      rcases System.Platform.numBits_eq with bits | bits <;>
-        simp [UScalar.cast_val_eq, core.num.U32.MAX, UScalarTy.numBits, bits, U32.rMax]
-    scalar_tac
-  simp only [lift, Std.bind_ok, top, ↓reduceIte]
-
-theorem udpLongest_le (sizes : Usize × Usize) (remote : addresses.Address) :
-    (udpLongest sizes remote).val ≤ 65535 := by
-  have four : fictionet_layer_udp.LENGTH4_MAX.val ≤ 65535 := by rw [UdpLayerTop.length4_max_val]; decide
-  have six : fictionet_layer_udp.LENGTH6_MAX.val ≤ 65535 := UdpLayerTop.length6_max_val.le
-  cases remote <;> (unfold udpLongest; dsimp only; split <;> scalar_tac)
-
-/-- What the stack makes of a datagram UDP dropped. The only proof that unfolds `unsent_error`. -/
-theorem unsent_error_eq {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : sockets.udp.UdpSockets UM UE U P Rows Addr)
-    (why : fictionet_interface_datagrams_with_ports.SendRefusal) (remote : addresses.Address) :
-    sockets.udp.UdpSockets.unsent_error udp s why remote = ok (udpUnsentError (udpSizes s.udp) remote why) := by
-  have read := length_read _ (udpLongest_le (udpSizes s.udp) remote)
-  unfold sockets.udp.UdpSockets.unsent_error
-  cases why with
-  | DoesNotFit =>
-    cases remote <;>
-      · dsimp only [udpUnsentError, udpLongest, udpSizes] at read ⊢
-        simp only [Std.bind_ok, Std.uncurry_apply_pair]
-        split at read <;> rename_i less <;> simp only [less, ↓reduceIte, Std.bind_ok, read]
-  | _ => rfl
-
-/-- The notes the socket layer takes from the reports UDP hands up, in order, while IP takes `sizes`. -/
-def udpReportNotes (sizes : Usize × Usize) (reports : List UdpLayerSim.Ab) : List UdpNote :=
+/-- The notes the socket layer takes from the reports UDP hands up, in order. A datagram
+UDP drops itself lost its source, so its addresses do not go. -/
+def udpReportNotes (reports : List UdpLayerSim.Ab) : List UdpNote :=
   reports.flatMap fun
     | .IpResult (some slot) (.Refused why) => [(slot, udpRefusalError why)]
-    | .Unsent slot why remote => [(slot, udpUnsentError sizes remote why)]
+    | .Unsent slot _ _ => [(slot, .Refused .Arguments)]
     | _ => []
 
-theorem udpReportNotes_append (sizes : Usize × Usize) (first second : List UdpLayerSim.Ab) :
-    udpReportNotes sizes (first ++ second) = udpReportNotes sizes first ++ udpReportNotes sizes second :=
+theorem udpReportNotes_append (first second : List UdpLayerSim.Ab) :
+    udpReportNotes (first ++ second) = udpReportNotes first ++ udpReportNotes second :=
   List.flatMap_append
 
 /-- What a pull handed up. -/
@@ -116,11 +66,10 @@ local notation "UdpTakes" =>
 def udpNoted (s : UdpSet) (notes : List UdpNote) : Result UdpSet :=
   notes.foldlM (fun s note => sockets.udp.UdpSockets.note_error udp s note.1 note.2) s
 
-/-- From `s` to `s'` the socket layer took `out` as UDP's state, of the same sizes, and noted
+/-- From `s` to `s'` the socket layer took `out` as UDP's state and noted
 `reports`. Nothing else in its UDP part changed. -/
 structure UdpSetAfter (s s' : UdpSet) (out : UdpState) (reports : List UdpLayerSim.Ab) : Prop where
-  run : udpNoted udp { s with udp := out } (udpReportNotes (udpSizes out) reports) = ok s'
-  sizes : udpSizes out = udpSizes s.udp
+  run : udpNoted udp { s with udp := out } (udpReportNotes reports) = ok s'
 
 variable {udp}
 
@@ -214,10 +163,10 @@ variable {s m s' : sockets.udp.UdpSockets UM UE U P Rows Addr}
 theorem returns
     (law : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (s : UdpSet) (out : UdpState)
-    (reports : List UdpLayerSim.Ab) (sizes : udpSizes out = udpSizes s.udp) :
+    (reports : List UdpLayerSim.Ab) :
     ∃ s', UdpSetAfter udp s s' out reports :=
   let ⟨s', run⟩ := udpNoted_returns law _ _
-  ⟨s', run, sizes⟩
+  ⟨s', ⟨run⟩⟩
 
 theorem fields (after : UdpSetAfter udp s s' out reports) :
     s' = { s with udp := out, entries := s'.entries } := udpNoted_fields after.run
@@ -239,10 +188,10 @@ theorem frame {R : UdpSet → UdpSet → Prop} (refl : ∀ s, R s s) (trans : �
     exact trans (note first) (ih mid b run)
 
 /-- No report: nothing changed. -/
-theorem nil (s : UdpSet) : UdpSetAfter udp s s s.udp [] := ⟨rfl, rfl⟩
+theorem nil (s : UdpSet) : UdpSetAfter udp s s s.udp [] := ⟨rfl⟩
 
 /-- Reports that refuse no socket's datagram: only the UDP state changed. -/
-theorem unnoted (quiet : udpReportNotes (udpSizes out) reports = []) (after : UdpSetAfter udp s s' out reports) :
+theorem unnoted (quiet : udpReportNotes reports = []) (after : UdpSetAfter udp s s' out reports) :
     s' = { s with udp := out } := by
   have run := after.run
   rw [quiet] at run
@@ -250,13 +199,12 @@ theorem unnoted (quiet : udpReportNotes (udpSizes out) reports = []) (after : Ud
 
 theorem trans (first : UdpSetAfter udp s m out reports) (second : UdpSetAfter udp m s' next more) :
     UdpSetAfter udp s s' next (reports ++ more) := by
-  have sizes : udpSizes next = udpSizes out := by rw [second.sizes, first.udp_eq]
-  refine ⟨?_, sizes.trans first.sizes⟩
+  constructor
   rw [udpReportNotes_append, udpNoted_append]
-  have moved := udpNoted_other_udp (udp := udp) (udpReportNotes (udpSizes out) reports) { s with udp := out } next
+  have moved := udpNoted_other_udp (udp := udp) (udpReportNotes reports) { s with udp := out } next
   rw [first.run, Std.bind_ok] at moved
   rw [show ({ s with udp := next } : UdpSet) = { ({ s with udp := out } : UdpSet) with udp := next } from rfl,
-    sizes, moved, Std.bind_ok, ← sizes]
+    moved, Std.bind_ok]
   exact second.run
 
 end UdpSetAfter
@@ -265,7 +213,7 @@ end UdpSetAfter
 theorem pull_once_eq (s : UdpSet) (now : U64) :
     sockets.udp.UdpSockets.pull_once udp s now = (do
       let (p, out) ← (UdpTakes).pull s.udp now
-      let s' ← udpNoted udp { s with udp := out } (udpReportNotes (udpSizes out) (pulledReports p))
+      let s' ← udpNoted udp { s with udp := out } (udpReportNotes (pulledReports p))
       ok (pullAnswers p, s')) := by
   unfold sockets.udp.UdpSockets.pull_once
   change ((UdpTakes).pull s.udp now >>= _) = _
@@ -276,7 +224,7 @@ theorem pull_once_eq (s : UdpSet) (now : U64) :
       pullAnswers]
   | Up report =>
     rcases report with _ | _ | _ | _ | _ | _ | ⟨_ | slot, _ | why⟩ | _ | _ | _ <;>
-      simp only [uncurry_apply_pair, udp_error_of_eq, unsent_error_eq, pulledReports, udpReportNotes, List.flatMap_cons,
+      simp only [uncurry_apply_pair, udp_error_of_eq, pulledReports, udpReportNotes, List.flatMap_cons,
         List.flatMap_nil, List.append_nil, udpNoted_nil, udpNoted_one, Std.bind_ok, pullAnswers]
 
 theorem pull_once_of_pull
@@ -286,14 +234,14 @@ theorem pull_once_of_pull
     (pull : (UdpTakes).pull s.udp now = ok (p, out)) :
     ∃ s', sockets.udp.UdpSockets.pull_once udp s now = ok (pullAnswers p, s') ∧
       UdpSetAfter udp s s' out (pulledReports p) := by
-  obtain ⟨s', noted⟩ := UdpSetAfter.returns law s out (pulledReports p) (UdpLayerTop.udp_pull_keeps_host _ pull).sizes
+  obtain ⟨s', noted⟩ := UdpSetAfter.returns law s out (pulledReports p)
   refine ⟨s', ?_, noted⟩
   rw [pull_once_eq, pull, Std.bind_ok, uncurry_apply_pair]
   rw [noted.run, Std.bind_ok]
 
 /-- A pull that refuses no socket's datagram, with no law of the entries. -/
 theorem pull_once_unnoted (s : UdpSet) {now : U64} {p : layer.Pulled UdpLayerSim.Ab} {out : UdpState}
-    (pull : (UdpTakes).pull s.udp now = ok (p, out)) (quiet : udpReportNotes (udpSizes out) (pulledReports p) = []) :
+    (pull : (UdpTakes).pull s.udp now = ok (p, out)) (quiet : udpReportNotes (pulledReports p) = []) :
     sockets.udp.UdpSockets.pull_once udp s now = ok (pullAnswers p, { s with udp := out }) := by
   rw [pull_once_eq, pull, Std.bind_ok, uncurry_apply_pair, quiet, udpNoted_nil, Std.bind_ok]
 
@@ -305,7 +253,7 @@ theorem pull_once_inv {s s' : UdpSet} {now : U64} {had : Bool}
   obtain ⟨⟨p, out⟩, pull, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  have after : UdpSetAfter udp s _ out (pulledReports p) := ⟨noted, (UdpLayerTop.udp_pull_keeps_host _ pull).sizes⟩
+  have after : UdpSetAfter udp s _ out (pulledReports p) := ⟨noted⟩
   have same := after.udp_eq
   subst same
   exact ⟨p, pull, rfl, after⟩

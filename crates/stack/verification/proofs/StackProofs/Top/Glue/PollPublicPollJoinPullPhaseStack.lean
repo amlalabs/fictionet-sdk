@@ -31,7 +31,7 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
     PublicPollRan p before (before.withSockets next) m (PublicNoDevice before (before.withSockets next))
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
   refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
-    ⟨synced.sameTables tcp udp, .same⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
+    ⟨synced.sameTables tcp, .same⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
     (stood := .same (congrArg (·.host) tcp))
     (micros := congrArg (·.host.micros) tcp)
 

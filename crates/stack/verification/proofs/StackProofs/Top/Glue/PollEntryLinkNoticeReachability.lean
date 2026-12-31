@@ -236,15 +236,12 @@ private theorem bareIpNotices_step {c : Config}
       obtain ⟨-, hf, -⟩ := st; rw [hBare] at hf; cases hf
   | deferred _ => obtain ⟨-, _, -, _, -, rfl⟩ := st; exact { h with }
   | up _ _ =>
-    obtain ⟨pre, post, hEq, hStep⟩ := st
+    obtain ⟨post, hEq, hStep⟩ := st
     simp only [hBare, Bool.true_eq_false, false_and, ↓reduceIte] at hStep
     subst hStep
     refine { h with owedOk := fun v hv => ?_ }
     apply h.owedOk v
-    rw [hEq]
-    rcases List.mem_append.mp hv with hp | hq
-    · exact List.mem_append_left _ hp
-    · exact List.mem_append_right _ (List.mem_cons_of_mem _ hq)
+    exact hEq ▸ List.mem_cons_of_mem _ hv
   | bareIpIn _ _ => obtain ⟨-, rfl, -⟩ := st; exact h
   | bareIpOut _ => obtain ⟨-, rfl, -⟩ := st; exact h
 
@@ -301,8 +298,8 @@ theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Co
       | up _ _ =>
         simp only [linkConfigRfc, Machines.Rfc.ofSteps, _root_.Link.Calls.rfc, List.mem_singleton] at hue
         subst hue
-        obtain ⟨pre, post, hEq, -⟩ := hst.1
-        exact (hB.owedOk _ (by rw [hEq]; exact List.mem_append_right _ List.mem_cons_self)).2.1 _ rfl
+        obtain ⟨post, hEq, -⟩ := hst.1
+        exact (hB.owedOk _ (by rw [hEq]; exact List.mem_cons_self)).2.1 _ rfl
       | station se => cases se <;> simp [linkConfigRfc, Machines.Rfc.ofSteps, _root_.Link.Calls.rfc] at hue
       | bareIpIn _ out =>
         change _root_.Link.Calls.Up.parameters _ ∈ out.toList.map _root_.Link.Calls.Up.ip at hue
@@ -326,9 +323,9 @@ theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Co
       | up _ _ =>
         simp only [linkConfigRfc, Machines.Rfc.ofSteps, _root_.Link.Calls.rfc, List.mem_singleton] at hue
         subst hue
-        obtain ⟨pre, post, hEq, -⟩ := hst.1
+        obtain ⟨post, hEq, -⟩ := hst.1
         obtain ⟨hDisFalse, _, hRepEq⟩ :=
-          (hB.owedOk _ (by rw [hEq]; exact List.mem_append_right _ List.mem_cons_self)).2.2 _ rfl
+          (hB.owedOk _ (by rw [hEq]; exact List.mem_cons_self)).2.2 _ rfl
         have hGe : 1280 ≤ deviceMtu.val := by
           rw [← hMtu]
           refine Nat.le_of_not_lt fun hlt => ?_

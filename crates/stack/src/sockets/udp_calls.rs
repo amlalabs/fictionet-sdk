@@ -200,7 +200,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         to: &UdpTo,
         len: usize,
     ) -> Result<(Address, SourceCheck), UdpSendError> {
-        let limits = limits_to(stack, df_mode, &to.remote.address);
+        let limits = limits_to(stack, df_mode, &to.remote.address, len);
         let Some(row) = self.udp.rows.row(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -549,25 +549,63 @@ fn sourced<LM: LinkMemory, IM: IpMemory>(
 }
 
 /// The most data octets of a datagram to `remote` (IPv4, IPv6): what the
-/// interface sends whole, and under `Do` what the path is known to take.
+/// interface sends whole, and under `Do` what the path is known to take. When
+/// `len` octets are more than that, `remote` may still be the host itself.
 #[allow(
     clippy::inline_always,
-    reason = "a few compares in the caller's loop unless the mode is `Do`"
+    reason = "a few compares in the caller's loop unless the mode is `Do` or `len` is long"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
 fn limits_to<LM: LinkMemory, IM: IpMemory>(
     stack: &Stack<LM, IM>,
     df_mode: DfMode,
     remote: &Address,
+    len: usize,
 ) -> (usize, usize) {
     let (size4, size6) = stack.sizes();
     let limits = (
         payload_max(size4, fictionet_layer_udp::LENGTH4_MAX),
         payload_max(size6, fictionet_layer_udp::LENGTH6_MAX),
     );
-    match df_mode {
-        DfMode::Do => path_limits(stack, remote, limits),
-        DfMode::Want | DfMode::Dont => limits,
+    let most = match remote {
+        Address::V4(_) => limits.0,
+        Address::V6(_) => limits.1,
+    };
+    if (len > most) | matches!(df_mode, DfMode::Do) {
+        known_limits(stack, df_mode, remote, limits)
+    } else {
+        limits
+    }
+}
+
+/// `limits`, the most data octets of a datagram (IPv4, IPv6), or what `stack`
+/// knows of `remote`. One to the host itself crosses no link, so it is as long
+/// as the host receives; without IPv6 (`limits.1` is zero) none goes there.
+#[cold]
+#[inline(never)]
+fn known_limits<LM: LinkMemory, IM: IpMemory>(
+    stack: &Stack<LM, IM>,
+    df_mode: DfMode,
+    remote: &Address,
+    limits: (usize, usize),
+) -> (usize, usize) {
+    if !stack.turns_back_at(remote, stack.last_now()) {
+        return match df_mode {
+            DfMode::Do => path_limits(stack, remote, limits),
+            DfMode::Want | DfMode::Dont => limits,
+        };
+    }
+    let (_, size) = stack.udp_max_sizes(*remote, *remote, 0);
+    match remote {
+        Address::V4(_) => (
+            payload_max(size, fictionet_layer_udp::LENGTH4_MAX),
+            limits.1,
+        ),
+        Address::V6(_) if limits.1 == 0 => limits,
+        Address::V6(_) => (
+            limits.0,
+            payload_max(size, fictionet_layer_udp::LENGTH6_MAX),
+        ),
     }
 }
 

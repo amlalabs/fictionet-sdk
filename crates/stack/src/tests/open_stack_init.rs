@@ -197,15 +197,12 @@ fn node(last: u8, seed: u64) -> Node {
         lawful(&mut row.tx.meta);
     }
     assert_eq!(urows.len(), ucfg.sockets);
-    let (size4_max, size6_max) = stack.sizes();
     // The key of UDP's ephemeral ports, a secret of its own.
     let mut ephemeral_key = [2; 32];
     ephemeral_key[..8].copy_from_slice(&seed.rotate_left(29).to_le_bytes());
     let host = HostConfig {
         source4: stack.sources().0,
         source6: stack.sources().1,
-        size4_max,
-        size6_max,
         ephemeral_key,
     };
     let udp = Udp::new(

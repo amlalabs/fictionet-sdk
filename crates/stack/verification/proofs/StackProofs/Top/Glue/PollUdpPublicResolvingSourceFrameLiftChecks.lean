@@ -57,7 +57,8 @@ def UdpTableChecksNative (mem : memory.Memory UM U P Rows Addr) (u : UdpState) :
       (sock.bootstrap = .Acquiring → u.bootstrap.mode = .Acquiring)
 
 theorem udpTableChecks_native_iff {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {u : UdpState}
-    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses) (mode : u.bootstrap.mode = c.boot) : UdpTableChecksTrue mem c u ↔ UdpTableChecksNative mem u := by
+    (config : SimConfig mem c u.source4 u.source6 u.addresses) (mode : u.bootstrap.mode = c.boot) :
+    UdpTableChecksTrue mem c u ↔ UdpTableChecksNative mem u := by
   have one : ∀ a sc, UdpRowCheckTrue c a sc ↔ UdpRowCheckNative mem.AddressListInst (udpSourceHost u) a sc := by
     intro a sc
     unfold UdpRowCheckTrue UdpRowCheckNative UdpSourceHost.Answers udpSourceHost
@@ -112,7 +113,7 @@ def UdpSourceNative {Addr : Type} (inst : memory.AddressList Addr) (host : UdpSo
 /-- The phase of an entry gives the native reading of its check. -/
 theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {u : Udp UM U P Rows Addr}
-    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses) {e : PublicSourceEntry} (phase : e.QueuedPhase c) :
+    (config : SimConfig mem c u.source4 u.source6 u.addresses) {e : PublicSourceEntry} (phase : e.QueuedPhase c) :
     ∀ sc, e.check? = some sc → UdpSourceNative mem.AddressListInst (udpSourceHost u) e.occ sc := by
   intro sc carried
   have answers : ∀ a, UdpEffect.checkOf c.s4 c.s6 c.addrs a = .Held →

@@ -30,9 +30,8 @@ def NativeHeaderRefusal
   match rq.destination with
   | .V4 da =>
     let dst32 := core.num.U32.from_be_bytes da
-    let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
     (f = .Arguments ∧ ∀ pay : List UInt8, pay.length = rq.payload.val →
-      ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)) ∨
+      ∀ held, ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg held) ∨
     (f = .NoRoute ∧ ∃ sa, rq.source = .V4 sa ∧
       SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (core.num.U32.from_be_bytes sa) dst32 rq.tos none) ∨
     (∃ most4 : U32, f = .TooLarge most4 ∧ most4.val < rq.payload.val ∧

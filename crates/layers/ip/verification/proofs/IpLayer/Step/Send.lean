@@ -566,7 +566,8 @@ theorem want_of_header
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (now : U64)
     {rq : fictionet_interface_datagrams.IpSend U32 Unit}
     (header : ∃ o, Host.header_for mem s.host rq = ok o)
-    (inside : (∃ b, Host.takes_local mem s.host rq.destination = ok b) ∧ ∃ o, Host.header_local mem s.host rq = ok o) :
+    (inside : (∃ b, Host.takes_local mem s.host rq.destination = ok b) ∧
+      ∃ o, Ip.header_inside mem s rq = ok o) :
     ∃ wake, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq =
       ok { s with host := { s.host with want_wake := wake } } := by
   obtain ⟨o, hhf⟩ := header

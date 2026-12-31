@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- A packet's existing acceptance supplies its encoding, while the native
-configuration supplies the actual source, source check and current fit. -/
+configuration supplies the actual source and source check. -/
 theorem RetainedSendOf.current_ordinary_acceptance
     {cfg : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {packet : Udp.Host.PendingSend}
@@ -17,8 +17,7 @@ theorem RetainedSendOf.current_ordinary_acceptance
     (nonzero : (toAddress m.local).zero = false)
     (localAddress : toAddress m.local ∈ hostAddressesOf cfg)
     (source : Udp.Host.sendSource (sendFactsOf cfg ports boots packet.request) packet.request =
-      some (toAddress m.local))
-    (fits : Udp.Host.SendFits (sendFactsOf cfg ports boots packet.request) packet.request) :
+      some (toAddress m.local)) :
     packet.ended = false ∧ ∃ out,
       Udp.Host.SendAllowed (sendFactsOf cfg ports boots packet.request)
         packet.request (.sent out packet.reportedSource) := by
@@ -29,7 +28,7 @@ theorem RetainedSendOf.current_ordinary_acceptance
       cases zero
     · exact ⟨group, fresh⟩
   obtain ⟨out, allowed, _⟩ :=
-    current_rfc_replay_ordinaryCurrent_send accepted sameWire nonzero group fresh localAddress source rfl fits
+    current_rfc_replay_ordinaryCurrent_send accepted sameWire nonzero group fresh localAddress source rfl queued.sendFits
   exact ⟨fresh, out, by rw [show packet.reportedSource = some (toAddress m.local) from queued.reported]; exact allowed⟩
 
 end StackGlue.Poll

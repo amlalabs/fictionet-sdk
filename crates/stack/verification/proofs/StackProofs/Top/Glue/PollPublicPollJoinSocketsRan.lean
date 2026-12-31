@@ -100,7 +100,7 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
       (model.tcpEvents ++ items)) :
     PublicPollAt p (before.withTcp next)
       { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items } := by
-  refine at_.of_same_link rfl rfl rfl { at_.lower with } ?_ ?_ ?_ (at_.synced.imp_left fun synced => ⟨mtu, synced.2⟩)
+  refine at_.of_same_link rfl rfl rfl { at_.lower with } ?_ ?_ ?_ (.inl mtu)
   · change TcpLeftRel _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
     rw [tcpAtMtu_self mtu]; exact live
   · have udp := at_.udp.withTcp next

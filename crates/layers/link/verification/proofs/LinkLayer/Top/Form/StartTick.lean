@@ -192,7 +192,7 @@ private theorem calls_untimed {c : _root_.Link.Calls.Config} {q q' : _root_.Link
     rw [nd] at held
     simp [_root_.Link.Calls.State.initial] at held
   | up _ _ =>
-    obtain ⟨_, _, held, -⟩ := step
+    obtain ⟨_, held, -⟩ := step
     rw [nd] at held
     simp [_root_.Link.Calls.State.initial] at held
   | collectDest d =>

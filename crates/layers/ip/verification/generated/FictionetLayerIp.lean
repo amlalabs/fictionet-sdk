@@ -194,6 +194,7 @@ public import FictionetLayerIp.Groups.routes_default6_loop
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
+public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6_at
 public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_sends_from6
@@ -304,15 +305,18 @@ public import FictionetLayerIp.Groups.Host_identification_lifetime
 public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerIp.Groups.Host_header4
+public import FictionetLayerIp.Groups.Host_header4_out
 public import FictionetLayerIp.Groups.Host_header_any_ip4
 public import FictionetLayerIp.Groups.Host_routed_here4
 public import FictionetLayerIp.Groups.Host_on_prefix6_loop
+public import FictionetLayerIp.Groups.Host_takes_local_at
 public import FictionetLayerIp.Groups.Host_takes_local
 public import FictionetLayerIp.Groups.Host_decide_header
 public import FictionetLayerIp.Groups.Host_header_for
 public import FictionetLayerIp.Groups.Host_header_local
 public import FictionetLayerIp.Groups.wrap6
 public import FictionetLayerIp.Groups.Host_wrap
+public import FictionetLayerIp.Groups.Host_wrap_inside
 public import FictionetLayerIp.Groups.Host_emit_icmp_at
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_send
@@ -403,6 +407,7 @@ public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
+public import FictionetLayerIp.Groups.Ip_header_inside
 public import FictionetLayerIp.Groups.Ip_apply6
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIp.Groups.Ip_deprecate6_loop

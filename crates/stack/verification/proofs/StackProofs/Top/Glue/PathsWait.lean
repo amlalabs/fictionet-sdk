@@ -174,11 +174,11 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       (later : (ipTakes p.ip).LayerInst.header s.ifaceState.stack.ip header.requested = ok (.Later, ip))
       (deferred : (tcpLayer tcpMem).deferred host s.ifaceState.stack.last_now = ok last) :
       TcpTop.PutOffOnly tcpMem t.val (WaitsNow after.ifaceState.stack t) last := by
+    obtain rfl := (IpLayerTop.header_ready.mp later).2
     obtain ⟨_, _, _, offers, asks⟩ := offered prepare
     refine TcpTop.PutOffOnly.deferred laws (prepared prepare) offers (fun at_ => ?_) deferred
-    obtain ⟨headed, rfl⟩ := IpLayerTop.header_ready.mp later
     exact fresh at_ ((SegmentWaits.no_hop turn.ready.lowerAt routes asks later (.inl nofun) nofun nofun).untold untold)
-      (still asks (.inr (turn.ready.lowerAt.foreign_source asks (.inl (IpLayerTop.header_local_later headed))))
+      (still asks (.inr (turn.ready.lowerAt.foreign_source asks (.inl ⟨_, later⟩)))
         fun owed is => ⟨_, asks.reset owed is, .inl later⟩)
   have unsent {header host why last}
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
@@ -252,9 +252,9 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       cases after
       cases unheaded with
       | waits prepare headed _ _ deferred =>
-        exact ip_later prepare (turn.ready.lowerAt.header_of_local headed) deferred
+        exact ip_later prepare (turn.ready.lowerAt.header_of_inside headed) deferred
       | refused prepare never home refused =>
-        obtain rfl | long := IpLayerTop.header_local_never never
+        obtain rfl | long := IpLayerTop.header_inside_never never
         · obtain ⟨_, _, _, offers, asks⟩ := offered prepare
           have foreign := turn.ready.lowerAt.foreign_source asks (.inr ⟨home, never⟩)
           refine TcpTop.PutOffOnly.unsent laws (prepared prepare) offers (why := .Arguments) (fun _ at_ row => ?_) refused

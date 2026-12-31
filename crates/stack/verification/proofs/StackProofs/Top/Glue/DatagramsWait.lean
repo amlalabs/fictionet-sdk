@@ -279,7 +279,7 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
       cases after
       cases unheaded with
       | waits prepare headed _ _ deferred =>
-        exact ip_later prepare (turn.ready.lowerAt.header_of_local headed) deferred rfl
+        exact ip_later prepare (turn.ready.lowerAt.header_of_inside headed) deferred rfl
       | refused prepare _ _ unsent => exact wrote rfl (refused prepare unsent)
     | ipWait _ _ _ _ udpOffer ipHeader _ udpDeferred _ _ _ _ socketsWrite =>
       exact ip_later udpOffer ipHeader udpDeferred socketsWrite

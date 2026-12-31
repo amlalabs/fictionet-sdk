@@ -11,7 +11,7 @@ initial configuration `udpNewCfg` and RFC host facts `udpNewFacts` are fixed by
 * `udp_new_made`: every field of the configuration (`addrs` reading as the arena
   addresses with `any_ip = false` and no group addresses, `s6`, `s4` matching
   both `source4_of` and the first nonzero IPv4 address when `host.source4 = 0`,
-  `z4`, `z6`, `ephemeralKey`, `boot`), `CfgOk`,
+  `ephemeralKey`, `boot`), `CfgOk`,
   `LayerFactsOf`, and the constructed layer's fields.
 * `udp_new_rows`: under `RowsLawful`, the constructed layer keeps the arena's
   row count.
@@ -43,8 +43,6 @@ noncomputable def udpNewCfg (host : memory.HostConfig) (arenas : memory.Arenas X
     UdpLayerSim.Cfg :=
   { s4 := udpNewSource4 mem host arenas
     s6 := host.source6
-    z4 := host.size4_max
-    z6 := host.size6_max
     ephemeralKey := host.ephemeral_key
     addrs := udpNewAddrs mem arenas
     boot := s.bootstrap.mode }
@@ -55,7 +53,7 @@ noncomputable def udpNewFacts (host : memory.HostConfig) (arenas : memory.Arenas
   let v4 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) []
   let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
   Udp.Host.udpLayerFacts (udpNewSource4 mem host arenas) host.source6 v4 v6
-    host.size4_max host.size6_max host.ephemeral_key (socketsMade mem arenas.rows) ephemeral_draw
+    host.ephemeral_key (socketsMade mem arenas.rows) ephemeral_draw
 
 /-- Every configuration, address, field, and RFC-fact consequence of `Udp.new` succeeding. -/
 structure UdpNewMade (config : memory.Config) (host : memory.HostConfig)
@@ -78,8 +76,6 @@ structure UdpNewMade (config : memory.Config) (host : memory.HostConfig)
   IPv4 address in the arena (matching `source4_of` because no arena address is a group address). -/
   s4 : c.s4 = (if host.source4 ≠ 0#u32 then host.source4
     else (c.addrs.v4.val.find? (· ≠ 0#u32)).getD 0#u32)
-  /-- The first-hop IPv4 and IPv6 maximum send sizes are the configured ones. -/
-  sizes : c.z4 = host.size4_max ∧ c.z6 = host.size6_max
   /-- The ephemeral-port key is the configured one. -/
   ephemeralKey : c.ephemeralKey = host.ephemeral_key
   /-- The bootstrap capability is the memory's configured mode. -/
@@ -96,10 +92,6 @@ structure UdpNewMade (config : memory.Config) (host : memory.HostConfig)
   layerSource4 : s.source4 = c.s4
   /-- The constructed layer's IPv6 source matches `host.source6`. -/
   layerSource6 : s.source6 = host.source6
-  /-- The constructed layer's IPv4 maximum send size matches `host.size4_max`. -/
-  layerSize4Max : s.size4_max = host.size4_max
-  /-- The constructed layer's IPv6 maximum send size matches `host.size6_max`. -/
-  layerSize6Max : s.size6_max = host.size6_max
   /-- The constructed layer's ephemeral key matches `host.ephemeral_key`. -/
   layerEphemeralKey : s.ephemeral_key = host.ephemeral_key
   /-- The constructed layer starts with zero ephemeral draws. -/
@@ -189,9 +181,7 @@ theorem udp_new_made
     · exact h
     · rw [hbgv.1 x hx, Result.ok.injEq] at h; cases h
   have hCfgEq : udpNewCfg mem host arenas s =
-      { s4 := i4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
-        ephemeralKey := host.ephemeral_key,
-        addrs := ad, boot := b } := by
+      { s4 := i4, s6 := host.source6, ephemeralKey := host.ephemeral_key, addrs := ad, boot := b } := by
     unfold udpNewCfg
     rw [hs4Eq, hAddrsEq, hBootEq]
   have hCfgOk : UdpLayerSim.CfgOk (udpNewCfg mem host arenas s) := by
@@ -228,7 +218,6 @@ theorem udp_new_made
       s4 := by
         rw [hCfgEq]
         exact source4Of_eq_find_ne_zero host.source4 ad takes.no_group
-      sizes := ⟨rfl, rfl⟩
       ephemeralKey := rfl
       boot := by show mem.BOOTSTRAP = ok s.bootstrap.mode; rw [hBootEq]; exact takes.mode
       cfgOk := hCfgOk
@@ -237,8 +226,6 @@ theorem udp_new_made
       layerAddresses := by rw [state.fields]
       layerSource4 := by show s.source4 = udpNewSource4 mem host arenas; rw [state.fields, hs4Eq]
       layerSource6 := by rw [state.fields]
-      layerSize4Max := by rw [state.fields]
-      layerSize6Max := by rw [state.fields]
       layerEphemeralKey := by rw [state.fields]
       layerEphemeralBinds := by rw [state.fields]
       layerBootstrap := rfl
@@ -267,8 +254,6 @@ theorem udp_new_made_of_fields
     (hLayerFacts : LayerFactsOf c₀ facts₀)
     (hSource4 : s.source4 = c₀.s4)
     (hSource6 : s.source6 = c₀.s6)
-    (hSize4 : s.size4_max = c₀.z4)
-    (hSize6 : s.size6_max = c₀.z6)
     (hAddrs : UdpEffect.ReadsAs mem.AddressListInst s.addresses c₀.addrs)
     (hKey : s.ephemeral_key = c₀.ephemeralKey)
     (hBoot : s.bootstrap.mode = c₀.boot) :
@@ -279,12 +264,10 @@ theorem udp_new_made_of_fields
     exact readsAs_det hAddrs made.addrs
   have hCfgEq : c₀ = udpNewCfg mem host arenas s := by
     cases c₀
-    simp only [udpNewCfg] at hSource4 hSource6 hSize4 hSize6 hKey hBoot hAddrsEq ⊢
+    simp only [udpNewCfg] at hSource4 hSource6 hKey hBoot hAddrsEq ⊢
     congr
     · exact hSource4.symm.trans made.layerSource4
     · exact hSource6.symm.trans made.layerSource6
-    · exact hSize4.symm.trans made.layerSize4Max
-    · exact hSize6.symm.trans made.layerSize6Max
     · exact hKey.symm.trans made.layerEphemeralKey
     · exact hBoot.symm.trans made.layerBootstrap
   subst hCfgEq

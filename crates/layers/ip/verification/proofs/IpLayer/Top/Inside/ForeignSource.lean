@@ -17,6 +17,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- An IPv6 address that the host neither holds nor takes in by its any-IP rule is foreign. -/
 private theorem IpAdmissionReads.foreign6 {view : IpAdmissionView} (reads : IpAdmissionReads mem host view)
@@ -27,22 +28,17 @@ private theorem IpAdmissionReads.foreign6 {view : IpAdmissionView} (reads : IpAd
     Library.ok_inj ((reads.takes6_run _).symm.trans takes), Bool.and_false, Bool.or_false]
 
 /-- The source of a send that waits inside the host is no address of the host. -/
-theorem IpAdmissionReads.later_source {view : IpAdmissionView} (reads : IpAdmissionReads mem host view)
-    (waits : Host.header_local mem host rq = ok .Later) : Host.takes_local mem host rq.source = ok false := by
-  cases (header_local_effect ..).mp waits with
+theorem IpAdmissionReads.later_source {view : IpAdmissionView} (reads : IpAdmissionReads mem s.host view)
+    (waits : Ip.header_inside mem s rq = ok .Later) : Host.takes_local mem s.host rq.source = ok false := by
+  obtain ⟨_, -, waits⟩ := (header_inside_effect ..).mp waits
+  cases waits with
   | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route =>
     cases route with
-    | routed _ _ _ made =>
-      obtain ⟨_, _, made⟩ := header4_run mem made
-      cases (header_to_effect _ _ _ _ _).mp made
+    | routed _ _ _ made => cases (header_to_effect _ _ _ _ _).mp made
   | anyIp _ _ _ _ _ _ no => cases Library.ok_inj no
   | v6 _ _ made => cases (header_to_effect _ _ _ _ _).mp made
   | v6Refused _ found =>
     cases found with
-    | passed _ _ fits =>
-      rw [finish_hop6_eq] at fits
-      obtain ⟨_, _, fits⟩ := Library.bind_ok_inv fits
-      split at fits <;> cases Library.ok_inj fits
     | refused check =>
       cases (check_send6_effect ..).mp check with
       | checked source _ _ _ _ _ _ pick =>
@@ -52,11 +48,12 @@ theorem IpAdmissionReads.later_source {view : IpAdmissionView} (reads : IpAdmiss
           | later holds takes _ => exact source ▸ reads.foreign6 holds takes
 
 /-- **No send from a foreign source gets a header inside the host.** Only an initializing host's datagram of UDP has none. -/
-theorem foreign_no_header (foreign : Host.takes_local mem host rq.source = ok false) (other : rq.protocol ≠ UDP)
+theorem foreign_no_header (foreign : Host.takes_local mem s.host rq.source = ok false) (other : rq.protocol ≠ UDP)
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)} :
-    Host.header_local mem host rq ≠ ok (.Now head) := by
+    Ip.header_inside mem s rq ≠ ok (.Now head) := by
   intro run
-  cases (header_local_effect ..).mp run with
+  obtain ⟨_, -, run⟩ := (header_inside_effect ..).mp run
+  cases run with
   | unspecified _ _ _ _ _ asked =>
     rw [initialization4_eq] at asked
     simp [initializing4, other] at asked
@@ -66,9 +63,8 @@ theorem foreign_no_header (foreign : Host.takes_local mem host rq.source = ok fa
   | v6Refused _ found =>
     cases found with
     | refused check => rcases check_send6_refuses check with no | no <;> cases no
-    | passed _ own => cases Library.ok_inj (foreign.symm.trans own)
 
-variable {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
+variable {c₀ : Config} {h : Hosted} {st : IpEvolvedState}
 
 private theorem top_octet6 {address top : U128} (read : address >>> 120#i32 = ok top) : top.val = address.val / 2 ^ 120 := by
   obtain ⟨_, run, value⟩ := Library.ok_of_spec (show address >>> 120#i32 ⦃ r => r.val = address.val / 2 ^ 120 ⦄ by
@@ -79,7 +75,7 @@ private theorem top_octet6 {address top : U128} (read : address >>> 120#i32 = ok
 /-- **IP refuses a segment to an address of the host for its addresses** only when its source is foreign. -/
 theorem RoutedAt.refused_source (at_ : RoutedAt mem c₀ h s st) (self : st.ToSelf c₀ s.host.now.val (addrOf rq.destination))
     (family : (∃ a, rq.source = .V4 a) ↔ ∃ a, rq.destination = .V4 a) (lives : rq.hop_limit ≠ some 0#u8)
-    (plain : ¬ extensionProtocol6 rq.protocol) (refused : Host.header_local mem s.host rq = ok (.Never .Arguments)) :
+    (plain : ¬ extensionProtocol6 rq.protocol) (refused : Ip.header_inside mem s rq = ok (.Never .Arguments)) :
     Host.takes_local mem s.host rq.source = ok false := by
   obtain ⟨own, ran, same⟩ := at_.takes_itself rq.source
   cases own with
@@ -97,7 +93,8 @@ theorem RoutedAt.refused_source (at_ : RoutedAt mem c₀ h s st) (self : st.ToSe
       fictionet_interface_datagrams.SendRefusal}
       (header : (∃ header, answer = .Now header) ∨ ∃ most, answer = .Never (.TooLarge most)) : answer ≠ .Never .Arguments := by
     rintro rfl; rcases header with ⟨_, no⟩ | ⟨_, no⟩ <;> cases no
-  cases (header_local_effect ..).mp refused with
+  obtain ⟨_, -, refused⟩ := (header_inside_effect ..).mp refused
+  cases refused with
   | mixed to_ source => obtain ⟨_, is⟩ := family.mpr ⟨_, to_⟩; cases source.symm.trans is
   | zeroTtl _ _ zero =>
     have positive := at_.inv.cfgOk.hop_limit_pos
@@ -113,28 +110,19 @@ theorem RoutedAt.refused_source (at_ : RoutedAt mem c₀ h s st) (self : st.ToSe
   | anyIp _ _ _ _ _ _ no => cases Library.ok_inj no
   | unspecified to_ _ _ _ _ _ route | held to_ _ _ _ _ _ route =>
     cases route with
-    | routed _ _ _ header => exact made (header4_hop header) rfl
+    | routed _ _ _ header => exact made (header_to_hop header) rfl
     | badDestination top bad =>
       rw [to_] at self
       exact bad.elim (fun zero => (whole4 self).1 ((top_octet4 top).symm.trans (congrArg UScalar.val zero)))
         fun loop => (whole4 self).2 ((top_octet4 top).symm.trans (congrArg UScalar.val loop))
   | v6 _ found header =>
-    cases found with
-    | passed _ _ fits =>
-      rw [finish_hop6_eq] at fits
-      obtain ⟨_, -, fits⟩ := Library.bind_ok_inv fits
-      split at fits <;> cases Library.ok_inj fits
-      exact made (header_to_hop header) rfl
+    cases found with | passed => exact made (header_to_hop header) rfl
   | v6Refused to_ found =>
     rw [to_] at self
     have good := whole6 self
     simp only [unicastSource6, Bool.and_eq_true, bne_iff_ne] at good
     cases found with
     | foreign _ foreign => cases Library.ok_inj (ran.symm.trans foreign)
-    | passed _ _ fits =>
-      rw [finish_hop6_eq] at fits
-      obtain ⟨_, -, fits⟩ := Library.bind_ok_inv fits
-      split at fits <;> cases Library.ok_inj fits
     | refused check =>
       cases (check_send6_effect ..).mp check with
       | v4Source source => obtain ⟨_, is⟩ := family.mp ⟨_, source⟩; cases to_.symm.trans is

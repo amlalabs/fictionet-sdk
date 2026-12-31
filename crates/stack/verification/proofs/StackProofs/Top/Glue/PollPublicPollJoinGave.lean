@@ -66,13 +66,14 @@ theorem PublicUdpAt.then {m : PublicModel p} {unit : PublicTransportUnit} {tcpLo
     (then_ : PublicUdpAt (m.gave unit ipLog tcpLog tcp udp accepted ends) next items' udp' log' accepted' ends' owing' q' tagged') :
     PublicUdpAt m next (items ++ items') udp' (log ++ log') accepted' (ends ++ ends') owing' q' tagged' where
   run := by
-    obtain ⟨more, ran, written⟩ := then_.run
-    exact first.run.more ran written
+    obtain ⟨_, ran⟩ := then_.run
+    exact first.run.more ran
   logged := by rw [then_.logged, first.logged, List.append_assoc]
   quiet := by rw [PublicUdpLog.sends_append, first.quiet, then_.quiet]; rfl
   crossing := first.crossing.append (by rw [← PublicUdpLog.sends_append, ← first.logged]; exact then_.crossing)
   ledger := by rw [← List.append_assoc]; exact then_.ledger
   owing := then_.owing
+  told := by rw [← List.append_assoc]; exact then_.told
   read := (first.read.kept (more := log'.sends) (by
     rw [then_.aligned.sends, first.aligned.sends, then_.logged, PublicUdpLog.sends_append])).append then_.read
   lookups := then_.lookups
@@ -99,9 +100,8 @@ theorem tcpSince : PublicTcpSince (m.gave unit ipLog tcpLog tcp udp accepted end
 /-- Nothing has passed at UDP since. -/
 theorem udpSince : PublicUdpSince (m.gave unit ipLog tcpLog tcp udp accepted ends) mid.udp.udp [] := by
   obtain ⟨owing, q, tagged, at_⟩ := gave.udpSide
-  exact ⟨⟨udp, [], accepted, [], owing, q, tagged, ⟨[], by simp, .none rfl⟩, by simp, rfl, .nil, by simpa using at_.ledger,
-      at_.owing, .nil,
-    at_.lookups, at_.state, at_.aligned, .refl _, fun _ h => nomatch h⟩, .nil⟩
+  exact ⟨⟨udp, [], accepted, [], owing, q, tagged, ⟨[], by simp⟩, by simp, rfl, .nil, by simpa using at_.ledger,
+    by simpa using at_.told, at_.owing, .nil, at_.lookups, at_.state, at_.aligned, .refl _, fun _ h => nomatch h⟩, .nil⟩
 
 end PublicGave
 
@@ -152,7 +152,7 @@ theorem PublicGave.stands {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.
     (stands : done.Stands (m.gave unit ipLog tcpLog tcp udp accepted ends) mid.tcp.host T after) (unasked : NoUnitAbove done.ip) :
     ∃ ordinary, (done.after unit ipLog tcpLog tcp items ordinary log ends).Stands m host T after := by
   obtain ⟨owing, q, tagged, at_⟩ := gave.udpSide
-  obtain ⟨ordinary, ran, _⟩ := id at_.run
+  obtain ⟨ordinary, ran⟩ := id at_.run
   obtain ⟨_, _, _, then_⟩ := stands.udp
   have noDown := stands.none_asked unasked
   have link := stands.link

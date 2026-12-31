@@ -165,12 +165,6 @@ pub struct HostConfig {
     pub source4: u32,
     /// The interface's IPv6 source address (`0` when unconfigured).
     pub source6: u128,
-    /// The largest IPv4 UDP datagram (header included) IP sends whole without
-    /// fragmentation (`MMS_S`, RFC 1122 section 3.3.3).
-    pub size4_max: usize,
-    /// The largest IPv6 UDP datagram (header included) IP sends whole without
-    /// fragmentation (`MMS_S`, RFC 1122 section 3.3.3).
-    pub size6_max: usize,
     /// The key of the RFC 6056 ephemeral ports' keystream, from their own
     /// entropy source (`fictionet_core::UdpPortSource`), read by nothing
     /// else.
@@ -178,12 +172,10 @@ pub struct HostConfig {
 }
 
 impl HostConfig {
-    /// An unconfigured host with no addresses or send limits yet.
+    /// An unconfigured host with no addresses yet.
     pub const ZERO: Self = Self {
         source4: 0,
         source6: 0,
-        size4_max: 0,
-        size6_max: 0,
         ephemeral_key: [0; 32],
     };
 }

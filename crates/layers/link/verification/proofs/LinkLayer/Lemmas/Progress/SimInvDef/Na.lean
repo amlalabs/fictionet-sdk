@@ -60,7 +60,7 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   · obtain ⟨router, allowed⟩ := q.nd.exists_defaultRouter si.places_agree
     by_cases same : router = q.nd.routerTold
     · have step : _root_.Link.Calls.Step c q (.up u router) popped := by
-        refine ⟨[], rest, hu, ?_⟩
+        refine ⟨rest, hu, ?_⟩
         simp only [ite_eq_left full, ite_eq_left same]
         exact ⟨allowed, rfl⟩
       exact ⟨_, popped, runs_single_step step, by simp, rest, _, rfl, rfl⟩
@@ -68,7 +68,7 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       let queued := { popped with nd := { popped.nd with owedUp := rest ++ [report], routerTold := router } }
       have room : ¬ q.nd.owedUp.length ≤ rest.length := by rw [hu]; simp
       have first : _root_.Link.Calls.Step c q (.up u router) queued := by
-        refine ⟨[], rest, hu, ?_⟩
+        refine ⟨rest, hu, ?_⟩
         rw [ite_eq_left full, ite_eq_right same]
         refine ⟨allowed, ?_⟩
         simp [queued, popped, report, _root_.Link.Calls.NdState.tell, full.2, room]
@@ -78,7 +78,7 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         | cons next rest => exact ⟨next, rest ++ [report], rfl⟩
       let final := { popped with nd := { popped.nd with owedUp := queue, routerTold := router } }
       have second : _root_.Link.Calls.Step c queued (.up next router) final := by
-        refine ⟨[], queue, head, ?_⟩
+        refine ⟨queue, head, ?_⟩
         split
         · exact ⟨allowed, by simp [queued, final, popped]⟩
         · simp [queued, final, popped]
@@ -94,9 +94,8 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       · obtain rfl := List.mem_singleton.mp he
         exact ⟨next, router, rfl⟩
   · have step : _root_.Link.Calls.Step c q (.up u) popped := by
-      refine ⟨[], rest, hu, ?_⟩
+      refine ⟨rest, hu, ?_⟩
       rw [ite_eq_right full]
-      rfl
     exact ⟨_, popped, runs_single_step step, by simp, rest, _, rfl, rfl⟩
 
 /-- What `sim_step_na` gives about `es`, `q'`. -/

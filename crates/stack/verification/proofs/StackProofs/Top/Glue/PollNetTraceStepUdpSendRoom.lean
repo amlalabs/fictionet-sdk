@@ -41,9 +41,9 @@ theorem UdpSendRoomCall.report_slot {UM UE U P Rows Addr : Type} {udp : sockets.
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpCallKept before after := by
   cases call with
-  | invalidHandle | noRow => exact ⟨rfl, rfl, rfl⟩
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl, rfl⟩
-  | room _ _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl⟩
+  | invalidHandle | noRow => exact ⟨rfl, rfl⟩
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl⟩
+  | room _ _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl⟩
 
 /-- `udpSendRoom` moves a reached state to a reached state. -/
 theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}

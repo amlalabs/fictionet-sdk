@@ -90,9 +90,8 @@ private theorem sendAllowed_transfer_same_source {fAccept fNow : Udp.Host.SendFa
   rw [hCtx, hSp, hDp, hDat]; exact hEnc
 
 /-- Current RFC replay for a revoked/ended bootstrap send (`bootstrapRevoked`):
-fitting sends replay via `refuseEv ... .sourceNotLocal` (`failEnded` when
-`t.ended = true`, `failSend` when `t.ended = false ∧ fNow.bootstrap = false`),
-and non-fitting sends replay via `refuseEv ... .doesNotFit`. -/
+it replays via `refuseEv ... .sourceNotLocal` (`failEnded` when
+`t.ended = true`, `failSend` when `t.ended = false ∧ fNow.bootstrap = false`). -/
 theorem current_rfc_replay_bootstrapRevoked_refuse
     {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
     (hRep : t.source = some src) (hReq : t.req.source = some src)
@@ -100,12 +99,7 @@ theorem current_rfc_replay_bootstrapRevoked_refuse
     Udp.Host.RefusalAllowed (heldFacts fNow t.ended) t.req .sourceNotLocal ∧
     (∀ (q : Udp.Host.Run) (pre post : List Udp.Host.Taken), q.sending = pre ++ t :: post →
       Udp.Host.RunStep (Message := Msg) q (refuseEv fNow t.req (some src) t.ended .sourceNotLocal)
-        { q with sending := pre ++ post }) ∧
-    (¬ Udp.Host.SendFits fNow t.req →
-      Udp.Host.RefusalAllowed (heldFacts fNow t.ended) t.req .doesNotFit ∧
-      ∀ (q : Udp.Host.Run) (pre post : List Udp.Host.Taken), q.sending = pre ++ t :: post →
-        Udp.Host.RunStep (Message := Msg) q (refuseEv fNow t.req (some src) t.ended .doesNotFit)
-          { q with sending := pre ++ post }) := by
+        { q with sending := pre ++ post }) := by
   have hBootOff : (heldFacts fNow t.ended).bootstrap = false := by
     rcases hRevoked with hE | hB
     · simp [heldFacts, hE]
@@ -116,10 +110,7 @@ theorem current_rfc_replay_bootstrapRevoked_refuse
     · rw [hZero] at hz; cases hz
     · simp [Udp.Host.InitializationSend, hBootOff] at hi
   have htEq : t = ⟨t.req, some src, t.slot, t.ended⟩ := by cases t; dsimp only at hRep; rw [hRep]
-  refine ⟨hRef, fun q pre post hSplit => ?_, fun hUnfit => ⟨?_, fun q pre post hSplit => ?_⟩⟩
-  · rw [htEq] at hSplit; exact refuseEv_step hSplit hRef
-  · cases t.ended <;> exact hUnfit
-  · rw [htEq] at hSplit; exact refuseEv_step hSplit (by cases t.ended <;> exact hUnfit)
+  exact ⟨hRef, fun q pre post hSplit => by rw [htEq] at hSplit; exact refuseEv_step hSplit hRef⟩
 
 /-- Current RFC replay for an ordinary send whose historical source is still
 held and matches `sendSource fNow t.req` (`ordinaryCurrent`). -/
@@ -149,25 +140,11 @@ theorem current_rfc_replay_ordinaryCurrent_send
   rw [htEq] at hSplit
   exact Udp.Host.runStep_send_iff.mpr ⟨⟨pre, t.slot, post, hSplit, rfl⟩, ⟨hAllowed, rfl⟩, rfl, rfl, rfl⟩
 
-/-- Across every source status, a genuine size failure `¬ SendFits fNow t.req`
-replays as `.doesNotFit` in current `RfcFormUdp` without inferring size failure
-from loss of source ownership. -/
-theorem current_rfc_replay_unfit_doesNotFit {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken}
-    (hUnfit : ¬ Udp.Host.SendFits fNow t.req) :
-    Udp.Host.RefusalAllowed (heldFacts fNow t.ended) t.req .doesNotFit ∧
-    ∀ (q : Udp.Host.Run) (pre post : List Udp.Host.Taken), q.sending = pre ++ t :: post →
-      Udp.Host.RunStep (Message := Msg) q (refuseEv fNow t.req t.source t.ended .doesNotFit)
-        { q with sending := pre ++ post } := by
-  have hRef : Udp.Host.RefusalAllowed (heldFacts fNow t.ended) t.req .doesNotFit := by
-    cases t.ended <;> exact hUnfit
-  exact ⟨hRef, fun q pre post hSplit => refuseEv_step hSplit hRef⟩
-
 end ExistingRfcContinuations
 
 #print axioms AcceptedSendWitness.of_sendAllowed
 #print axioms sameWireSendFacts_of_sendFactsOf
 #print axioms current_rfc_replay_bootstrapRevoked_refuse
 #print axioms current_rfc_replay_ordinaryCurrent_send
-#print axioms current_rfc_replay_unfit_doesNotFit
 
 end StackGlue.Poll

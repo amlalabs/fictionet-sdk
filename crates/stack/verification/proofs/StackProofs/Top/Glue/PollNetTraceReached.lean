@@ -6,10 +6,15 @@ import StackProofs.Top.Glue.PollAppliedHeld
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollNetTraceLeftOnly
 import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
-import StackProofs.Top.Glue.PollUdpSizesWritten
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
+import StackProofs.Top.Glue.PollStackSizesCopied
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
+import StackProofs.Top.Glue.SocketUdpNotes
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
+import StackProofs.Top.Glue.PollNetTraceUdpTold
 import StackProofs.Top.Glue.PollNetTraceUdpRooms
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 import StackProofs.Top.Glue.PollBuilderOrderInit
@@ -101,7 +106,8 @@ structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : Public
       m.udpRows sockets.udp.udp m.udp.ordinary m.udp.log.model q tagged m.udp.entries m.udp.refusal ∧
     PublicUdpOrdinalAlignment m.accepted m.udp tagged
   ledger : ∃ owing, UdpLedger m.accepted m.ended owing ∧
-    UdpOrdinaryOwing sockets.udp.udp m.accepted m.udp.refusal owing
+    UdpOrdinaryOwing sockets.udp.udp m.accepted m.udp.refusal owing ∧
+    UdpTooLongTold sockets.udp.udp m.accepted m.udp.log m.ended owing
   /-- A room `send_room` gave stands on a bound row, to ends that a send may have. -/
   rooms : UdpRoomsMade p.udp sockets.udp
   /-- The datagrams wait in the order they were accepted. -/
@@ -129,27 +135,24 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed ∧
     StackAccept.SidesAnswered H m.tcpEvents crossed
 
-/-- The transports hold what the interface's MTU gives: TCP the device MTU, and UDP the payload sizes. The first sync
-gives both, and nothing takes them away. -/
+/-- TCP holds the interface's device MTU. The first sync gives it, and nothing takes it away. -/
 def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
-  state.sockets.tcp.host.device_mtu = m.base.mtu ∧ PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)
+  state.sockets.tcp.host.device_mtu = m.base.mtu
 
 theorem PublicSynced.withTcp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.TcpTable}
     (kept : next.host.device_mtu = state.sockets.tcp.host.device_mtu) : PublicSynced p (state.withTcp next) m :=
-  ⟨kept.trans synced.1, synced.2⟩
+  kept.trans synced
 
-theorem PublicSynced.withUdp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.UdpTable}
-    (kept : udpSizes next.udp = udpSizes state.sockets.udp.udp) : PublicSynced p (state.withUdp next) m := by
-  refine ⟨synced.1, ?_⟩
-  change PayloadsAt _ (udpSizes next.udp)
-  rw [kept]; exact synced.2
+/-- A call of the program leaves UDP's report slot. -/
+abbrev UdpCallKept {UM UE U P Rows Addr : Type} (before after : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop :=
+  after.udp.send_error = before.udp.send_error ∧ after.udp.send_error_at = before.udp.send_error_at
 
 structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
   lower : PublicLowerReached p state.ifaceState m
   tcp : PublicTcpReached p state.sockets.tcp m
   udp : PublicUdpReached p state.sockets m
   crossed : PublicCrossed p m
-  /-- The transports hold what the interface's MTU gives, or the sockets have never synced with the
+  /-- TCP holds the interface's device MTU, or the sockets have never synced with the
   interface. Then the next poll syncs them first. -/
   synced : PublicSynced p state m ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
   /-- Every frame Link was given and left alone is a control frame left while Link's rules were not finished. -/

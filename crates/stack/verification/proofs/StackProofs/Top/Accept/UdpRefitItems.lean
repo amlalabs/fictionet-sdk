@@ -54,8 +54,8 @@ theorem permittedAt_append_refits (slot : Usize) (log : List UdpEv) {more : List
     | cons b tail' => exact single call answer tail' is (by rw [(List.cons.inj was).1])
   | case3 => exact (calls_none refits).2 slot _
 
-theorem errorsOn_refits (mtu : Nat) (slot : Usize) {more : List UdpEv} (refits : ∀ e ∈ more, IsRefit e) :
-    errorsOn mtu slot more = [] :=
+theorem errorsOn_refits (slot : Usize) {more : List UdpEv} (refits : ∀ e ∈ more, IsRefit e) :
+    errorsOn slot more = [] :=
   List.filterMap_eq_nil_iff.mpr fun e here => by cases refits e here <;> rfl
 
 /-- The items of `passed`, which crossed UDP's upper side in one call. -/
@@ -78,8 +78,8 @@ theorem udpCalls_refit_items {more : List UdpPullHistoryItem}
     udpCalls (ordinaryIn (itemsOf more)) = [] := (itemsOf_read more).1 ▸ udpCalls_append_refits [] refits
 
 theorem errorsOn_refit_items {more : List UdpPullHistoryItem} (refits : ∀ e ∈ more.map PublicUdpHistoryItem.layerEvent, IsRefit e)
-    (mtu : Nat) (slot : Usize) : errorsOn mtu slot (passedIn (itemsOf more)) = [] :=
-  (itemsOf_read more).2 ▸ errorsOn_refits mtu slot refits
+    (slot : Usize) : errorsOn slot (passedIn (itemsOf more)) = [] :=
+  (itemsOf_read more).2 ▸ errorsOn_refits slot refits
 
 /-- The refits of a record. -/
 theorem _root_.StackGlue.Poll.UdpRefits.isRefit {tells : Nat → Nat → Prop} {run : List RetainedUdpEvent}

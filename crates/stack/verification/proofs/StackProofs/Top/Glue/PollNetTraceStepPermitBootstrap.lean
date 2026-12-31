@@ -24,7 +24,7 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
   · -- Refused: the model's host answers so, and nothing is written.
     subst same_
     obtain ⟨host, _, passes, _⟩ := udpPermissionItems_host slot udpNoOctets .Refused
-    obtain ⟨valid, there⟩ := reached.udpRanExact (next := before.sockets.udp) host table .same rooms ⟨rfl, rfl, rfl⟩
+    obtain ⟨valid, there⟩ := reached.udpRanExact (next := before.sockets.udp) host table .same rooms ⟨rfl, rfl⟩
       (reached.udp.moved fun q tagged st => by
         rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, q', _, _, next⟩ | ⟨_, _, no, _⟩⟩
         · cases no

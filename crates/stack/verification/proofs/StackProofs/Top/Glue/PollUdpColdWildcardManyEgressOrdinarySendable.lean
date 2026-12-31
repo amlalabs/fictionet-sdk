@@ -27,11 +27,10 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
     {k : Nat} {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
     {addrR : fictionet_core.addresses.Address} {initializing : Bool}
     {packet : Udp.Host.PendingSend}
-    (config : SimConfig mem c s1.source4 s1.source6 s1.size4_max s1.size6_max s1.addresses)
+    (config : SimConfig mem c s1.source4 s1.source6 s1.addresses)
     (bootstrapMode : s1.bootstrap.mode = c.boot) (boot : BootOk mem c s1.rows q.udp.host.bootstrap n)
     (hReady : RetainedReady mem s1 n hd)
     (next : UdpNextAt mem s1 s1.chosen k sock es met pay m)
-    (hfam : fits_family m.remote m.len s1.size4_max s1.size6_max = ok true)
     (hadd : HEADER + m.len = ok hd.len)
     (hrq : send_of addrR m.remote m.entry hd.len initializing = ok hd.requested)
     (hcase : (initializing = false ∧ (∀ b0, mem.BOOTSTRAP = ok b0 → (unspecOf m.entry && acquiringOf b0) = false) ∧
@@ -51,7 +50,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
       have hSendable := hReady.sendable sock es met pay m next.read next.view next.place (by rw [bootstrapMode]; exact hNoUc)
       obtain ⟨answer, hCall, hSpec⟩ := sendable_spec mem s1 m
       have hAnswer := Library.ok_inj (hCall.symm.trans hSendable)
-      obtain ⟨hSO, _⟩ := hSpec.mp hAnswer
+      have hSO := hSpec.mp hAnswer
       obtain ⟨o2, hEnt2, _, _, _, _, hKind2⟩ := hSend.outbound
       have hChkEq : o.check = o2.check :=
         congrArg (fun entry => match entry with
@@ -87,8 +86,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
       refine ⟨portOfSock sj, (boot.ports _).2 ⟨j, sj,
         ⟨hat.below, hat.row, (by rw [hat.port_eq]; exact hat.port_ne), hat.acquiring, hcb⟩, rfl⟩, ?_⟩
       simp [portOfSock, hat.port_eq, ho.entry, portOfEntry, ho.src_port]
-  exact ⟨hEndF, sendable_ipSend config.size4_max config.size6_max hfam hadd hrq
-    hSendComm next.bound hCase'⟩
+  exact ⟨hEndF, sendable_ipSend hadd hrq hSendComm next.bound hCase'⟩
 
 end UdpPreparedSendable
 

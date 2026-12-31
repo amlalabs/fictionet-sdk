@@ -10,7 +10,7 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_udp
 /-! # The calls of IP that one step of a transport makes
 
 Each definition follows the native function of its name, branch by branch. TCP, and UDP on
-bare IP, read their header with `header_for`, or `header_local` for a unit that stays inside the host; neither can
+bare IP, read their header with `header_for`, or `header_inside` for a unit that stays inside the host; neither can
 write IP. UDP on Ethernet calls IP's own `header` for a unit that leaves, which is listed. What a packet that stays
 inside the host does to IP depends on both transports, so a step is given all the sockets. -/
 

@@ -94,7 +94,7 @@ theorem EgressStands.tcp_live {s : p.State} {m : PublicModel p} (stands : Egress
       m.base.cookieKey m.base.mtu s.sockets.tcp.host := by
   obtain ⟨_, _, top, _⟩ := stands.reached.tcp.1
   have same : tcpAtMtu s.sockets.tcp.host m.base.mtu = s.sockets.tcp.host := by
-    have mtu : s.sockets.tcp.host.device_mtu = m.base.mtu := stands.synced.1
+    have mtu : s.sockets.tcp.host.device_mtu = m.base.mtu := stands.synced
     rw [← mtu]
   rw [same] at top
   exact ⟨_, _, top⟩

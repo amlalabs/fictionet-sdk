@@ -513,8 +513,6 @@ fn fresh_sockets() -> SocketSet<FixedMem, FixedMem> {
     let udp_host = HostConfig {
         source4: 0,
         source6: 0,
-        size4_max: usize::MAX,
-        size6_max: usize::MAX,
         ephemeral_key: [4; 32],
     };
     let udp = Udp::new(

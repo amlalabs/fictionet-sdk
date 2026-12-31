@@ -17,6 +17,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
   {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
+  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- An IPv4 address of the host itself is one it holds, or one it takes in that is no broadcast address. -/
 theorem IpAdmissionReads.takes_local4 (reads : IpAdmissionReads mem host view) {octets : Std.Array U8 4#usize}
@@ -49,11 +50,12 @@ private theorem check_send6_source (addresses : HoldsAddresses mem host e4 e6) {
 
 /-- **A send that gets a header inside the host** is an initializing host's, or `any_ip` is on, or its source is an address
 the host holds. -/
-theorem header_local_source (reads : IpAdmissionReads mem host view) (addresses : HoldsAddresses mem host e4 e6)
+theorem header_inside_source (reads : IpAdmissionReads mem s.host view) (addresses : HoldsAddresses mem s.host e4 e6)
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (run : Host.header_local mem host rq = ok (.Now head)) :
-    rq.initializing = true ∨ host.config.any_ip = true ∨ HeldSource e4 e6 rq.source := by
-  cases (header_local_effect ..).mp run with
+    (run : Ip.header_inside mem s rq = ok (.Now head)) :
+    rq.initializing = true ∨ s.host.config.any_ip = true ∨ HeldSource e4 e6 rq.source := by
+  obtain ⟨_, -, run⟩ := (header_inside_effect ..).mp run
+  cases run with
   | unspecified _ _ _ _ _ asked =>
     rw [initialization4_eq] at asked
     have yes := Library.ok_inj asked
@@ -64,9 +66,8 @@ theorem header_local_source (reads : IpAdmissionReads mem host view) (addresses 
     exact .inr ((reads.takes_local4 own).symm.imp (fun ours => (IpLayerRoutes.any_ip_ours4_taken mem ours.1).1) addresses.source4)
   | anyIp _ _ _ _ _ _ no => cases Library.ok_inj no
   | v6 aim found => cases found with | passed check => exact check_send6_source addresses aim check
-  | v6Refused aim found =>
+  | v6Refused _ found =>
     cases found with
     | refused check => rcases check_send6_refuses check with no | no <;> cases no
-    | passed check => exact check_send6_source addresses aim check
 
 end IpLayerTop

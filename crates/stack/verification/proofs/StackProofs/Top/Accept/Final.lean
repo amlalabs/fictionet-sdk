@@ -50,6 +50,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       assigned := .of_start made reached
       bare := .of_start made reached
       routers := .start made
+      carries := .start made
       stations := .start made rfl
       lost := .start s
       timed := .start s

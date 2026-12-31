@@ -132,7 +132,8 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
     have held : st.q.six.held = [] := (congrArg (·.held) (takenStep_six move.step) :) ▸ none_
     have ⟨_, taking⟩ := move.taking
     obtain ⟨first, behind⟩ := List.forall_mem_append.mp (move.each ToGroup6.datagram (groups held))
-    have same (cfg : HostConfig) (a : List UInt8) : (owedInside ev (insideHost cfg)).own6 a = cfg.own6 a := by cases ev <;> rfl
+    have same (cfg : HostConfig) (a : List UInt8) : (sizesInside ev st.q (insideHost cfg)).own6 a = cfg.own6 a :=
+        by cases ev <;> rfl
     exact List.forall_mem_append.mpr ⟨taken_group move.step (fun a => (same _ a).trans (taking_unheld taking held a))
       (fun a => (same _ a).trans (own held a)) first, behind⟩
   | routedRedirect4 _ k =>

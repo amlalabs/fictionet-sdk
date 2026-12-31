@@ -111,12 +111,10 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
     obtain ⟨_, _, move, rfl⟩ := step.inside
     have step := move.step
     cases ev with
-    | out =>
-      obtain ⟨_, _, _, _, _, _, _, _, after⟩ := takenStep_plain rfl step
-      split at after
-      · subst after; exact held
-      · obtain ⟨_, _, _, rfl⟩ := after; exact held
-    | _ => exact (takenStep_floor4 step held :)
+    | out | send4 | send4Refused | send6 | send6Refused => exact held
+    | _ =>
+      have same := congrArg Whole.State.pmtu4 move.first.1
+      exact (takenStep_floor4 step (same.symm ▸ held :) :)
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact held

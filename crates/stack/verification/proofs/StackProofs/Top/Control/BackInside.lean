@@ -29,7 +29,7 @@ theorem judged_handBack4_inside {owe : List StackBoundary.Frame} {limit limit' :
     JudgedStep c₀ st (.inHost now.val (.handBack4 now.val p .unicast why owe) taken)
       { st with q := { st.q with owed := st.q.owed ++ owe } } := by
   refine ⟨step, fun _ _ => ⟨⟨handed.well_formed.2.1, fun none_ => ⟨now, rfl, ?_⟩⟩, fun _ more added f inside => ?_, trivial,
-    ⟨?_, ?_, ?_⟩, nofun, rfl, rfl, nofun⟩⟩
+    ⟨?_, ?_, ?_⟩, nofun, rfl, rfl, nofun, nofun⟩⟩
   · rcases message.silent none_ handed past counted with forbidden | gone | group | ⟨no, -⟩ | ring | noHop
     · exact .forbidden forbidden
     · exact .gone gone
@@ -55,7 +55,7 @@ theorem judged_handBack6_inside {owe : Option StackBoundary.Frame} (six : versio
     (quiet : owe = none → IpLayerTop.QuietError6 (insideHost (st.hostConfig c₀)) st.tried4 st.tried6 st.q now.val p false) :
     JudgedStep c₀ st (.inHost now.val (.handBack6 now.val p .unicast why owe) taken) st' := by
   refine ⟨step, fun _ _ => ⟨⟨six, fun none_ => quietError6_reasons (quiet none_)⟩, fun _ more added f inside => ?_, trivial,
-    .other fun _ is_ => ?_, nofun, rfl, rfl, nofun⟩⟩
+    .other fun _ is_ => ?_, nofun, rfl, rfl, nofun, nofun⟩⟩
   · obtain rfl : owe.toList = more := List.append_cancel_left (owed.symm.trans added)
     obtain ⟨is6, first⟩ := goes f inside
     refine ⟨now.val, .inr rfl, _, .inr ⟨is6, rfl⟩, ?_⟩

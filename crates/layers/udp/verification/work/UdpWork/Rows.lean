@@ -19,7 +19,6 @@ import UdpWork.Loops.UdpNextSenderLoop
 import UdpWork.Loops.UdpPortSharedLoop
 import UdpWork.Loops.MemoryQueuesFitLoop
 import FictionetLayerUdpCounted.Udp_port_overlaps_loop
-import FictionetLayerUdpCounted.Udp_set_sizes
 import FictionetLayerUdpCounted.Udp_first_boots
 
 /-! # The work of the calls that scan the socket rows once

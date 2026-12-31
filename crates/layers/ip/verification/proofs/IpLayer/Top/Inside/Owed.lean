@@ -90,7 +90,7 @@ theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.
             grind
           case ident4Key => exact held.key.trans at_.inv.ident4Key) }
   -- What the message leaves behind, for the time of its step: no size that the host learned bounds it.
-  let gone : Whole.State := { st.q with owed := [], linkMtu6 := none, paths := { st.q.paths with paths := [] } }
+  let gone : Whole.State := { st.q.withoutSizes with owed := [] }
   let f : StackBoundary.Frame := { m.toFrame with nextHop := (frameKey m.toFrame).destination }
   let start_ : Whole.State := { gone with owed := [f] }
   have whole : laterFragment f = false := sound.own.not_later ..
@@ -130,7 +130,7 @@ theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.
       have named : (insideHost (hostConfigTaking h.host _)).local4 _ = true := named
       simp [direct, direct4, to_, named]
     have offset := written.whole.1
-    let own := owedInside (.out (callNow now).val f)
+    let own := sizesInside (.out (callNow now).val f) st.q
       (insideHost (hostConfigTaking h.host (takenInside4 h.addresses4 (wireDestination4 m.bytes))))
     have step : Whole.Step own ipChoices { start_ with sent4 := [] } (.out (callNow now).val f)
         { gone with sent4 := [((callNow now).val, h.host.mdl, d)] } :=
@@ -173,7 +173,7 @@ theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.
     have itself : frameKey m.toFrame = Whole.key6 m.bytes := frameKey6 (of_decide_eq_true six).1 (of_decide_eq_true six).2
     have direct_ : direct (insideHost h.host) true (Whole.key6 m.bytes).source (Whole.key6 m.bytes).destination = true := by
       simp [direct, direct6, onLinkTo6, insideHost]
-    let inside := owedInside (.out (callNow now).val f) (insideHost h.host)
+    let inside := sizesInside (.out (callNow now).val f) st.q (insideHost h.host)
     have step : Whole.Step inside ipChoices { start_ with sent4 := [] } (.out (callNow now).val f)
         { gone with sent4 := [], sent6 := st.q.sent6 ++ [(source6 m.bytes, destination6 m.bytes)] } :=
       Whole.StepOutFacts.step (rest := gone.owed) (paths := gone.paths)

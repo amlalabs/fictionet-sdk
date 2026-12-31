@@ -76,12 +76,21 @@ structure RetainedSendOf (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
   data : octs (octetsOf pay m) = ps.request.data
   no_options : ps.request.options = [] ∧ ps.request.receiverLimit = none
   reported : ps.taken.source = some (toAddress m.local)
-  fits : m.len.val + 8 ≤ Udp.maxLength
+  /-- It is no longer than the Length fields can say. -/
+  fits : LengthAllowed m.remote m.len
   ended : ps.taken.ended = revokedEntry m
   sameFamily : same_family m.local m.remote = ok true
   accepted : RetainedAcceptedEntry c ports boots m ps
   /-- The entry waits for the lookup its packet records. -/
   waits : EntryResolution m.wait_v6 ps.resolution
+
+/-- It fits. -/
+theorem RetainedSendOf.sendFits {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay : List U8} {m : Meta}
+    {ps : Udp.Host.PendingSend} (h : RetainedSendOf c ports boots pay m ps) :
+    Udp.Host.SendFits (sendFactsOf c ports boots ps.request) ps.request := by
+  obtain ⟨o, _, source, _⟩ := h.outbound
+  exact h.fits.sendFits (by rw [h.destination]) (by rw [← h.data, octs_length]; exact List.length_take_le _ _) h.no_options.1 rfl
+    (by rw [← source]; exact o.srcPort.hBounds) (by rw [← h.dst_port]; exact m.port.hBounds) rfl
 
 /-- Any `SendOf` entry with `RetainedAcceptedEntry` provenance satisfies
 `RetainedSendOf` at the same configuration. -/
@@ -122,58 +131,6 @@ theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceiveP
   exact ⟨⟨o, ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, hKind⟩,
     hSend.destination, hSend.dst_port, hSend.data, hSend.no_options,
     hSend.reported, hSend.fits, hSend.ended, hFam, hAcc, waits⟩
-
-/-- A queued send stands for the same request under other size limits. -/
-theorem RetainedSendOf.with_sizes {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
-    {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend} {z4 z6 : Usize}
-    (h : RetainedSendOf c ports boots pay m ps) :
-    RetainedSendOf { c with z4 := z4, z6 := z6 } ports boots pay m ps := by
-  obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf, hKind⟩ := h.outbound
-  obtain ⟨fAcc, out, hw, hAl, hWire⟩ := h.accepted.accepted
-  have hAcc' : RetainedAcceptedEntry { c with z4 := z4, z6 := z6 } ports boots m ps :=
-    ⟨h.accepted.reported,
-     ⟨fAcc, out, hw, hAl, hWire.trans (sameWireSendFacts_of_sendFactsOf c { c with z4 := z4, z6 := z6 }
-       ports boots ports boots ps.request)⟩,
-     by
-       rcases h.accepted.origin with hB | ⟨o0, sc0, hTag, hNz, hGrp, hNE⟩
-       · exact Or.inl hB
-       · exact Or.inr ⟨o0, sc0, ⟨hTag.1, hTag.2.1, hTag.2.2.1, hTag.2.2.2⟩, hNz, hGrp, hNE⟩⟩
-  refine ⟨⟨o, hEnt, hSp, hTos, hTtl, hDf, ?_⟩, h.destination, h.dst_port, h.data,
-    h.no_options, h.reported, h.fits, h.ended, h.sameFamily, hAcc', h.waits⟩
-  rcases hKind with hbs | hrv | ⟨hH, hcs, hNz, hMem⟩ | ⟨hW, hNz, hAbs, hChk⟩
-  · exact Or.inl ⟨hbs.unspecified, hbs.acquiring, hbs.v4, hbs.zero, hbs.boot_send, hbs.asked⟩
-  · exact Or.inr (Or.inl ⟨hrv.revoked, ⟨hrv.boot.unspecified, hrv.boot.acquiring,
-      hrv.boot.v4, hrv.boot.zero, hrv.boot.boot_send, hrv.boot.asked⟩⟩)
-  · exact Or.inr (Or.inr (Or.inl ⟨hH, ⟨hcs.specified, hcs.not_revoked, hcs.resolved, hcs.held⟩, hNz, hMem⟩))
-  · exact Or.inr (Or.inr (Or.inr ⟨hW, hNz, hAbs, hChk⟩))
-
-/-- The native `fits_family` check on a `RetainedSendOf` entry agrees with the
-RFC `SendFits` predicate at the live configuration `c`. -/
-theorem RetainedSendOf.fits_family_iff {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
-    {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
-    (h : RetainedSendOf c ports boots pay m ps)
-    (hBounds : m.offset.val + m.len.val ≤ pay.length) :
-    fits_family m.remote m.len c.z4 c.z6 = ok true ↔
-      Udp.Host.SendFits (sendFactsOf c ports boots ps.request) ps.request := by
-  obtain ⟨o, _, hSrc, _, _, _, _⟩ := h.outbound
-  have hLen : ps.request.data.length = m.len.val := by
-    rw [← h.data, octs_length, octetsOf, List.length_take, List.length_drop]; omega
-  have hFam : ps.request.destination.isV4 =
-      (match m.remote with | .V4 _ => true | .V6 _ => false) := by
-    rw [← h.destination]; cases m.remote <;> rfl
-  have hMms : (sendFactsOf c ports boots ps.request).mmsS =
-      (match m.remote with | .V4 _ => c.z4.val | .V6 _ => c.z6.val) := by
-    change (if ps.request.destination.isV4 then c.z4.val else c.z6.val) = _
-    rw [hFam]; cases m.remote <;> rfl
-  obtain ⟨b, hb, hbFit⟩ := UdpLayerSend.fits_family_rfc m.remote m.len c.z4 c.z6
-    (sendFactsOf c ports boots ps.request) ps.request hFam hLen
-    h.no_options.1 rfl (by rw [← hSrc]; exact o.srcPort.hBounds)
-    (by rw [← h.dst_port]; exact m.port.hBounds) rfl (by
-      revert hFam
-      generalize m.remote = remote at hMms ⊢
-      cases remote <;> exact fun _ => hMms)
-  rw [hb, Result.ok.injEq]
-  exact hbFit
 
 /-- Rechecking a `RetainedSendOf` entry under `StrictRechecked` preserves
 `RetainedSendOf` at the new configuration `c₂` (covering `Held → Held`,
@@ -280,7 +237,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
       exact ⟨o', h1, h2, h3, h4, h5, Or.inr (Or.inr h6)⟩
   exact ⟨hOut', by rw [hRem]; exact h.destination, by rw [hPort]; exact h.dst_port,
     by rw [show octetsOf pay m' = octetsOf pay m by unfold octetsOf; rw [hOff, hLen]]; exact h.data,
-    h.no_options, by rw [hLoc]; exact h.reported, by rw [hLen]; exact h.fits, hEnd,
+    h.no_options, by rw [hLoc]; exact h.reported, by rw [hRem, hLen]; exact h.fits, hEnd,
     by rw [hLoc, hRem]; exact h.sameFamily, hAcc', by rw [hRest]; exact h.waits⟩
 
 end RetainedLiveBundleEntry
@@ -339,8 +296,6 @@ theorem RetainedSendOf.waited {c : Cfg} {ports boots : List Udp.Host.ReceivePort
 
 #print axioms flatMap_filterMap_perm_map
 #print axioms RetainedSendOf.of_sendOf
-#print axioms RetainedSendOf.with_sizes
-#print axioms RetainedSendOf.fits_family_iff
 #print axioms RetainedSendOf.recheck
 
 end StackGlue.Poll

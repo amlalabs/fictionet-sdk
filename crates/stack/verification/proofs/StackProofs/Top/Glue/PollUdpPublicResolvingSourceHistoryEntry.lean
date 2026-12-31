@@ -154,9 +154,17 @@ theorem PublicSourceEntry.Match.same {e : PublicSourceEntry} {pay pay' : List U8
   | named t =>
     have entry : ExplicitUdpEntry t.occ t.check pay m := h.entry
     exact (⟨hLocal.trans entry.localEq, hRemote.trans entry.remoteEq, hPort.trans entry.portEq,
-      hEntry.trans entry.entryEq, hOct.trans entry.octetsEq, by rw [hLen]; exact entry.lenEq⟩ :
+      hEntry.trans entry.entryEq, hOct.trans entry.octetsEq, by rw [hLen]; exact entry.lenEq,
+      by rw [hRemote, hLen]; exact entry.allowed⟩ :
       ExplicitUdpEntry t.occ t.check pay' m')
   | bootstrap t => exact BootstrapUdpEntry.same (pay := pay) (m := m) h.entry same_
+
+theorem PublicSourceEntry.Match.allowed {e : PublicSourceEntry} {pay : List U8} {m : Meta} (h : e.Match pay m) :
+    LengthAllowed m.remote m.len := by
+  cases e with
+  | wildcard _ => exact ColdWildcardEntryMatch.allowed h.entry
+  | named _ => exact ExplicitUdpEntry.allowed h.entry
+  | bootstrap _ => exact BootstrapUdpEntry.allowed h.entry
 
 theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List U8} {m : Meta}
     (h : e.Match pay m) (same_ : octetsOf pay' m = octetsOf pay m) : e.Match pay' m :=

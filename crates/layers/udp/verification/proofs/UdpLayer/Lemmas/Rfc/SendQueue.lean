@@ -228,13 +228,14 @@ theorem next_sender_single {s : Udp X M P R AD} {sock : Socket M P}
   simp only [row, bind_ok, ite_eq_left (show sock.tx.len > sock.waiting from queued)]
 
 /-- A send queue's integrity: its positions lie in its entries, and every
-queued entry lies inside its octets. -/
+queued entry lies inside its octets and is no longer than the Length fields can say. -/
 def TxInv
     (q : Queue M P) : Prop :=
   ∀ met pay, refM.as_ref q.meta = ok met → refP.as_ref q.payload = ok pay →
     q.len.val ≤ met.length ∧ (q.len.val ≠ 0 → q.start.val < met.length) ∧
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
-      m.offset.val + m.len.val ≤ pay.length ∧ ∃ sp sc t hl df, m.entry = .Outbound sp sc t hl df
+      m.offset.val + m.len.val ≤ pay.length ∧ LengthAllowed m.remote m.len ∧
+        ∃ sp sc t hl df, m.entry = .Outbound sp sc t hl df
 
 /-- Row `i` of `t` is `o` for `row`, and `o` with the write-back `back` for
 `row_mut`. -/

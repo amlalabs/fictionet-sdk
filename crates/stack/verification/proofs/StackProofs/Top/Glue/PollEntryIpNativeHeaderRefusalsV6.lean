@@ -48,19 +48,13 @@ theorem IpNativeEvolvedInv.tooLarge_arguments6 {q : Whole.State}
   obtain ⟨_, route⟩ := route
   exact inv.sendArguments6 destination route
 
-/-- An IPv6 send of allowed arguments with more payload than the path allows has a packet that is too long, or its payload is too
-long for any packet: what `SendResultUp6 ... .tooLarge` asks for, at the host with the source among its own. -/
-theorem SendArguments6.too_long {q : Whole.State} {sa : Std.Array U8 16#usize} {clock : U64}
+/-- An IPv6 send of allowed arguments whose packet would have more than `most` octets has a packet that is too long, or its
+payload is too long for any packet: what `SendResultUp6 ... .tooLarge` asks for, at the host with the source among its own. -/
+theorem SendArguments6.too_long {most : Nat} {sa : Std.Array U8 16#usize} {clock : U64}
     (args : SendArguments6 c e6 r6 clock rq sa da)
-    (over : most6.val < rq.payload.val)
-    (limit : most6.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-      (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
-        ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩)))
-    (pay : List UInt8) (length : pay.length = rq.payload.val) :
+    (over : rq.payload.val ≤ 65535 → most < 40 + rq.payload.val) (pay : List UInt8) (length : pay.length = rq.payload.val) :
     ((∃ fr, Ipv6Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) (sendOf rq pay) fr) ∧
-      ∀ fr, Ipv6Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) (sendOf rq pay) fr →
-        min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-          (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (sendKey (sendOf rq pay))) < fr.bytes.length) ∨
+      ∀ fr, Ipv6Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) (sendOf rq pay) fr → most < fr.bytes.length) ∨
     ((sendOf rq pay).payload.length > 65535 ∧
       ∃ fr, Ipv6Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) { sendOf rq pay with payload := [] } fr) := by
   by_cases fits : rq.payload.val ≤ 65535
@@ -69,7 +63,7 @@ theorem SendArguments6.too_long {q : Whole.State} {sa : Std.Array U8 16#usize} {
     refine ⟨⟨_, built⟩, fun fr other => ?_⟩
     have least := ipv6_built_bytes_ge _ _ _ other
     rw [show (sendOf rq pay).payload.length = rq.payload.val from length] at least
-    rw [args.key]
+    have := over fits
     omega
   · right
     obtain ⟨_, built, _⟩ := args.packet e4 g4 g6 r4 0#u128 [] (by simp)
@@ -98,7 +92,10 @@ theorem SendView.tooLarge6_step {st : IpEvolvedState} {entries : List RouteEntry
   cases same
   obtain ⟨sa', args⟩ := inv.tooLarge_arguments6 destination header
   obtain rfl := addresses.Address.V6.inj (source.symm.trans args.source)
-  have built := args.too_long (r4 := r4) over limit
+  generalize bound : min _ (HostPaths.sendLimit ..) = most at limit
+  have built := fun pay length => by
+    have long := args.too_long (e4 := e4) (g4 := g4) (g6 := g6) (r4 := r4) (most := most) (fun _ => by omega) pay length
+    rwa [← bound, ← args.key pay] at long
   set dst := core.num.U128.from_be_bytes da
   have chosen : ∃ selected : Option U128,
       (∀ router, selected = some router →

@@ -24,7 +24,6 @@ namespace fictionet_interface_datagrams
 @[discriminant isize]
 inductive Reply (A : Type _) where
 | SrcAddr : Option A → Reply A
-| MaxSizes : Std.Usize → Std.Usize → Reply A
 | Advise : Bool → A → A → Std.U8 → Reply A
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Reply<A>}::clone]:

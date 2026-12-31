@@ -32,7 +32,7 @@ def Host.header_for
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := counted_do
   _root_.Counted.tick.{0}
-  Host.decide_header memoryMemoryInst self send false
+  Host.decide_header memoryMemoryInst self send none
 
 theorem Host.header_for.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

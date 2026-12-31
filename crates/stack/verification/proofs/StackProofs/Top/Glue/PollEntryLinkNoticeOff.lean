@@ -275,15 +275,12 @@ theorem offNotices_step {c : Config} {q q' : State} {e : Ev}
       obtain ⟨-, -, h6, -⟩ := st; rw [hd] at h6; cases h6
   | deferred _ => obtain ⟨-, _, -, _, -, rfl⟩ := st; exact { h with }
   | up u selected =>
-    obtain ⟨pre, post, hEq, hStep⟩ := st
-    have hSub : ∀ v ∈ pre ++ post,
+    obtain ⟨post, hEq, hStep⟩ := st
+    have hSub : ∀ v ∈ post,
         (∀ x, v ≠ Up.ip x) ∧ (∀ p, v ≠ Up.parameters p) ∧ (∀ r, v ≠ Up.report r) := by
       intro v hv
       apply h.owedNoSix v
-      rw [hEq]
-      rcases List.mem_append.mp hv with hp | hq
-      · exact List.mem_append_left _ hp
-      · exact List.mem_append_right _ (List.mem_cons_of_mem _ hq)
+      exact hEq ▸ List.mem_cons_of_mem _ hv
     split at hStep
     · obtain ⟨hDef, rfl⟩ := hStep
       have hSel : selected = none := defaultRouter_of_none h.routersNone hDef
@@ -319,8 +316,8 @@ theorem no_six_notice_up_of_offNotices {c : Config} {q q' : State} {e : Ev}
     cases e with
     | up _ _ =>
       simp only [rfc, Rfc.ofSteps, List.mem_singleton] at hu; subst hu
-      obtain ⟨pre, post, hEq, -⟩ := st
-      exact (h.owedNoSix _ (by rw [hEq]; exact List.mem_append_right _ List.mem_cons_self)).2.1 p rfl
+      obtain ⟨post, hEq, -⟩ := st
+      exact (h.owedNoSix _ (by rw [hEq]; exact List.mem_cons_self)).2.1 p rfl
     | station se => cases se <;> simp [rfc, Rfc.ofSteps] at hu
     | bareIpIn _ out =>
       change Up.parameters p ∈ out.toList.map Up.ip at hu
@@ -330,8 +327,8 @@ theorem no_six_notice_up_of_offNotices {c : Config} {q q' : State} {e : Ev}
     cases e with
     | up _ _ =>
       simp only [rfc, Rfc.ofSteps, List.mem_singleton] at hu; subst hu
-      obtain ⟨pre, post, hEq, -⟩ := st
-      exact (h.owedNoSix _ (by rw [hEq]; exact List.mem_append_right _ List.mem_cons_self)).2.2 r rfl
+      obtain ⟨post, hEq, -⟩ := st
+      exact (h.owedNoSix _ (by rw [hEq]; exact List.mem_cons_self)).2.2 r rfl
     | station se => cases se <;> simp [rfc, Rfc.ofSteps] at hu
     | bareIpIn _ out =>
       change Up.report r ∈ out.toList.map Up.ip at hu

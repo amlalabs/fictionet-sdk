@@ -128,6 +128,8 @@ structure ColdWildcardEntryMatch (occ : ColdWildcardOccurrence) (sc : SourceChec
   entryEq : m.entry = .Outbound occ.srcPort sc 0#u8 occ.hop occ.df
   octetsEq : UdpQueue.octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
+  /-- It is no longer than the Length fields can say. -/
+  allowed : LengthAllowed m.remote m.len
 
 /-- `ColdWildcardEntryMatch` reads neither where the octets lie nor the lookup the entry waits for. -/
 theorem ColdWildcardEntryMatch.of_fields {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay pay' : List U8}
@@ -135,7 +137,7 @@ theorem ColdWildcardEntryMatch.of_fields {occ : ColdWildcardOccurrence} {sc : So
     (port : m'.port = m.port) (len : m'.len = m.len) (entry : m'.entry = m.entry)
     (octets : octetsOf pay' m' = octetsOf pay m) : ColdWildcardEntryMatch occ sc pay' m' :=
   ⟨local_.trans h.localEq, remote.trans h.remoteEq, port.trans h.portEq, entry.trans h.entryEq,
-    octets.trans h.octetsEq, by rw [len]; exact h.lenEq⟩
+    octets.trans h.octetsEq, by rw [len]; exact h.lenEq, by rw [remote, len]; exact h.allowed⟩
 
 theorem ColdWildcardEntryMatch.same {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay pay' : List U8}
     {m m' : Meta} (h : ColdWildcardEntryMatch occ sc pay m) (same_ : waitingOf pay' m' = waitingOf pay m) :
@@ -205,7 +207,7 @@ theorem ColdWildcardEntryMatch.recheck {occ : ColdWildcardOccurrence} {sc : Sour
     exact hMatch.octetsEq
   exact ⟨⟨hSame.1.trans hMatch.localEq, hSame.2.1.trans hMatch.remoteEq,
     hSame.2.2.1.trans hMatch.portEq, hEnt', hOct',
-    (congrArg UScalar.val hSame.2.2.2.2).trans hMatch.lenEq⟩, hSame⟩
+    (congrArg UScalar.val hSame.2.2.2.2).trans hMatch.lenEq, by rw [hSame.2.1, hSame.2.2.2.2]; exact hMatch.allowed⟩, hSame⟩
 
 /-- The IPv6 lookup a queued datagram waits for. `hop` is the token Link gave. -/
 inductive UdpLookup where

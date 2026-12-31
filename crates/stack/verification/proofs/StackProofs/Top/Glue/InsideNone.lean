@@ -35,7 +35,7 @@ theorem InsideSettled.first {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {
   obtain ⟨to_, is, goes⟩ := leaves g there
   obtain ⟨_, taken, means⟩ := at_.takes_itself to_
   rw [is, key] at means
-  unfold tx.Stack.turns_back fictionet_layer_ip.Ip.loopback at goes
+  rw [StackEffect.Tx.turns_back_eq] at goes
   simp only [medium, apart, taken, bind_ok, means.mpr self, Bool.false_eq_true, ↓reduceIte] at goes
   cases Library.ok_inj goes
 

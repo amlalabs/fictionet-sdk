@@ -111,8 +111,6 @@ def Udp.new
                 source4 := i,
                 source6 := host.source6,
                 addresses := arenas.addresses,
-                size4_max := host.size4_max,
-                size6_max := host.size6_max,
                 send_error := none,
                 send_error_at := 0#usize,
                 ephemeral_key := host.ephemeral_key,

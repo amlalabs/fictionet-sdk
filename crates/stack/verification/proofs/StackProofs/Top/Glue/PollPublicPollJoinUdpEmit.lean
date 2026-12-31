@@ -45,16 +45,19 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     have encodes := emitted.encodes
     rw [sent.datagram_eq] at encodes
     have clear : u'.send_error = none := by rw [emitted.frame]; exact at_.free
-    refine ⟨u', wire, id, run, length, ⟨after, [], _, next', none,
-      by simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next], rfl, rfl, rfl,
-      fun {old l crossed} _ crossing => ?_,
-      .cons ⟨_, left.left, .sent (e.asked_send sent asked ready) sameIp encodes⟩ .nil,
-      ⟨left.ended carried.ledger ⟨addrs, encodes⟩, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_,
-        aligned⟩, left.ledgerKept, fun _ h => by rcases e with _ | _ | _ <;> cases h⟩, fun acquires => ?_⟩
-    · have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
+    have crosses {old l crossed} (crossing : PublicUdpCrossing old l crossed) := by
+      have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
         (by rcases e with _ | _ | _ <;> exact ⟨rfl, rfl, rfl⟩)).wrote
         (e.emit_wrote u wire.val) (asked.asks ready) (length.trans payload.symm)
       rwa [List.append_assoc] at whole
+    refine ⟨u', wire, id, run, length, ⟨after, [], _, next', none,
+      by simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next], rfl, rfl,
+      fun _ => crosses,
+      .cons ⟨_, left.left, .sent (e.asked_send sent asked ready) sameIp encodes⟩ .nil,
+      ⟨left.ended carried.ledger ⟨addrs, encodes⟩, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩,
+        carried.told.free at_.free crosses (by simp) (at_.aligned.numbers aligned (by
+          simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next]; rfl)) rfl (by rw [clear]; rfl), ?_, q, tagged, ?_,
+        aligned⟩, left.ledgerKept, fun _ h => by rcases e with _ | _ | _ <;> cases h⟩, fun acquires => ?_⟩
     · have same_ : after.log.lookups = next.log.lookups := by
         simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next]; rfl
       rw [same_]; exact carried.logged.left e.slot e.pos
@@ -81,10 +84,16 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     rw [request] at encodes
     have clear : u'.send_error = none := by rw [emitted.frame]; exact at_.free
     have shown := ordinary_shown ready selected held emitted.encodes
-    refine ⟨u', wire, id, run, emitted.length.trans selected.len.symm, ⟨after, _, publicLayerLog items, next', none, rfl, rfl, rfl, publicLayerLog_sends _,
-      fun {old l crossed} _ crossing => crossing.layer items (by simp [items, PublicUdpHistoryItem.layerEvent]),
+    have crosses {old l crossed} (crossing : PublicUdpCrossing old l crossed) :=
+      crossing.layer items (by simp [items, PublicUdpHistoryItem.layerEvent])
+    refine ⟨u', wire, id, run, emitted.length.trans selected.len.symm,
+      ⟨after, _, publicLayerLog items, next', none, rfl, rfl, publicLayerLog_sends _,
+      fun _ => crosses,
       .cons ⟨_, left.left, shown⟩ .nil,
-      ⟨left.ended carried.ledger ⟨addrs, encodes⟩, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_,
+      ⟨left.ended carried.ledger ⟨addrs, encodes⟩, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩,
+        carried.told.free at_.free crosses (by simp [items, PublicUdpHistoryItem.layerEvent])
+          (at_.aligned.numbers aligned (by simp [after, PublicSourceHistory.next, publicLayerLog_sends])) rfl
+          (by rw [clear]; rfl), ?_,
         udpRunSent q (earlier ++ later), earlier ++ later, ?_, aligned⟩, left.ledgerKept, by simp [items, (publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩,
       fun acquires => ?_⟩
     · change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ publicLayerLog items))

@@ -119,7 +119,7 @@ private theorem transport_wrap_v4_suffix
   have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq (fun _ => (Prod.mk.inj (wrap_held4 actual)).2.symm.trans) noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
-    (atSt.control.after localRun.runs) (by simp [xs])
+    (atSt.control.after localRun.runs) (·.append (by simp [xs]))
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq)
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← atSt.aged]
@@ -153,7 +153,7 @@ private theorem transport_wrap_v6_suffix
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop hd.len.val))) [frame] .sent)
       st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)
-  have wrapStep' : IpNativeRoutedStep c₀ st ev afterWrap := wrapStep
+  have wrapStep' : JudgedStep c₀ st ev afterWrap := wrapStep
   have forward : q₁.aged ≤ s'.host.now.val := by
     change st.q.aged ≤ s'.host.now.val
     rw [atSt.aged, clock]
@@ -165,7 +165,7 @@ private theorem transport_wrap_v6_suffix
     refine ⟨(IpEvolvedStep.normal id q₂ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [atSt.hostConfig_eq]
-  have localRun := (CountedRun.one (c₀ := c₀) wrapStep' (.silent rfl
+  have localRun := (CountedRun.one (c₀ := c₀) wrapStep'.1 (.silent rfl
     (IpLayerId4.hostIds_idle ident (by rw [clock]; exact Nat.le_max_right _ _)))).snoc
     (i' := IpLayerId4.hostIds s'.host) ageStep (.still rfl)
   have eff : s'.host.now.val = r.clock l now := by
@@ -196,12 +196,14 @@ private theorem transport_wrap_v6_suffix
   have reached := atSt.of_unjudged_suffix localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
-    (crosses := by simp [xs])
+    (about := .inr ⟨.snoc (.snoc (log := []) (.nil rfl) wrapStep') (judgedStep_plain ageStep (by rintro _ ⟨⟩; rfl)),
+      by simp [HandsNoneBack, ev, ageEv, ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps]⟩)
+    (passes := (·.append (by simp [xs])))
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq)
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← atSt.aged]
     exact .v6 selected
-  refine ⟨s', out', actual, es, ⟨c, e4, e6, r4, r6, st, _, hd, out'.val, ev, _, k4, k6, atSt, header, frameEvent, wrapStep', rfl⟩,
+  refine ⟨s', out', actual, es, ⟨c, e4, e6, r4, r6, st, _, hd, out'.val, ev, _, k4, k6, atSt, header, frameEvent, wrapStep'.1, rfl⟩,
     wroteLen, suffix,
     ⟨c, e4, e6, r4, r6, _, reached⟩, ipOwnClock_at timed,
     atSt.onTime reached timed⟩

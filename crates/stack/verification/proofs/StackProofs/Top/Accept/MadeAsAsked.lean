@@ -270,7 +270,6 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
           tcpPlaces := ⟨tcpRows, tcpCounted, rfl, tcpEnough⟩
           udpPlaces := ⟨udpRows, udpCounted, rfl, udpEnough⟩
           udpAddresses := ⟨made.addrs, made.anyIp, made.s6, made.s4⟩
-          udpSizes := made.sizes
           udpBootstrap := made.boot
           udpAtOpen := p.storage.udpMemory.atOpen.choose_spec
           udpQueues

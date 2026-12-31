@@ -6,7 +6,6 @@ public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.source_ok
-public import FictionetLayerUdp.Groups.fits_family
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,11 +44,7 @@ def Udp.sendable
       | SourceCheck.Withdrawn => ok false
     | Entry.Datagram _ _ _ => ok false
   if checked
-  then fits_family m.remote m.len self.size4_max self.size6_max
-  else
-    let b ← source_ok m.local m.remote self.source4 self.source6
-    if b
-    then fits_family m.remote m.len self.size4_max self.size6_max
-    else ok false
+  then ok true
+  else source_ok m.local m.remote self.source4 self.source6
 
 end fictionet_layer_udp

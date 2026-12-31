@@ -70,7 +70,7 @@ theorem UdpAcceptedOutcomes.of_reached {state : p.State} {initial final : Public
   read := by
     obtain ⟨_, _, _, _, _, crossed, _, below, reads, _⟩ := reached.crossed
     exact ⟨crossed, below, reads⟩
-  ledger := reached.udp.ledger
+  ledger := reached.udp.ledger.imp fun _ held => ⟨held.1, held.2.1⟩
 
 #print axioms OwedOutputsValid.of_reached
 #print axioms TransportRoutesValid.of_reached

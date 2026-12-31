@@ -70,16 +70,6 @@ theorem Emitted.payload {s s' : Udp X M P R AD} {d : Udp.Datagram} {addrs : Udp.
 
 variable {s s' : Udp X M P R AD} {i : Usize} {sock : Socket M P} {now : U64}
 
-/-- A datagram that fits is no longer than the length field can say. -/
-theorem fits_length {remote : fictionet_core.addresses.Address} {len most4 most6 whole : Usize}
-    (fits : fits_family remote len most4 most6 = ok true) (total : HEADER + len = ok whole) : whole.val ≤ Udp.maxLength := by
-  obtain ⟨_, judged, small⟩ := fits_family_ok remote len most4 most6
-  have := small (Library.ok_inj (judged.symm.trans fits))
-  have sum := UScalar.add_equiv HEADER len
-  rw [total] at sum
-  rw [sum.2.1, UdpLayerSend.header_val]
-  omega
-
 section Leaves
 
 variable (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -163,14 +153,14 @@ theorem udp_emit_next
     (sameIp : SameIp header.requested.source header.requested.destination addrs) (size : out.length = header.len.val) :
     ∃ s' wire, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (s', wire) ∧
       Emitted mem s s' ⟨port.val, m.port.val, octs (octetsOf pay.val m)⟩ addrs wire := by
-  obtain ⟨_, _, sock', _, _, _, m', source, _, rfl, within, read', view', place', fits, total, asked, _, goes⟩ := ready
+  obtain ⟨_, _, sock', _, _, _, m', source, _, rfl, within, read', view', place', allowed, total, asked, _, goes⟩ := ready
   obtain rfl := Option.some.inj (Library.ok_inj (read'.symm.trans read))
   obtain ⟨rfl, rfl, rfl⟩ := view_det view' view
   obtain rfl := Option.some.inj (place'.symm.trans place)
   obtain ⟨hSource, hDestination⟩ := UdpEffect.send_of_addresses asked
   rw [hSource, hDestination] at sameIp
   exact udp_emit_from rows metas payloads (goes.boots mem rows count mode bootstrap)
-    (within.trans_le (by have := n.hBounds; scalar_tac)) read view place entry sameIp total (fits_length fits total) size
+    (within.trans_le (by have := n.hBounds; scalar_tac)) read view place entry sameIp total (allowed.whole total) size
 
 /-- `waiting_for_v6` has it wait for the lookup `token`. -/
 theorem udp_waiting_next {token : U128}

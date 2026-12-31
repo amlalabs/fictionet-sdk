@@ -45,7 +45,7 @@ theorem udpSockets_send_slice_pushed {im : IpMemory} {udp : sockets.UdpMemory UM
       .of_tx ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other⟩
         (UdpLayerSim.SameMemory.pushed (.of_chain storage.metas) (.of_chain storage.payload) push).tx⟩
 
-/-- The push on a queue that is read: one datagram more, last, with the caller's octets. -/
+/-- The push on a queue that is read: one datagram more, last, with the caller's octets and an allowed length. -/
 theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {q q' : Queue U P}
     {es : List Meta} {met : Slice Meta} {pay data : Slice U8} {loc rem : addresses.Address} {port : U16} {entry : Entry}
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q es met pay)
@@ -54,12 +54,13 @@ theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : U
         ok (true, q')) :
     ∃ at' waited met' pay', UdpSendPushed mem q q' es waited met met' pay pay'
         (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) ∧
-      octetsOf pay'.val (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) = data.val := by
+      octetsOf pay'.val (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) = data.val ∧
+      LengthAllowed rem (Slice.len data) := by
   obtain ⟨taken, tx₁, outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (Lawful.of_chain storage.metas) (Lawful.of_chain storage.payload)
     view loc rem port entry data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans push))
   obtain ⟨at', waited, met', pay', queued⟩ := out.joined rfl
-  exact ⟨at', waited, met', pay', ⟨view, queued.view, queued.pay_len, queued.older, queued.packed⟩, queued.newest⟩
+  exact ⟨at', waited, met', pay', ⟨view, queued.view, queued.pay_len, queued.older, queued.packed⟩, queued.newest, queued.allowed⟩
 
 end Native
 
@@ -147,10 +148,11 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
       udpSockets_send_slice_pushed storage p.storage.udpEntries ran
     have inside := within input.rowAt
     obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside input.rowAt).tx
-    obtain ⟨at', waited, met', pay', pushed, reads⟩ := udpQueue_push_pushed storage queue.view push
+    obtain ⟨at', waited, met', pay', pushed, reads, allowed⟩ := udpQueue_push_pushed storage queue.view push
     have ends := udpSendEnds_of_run (st₀.checks slot row input.rowAt) st₀.sources input.source
     exact ⟨publicUdpSendOf slot row entry to_ data loc sc, .slice (ran := ran) input, inside,
-      ⟨row, tx, es, waited, met, met', pay, pay', _, wrote, pushed, rfl, rfl, rfl, rfl, reads, by simp [publicUdpSendOf], rfl⟩,
+      ⟨row, tx, es, waited, met, met', pay, pay', _, wrote, pushed, rfl, rfl, rfl, rfl, reads, by simp [publicUdpSendOf],
+          rfl, allowed⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
         check_of_ends (udpSendEnds_of_run (st.checks slot row input.rowAt) st.sources input.source)
           (st.checks slot row input.rowAt).1⟩
@@ -167,7 +169,8 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
       ⟨row, tx, es, waited, met, met', pay, pay', _,
         .of_tx ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other⟩
           (.of_reads queue.view.hmeta queue.view.hpay view.hmeta view.hpay places length),
-        ⟨queue.view, view, length, keeps, packed⟩, rfl, rfl, rfl, rfl, bytes_, ?_, rfl⟩,
+        ⟨queue.view, view, length, keeps, packed⟩, rfl, rfl, rfl, rfl, bytes_, ?_, rfl,
+          udpSplitEnds_allowed (udpSendEnds_taken found)⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
         check_of_ends (udpSendEnds_of_run (st.checks slot row rows.read) st.sources (udpSendEnds_taken found))
           (st.checks slot row rows.read).1⟩
@@ -188,7 +191,7 @@ theorem UdpPublicPush.accepted {p : PublicProfile} {before : p.State} {model : P
   obtain ⟨row, tx, es, waited, met, met', pay, pay', m, wrote, pushed, is_⟩ := push.queued
   obtain ⟨run, added, queue, events, holds, valid, there⟩ :=
     reached.udpAccepted device table rooms
-      ⟨by rw [wrote.fields], by rw [wrote.fields], by rw [wrote.fields]⟩ s es.length
+      ⟨by rw [wrote.fields], by rw [wrote.fields]⟩ s es.length
       (fun q tagged st => st.pushed model.base.udpLayer.send_facts push.inside wrote pushed is_ push.shape
         (push.checked q tagged st)) ip
   exact ⟨es.length, run, added, queue, events, holds, valid, there⟩

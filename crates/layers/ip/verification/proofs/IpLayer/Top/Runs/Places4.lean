@@ -132,11 +132,10 @@ theorem routedPlaces4_step {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c�
       rw [first, draws4_out_waiting, left]
       exact kept.imp fun _ _ => placed4_mono (draws4_out_prefix _ { a with waiting := w :: (before ++ after) }).1
     · subst is
-      have one := move.step
       obtain ⟨same, none_⟩ := move.stays fun t f is => out ⟨t, f, is⟩
-      rw [same] at one
       rw [routedDraws4_inHost fun t f is => out ⟨t, f, is⟩]
-      exact places4_same (places4_taken (H := st.hosts c₀) move.ordinary one inv) move.ordinary rfl rfl
+      exact places4_same (places4_taken (q := start.state st.q) (H := st.hosts c₀) move.ordinary move.step
+        (by change List.Forall₂ _ start.owed _; rw [same]; exact inv)) move.ordinary same.symm rfl
         (by rw [none_, List.append_nil]) rfl
   | evolved ev =>
     replace step := step.1

@@ -83,7 +83,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
   obtain ⟨_, hop, _, _, _, _, nextHop, chosen, _⟩ :=
     ipNative_header6_now_arguments_of_fresh atSt.inv.toEvolvedV6Only
       atSt.aged destination ((header_for_v6_eq_cleared s rq da destination).trans header)
-  obtain ⟨selected, reached, bytes, wrap, _, _, _, _, _, _, _, step⟩ :=
+  obtain ⟨selected, reached, bytes, wrap, _, _, _, _, _, _, _, step, _⟩ :=
     ipNativeRoutedInv_wrap6_of_header atSt.inv atSt.aged atSt.sendView
       destination header now admitted out size
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (wrap.symm.trans actual))

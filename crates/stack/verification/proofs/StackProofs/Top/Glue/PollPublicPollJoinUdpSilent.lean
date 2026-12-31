@@ -22,26 +22,27 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     {events : List RetainedUdpEvent}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (f : PublicSourceEntry → PublicSourceEntry)
     (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).wait = e.wait) (keepsBoot : KeepsBootstraps f)
-    (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) h)
+    (crosses : ∀ {old l crossed}, PublicUdpCrossing old l crossed → PublicUdpCrossing old (l ++ added) crossed)
     (quiet : added.model = [] ∧ added.sends = [] ∧ added.lookups = [])
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.refusal)
-    (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
+      m.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.refusal) :
     PublicUdpAt m u' h (next.next events added (next.entries.map f) next.refusal) (log ++ added)
       (accepted.map (PublicUdpOrdinalEntry.mapSource f)) ends owing q' tagged := by
   obtain ⟨model, sends, looks⟩ := quiet
   let after := next.next events added (next.entries.map f) next.refusal
   have owes := at_.owing.kept slot
   exact {
-    run := at_.run.more rfl written
+    run := at_.run.more rfl
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by rw [PublicUdpLog.sends_append, at_.quiet, sends]; rfl
-    crossing
+    crossing := crosses at_.crossing
     ledger := at_.ledger.map _ (PublicUdpOrdinalEntry.mapSource_stays fun e => (keeps e).1)
     owing := ⟨owes.slot, fun id here => by
       obtain ⟨entry, read, row⟩ := owes.row id here
       exact ⟨_, (List.getElem?_map ..).trans (congrArg _ read), row⟩⟩
+    told := (at_.told.passes (items := []) (fun below => by rw [List.append_nil]; exact crosses below)
+      (fun _ => List.not_mem_nil) slot.1).source f
     read := at_.read.kept (more := []) (by
       rw [List.map_map, List.append_nil]; rfl)
     lookups := by

@@ -27,12 +27,12 @@ def Host.header_local
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (most : Std.U32) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := counted_do
   _root_.Counted.tick.{0}
-  Host.decide_header memoryMemoryInst self send true
+  Host.decide_header memoryMemoryInst self send (some most)
 
 theorem Host.header_local.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -46,8 +46,8 @@ theorem Host.header_local.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)  :
-    Up (fictionet_layer_ip.Host.header_local memoryMemoryInst self send) (Host.header_local memoryMemoryInst self send) := by
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (most : Std.U32)  :
+    Up (fictionet_layer_ip.Host.header_local memoryMemoryInst self send most) (Host.header_local memoryMemoryInst self send most) := by
   have := @fictionet_layer_ip.Counted.Host.decide_header.up
   unfold fictionet_layer_ip.Host.header_local Host.header_local
   count_walk
@@ -64,8 +64,8 @@ theorem Host.header_local.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)  :
-    Down (fictionet_layer_ip.Host.header_local memoryMemoryInst self send) (Host.header_local memoryMemoryInst self send) := by
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (most : Std.U32)  :
+    Down (fictionet_layer_ip.Host.header_local memoryMemoryInst self send most) (Host.header_local memoryMemoryInst self send most) := by
   have := @fictionet_layer_ip.Counted.Host.decide_header.down
   unfold fictionet_layer_ip.Host.header_local Host.header_local
   count_walk
@@ -82,8 +82,8 @@ theorem Host.header_local.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)  :
-    Erases (fictionet_layer_ip.Host.header_local memoryMemoryInst self send) (Host.header_local memoryMemoryInst self send) :=
-  Erases.of (Host.header_local.up memoryMemoryInst self send) (Host.header_local.down memoryMemoryInst self send)
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (most : Std.U32)  :
+    Erases (fictionet_layer_ip.Host.header_local memoryMemoryInst self send most) (Host.header_local memoryMemoryInst self send most) :=
+  Erases.of (Host.header_local.up memoryMemoryInst self send most) (Host.header_local.down memoryMemoryInst self send most)
 
 end fictionet_layer_ip.Counted

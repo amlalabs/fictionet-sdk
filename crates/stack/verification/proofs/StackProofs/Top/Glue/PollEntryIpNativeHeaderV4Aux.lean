@@ -23,7 +23,7 @@ section NativeHeaderV4Aux
 
 variable {im : IpMemory}
 
-/-- Core IPv4 `Ip.wrap` step on `IpNativeEvolvedInv` across `68..65535`, returning
+/-- Core IPv4 `Ip.wrap` step on `IpNativeEvolvedInv` for every length that IPv4 allows, returning
 the wrapped host, datagram, what it does to the counters of Identifications, the kept Redirect, and
 parametric `IpNativeEvolvedInv` rebuild for any compatible `paths_fin`. -/
 theorem ipNativeEvolvedInv_wrap4_core
@@ -38,7 +38,7 @@ theorem ipNativeEvolvedInv_wrap4_core
     (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (hdst0 : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hdst_nlb : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
-    (hle_pay : rq.payload.val ≤ c.mtu.val - 20)
+    (hle_pay : rq.payload.val ≤ 65515)
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val) :
     let dst32 := core.num.U32.from_be_bytes da
     let eff := if callNow now > s.host.now then callNow now else s.host.now

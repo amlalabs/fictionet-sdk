@@ -977,6 +977,8 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     }
 
     /// The IP size response for a UDP query. Both counts include the UDP header.
+    /// A datagram to an address of the host itself crosses no link, so the host
+    /// sends there what it receives.
     #[cold]
     #[inline(never)]
     #[must_use]
@@ -988,21 +990,21 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     ) -> (usize, usize) {
         use fictionet_core::Address;
 
-        match remote {
+        let (receive, send) = match remote {
             Address::V4(bytes) => {
                 let source = match local {
                     Address::V4(bytes) => u32::from_be_bytes(bytes),
                     Address::V6(_) => 0,
                 };
-                let (receive, send) = self
-                    .ip
-                    .max_sizes4(self.last_now, (source, u32::from_be_bytes(bytes), tos));
-                (receive as usize, send as usize)
+                self.ip
+                    .max_sizes4(self.last_now, (source, u32::from_be_bytes(bytes), tos))
             }
-            Address::V6(bytes) => {
-                let (receive, send) = self.ip.max_sizes6(u128::from_be_bytes(bytes));
-                (receive as usize, send as usize)
-            }
+            Address::V6(bytes) => self.ip.max_sizes6(u128::from_be_bytes(bytes)),
+        };
+        if self.turns_back_at(&remote, self.last_now) {
+            (receive as usize, receive as usize)
+        } else {
+            (receive as usize, send as usize)
         }
     }
 

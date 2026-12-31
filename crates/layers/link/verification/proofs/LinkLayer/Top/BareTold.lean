@@ -60,7 +60,7 @@ private theorem Idle.ages {n : NdState} (idle : Idle n) {t : Nat} {own reports} 
 private theorem quiet_step (config : Untested c) (idle : Idle q.nd) {e : Ev} (step : Step c q e q')
     (other : ∀ t rq own reports, e ≠ .request t rq own reports) : Alike q.nd q'.nd ∧
       (q'.nd.owedUp = q.nd.owedUp ∨
-        ∃ u router pre post, e = .up u router ∧ q.nd.owedUp = pre ++ u :: post ∧ q'.nd.owedUp = pre ++ post) := by
+        ∃ u router, e = .up u router ∧ q.nd.owedUp = u :: q'.nd.owedUp) := by
   have bare := config.bare
   cases e with
   | arpResolutionFailed | ipv6DisabledDrop | nd | na | ns | dadNs | rs | resolve | send6 => simp [Step, bare] at step
@@ -107,10 +107,10 @@ private theorem quiet_step (config : Untested c) (idle : Idle q.nd) {e : Ev} (st
     | _ => simp [Step, StepOwn, bare] at step
   | deferred => obtain ⟨-, _, -, _, -, rfl⟩ := step; exact ⟨{}, .inl rfl⟩
   | up u router =>
-    obtain ⟨pre, post, owed, step⟩ := step
+    obtain ⟨_, owed, step⟩ := step
     simp only [bare, Bool.true_eq_false, false_and, ↓reduceIte] at step
     subst step
-    exact ⟨{}, .inr ⟨u, router, pre, post, rfl, owed, rfl⟩⟩
+    exact ⟨{}, .inr ⟨u, router, rfl, owed⟩⟩
   | bareIpIn | bareIpOut => obtain ⟨-, rfl, -⟩ := step; exact ⟨{}, .inl rfl⟩
 
 /-- What the events between `n` and `n'` do, that hand `told` up and make `asked` requests. -/
@@ -213,25 +213,20 @@ private theorem normal_step (config : Untested c) (idle : Idle q.nd) {e : Ev} (s
   by_cases request : ∃ t rq own reports, e = .request t rq own reports
   · obtain ⟨_, _, _, _, rfl⟩ := request
     exact request_step config idle step (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  obtain ⟨alike, owed | ⟨_, _, _, _, rfl, owed, left⟩⟩ := quiet_step config idle step
+  obtain ⟨alike, owed | ⟨_, _, rfl, owed⟩⟩ := quiet_step config idle step
     fun _ _ _ _ is => request ⟨_, _, _, _, is⟩
   · exact .still idle alike (fun _ => up_owed step) owed
   constructor
   case idle => exact idle.alike alike
-  case few => rw [owed, left]; simp only [List.length_append, List.length_cons]; omega
+  case few => rw [owed, List.length_cons]; omega
   case waits =>
     intro u here
-    rw [owed] at here
-    change u ∈ [_] ++ _
-    rw [left]
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at here ⊢
-    tauto
+    rwa [owed] at here
   case plain =>
     intro report here
     refine .inl ((List.mem_append.mp here).elim (up_owed step) fun here => ?_)
-    rw [left] at here
     rw [owed]
-    exact (List.mem_append.mp here).elim (List.mem_append_left _) fun here => List.mem_append_right _ (.tail _ here)
+    exact .tail _ here
   case own => exact fun _ _ here => .inl (alike.own ▸ here)
 
 private theorem config_step (config : Untested c₀) (idle : Idle cs.state.nd) {ev : LinkConfigEv} (step : LinkConfigStep c₀ cs ev cs') :
@@ -241,7 +236,7 @@ private theorem config_step (config : Untested c₀) (idle : Idle cs.state.nd) {
   | normal e => exact normal_step (c₀ := c₀) now idle step.1
   | directRequest6 => exact request_step now idle step.1 fun _ => List.not_mem_nil
   | directAddress4 =>
-    obtain ⟨alike, owed | ⟨_, _, _, _, no, -⟩⟩ := quiet_step now idle step.1 nofun
+    obtain ⟨alike, owed | ⟨_, _, no, -⟩⟩ := quiet_step now idle step.1 nofun
     · exact .still idle alike nofun owed
     · cases no
   | directSetIpv4Broadcasts | directSetAddress => rw [step]; exact .still idle {} nofun

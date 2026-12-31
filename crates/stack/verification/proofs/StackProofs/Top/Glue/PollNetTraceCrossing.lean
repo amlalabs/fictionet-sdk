@@ -197,6 +197,26 @@ theorem PublicUdpCrossing.items {old : List PublicUdpSend} {log : PublicUdpLog} 
   | cons item rest ih =>
     simpa [List.append_assoc] using ih (before.model item cross.1) cross.2
 
+/-- What IP handed UDP, the ordinary run logged. -/
+theorem PublicUdpCrossing.came {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {b : Bl}
+    (crossing : PublicUdpCrossing old log crossed) (here : .below b ∈ crossed) : .model (.below b) ∈ log := by
+  induction crossing with
+  | nil => cases here
+  | _ => grind
+
+/-- Items that may pass after `crossed` may pass after any list with what IP handed UDP in it. -/
+theorem CrossAfter.mono {crossed other : List PublicUdpHistoryItem} (sub : ∀ b, .below b ∈ crossed → .below b ∈ other)
+    {items : List PublicUdpHistoryItem} (cross : CrossAfter crossed items) : CrossAfter other items := by
+  induction items generalizing crossed other with
+  | nil => trivial
+  | cons item rest ih =>
+    refine ⟨?_, ih (fun b here => ?_) cross.2⟩
+    · have crosses := cross.1
+      unfold PublicUdpHistoryItem.CrossesAfter at *
+      split <;> simp_all
+      exact crosses.imp fun b came => ⟨sub b came.1, came.2⟩
+    · exact List.mem_append.mpr ((List.mem_append.mp here).imp_left (sub b))
+
 /-- UDP leaves no datagram IP gives it untaken. -/
 theorem PublicUdpCrossing.taken {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
     (crossing : PublicUdpCrossing old log crossed) (b : Bl) : .offered b ∉ log.model := by

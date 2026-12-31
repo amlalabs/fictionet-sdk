@@ -4,8 +4,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 
 /-! # What `sync_sockets_slow` logs
 
-UDP alone logs settings, in three events. Each is a fixed function of the stack and of the sizes
-UDP held before. -/
+UDP alone logs settings, in two events. Each is a fixed function of the stack. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -17,11 +16,9 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- What UDP logs in one slow sync with `stack`, from the sizes `z4` and `z6`: the new sources and
-addresses at the old sizes, the same at the stack's sizes, then the sources the check leaves. -/
-def SlowSyncRun {im : IpMemory} (stack : stackOn! lm im) (z4 z6 : Usize) (run : List RetainedUdpEvent) : Prop :=
-  run = [.refresh (udpSyncTold stack z4 z6),
-    .configured (.configure (udpSyncTold stack stack.sizes.1 stack.sizes.2)), .refresh (udpSyncLive stack)]
+/-- What UDP logs in one slow sync with `stack`: the new sources and addresses, then the sources the check leaves. -/
+def SlowSyncRun {im : IpMemory} (stack : stackOn! lm im) (run : List RetainedUdpEvent) : Prop :=
+  run = [.configured (.configure (udpSyncTold stack)), .refresh (udpSyncLive stack)]
 
 variable {p : PublicProfile}
 
@@ -53,8 +50,7 @@ structure UdpSilentLog (log : PublicUdpLog) : Prop where
 
 /-- What the slow sync from `before` logged. -/
 def PublicSlowSyncLogged (before : p.State) (m next : PublicModel p) : Prop :=
-  ∃ run log, PublicTransportsLogged m next [] [] run log ∧
-    SlowSyncRun before.ifaceState.stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max run ∧
+  ∃ run log, PublicTransportsLogged m next [] [] run log ∧ SlowSyncRun before.ifaceState.stack run ∧
     UdpSilentLog log
 
 #print axioms PublicTransportsLogged.trans

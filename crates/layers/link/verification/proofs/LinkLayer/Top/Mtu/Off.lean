@@ -239,9 +239,8 @@ theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : K
       exact ⟨kept.off, kept.owed⟩
     · exact .same rfl rfl
   case up =>
-    obtain ⟨pre, post, was, is⟩ := st
-    have popped : Keeps q.nd { q.nd with owedUp := pre ++ post } :=
-      ⟨id, fun u mem => .inl (by rw [was]; simp at mem ⊢; tauto)⟩
+    obtain ⟨post, was, is⟩ := st
+    have popped : Keeps q.nd { q.nd with owedUp := post } := ⟨id, fun u mem => .inl (was ▸ .tail _ mem)⟩
     dsimp only at is
     split at is
     · obtain ⟨-, rfl⟩ := is

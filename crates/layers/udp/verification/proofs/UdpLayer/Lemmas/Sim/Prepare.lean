@@ -173,7 +173,7 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_buffer := rfl,
         max_options := rfl, owns_source_port := fun _ => rfl, bootstrap := rfl,
         no_route := fun _ => Or.inl rfl, chosen_source := rfl
-        mms_s := fun _ _ => by simp only [sendFactsOf, hostViewOf]; cases req.destination.isV4 <;> rfl }
+        mms_s := rfl }
 
 /-- Move one element of row `k`'s list in front of the concatenated lists. -/
 theorem perm_flatMap_head {α : Type} (g : Nat → List α) (n k : Nat)
@@ -217,24 +217,6 @@ theorem perm_flatMap_remove {α : Type} (g : Nat → List α) (n k : Nat) (x : �
     exact h1.symm.trans List.perm_middle
   exact (List.perm_cons x).1 h2
 
-/-- A datagram `fits_family` refuses fits no `rfc/udp` send. -/
-theorem not_fits_rfc (r : fictionet_core.addresses.Address) (len s4 s6 : Usize)
-    (hf : fits_family r len s4 s6 ≠ ok true) :
-    ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
-      req.destination.isV4 = (match (generalizing := false) r with | .V4 _ => true | .V6 _ => false) →
-      req.data.length = len.val → req.options = [] → req.srcPort < 65536 →
-      req.dstPort < 65536 → f.localFragmentation = false → f.route = [] →
-      f.mmsS = (match (generalizing := false) r with | .V4 _ => s4.val | .V6 _ => s6.val) →
-      ¬ Udp.Host.SendFits f req := by
-  intro f req h1 h2 h3 h4 h5 h6 hroute h7 hfits
-  obtain ⟨b3, hb3, hb3v⟩ : ∃ b3, fits_family r len s4 s6 = ok b3 ∧
-      (b3 = true ↔ Udp.Host.SendFits f req) := by
-    revert h1 h7
-    rcases r with a | a <;> intro h1 h7
-    · exact UdpLayerSend.fits_family_rfc (.V4 a) len s4 s6 f req h1 h2 h3 hroute h4 h5 h6 h7
-    · exact UdpLayerSend.fits_family_rfc (.V6 a) len s4 s6 f req h1 h2 h3 hroute h4 h5 h6 h7
-  exact hf (by rw [hb3, hb3v.2 hfits])
-
 /-- A chain of factual `rfc/udp` steps from `q` to `q'`. -/
 inductive RunSteps (facts : Udp.Host.Facts) :
     Udp.Host.Run → List (Udp.Host.Ev Msg) → Udp.Host.Run → Prop
@@ -242,18 +224,6 @@ inductive RunSteps (facts : Udp.Host.Facts) :
   | cons {q q1 q2 : Udp.Host.Run} {e : Udp.Host.Ev Msg} {es : List (Udp.Host.Ev Msg)} :
       e.Factual facts q → Udp.Host.RunStep q e q1 → RunSteps facts q1 es q2 →
       RunSteps facts q (e :: es) q2
-
-/-- `held_source` answers `false` for a datagram that does not fit. -/
-theorem held_source_false_of_unfit
-    (self : Udp X M P R AD) (m : Meta) (a : UdpEffect.AddressLists)
-    (hA : UdpEffect.ReadsAs mem.AddressListInst self.addresses a)
-    (hf : fits_family m.remote m.len self.size4_max self.size6_max = ok false) :
-    Udp.held_source mem self m = ok false := by
-  obtain ⟨b, hb⟩ := UdpQueue.same_family_total m.local m.remote
-  have hsc := UdpEffect.check_eq hA self.source4 self.source6 m.local
-  unfold Udp.held_source
-  simp only [hb, hsc, hf, bind_ok]
-  cases UdpEffect.checkOf self.source4 self.source6 a m.local <;> simp
 
 theorem runs_of_runSteps {facts : Udp.Host.Facts} {l es : List (Udp.Host.Ev Msg)}
     {q q' : Udp.Host.Run}

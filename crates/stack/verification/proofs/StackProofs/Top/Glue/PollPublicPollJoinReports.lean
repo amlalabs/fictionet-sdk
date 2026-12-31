@@ -33,14 +33,14 @@ def TcpReportsKept (before after : p.TcpTable) (events : List TcpLayerTopJoin.La
         ∃ e, old.val[slot.val]? = some e ∧ e.state = .Leaving) ∧
       new.length = old.length
 
-/-- Each UDP entry that a handle names holds the last error of `items` for its row, on a device with packets of `mtu`
-octets, or the one it held. -/
-def UdpErrorsKept (mtu : Nat) (before after : p.UdpTable) (items : List PublicUdpHistoryItem) : Prop :=
+/-- Each UDP entry that a handle names holds the last error of `items` for its row, or the one it
+held. -/
+def UdpErrorsKept (before after : p.UdpTable) (items : List PublicUdpHistoryItem) : Prop :=
   ∀ old, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok old →
     ∃ new, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok new ∧
       ∀ (slot : Usize) (e : sockets.UdpEntry), old.val[slot.val]? = some e → e.state = .Named →
         new.val[slot.val]? =
-          some { e with error := (StackAccept.errorsOn mtu slot items).getLast?.orElse fun _ => e.error }
+          some { e with error := (StackAccept.errorsOn slot items).getLast?.orElse fun _ => e.error }
 
 theorem entryReported_with (entry : sockets.TcpEntry) (state : sockets.Use) (room : Usize) (socket report) :
     StackEffect.entryReported { entry with state, room } socket report =
@@ -60,8 +60,8 @@ theorem tcpEntryTold_with (slot : Usize) (events : List TcpLayerTopJoin.LayerEvS
     dsimp only
     split <;> first | rfl | (split <;> first | exact entryReported_with .. | rfl)
 
-theorem errorsOn_append (mtu : Nat) (slot : Usize) (one two : List PublicUdpHistoryItem) :
-    StackAccept.errorsOn mtu slot (one ++ two) = StackAccept.errorsOn mtu slot one ++ StackAccept.errorsOn mtu slot two :=
+theorem errorsOn_append (slot : Usize) (one two : List PublicUdpHistoryItem) :
+    StackAccept.errorsOn slot (one ++ two) = StackAccept.errorsOn slot one ++ StackAccept.errorsOn slot two :=
   List.filterMap_append ..
 
 theorem TcpReportsKept.of_entries {before after : p.TcpTable} {events : List TcpLayerTopJoin.LayerEvSettle}
@@ -69,9 +69,9 @@ theorem TcpReportsKept.of_entries {before after : p.TcpTable} {events : List Tcp
   subst none_
   exact fun old read => ⟨old, by rw [same]; exact read, fun _ e here => ⟨e.state, e.room, here, .inl rfl⟩, nofun, rfl⟩
 
-theorem UdpErrorsKept.of_entries {mtu : Nat} {before after : p.UdpTable} {items : List PublicUdpHistoryItem}
-    (same : after.entries = before.entries) (silent : ∀ slot, StackAccept.errorsOn mtu slot items = []) :
-    UdpErrorsKept mtu before after items :=
+theorem UdpErrorsKept.of_entries {before after : p.UdpTable} {items : List PublicUdpHistoryItem}
+    (same : after.entries = before.entries) (silent : ∀ slot, StackAccept.errorsOn slot items = []) :
+    UdpErrorsKept before after items :=
   fun old read => ⟨old, by rw [same]; exact read, fun slot e here _ => by rw [silent]; exact here⟩
 
 /-- Events without a report and without memory for a row say nothing of an entry. -/
@@ -103,14 +103,14 @@ theorem TcpReportsKept.trans {a b c : p.TcpTable} {one two : List TcpLayerTopJoi
       have left := (congrArg (·.state) (Option.some.inj (there.symm.trans at_))).trans left
       exact ⟨atOpen, empty, _, here, same.elim (fun is => is.symm.trans left) And.left⟩
 
-theorem UdpErrorsKept.trans {mtu : Nat} {a b c : p.UdpTable} {one two : List PublicUdpHistoryItem}
-    (first : UdpErrorsKept mtu a b one) (second : UdpErrorsKept mtu b c two) :
-    UdpErrorsKept mtu a c (one ++ two) := by
+theorem UdpErrorsKept.trans {a b c : p.UdpTable} {one two : List PublicUdpHistoryItem}
+    (first : UdpErrorsKept a b one) (second : UdpErrorsKept b c two) :
+    UdpErrorsKept a c (one ++ two) := by
   intro old read
   obtain ⟨mid, readMid, each⟩ := first old read
   obtain ⟨new, readNew, next⟩ := second mid readMid
   refine ⟨new, readNew, fun slot e here named => (next slot _ (each slot e here named) named).trans ?_⟩
   rw [errorsOn_append, List.getLast?_append]
-  cases (StackAccept.errorsOn mtu slot two).getLast? <;> rfl
+  cases (StackAccept.errorsOn slot two).getLast? <;> rfl
 
 end StackGlue.Poll

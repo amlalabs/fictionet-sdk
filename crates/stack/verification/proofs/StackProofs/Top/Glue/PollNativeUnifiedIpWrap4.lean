@@ -103,7 +103,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
   have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq (fun _ => (Prod.mk.inj (wrap_held4 actual)).2.symm.trans) noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
-    (atSt.control.after localRun.runs) (by simp [xs])
+    (atSt.control.after localRun.runs) (·.append (by simp [xs]))
   exact ⟨s', out', es, selected, actual, wroteLen, suffix, selectedRoute,
     last6, last6Until, rfl,
     ⟨⟨c, e4, e6, r4, r6, _, reached⟩,

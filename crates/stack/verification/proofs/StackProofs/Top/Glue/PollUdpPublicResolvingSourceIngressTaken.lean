@@ -128,7 +128,7 @@ theorem PublicSourceState.datagram_taken {mem : memory.Memory UM U P Rows Addr} 
     rw [publicUdpPortHistory_append_layer, projectUdpHistory_append, ups_append, ← publicUdpPortHistory_eq]
     refine (UdpNonTxBody.of_sim effect.sim).with_state (sending := q.res.udp.sending) rows agree' ?_
     rw [fields]
-    cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have error : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at := by
     rw [fields]; exact ⟨rfl, rfl⟩
   refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,

@@ -63,7 +63,7 @@ theorem IpAdmissionReads.takes6_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         (not_congr ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq e⟩))
         (not_congr ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq e⟩))
     rw [run, Bool.eq_iff_iff.mpr meaning]
-  unfold v6.Host.any_ip_ours6 IpAdmissionView.takes6
+  unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at IpAdmissionView.takes6
   rw [← reads.config]
   cases view.config.any_ip with
   | false => simp

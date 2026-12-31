@@ -50,7 +50,7 @@ theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas) (ip
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey mtu
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   obtain ⟨s₃, s₄, told, queued, rowA, rowB, m, met, pay, bindA, bindB, sent⟩ :=
-    bare_ip_loopback_told_send source sizes ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
+    bare_ip_loopback_told_send source ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
       start pair portA portB nonzeroA nonzeroB apart data fits
   obtain ⟨next, emitted, sender, frame, packet, first, ready', begun, generation, clock, wire, went⟩ :=
     bare_ip_loopback_told_emit ready ip sent fits

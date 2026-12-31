@@ -2,12 +2,12 @@ import StackProofs.Acceptance.Refused
 import StackProofs.Top.Accept.AtRestIp
 import StackProofs.Top.Accept.DatagramAtRest
 import StackProofs.Top.Accept.RecordHops4
+import StackProofs.Top.Accept.StaysInRun
 import StackProofs.Top.Glue.StillPutOff
 
 /-! # What the stack sends out stays inside by no run of its records
 
-Which datagrams stay inside the host is the same in every run of IP's record (`StaysHere.in_run`). At rest, one that the stack does
-not keep stays inside in none (`Stood.sent_out`). -/
+At rest, a datagram that the stack does not keep stays inside in no run of IP's record (`Stood.sent_out`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip.Host IpLayerTop
@@ -21,12 +21,6 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {now : Nat} {to_ : List UInt8} {t : U64} {source destination : addresses.Address}
-
-theorem StaysHere.in_run (stays : StaysHere s r now to_) {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
-    st.Keeps s.ip (s.medium = .Ip) now to_ := by
-  obtain ⟨_, run', away, self⟩ := stays
-  obtain ⟨loopback, same⟩ := same_inside (runs_any_start run'.runs) (runs_any_start run.runs)
-  exact ⟨loopback ▸ away, (same _ _).mp self⟩
 
 /-- A path that has a hop on the link leaves the host. -/
 theorem GoesTo.leaves {path : PathKey} {hop : List UInt8} (goes : GoesTo s r now path hop) : ¬ StaysHere s r now path.destination :=

@@ -26,10 +26,11 @@ inductive CrossedTurn {V Host : Type} (above : Upper V) (s : ifaceOn! lm im)
     (emit : Host → Slice U8 → Result (Host × Slice U8)) (mid : Host → V) (calls : List (IpCallAt im)) : ifaceOn! lm im → V → Prop
   | mk {unit host head total lent body room packet wrapped memory left last heard ip set' turn} {local_turns : U8}
       (offered : prepared = ok (some unit, host))
-      (header : fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host unit.requested = ok (.Now head))
+      (header : fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip unit.requested = ok (.Now head))
       (home : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok true) (sum : head.len + unit.len = ok total)
       (wrote : emit host lent = ok (left, body)) (stood : BodyWritten ⟨head.len, total, unit.requested⟩ lent body room)
-      (wraps : fictionet_layer_ip.Host.wrap (ipMem im) s.stack.ip.host s.stack.last_now unit.requested room = ok (wrapped, packet))
+      (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.stack.ip.host s.stack.last_now unit.requested room
+        = ok (wrapped, packet))
       (written : WroteScratch s.stack.ip memory)
       (delivered : tx.deliver_local_packet above im.mem wrapped (mid left) s.stack.last_now packet = ok (last, heard))
       (rest : Drained above
@@ -49,7 +50,7 @@ local notation "PUdp" => udp.fictionet_layer_udpmemoryMemoryInst
 
 private theorem tcp_sent {host} {turn : layer.Turn} (offered : (tcpTakes PTcp).LayerInst.prepare set.tcp.host s.stack.last_now = ok
     (some unit, host))
-    (header : fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host unit.requested = ok (.Now head))
+    (header : fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip unit.requested = ok (.Now head))
     (home : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok true) (sum : head.len + unit.len = ok total)
     (turned : iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp { s with stack := { s.stack with turn } }
       { set with tcp := { set.tcp with host } } ⟨head.len, total, unit.requested⟩ = ok (.Sent, s', set'))
@@ -72,7 +73,7 @@ private theorem tcp_sent {host} {turn : layer.Turn} (offered : (tcpTakes PTcp).L
 
 private theorem udp_sent {host} {turn : layer.Turn} (offered : (udpTakes PUdp).LayerInst.prepare set.udp.udp s.stack.last_now = ok
     (some unit, host))
-    (header : fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host unit.requested = ok (.Now head))
+    (header : fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip unit.requested = ok (.Now head))
     (home : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok true) (sum : head.len + unit.len = ok total)
     (turned : iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp { s with stack := { s.stack with turn } }
       { set with udp := { set.udp with udp := host } } ⟨head.len, total, unit.requested⟩ = ok (.Sent, s', set'))

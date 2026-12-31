@@ -102,6 +102,17 @@ private theorem send_items_finish {items : List PublicUdpHistoryItem} {slot : Us
     simp only [publicUdpReadySendItems, List.mem_cons, List.not_mem_nil, or_false] at here
     rcases here with rfl | rfl <;> rfl
 
+/-- No SEND comes back in the call. -/
+private theorem UdpTooLongTold.born {UM U P Rows Addr : Type} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {accepted : List PublicUdpOrdinalEntry} {log added : PublicUdpLog} {ended : List (Nat × UdpOutcome)} {owing : Option Nat}
+    (told : UdpTooLongTold u accepted log ended owing) {s : PublicUdpSend} (events : UdpSendEvents s added)
+    (slot : u'.send_error = u.send_error) (new : PublicUdpOrdinalEntry) :
+    UdpTooLongTold u' (accepted ++ [new]) (log ++ added) ended owing := by
+  simpa using told.goes (ends := []) (owing' := owing) events.crossed
+    (fun why here => by rcases events.model with none_ | ready <;> simp_all [publicUdpReadySendItems])
+    (List.map_append ..) rfl (by rw [slot]) fun _ id owed => owed.imp_right fun ⟨entry, read, some_⟩ =>
+      ⟨entry, (List.getElem?_append_left (List.getElem?_eq_some_iff.mp read).1).trans read, some_⟩
+
 /-- The model after the datagram `s` was queued, last on its row, at `pos`. -/
 abbrev PublicModel.udpQueued (model : PublicModel p) (s : PublicUdpSend) (pos : Nat) (run : List RetainedUdpEvent)
     (added : PublicUdpLog) (queue : PublicUdpOrdinalPosition) : PublicModel p :=
@@ -156,9 +167,9 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       (by rw [List.map_append]; exact List.prefix_append ..) links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
-        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms,
+        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.1.kept slot).born _, held.2.2.born events slot.1 _⟩, rooms,
         kept.order reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
+      reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
     constructor <;> try exact kept
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]

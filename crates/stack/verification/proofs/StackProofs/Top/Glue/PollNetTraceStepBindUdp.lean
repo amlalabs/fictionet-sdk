@@ -137,7 +137,7 @@ private theorem public_bind_model_step {mem : memory.Memory UM U P Rows Addr}
       rw [shadowRows]; exact agreement
     refine (UdpNonTxBody.of_sim sim).with_state (sending := q.res.udp.sending) rows ordinaryRows.symm ?_
     rw [fields]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem bind_row_checks_true {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (RowsOf mem))
     {c : Cfg} {before after : UdpState}
@@ -227,7 +227,7 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
       · obtain rfl := Option.some.inj (Library.ok_inj (first.symm.trans ((others i here).symm.trans second)))
         exact NonTxEq.refl _
   have midTable := table.with_state (sending := udp'.sending) rows aligned
-    (by cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    (by cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   have midTx : SameSendQueues mem before.rows mid.rows := by
     intro i
     by_cases here : i = slot
@@ -358,8 +358,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     (ledgerKept : UdpLedgerKept model.accepted accepted)
     (udp : PublicUdpReached p { before.sockets with udp := next } { model with udp := history, accepted := accepted })
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
-      UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent))
-    (sizes : udpSizes next.udp = udpSizes before.sockets.udp.udp) :
+      UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent)) :
     model.Follows (udpRanSeen run items) { model with udp := history, accepted } ∧
       PublicStepsMade p [] model (udpRanSeen run items) { model with udp := history, accepted } ∧
       PublicReached p (before.withUdp next) { model with udp := history, accepted } := by
@@ -376,8 +375,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]
   refine ⟨follows, .none follows (.same rfl) rfl (.same rfl) rfl grows links,
-    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
-      (reached.synced.imp_left (·.withUdp sizes))⟩
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_ reached.synced⟩
   · obtain ⟨lower, ip, tcp, _, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     obtain ⟨_, _, state, _⟩ := udp.aligned
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
@@ -492,8 +490,7 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
     have slotReport : final.send_error = before.sockets.udp.udp.send_error ∧
         final.send_error_at = before.sockets.udp.udp.send_error_at := by
       rw [(bind_at_frame rows layer).fields]; exact ⟨rfl, rfl⟩
-    have sizes : udpSizes final = udpSizes before.sockets.udp.udp := by rw [(bind_at_frame rows layer).fields]
-    obtain ⟨owing, ledger, owed⟩ := reached.udp.ledger
+    obtain ⟨owing, ledger, owed, told⟩ := reached.udp.ledger
     have host := selectedBindItems_host slot req result out
     have quiet := selectedBindItems_quiet slot req result out
     have quietItems : ∀ item ∈ items.map PublicUdpHistoryItem.layerEvent, item.finish = none := by
@@ -511,8 +508,8 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
       have there := public_bind_valid reached host (history := history)
         (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
-          ⟨owing, ledger, owed.kept slotReport⟩, rooms, reached.udp.order⟩
-        (fun ended => ended.quiet quietItems) sizes
+          ⟨owing, ledger, owed.kept slotReport, told.host host slotReport.1⟩, rooms, reached.udp.order⟩
+        fun ended => ended.quiet quietItems
       exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res.udp, place, reply, rfl, rfl⟩, there⟩
     | Bound port =>
       let recheck : PublicSourceEntry → PublicSourceEntry := .onRow slot (·.rechecked cfg.s4 cfg.s6 cfg.addrs)
@@ -527,9 +524,10 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
         ⟨logged', q', tagged, advanced⟩
       have there := public_bind_valid reached host (history := history) (accepted := accepted)
         rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
-        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms,
+        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩,
+            ⟨owing, ledger', owed', (told.host host slotReport.1).source recheck⟩, rooms,
           UdpLedgerKept.order (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot)) reached.udp.order⟩
-        (fun terminal => (frame terminal).2.2.2.2.2.1) sizes
+        fun terminal => (frame terminal).2.2.2.2.2.1
       exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res.udp, place, reply, rfl, rfl⟩, there⟩
 
 /-- A public bind is a copy of the interface's settings to UDP, then a bind on its table. -/

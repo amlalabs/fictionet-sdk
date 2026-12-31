@@ -310,6 +310,7 @@ private theorem SameRoute4.step {ev : IpNativeRoutedEv} (same : SameRoute4 s.q.p
     · have came := first.about.resolve_left (absurd sends)
       have one := first.step
       have two := second.step
+      rw [sizesInside_came sends, sizesInside_came sends] at one two
       rw [(first.arrives sends).1] at one
       rw [(second.arrives sends).1, ← host.host] at two
       exact (same.taken (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] })

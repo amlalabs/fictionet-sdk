@@ -38,16 +38,14 @@ theorem borrow_two_rows {rows : Slice BorrowRow} {a b : BorrowRow} :
   · rintro rfl
     exact ⟨borrow_rows_count2 a b, borrow_rows_get0 a b, borrow_rows_get1 a b⟩
 
-/-- A datagram from the host's address to itself may go under `size4_max = 1480`, checked or not. -/
+/-- A datagram from the host's address to itself may go, checked or not. -/
 theorem borrow_udp_sendable (u : AppBorrowUdpState) (m : Meta)
     (hSrc : u.source4 = bareIpLoopbackCidr.address)
-    (hS4 : u.size4_max = 1480#usize) (hS6 : u.size6_max = 1460#usize)
-    (hLoc : m.local = .V4 borrowedBareIpLoopbackOctets) (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets)
-    (hFit : m.len.val ≤ 1452) :
+    (hLoc : m.local = .V4 borrowedBareIpLoopbackOctets) (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) :
     Udp.sendable borrowUdpMem u m = ok true :=
   UdpLayerTop.own_source_sendable borrowUdpMem hLoc hRem
     (borrowedBareIpLoopbackOctets_from_be_bytes.trans hSrc.symm) (hSrc ▸ bareIpLoopbackAddr_ne_zero)
-    (hSrc ▸ bareIpLoopbackAddr_not_group4) (by rw [hS4, hS6, hRem]; exact borrow_fits_family_v4_1480 m.len hFit)
+    (hSrc ▸ bareIpLoopbackAddr_not_group4)
 
 private theorem stack_pull_idle_link {im : IpMemory} {s : stackOn! lm im}
     (hOwedUp : s.link.owed_up_len = 0#usize)

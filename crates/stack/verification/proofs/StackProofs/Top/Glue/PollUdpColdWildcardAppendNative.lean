@@ -39,7 +39,7 @@ structure UdpReadySendInput (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : 
     (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
     (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
     (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-    st row to_ (Slice.len data) (udpLimits st) (us.udp.source4, us.udp.source6) =
+    st row to_ (Slice.len data) udpMost (us.udp.source4, us.udp.source6) =
       ok (.Ok (loc, sc))
 
 end ReadySendNative

@@ -70,19 +70,19 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
     | InvalidHandle =>
       obtain rfl := named
       obtain rfl := no_items read rfl
-      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ _ => rfl) told_.2.2.1 entries queues
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ => rfl) told_.2.2.1 entries queues
         (by simp)
     | Refused _ =>
       obtain ⟨_, _, rfl⟩ := named
       obtain rfl := items_of_ran read
-      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ _ => rfl) told_.2.2.1 entries queues
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ => rfl) told_.2.2.1 entries queues
         fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩
   | Ok _ =>
     obtain ⟨slot, _, selected, _, rfl⟩ := named
     obtain rfl := items_of_ran read
     obtain ⟨-, -, held, bound, rfl⟩ := told_
     obtain ⟨place, -⟩ := udp_selected selected
-    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ _ => rfl) { Program.SameTcp.refl g with }
+    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ => rfl) { Program.SameTcp.refl g with }
       ((stands.program.udpTable.same_entries entries queues).permission held place (fun _ => (bound rfl).1)
         (fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩) (by simp [Records.and]) _)
 
@@ -98,7 +98,7 @@ theorem keepsProgram_endBootstrap (handle : sockets.UdpHandle) (minted : handle.
   | invalidHandle refused =>
     obtain ⟨-, rfl⟩ | ⟨_, selected, -⟩ := named
     · obtain rfl := no_items read rfl
-      exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl) told_.2.2.1 rfl
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ => rfl) told_.2.2.1 rfl
         (.of_same fun _ => rfl) (by simp)
     · cases Library.ok_inj (refused.symm.trans selected)
   | noRow selected missing => exact (udp_row_there stands.reached selected.selected missing).elim
@@ -108,7 +108,7 @@ theorem keepsProgram_endBootstrap (handle : sockets.UdpHandle) (minted : handle.
     · exact (udp_row_there stands.reached named missing).elim
     obtain rfl := items_of_ran read
     obtain ⟨-, -, held, -, rfl⟩ := told_
-    exact stands.keeps_udp saw shown rfl tells clock (by rw [frame]) (fun _ _ => rfl) { Program.SameTcp.refl g with }
+    exact stands.keeps_udp saw shown rfl tells clock (by rw [frame]) (fun _ => rfl) { Program.SameTcp.refl g with }
       ((stands.program.udpTable.same_entries (by rw [frame]) (.of_row rows.read rows.wrote rfl rows.other)).permission
         (on := false) held (udp_selected named).1 nofun (fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩)
         (by simp [Records.and]) _)

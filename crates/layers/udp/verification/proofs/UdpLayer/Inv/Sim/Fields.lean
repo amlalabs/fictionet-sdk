@@ -50,7 +50,7 @@ inductive Fld where
 
 /-- The record parts field `f` reads. -/
 def Fld.reads : Fld → List Part
-  | .config => [.source4, .source6, .size4Max, .size6Max, .addresses]
+  | .config => [.source4, .source6, .addresses]
   | .ephemeral => [.ephemeralKey, .ephemeralBinds]
   | .count | .sockets | .ports | .apart | .rows | .boot => [.rows]
   | .nodup | .heldPorts | .sentBound | .far => []
@@ -79,7 +79,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- Field `f` of `Sim`, word for word. -/
 def Fld.holds (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) :
     Fld → Prop
-  | .config => SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
+  | .config => SimConfig mem c s.source4 s.source6 s.addresses
   | .ephemeral => s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   | .count => mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   | .sockets => SocketsAre mem s.rows q.sockets

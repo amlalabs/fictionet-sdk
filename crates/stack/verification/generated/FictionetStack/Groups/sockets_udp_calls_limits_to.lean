@@ -10,7 +10,7 @@ public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_impl_sizes
 public import FictionetStack.Groups.sockets_udp_payload_max
-public import FictionetStack.Groups.sockets_udp_calls_path_limits
+public import FictionetStack.Groups.sockets_udp_calls_known_limits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,19 +51,27 @@ def sockets.udp_calls.limits_to
   Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (df_mode : fictionet_interface_datagrams.DfMode)
-  (remote : fictionet_core.addresses.Address) :
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize) :
   Result (Std.Usize × Std.Usize)
   := do
   let (size4, size6) ←
     Stack.impl.sizes fictionet_layer_linkmemoryMemoryInst
       fictionet_layer_ipmemoryMemoryInst stack
-  let i ← sockets.udp.payload_max size4 fictionet_layer_udp.LENGTH4_MAX
-  let i1 ← sockets.udp.payload_max size6 fictionet_layer_udp.LENGTH6_MAX
-  match df_mode with
-  | fictionet_interface_datagrams.DfMode.Dont => ok (i, i1)
-  | fictionet_interface_datagrams.DfMode.Want => ok (i, i1)
-  | fictionet_interface_datagrams.DfMode.Do =>
-    sockets.udp_calls.path_limits fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst stack remote (i, i1)
+  let most ← sockets.udp.payload_max size4 fictionet_layer_udp.LENGTH4_MAX
+  let most1 ← sockets.udp.payload_max size6 fictionet_layer_udp.LENGTH6_MAX
+  let most2 ←
+    match remote with
+    | fictionet_core.addresses.Address.V4 _ => ok most
+    | fictionet_core.addresses.Address.V6 _ => ok most1
+  let b ←
+    match df_mode with
+    | fictionet_interface_datagrams.DfMode.Dont => ok false
+    | fictionet_interface_datagrams.DfMode.Want => ok false
+    | fictionet_interface_datagrams.DfMode.Do => ok true
+  if (len > most2) || b
+  then
+    sockets.udp_calls.known_limits fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst stack df_mode remote (most, most1)
+  else ok (most, most1)
 
 end fictionet_stack

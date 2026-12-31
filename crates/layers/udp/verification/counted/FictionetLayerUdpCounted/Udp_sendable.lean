@@ -2,7 +2,6 @@
 module
 public import FictionetLayerUdp.Groups.Udp_sendable
 import all FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdpCounted.fits_family
 public import FictionetLayerUdpCounted.source_ok
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -36,12 +35,8 @@ def Udp.sendable
       | SourceCheck.Withdrawn => _root_.Counted.C.pure false
     | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   if checked
-  then fits_family m.remote m.len self.size4_max self.size6_max
-  else
-    let b ← source_ok m.local m.remote self.source4 self.source6
-    if b
-    then fits_family m.remote m.len self.size4_max self.size6_max
-    else _root_.Counted.C.pure false
+  then _root_.Counted.C.pure true
+  else source_ok m.local m.remote self.source4 self.source6
 
 theorem Udp.sendable.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -50,7 +45,6 @@ theorem Udp.sendable.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (m : Meta)  :
     Up (fictionet_layer_udp.Udp.sendable memoryMemoryInst self m) (Udp.sendable memoryMemoryInst self m) := by
-  have := @fictionet_layer_udp.Counted.fits_family.up
   have := @fictionet_layer_udp.Counted.source_ok.up
   unfold fictionet_layer_udp.Udp.sendable Udp.sendable
   count_walk
@@ -62,7 +56,6 @@ theorem Udp.sendable.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (m : Meta)  :
     Down (fictionet_layer_udp.Udp.sendable memoryMemoryInst self m) (Udp.sendable memoryMemoryInst self m) := by
-  have := @fictionet_layer_udp.Counted.fits_family.down
   have := @fictionet_layer_udp.Counted.source_ok.down
   unfold fictionet_layer_udp.Udp.sendable Udp.sendable
   count_walk

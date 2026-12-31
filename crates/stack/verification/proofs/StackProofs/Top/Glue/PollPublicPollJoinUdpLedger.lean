@@ -187,22 +187,30 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
     {q q' : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (events : List RetainedUdpEvent)
     (items : List UdpPullHistoryItem) (cross : CrossAfter h (items.map PublicUdpHistoryItem.layerEvent))
-    (quiet : UdpEndsRead accepted [] (items.map PublicUdpHistoryItem.layerEvent))
+    (quiet : UdpEndsRead accepted [] (items.map PublicUdpHistoryItem.layerEvent)) (sent : ∀ why, .unsent why ∉ items)
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.udpRows u' (next.ordinary ++ events) (next.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q'
       tagged next.entries next.refusal)
-    (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent p.udp (PublicUdpHistoryItem.layerEvent item))
-    (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
+    (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent p.udp (PublicUdpHistoryItem.layerEvent item)) :
     PublicUdpAt m u' (h ++ items.map PublicUdpHistoryItem.layerEvent)
       (next.next events (publicLayerLog items) next.entries next.refusal) (log ++ publicLayerLog items)
       accepted ends owing q' tagged := by
   obtain ⟨model, looks⟩ := publicLayerLog_model items
-  refine ⟨?_, ?_, ?_, at_.crossing.layer items cross, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, at_.crossing.layer items cross, at_.ledger, ?_, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
     at_.ledgerKept, ?_⟩
-  · exact at_.run.more rfl written
+  · exact at_.run.more rfl
   · change next.log ++ _ = _; rw [at_.logged, List.append_assoc]
   · rw [PublicUdpLog.sends_append, at_.quiet, publicLayerLog_sends]; rfl
+  · refine at_.told.passes (fun below => below.layer items (cross.mono fun b here => below.model_mem ?_))
+      (fun why here => ?_) slot.1
+    · rw [at_.logged]; exact List.mem_append_right _ (at_.crossing.came here)
+    · obtain ⟨item, there, is_⟩ := List.mem_map.mp here
+      cases item with
+      | unsent => cases is_; exact sent _ there
+      | up told => cases told <;> cases is_
+      | above asked => cases asked with | call | refusal => cases is_ | unit rq | request rq => cases rq
+      | _ => cases is_
   · rw [slot.1]; exact at_.owing.slot
   · rw [slot.2]; exact at_.owing.row id owes
   · simpa using at_.read.append quiet

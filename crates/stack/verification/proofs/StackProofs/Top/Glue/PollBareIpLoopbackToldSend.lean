@@ -43,7 +43,7 @@ structure LoopbackSent {im : IpMemory} (s : ifaceOn! lm im) (bound told queued :
     due_at := 0#u64, input := true, touched := true }
   udp : queued.udp.udp = { bound.udp.udp with
     rows := queued.udp.udp.rows, source4 := bareIpLoopbackCidr.address, source6 := 0#u128
-    addresses := s.stack.addresses, size4_max := 1480#usize, size6_max := 1460#usize }
+    addresses := s.stack.addresses }
   count : queued.udp.count = 2#usize
   leaving : queued.udp.leaving = 0#usize
   generation : queued.config_gen = s.stack.config_gen
@@ -73,7 +73,7 @@ structure LoopbackSent {im : IpMemory} (s : ifaceOn! lm im) (bound told queued :
 /-- The binds, the word of the address and the send run, for any two ports and any data that fits. -/
 theorem bare_ip_loopback_told_send {im : IpMemory} {s : ifaceOn! lm im}
     (sources : s.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
-    (sizes : s.stack.sizes = (1480#usize, 1460#usize)) (marked : StackConfigGenMarked s.stack.config_gen)
+    (marked : StackConfigGenMarked s.stack.config_gen)
     (noNotices : s.stack.link.owed_up_len = 0#usize) (linkLater : s.stack.last_now < s.stack.link_due)
     (sixCurrent : s.stack.ip.host.six.changes = s.stack.generation) {id : U32} {tcpKey udpKey : Array U8 32#usize} {mtu : U32} {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
     (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss) (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
@@ -89,7 +89,7 @@ theorem bare_ip_loopback_told_send {im : IpMemory} {s : ifaceOn! lm im}
     simp only [remoteGiven, bareIpLoopbackOctets, AddressOctets.u32_from_to]
     decide
   obtain ⟨checked, generation, sync, checkedRows, -⟩ := bare_ip_loopback_sync_pair s
-    (clockedSockets s₄ s.stack.last_now s.clockMicros) rowA rowB _ _ sources sizes rows idle.tcpDeferred idle.udpDeferred
+    (clockedSockets s₄ s.stack.last_now s.clockMicros) rowA rowB _ _ sources rows idle.tcpDeferred idle.udpDeferred
     (by simp [idle.generation, facade.has_aux_flag, aux_gen_bit_ok, lift])
     (bare_ip_loopback_check_empty_send rowA _ wildA idleA) (bare_ip_loopback_check_empty_send rowB _ wildB idleB)
   have current := (first_sync_current (ss := clockedSockets s₄ s.stack.last_now s.clockMicros) idle.generation marked sync).1

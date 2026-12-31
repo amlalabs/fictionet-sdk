@@ -20,7 +20,7 @@ variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 of its family and `len` octets, is too long for IP or for the octets behind the reassemblies. -/
 def NoPlaceInside (s : ifaceOn! lm im) : Prop :=
   iface.egress.LOCAL_TURN_LIMIT ≤ s.local_turns ∨ ∃ rq header, ∃ len total : Usize,
-    fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host rq = ok (.Now header) ∧
+    fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip rq = ok (.Now header) ∧
     rq.payload.val = min len.val 4294967295 ∧ header.len + len = ok total ∧
     (tx.can_wrap_local_len rq total = ok false ∨
       fictionet_layer_ip.reasm.Reassembly.local_scratch (ipMem im) s.stack.ip.reasm total = ok none)

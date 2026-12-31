@@ -380,7 +380,7 @@ theorem tcp_step_returns (p : PublicProfile) : TcpStepReturns p := fun {Holds be
   obtain ⟨⟨went, i, dev, ss⟩, run, holds'⟩ := unlimited_step_returns device (i := free) (ss := before.sockets)
     ready.lowerAt
     (reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq p.link.mem _ _))
-    (reached.tcp_prepares synced.1 before.ifaceState.stack.last_now) now holds
+    (reached.tcp_prepares synced before.ifaceState.stack.last_now) now holds
     (tcp_turns_back reached synced ready)
   have own := TurnLimit.tcp_step_free p.driver p.tcp p.udp (isIpMediumBool before.ifaceState.stack.link.medium) free
     (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) now before.dev before.sockets

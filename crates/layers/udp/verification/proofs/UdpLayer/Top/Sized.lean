@@ -7,15 +7,14 @@ import UdpLayer.Top.Form.Refit
 import UdpLayer.Top.Form.Sizes
 import UdpLayer.Top.NewWas
 import UdpLayer.Top.RowsGrownStands
-import UdpLayer.Top.SetSizes
 import UdpLayer.Top.SizesKept
 import UdpLayer.Top.UnboundRowStands
 
 /-! # The size of every queue, over whatever a stack does to UDP
 
-`Served` is a run of UDP in a stack: the calls of a layer, `Udp::refit`, one more socket, new addresses and sizes of the
-host, and what the stack does to a socket it holds, in any order. After each run every queue has the octets its socket
-was last given (`sizes_in_force`). `octets_of_run` says that `rfc/udp` judges by the same numbers.
+`Served` is a run of UDP in a stack: the calls of a layer, `Udp::refit`, one more socket, new addresses of the host, and what
+the stack does to a socket it holds, in any order. After each run every queue has the octets its socket was last given
+(`sizes_in_force`). `octets_of_run` says that `rfc/udp` judges by the same numbers.
 
 A stack sets the addresses at each bind and when its configuration changed, so between any two openings; the step stands
 in the run like the others (`Step.configure`). -/
@@ -82,12 +81,11 @@ inductive Step : Udp X M P R AD → List UdpConfiguredEvent → Udp X M P R AD �
   | socket {s : Udp X M P R AD} {slot old new back}
       (is : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows slot = ok (some old, back))
       (edited : Edited mem old new) : Step s [] { s with rows := back (some new) }
-  /-- The addresses and sizes of the host, and then `Udp::check_sources`. -/
+  /-- The addresses of the host, and then `Udp::check_sources`. -/
   | configure {s s' : Udp X M P R AD} (live : UdpLiveCfg) {addresses : AD}
       (reads : UdpEffect.ReadsAs mem.AddressListInst addresses live.addrs)
-      (ran : (do
-        let sized ← Udp.set_sizes mem { s with source4 := live.s4, source6 := live.s6, addresses } live.z4 live.z6
-        Udp.check_sources mem sized) = ok s') : Step s [.configure live] s'
+      (ran : Udp.check_sources mem { s with source4 := live.s4, source6 := live.s6, addresses } = ok s') : Step s
+          [.configure live] s'
   /-- What the storage answers a request with: a table that reads the same, or one with new sockets after the others. -/
   | rows {s : Udp X M P R AD} {rows added}
       (more : RowsGrown mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows rows added)
@@ -213,8 +211,6 @@ private theorem Step.sizes
   | learned ran => cases Library.ok_inj ((learned_eq mem _).symm.trans ran); exact now_
   | socket is edited => exact now_.kept rows (.write (rows_ok rows) .refl is (.some (edited.sizes metas payloads)))
   | configure live _ ran =>
-    obtain ⟨_, sized, ran⟩ := Library.bind_ok_inv ran
-    obtain rfl := Library.ok_inj sized
     have kept := (check_sources_aged rows ran).sizes metas payloads
     exact now_.kept rows kept
   | rows more bare =>

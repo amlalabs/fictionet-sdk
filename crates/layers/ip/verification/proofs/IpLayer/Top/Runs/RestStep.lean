@@ -302,10 +302,9 @@ theorem RestFollows.step (rest : RestFollows last st.q.owed) (hops : OwnHops st)
       exact rest.left.left.append after
     · have other := fun t f is => out ⟨t, f, is⟩
       obtain ⟨same, none_⟩ := move.stays other
-      have one := move.step
-      rw [same] at one
-      have rest : RestFollows last ({ st.q with sent4 := [] } : Whole.State).owed := rest
-      have kept := rest.taken one
+      have rest : RestFollows last ({ start.state st.q with sent4 := [] } : Whole.State).owed := by
+        rw [show Whole.State.owed _ = st.q.owed from same]; exact rest
+      have kept := rest.taken move.step
       rw [show owedSentBy ev = [] by cases ev <;> first | rfl | exact absurd rfl (other _ _)] at kept
       dsimp only
       rw [none_, List.append_nil]

@@ -8,7 +8,7 @@ public import FictionetLayerUdpCounted.Udp_acquiring_of
 public import FictionetLayerUdpCounted.Udp_choose_source
 public import FictionetLayerUdpCounted.Udp_queue_anywhere_loop
 public import FictionetLayerUdpCounted.check
-public import FictionetLayerUdpCounted.fits_family
+public import FictionetLayerUdpCounted.fits
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,7 +36,7 @@ def Udp.send
   if b
   then
     let i := Slice.len req.data
-    let b1 ← fits_family req.destination i self.size4_max self.size6_max
+    let b1 ← fits req.destination i
     if b1
     then
       let acquiring1 ←
@@ -154,7 +154,7 @@ theorem Udp.send.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8))  :
     Up (fictionet_layer_udp.Udp.send memoryMemoryInst self req) (Udp.send memoryMemoryInst self req) := by
-  have := @fictionet_layer_udp.Counted.fits_family.up
+  have := @fictionet_layer_udp.Counted.fits.up
   have := @fictionet_layer_udp.Counted.Udp.acquiring_of.up
   have := @fictionet_layer_udp.Counted.Udp.choose_source.up
   have := @fictionet_layer_udp.Counted.check.up
@@ -171,7 +171,7 @@ theorem Udp.send.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8))  :
     Down (fictionet_layer_udp.Udp.send memoryMemoryInst self req) (Udp.send memoryMemoryInst self req) := by
-  have := @fictionet_layer_udp.Counted.fits_family.down
+  have := @fictionet_layer_udp.Counted.fits.down
   have := @fictionet_layer_udp.Counted.Udp.acquiring_of.down
   have := @fictionet_layer_udp.Counted.Udp.choose_source.down
   have := @fictionet_layer_udp.Counted.check.down

@@ -177,6 +177,27 @@ theorem PublicSourceBody.ordinary_front {mem : memory.Memory UM U P Rows Addr} {
   rw [← b.queueMap, List.map_append, List.map_cons]
   exact List.mem_append_right _ List.mem_cons_self
 
+/-- Every datagram queued on a row has an allowed length. -/
+theorem PublicSourceBody.lengths {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n i : Usize}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {sock : Socket U P}
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (inside : i.val < n.val)
+    (read : (uRowsFr mem).row s.rows i = ok (some sock)) :
+    ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧
+      ∀ m ∈ es, LengthAllowed m.remote m.len := by
+  obtain ⟨es, met, pay, tx⟩ := (b.fifo i sock inside read).tx
+  refine ⟨es, met, pay, tx.view, fun m queued => ?_⟩
+  obtain ⟨k, get⟩ := List.getElem?_of_mem queued
+  have at_ : UdpQueuedAt mem s i k sock es met pay m := ⟨read, tx.view, get⟩
+  cases one : publicSourceAt entries i k with
+  | true =>
+    obtain ⟨e, here, rfl, rfl⟩ := publicSourceAt_iff.mp one
+    exact (b.front here at_).1.allowed
+  | false =>
+    obtain ⟨_, _, _, _, _, sent, _⟩ := b.ordinary_front inside at_ one
+    exact sent.fits
+
 theorem PublicSourceState.prepare_front {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsFr mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u ready : UdpState}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
@@ -189,8 +210,7 @@ theorem PublicSourceState.prepare_front {mem : memory.Memory UM U P Rows Addr}
       ready.send_error = none ∧ ready.source4 = u.source4 ∧ ready.source6 = u.source6 ∧
       PublicSourceState mem c₀ facts₀ n ready l h q tagged entries none := by
   obtain ⟨s1, prepared⟩ := udp_prepare_head_of_run laws st.body.count st.body.boot.mode st.body.bootstrapMode
-    (fun i sock inside read => let ⟨es, met, pay, tx⟩ := (st.body.fifo i sock inside read).tx; ⟨es, met, pay, tx.view⟩)
-    run
+    (fun _ _ => st.body.lengths) run
   obtain ⟨rfl, _⟩ := st.body.free prepared.noError
   have state := prepared.state
   have frame : UdpPullFrame u ready := by
@@ -214,7 +234,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
     {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
     (next : UdpNextAt mem s e.slot e.pos sock es met pay m)
     (ready : RetainedReady mem s n unit) (chosen : s.chosen = e.slot) : e.Asked c s unit := by
-  obtain ⟨noError, i, sock', es', met', pay', m', source, initializing, rfl, inside, read, view, place, fits, total,
+  obtain ⟨noError, i, sock', es', met', pay', m', source, initializing, rfl, inside, read, view, place, _, total,
     request, _, case_⟩ := ready.ready
   rw [chosen] at read
   obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans next.read))
@@ -258,7 +278,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
   have sendable := ready.sendable _ _ _ _ _ (chosen ▸ read) view place (by rw [named]; rfl)
   obtain ⟨_, again, sendableIff⟩ := sendable_spec mem s _
   obtain rfl := Library.ok_inj (again.symm.trans sendable)
-  obtain ⟨origin, _⟩ := sendableIff.mp rfl
+  have origin := sendableIff.mp rfl
   -- The address native code resolved, and that the host has it.
   obtain ⟨from_, held⟩ : source = e.sendSource s ∧
       (e.fromHost → toAddress (e.sendSource s) ∈ hostAddressesOf c) := by
@@ -344,7 +364,7 @@ theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Add
       packet.request.destination = toAddress unit.requested.destination := by
   have b := st.body
   obtain ⟨_, _, _, _, _, next⟩ := sends
-  obtain ⟨noError, _, sock', es', met', pay', m', source, initializing, rfl, inside, read, view, place, fits, total,
+  obtain ⟨noError, _, sock', es', met', pay', m', source, initializing, rfl, inside, read, view, place, _, total,
     request, _, case_⟩ := ready.ready
   obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans next.read))
   obtain ⟨rfl, rfl, rfl⟩ := view_det view next.view
@@ -352,7 +372,7 @@ theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Add
   obtain ⟨_, noErrors⟩ := b.free noError
   obtain ⟨earlier, packet, later, split, before, sent, queued⟩ := b.ordinary_front inside next.toUdpQueuedAt ordinary
   obtain ⟨live, addrs, sp, out_⟩ := udp_prepared_sendable b.config b.bootstrapMode b.boot ready next
-    fits total request case_ sent
+    total request case_ sent
   have committed : committedReq packet.request packet.taken.source =
       { packet.request with source := some (toAddress m'.local) } := by rw [sent.reported]; rfl
   obtain ⟨out, allowed, asks, unit_⟩ := out_.sends _ rfl

@@ -13,13 +13,12 @@ set_option autoImplicit false
 
 namespace UdpBuild
 
-/-- A UDP layer on `rows` and `addresses` with the largest datagram sizes given: by default no source address, no chosen row, no send error, no deferred wake and no bootstrap mode, as `Udp::new` leaves it. -/
+/-- A UDP layer on `rows` and `addresses`: by default no source address, no chosen row, no send error, no deferred wake and no
+bootstrap mode, as `Udp::new` leaves it. -/
 @[simp] abbrev udp
     {X M P R AD : Type}
     (rows : R)
     (addresses : AD)
-    (size4_max : Usize)
-    (size6_max : Usize)
     (turn : Usize := 0#usize)
     (chosen : Usize := core.num.Usize.MAX)
     (source4 : U32 := 0#u32)
@@ -37,8 +36,6 @@ namespace UdpBuild
     source4 := source4,
     source6 := source6,
     addresses := addresses,
-    size4_max := size4_max,
-    size6_max := size6_max,
     send_error := send_error,
     send_error_at := send_error_at,
     too_big := none,

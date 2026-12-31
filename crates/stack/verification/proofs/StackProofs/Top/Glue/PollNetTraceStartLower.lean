@@ -193,7 +193,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             rw [whole]
             exact made.of_same }
     · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil,
-        trivial, trivial, trivial⟩
+        trivial, trivial, trivial, .nil⟩
       · change Kept pack.r₁ _ events []
         exact linkKept
       · change Kept (retainedUdpForm udp.udpFacts udp.udpCfg) publicUdpReading udp.history.ordinary

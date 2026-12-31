@@ -138,7 +138,6 @@ theorem udpReading_above_call_eq (ups : List Up') (qy : Qy) :
   | Query q =>
     cases q with
     | SrcAddr r t => cases r <;> rfl
-    | MaxSizes l r t => cases l <;> cases r <;> rfl
     | Advise p l r t => cases l <;> cases r <;> rfl
   | PermitBootstrap hd =>
     exact congrArg Udp.Host.Call.permitBootstrap (udpHandlePort_eq ups hd)
@@ -181,7 +180,6 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
       | Reply r =>
         cases r with
         | SrcAddr l => rcases l with _ | ⟨_⟩ | ⟨_⟩ <;> simp [Udp.Host.udpReading, upRel, answerUp, replyOf, Udp.Host.udpToAddress, Udp.Host.udpOcts, toAddress]
-        | MaxSizes _ _ => simp [Udp.Host.udpReading, upRel, answerUp, replyOf]
         | Advise _ l r _ => cases l <;> cases r <;> simp [Udp.Host.udpReading, upRel, answerUp, replyOf, Udp.Host.udpToAddress, Udp.Host.udpOcts, toAddress]
       | Received _ hl =>
         cases hl with
@@ -260,10 +258,8 @@ theorem udpLayerFacts_eq
     (host : memory.HostConfig) (sockets : Udp.Host.Sockets)
     (s4 : U32) (ad : UdpEffect.AddressLists) (b : Bootstrap) (off : ad.any_ip = false) :
     let c : Cfg :=
-      { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
-        ephemeralKey := host.ephemeral_key, addrs := ad, boot := b }
+      { s4 := s4, s6 := host.source6, ephemeralKey := host.ephemeral_key, addrs := ad, boot := b }
     let facts := Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
-      host.size4_max host.size6_max
       host.ephemeral_key sockets ephemeral_draw
     LayerFactsOf c facts := by
   obtain ⟨v4, v6, any⟩ := ad

@@ -59,18 +59,23 @@ theorem mem_tookBelow_of_came {done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {x : 
     · exact (ih (List.mem_filterMap.mpr ⟨e', later, is⟩)).imp (.imp fun _ there => List.mem_append_right _ there)
         (.imp fun _ => .imp_right (List.mem_cons_of_mem _))
 
-/-- The inputs from below of one kind, in order, where only what came gives them. -/
+/-- The inputs from below of one kind, in order, where only what came gives them, and no record of the kind was left. -/
 theorem tookBelow_filterMap {C : Type} {f : B → Option C} {g : Took Bl N → Option C}
-    (same : ∀ before x, f (rd.below before x) = g x) (record : ∀ b, g (.record b) = none)
+    (same : ∀ before x, f (rd.below before x) = g x)
     (other : ∀ t, rd.deferred t = none ∧ (rd.failed t).bind f = none ∧ (rd.waiting t).bind f = none)
-    (done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : (tookBelow rd done h).filterMap f = (came h).filterMap g := by
+    (done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (record : ∀ b, .offered b ∈ h → g (.record b) = none) :
+        (tookBelow rd done h).filterMap f = (came h).filterMap g := by
   have none_ {o : Option B} (no : o.bind f = none) : o.toList.filterMap f = [] := by
     cases o with
     | none => rfl
     | some b => simpa using no
   induction h generalizing done with
   | nil => rfl
-  | cons e es ih => cases e <;> simp [tookBelow, List.filterMap_cons, same, record, ih, none_, other]
+  | cons e es ih =>
+    replace ih := fun done => ih done fun b here => record b (.tail _ here)
+    cases e with
+    | offered b => simp [tookBelow, record b (.head _), ih]
+    | _ => simp [tookBelow, List.filterMap_cons, same, ih, none_, other]
 
 /-- The inputs from above of one kind, in order, where only what was given from above gives them. -/
 theorem tookAbove_filterMap {C : Type} {f : W → Option C} {g : Asked Rq Ur Q → Option C}
@@ -82,6 +87,14 @@ theorem tookAbove_filterMap {C : Type} {f : W → Option C} {g : Asked Rq Ur Q �
   | cons e es ih => cases e <;> simp_all [tookAbove, aboves, Ev.asAbove, List.filterMap_cons]
 
 theorem mem_aboves {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {w : Asked Rq Ur Q} : w ∈ aboves h ↔ .above w ∈ h := by
+  constructor
+  · intro here
+    obtain ⟨e, there, is⟩ := List.mem_filterMap.mp here
+    cases e <;> cases is
+    exact there
+  · exact fun here => List.mem_filterMap.mpr ⟨_, here, rfl⟩
+
+theorem mem_ups {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {t : Told Ab A N} : t ∈ ups h ↔ .up t ∈ h := by
   constructor
   · intro here
     obtain ⟨e, there, is⟩ := List.mem_filterMap.mp here

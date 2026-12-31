@@ -24,8 +24,6 @@ namespace fictionet_layer_udp
 structure memory.HostConfig where
   source4 : Std.U32
   source6 : Std.U128
-  size4_max : Std.Usize
-  size6_max : Std.Usize
   ephemeral_key : Array Std.U8 32#usize
 
 end fictionet_layer_udp

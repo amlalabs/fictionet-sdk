@@ -272,7 +272,7 @@ theorem ipNativeRoutedStep_owed {c₀ : Config}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     simp [owedSent, owedMade, List.Subperm.refl]
   | inHost _ ev =>
-    obtain ⟨_, _, move, rfl⟩ := step.inside
+    obtain ⟨start, _, move, rfl⟩ := step.inside
     by_cases out : ∃ t f, ev = .out t f
     · obtain ⟨t, f, rfl⟩ := out
       obtain ⟨older, f, frames, newer, queue, datagram, -, is, behind⟩ := move.first
@@ -284,7 +284,7 @@ theorem ipNativeRoutedStep_owed {c₀ : Config}
     · have other := fun t f is => out ⟨t, f, is⟩
       have one := (takenStep_owed move.step).subperm
       obtain ⟨same, none_⟩ := move.stays other
-      rw [same] at one
+      rw [show ({ start.state st.q with sent4 := [] } : Whole.State).owed = st.q.owed from same] at one
       exact ⟨_, sent fun _ t f _ is => other t f (IpNativeRoutedEv.inHost.inj is).2.1, by
         rw [none_, List.append_nil]; exact one⟩
   | routedRedirect4 _ k =>

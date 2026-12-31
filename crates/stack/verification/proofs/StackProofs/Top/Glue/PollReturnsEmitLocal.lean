@@ -26,7 +26,7 @@ structure InsideRoom (s : stackOn! lm im) (plan : tx.IpPlan) (len place stop : U
   reach : place + plan.total = ok stop
   inside : ∀ octets, im.reassemblyRef.as_ref s.ip.reasm.memory = ok octets → stop.val ≤ octets.length
   wraps : ∀ packet : Slice U8, packet.length = plan.total.val →
-    ∃ r, fictionet_layer_ip.Host.wrap (ipMem im) s.ip.host s.last_now plan.request packet = ok r
+    ∃ r, fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host s.last_now plan.request packet = ok r
 
 private theorem InsideRoom.header (room : InsideRoom s plan len place stop) : plan.total.val = plan.hdr_len.val + len.val := by
   have sum := UScalar.add_equiv plan.hdr_len len

@@ -84,7 +84,7 @@ queued. -/
 def PublicCall.UdpMadeOf {before after : p.State} :
     PublicCall p before after → PublicModel p → PublicModel p → List (PublicObservation p) → Prop
   | .bindUdp handle _ endpoint _ _ _, m, next, seen => ∃ read copied mid first rest,
-      UdpBindTable before read copied ∧ SettingsCopied read.stack before m mid first ∧
+      UdpBindTable before read copied ∧ SettingsCopied read.stack m mid first ∧
       UdpBindStep copied handle endpoint mid next rest ∧ seen = first ++ rest
   | .udpSendSlice handle _ data to_ (.Ok ()) _ ran, m, next, seen => ∃ s,
       UdpPushReceipt.Sends before (.slice handle data to_
@@ -110,7 +110,7 @@ theorem PublicCall.UdpMadeOf.hands_nothing_up (made : call.UdpMadeOf m next seen
 
 /-- UDP took the interface's settings and then a bind, or a datagram was queued. -/
 theorem PublicCall.UdpMadeOf.step (made : call.UdpMadeOf m next seen) :
-    (∃ stack table handle endpoint mid first rest, SettingsCopied stack before m mid first ∧
+    (∃ stack table handle endpoint mid first rest, SettingsCopied stack m mid first ∧
       UdpBindStep table handle endpoint mid next rest ∧ seen = first ++ rest) ∨
       ∃ s, UdpSendMade m s next seen := by
   cases call with

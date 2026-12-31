@@ -159,7 +159,7 @@ theorem step_learns_none {c : Config} {q q' : State} {e : Ev} (step : _root_.Lin
     cases dropped <;> simp only [StepOwn] at step <;> refine same ?_ <;> aesop
   case up =>
     simp only [_root_.Link.Calls.Step] at step
-    obtain ⟨_, _, -, step⟩ := step
+    obtain ⟨_, -, step⟩ := step
     refine same ?_
     split at step
     · obtain ⟨-, rfl⟩ := step

@@ -52,14 +52,15 @@ theorem ipNativeRoutedInv_header_refusal4_selected
   cases addresses.Address.V4.inj (destination'.symm.trans destination)
   have first := (ipNativeRouted_firstHop4_selected inv noStale source destination ordered []
     (addrOf hd.requested.next_hop)).mpr ⟨hop, native, by rw [nextHop]; exact (addrOf_v4 hop).2⟩
-  have room : 20 + rq.payload.val ≤ 65535 := by
+  obtain ⟨least, top⟩ := nativeConfigOk_mtu4_ge_68 inv.cfgOk
+  have room : 20 + rq.payload.val ≤ c.mtu.val := by
     have path := IpLayerPmtu.payload_max4_le limit
     have link := inv.pmax.payload4
-    have top := (nativeConfigOk_mtu4_ge_68 inv.cfgOk).2
     omega
   have size : hd.requested.bytes.val = 20 + rq.payload.val := by rw [bytes, len]; rfl
   refine ipEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
-    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (.of_step (Whole.StepSend4UnsentFacts.step ⟨fun pay length => ?_, rfl⟩))
+    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (.of_step
+        (Whole.StepSend4UnsentFacts.step ⟨fun pay length => ?_, size ▸ room, rfl⟩))
   have length : pay.length = rq.payload.val := length
   obtain ⟨dg, built, total⟩ := ipNativeRouted_datagram4 inv source destination ttl sourceOk defined
     notLoopback false pay (by omega)

@@ -238,7 +238,7 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.i
   · cases (IpStepKind.states_of_turn kind).symm.trans is_
     exact ⟨a.dev, at_⟩
   · cases kind.symm.trans is_
-    exact ⟨synced.1, ⟨ready.ip.settled, ready.ip.fresh⟩, ready.lower.link, b.dev, there⟩
+    exact ⟨synced, ⟨ready.ip.settled, ready.ip.fresh⟩, ready.lower.link, b.dev, there⟩
   · cases kind.symm.trans is_
     exact inside
 

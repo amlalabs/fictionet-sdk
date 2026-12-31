@@ -83,8 +83,8 @@ theorem no_ipv6_up {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') (h 
     change Up.ip (.ipv6 b m) ∈ [u] at hu
     rw [List.mem_singleton] at hu
     subst hu
-    obtain ⟨pre, post, hq, -⟩ := st
-    exact h.2 _ (by rw [hq]; exact List.mem_append_right _ List.mem_cons_self) _ rfl
+    obtain ⟨post, hq, -⟩ := st
+    exact h.2 _ (by rw [hq]; exact List.mem_cons_self) _ rfl
   | _ => simp [rfc, Rfc.ofSteps] at hu
 
 /-- Every event of a run is taken from a state some run reaches. -/

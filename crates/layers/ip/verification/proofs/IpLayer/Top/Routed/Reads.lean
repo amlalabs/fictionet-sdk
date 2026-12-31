@@ -1,4 +1,4 @@
-import IpLayer.Top.Admission.HeaderLocal
+import IpLayer.Top.Admission.HeaderInside
 import IpLayer.Top.Admission.InOrder
 import IpLayer.Top.Admission.TakesLocal
 import IpLayer.Top.Routed.Inv
@@ -73,11 +73,9 @@ theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : 
 
 theorem RoutedInv.inside_answers (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) :
-    (∃ b, Host.takes_local mem s.host rq.destination = ok b) ∧ ∃ o, Host.header_local mem s.host rq = ok o := by
+    (∃ b, Host.takes_local mem s.host rq.destination = ok b) ∧ ∃ o, Ip.header_inside mem s rq = ok o := by
   obtain ⟨_, learned4, _⟩ := inv.pmtu4
   obtain ⟨_, learned6, _⟩ := inv.pmtu
-  have long := inv.cfgOk.mtu_le
-  exact ⟨⟨_, inv.reads.takes_local_run _⟩, header_local_answers inv.reads learned4 learned6
-    (by rw [inv.pmax.payload4]; omega) (by rw [inv.pmax.payload6]; omega) rq⟩
+  exact ⟨⟨_, inv.reads.takes_local_run _⟩, header_inside_answers inv.reads learned4 learned6 rq⟩
 
 end IpLayerTop

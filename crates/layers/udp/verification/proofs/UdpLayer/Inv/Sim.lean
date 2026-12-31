@@ -93,13 +93,11 @@ def sendOf (r : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
 /-- The query a record asks. -/
 def queryOf : fictionet_interface_datagrams.Query fictionet_core.addresses.Address → Udp.Host.Query
   | .SrcAddr r t => .srcAddr (toAddress r) ⟨t.bv⟩
-  | .MaxSizes l r t => .maxSizes (toAddress l) (toAddress r) ⟨t.bv⟩
   | .Advise p l r t => .advise p (toAddress l) (toAddress r) ⟨t.bv⟩
 
 /-- The reply a record gives. -/
 def replyOf : fictionet_interface_datagrams.Reply fictionet_core.addresses.Address → Udp.Host.Reply
   | .SrcAddr l => .srcAddr (l.map toAddress)
-  | .MaxSizes r s => .maxSizes r.val s.val
   | .Advise p l r t => .advise p (toAddress l) (toAddress r) ⟨t.bv⟩
 
 /-- The application's call, each receive port named by its handle. -/
@@ -362,8 +360,8 @@ structure SendOf (c : Cfg) (pay : List U8) (m : Meta)
   reported : p.source = some (toAddress m.local)
   /-- `rfc/udp`'s source for the send. -/
   source : Udp.Host.sendSource (sendFactsOf c [] [] p.req) p.req = some (toAddress m.local)
-  /-- The datagram fits UDP's length. -/
-  fits : m.len.val + 8 ≤ Udp.maxLength
+  /-- It is no longer than the Length fields can say. -/
+  fits : LengthAllowed m.remote m.len
   /-- Its bootstrap permission ended exactly when the entry is revoked. -/
   ended : p.ended = revokedEntry m
 
@@ -663,39 +661,29 @@ theorem NoneWaits.congr {t t' : R} {deferred : U64} {n : Usize} (h : NoneWaits m
   let ⟨s0, before, keeps⟩ := back i s1 inside read
   keeps (h quiet i s0 inside before)
 
-/-- The layer's interface addresses `s4`, `s6`, sizes `z4`, `z6`, host
-addresses `ad` hold the configuration `c`: the same addresses and sizes, and
-`c` valid. -/
-structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) : Prop where
+/-- The layer's interface addresses `s4`, `s6` and host addresses `ad` hold the
+configuration `c`: the same addresses, and `c` valid. -/
+structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (ad : AD) : Prop where
   /-- The IPv4 interface address. -/
   source4 : s4 = c.s4
   /-- The IPv6 interface address. -/
   source6 : s6 = c.s6
-  /-- IPv4's `MMS_S`. -/
-  size4_max : z4 = c.z4
-  /-- IPv6's `MMS_S`. -/
-  size6_max : z6 = c.z6
   /-- The host's other addresses. -/
   addresses : UdpEffect.ReadsAs mem.AddressListInst ad c.addrs
   /-- The configuration is valid. -/
   cfg_ok : CfgOk c
 
 /-- The layer's state `s`, with its `n` rows, stands for the reading's state
-`q`, what it handed up so far being `ups`: the configuration's addresses and
-sizes; each bound socket is one receive port, no two overlapping, and no
-other receive port exists; every held datagram is for a receive port; the
-pending IP SEND error (if any) matches `q.errors` and is bounded by
-`q.host.sent`; the ephemeral-port key and counter match `q.ephemeralBinds`;
-the rows hold the sockets of `q.sockets` (`SocketsAre`); each row stands for
-its part (`Row`), the sends of all rows together being the sends taken; a
-handle past the rows, or of a place with no row, names none; with nothing
-deferred no datagram waits (`NoneWaits`); the memory's
-bound is the configuration's, and the receive ports that hold the bootstrap
-permission are the bound sockets that hold it, each bound to no address and
-no remote. -/
+`q`, what it handed up so far being `ups`: the configuration's addresses; each bound socket is one receive port, no two
+overlapping, and no other receive port exists; every held datagram is for a receive port; the pending IP SEND error (if any)
+matches `q.errors` and is bounded by `q.host.sent`; the ephemeral-port key and counter match `q.ephemeralBinds`; the rows hold
+the sockets of `q.sockets` (`SocketsAre`); each row stands for its part (`Row`), the sends of all rows together being the sends
+taken; a handle past the rows, or of a place with no row, names none; with nothing deferred no datagram waits (`NoneWaits`); the
+memory's bound is the configuration's, and the receive ports that hold the bootstrap permission are the bound sockets that hold
+it, each bound to no address and no remote. -/
 structure Sim
     (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
+  config : SimConfig mem c s.source4 s.source6 s.addresses
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   sockets : SocketsAre mem s.rows q.sockets

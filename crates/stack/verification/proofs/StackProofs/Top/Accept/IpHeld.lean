@@ -138,13 +138,14 @@ theorem HeldIn.source {state : p.State} {m : PublicModel p} (reached : PublicRea
     {head : layer.Header (fictionet_interface_packets.Frame U32)}
     (header : (∃ next, (StackDriven.Prepare.ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip send =
       ok (.Now head, next)) ∨
-      fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip.host send = ok (.Now head)) (ready : send.initializing = false) :
+      fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip send = ok (.Now head))
+    (ready : send.initializing = false) :
     state.ifaceState.stack.ip.host.config.any_ip = true ∨ ∃ c ∈ held (isV6 send.source), c.1 = valueOf send.source := by
   obtain ⟨c, e4, e6, _, _, st, inv⟩ := reached_ip reached
   have holds : HoldsAddresses (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip.host e4 e6 :=
     ⟨inv.inv.addr4, inv.inv.addr6,
       fun _ _ _ last => (inv.inv.routeCache.last6_valid _ _ _ last).1⟩
-  rcases header.elim (fun ⟨_, header⟩ => header_now_source holds header) (header_local_source inv.inv.sender_reads.1 holds) with
+  rcases header.elim (fun ⟨_, header⟩ => header_now_source holds header) (header_inside_source inv.inv.sender_reads.1 holds) with
       yes | on | from_
   · rw [ready] at yes; cases yes
   · exact .inl on
