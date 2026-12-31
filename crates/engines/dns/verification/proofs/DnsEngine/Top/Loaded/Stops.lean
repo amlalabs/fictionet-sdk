@@ -4,7 +4,10 @@ import DnsEngine.Top.Loaded.ServesAnswers
 
 `serve` leaves a message in the stream when one of its buffers is too short, and names a length. `KeepsEveryQuery` says that the buffer is
 shorter than that. This is of little use if the length is wrong: a server that asks for more than the reply takes would never send a short reply
-to a program with short buffers. So the length is that of the reply (`AsksForWhatItNeeds`). -/
+to a program with short buffers. So the length is that of a reply that `serve` may give (`AsksForWhatItNeeds`).
+
+For `buffer` it is the shortest one. For `out` this is not said: when `buffer` is too short for the answer, `serve` may give any server failure
+that the RFCs allow, and the text does not say that the one it measured is the one that it writes later. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -24,7 +27,7 @@ structure Shortest {S : Type} (server : Calls S) (loads : Loads) (udp : Nat) (s 
 /-- `serve` stopped at the message `query`, when the server was `s` and `buffer` had `room` octets. The length that it names is needed. -/
 def NeedsRoom {S : Type} (server : Calls S) (loads : Loads) (udp : Nat) (s : S) (room : Nat) (ask : responder.Ask) (query : Slice U8) :
     responder.stream.Stop → Prop
-  -- In `out` goes the reply, after its length, which has two octets.
+  -- In `out` goes a reply, after its length, which has two octets.
   | .OutFull length => ∃ reply, SaysTo server loads udp s room ask query (some reply) ∧ length.val = reply.length + 2
   | .BufferFull length => Shortest server loads udp s room ask query length.val
   -- The other two do not ask for room. They are in `KeepsEveryQuery`.

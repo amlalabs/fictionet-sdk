@@ -1,6 +1,7 @@
 import DnsEngine.Lemmas.Responder.Writes.Missing
 import DnsEngine.Top.Loaded.Owes
-import DnsEngine.Top.Loaded.Stream
+import DnsEngine.Top.Loaded.Reports
+import DnsEngine.Top.Loaded.Short
 import DnsEngine.Top.Loaded.ZoneAt
 
 /-! # A name that is reported missing was not loaded
@@ -42,7 +43,7 @@ theorem held_here {config : responder.Config} (good : StoreGood MI config s) {i 
 /-- A name that is reported missing was not loaded, and the query asked for it, by its own name or through an alias. -/
 theorem Tables.lacks (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables MI udp loads s) {query out out' : Slice U8} {ask : responder.Ask}
     {missing : names.Name} (short : query.length + 65600 ≤ Usize.max)
-    (run : responder.resolve.Server.answer MI s .Tcp query out ask = ok (.Missing missing, s', out')) :
+    {on : responder.Transport} (run : responder.resolve.Server.answer MI s on query out ask = ok (.Missing missing, s', out')) :
     ask = .Missing ∧ Lacks loads udp (wireOf query.val) (nameOf missing) := by
   obtain ⟨_, good, -⟩ := tables.good
   have base := base_of MI (good.toW MI none)
@@ -73,5 +74,10 @@ theorem Tables.lacks (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables
     exact noStar ⟨star, covers⟩
   · obtain ⟨here, way, same⟩ := missed.reached
     exact ⟨here, Relation.ReflTransGen.mono (fun _ _ => LeadsTo.on (p := authority (dataOf MI s) udp)) _ _ way, same⟩
+
+/-- Whatever a program loaded, the server that runs reports only what is missing. -/
+theorem engine_reports_what_is_missing (hlaw : DnsResponderArena.MemoryLawful MI) : ReportsWhatIsMissing (engine MI) := by
+  intro _ _ _ _ given _ _ _ _ _ _ _ isQuery run
+  exact ((tables hlaw given).lacks hlaw isQuery.short run).2
 
 end DnsLoaded

@@ -13,7 +13,7 @@ reply is. Or it asked to hear of names that the server does not have.
 Whether the reply is right is said by `AnswersFromWhatWasLoaded` for a query that decodes. `TruncatesWhatItAnswers` says that
 `answer_truncated` is silent for the same messages, and `KeepsEveryQuery` that `serve` leaves out no query of its stream.
 
-That a name which is reported missing was not loaded is said of `serve`, by `KeepsEveryQuery`. It is not said of `answer`, and so open. -/
+That a name which is reported missing was not loaded is said in `ReportsWhatIsMissing`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun

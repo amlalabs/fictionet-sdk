@@ -302,7 +302,7 @@ fn a_name_reported_missing_was_not_loaded() {
         for qname in asked.chain(["c.d.example.", "a.www.example.", "example.org.", "."]) {
             let q = query(9, 0, qname);
             let mut stream = (q.len() as u16).to_be_bytes().to_vec();
-            stream.extend(q);
+            stream.extend(&q);
             let (mut out, mut buffer) = ([0; 1024], [0; 1024]);
             let served = serve(s, &stream, &mut out, &mut buffer, Ask::Missing);
             let Stop::Missing(missing) = served.stop else {
@@ -310,6 +310,10 @@ fn a_name_reported_missing_was_not_loaded() {
                 continue;
             };
             assert_eq!((served.consumed, served.written), (0, 0));
+            for on in [Transport::Udp, Transport::Tcp] {
+                let done = s.answer(on, &q, &mut out, Ask::Missing);
+                assert_eq!(done, Outcome::Missing(missing), "{on:?} {qname} {loaded:?}");
+            }
             let is = |text: &str| missing.wire().eq_ignore_ascii_case(name(text).wire());
             let known = [
                 "gone.example.",
