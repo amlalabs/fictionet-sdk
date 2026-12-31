@@ -72,6 +72,7 @@ use octets::Arena;
 use ring::Ring;
 use streams::{Place, Streams};
 
+pub use fields::Declared;
 pub use octets::CHUNK;
 pub use streams::{INITIAL_WINDOW, Phase, State, Stream};
 
