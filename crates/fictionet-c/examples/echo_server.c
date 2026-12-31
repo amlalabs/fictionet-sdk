@@ -46,9 +46,9 @@ static fnet_err_t serve(fnet_net_t *net, fnet_tcp_stream_t conn) {
 }
 
 int main(void) {
-    struct ring ring = {0};
+    static struct ring ring;
     /* The network's memory, sized once. fnet_layout says how much. */
-    uint8_t memory[1 << 20];
+    static uint8_t memory[1 << 20];
     struct wire wire = {.rx = &ring, .tx = &ring};
     fnet_device_t device = wire_device(&wire);
 

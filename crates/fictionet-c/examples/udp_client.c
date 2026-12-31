@@ -53,8 +53,8 @@ static fnet_err_t host(uint8_t *memory, size_t cap, const fnet_device_t *device,
 }
 
 int main(void) {
-    struct ring a_to_b = {0}, b_to_a = {0};
-    uint8_t memory_a[1 << 20], memory_b[1 << 20];
+    static struct ring a_to_b, b_to_a;
+    static uint8_t memory_a[1 << 20], memory_b[1 << 20];
     struct wire wa = {.rx = &b_to_a, .tx = &a_to_b};
     struct wire wb = {.rx = &a_to_b, .tx = &b_to_a};
     fnet_device_t da = wire_device(&wa), db = wire_device(&wb);
