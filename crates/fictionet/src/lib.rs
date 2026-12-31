@@ -12,15 +12,15 @@
 //! | read or write single packets | [`protocols`] |
 //! | write an IP address or a network | [`Address`], [`Cidr`] |
 //!
-//! [`codec`], `crypto`, [`kdf`], [`pz`], [`simd`] and [`interfaces`] are the
-//! parts that these are made of. Most programs don't need them.
+//! [`base`], [`codec`], `crypto`, [`kdf`], [`pz`], [`simd`] and [`interfaces`]
+//! are the parts that these are made of. Most programs don't need them.
 #![no_std]
 
 #[cfg(doctest)]
 mod refused;
 
 pub use fictionet_codec as codec;
-pub use fictionet_core::*;
+pub use fictionet_core::{Address, Cidr, Endpoint, PrefixTooLong, Time};
 #[cfg(feature = "alloc")]
 pub use fictionet_crypto as crypto;
 pub use fictionet_kdf as kdf;
@@ -31,6 +31,17 @@ pub use fictionet_simd as simd;
 #[cfg(feature = "rustls")]
 pub use fictionet_tls_rustls as tls_rustls;
 pub use fictionet_wire as wire;
+
+/// What layers and engines are made of: how layers join, tables and queues on
+/// your memory, timers, and streams of random numbers.
+pub mod base {
+    pub use fictionet_core::{
+        ChaCha20, CookieKey, DadSource, Deque, DhcpSource, DnsSource, Fold, Generator, Ipv4IdKey,
+        IsnKey, Matches, NdSource, Piece, PortSource, Queue, Ring, Stream, Table, TimerArmError,
+        TimerTable, UdpPortSource, byte_stream, clone_option, endpoints, layer, micros_to_ms, rtt,
+        sat_mul_usize, serial, siphash,
+    };
+}
 
 /// Reading and writing the packets of each protocol, one module per protocol.
 pub mod protocols {

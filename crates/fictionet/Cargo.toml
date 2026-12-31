@@ -1,5 +1,5 @@
-# It holds no code of its own: it re-exports core at the top level and other
-# crates under their own names (see src/lib.rs).
+# It holds no code of its own: it re-exports core's addresses and time at the
+# top level and other crates under their own names (see src/lib.rs).
 [package]
 name = "fictionet"
 version.workspace = true
