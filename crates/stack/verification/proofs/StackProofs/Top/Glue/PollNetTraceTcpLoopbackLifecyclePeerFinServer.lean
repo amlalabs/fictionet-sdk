@@ -62,6 +62,7 @@ theorem RowBetween.before_fin (noFin : row.incarnation.send.fin = .None) (holds 
   recvCap := r.recvCapacity
   recvLen := holds.length
   sendMss := r.sendMss
+  early := r.early
   warm := r.warm
   network := congrArg conn.Ends.network r.ends
   checksum := r.checksum
@@ -73,7 +74,7 @@ theorem RowBetween.close_wait (received : LoopbackFinReceived row after) (readba
     RowBetween (loopbackPureAckSentRow after) .CloseWait localPort remotePort una next 8186 8179 := by
   have arrival := readback.arrival
   have hotTx : after.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 := by
-    have clear := congrArg UScalar.val (arrival.coldClear r.warm)
+    have clear := congrArg UScalar.val (arrival.coldClear r.early r.warm)
     rwa [UScalar.val_and] at clear
   have warm : coldTx after = false := by
     apply Bool.eq_false_of_not_eq_true

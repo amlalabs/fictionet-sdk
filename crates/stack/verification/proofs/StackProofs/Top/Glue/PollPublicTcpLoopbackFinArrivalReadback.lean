@@ -28,7 +28,8 @@ structure LoopbackFinArrivalReadback (before after : LoopbackTcpRow) : Prop wher
   ends : after.incarnation.ends = before.incarnation.ends
   now : after.now = before.now
   checksum : TcpLayerTopInv.TxChecksumAndMtuOk before → TcpLayerTopInv.TxChecksumAndMtuOk after
-  coldClear : TcpLayerTopInv.coldTx before = false → after.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  coldClear : before.early.len = 0#usize → TcpLayerTopInv.coldTx before = false →
+    after.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
   limited : after.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
     before.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rtt : after.incarnation.rtt = before.incarnation.rtt
@@ -132,9 +133,9 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
     ⟨fun active => sound.1 (tx ▸ active), fun active => sound.2 active⟩
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold, rfl⟩
-  intro beforeHot
+  intro empty beforeHot
   have hot : TcpLayerTopInv.coldTx received = false :=
-    TcpLayerTopInv.coldTx_eq_false_iff.mpr { TcpLayerTopInv.coldTx_eq_false_iff.mp beforeHot with early := rfl }
+    (congrArg (fun len => TcpLayerTopInv.coldTx { received with early.len := len }) empty.symm).trans beforeHot
   change mask &&& conn.COLD_TX = 0#u8
   apply UScalar.eq_of_val_eq
   have kept : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&& conn.COLD_TX.val = 0 := by

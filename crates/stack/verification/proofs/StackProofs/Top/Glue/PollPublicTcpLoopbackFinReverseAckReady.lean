@@ -31,13 +31,16 @@ structure LoopbackReverseFinAckInput (client : LoopbackTcpRow) : Prop where
   sendMss : client.incarnation.agreed.send_mss = 1460#u64
   network : client.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   checksum : TxChecksumAndMtuOk client
+  early : client.early.len = 0#usize
   cold : coldTx client = false
   now : client.now = 0#u64
 
 theorem loopback_reverse_fin_ack_input_after_client_ack {before after : LoopbackTcpRow} {window : U16}
     (first : LoopbackFirstFinClientAckFields before) (post : LoopbackFinWaitTwoAckReadback before after window) :
     LoopbackReverseFinAckInput { after with owes := false } := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, post.coldTxFalse, post.now.trans first.prediction.now⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    (congrArg assemble.Runs.len post.settled.early).trans first.prediction.early, post.coldTxFalse,
+    post.now.trans first.prediction.now⟩
   · exact ⟨post.quiet.sent, post.quiet.empty, post.quiet.drained, post.quiet.past,
       post.quiet.resend, post.quiet.keepAlive, post.quiet.noPathRetry, post.quiet.reset⟩
   · change after.incarnation.agreed.receive_shift = _
@@ -122,7 +125,7 @@ theorem loopback_reverse_fin_time_wait_ack_fields {client receiver : LoopbackTcp
     recvCap := by rw [received.recvRing]; exact input.recvCap
     recvLen := by rw [received.recvRing]; exact input.recvLen
     sendMss := by rw [received.agreed]; exact input.sendMss
-    coldClear := frame.cold input.cold
+    coldClear := frame.cold input.early input.cold
     stamps := by rw [received.agreed]; exact ready.stamps
     network := by rw [frame.ends]; exact input.network
     checksum := time_wait_tx_cache frame input.checksum

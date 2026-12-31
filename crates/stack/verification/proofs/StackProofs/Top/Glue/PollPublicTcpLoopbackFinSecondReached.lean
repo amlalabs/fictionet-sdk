@@ -28,6 +28,7 @@ structure LoopbackFinPeerBeforeFields (row : LoopbackTcpRow) (unread : Usize := 
   recvCap : row.recv_buffer.storage.val.length = 8192
   recvLen : row.recv_buffer.len = unread
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  early : row.early.len = 0#usize
   warm : TcpLayerTopInv.coldTx row = false
   network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   checksum : TcpLayerTopInv.TxChecksumAndMtuOk row
@@ -65,7 +66,7 @@ theorem loopback_fin_peer_ack_fields_of_receive {before after : LoopbackTcpRow}
     recvCap := by rw [received.recvRing]; exact original.recvCap
     recvLen := by rw [received.recvRing]; exact original.recvLen
     sendMss := by rw [received.agreed]; exact original.sendMss
-    coldClear := arrival.coldClear original.warm
+    coldClear := arrival.coldClear original.early original.warm
     stamps := by rw [received.agreed]; exact ready.stamps
     network := by rw [arrival.ends]; exact original.network
     checksum := arrival.checksum original.checksum

@@ -30,7 +30,7 @@ structure LoopbackReverseFinRowFrame (before after : LoopbackTcpRow) : Prop wher
   resend : after.incarnation.resend = before.incarnation.resend
   keepAlive : after.incarnation.keep_alive_owed = before.incarnation.keep_alive_owed
   now : after.now = before.now
-  cold : TcpLayerTopInv.coldTx before = false → after.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  cold : before.early.len = 0#usize → TcpLayerTopInv.coldTx before = false → after.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
 
 private theorem refresh_cold_tx_clear (row : LoopbackTcpRow)
     (warm : TcpLayerTopInv.coldTx row = false) :
@@ -66,13 +66,14 @@ private theorem reverse_fin_refresh (row : LoopbackTcpRow) (next : U64) :
       early := { row.early with len := 0#usize, dropped := 0#u64 } }
     ∃ refreshed, conn.Conn.refresh_cold_mask bRef bMut eRef eMut ready = ok refreshed ∧
       refreshed = { ready with incarnation.cold_mask := refreshed.incarnation.cold_mask } ∧
-      (TcpLayerTopInv.coldTx row = false → refreshed.incarnation.cold_mask &&& conn.COLD_TX = 0#u8) := by
+      (row.early.len = 0#usize → TcpLayerTopInv.coldTx row = false →
+        refreshed.incarnation.cold_mask &&& conn.COLD_TX = 0#u8) := by
   intro ready
   obtain ⟨mask, run, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bRef bMut eRef eMut ready
   refine ⟨_, run, rfl, ?_⟩
-  intro warm
+  intro empty warm
   have warmReady : TcpLayerTopInv.coldTx ready = false :=
-    TcpLayerTopInv.coldTx_eq_false_iff.mpr { TcpLayerTopInv.coldTx_eq_false_iff.mp warm with early := rfl }
+    (congrArg (fun len => TcpLayerTopInv.coldTx { ready with early.len := len }) empty.symm).trans warm
   obtain ⟨refreshed, coldRun, _, clear⟩ := refresh_cold_tx_clear ready warmReady
   exact (Result.ok_injective (run.symm.trans coldRun)).symm ▸ clear
 

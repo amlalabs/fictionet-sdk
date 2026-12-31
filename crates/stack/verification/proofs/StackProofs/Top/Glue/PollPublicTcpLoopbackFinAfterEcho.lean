@@ -86,6 +86,7 @@ theorem LoopbackTcpEchoFourthFifth.firstTwoClose
     recvCap := by rw [echo.serverRecvBuffer]; exact original.recvBufCap
     recvLen := by rw [echo.serverRecvBuffer]; exact original.recvBufLen
     sendMss := by rw [ack.agreed]; exact frame.sendMss
+    early := ack.early
     warm := ack.warm frame.coldTxClear
     network := congrArg conn.Ends.network (ack.ends.trans original.ends)
     checksum := by

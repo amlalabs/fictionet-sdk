@@ -171,6 +171,7 @@ theorem AfterFin.clientInput (a : AfterFin server client serverPort clientPort s
   sendMss := a.client.sendMss
   network := congrArg conn.Ends.network a.client.ends
   checksum := a.client.checksum
+  early := a.client.early
   cold := a.client.warm
   now := a.client.now
 
