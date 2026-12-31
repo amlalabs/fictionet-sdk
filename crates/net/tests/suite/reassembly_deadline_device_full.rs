@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
@@ -68,6 +69,8 @@ const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
 const OWN: [u8; 4] = [10, 0, 0, 1];
 const PEER: [u8; 4] = [10, 0, 0, 2];
+/// It answers no lookup.
+const SILENT: [u8; 4] = [10, 0, 0, 9];
 /// 2001:db8::1 and 2001:db8::2.
 const OWN6: [u8; 16] = [0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 const PEER6: [u8; 16] = [0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
@@ -627,6 +630,152 @@ fn a_report_does_not_wait_for_a_silent_host() {
         let reports = wire.wrote.iter().filter(|f| reports_groups(f)).count();
         assert_eq!(reports, 1, "{family:?}, {places} places");
     }
+}
+
+/// The peer's Echo Request, sent as from 10.0.0.9.
+fn echo_from_silent() -> Vec<u8> {
+    let mut frame = echo_request(Family::V4);
+    frame[29] = SILENT[3];
+    frame[24..26].fill(0);
+    let c = fold(sum(&frame[14..34], 0));
+    frame[24..26].copy_from_slice(&c.to_be_bytes());
+    frame
+}
+
+/// The frame of the peer's ICMPv6 message `message`, whose checksum is still zero.
+fn icmp6(mut message: Vec<u8>) -> Vec<u8> {
+    let c = checksum6(OWN6, 58, &message);
+    message[2..4].copy_from_slice(&c);
+    packet6(OWN_MAC, OWN6, 58, 64, &message)
+}
+
+/// The host's own error about a datagram to a closed port of its own reaches the socket (RFC 1122
+/// section 4.1.3.1), though two Time Exceeded wait beyond the places for replies and errors. One
+/// reply before them can never go, for its host does not answer lookups; the one behind it, or
+/// the one after that, may have become too long for its path. The device takes every frame, or one
+/// frame and then every one.
+#[test]
+fn an_error_inside_is_told_with_every_place_taken() {
+    for (room, shorter, long_last) in [
+        (1, true, false),
+        (1, true, true),
+        (1, false, false),
+        (usize::MAX, true, false),
+        (usize::MAX, false, false),
+    ] {
+        let (mut wire, mut net) = host_with(1, 4);
+        let socket = net
+            .bind_udp(PORT, UdpBuffers::new(), UdpOptions::new())
+            .unwrap();
+        let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+        let late = Instant::from_millis(deadline);
+        for id in [1, 2] {
+            let part = &udp(Family::V4, &[1; 40])[..24];
+            wire.rx.push_back(first_fragment(Family::V4, id, part));
+        }
+        net.poll(Instant::from_millis(FIRST), &mut wire);
+
+        let silent = (Address::V4(SILENT), 7);
+        net.udp_mut(&socket).send_to(b"lost", silent).unwrap();
+        let mut ms = deadline - 4000;
+        while net.udp_mut(&socket).take_error().unwrap().is_none() {
+            assert!(ms < deadline, "the lookup of 10.0.0.9 ends");
+            net.poll(Instant::from_millis(ms), &mut wire);
+            ms += 100;
+        }
+
+        // The peer is known, and has a datagram of the host's.
+        let now = Instant::from_millis(ms);
+        wire.rx.extend([arp_request(), solicitation()]);
+        net.poll(now, &mut wire);
+        let peer = (Address::from(Ipv6Address::from(PEER6)), 7);
+        net.udp_mut(&socket).send_to(&[7; 1400], peer).unwrap();
+        net.poll(now, &mut wire);
+        let sent = wire.wrote.pop().expect("the datagram goes");
+        wire.wrote.clear();
+
+        // The device takes nothing while four Echo Requests come and the reassemblies end.
+        wire.room = 0;
+        let long = [&[128, 0, 0, 0, 0, 7, 0, 1][..], &[1; 1392]].concat();
+        let mut behind = [icmp6(long), echo_request(Family::V4)];
+        if long_last {
+            behind.reverse();
+        }
+        wire.rx
+            .extend([echo_request(Family::V4), echo_from_silent()]);
+        wire.rx.extend(behind);
+        net.poll(now, &mut wire);
+        net.poll(late, &mut wire);
+        if shorter {
+            let too_big = [&[2, 0, 0, 0, 0, 0, 5, 0][..], &sent[14..14 + 1232]].concat();
+            wire.rx.push_back(icmp6(too_big));
+            net.poll(late, &mut wire);
+        }
+        let _ = net.udp_mut(&socket).take_error();
+
+        let closed = (Address::V4(OWN), 7);
+        net.udp_mut(&socket).send_to(b"closed", closed).unwrap();
+        for frames in [room, usize::MAX] {
+            wire.room = frames;
+            net.poll(late, &mut wire);
+        }
+        let error = net.udp_mut(&socket).take_error().unwrap();
+        assert!(
+            matches!(error, Some(UdpError::Icmp(m)) if (m.kind, m.code) == (3, 3)),
+            "room for {room}, shorter path {shorter}, long last {long_last}: {error:?}"
+        );
+
+        let (errors, replies) = errors_and_replies(Family::V4, &wire.wrote);
+        let (_, long_replies) = errors_and_replies(Family::V6, &wire.wrote);
+        assert_eq!(
+            (errors, replies, long_replies),
+            (2, 2, usize::from(!shorter))
+        );
+    }
+}
+
+/// The device takes no frame in the poll in which a lookup ends without an answer, and replies
+/// that can go have every place. The socket whose datagram waited for that lookup gets its error
+/// in the first poll in which the device takes frames, and `poll_at` asks for that poll at once.
+#[test]
+fn a_failed_lookup_is_told_once_the_device_takes_frames_again() {
+    let (mut wire, mut net) = host_with(1, 4);
+    let socket = net
+        .bind_udp(PORT, UdpBuffers::new(), UdpOptions::new())
+        .unwrap();
+    let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+    let part = &udp(Family::V4, &[1; 40])[..24];
+    wire.rx.push_back(first_fragment(Family::V4, 1, part));
+    net.poll(Instant::from_millis(FIRST), &mut wire);
+
+    let silent = (Address::V4(SILENT), 7);
+    net.udp_mut(&socket).send_to(b"lost", silent).unwrap();
+    wire.rx.extend([arp_request(), echo_from_silent()]);
+    for before in [3400, 2300, 1200] {
+        net.poll(Instant::from_millis(deadline - before), &mut wire);
+    }
+
+    // The reply to 10.0.0.9 has three more behind it, and then a Time Exceeded.
+    wire.wrote.clear();
+    wire.room = 0;
+    wire.rx.extend([(); 3].map(|()| echo_request(Family::V4)));
+    net.poll(Instant::from_millis(deadline - 300), &mut wire);
+    assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+    let late = Instant::from_millis(deadline);
+    net.poll(late, &mut wire);
+    assert_eq!(
+        net.udp_mut(&socket).take_error().unwrap(),
+        None,
+        "control: the error waits"
+    );
+    assert_eq!(net.poll_at(late), Some(late));
+
+    wire.room = usize::MAX;
+    net.poll(late, &mut wire);
+    let error = net.udp_mut(&socket).take_error().unwrap();
+    assert!(error.is_some(), "the error is lost");
+    let sent = errors_and_replies(Family::V4, &wire.wrote);
+    assert_eq!(sent, (1, 3));
 }
 
 fn cases() -> impl Iterator<Item = (Family, usize)> {
