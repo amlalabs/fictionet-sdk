@@ -567,10 +567,18 @@ pub(crate) fn plan_facts(l: &Link<OwnedLink<Global>>, calm: bool, arp: bool) -> 
                     bad.push("live row");
                 }
             }
+            let unsendable_due = if l.nd.has_tentative() {
+                let wait =
+                    l.nd.retrans_ms
+                        .saturating_mul(crate::nd::MAX_MULTICAST_SOLICIT as u64);
+                crate::elapsed(l.now, crate::discovery::unsendable_base(*n), wait)
+                    && l.ns_ready(n.ns_spaced_from, l.now)
+            } else {
+                l.ns_ready(n.ns_spaced_from, l.now)
+            };
             if l.nd.assigned_source() == 0
                 && !matches!(n.want_ns, Solicit::Nothing)
-                && !l.nd.has_tentative()
-                && l.now >= l.ns_ready_at(n.ns_spaced_from)
+                && unsendable_due
             {
                 bad.push("want");
             }

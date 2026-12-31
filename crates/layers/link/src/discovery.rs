@@ -738,12 +738,23 @@ impl<M: Memory> Link<M> {
         crate::when_ready_at(ns_spaced_from, self.nd.retrans_ms)
     }
 
+    /// Earliest time a waiting solicitation ends while no unicast address is
+    /// assigned and an address is under Duplicate Address Detection: three
+    /// `RetransTimer`s after the last solicitation sent (or state entry), and
+    /// never earlier than the per-neighbour solicitation spacing.
+    const fn unsendable_tentative_at(&self, n: Neighbour6) -> u64 {
+        let wait = unsendable_wait(self.nd.retrans_ms);
+        let at = unsendable_base(n).saturating_add(wait);
+        let ready = self.ns_ready_at(n.ns_spaced_from);
+        if at > ready { at } else { ready }
+    }
+
     /// When the solicitation `n` wants is due. While the address to send it
-    /// from is tested it waits for the end of the test, which has its own
-    /// timer (RFC 4862 section 5.4).
+    /// from is tested it waits up to three `RetransTimer`s for the test to
+    /// finish (RFC 4862 section 5.4).
     fn ns_due(&self, n: Neighbour6) -> u64 {
         if (self.nd.assigned_source() == 0) & self.nd.has_tentative() {
-            u64::MAX
+            active_at(self.unsendable_tentative_at(n))
         } else {
             active_at(self.ns_ready_at(n.ns_spaced_from))
         }
@@ -1114,17 +1125,22 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// The solicitation the neighbour at `place` wants is due, no address is
-    /// left to send it from and none is tested: the entry goes and IP is told
-    /// if it was looked up. It is not counted as sent (RFC 4861 section
-    /// 7.2.2), and no failure is remembered: a later packet starts a new
-    /// lookup.
+    /// The solicitation the neighbour at `place` wants cannot go because no
+    /// unicast address is assigned to send it from. With none tested it ends
+    /// once its next solicitation is due; while an address is tested it ends
+    /// once three `RetransTimer`s pass since the last solicitation sent (or
+    /// state entry). The entry goes and IP is told if it was looked up. It is
+    /// not counted as sent (RFC 4861 section 7.2.2), and no failure is
+    /// remembered: a later packet starts a new lookup.
     fn unsendable6(&mut self, now: u64, place: usize) {
         let n = self.nd.cache.as_ref()[place];
-        if !matches!(n.want_ns, Solicit::Nothing)
-            & (self.nd.assigned_source() == 0)
-            & !self.nd.has_tentative()
-            & self.ns_ready(n.ns_spaced_from, now)
+        let wait = unsendable_wait(self.nd.retrans_ms);
+        let due = if self.nd.has_tentative() {
+            crate::elapsed(now, unsendable_base(n), wait) & self.ns_ready(n.ns_spaced_from, now)
+        } else {
+            self.ns_ready(n.ns_spaced_from, now)
+        };
+        if !matches!(n.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) & due
             && self.no_source_place(n)
         {
             self.forget6(place);
@@ -1437,6 +1453,27 @@ const fn dad_deadline(own: Own, retrans_ms: u64) -> u64 {
                 active_at(own.last.saturating_add(retrans_ms))
             }
         }
+    }
+}
+
+/// Three `RetransTimer`s (`MAX_MULTICAST_SOLICIT * RetransTimer`), saturated.
+const fn unsendable_wait(retrans_ms: u64) -> u64 {
+    retrans_ms
+        .saturating_add(retrans_ms)
+        .saturating_add(retrans_ms)
+}
+
+/// The timestamp from which a waiting solicitation's three-`RetransTimer`
+/// limit without a usable source is measured: the last solicitation sent
+/// in the current state, or else the time the entry entered its state.
+pub const fn unsendable_base(n: Neighbour6) -> u64 {
+    if n.sent > 0 {
+        match n.ns_spaced_from {
+            When::At(t) => t,
+            When::Never => n.since,
+        }
+    } else {
+        n.since
     }
 }
 

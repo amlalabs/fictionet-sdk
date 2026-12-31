@@ -1269,13 +1269,13 @@ impl<M: Memory> Nd<M> {
         false
     }
 
-    /// The first assigned address, or zero.
+    /// The first assigned unicast address, or zero.
     #[must_use]
     pub fn assigned_source(&self) -> u128 {
         let owned = self.owned();
         let mut at = 0;
         while at < owned.len() {
-            if matches!(owned[at].state, OwnState::Assigned) {
+            if matches!(owned[at].state, OwnState::Assigned) & !owned[at].anycast {
                 return owned[at].address;
             }
             at += 1;
