@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Start
+import DnsEngine.Record.Responder.Given
 import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineErrors
 import DnsEngine.Top.Loaded.EngineRefuses
@@ -26,6 +27,8 @@ import DnsEngine.Top.Loaded.WrongReturns
 import DnsEngine.Top.Loaded.WrongServes
 import DnsEngine.Top.Loaded.WrongStream
 import DnsEngine.Top.Loaded.WrongTruncated
+import DnsEngine.Top.Rate.Meets
+import DnsEngine.Top.Rate.Wrong
 import DnsName.Top.ReadsText
 import DnsName.Top.WrongReaders
 import DnsName.Top.WrongRefusals
@@ -133,6 +136,28 @@ a server that always fails. -/
   DnsLoaded.WrongTruncated.panic_refuted
   DnsLoaded.WrongTruncated.whole_longer_refuted
   DnsLoaded.WrongTruncated.unasked_opt_longer_refuted
+
+/-! The rate limit of the DNS server keeps its rules, on every table that is lawful, as arrays, vectors and slices are. Then wrong rate limits
+that the statement refuses. -/
+
+#rests_on_foundations
+  DnsRate.engine_limitsReplies
+  DnsResponderArena.array_lawful
+  DnsResponderArena.vec_lawful
+  DnsResponderArena.mutSlice_lawful
+  DnsRate.Wrong.open_refuted
+  DnsRate.Wrong.forgetting_refuted
+  DnsRate.Wrong.lax_refuted
+  DnsRate.Wrong.closed_refuted
+  DnsRate.Wrong.unlimited_refuted
+  DnsRate.Wrong.shared_refuted
+  DnsRate.Wrong.bottomless_refuted
+  DnsRate.Wrong.stopped_refuted
+  DnsRate.Wrong.mute_refuted
+  DnsRate.Wrong.talking_refuted
+  DnsRate.Wrong.unasked_refuted
+  DnsRate.Wrong.refusing_refuted
+  DnsRate.Wrong.endless_refuted
 
 /-! `Name::from_text` returns the name that a text spells, and wrong readers that the statement refuses. -/
 

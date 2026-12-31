@@ -9,11 +9,11 @@ for every client, and whoever can send a message chooses its octets. So both cal
 The server may hold anything that a program can give it (`Reached`): many zones, none, blocked names. Calls that it refused may lie between.
 
 That the calls which load a server return is a statement of its own, `ReturnsFromEveryLoad`, and that `answer_truncated` does is a part of
-`TruncatesWhatItAnswers`.
+`TruncatesWhatItAnswers`. The calls of the rate limit are in `DnsRate.LimitsReplies`.
 
 Not said, and so open:
 * that a new server is made;
-* that the rate limit and the way through the sockets return;
+* that the way through the sockets returns;
 * how long a call takes. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns

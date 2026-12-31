@@ -7,7 +7,7 @@ pointers go round, lengths that go past the end, data of another type. The call 
 (`ReturnsFromEveryLoad`).
 
 Not said, and so open:
-* that the rate limit and the way through the sockets return;
+* that the way through the sockets returns;
 * that `Builder::build` returns, which asks an allocator for the tables;
 * how long a call takes. -/
 
