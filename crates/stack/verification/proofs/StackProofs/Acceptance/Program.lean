@@ -425,8 +425,7 @@ def OctetsCame (s : Settings) (g : Program) (step : Step) (r : Records) (d : Dia
 SYN+ACK without options. On Ethernet it is padded, and goes to the station that the SYN came from. The peer
 is on a network of the interface, and the program set the connection no time after which it ends. -/
 def AnswerCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
-  HoldsNow step.addressing d.source ∧ OnNetwork step.addressing d.remote.address ∧
-  ¬ HoldsNow step.addressing d.remote.address ∧ ¬ DirectedBroadcast step.addressing d.remote.address ∧
+  TakesFrom step.addressing d ∧ OnNetwork step.addressing d.remote.address ∧
   (g.options d.handle).timeout = none ∧ (g.options d.handle).keep_alive = none ∧ g.got.drop d.got = [] ∧
   ∃ syn ∈ g.sent.drop (max d.sent g.moved), ∃ seq theirs frame, CarriesSyn s.medium syn.2 d.toFlow seq ∧
     step.read = [frame] ∧ frame.length = frameOf s.medium 40 ∧
