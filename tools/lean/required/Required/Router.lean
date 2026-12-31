@@ -1,13 +1,20 @@
 import RestsOnFoundations
 import RouterAcceptance
 import RouterAcceptance.Planted.Asks
+import RouterProofs.Contained.Link.PlacesEthArrive
+import RouterProofs.Contained.Top.RouterContained
 
-/-! The release theorem of the router (`RouterAccept.router_answers`), the allowed runs checked
-against `RouterAccept.Contained`, and the planted wrong routers that `RouterAccept.Answers` and
-`RouterAccept.Contained` refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`). -/
+/-! The release theorems of the router (`RouterAccept.router_answers` and
+`RouterProofs.Contained.Top.router_contained`), the link conflict lemmas they rest on, the allowed
+runs checked against `RouterAccept.Contained`, and the planted wrong routers that
+`RouterAccept.Answers` and `RouterAccept.Contained` refuse. Each rests on Lean's foundations alone
+(`RestsOnFoundations`). -/
 
 #rests_on_foundations
   RouterAccept.router_answers
+  RouterProofs.Contained.Top.router_contained
+  RouterProofs.Contained.Link.places_arrive_eth_conflicts_iff
+  RouterProofs.Contained.Link.places_arrive_eth_non_tentative
 
 #rests_on_foundations
   RouterAccept.Planted.passes
