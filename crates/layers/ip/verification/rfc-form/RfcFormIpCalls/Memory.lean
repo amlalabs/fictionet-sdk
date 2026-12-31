@@ -7,10 +7,11 @@ import BlockProofs.Storage
 
 A program gives the octets that datagrams are put back together in, the places for the ICMP messages owed and the
 octets of those messages, so they are of any storage that keeps the laws of memory read and written in place. All else
-is in arrays of the layer.
+is in arrays whose sizes the layer sets.
 
 `owned` is the memory an interface's IP is built on: `memory::OwnedIp`, whose three storages are blocks from any
-allocator, or cut from octets the program lends. They are as long as the program gives. -/
+allocator, or cut from octets the program lends. They are as long as the program gives. Each array but those of the
+addresses has a block of its own too (`Boxed`), which is translated to the array. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -87,9 +88,9 @@ abbrev owned : IpMemory where
 
 /-- It is the translated one, for the allocator `A`. -/
 theorem owned_is_translated (A : Type) : owned.mem =
-    memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661 A := by
-  simp only [memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661,
-    BlockProofs.block_as_mut]
+    memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A A := by
+  simp only [memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A,
+    BlockProofs.block_as_mut, BlockProofs.boxed_as_ref, BlockProofs.boxed_as_mut]
   rfl
 
 end IpMemory

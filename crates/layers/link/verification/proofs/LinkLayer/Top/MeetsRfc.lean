@@ -36,19 +36,19 @@ theorem owned_link_meets_rfc
       (Std.Array Std.U32 4#usize) (Block Neighbour A) (Std.Array nd.Own 4#usize) (Block nd.Neighbour6 A)
       (Std.Array nd.Router6 2#usize) (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Block OwedUp A))
     (start : fictionet_layer_link.Link.new
-      (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A)
+      (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A)
       config arenas medium address sources deviceMtu = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
-        (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A))
-        (Machines.Calls.Api.mk (fun s now q => fictionet_layer_link.Link.call (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A) s now q) (fun _ _ => True))
+        (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A))
+        (Machines.Calls.Api.mk (fun s now q => fictionet_layer_link.Link.call (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A) s now q) (fun _ _ => True))
         (_root_.Link.Calls.rfc
           (_root_.Link.Calls.linkLayerConfig address sources.nd
             (Medium.casesOn (motive := fun _ => Bool) medium false true)
             nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS
-            (_root_.Link.Calls.linkRouterPlaces (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-            (_root_.Link.Calls.placesOf (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A).coreconvertAsRefSelf_OwedUpSliceOwedUpInst arenas.owed_up).length
+            (_root_.Link.Calls.linkRouterPlaces (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            (_root_.Link.Calls.placesOf (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A).coreconvertAsRefSelf_OwedUpSliceOwedUpInst arenas.owed_up).length
             deviceMtu))
         _root_.Link.Calls.linkReading
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)

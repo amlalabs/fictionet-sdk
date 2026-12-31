@@ -177,6 +177,15 @@ inductive Plain : Type → Prop
   | neighbour6 : Plain fictionet_layer_link.nd.Neighbour6
   | notice : Plain fictionet_layer_link.OwedUp
   | message : Plain fictionet_layer_ip.icmp.Message
+  /-- The tables that each have memory of their own, as one value (`fictionet_block::Boxed`). -/
+  | ownAddresses : Plain (Std.Array fictionet_layer_link.nd.Own 4#usize)
+  | destinations6 : Plain (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
+  | owedFrames : Plain (Std.Array fictionet_layer_link.Owed 8#usize)
+  | slots : Plain (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
+  | routes4 : Plain (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+  | routes6 : Plain (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+  | pathMtu4 : Plain (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
+  | pathMtu6 : Plain (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- The blocks that go back when a value is dropped, each with its number of places. They follow from the value. A
 vector here stands for a block that is full, so its block has as many places as it has values, and an empty one stands
@@ -193,6 +202,10 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
       each.length = room.written.val.length → (∀ row ∈ room.written.val.zip each, Owns row.1 row.2) →
       Owns room ((T, room.size) ::ₘ each.sum)
   | pair {X Y : Type} {x : X} {y : Y} {a b : Multiset (Type × Usize)} : Owns x a → Owns y b → Owns (x, y) (a + b)
+  /-- A value that has a block of its own is translated to the value alone. It is held with what was granted before it,
+  three blocks at least: Lean cannot tell its type from that of a vector, so what owns fewer is not taken for one. -/
+  | boxed {X T : Type} (plain : Plain T) (value : T) {x : X} {a : Multiset (Type × Usize)} :
+      Owns x a → 2 < a.card → Owns (x, value) (a + {(T, 1#usize)})
   /-- The rows own what they are made on. -/
   | tcpRow {rx tx early sacked flights} {row : HeapTcpRow} {a b c d e : Multiset (Type × Usize)} :
       Owns rx a → Owns tx b → Owns early c → Owns sacked d → Owns flights e →
@@ -205,12 +218,18 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
       Owns memory.udp_rows.table.written d → Owns memory.udp_entries.written e →
       IsFull memory.tcp_rows.table → IsFull memory.tcp_entries → IsFull memory.udp_rows.table →
       IsFull memory.udp_entries → Owns memory (a + b + c + d + e)
-  /-- The other tables of a link are its own, and no blocks. -/
+  /-- The addresses and routers of a link are in it, and no blocks. Each other table has a block. -/
   | link {link : HeapLink} {a b c : Multiset (Type × Usize)} :
-      Owns link.neighbours a → Owns link.neighbours6 b → Owns link.owed_up c → Owns link (a + b + c)
-  /-- And so are those of IP. -/
+      Owns link.neighbours a → Owns link.neighbours6 b → Owns link.owed_up c →
+      Owns link (a + b + c + {(Std.Array fictionet_layer_link.nd.Own 4#usize, 1#usize)} +
+        {(Std.Array fictionet_layer_link.nd.Dest6 8#usize, 1#usize)} + {(Std.Array fictionet_layer_link.Owed 8#usize, 1#usize)})
+  /-- And so it is with IP: its addresses are in it. -/
   | ip {ip : HeapIp} {a b c : Multiset (Type × Usize)} :
-      Owns ip.reassembly a → Owns ip.messages b → Owns ip.message_bytes c → Owns ip (a + b + c)
+      Owns ip.reassembly a → Owns ip.messages b → Owns ip.message_bytes c →
+      Owns ip (a + b + c + {(Std.Array fictionet_layer_ip.reasm.Slot 4#usize, 1#usize)} +
+        {(Std.Array fictionet_layer_ip.routes.Route4 8#usize, 1#usize)} +
+        {(Std.Array fictionet_layer_ip.routes.Route6 8#usize, 1#usize)} +
+        {(Std.Array fictionet_layer_ip.PathMtu4 61#usize, 1#usize)} + {(Std.Array fictionet_layer_ip.Pmtu6 61#usize, 1#usize)})
 
 /-! ## What came back -/
 

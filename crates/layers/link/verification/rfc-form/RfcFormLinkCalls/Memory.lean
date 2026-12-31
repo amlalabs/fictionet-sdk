@@ -7,11 +7,12 @@ import BlockProofs.Storage
 /-! # The memory a link runs on
 
 A program gives the places for neighbours and for notices, so they are of any storage that keeps the laws of memory
-read and written in place. All else is in arrays of the link, and the link is a host's.
+read and written in place. All else is in arrays whose sizes the link sets, and the link is a host's.
 
 `owned` is the memory a host's link is built on: `memory::OwnedLink`, whose places are blocks from any allocator, or
 cut from octets the program lends (`Borrowed` in place of an allocator). The places are as many as the program gives.
-No other crate can add a memory. The other one, `memory::RouterLink`, is that of a router's port, and is not here. -/
+Its own addresses, the IPv6 destinations and the frames owed have a block each too (`Boxed`), which is translated to the
+array in it. No other crate can add a memory. The other one, `memory::RouterLink`, is that of a router's port, and is not here. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -100,9 +101,9 @@ abbrev owned : LinkMemory where
 
 /-- It is the translated one, for the allocator `A`. -/
 theorem owned_is_translated (A : Type) : owned.mem =
-    memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A := by
-  simp only [memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA,
-    BlockProofs.block_as_mut]
+    memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A := by
+  simp only [memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA,
+    BlockProofs.block_as_mut, BlockProofs.boxed_as_ref, BlockProofs.boxed_as_mut]
   rfl
 
 end LinkMemory

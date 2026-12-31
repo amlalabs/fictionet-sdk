@@ -29,7 +29,7 @@ theorem starts :
 /-- `Link::new` builds a link on `ownedArenas`, whatever the allocator. -/
 theorem owned_link_starts (A : Type) :
     ∃ s₀, Link.new
-      (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA A)
+      (memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA A)
       memory.Config.DEFAULT ownedArenas .Ethernet defaultMac defaultSources MTU = ok (some s₀) :=
   LinkMemory.owned_is_translated A ▸ starts
 
