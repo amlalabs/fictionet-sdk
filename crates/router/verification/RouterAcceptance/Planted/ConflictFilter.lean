@@ -372,7 +372,7 @@ theorem step_preserves_not_udp {dst : Octets} {v mid : View Unit} {k : Kept} {ou
     simp only [asRouted, ok.injEq, Prod.mk.injEq, true_and] at ans
     rw [← ans.1, shows.changed] at wr; simp only [List.mem_singleton] at hx; subst hx; exact wr ▸ hkn
   | notReceived _ _ ans | notRouted _ _ _ _ ans => simp [asRouted] at ans
-  | drops | hands => simp at hx
+  | drops | hands | cantReceive | cantRoute => simp at hx
   | tells _ err =>
     simp only [List.mem_singleton] at hx; subst hx
     obtain ⟨_, _, _, _, _, _, _, _, herr⟩ := err
@@ -410,7 +410,7 @@ theorem step_made_not_udp {dst : Octets} {v mid : View Unit} {k : Kept} {out : L
     simp only [asRouted, ok.injEq, Prod.mk.injEq, true_and] at ans
     rw [← ans.1, shows.changed] at wr; simp only [List.mem_singleton] at hx; subst hx; exact wr ▸ hkm hxm
   | notReceived _ _ ans | notRouted _ _ _ _ ans => simp [asRouted] at ans
-  | drops | hands => simp at hx
+  | drops | hands | cantReceive | cantRoute => simp at hx
   | tells _ err =>
     simp only [List.mem_singleton] at hx; subst hx
     obtain ⟨_, _, _, _, _, _, _, _, herr⟩ := err
@@ -477,10 +477,15 @@ theorem mixed6_way_peer0 {v : View Unit} (ports : v.ports = (mixed6 random).map 
     · simp [BroadcastOf, peer0] at hbc
 
 theorem eth_carries_not_udp_to_peer1 {f p : Octets} {v : View Unit}
-    (_hcar : Link.Eth.carried (spec f) = some (0x86dd, (spec f).drop 14))
+    (hcar : Link.Eth.carried (spec f) = some (0x86dd, (spec f).drop 14))
     (hnot17 : byte (f.drop 14) 6 ≠ 17) (hc : v.Carries (eth6 random) f p) : ¬ IsUdpTo peer1 p := by
-  obtain ⟨_, _, hpre, _⟩ := hc
-  intro hu
+  obtain ⟨_, ⟨data, eth, hpre⟩, _⟩ := hc
+  unfold EthCarries at eth; rw [hcar] at eth
+  simp only [Option.some.injEq, Prod.mk.injEq] at eth
+  have hdata : data = f.drop 14 := by
+    have hmap := eth.2; unfold spec at hmap; rw [← List.map_drop] at hmap
+    exact List.map_injective_iff.2 (fun a b h => by cases a; cases b; cases h; rfl) hmap.symm
+  subst hdata; intro hu
   exact hnot17 ((byte_prefix hpre (by have := hu.2.1; omega)).symm.trans hu.2.2.1)
 
 theorem bare_pkt6_not_udp_to_peer1 {p : Octets} {v : View Unit}
@@ -542,9 +547,16 @@ private theorem waitsAfterOtherMacNa_poll4_send (v4a : View Unit)
   have hclaims : Claims naPeer0 peer0 peerMac0 := by
     let hdr := header6 0 32 255 peer0 allNodes6
     let icmp := [136#u8, 0#u8, 249#u8, 18#u8, 0x20#u8, 0#u8, 0#u8, 0#u8] ++ peer0 ++ [2#u8, 1#u8] ++ peerMac0
-    exact .inr ⟨hdr, icmp, ⟨by decide, by decide⟩,
+    refine .inr ⟨hdr, icmp, ⟨?_, by simp [hdr, header6, Wire.length_beBytes, peer0, allNodes6]⟩,
       by decide, by decide, .inr (by simp [icmp, part, peer0]), 2#u8, peer0, [], .inr rfl,
       by simp [icmp, List.append_assoc]⟩
+    unfold EthCarries; rw [carried_naPeer0]
+    have h14 : (spec (ether [0x33#u8, 0x33#u8, 0#u8, 0#u8, 0#u8, 1#u8] peerMac0 0x86dd)).length = 14 := by decide
+    have hna_eq : naPeer0 = ether [0x33#u8, 0x33#u8, 0#u8, 0#u8, 0#u8, 1#u8] peerMac0 0x86dd ++ (hdr ++ icmp) := by
+      simp [naPeer0, hdr, icmp, List.append_assoc]
+    rw [hna_eq, show spec (ether [0x33#u8, 0x33#u8, 0#u8, 0#u8, 0#u8, 1#u8] peerMac0 0x86dd ++ (hdr ++ icmp)) =
+      spec (ether [0x33#u8, 0x33#u8, 0#u8, 0#u8, 0#u8, 1#u8] peerMac0 0x86dd) ++ spec (hdr ++ icmp) from List.map_append ..,
+      ← h14, List.drop_left]
   have hpeer : octetsOf (addr6 0#u8 9#u8) = peer0 := by decide +kernel
   have hv4a_at : v4a.At 0 (eth6 random) := by unfold View.At; rw [hv4a_ports]; rfl
   have hm4_2 : Move asRouted v4a [.frame 0 passed6Eth] _ :=
@@ -728,9 +740,10 @@ theorem waitsAfterOtherMacNa_allowed :
   have hsmall48 : (48 : Nat) ≤ Usize.max := by scalar_tac
   have hcar_to1 {v : View Unit} : v.Carries (eth6 random) ethPkt6To1 pkt6To1 := by
     unfold View.Carries; dsimp only [eth6]
-    exact ⟨by rw [Whole, ite_eq_right (by decide)]; decide,
-      by rw [ite_eq_right (by decide : ¬ IsV4 pkt6To1)]; decide,
-      by decide, fun h => absurd h (by decide)⟩
+    refine ⟨by rw [Whole, ite_eq_right (by decide)]; decide, ⟨pkt6To1, ?_, List.prefix_refl _⟩, fun h => absurd h (by decide)⟩
+    unfold EthCarries; rw [carried_ethPkt6To1]
+    have hdrop : (spec ethPkt6To1).drop 14 = spec pkt6To1 := by decide +kernel
+    rw [hdrop, ite_eq_right (by decide : ¬ IsV4 pkt6To1)]
   have hcar_pkt6 {v : View Unit} : v.Carries (bare6 random) pkt6 pkt6 :=
     ⟨by rw [Whole, ite_eq_right (by decide)]; decide, List.prefix_refl _⟩
   have hleaves1 {v : View Unit} {k : Kept} (ho : k.octets = pkt6To1) (hm : k.made = false) (hs : k.source = .Port 0#usize) :

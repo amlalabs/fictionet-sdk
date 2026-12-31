@@ -42,7 +42,7 @@ theorem same_wait (waits : ForNet k ∨ ∃ a, k.Asked a) (step : Step asRouted 
   obtain ⟨_, _, _, _, _, stage, kind⟩ := stage
   cases step with
   | received is | routed is | notReceived is | notRouted is | replies _ is | waits is => simp [stage] at is
-  | drops | hands => simp
+  | drops | hands | cantReceive | cantRoute => simp
   | tells => simp [Kept.message]
   | looks is next =>
     simp only [stage, Stage.waits.injEq] at is

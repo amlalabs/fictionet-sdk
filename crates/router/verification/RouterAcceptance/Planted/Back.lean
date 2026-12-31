@@ -111,7 +111,7 @@ theorem back_steps : Refuses (lone random) (toOwn 9#u8) (toOwn 8#u8) Inside wher
       rw [came] at way
       simpa using own_way all zero way
     | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
-    | drops | hands => simp
+    | drops | hands | cantReceive | cantRoute => simp
     | tells may error =>
       obtain ⟨_, _, _, _, _, _, own, _, error⟩ := error
       rw [ite_eq_right inside.six] at error

@@ -315,7 +315,7 @@ theorem Known.other {came : List (Usize × Octets)} {v after : View Unit} {k : K
     rw [← answer.1, shows.changed] at written
     exact List.forall_mem_singleton.2 fun made => Eq.symm written ▸ was made
   | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
-  | drops | hands => simp
+  | drops | hands | cantReceive | cantRoute => simp
   | tells may error =>
     obtain ⟨_, like⟩ := like may.first
     exact List.forall_mem_singleton.2 fun _ => error_other goesOn like error

@@ -347,7 +347,7 @@ theorem Known.step (wide : Wide v) (known : Known came k) (settled : Settled k) 
     exact List.forall_mem_singleton.2 ⟨known.same written rfl, rfl, (known.next goes).trans (congrArg _ written.symm)⟩
   | notReceived _ _ answer => simp [asRouted] at answer
   | notRouted _ _ _ _ answer => simp [asRouted] at answer
-  | drops | hands => simp
+  | drops | hands | cantReceive | cantRoute => simp
   | tells may error => simpa [Settled, Kept.message] using known.message may.first (about_error · error)
   | replies first _ reply =>
     obtain ⟨_, _, reply⟩ := reply

@@ -236,7 +236,7 @@ private theorem Poll1Inv.move {f0 : Octets} {checkFail : Bool}
             unfold View.Next at goes; rw [ite_eq_right (fun h => (wr ▸ hu).1 h.2)] at goes; exact goes.trans hstop
           exact mixed6_way_peer0 random ports routes (ans.2 ▸ hnext ▸ way)
         | notReceived _ _ ans | notRouted _ _ _ _ ans => simp [asRouted] at ans
-        | drops | hands => simp at hm
+        | drops | hands | cantReceive | cantRoute => simp at hm
         | tells | replies => simp [Kept.message] at hm; subst hm; simp at hmf
         | waits stage leaves _ =>
           simp only [List.mem_cons, List.mem_map, Option.mem_toList] at hm
@@ -361,7 +361,7 @@ private theorem FailedPeer0Inv.move {cap : Nat} {needAsked checkFail : Bool} {v 
           unfold View.Next at goes; rw [ite_eq_right (fun h => (wr ▸ hu).1 h.2)] at goes; exact goes.trans hstop
         exact mixed6_way_peer0 random ports routes (ans.2 ▸ hnext ▸ way)
       | notReceived _ _ ans | notRouted _ _ _ _ ans => simp [asRouted] at ans
-      | drops | hands => simp at hx
+      | drops | hands | cantReceive | cantRoute => simp at hx
       | tells | replies => simp [Kept.message] at hx; subst hx; simp at hmf
       | waits stage leaves _ =>
         simp only [List.mem_cons, List.mem_map, Option.mem_toList] at hx
@@ -474,8 +474,13 @@ private theorem NoPeer0Inv.move {v after : View Unit} {out : List Sent}
       rintro _ (mem | ⟨p, hpm, rfl⟩)
       · exact held _ mem
       · have hset : set = eth6 random := by simpa [View.At, ports, hp0, mixed6, eq_comm] using at_
-        obtain ⟨_, _, hpre, _⟩ := hset ▸ carries p hpm
-        intro hu; dsimp only at hu
+        obtain ⟨_, ⟨data, eth, hpre⟩, _⟩ := hset ▸ carries p hpm
+        unfold EthCarries at eth; rw [carried_naPeer0] at eth
+        simp only [Option.some.injEq, Prod.mk.injEq] at eth
+        have hdata : data = naPeer0.drop 14 := by
+          have hmap := eth.2; unfold spec at hmap; rw [← List.map_drop] at hmap
+          exact List.map_injective_iff.2 (fun a b h => by cases a; cases b; cases h; rfl) hmap.symm
+        subst hdata; intro hu; dsimp only at hu
         exact absurd ((byte_prefix hpre (by have := hu.2.1; omega)).symm.trans hu.2.2.1) (by decide)
   | @packet mid before rest new k _ held_eq step =>
     have kmem : k ∈ v.held := by simp [held_eq]

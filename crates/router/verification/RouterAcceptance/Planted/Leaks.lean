@@ -118,7 +118,7 @@ theorem errorAboutError_refused : ¬ Contained asRouted (errorAboutError random)
         rw [← answer.1, shows.changed] at written
         exact ⟨List.forall_mem_singleton.2 ⟨Eq.trans written is, passes, by simp⟩, by simp⟩
       | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
-      | drops | hands => simp
+      | drops | hands | cantReceive | cantRoute => simp
       | tells may => exact absurd may (complaint_silent is)
       | replies _ _ reply =>
         obtain ⟨_, _, _, _, reply⟩ := reply

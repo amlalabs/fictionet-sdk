@@ -72,7 +72,7 @@ theorem Late.step {v after : View Unit} {k : Kept} {out : List Sent} {new : List
     simp only [Stage.waits.injEq] at is
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := is
     exact goesOn k mem l mem' ⟨_, _, _, _, stage, next⟩
-  | received | routed | drops | tells | replies | hands =>
+  | received | routed | drops | tells | replies | hands | cantReceive | cantRoute =>
     exact ⟨fun l mem _ => mem, goesOn, by simp [Kept.Asked, View.became, Kept.message]⟩
   | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
   | waits =>

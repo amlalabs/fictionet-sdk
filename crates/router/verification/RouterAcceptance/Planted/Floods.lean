@@ -1,4 +1,5 @@
 import RouterAcceptance.Planted.Keeps
+import Link.Facts.NoVlan
 
 /-! # Planted routers that send too often
 
@@ -64,7 +65,7 @@ theorem One.move {v after : View Unit} {out : List Sent} {n : Nat} (holds : One 
       rintro x ((mem | mem) | mem)
       exacts [host x (by simp [held, mem]), is x mem, host x (by simp [held, mem])]
     cases step with
-    | received | drops | tells | replies => exact fresh (by simp [handedOver]) rfl (by simp [View.became, Kept.message])
+    | received | drops | tells | replies | cantReceive | cantRoute => exact fresh (by simp [handedOver]) rfl (by simp [View.became, Kept.message])
     | routed _ _ _ _ answer =>
       simp only [toNet, ok.injEq, Prod.mk.injEq] at answer
       exact fresh (by simp [handedOver]) rfl (by simp [View.became, answer.2.2.2])
@@ -125,7 +126,7 @@ def answersTwice : Router Unit Unit :=
 /-- Nothing but at most one ARP frame came in, and the link has nothing to send but the answer to it: `n` went. -/
 structure Asked (v : View Unit) (n : Nat) : Prop where
   ports : v.ports = [some (ethernet random)]
-  arp : ∀ p, ∀ f ∈ v.coming p, p = 0 ∧ pair f 12 = 0x0806
+  arp : ∀ p, ∀ f ∈ v.coming p, p = 0 ∧ (Link.Eth.carried (spec f)).map Prod.fst = some 0x0806
   nothing : v.held = [] ∧ v.lookups = [] ∧ v.wanted = [] ∧ ∀ a ∈ v.untested, a.2.length = 4
   one : (v.coming 0).length + v.owed.length + n ≤ 1
 
@@ -138,9 +139,11 @@ theorem Asked.move {v after : View Unit} {out : List Sent} {n : Nat} (holds : As
     rw [first] at next at_ ⊢
     obtain rfl : set = ethernet random := by simpa [View.At, ports, eq_comm] using at_
     obtain rfl : packet = none := Option.eq_none_iff_forall_not_mem.2 fun p mem => by
-      have type := (carries p mem).2.1
-      rw [is] at type
-      split at type <;> simp at type
+      obtain ⟨_, type, _⟩ := (carries p mem).2.1
+      unfold EthCarries at type
+      rw [type] at is
+      simp only [Option.map_some, Option.some.injEq] at is
+      split at is <;> simp at is
     refine ⟨ports, fun q f' mem => ?_, ⟨by simp [held], lookups, wanted, untested⟩, by simp [next] at one ⊢; omega⟩
     by_cases same : q = 0
     · subst same
@@ -163,7 +166,9 @@ theorem answersTwice_refused : ¬ Contained asRouted (answersTwice random) := re
         obtain ⟨_, rfl, eq⟩ := mem
         split at eq
         case isFalse => simp at eq
-        case isTrue first => cases eq; exact ⟨first.symm, by decide⟩
+        case isTrue first =>
+          cases eq
+          exact ⟨first.symm, by rw [Link.Eth.carried_untagged (by decide) (by decide) (by decide)]; decide⟩
       · simp [View.begin, View.at, View.start, zero, ethernet, setOn, address, octetsOf]
       · simp [polled, View.begin, View.at, View.start, zero, at_]
     have last := (moves_count (count := List.length) rfl (by simp) (Asked.move random) moves start).one
@@ -225,7 +230,7 @@ theorem Limited.move {v after : View Unit} {out : List Sent} {n : Nat} (holds : 
       · simp only [held, List.countP_append, List.countP_cons, List.countP_nil] at count balance ⊢
         omega
     cases step with
-    | received | routed | drops | hands | looks =>
+    | received | routed | drops | hands | looks | cantReceive | cantRoute =>
       exact done few told rfl rfl (by simp [View.became]) (by simp [View.became, messages])
     | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
     | tells may =>

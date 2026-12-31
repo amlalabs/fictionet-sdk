@@ -107,7 +107,7 @@ theorem calm_steps (a i : U8) : Refuses (ports random) listed (problem a i) Calm
       exact ⟨List.forall_mem_singleton.2 { calm with
         whole := by simp, fresh := fun first => .inr (is_listed first (by simp [stage])) }, by simp⟩
     | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
-    | drops | hands => simp
+    | drops | hands | cantReceive | cantRoute => simp
     | tells may error =>
       obtain ⟨me, type, code, rest, quote, message, own, _, error⟩ := error
       rw [ite_eq_left calm.four.1] at error

@@ -333,7 +333,7 @@ private theorem NoFail6.move {f0 : Octets} {testedNeeded : Option (Nat × Octets
         simp only [Stage.goes.injEq] at hst
         exact mixed6_way_lt random ports routes hk_src (hst.2.2 ▸ answer.2 ▸ way)
       | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
-      | drops | hands => simp
+      | drops | hands | cantReceive | cantRoute => simp
       | tells _ error =>
         obtain ⟨me, type, code, rest', quote, message, own, _, error⟩ := error
         rw [ite_eq_right hk_nc.1] at error
@@ -478,10 +478,15 @@ private theorem NoFail6.move {f0 : Octets} {testedNeeded : Option (Nat × Octets
       by simp [framesBy]⟩
 
 private theorem eth6_carries_noCode3 {f p : Octets} {v : View Unit}
-    (_hcar : Link.Eth.carried (spec f) = some (0x86dd, (spec f).drop 14))
+    (hcar : Link.Eth.carried (spec f) = some (0x86dd, (spec f).drop 14))
     (hv6 : ¬ IsV4 (f.drop 14)) (_h40 : 40 ≤ (f.drop 14).length)
     (hnot1 : byte (f.drop 14) 40 ≠ 1) (carries : v.Carries (eth6 random) f p) : NoCode3 p := by
-  obtain ⟨whole, _, hpre, _⟩ := carries
+  obtain ⟨whole, ⟨data, eth, hpre⟩, _⟩ := carries
+  unfold EthCarries at eth; rw [hcar] at eth; simp only [Option.some.injEq, Prod.mk.injEq] at eth
+  have hdata : data = f.drop 14 := by
+    have hmap := eth.2; unfold spec at hmap; rw [← List.map_drop] at hmap
+    exact List.map_injective_iff.2 (fun a b h => by cases a; cases b; cases h; rfl) hmap.symm
+  subst hdata
   have hpos : 0 < p.length := by
     rcases p with _ | _
     · simp [Whole, IsV4, byte] at whole
@@ -879,7 +884,7 @@ private theorem SolicitInv.move {src : Octets}
         simp only [asRouted, ok.injEq, Prod.mk.injEq, true_and] at answer
         rw [← answer.1, shows.changed] at written; exact List.forall_mem_singleton.2 (written ▸ hk)
       | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
-      | drops | hands => simp
+      | drops | hands | cantReceive | cantRoute => simp
       | tells _ error =>
         obtain ⟨me, type, code, rest', quote, message, own, _, error⟩ := error
         rw [ite_eq_right hk.1] at error
@@ -922,7 +927,7 @@ private theorem SolicitInv.move {src : Octets}
       · exact hnew x h
       · exact held x (by rw [held_eq]; simp [h])
     · cases step with
-      | received | routed | notReceived | notRouted | drops | tells | replies | waits | looks => exact List.not_mem_nil
+      | received | routed | notReceived | notRouted | cantReceive | cantRoute | drops | tells | replies | waits | looks => exact List.not_mem_nil
       | hands => simp
       | @sends _ _ _ _ _ pktOut f _ _ _ _ _ _ _ _ piece frame =>
         simp only [List.mem_singleton, Sent.frame.injEq]
