@@ -117,7 +117,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
-      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none (.ns target) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
@@ -134,8 +134,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         missedDeadline := m } }
   /-
   The early end of a lookup. RFC 4861 section 7.2.2 ends one after
-  MAX_MULTICAST_SOLICIT solicitations. With no address assigned and none tested
-  the next one cannot go, so the entry goes when that one is due. An entry
+  MAX_MULTICAST_SOLICIT solicitations. With no unicast address assigned and none
+  tested the next one cannot go, so the entry goes when that one is due. Even
+  while an address is tested, if no solicitation could go for
+  MAX_MULTICAST_SOLICIT * RetransTimer in a row, the entry also goes. An entry
   being resolved tells IP; the failure is not remembered, so a later packet
   starts a new lookup with all its solicitations. An entry in PROBE goes
   without a word, as it does when its probes had no answer (section 7.3.3).
@@ -146,7 +148,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   -/
   | .nsEnds t target, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (∃ act, (target, act) ∈ q.nd.owedNs) ∧
-      (¬ ∃ a, q.nd.assigned a = true) ∧ (¬ ∃ a, q.nd.tentative a = true) ∧
+      (¬ ∃ a, q.nd.assignedUnicast a = true) ∧
+      ((¬ ∃ a, q.nd.tentative a = true) ∨
+        q.nd.unsendableBase target + maxMulticastSolicit * q.nd.vars.retransTimer ≤ t) ∧
       (∀ last ∈ (q.nd.nsTimes target).getLast?, last + q.nd.vars.retransTimer ≤ t) ∧
       ∃ m, missedAt c q.nd t m ∧ ∃ en, q.nd.cache target = some en ∧
       let gone := q.nd.setEntry t target none false
@@ -179,7 +183,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
-      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none .rs opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
   /-
@@ -379,7 +383,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .deviceRefusedSend _ _ _, q' => q' = q
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .deferred t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
-      ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assigned a = true) ∧
+      ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assignedUnicast a = true) ∧
       q' = { q.at t with nd := { q.nd.withDeferral t src with missedDeadline := m } }
   | .up u selected, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       let popped := { q.nd with owedUp := pre ++ post }

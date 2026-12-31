@@ -207,7 +207,7 @@ def SendRefusable (c : Config) (q : State) (nextHop : List UInt8) (bytes : Nat)
       ((match q.nd.cache hop with
         | some en => en.reach = .incomplete
         | none => true) ∧
-       (((¬ ∃ a, q.nd.assigned a = true) ∧
+       (((¬ ∃ a, q.nd.assignedUnicast a = true) ∧
          (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d)) ∨
         (q.nd.cache hop = none ∧ q.nd.CoolingDown hop q.arp.clock)))))
 
@@ -243,7 +243,7 @@ Address Detection solicitation or anycast advertisement due by `t - 1` may
 go at `t`. A frame due before `t - 1` is moved only when the layer below
 deferred at every time since its deadline: the deferral's own step reads the
 deadlines at `t - 1` first (`missedAt`), and a frame not moved there was
-missed then. A solicitation is moved only when an address was assigned at
+missed then. A solicitation is moved only when a unicast address was assigned at
 `t - 1` to send it from: without one it could not have gone then
 (`NdState.AwaitsTest`), and the deferral did not delay it. No other
 timer moves, and nothing moves past the time after the last deferral.
@@ -254,7 +254,7 @@ def NdState.Moved (n : NdState) (t due : Nat) (src : Bool → Prop) : Prop :=
   ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s
 
 /-- `n` with the layer below's "later" at `t` recorded, `src` saying
-whether an address was assigned then. -/
+whether a unicast address was assigned then. -/
 def NdState.withDeferral (n : NdState) (t : Nat) (src : Bool) : NdState :=
   { n with deferrals := fun x => if x = t then some src else n.deferrals x }
 
@@ -270,12 +270,15 @@ def NaAnswers (c : Config) (n : NdState) (s : Solicited) (t : Nat) (reply : Repl
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)]
         [(s.received + maxAnycastDelayTime, reply)])
 
-/-- No address is assigned to send a solicitation from, and one is tested.
-RFC 4862 section 5.4: "A tentative address is not considered "assigned to an
-interface" in the traditional sense." The solicitation waits for the end of the
-test, which has its own timer. -/
+/-- No unicast address is assigned to send a solicitation from, and one is
+tested. RFC 4862 section 5.4: "A tentative address is not considered "assigned
+to an interface" in the traditional sense." Excluding anycast addresses as
+solicitation sources is narrower than the RFCs (RFC 4861 allows any address
+assigned to the interface, and RFC 4291 Appendix B removed the restriction) and
+follows Linux (`ipv6_get_lladdr` reads only the unicast address list). The
+solicitation waits for the end of the test, which has its own timer. -/
 def NdState.AwaitsTest (n : NdState) : Prop :=
-  (¬ ∃ a, n.assigned a = true) ∧ ∃ a, n.tentative a = true
+  (¬ ∃ a, n.assignedUnicast a = true) ∧ ∃ a, n.tentative a = true
 
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
@@ -299,11 +302,17 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
        ((en.reach = .incomplete ∨ en.reach = .probe) ∧
         (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
         max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
-    (∃ a act, (a, act) ∈ n.owedNs ∧ ¬ n.AwaitsTest ∧
-      max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
-        c.timerSlack < t ∧
-      ¬ n.Moved t (max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer)
-        n.retransChangedAt + c.timerSlack) (· = true)) ∨
+    (∃ a act, (a, act) ∈ n.owedNs ∧
+      ((¬ n.AwaitsTest ∧
+        max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
+          c.timerSlack < t ∧
+        ¬ n.Moved t (max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer)
+          n.retransChangedAt + c.timerSlack) (· = true)) ∨
+       (max (max (n.unsendableBase a + maxMulticastSolicit * n.vars.retransTimer)
+          ((n.nsTimes a).getLast?.getD 0 + n.vars.retransTimer)) n.retransChangedAt + c.timerSlack < t ∧
+        ¬ n.Moved t (max (max (n.unsendableBase a + maxMulticastSolicit * n.vars.retransTimer)
+          ((n.nsTimes a).getLast?.getD 0 + n.vars.retransTimer)) n.retransChangedAt + c.timerSlack)
+          (· = true)))) ∨
     (∃ s ∈ n.owedNa, (n.own.any fun o => o.address == s.target && o.anycast) = true ∧
       (isUnspecified s.ip.src = true ∨ (n.cache s.ip.src).any (·.reach != .incomplete) = true) ∧
       s.received + maxAnycastDelayTime < t ∧
@@ -356,12 +365,12 @@ theorem exists_missedAt (c : Config) (n : NdState) (t : Nat) : ∃ m : Bool, mis
   classical
   exact ⟨n.missedDeadline || decide (n.Overdue c t), by simp [missedAt]⟩
 
-/-- An owed solicitation goes from the address `src` assigned to the
+/-- An owed solicitation goes from a unicast address `src` assigned to the
 interface, to the target's solicited-node group or, probing, to the target
 itself at its cached link-layer address. -/
 def NsAddressed (n : NdState) (target : Ip6) (act : Action) (ip : IpFields) (r : Request) :
     Prop :=
-  (∃ prompt, solicitationSource n.assigned prompt ip.src) ∧
+  (∃ prompt, solicitationSource n.assignedUnicast prompt ip.src) ∧
   match act with
   | .multicastNs => ip.dst = solicitedNode target
   | .unicastNs => ip.dst = target ∧ ∃ en m, n.cache target = some en ∧
@@ -413,7 +422,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
-      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none (.ns target) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
@@ -446,7 +455,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
-      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none .rs opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 

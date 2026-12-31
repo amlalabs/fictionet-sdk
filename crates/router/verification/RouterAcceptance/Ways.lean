@@ -96,10 +96,21 @@ def View.own (p : Nat) : List Octets :=
 def View.ms : Nat := msOf v.now
 
 /-- The own address `a` on port `p` is under Duplicate Address Detection: either its probe has not gone yet, or its
-probe went less than a second ago (RFC 4862 section 5.4.2) and it has not failed. -/
+probe went less than a second ago (RFC 4862 section 5.4.2) and it has not failed. Used for conflict detection
+(`Move.reads`), interface listening (`View.listens6`), and reporting no usable IPv6 source (`View.NoSource6`): an
+address that has not been probed yet is not assigned either, and a conflict heard for it counts. -/
 def View.underTest (p : Nat) (a : Octets) : Bool :=
   !v.failed.contains (p, a) &&
-    (v.untested.contains (p, a) || v.tested.any fun t => t.1 == p && t.2.1 == a && v.ms < t.2.2.1 + 1000)
+    if v.tested.any fun t => t.1 == p && t.2.1 == a then
+      v.tested.any fun t => t.1 == p && t.2.1 == a && v.ms < t.2.2.1 + 1000
+    else
+      v.untested.contains (p, a)
+
+/-- The own address `a` on port `p` has a recorded Duplicate Address Detection probe sent less than a second ago
+(RFC 4862 section 5.4.2) and has not failed. Unlike `View.underTest`, this never counts an unprobed address. -/
+def View.probed (p : Nat) (a : Octets) : Bool :=
+  !v.failed.contains (p, a) &&
+    v.tested.any fun t => t.1 == p && t.2.1 == a && v.ms < t.2.2.1 + 1000
 
 /-- The port `p` has the address `a`, with a prefix of `n` bits. -/
 def View.Has (p : Nat) (a : Octets) (n : Nat) : Prop :=

@@ -12,8 +12,8 @@ set_option autoImplicit false
 
 namespace RouterAccept
 
-/-- What a container a router takes does, an array, a slice or a `Vec`: it lends its items, and keeps those put in
-their place. No program can write another. -/
+/-- What a container a router takes does, an array or a `Vec`: it lends its items, and keeps those put in their place.
+No program can write another. -/
 structure Keeps {C T : Type} (room : room.Room C T) (items : C → List T) : Prop where
   all : ∀ c, ∃ s, room.all c = ok s ∧ s.val = items c
   change : ∀ c, ∃ s back, room.all_mut c = ok (s, back) ∧ s.val = items c ∧

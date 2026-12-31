@@ -20,7 +20,8 @@ says what a router may do inside a call, one packet at a time:
   2.3.2.1). After a packet went to a hop it asks at most three times more, to see that the neighbor still answers (RFC
   4861 section 7.3.3). It tests each new address of the port once, and answers each question once;
 * no wait goes on for ever. After each poll, a packet that waits for a port came less than a second ago, or its next hop
-  was asked for less than a second ago, or the port's device takes no frame (`Kept.InTime`).
+  was asked for less than a second ago (or less than three seconds ago while an IPv6 port has no usable IPv6 source
+  address and is actively probing a tentative address), or the port's device takes no frame (`Kept.InTime`).
 
 A new rule finds no packet: all that waited is gone. So is all that came in at a port, or was to leave by it, when the
 port is replaced. -/
@@ -233,18 +234,31 @@ def handedOver (sent : List Sent) : List Octets :=
     | .frame .. => none
     | .handed p => some p
 
+/-- Port `p` has no usable IPv6 address to send a Neighbor Solicitation from yet, while at least one IPv6 address set
+on it has a recorded Duplicate Address Detection probe sent less than a second ago (`v.probed`) and every other IPv6
+address set on it either failed Duplicate Address Detection or is also actively probed. An unprobed address never
+counts here. -/
+def View.NoSourceNow6 (v : View R) (p : Nat) : Prop :=
+  (∃ own ∈ v.own p, own.length = 16 ∧ v.probed p own = true) ∧
+    ∀ own ∈ v.own p, own.length = 16 → (p, own) ∈ v.failed ∨ v.probed p own = true
+
 /-- After a poll in which the devices of the ports `refused` took no frame, `k` has not waited too long: it is for the
-`Net`, or it came less than a second ago, or it waits for a lookup that asked less than a second ago. -/
+`Net`, or it came less than a second ago, or it waits for a lookup that asked less than a second ago (or less than three
+seconds ago while an IPv6 port has no usable IPv6 source address and is actively probing a tentative address). -/
 def Kept.InTime (v : View R) (refused : Nat → Bool) (k : Kept) : Prop :=
   match k.stage with
   | .waits _ _ .Host _ _ => True
   | .waits _ _ (.Port p _) _ _ => refused p.val = true ∨ v.ms < msOf k.time + 1000 ∨
-      ∃ l ∈ v.lookups, k.Asked l.hop ∧ v.ms < l.last + 1000
+      ∃ l ∈ v.lookups, k.Asked l.hop ∧
+        (v.ms < l.last + 1000 ∨ (l.hop.2.length = 16 ∧ v.NoSourceNow6 l.hop.1 ∧ v.ms < l.last + 3000))
   | _ => False
 
-/-- Nor has a lookup, unless the port has no address left to ask from. -/
+/-- Nor has a lookup, unless the port has no address left to ask from (or has no usable IPv6 source address while
+actively probing a tentative address and waited less than three seconds). -/
 def Lookup.InTime (v : View R) (refused : Nat → Bool) (l : Lookup) : Prop :=
-  refused l.hop.1 = true ∨ v.ms < l.last + 1000 ∨ ∀ own ∈ v.own l.hop.1, own.length ≠ l.hop.2.length
+  refused l.hop.1 = true ∨ v.ms < l.last + 1000 ∨
+    (l.hop.2.length = 16 ∧ v.NoSourceNow6 l.hop.1 ∧ v.ms < l.last + 3000) ∨
+    ∀ own ∈ v.own l.hop.1, own.length ≠ l.hop.2.length
 
 /-- After a poll nothing waits too long. -/
 def View.InTime (v : View R) (seen : Seen) : Call D R → Prop

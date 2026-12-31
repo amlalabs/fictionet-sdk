@@ -219,6 +219,8 @@ structure NdState where
   failedUntil : Ip6 → Option Nat := fun _ => none
   /-- When each entry's timer was set (`Host.TimerAfter`). -/
   since : Ip6 → Nat
+  /-- When each entry entered its present reachability state. -/
+  entered : Ip6 → Nat := fun _ => 0
   /-- Solicitations sent for each entry in its present state. -/
   sent : Ip6 → Nat
   /-- The interface's addresses. -/
@@ -316,6 +318,16 @@ def NdState.assigned (n : NdState) (a : Ip6) : Bool :=
     | .assigned _ => true
     | .tentative _ => false
 
+/-- A unicast address assigned to the interface, usable as the source address
+of Neighbor Solicitations and Router Solicitations. No RFC requires excluding
+anycast addresses here (RFC 4861 allows any address assigned to the interface,
+and RFC 4291 Appendix B removed the earlier restriction); this narrower rule
+follows Linux (`ipv6_get_lladdr`, which reads only the unicast address list). -/
+def NdState.assignedUnicast (n : NdState) (a : Ip6) : Bool :=
+  n.own.any fun o => o.address == a && !o.anycast && match o.status with
+    | .assigned _ => true
+    | .tentative _ => false
+
 /-- A tentative address of the interface, with its test. -/
 def NdState.test (n : NdState) (a : Ip6) : Option Dad :=
   n.own.findSome? fun o => if o.address = a then
@@ -364,6 +376,11 @@ def NdState.sender (c : Config) (n : NdState) : Sender where
   dadInProgress a := n.tentative a = true
   proxied _ := False
 
+/-- What the sending rules read when choosing a solicitation source: only
+assigned unicast addresses are valid sources. -/
+def NdState.solicitationSender (c : Config) (n : NdState) : Sender :=
+  { n.sender c with assigned := fun a => n.assignedUnicast a = true }
+
 /-- The Ethernet address of a Source Link-layer Address option among the
 options acted on (RFC 2464 section 6). -/
 def slla (os : List Option') : Option Mac :=
@@ -398,6 +415,12 @@ def CarriesNd (b : Bytes) (f : Frame) (ip : IpFields) (icmp : Bytes) : Prop :=
 
 /-! ## Changes to the Neighbor Discovery state -/
 
+/-- The time from which an owed solicitation's three-`RetransTimer` limit without
+a usable source is measured: the last solicitation sent in the current state, or
+else the time the entry entered its current state. -/
+def NdState.unsendableBase (n : NdState) (a : Ip6) : Nat :=
+  if 0 < n.sent a then (n.nsTimes a).getLast?.getD (n.entered a) else n.entered a
+
 /-- Entry `e` for neighbor `a` at `t`; the entry's timer is set at `t`
 when its state changed or `confirmed` (a reachability confirmation), its
 solicitation count restarts with a new state, and any pending Neighbor
@@ -412,6 +435,7 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
   { n with
     cache := fun x => if x = a then e else n.cache x
     since := fun x => if x = a ∧ (moved || confirmed) = true then t else n.since x
+    entered := fun x => if x = a ∧ moved = true then t else n.entered x
     sent := fun x => if x = a ∧ moved = true then 0 else n.sent x
     lost := fun x => if x = a ∧ (moved && e.isNone) = true then (n.nsTimes a).getLast? else n.lost x
     owedNs := n.owedNs.filter fun p =>

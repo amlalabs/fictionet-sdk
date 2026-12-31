@@ -266,18 +266,25 @@ is, why, and whether it is meant to go away. Kinds are as in
 
 - **Does.** A Neighbor Solicitation that could not go, because no IPv6
   address was assigned to send it from, is not counted. While an address is
-  tested the lookup waits for the end of the test. With no address assigned
-  and none tested it ends when its next solicitation is due. IP is told that
-  a neighbor being resolved is unreachable; an entry in PROBE goes without a
-  word, as after its last probe (section 7.3.3). The next packet starts a new
-  lookup with all three solicitations.
+  tested the lookup waits for the end of the test, up to
+  `MAX_MULTICAST_SOLICIT * RetransTimer` (three `RetransTimer`s) from the last
+  solicitation sent or from the start of the lookup. With no address assigned
+  and none tested it ends when its next solicitation is due; once three
+  `RetransTimer`s pass without a usable source it ends whether an address is
+  tested or not. IP is told that a neighbor being resolved is unreachable; an
+  entry in PROBE goes without a word, as after its last probe (section 7.3.3).
+  No failure is remembered, so the next packet starts a new lookup with all
+  three solicitations.
 - **RFC 4861 section 7.2.2.** Ends a lookup after MAX_MULTICAST_SOLICIT
   solicitations. It does not say what happens when no address is left to send
-  them from.
+  them from, and ending after three `RetransTimer`s while an address is tested
+  tells IP the neighbor is unreachable even though fewer than
+  `MAX_MULTICAST_SOLICIT` solicitations went on the wire.
 - **Kind.** Fills a gap.
 - **Linux v6.12.** Differs: it counts the tries that could not go
   (`neigh_probe`, `ndisc_send_ns`), and a lookup under way ends after its three
-  tries (`neigh_timer_handler`), whether an address is left or not.
+  tries (`neigh_timer_handler`), whether an address is left or not, telling IP
+  at the same moment.
 - **Goes away.** No.
 
 ## Jumbo Ethernet frames up to the device MTU
@@ -394,3 +401,21 @@ is, why, and whether it is meant to go away. Kinds are as in
 - **Why.** Matches the six-octet check in Linux while preserving recognition
   of valid option framing.
 - **Goes away.** No.
+
+## Anycast addresses are not used as IPv6 solicitation sources
+
+- **Does:** Neighbor Solicitations and Router Solicitations select their source
+  address only from assigned unicast addresses on the interface; assigned
+  anycast addresses (such as subnet-router anycast addresses) are skipped. When
+  the interface has no assigned unicast IPv6 address, solicitations wait while
+  a unicast address is tentative or end the lookup once none is tentative.
+- **RFC 4861 sections 4.1, 4.3, 7.2.2; RFC 4291 Appendix B:** RFC 4861 allows
+  "an address assigned to the interface" as the solicitation source, and RFC
+  4291 Appendix B removed the earlier prohibition on anycast source addresses;
+  no RFC requires excluding anycast addresses here.
+- **Kind:** Adds a limit.
+- **Why:** follows Linux (`ipv6_get_lladdr`, `net/ipv6/addrconf.c`, reads only
+  the interface's unicast address list `addr_list`, never `ac_list`, and
+  `ndisc_send_ns` / `ndisc_send_rs` do not pick anycast addresses as
+  solicitation sources).
+- **Goes away:** no.

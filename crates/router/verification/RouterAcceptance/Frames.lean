@@ -47,10 +47,6 @@ def View.Station (p : Nat) (me : Octets) : Prop := ∃ set, v.At p set ∧ set.S
 /-- An option with the port's own hardware address. -/
 def ownOption (type : Nat) (me : Octets) : Octets := [Wire.byte type, 1#u8] ++ me
 
-/-- The group of `a` that its owner listens to (RFC 4291 section 2.7.1). -/
-def solicitedNode (a : Octets) : Octets :=
-  [0xff#u8, 2#u8] ++ List.replicate 9 0#u8 ++ [1#u8, 0xff#u8] ++ a.drop 13
-
 /-- `f` is the frame of the port `p` with a Neighbor Discovery message from `src` to `dst`: of the type `type`, with the
 flags `flags`, about `a` (RFC 4861 sections 4.3 and 4.4). -/
 def View.Discovery (p : Nat) (me : Octets) (type flags : Nat) (a options src dst f : Octets) : Prop :=
