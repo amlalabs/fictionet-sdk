@@ -210,7 +210,7 @@ private theorem may_ask6 (eth : EthernetAt a) (upTo : a.now.val ≤ t.val) (earl
             refine ⟨some_, live, kept.symm.imp (fun shut => ?_) (·.1)⟩
             cases reach : row.entry.reach <;> cases wants : row.want_ns <;>
               simp [mayTake, placeRankValue, live, reach, wants] at shut ⊢
-          refine ⟨fun row member => ?_, unlisted, fun router member => ?_, ?_, inv.own_len_le⟩
+          refine ⟨fun row member => ?_, unlisted, fun router member => ?_, ?_, inv.own_len_le, source, inv.own_used⟩
           · obtain ⟨some_, live, keeps⟩ := kept row member
             exact ⟨some_, absent row member, live, keeps, fun _ => runs member some_ live⟩
           · by_cases some_ : router.address = 0#u128

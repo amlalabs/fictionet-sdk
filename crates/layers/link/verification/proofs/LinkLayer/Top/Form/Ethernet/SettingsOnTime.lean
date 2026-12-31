@@ -97,7 +97,7 @@ private theorem overdue_after_refresh_since {c : _root_.Link.Calls.Config} {n : 
         since := fun x => if x = a then t else n.since x
         missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
     n.Overdue c t := by
-  rcases h with ⟨enabled, dad | ⟨x, entry, cached, due⟩ | ⟨x, act, member, waits, due⟩ | anycast | router⟩
+  rcases h with ⟨enabled, dad | ⟨x, entry, cached, due⟩ | ⟨x, act, member, ⟨waits, due⟩ | due⟩ | anycast | router⟩
   · exact ⟨enabled, .inl dad⟩
   · by_cases same : x = a
     · subst x
@@ -107,7 +107,8 @@ private theorem overdue_after_refresh_since {c : _root_.Link.Calls.Config} {n : 
   · by_cases same : x = a
     · subst x; simp at due; omega
     · simp only [same, ↓reduceIte] at due
-      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, waits, due⟩))⟩
+      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, .inl ⟨waits, due⟩⟩))⟩
+  · exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, .inr due⟩))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
 
@@ -182,11 +183,12 @@ private theorem not_late_of_putOff {c : _root_.Link.Calls.Config} {n : _root_.Li
     ¬ Late c n t := by
   intro late
   by_cases waits : n.AwaitsTest
-  · rcases late with ⟨enabled, dad | cache | ⟨a, act, member, due, -⟩ | anycast | router⟩
+  · rcases late with ⟨enabled, dad | cache | ⟨a, act, member, ⟨due, -⟩ | due⟩ | anycast | router⟩
     · exact not_over ⟨enabled, .inl dad⟩
     · exact not_over ⟨enabled, .inr (.inl cache)⟩
     · have hge : t ≤ n.since a := put enabled waits (a, act) member
       omega
+    · exact not_over ⟨enabled, .inr (.inr (.inl ⟨a, act, member, .inr due⟩))⟩
     · exact not_over ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
     · exact not_over ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
   · exact not_over (late.overdue waits)
@@ -237,7 +239,7 @@ private theorem InTime.run {l es : List LinkConfigEv} {start : LinkConfigState}
         not_late_of_putOff ok_pre.due fun enabled waits p hp => by
           have hdis_e : cs_e.state.nd.ipv6Disabled = false := hdis.symm.trans enabled
           have hwaits_e : cs_e.state.nd.AwaitsTest := by
-            unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned
+            unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assignedUnicast
               _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test at waits ⊢
             rwa [← hown]
           have hp_e : p ∈ cs_e.state.nd.owedNs := howed ▸ hp

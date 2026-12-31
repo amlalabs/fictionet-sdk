@@ -28,8 +28,8 @@ theorem discovery.Link.forget6_configured_work (self : lm.State) (at_ : Usize) :
   bound_done
 
 noncomputable def discovery.Link.configured_unsendable6_cost : Nat :=
-  15 + 2 * nd.Nd.owned.cost + discovery.Link.ns_ready.cost +
-    discovery.Link.give_up_place.cost + noteWork
+  15 + 2 * nd.Nd.owned.cost + discovery.unsendable_wait.cost + discovery.unsendable_base.cost +
+    elapsed.cost + discovery.Link.ns_ready.cost + discovery.Link.no_source_place.cost + noteWork
 
 theorem discovery.Link.unsendable6_configured_work (self : lm.State) (now : U64) (place : Usize) :
     Bounded (discovery.Link.unsendable6 lm.mem self now place) discovery.Link.configured_unsendable6_cost := by
@@ -37,23 +37,43 @@ theorem discovery.Link.unsendable6_configured_work (self : lm.State) (now : U64)
   have tent := nd.Nd.has_tentative.work (N := 4) lm.mem self.nd (owned_success_len_le self.nd)
   have forget := discovery.Link.forget6_configured_work (lm := lm)
   unfold discovery.Link.unsendable6 discovery.Link.configured_unsendable6_cost
-  rw [show 15 + 2 * nd.Nd.owned.cost + discovery.Link.ns_ready.cost +
-      discovery.Link.give_up_place.cost + noteWork =
-      1 + (1 + ((1 + (nd.Nd.owned.cost + 4)) +
+  rw [show 15 + 2 * nd.Nd.owned.cost + discovery.unsendable_wait.cost + discovery.unsendable_base.cost +
+      elapsed.cost + discovery.Link.ns_ready.cost + discovery.Link.no_source_place.cost + noteWork =
+      1 + (1 + (discovery.unsendable_wait.cost +
         ((1 + (nd.Nd.owned.cost + 4)) +
-          (discovery.Link.ns_ready.cost +
-            (discovery.Link.give_up_place.cost + (3 + noteWork)))))) by omega]
+          ((discovery.unsendable_base.cost + elapsed.cost + discovery.Link.ns_ready.cost) +
+            ((1 + (nd.Nd.owned.cost + 4)) +
+              (discovery.Link.no_source_place.cost + (3 + noteWork))))))) by omega]
   apply Bounded.bind_tick
   apply Bounded.bind_storage
   intro s _
   apply Bounded.bind_lift
   intro n _
+  apply Bounded.bind (discovery.unsendable_wait.bounded self.nd.retrans_ms)
+  intro wait
+  apply Bounded.bind tent
+  intro b
+  apply Bounded.bind (K₁ := discovery.unsendable_base.cost + (elapsed.cost + discovery.Link.ns_ready.cost))
+    (by
+      cases b with
+      | true =>
+        simp only [↓reduceIte]
+        apply Bounded.bind (discovery.unsendable_base.bounded n)
+        intro i
+        apply Bounded.bind (elapsed.bounded now i wait)
+        intro b1
+        rw [← Nat.add_zero discovery.Link.ns_ready.cost]
+        apply Bounded.bind (discovery.Link.ns_ready.bounded lm.mem self n.ns_spaced_from now)
+        intro b2
+        exact Bounded.pure _
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact (discovery.Link.ns_ready.bounded lm.mem self n.ns_spaced_from now).mono (by omega))
+  intro due
   cases n.want_ns <;> simp only [Counted.c_pure_bind_value]
   all_goals
     apply Bounded.bind src
     intro i
-    apply Bounded.bind tent
-    intro b1
     bound_done_split
 
 theorem discovery.Link.neighbour_timer_work (self : lm.State) (now : U64)

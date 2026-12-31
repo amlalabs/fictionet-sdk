@@ -45,7 +45,21 @@ theorem SimInv.started {next : Nat} (si : SimInv c dom rdom q t) (later : t ≤ 
     SimInv c dom rdom (started q next false) next :=
   { si with
     clock_le := le_rfl, missed_false := rfl, not_overdue := not_late_started settled
-    owedNa_inv := fun s member => (si.owedNa_inv s member).imp_left (Nat.le_trans · later) }
+    owedNa_inv := fun s member => (si.owedNa_inv s member).imp_left (Nat.le_trans · later)
+    unsendable := fun a en hca hr hnm hnu => by
+      have hnone : ∀ act, (a, act) ∉ q.nd.owedNs := fun act hm => by
+        rcases (si.owedNs_inv a act hm).2.2 with ⟨rfl, -⟩ | ⟨rfl, -⟩
+        · exact hnm hm
+        · exact hnu hm
+      have hsi : (_root_.LinkLayerProgress.started q next false).nd.since a = q.nd.since a := by
+        simp only [_root_.LinkLayerProgress.started, putOff, waiting]
+        split
+        · split
+          · rename_i hm; obtain ⟨⟨_, act⟩, hmem, rfl⟩ := List.mem_map.mp hm; exact absurd hmem (hnone act)
+          · rfl
+        · simp
+      rw [hsi]
+      exact si.unsendable a en hca hr hnm hnu }
 
 /-- Putting off what waits for an address test leaves every running timer where it was. -/
 theorem simDeadlines_started {next : Nat} (si : SimInv c dom rdom q t) :
@@ -56,7 +70,7 @@ theorem simDeadlines_started {next : Nat} (si : SimInv c dom rdom q t) :
     have still : (started q next false).nd.AwaitsTest := waits
     unfold simDeadlines
     rw [ite_eq_left waits, ite_eq_left still]
-    refine congrArg (_ ++ · ++ []) (List.filterMap_congr fun a _ => ?_)
+    refine congrArg (_ ++ · ++ q.nd.owedNs.map fun p => nsUnsendableDue q.nd p.1) (List.filterMap_congr fun a _ => ?_)
     change (q.nd.cache a).bind _ = (q.nd.cache a).bind _
     cases found : q.nd.cache a with
     | none => rfl
@@ -74,7 +88,7 @@ theorem simDeadlines_started {next : Nat} (si : SimInv c dom rdom q t) :
           rfl
         · rfl
   · have same : (started q next false).nd.since = q.nd.since := by simp [started, putOff, waiting, waits]
-    unfold simDeadlines
+    unfold simDeadlines nsDue nsUnsendableDue
     rw [same]
     rfl
 

@@ -22,9 +22,10 @@ open StackGlue.Poll
 
 variable {c : Config} {a : Ip6} {bytes : Nat}
 
-/-- **Link, with an address, refuses an IPv6 hop** for a local network error only while it holds the hop back. -/
+/-- **Link, with a unicast address, refuses an IPv6 hop** for a local network error only while it holds the hop back. -/
 theorem refused_cools6 {q : State} (refused : SendRefusable c q a.toList bytes .localNetwork)
-    (on : q.nd.ipv6Disabled = false) (some_ : q.nd.own ≠ []) (named : a ≠ unspecified) (away : a ≠ loopback) :
+    (on : q.nd.ipv6Disabled = false) (some_ : q.nd.own ≠ [])
+    (unicast : ∀ o ∈ q.nd.own, o.anycast = false) (named : a ≠ unspecified) (away : a ≠ loopback) :
     ∃ til, q.nd.failedUntil a = some til := by
   rcases refused with ⟨no, -⟩ | ⟨-, four, -⟩ | ⟨-, -, off⟩ | ⟨-, b, same, -, is | is | ⟨-, ⟨none_, test⟩ | ⟨-, til, cools, -⟩⟩⟩
   · cases no
@@ -36,7 +37,7 @@ theorem refused_cools6 {q : State} (refused : SendRefusable c q a.toList bytes .
   · obtain ⟨o, own⟩ := List.exists_mem_of_ne_nil _ some_
     cases status : o.status with
     | tentative d => exact absurd ⟨o, own, d, status⟩ test
-    | assigned => exact absurd ⟨o.address, List.any_eq_true.mpr ⟨o, own, by simp [status]⟩⟩ none_
+    | assigned => exact absurd ⟨o.address, List.any_eq_true.mpr ⟨o, own, by simp [status, unicast o own]⟩⟩ none_
   · exact ⟨til, cools⟩
 
 /-- No solicitation on the record of a reached state has an extension header. -/
@@ -62,13 +63,14 @@ theorem plain_solicits {p : PublicProfile} {n : Nat} {state : p.State} {m : Publ
 
 variable {s : Settings} {log : List LinkConfigEv} {more : List LinkEvent} {q : LinkConfigState}
 
-/-- **An IPv6 hop that Link refused had its lookup fail**, when Link has IPv6 on and an address. -/
+/-- **An IPv6 hop that Link refused had its lookup fail**, when Link has IPv6 on and a unicast address. -/
 theorem refused_lost6 (runs : Machines.Rfc.Runs (· = linkConfigInit s.link) (LinkConfigStep s.link) log q)
-    (setters : BySetters log) (never : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log.map .of ++ more)
+    (setters : BySetters log) (noAnycast : NoAnycast log)
+    (never : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log.map .of ++ more)
     (plain : PlainSolicits (log.map .of ++ more)) (refused : SendRefusable c q.state a.toList bytes .localNetwork)
     (on : q.state.nd.ipv6Disabled = false) (some_ : q.state.nd.own ≠ []) (named : a ≠ unspecified) (away : a ≠ loopback) :
     LookupLost s (log.map .of ++ more) a.toList :=
-  let ⟨_, cools⟩ := refused_cools6 refused on some_ named away
+  let ⟨_, cools⟩ := refused_cools6 refused on some_ (noAnycast.own runs) named away
   (cooled_hop6 (runs_of setters runs) (fun why dropped here => never why dropped (List.mem_append_left _ here))
     (fun _ _ _ _ _ _ _ _ here => plain _ _ _ _ _ _ _ _ (List.mem_append_left _ here)) cools).lost runs
 

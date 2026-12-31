@@ -92,11 +92,12 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               fun h => hnm' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxh]⟩)),
               fun h => hnu' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxh]⟩)), hlt⟩
       · simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
-          List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem hlt
+          List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem
         by_cases hxh : x = hop
         · subst hxh; simp at hmem
-        · simp only [hxh] at hlt
-          exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1, hlt⟩))
+        · exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1,
+            by simpa [_root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.Moved,
+              _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxh] using hlt⟩))
       · right; right; right; left
         have hsol0 : sol ∈ q1.nd.owedNa := by
           simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hsol
@@ -108,12 +109,22 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           · subst hxh; simp [hc, hr]
           · simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxh] using hres
       · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
-    · intro x act' hx
-      simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
-        List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
-      by_cases hxh : x = hop
-      · subst hxh; simp at hx
-      · simp only [hxh, ↓reduceIte]; exact hq1_match x act' hx.1
+    · refine ⟨?_, ?_⟩
+      · intro x act' hx
+        simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+          List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
+        by_cases hxh : x = hop
+        · subst hxh; simp at hx
+        · simp only [hxh, ↓reduceIte]; exact hq1_match.1 x act' hx.1
+      · intro x en' hcx hr' hnm' hnu'
+        by_cases hxh : x = hop
+        · subst hxh; simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hcx
+          subst hcx; rcases hr' with h | h <;> cases h
+        · simp only [_root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.act,
+            _root_.Link.Calls.NdState.setEntry, hxh, false_and, ↓reduceIte] at hcx ⊢
+          exact hq1_match.2 x en' hcx hr'
+            (fun h => hnm' (by simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, h, hxh]))
+            (fun h => hnu' (by simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, h, hxh]))
   | reachable | delay | probe =>
     have hnud : _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter) = (some en, []) := by
       simp [_root_.Link.Nd.Host.nudStep, hr]
@@ -125,7 +136,7 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         intro ⟨x, act'⟩ hm'
         by_cases hxh : x = hop
         · subst hxh
-          obtain ⟨en1, hce1, hcas⟩ := hq1_match x act' hm'
+          obtain ⟨en1, hce1, hcas⟩ := hq1_match.1 x act' hm'
           rw [hc] at hce1; cases hce1
           rcases hcas with ⟨rfl, hr1⟩ | ⟨rfl, hr1⟩ <;> simp [hr1]
         · simp [hxh]
@@ -246,7 +257,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : lm.State
       | At t0 =>
         rw [hwm] at hsp
         simp only [whenReady]; omega
-    have hact : nsDueAt s.nd n.ns_spaced_from ≤
+    have hact : nsDueAt s.nd n ≤
         whenReady n.ns_spaced_from s.nd.retrans_ms.val := by
       rw [nsDueAt_sends sends]; exact Nat.min_le_left _ _
     omega
@@ -713,6 +724,7 @@ structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : lm.State) (s' : l
       ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)
   inv : StateInv c s' q_fin
   late : NsLate s' q_fin
+  qnext : QuietNext c s' q_fin
   solicit_at : SolicitAtInv s'
   table_fresh : (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + c.station.timeout)
   clean : (SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) → SettledAt c s' q_fin (max s.now.val (min now.val (U64.max - 1))))
@@ -801,6 +813,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
                           on_time := hon_all,
                           inv := invf,
                           late := lateF,
+                          qnext := qnextF,
                           solicit_at := hsol',
                           table_fresh := hfreshf,
                           clean := hclean_all,

@@ -66,16 +66,17 @@ theorem placed_ns {s s2 s' : lm.State} {now : U64} {address : U128} {en : nd.Ent
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
       new.since = now ∧ new.want_ns = apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns ∧
-        (fresh = false → new.ns_spaced_from = before.ns_spaced_from) := by
+        (fresh = false → new.ns_spaced_from = before.ns_spaced_from) ∧
+        new.sent = if apply6Moved fresh before same = true then 0#u8 else before.sent := by
   obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
-  have clock : since = now := by
+  have ⟨clock, sent_eq⟩ : since = now ∧ sent = (if apply6Moved fresh before same = true then 0#u8 else before.sent) := by
     cases place.stamp with
-    | stamp => rfl
+    | stamp => exact ⟨rfl, rfl⟩
     | keep no => rw [restarts] at no; cases no
   obtain rfl := Library.ok_inj ((mem_cache_ref _).symm.trans place.slice)
   obtain ⟨_, read⟩ := cache_index_bounds s.nd.cache slot before place.row
   exact ⟨_, ⟨by rw [cache]; exact read, written, kept.mono⟩, rfl, rfl, rfl,
-    clock, rfl, by rintro rfl; exact (Library.ok_inj place.spacing).symm⟩
+    clock, rfl, by rintro rfl; exact (Library.ok_inj place.spacing).symm, sent_eq⟩
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer. -/
 theorem placed {s s2 s' : lm.State} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}

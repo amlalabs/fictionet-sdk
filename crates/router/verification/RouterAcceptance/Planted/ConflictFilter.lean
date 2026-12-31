@@ -248,7 +248,7 @@ theorem conflicts_conflictNsSolNode {v : View Unit}
       show (solicitedNode own0 == allNodes6) = false by decide,
       show (solicitedNode own0 == allRouters6) = false by decide,
       show (own0.length != 16) = false by decide,
-      Bool.false_or, Bool.false_eq_true, ↓reduceIte, hnf_b, beq_self_eq_true, Bool.and_true, Bool.true_or]
+      Bool.false_eq_true, ↓reduceIte, hnf_b, beq_self_eq_true, Bool.and_true, Bool.true_or]
   unfold View.conflicts
   rw [hports]
   simp only [mixed6, List.map_cons, List.getElem?_cons_zero, Option.map_some, eth6,

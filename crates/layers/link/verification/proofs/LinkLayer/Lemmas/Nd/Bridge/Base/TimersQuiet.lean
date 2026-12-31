@@ -223,6 +223,13 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
           · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
           · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hl ⊢
             exact inv.cache_spaced_le_since _ (List.getElem_mem (by simpa using hj)) hnbz l hl
+        case cacheUnsendable =>
+          intro nb hnb hnbz hnbl; rw [hc_val] at hnb
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+          by_cases hjp : j = place
+          · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
+          · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hnbl ⊢
+            exact inv.cache_unsendable _ (List.getElem_mem (by simpa using hj)) hnbz hnbl
         case dueBoundFld =>
           obtain ⟨d1, d2, d3, d4⟩ := inv.due_bound
           refine ⟨by rw [hs'_eq]; exact d1, by rw [hs'_eq]; exact d2, ?_, by rw [hs'_eq]; exact d4⟩
@@ -312,6 +319,7 @@ structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : lm.State) 
   keep_ms_eq : s'.keep_ms = s.keep_ms
   arp_due_eq : s'.arp_due = s.arp_due
   own_len_eq : s'.nd.own_len = s.nd.own_len
+  own_eq_of_quiescent : TimersQuiescent s → s'.nd.own = s.nd.own
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
@@ -415,6 +423,9 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : lm.State}
                         keep_ms_eq := hkm,
                         arp_due_eq := had,
                         own_len_eq := hownl,
+                        own_eq_of_quiescent := fun hq_s => by
+                          have hs1_id : s1 = s := hnoop0 (fun j _ hj o ho ht hs => hq_s.1 j hj o ho ht hs)
+                          rw [hs'_own, hs1_id],
                         owed_up_len_le := hup_mono,
                         preserved := ⟨hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at⟩,
                         inv := inv',

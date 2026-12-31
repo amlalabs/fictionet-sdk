@@ -436,11 +436,13 @@ theorem places_fail_resolution6_work (self : PLink) (now : U64) (addr : U128)
 
 theorem places_finish_apply6_work (self : PLink) (now : U64) (at_ : Usize) (place : nd.Neighbour6)
     (howed : self.owed_len.val ≤ 8) :
-    Bounded (fictionet_layer_link.Counted.discovery.Link.finish_apply6 Effect.Places.placesMem self now at_ place) 330 := by
+    Bounded (fictionet_layer_link.Counted.discovery.Link.finish_apply6 Effect.Places.placesMem self now at_ place) 350 := by
   have hsch : fictionet_layer_link.Counted.Link.schedule.cost ≤ 2 := by cost_norm; omega
-  have hnsd : 3 + 2 * fictionet_layer_link.Counted.nd.Nd.owned.cost + 2 * 8 +
+  have hnsd : 4 + 2 * fictionet_layer_link.Counted.nd.Nd.owned.cost + 2 * 8 +
+      fictionet_layer_link.Counted.discovery.unsendable_wait.cost +
+      fictionet_layer_link.Counted.discovery.unsendable_base.cost +
       fictionet_layer_link.Counted.discovery.Link.ns_ready_at.cost +
-      fictionet_layer_link.Counted.discovery.active_at.cost ≤ 28 := by cost_norm; omega
+      fictionet_layer_link.Counted.discovery.active_at.cost ≤ 36 := by cost_norm; omega
   unfold fictionet_layer_link.Counted.discovery.Link.finish_apply6
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_storage_sub (fun p _ => ?_) (by omega)
@@ -455,7 +457,7 @@ theorem places_finish_apply6_work (self : PLink) (now : U64) (at_ : Usize) (plac
   refine Bounded.bind_sub (by cases place.want_ns <;> exact Bounded.pure_le _ 0)
     (fun p2 _ _ => ?_) (by omega)
   rcases p2 with ⟨_, _⟩; dsimp only
-  refine Bounded.bind_sub (K₁ := 30) (Bounded.ite_same
+  refine Bounded.bind_sub (K₁ := 38) (Bounded.ite_same
     (fun _ => Bounded.pure_le _ _)
     (fun _ => by
       refine Bounded.bind_sub

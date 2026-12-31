@@ -43,11 +43,12 @@ theorem silentAt_step_preserves_not_overdue_nud_reachable
             fun h => hnm' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxa]⟩)),
             fun h => hnu' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxa]⟩)), hlt⟩
     · simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
-        List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem hlt
+        List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem
       by_cases hxa : x = a
       · subst hxa; simp at hmem
-      · simp only [hxa] at hlt
-        exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1, hlt⟩))
+      · exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1,
+          by simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.Moved,
+            _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hlt⟩))
     · right; right; right; left
       have hsol0 : sol ∈ q.nd.owedNa := by
         simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using hsol
@@ -61,11 +62,21 @@ theorem silentAt_step_preserves_not_overdue_nud_reachable
     · obtain ⟨a5, d5, h5a, h5b⟩ := h5
       refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
       simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
-  · intro x act' hx
-    simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
-      List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
-    by_cases hxa : x = a
-    · subst hxa; simp at hx
-    · simp only [hxa, ↓reduceIte]; exact hmatch x act' hx.1
+  · refine ⟨?_, ?_⟩
+    · intro x act' hx
+      simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+        List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
+      by_cases hxa : x = a
+      · subst hxa; simp at hx
+      · simp only [hxa, ↓reduceIte]; exact hmatch.1 x act' hx.1
+    · intro x en hcx hr hnm' hnu'
+      by_cases hxa : x = a
+      · subst hxa; simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hcx
+        subst hcx; rcases hr with h | h <;> cases h
+      · simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.act,
+          _root_.Link.Calls.NdState.setEntry, hxa, false_and, ↓reduceIte] at hcx ⊢
+        exact hmatch.2 x en hcx hr
+          (fun h => hnm' (by simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, h, hxa]))
+          (fun h => hnu' (by simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, h, hxa]))
 
 end LinkLayerTop

@@ -258,7 +258,7 @@ private theorem places_found_duplicate_extra_inv {s s' : PLink} {at_ : Usize}
       s1.neighbours = s.neighbours ∧ s1.neighbour_hint = s.neighbour_hint ∧
       s1.medium = s.medium ∧ s1.now = s.now ∧ s1.addresses_len = s.addresses_len ∧ s1.arp_due = s.arp_due := by
     cases hq <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns (hs1_parts.2.1 ▸ hinv.own_len_le) hnext
+  obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns (hs1_parts.2.1 ▸ hinv.own_len_le) hnext
   exact {
     enabled_yes := hs1_parts.2.2.2.1 ▸ hextra.enabled_yes
     solicit_at_max := hs1_parts.2.2.2.2.1 ▸ hextra.solicit_at_max
@@ -289,6 +289,7 @@ private theorem places_found_duplicate_extra_inv {s s' : PLink} {at_ : Usize}
     due_le_dad := hdue_dad
     due_le_cache := hdue_cache
     due_le_ns := hdue_ns
+    due_le_ns_tentative := hdue_ns_t
     arp_sent_want := hs1_parts.2.2.2.2.2.2.2.2.1 ▸ hextra.arp_sent_want
     arp_due_le_pending := by
       intro haddr j hj r hget hp hw

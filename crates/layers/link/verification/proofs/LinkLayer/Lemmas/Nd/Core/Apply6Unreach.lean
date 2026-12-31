@@ -235,7 +235,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _
   have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
   rw [hs'_eq]
   exact
-    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwedNa, .ndOwedNs, .ndOwedUp]
+    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndEntered, .ndSent, .ndOwedNa, .ndOwedNs, .ndOwedUp]
       (by frame_same [hs'_eq, hfm.1, hfx])
       (by
         intro part kept
@@ -360,6 +360,16 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _
           rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz
           · exact inv.cache_spaced_le_since n hn_mem hnz l hl
           · exact inv.cache_spaced_le_since nb hm' hnbz l hl
+          · exact absurd hz hnbz
+        case cacheUnsendable =>
+          intro nb hnb hnbz hnbl
+          rcases hmem_set nb hnb with rfl | ⟨hm', hne⟩ | hz
+          · simp [x] at hnbl
+          · have hne_ip : ip6Of nb.address ≠ ip6Of n.address := fun e => hne (ip6Of_inj e)
+            have hent : q_base.nd.entered (ip6Of nb.address) = q.nd.entered (ip6Of nb.address) := by
+              simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
+            rw [hent]
+            exact inv.cache_unsendable nb hm' hnbz hnbl
           · exact absurd hz hnbz
         case dueBoundFld =>
           dsimp only [dueBound]

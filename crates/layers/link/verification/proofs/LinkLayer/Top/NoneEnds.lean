@@ -86,11 +86,9 @@ structure GoesOn (b : lm.State) (now : U64) (row : nd.Neighbour6) : Prop where
   sendable : ¬ Unsendable b now row
 
 theorem GoesOn.of_same (on : GoesOn b now row) (looks : LooksUp row) (retrans : c.nd.retrans_ms = b.nd.retrans_ms)
-    (asks : NoneAsks c.nd → NoneAsks b.nd) : GoesOn c now row where
+    (unsendable : Unsendable c now row → Unsendable b now row) : GoesOn c now row where
   runs none_ := by simpa only [ranOut, lasts, looks.1, retrans] using on.runs none_
-  sendable ends :=
-    have none_ := asks ⟨ends.source, ends.untested⟩
-    on.sendable ⟨ends.wants, none_.source, none_.untested, by simpa only [discovery.Link.ns_ready, retrans] using ends.spaced⟩
+  sendable ends := on.sendable (unsendable ends)
 
 /-- From `a` to `b` no lookup of an IPv6 address failed, and at `now` no wait of `b` is over. -/
 structure NoneEnds (now : U64) (a b : lm.State) : Prop where
@@ -111,13 +109,15 @@ private theorem unspent (retrans : c.nd.retrans_ms = b.nd.retrans_ms) (spent : S
 
 /-- A step that leaves the cache and queues nothing. -/
 theorem same (kept : NoneEnds now a b) (ready : LinkReady b) (cache : c.nd.cache = b.nd.cache) (queues : Queues b c [])
-    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd ∧ (NoneAsks c.nd → NoneAsks b.nd)) :
+    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd ∧
+      (∀ row, Unsendable c now row → Unsendable b now row) ∧
+      (nd.Nd.has_tentative lm.mem b.nd = ok false → nd.Nd.has_tentative lm.mem c.nd = ok false)) :
     NoneEnds now a c := by
   obtain ⟨routers, told⟩ := queues ready
-  obtain ⟨retrans, source, asks⟩ := tests
+  obtain ⟨retrans, source, uns, unt⟩ := tests
   rw [List.append_nil] at told
-  refine ⟨kept.rows.same cache retrans, fun row member spent => kept.asks row (cache ▸ member) (unspent retrans spent),
-    fun row member some_ looks => (kept.waits row (cache ▸ member) some_ looks).of_same looks retrans asks,
+  refine ⟨kept.rows.same cache retrans uns unt, fun row member spent => kept.asks row (cache ▸ member) (unspent retrans spent),
+    fun row member some_ looks => (kept.waits row (cache ▸ member) some_ looks).of_same looks retrans (uns row),
     routers ▸ kept.lives, by rw [told]; exact kept.told, ?_, cache ▸ kept.failed⟩
   rw [told]
   exact (Nat.add_le_add_left (places_mono routers source fun _ _ _ lived => by unfold Lives; rwa [cache]) _).trans kept.few
@@ -150,7 +150,9 @@ private theorem written (kept : NoneEnds now a b) (rows : RowsRest now c)
     · exact Bool.false_ne_true ((on spent.1 spent.2.1).1.symm.trans spent.2.2.1)
   waits row member some_ looks := by
     rcases List.mem_or_eq_of_mem_set (write ▸ member) with old | rfl
-    · exact (kept.waits row old some_ looks).of_same looks (retrans_same tells) (·.tests tells.tests.symm)
+    · exact (kept.waits row old some_ looks).of_same looks (retrans_same tells) (fun e => by
+        have parts := tells.tests; simp only [testParts, Prod.mk.injEq] at parts
+        exact e.of_same parts.2.1.symm parts.2.2.1.symm parts.2.2.2.1.symm)
     · exact ⟨fun _ => (on some_ looks).1, (on some_ looks).2⟩
   lives := routers ▸ kept.lives
   told item owed := (List.mem_append.mp (told ▸ owed)).elim (kept.told item) (given_up item)
@@ -171,17 +173,22 @@ private theorem gone_given_up (row : nd.Neighbour6) : ∀ item ∈ gone row, ∃
 /-- An entry goes on, or goes. -/
 theorem step (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b now.val) (step : CacheStep now b c)
     (tells : TellsNone b c) : NoneEnds now a c := by
+  have parts := tells.tests
+  simp only [testParts, Prod.mk.injEq] at parts
+  obtain ⟨-, own, len, retrans, -⟩ := parts
   have source := noSource_same tells.tests
-  have rows := (kept.rows.step ready step (retrans_same tells)).1
+  have rows := (kept.rows.step ready step tells).1
   cases step with
   | same cache queues =>
     rcases queues with queues | ⟨router, inside, over⟩
-    · exact kept.same ready cache (queues tested) ⟨retrans_same tells, source, (·.tests tells.tests.symm)⟩
+    · exact kept.same ready cache (queues tested)
+        ⟨retrans, source, fun _ e => e.of_same own.symm len.symm retrans.symm,
+          fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using h⟩
     · exact absurd over (by simp [kept.lives router inside])
   | @row slot row new read write goes =>
     have member := List.mem_of_getElem? read
     cases goes with
-    | stays named known since cold turns queues =>
+    | stays named known since cold turns base queues =>
       have cold failed := (cold failed).resolve_right (kept.asks row member)
       obtain ⟨routers, told⟩ := queues.resolve_right (kept.asks row member) ready
       refine kept.written rows write tells routers told nofun ?_
@@ -192,9 +199,41 @@ theorem step (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b 
           ⟨named.trans is, Bool.eq_false_iff.mpr fun failed => Bool.false_ne_true (live.symm.trans (cold failed))⟩
       · obtain ⟨looked, out, spaced⟩ := turns ends.wants looks.2 (known.mpr looks.1)
         have on := kept.waits row member (named ▸ some_) looked
-        have none_ : NoneAsks b.nd := NoneAsks.tests ⟨ends.source, ends.untested⟩ tells.tests.symm
-        exact on.sendable ⟨fun rests => Bool.false_ne_true ((on.runs rests).symm.trans out), none_.source, none_.untested, by
-          simpa only [discovery.Link.ns_ready, spaced, retrans_same tells] using ends.spaced⟩
+        have hrow_wants : row.want_ns ≠ .Nothing := fun rests => Bool.false_ne_true ((on.runs rests).symm.trans out)
+        have hsrc_b : nd.Nd.assigned_source lm.mem b.nd = ok 0#u128 := by
+          simpa only [nd.Nd.assigned_source, nd.Nd.owned, own, len] using ends.source
+        have hsp_b : discovery.Link.ns_ready lm.mem b row.ns_spaced_from now = ok true := by
+          simpa only [discovery.Link.ns_ready, spaced, retrans] using ends.spaced
+        rcases ends.due with untested | ⟨ht, elapsed⟩
+        · exact on.sendable ⟨hrow_wants, hsrc_b, hsp_b,
+            .inl (by simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using untested)⟩
+        · have hwait_pos : 0 < unsendableWaitVal c.nd.retrans_ms.val := by
+            unfold unsendableWaitVal
+            have := ready.retrans
+            have hu : 0 < U64.max := by simp [U64.max, U64.numBits]
+            rw [retrans]; omega
+          rcases base ends.wants looks.2 with h0 | ⟨hsent, hsp, -, -⟩
+          · have hbase : unsendableBaseVal new = now.val := by
+              unfold unsendableBaseVal; simp [h0, since looks.2]
+            omega
+          · by_cases hs0 : new.sent = 0#u8
+            · have hbase : unsendableBaseVal new = now.val := by
+                unfold unsendableBaseVal; simp [hs0, since looks.2]
+              omega
+            · have hpos_new : 0 < new.sent.val := by
+                have : new.sent.val ≠ 0 := fun h => hs0 (UScalar.eq_of_val_eq h); omega
+              have hpos_row : 0 < row.sent.val := by rw [← hsent]; exact hpos_new
+              cases hnsf : row.ns_spaced_from with
+              | Never =>
+                have hbase : unsendableBaseVal new = now.val := by
+                  unfold unsendableBaseVal; simp [hpos_new, hsp, hnsf, since looks.2]
+                omega
+              | At t0 =>
+                have hbase_eq : unsendableBaseVal row = unsendableBaseVal new := by
+                  unfold unsendableBaseVal; simp [hpos_new, hpos_row, hsp, hnsf]
+                exact on.sendable ⟨hrow_wants, hsrc_b, hsp_b,
+                  .inr ⟨by simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using ht, by
+                    rw [hbase_eq, ← retrans]; exact elapsed⟩⟩
     | goes some_ empty why queues =>
       have none_ : new.address = 0#u128 := by rw [empty, no_neighbour6_eq]
       have idle : ¬ LooksUp row := fun looks => by
@@ -223,10 +262,16 @@ theorem takes {slot : Usize} (kept : NoneEnds now a b) (ready : LinkReady b) (ta
     takes.source ((assigned_source_eq b.nd ready.own_len).trans (congrArg ok (of_decide_eq_true none_)))
   obtain ⟨routers, told⟩ := takes.queues ready
   have some_ : new.address ≠ 0#u128 := takes.named ▸ takes.specified
-  have rows := kept.rows.set takes.write (takes.distinct kept.rows.distinct) (retrans_same takes.tells)
-    (fun _ _ => takes.looks.1) (fun _ probe => nomatch takes.looks.1.symm.trans probe) ready.retrans
+  have parts := takes.tells.tests
+  simp only [testParts, Prod.mk.injEq] at parts
+  have rows := kept.rows.set takes.write (takes.distinct kept.rows.distinct) parts.2.2.2.1
+    (fun _ e => e.of_same parts.2.1.symm parts.2.2.1.symm parts.2.2.2.1.symm)
+    (fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, parts.2.1, parts.2.2.1] using h)
+    (fun _ _ => takes.looks.1) (fun _ probe => nomatch takes.looks.1.symm.trans probe)
+    (fun _ notInc => absurd takes.looks.1 notInc) ready.retrans
   refine kept.written rows takes.write takes.tells routers told (gone_given_up row) ?_
-    (fun _ looks => ⟨runs_anew ready takes.tells (fun _ => takes.since) looks, fun ends => takes.source (NoneAsks.tests ⟨ends.source, ends.untested⟩ takes.tells.tests.symm).source⟩)
+    (fun _ looks => ⟨runs_anew ready takes.tells (fun _ => takes.since) looks, fun ends =>
+      takes.source (by simpa only [nd.Nd.assigned_source, nd.Nd.owned, parts.2.1, parts.2.2.1] using ends.source)⟩)
     fun _ failed => absurd (takes.looks.2.symm.trans failed) Bool.false_ne_true
   obtain ⟨claim, claimed, victim⟩ := takes.victim
   obtain ⟨_, post⟩ := victim_spec b.nd claim
@@ -279,7 +324,9 @@ theorem steps (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b
 
 /-- A step of the sending side for Neighbor Discovery. -/
 theorem quiet (kept : NoneEnds b.now a b) (ready : LinkReady b) (tested : Tested b b.now.val) (step : QuietStep b c)
-    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd ∧ (NoneAsks c.nd → NoneAsks b.nd)) :
+    (tests : c.nd.retrans_ms = b.nd.retrans_ms ∧ noSource c.nd = noSource b.nd ∧
+      (∀ row, Unsendable c b.now row → Unsendable b b.now row) ∧
+      (nd.Nd.has_tentative lm.mem b.nd = ok false → nd.Nd.has_tentative lm.mem c.nd = ok false)) :
     NoneEnds b.now a c := by
   cases step.cache kept.rows.distinct with
   | same cache queues => exact kept.same ready cache queues tests
@@ -307,14 +354,7 @@ theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (i
     have idle : row.want_ns = .Nothing := by_contra fun owes => spent.2.2.2
       (by rw [max_multicast_solicit_eq]; exact (fields.want_ns_sent owes).1)
     exact Bool.false_ne_true ((runs_early inv early member spent.1 spent.2.1 idle).symm.trans spent.2.2.1)
-  waits row member some_ looks := ⟨runs_early inv early member some_ looks, fun ends => by
-    obtain ⟨tested, run, is⟩ := has_tentative_spec a.nd inv.own_len_le
-    obtain rfl := Library.ok_inj (ends.untested.symm.trans run)
-    obtain ⟨_, spaced, lately⟩ := spaced_lately inv (fun waits => Bool.false_ne_true (is.mpr waits.2)) (.inr early) member some_
-      ends.wants
-    have ready := ends.spaced
-    simp only [LinkLayerNdWire.ns_ready_spec, spaced, ok.injEq, decide_eq_true_eq] at ready
-    omega⟩
+  waits row member some_ looks := ⟨runs_early inv early member some_ looks, not_unsendable_of_early inv early member some_⟩
   lives router member := by
     by_cases some_ : router.address = 0#u128
     · simp [lifetimeOver, some_]

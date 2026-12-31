@@ -342,6 +342,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : lm.Arenas)
                 rw [hcv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 exact absurd hno_nb6_addr hnz
+              cache_unsendable := by
+                intro n hn hnz
+                change n ∈ (arenas.neighbours6.back c1).val at hn
+                rw [hcv] at hn
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+                exact absurd hno_nb6_addr hnz
               nd_cooldown := by
                 intro address _ deadline _
                 change (none : Option Nat) = some deadline ↔

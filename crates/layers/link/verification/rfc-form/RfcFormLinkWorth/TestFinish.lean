@@ -74,7 +74,7 @@ theorem step_deferred (hc : TestCfg c) {q : State} (h : Good c q) :
   constructor
   · intro hf; cases hf
   · rintro ⟨a, ha⟩
-    simp [NdState.assigned, hs.own, ox] at ha
+    simp [NdState.assignedUnicast, hs.own, ox] at ha
 
 /-- The report of `xLl`'s valid lifetime ending. -/
 def rep : StackBoundary.AddressReport := .invalid xLl.toList

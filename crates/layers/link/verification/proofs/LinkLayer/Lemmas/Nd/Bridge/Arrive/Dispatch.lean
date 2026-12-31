@@ -125,38 +125,28 @@ private structure PruneOwedQuiescentAssignedSpecPost (c : _root_.Link.Calls.Conf
       q_p.nd.missedDeadline = false ∧ ¬ Late c q_p.nd s_p.now.val)
   inv : StateInv c s_p q_p
 
-/-- When `TimersQuiescent s` holds and the interface has an assigned IPv6 address, `prune_owed`
-preserves `s.nd.own`, `s.nd.own_len`, `q.nd.own`, `TimersQuiescent`, and establishes
-`NoExpiredAnycast`, while preserving `CleanAt` (not overdue). -/
+/-- When `TimersQuiescent s` holds, `prune_owed` preserves `s.nd.own`, `s.nd.own_len`,
+`q.nd.own`, `TimersQuiescent`, and establishes `NoExpiredAnycast`, while preserving
+`CleanAt` (not overdue). -/
 private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config}
     {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hq : TimersQuiescent s) (hass : ∃ a, q.nd.assigned a = true) :
+    (hq : TimersQuiescent s) :
     ∃ s_p es_p q_p, PruneOwedQuiescentAssignedSpecPost c s q s_p es_p q_p := by
-  have hasrc_nz : nd.Nd.assigned_source lm.mem s.nd ≠ ok 0#u128 := by
-    obtain ⟨asrc, hasrc, _, hasrc_z⟩ := LinkLayerNdCore.assigned_source_spec s.nd inv.own_len_le
-      (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
-    rw [hasrc]; intro h; rw [ok.injEq] at h
-    obtain ⟨a, ha⟩ := hass
-    unfold _root_.Link.Calls.NdState.assigned at ha
-    rw [inv.own_eq, List.any_eq_true] at ha
-    obtain ⟨oa, hoa, hcond⟩ := ha
-    obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hoa
-    cases hst : o.state with
-    | Assigned => exact hasrc_z h o ho hst
-    | Tentative => simp [hst] at hfm; subst hfm; simp at hcond
-    | Duplicate => simp [hst] at hfm
-  have hstep1 : ∃ s1 : lm.State,
+  have hstep1 : ∃ s1 es1 q1,
       (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
+      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
+      (∀ e ∈ es1, QuietAt c s.now.val e) ∧
       s1.now = s.now ∧ s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
-      TimersQuiescent s1 ∧ StateInv c s1 q := by
+      TimersQuiescent s1 ∧ StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, _, _, tq_post⟩ := timers_quiescent_full inv
-      obtain ⟨hs1_eq, inv1_q, -⟩ := tq_post.quiet (timersQuiescentFull_of_timersQuiescent hq) (fun _ _ _ ends => hasrc_nz ends.1.source)
-      exact ⟨s1, by rw [ite_eq_left hdue]; exact tq_post.run,
-        hs1_eq.now, hs1_eq.nd_own, hs1_eq.nd_own_len,
-        tq_post.quiescent, inv1_q⟩
-    · exact ⟨s, by rw [ite_eq_right hdue], rfl, rfl, rfl, hq, inv⟩
-  obtain ⟨s1, hs1_exec, hs1_now, hs1_own, hs1_own_len, hq1, inv1⟩ := hstep1
+    · obtain ⟨s1, es1, q1, tq_post⟩ := timers_quiescent_full inv
+      exact ⟨s1, es1, q1, by rw [ite_eq_left hdue]; exact tq_post.run,
+        tq_post.runs, tq_post.silent, tq_post.now_eq,
+        tq_post.own_eq_of_quiescent hq, tq_post.own_len_eq,
+        tq_post.quiescent, tq_post.inv⟩
+    · exact ⟨s, [], q, by rw [ite_eq_right hdue], .nil rfl, (fun _ h => nomatch h),
+        rfl, rfl, rfl, hq, inv⟩
+  obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now, hs1_own, hs1_own_len, hq1, inv1⟩ := hstep1
   obtain ⟨s2, es2, q2, exp_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
   have hs2_eq := exp_post.frame
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
@@ -165,10 +155,14 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
   have now := hs2_now.trans hs1_now
   have own : s2.nd.own = s.nd.own := by rw [hs2_nd, hs1_own]
   have ownLen : s2.nd.own_len = s.nd.own_len := by rw [hs2_nd, hs1_own_len]
-  have silent : ∀ e ∈ es2, QuietAt c s.now.val e :=
-    fun e he => hs1_now ▸ exp_post.silent e he
-  refine ⟨s2, es2, q2, {
-    run := ?_, runs := exp_post.runs, silent := silent, now_eq := now,
+  have runsAll : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (es1 ++ es2) q2 :=
+    LinkLayerState.runs_append hruns1 exp_post.runs
+  have silent : ∀ e ∈ es1 ++ es2, QuietAt c s.now.val e := fun e he => by
+    rcases List.mem_append.mp he with h1 | h2
+    · exact hsil1 e h1
+    · exact hs1_now ▸ exp_post.silent e h2
+  refine ⟨s2, es1 ++ es2, q2, {
+    run := ?_, runs := runsAll, silent := silent, now_eq := now,
     own_eq := own, own_len_eq := ownLen,
     q_own_eq := by rw [exp_post.inv.own_eq, inv.own_eq, own, ownLen]
     quiescent := hq2
@@ -181,7 +175,7 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
     rw [hs1_exec, Std.bind_ok, ← hs1_now, exp_post.run]
   · intro hnm hnod
     obtain ⟨hnm', hnod'⟩ :=
-      runs_silent_preserves_not_overdue exp_post.runs (silent_of_quiet silent) hnm hnod (owedNsMatched_of_stateInv inv)
+      runs_silent_preserves_not_overdue runsAll (silent_of_quiet silent) hnm hnod (owedNsMatched_of_stateInv inv)
     exact ⟨hnm', now ▸ hnod'⟩
 
 /-- What `discovery_full_dispatch_spec` gives about `s'`, `es`, `q'`. -/
@@ -493,7 +487,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         by_cases hse_lt8 : s_e.owed_len.val < 8
         · obtain ⟨s', es_d, q', ns_post⟩ :=
-            solicited_spec deps inv_e hnoexp_e b f ip icmp env target rd os
+            solicited_spec deps inv_e hnoexp_e late_accounted b f ip icmp env target rd os
               (fun _ _ _ _ _ _ => hse_lt8) hs_e_up
               hcarries hrecog hident_e rfl rfl hnlb hnmc hrec_ns hslla hnonce
           have hsol_ok := ns_post.run
@@ -524,11 +518,9 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             obtain ⟨o', ho', ho'_addr⟩ := hidx_lt hlt_val
             rw [ho] at ho'; cases ho'
             have ho_addr : o.address = target := ho'_addr
-            have hass_any : ∃ a, q_e.nd.assigned a = true :=
-              ⟨ip6Of target, ((own_mem_iff_of_stateInv inv_e target).2 idx.val hlt_val o ho ho_addr).2.1 host |>.2⟩
             -- Run `prune_owed` on `s_e` (preserving own, quiescence, and establishing `NoExpiredAnycast`).
             obtain ⟨s_p, es_p, q_p, prune_post⟩ :=
-              prune_owed_quiescent_assigned_spec inv_e hs_e_quiesc hass_any
+              prune_owed_quiescent_assigned_spec inv_e hs_e_quiesc
             have hident_p : _root_.Link.Nd.Host.Identifies q_p.nd.own (fun _ => false) ip.dst := by
               rw [prune_post.q_own_eq]; exact hident_e
             have hrec_p : _root_.Link.Nd.ReceivesConfiguredFor true (q_p.nd.rx c s_p.now.val) ip icmp (.accept (.ns (ip6Of target)) os) :=
@@ -581,9 +573,21 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                   flatMap_silent_below hsil_m, hb_d]; rfl) } : DiscoveryFullDispatchSpecPost c s q b p env s' (es_e ++ (es_m ++ es_d)) q')
             by_cases hsp_lt8 : s_p.owed_len.val < 8
             · have hsp_lt8_u : decide (s_p.owed_len < 8#usize) = true := decide_eq_true hsp_lt8
+              obtain ⟨es_pns, since_p, missed_p, hrun_pns, inv_pns, hsil_pns, hclean_pns, late_accounted_p⟩ :=
+                refresh_waiting prune_post.inv
+              let q_pr := { q_p with nd := { q_p.nd with since := since_p, missedDeadline := missed_p } }
+              have hrun_pr := LinkLayerNdRecv.runs_append prune_post.runs hrun_pns
+              have quiet_pr : ∀ e ∈ es_p ++ es_pns, QuietAt c s_e.now.val e := fun e mem =>
+                (List.mem_append.mp mem).elim (prune_post.silent e) (fun h => prune_post.now_eq ▸ hsil_pns e h)
+              have hcl_pr : q_e.nd.missedDeadline = false → ¬ Late c q_e.nd s_e.now.val →
+                  q_pr.nd.missedDeadline = false ∧ ¬ Late c q_pr.nd s_p.now.val := fun hm hl => by
+                obtain ⟨hm1, hl1⟩ := prune_post.deadline_clean hm hl
+                exact hclean_pns hm1 hl1
+              have hident_pr : _root_.Link.Nd.Host.Identifies q_pr.nd.own (fun _ => false) ip.dst := hident_p
+              have hrec_pr : _root_.Link.Nd.ReceivesConfiguredFor true (q_pr.nd.rx c s_p.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := hrec_p
               obtain ⟨s', es_d, q', br_post⟩ :=
-                solicited_assigned_branch deps prune_post.inv prune_post.no_expired b f ip icmp env target rd.slla os idx o
-                  hsp_lt8 hcarries hrecog hident_p rfl rfl hnlb hnmc hrec_p hslla
+                solicited_assigned_branch deps inv_pns prune_post.no_expired late_accounted_p b f ip icmp env target rd.slla os idx o
+                  hsp_lt8 hcarries hrecog hident_pr rfl rfl hnlb hnmc hrec_pr hslla
                   (by rw [prune_post.own_len_eq]; exact hlt_val) (by rw [prune_post.own_eq]; exact ho) ho_addr host
               have hbr_ok := br_post.run
               have hsol_ok : discovery.Link.solicited lm.mem s_e s_e.now env target rd = ok s' := by
@@ -595,7 +599,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                   hidx_get, host, uncurry_apply_pair, Bool.false_eq_true, admission]
                 rw [← prune_post.now_eq]; exact hbr_ok
               rw [hs_e_now] at hsol_ok
-              exact ⟨s', es_e ++ (es_p ++ es_d), q',
+              exact ⟨s', es_e ++ ((es_p ++ es_pns) ++ es_d), q',
                 hfinish_mid (by
                     rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
                     simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
@@ -607,7 +611,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                     rw [hexp_ok, Std.bind_ok]
                     simp only [hhdr]
                     rw [hsol_ok, Std.bind_ok]
-                  ) prune_post.inv prune_post.now_eq prune_post.no_expired prune_post.runs prune_post.silent prune_post.deadline_clean
+                  ) inv_pns prune_post.now_eq prune_post.no_expired hrun_pr quiet_pr hcl_pr
                   br_post.runs br_post.below_eq br_post.above_nil br_post.up_nil br_post.down_nil br_post.time_ok br_post.clean br_post.inv br_post.places⟩
             · have hsp_full : s_p.owed_len.val = 8 := by have := prune_post.inv.owed_len_le; omega
               have hsol_ref : discovery.Link.solicited lm.mem s_e s_e.now env target rd = ok s_p :=
@@ -645,7 +649,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
               simp only [hhdr]
               rw [hsol_ref', Std.bind_ok]
           · obtain ⟨s', es_d, q', post⟩ :=
-              solicited_spec deps inv_e hnoexp_e b f ip icmp env target rd os
+              solicited_spec deps inv_e hnoexp_e late_accounted b f ip icmp env target rd os
                 (fun place row run inside entry assigned => by
                   rw [hidx_ok, ok.injEq] at run
                   subst place

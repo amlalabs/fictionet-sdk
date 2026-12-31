@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.RemoveRouter
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -117,17 +118,40 @@ theorem ns_ready_at_spec (s : lm.State) (ns_spaced_from : When) :
   obtain ⟨r, hr, hrv⟩ := when_ready_at_spec ns_spaced_from s.nd.retrans_ms
   exact ⟨r, hr, by cases h : ns_spaced_from <;> simpa [whenReady, h] using hrv⟩
 
+theorem unsendable_tentative_at_spec (s : lm.State) (n : nd.Neighbour6) :
+    ∃ r, discovery.Link.unsendable_tentative_at lm.mem s n = ok r ∧
+      r.val = unsendableTentativeAt s.nd.retrans_ms.val n := by
+  obtain ⟨wait, hwait, hwaitv⟩ := LinkEffect.unsendable_wait_spec s.nd.retrans_ms
+  obtain ⟨base, hbase, hbasev⟩ := LinkEffect.unsendable_base_spec n
+  obtain ⟨ready, hready, hreadyv⟩ := ns_ready_at_spec s n.ns_spaced_from
+  unfold discovery.Link.unsendable_tentative_at unsendableTentativeAt
+  rw [hwait, Std.bind_ok, hbase, Std.bind_ok]
+  simp only [lift, Std.bind_ok, hready]
+  by_cases hgt : core.num.U64.saturating_add base wait > ready
+  · refine ⟨core.num.U64.saturating_add base wait, by simp [hgt], ?_⟩
+    have h1 : (core.num.U64.saturating_add base wait).val = min U64.max (unsendableBaseVal n + unsendableWaitVal s.nd.retrans_ms.val) := by
+      rw [Library.u64_saturating_add_val, hbasev, hwaitv]
+    have hlt : ready.val < (core.num.U64.saturating_add base wait).val := hgt
+    rw [h1] at hlt ⊢; rw [hreadyv] at hlt; omega
+  · refine ⟨ready, by simp [hgt], ?_⟩
+    have h1 : (core.num.U64.saturating_add base wait).val = min U64.max (unsendableBaseVal n + unsendableWaitVal s.nd.retrans_ms.val) := by
+      rw [Library.u64_saturating_add_val, hbasev, hwaitv]
+    have hle : (core.num.U64.saturating_add base wait).val ≤ ready.val := by scalar_tac
+    rw [h1] at hle; rw [hreadyv] at hle ⊢; omega
+
 /-- What `discovery.Link.ns_due` answers: the timer of the solicitation that row `n` wants. -/
 theorem ns_due_spec (s : lm.State) (n : nd.Neighbour6) (small : s.nd.own_len.val ≤ 4) :
-    ∃ r, discovery.Link.ns_due lm.mem s n = ok r ∧ r.val = nsDueAt s.nd n.ns_spaced_from := by
+    ∃ r, discovery.Link.ns_due lm.mem s n = ok r ∧ r.val = nsDueAt s.nd n := by
   obtain ⟨tested, test, isTested⟩ := has_tentative_spec s.nd small
+  obtain ⟨tentAt, htentAt, htentAtv⟩ := unsendable_tentative_at_spec s n
+  obtain ⟨dueTent, hactiveTent, hdueTentv, -⟩ := active_at_val tentAt
   obtain ⟨ready, spaced, readyValue⟩ := ns_ready_at_spec s n.ns_spaced_from
   obtain ⟨due, active, dueValue, -⟩ := active_at_val ready
   unfold discovery.Link.ns_due nsDueAt awaitsTest
-  rw [assigned_source_eq s.nd small, Std.bind_ok, test, Std.bind_ok, spaced, ← isTested]
+  rw [assigned_source_eq s.nd small, Std.bind_ok, test, Std.bind_ok, ← isTested]
   by_cases waits : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ∧ tested = true
-  · exact ⟨core.num.U64.MAX, by simp [waits], by simp only [waits, and_self, ↓reduceIte, u64_max_val]⟩
-  · exact ⟨due, by simp [waits, active], by simp [waits, dueValue, readyValue, activeAt]⟩
+  · exact ⟨dueTent, by simp [waits, htentAt, hactiveTent], by simp [waits, hdueTentv, htentAtv, activeAt]⟩
+  · exact ⟨due, by simp [waits, spaced, active], by simp [waits, dueValue, readyValue, activeAt]⟩
 
 /-- What `next_due_loop1_spec` gives about `d`. -/
 structure NextDueLoop1SpecPost (s : lm.State) (due : U64) (place : Usize) (d : Aeneas.Std.U64) : Prop where
@@ -145,10 +169,10 @@ structure NextDueLoop1SpecPost (s : lm.State) (due : U64) (place : Usize) (d : A
   cache_ge : (∀ j, place.val ≤ j → j < s.nd.cache.val.length → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
       d.val ≤ n.deadline.val ∧
       (n.want_ns ≠ .Nothing →
-        d.val ≤ nsDueAt s.nd n.ns_spaced_from))
+        d.val ≤ nsDueAt s.nd n))
   d_wit : (d = due ∨ ∃ j, place.val ≤ j ∧ j < s.nd.cache.val.length ∧ ∃ n, s.nd.cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧
       (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-        d.val = nsDueAt s.nd n.ns_spaced_from)))
+        d.val = nsDueAt s.nd n)))
 
 theorem next_due_loop1_spec (s : lm.State) (small : s.nd.own_len.val ≤ 4) :
     ∀ (k : Nat) (due : U64) (place : Usize), s.nd.cache.val.length - place.val = k → place.val ≤ s.nd.cache.val.length →
@@ -188,10 +212,10 @@ theorem next_due_loop1_spec (s : lm.State) (small : s.nd.own_len.val ≤ 4) :
         (n.address ≠ 0#u128 →
           due1.val ≤ n.deadline.val ∧
           (n.want_ns ≠ .Nothing →
-            due1.val ≤ nsDueAt s.nd n.ns_spaced_from)) ∧
+            due1.val ≤ nsDueAt s.nd n)) ∧
         (due1 = due ∨ (n.address ≠ 0#u128 ∧
           (due1 = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-            due1.val = nsDueAt s.nd n.ns_spaced_from)))) := by
+            due1.val = nsDueAt s.nd n)))) := by
       by_cases hnz : n.address ≠ 0#u128
       · have hnzb : (n.address != 0#u128) = true := bne_iff_ne.mpr hnz
         rw [ite_eq_left_of_eq_true _ _ (eq_true hnzb)]
@@ -205,7 +229,7 @@ theorem next_due_loop1_spec (s : lm.State) (small : s.nd.own_len.val ≤ 4) :
         obtain ⟨due2, hdue2_eq, hle2_d, hle2_n, hcase2⟩ := hdue2
         rw [hdue2_eq, Std.bind_ok]
         simp only [show ∀ wanted, discovery.Link.ns_due lm.mem s { n with want_ns := wanted } = discovery.Link.ns_due lm.mem s n
-          from fun _ => rfl]
+          from fun _ => by unfold discovery.Link.ns_due discovery.Link.unsendable_tentative_at discovery.unsendable_base; rfl]
         cases hwn : n.want_ns with
         | Nothing =>
           simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -320,7 +344,7 @@ theorem next_due_spec (s : lm.State) (hown : s.nd.own_len.val ≤ 4) :
         (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
         (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
           (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-            d.val = nsDueAt s.nd n.ns_spaced_from))) ∨
+            d.val = nsDueAt s.nd n))) ∨
         (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until)) := by
   unfold discovery.Link.next_due
   obtain ⟨sl, hsl, hsl_val, hsl_len'⟩ := owned_spec s.nd hown

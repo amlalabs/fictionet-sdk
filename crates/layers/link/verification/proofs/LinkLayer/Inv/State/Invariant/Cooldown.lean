@@ -314,10 +314,10 @@ theorem uncached_of_replaced {c : List nd.Neighbour6} {p : Nat} {nb0 n' : nd.Nei
     exact hnodup j p inside hp hjp _ _ (List.getElem?_eq_getElem inside) hget hnz hnz0
       (ip6Of_inj e)
 
-/-- An own address the host may send from. -/
+/-- An own address the host may send a solicitation from. -/
 def isAssigned (o : nd.Own) : Bool :=
   match o.state with
-  | .Assigned => true
+  | .Assigned => !o.anycast
   | _ => false
 
 /-- What `Nd::assigned_source` answers of the own addresses `owned`: the first
@@ -330,25 +330,53 @@ test: a solicitation waits for the test. -/
 def awaitsTest (n : lm.NdState) : Prop :=
   sourceIn (n.own.val.take n.own_len.val) = 0#u128 ∧ ∃ o ∈ n.own.val.take n.own_len.val, o.state = .Tentative
 
+/-- The timestamp from which a waiting solicitation's three-`RetransTimer` limit
+is measured (`discovery.unsendable_base`). -/
+def unsendableBaseVal (n : nd.Neighbour6) : Nat :=
+  if 0 < n.sent.val then
+    match n.ns_spaced_from with
+    | .At t => t.val
+    | .Never => n.since.val
+  else n.since.val
+
+/-- Three `RetransTimer`s, saturated at `U64.max` (`discovery.unsendable_wait`). -/
+def unsendableWaitVal (retrans : Nat) : Nat :=
+  min U64.max (min U64.max (retrans + retrans) + retrans)
+
+/-- Earliest time `n`'s waiting solicitation ends while awaiting an address test
+(`discovery.Link.unsendable_tentative_at`). -/
+def unsendableTentativeAt (retrans : Nat) (n : nd.Neighbour6) : Nat :=
+  max (min U64.max (unsendableBaseVal n + unsendableWaitVal retrans))
+    (whenReady n.ns_spaced_from retrans)
+
 open Classical in
-/-- The timer of a solicitation spaced from `spaced`: none while it waits for
-the test of an own address. -/
-noncomputable def nsDueAt (n : lm.NdState) (spaced : When) : Nat :=
-  if awaitsTest n then U64.max else activeAt (whenReady spaced n.retrans_ms.val)
+/-- The timer of a solicitation for row `n`: while awaiting an address test it
+waits up to three `RetransTimer`s; otherwise it waits only for its spacing. -/
+noncomputable def nsDueAt (ndState : lm.NdState) (n : nd.Neighbour6) : Nat :=
+  if awaitsTest ndState then activeAt (unsendableTentativeAt ndState.retrans_ms.val n)
+  else activeAt (whenReady n.ns_spaced_from ndState.retrans_ms.val)
 
 /-- The timer reads the own addresses and `RetransTimer` alone. -/
-theorem nsDueAt_congr {n n' : lm.NdState} (own : n'.own = n.own) (len : n'.own_len = n.own_len)
-    (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n' spaced = nsDueAt n spaced := by
+theorem nsDueAt_congr {ndState ndState' : lm.NdState}
+    (own : ndState'.own = ndState.own) (len : ndState'.own_len = ndState.own_len)
+    (retrans : ndState'.retrans_ms = ndState.retrans_ms) (n : nd.Neighbour6) :
+    nsDueAt ndState' n = nsDueAt ndState n := by
   unfold nsDueAt awaitsTest
   rw [own, len, retrans]
 
 /-- A solicitation that waits for no test has the timer of its spacing. -/
-theorem nsDueAt_sends {n : lm.NdState} (sends : ¬ awaitsTest n) (spaced : When) :
-    nsDueAt n spaced = activeAt (whenReady spaced n.retrans_ms.val) := ite_eq_right sends
+theorem nsDueAt_sends {ndState : lm.NdState} (sends : ¬ awaitsTest ndState) (n : nd.Neighbour6) :
+    nsDueAt ndState n = activeAt (whenReady n.ns_spaced_from ndState.retrans_ms.val) :=
+  ite_eq_right sends
 
-theorem activeAt_le_nsDueAt (n : lm.NdState) (spaced : When) :
-    activeAt (whenReady spaced n.retrans_ms.val) ≤ nsDueAt n spaced := by
-  unfold nsDueAt activeAt
+/-- A solicitation that waits for an address test has the three-`RetransTimer` timer. -/
+theorem nsDueAt_awaits {ndState : lm.NdState} (waits : awaitsTest ndState) (n : nd.Neighbour6) :
+    nsDueAt ndState n = activeAt (unsendableTentativeAt ndState.retrans_ms.val n) :=
+  ite_eq_left waits
+
+theorem activeAt_le_nsDueAt (ndState : lm.NdState) (n : nd.Neighbour6) :
+    activeAt (whenReady n.ns_spaced_from ndState.retrans_ms.val) ≤ nsDueAt ndState n := by
+  unfold nsDueAt unsendableTentativeAt activeAt
   split <;> omega
 
 /-- Expected earliest ND due time for `s`. -/
@@ -359,7 +387,7 @@ def dueBound (s : lm.State) : Prop :=
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
     s.due.val ≤ n.deadline.val ∧
     (n.want_ns ≠ .Nothing →
-      s.due.val ≤ nsDueAt s.nd n.ns_spaced_from)) ∧
+      s.due.val ≤ nsDueAt s.nd n)) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.due.val ≤ r.until.val)
 
 /-! ## The full state invariant `StateInv` -/

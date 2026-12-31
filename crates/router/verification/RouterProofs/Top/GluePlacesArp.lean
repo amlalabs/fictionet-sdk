@@ -538,20 +538,10 @@ private theorem places_apply6_hint {s s' : PLink} {now : U64} {address : U128}
 private theorem places_unsendable6_hint {s s' : PLink} {now : U64} {place : Usize}
     (h : discovery.Link.unsendable6 Effect.Places.placesMem s now place = ok s') :
     s'.neighbour_hint = s.neighbour_hint := by
-  unfold discovery.Link.unsendable6 at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    have h1 := places_no_source_place_hint hgive
-    cases b3 with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte] at h; obtain rfl := Library.ok_inj h; exact h1
-    | true => simp only [↓reduceIte] at h; exact (places_forget6_hint h).trans h1
-  · obtain rfl := Library.ok_inj h; rfl
+  obtain ⟨_, _, hrun⟩ := places_unsendable6_run h
+  cases hrun with
+  | stays _ | full _ _ => rfl
+  | ends _ hgive hforget => exact (places_forget6_hint hforget).trans (places_no_source_place_hint hgive)
 
 private theorem places_timers_hint {s s' : PLink} {now : U64}
     (hinv : PlacesLinkInv s)

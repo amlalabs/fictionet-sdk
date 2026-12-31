@@ -27,6 +27,8 @@ theorem unsendable6_ok (s : lm.State) (now : U64) (place : Usize) {row : nd.Neig
     (Slice.index_usize_spec s.nd.cache.to_slice place (by simpa [Slice.length, cache_slice_val] using inside))
   obtain rfl : row = _ := value.symm.trans (by simpa [cache_slice_val] using found.symm)
   obtain ⟨tests, test, -⟩ := has_tentative_spec s.nd own
+  obtain ⟨wait, hwait, -⟩ := unsendable_wait_spec s.nd.retrans_ms
+  obtain ⟨base, hbase, -⟩ := unsendable_base_spec row
   have ends : ∃ s', (do
       let (told, s₁) ← discovery.Link.no_source_place lm.mem s row
       if told then discovery.Link.forget6 lm.mem s₁ place else ok s₁) = ok s' := by
@@ -44,9 +46,16 @@ theorem unsendable6_ok (s : lm.State) (now : U64) (place : Usize) {row : nd.Neig
       obtain ⟨_, -, forget⟩ := forget6_spec s place read
       exact ⟨_, by simpa using forget⟩
   unfold discovery.Link.unsendable6 discovery.Link.ns_ready
-  rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, assigned_source_eq s.nd own, test, when_elapsed_spec]
-  cases row.want_ns <;> cases row.ns_spaced_from <;> simp only [Std.bind_ok, uncurry_apply_pair] <;> split <;>
-    first | exact ⟨_, rfl⟩ | exact ends
+  rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, hwait, Std.bind_ok, test, Std.bind_ok]
+  cases tests <;> simp only [↓reduceIte, Bool.false_eq_true]
+  · rw [when_elapsed_spec]
+    cases row.want_ns <;> cases row.ns_spaced_from <;>
+      simp only [Std.bind_ok, assigned_source_eq s.nd own] <;> split <;>
+      first | exact ⟨_, rfl⟩ | exact ends
+  · rw [hbase, Std.bind_ok, LinkLayerState.elapsed_spec, when_elapsed_spec]
+    cases row.want_ns <;> cases row.ns_spaced_from <;>
+      simp only [Std.bind_ok, assigned_source_eq s.nd own] <;> split <;>
+      first | exact ⟨_, rfl⟩ | exact ends
 
 /-- What `give_up_place` leaves of a row it lets go: IP is told if it was looked up. -/
 structure LetGo (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (row : nd.Neighbour6)
@@ -143,10 +152,34 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
       cases is : row.want_ns <;> simp [readSolicit]
       exact unsendable.wants is
     obtain ⟨tests, test, tested⟩ := has_tentative_spec s.nd inv.own_len_le
-    obtain rfl := Library.ok_inj (unsendable.untested.symm.trans test)
     have spaced := unsendable.spaced
     unfold discovery.Link.ns_ready at spaced
     rw [when_elapsed_spec] at spaced
+    have huntested : (¬ ∃ a, q.nd.tentative a = true) ∨
+        q.nd.unsendableBase (ip6Of row.address) + _root_.Link.Nd.Host.maxMulticastSolicit * q.nd.vars.retransTimer ≤
+          s.now.val := by
+      rcases unsendable.due with hno | ⟨hyes, hle⟩
+      · obtain rfl := Library.ok_inj (hno.symm.trans test)
+        exact .inl fun tentative => absurd (tested.mpr (inv.tests_iff.mpr tentative)) (by simp)
+      · right
+        have hcf := inv.cache_fields row member held
+        have hcu := inv.cache_unsendable row member held live
+        have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
+        have hwait_eq : unsendableWaitVal s.nd.retrans_ms.val = 3 * s.nd.retrans_ms.val := by
+          have hrb := inv.retrans_bounds.2
+          have hu32 : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
+          have hu64 : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+          unfold unsendableWaitVal; omega
+        have hbase_eq : unsendableBaseVal row = q.nd.unsendableBase (ip6Of row.address) := by
+          unfold unsendableBaseVal _root_.Link.Calls.NdState.unsendableBase
+          rw [← hcf.sent_eq live]
+          by_cases hpos : 0 < row.sent.val
+          · obtain ⟨t0, hsp, hlast⟩ := hcu.sent_pos_spaced hpos
+            simp [hpos, hsp, hlast]
+          · have h0 : row.sent.val = 0 := by omega
+            simp [hpos, hcu.unsent_entered h0 unsendable.wants]
+        have h3 : _root_.Link.Nd.Host.maxMulticastSolicit = 3 := rfl
+        rw [h3, hret_eq, ← hbase_eq, ← hwait_eq]; exact hle
     refine ⟨_, [.nsEnds s.now.val (ip6Of row.address)], _, run, runs_single_step ?_,
       by simpa using ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩, by rw [gone.frame], gone.longer, left.inv⟩
     refine LinkStep.nsEnds_iff.mpr ⟨m, readEntry row.entry, {
@@ -155,7 +188,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
       owed := ⟨act, inv.owedNs_perm.mem_iff.mpr (List.mem_filterMap.mpr ⟨row, member, by simp [held, asks]⟩)⟩
       unassigned := inv.sourceIn_eq_zero_iff.mp
         (Library.ok_inj ((assigned_source_eq s.nd inv.own_len_le).symm.trans unsendable.source))
-      untested := fun tentative => absurd (tested.mpr (inv.tests_iff.mpr tentative)) (by simp)
+      untested := huntested
       due := fun last went => ?_
       missed := missed
       found := by rw [cache_of_mem inv member held, live]; rfl

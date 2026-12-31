@@ -33,7 +33,16 @@ theorem silentAt_step_preserves_not_overdue_nsUnsendable {c : _root_.Link.Calls.
   replace hstep := LinkStep.nsUnsendable_iff.mp hstep
   obtain ⟨m, hstep⟩ := hstep
   have hm := hstep.missed
+  have howed := hstep.owed
   obtain rfl := hstep.next
-  exact ⟨hm_false m hm, fun late => hnod (late_after_refresh_since late), hnd_own, hmatch⟩
+  refine ⟨hm_false m hm, fun late => hnod (late_after_refresh_since late), hnd_own, hmatch.1, ?_⟩
+  intro a en hca hr hnm' hnu'
+  by_cases hat : a = target
+  · subst hat
+    obtain ⟨_, _, ⟨rfl, _⟩ | ⟨rfl, _⟩⟩ := hmatch.1 a act howed
+    · exact absurd howed hnm'
+    · exact absurd howed hnu'
+  · simp only [hat, ↓reduceIte]
+    exact hmatch.2 a en hca hr hnm' hnu'
 
 end LinkLayerTop

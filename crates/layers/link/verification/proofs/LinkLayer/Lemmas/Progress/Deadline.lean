@@ -299,7 +299,7 @@ theorem overdue_mono {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdSta
     (hnd : ∀ x, t₁ ≤ x → n.deferrals x = none) :
     n.Overdue c t₂ := by
   refine ⟨hod.1, ?_⟩
-  rcases hod.2 with ⟨a, d, htest, hcase⟩ | ⟨a, en, hcache, hcase⟩ | ⟨a, act, hmem, sends, hlt, hmv⟩ |
+  rcases hod.2 with ⟨a, d, htest, hcase⟩ | ⟨a, en, hcache, hcase⟩ | ⟨a, act, hmem, ⟨sends, hlt, hmv⟩ | ⟨hlt, hmv⟩⟩ |
     ⟨s, hs, hany, hready, hlt, hmv⟩ | ⟨a, d, hr, hlt⟩
   · left
     refine ⟨a, d, htest, ?_⟩
@@ -312,7 +312,9 @@ theorem overdue_mono {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdSta
     · exact Or.inl ⟨hr, Nat.lt_of_lt_of_le hlt hle⟩
     · exact Or.inr ⟨hr, h1, h2, Nat.lt_of_lt_of_le hlt hle⟩
   · right; right; left
-    exact ⟨a, act, hmem, sends, Nat.lt_of_lt_of_le hlt hle, not_moved_mono hnd hle hmv⟩
+    exact ⟨a, act, hmem, .inl ⟨sends, Nat.lt_of_lt_of_le hlt hle, not_moved_mono hnd hle hmv⟩⟩
+  · right; right; left
+    exact ⟨a, act, hmem, .inr ⟨Nat.lt_of_lt_of_le hlt hle, not_moved_mono hnd hle hmv⟩⟩
   · right; right; right; left
     exact ⟨s, hs, hany, hready, Nat.lt_of_lt_of_le hlt hle, not_moved_mono hnd hle hmv⟩
   · right; right; right; right

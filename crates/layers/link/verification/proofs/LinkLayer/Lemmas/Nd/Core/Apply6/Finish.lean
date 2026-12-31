@@ -53,7 +53,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.
       at0, _, _, _, _, _, _, _, _, hqb_places, _⟩ := h12
     obtain ⟨at1, s3, place, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
       hs3_up_step, hs3_upeq, hpl_addr, hpl_entry,
-      hruns_col, hsil_col, hes_col_le, hqcol_f, hother_ne, hcache_eq', hfields', hns_perm',
+      hruns_col, hsil_col, hes_col_le, hqcol_f, hother_ne, hcache_eq', hfields', hunsendable', hns_perm',
       hns_t, hnu_b, hns_sourced, hpl_spaced, hpl_since, hpl_want, hpl_live, hcooldown_col⟩ := hpre
     have hs3_eq' : s3 = { s2 with owed_up := s3.owed_up, owed_up_len := s3.owed_up_len, nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
     have hs3_nd_f : Apply6PlacementFields s s1 s3 s3 := by
@@ -101,14 +101,14 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.
               K self2) = K s5) ∧
         s5 = { s4 with due := s5.due } ∧
         s5.due.val ≤ s.due.val ∧ s5.due.val ≤ place.deadline.val ∧
-        (place.want_ns ≠ .Nothing → s5.due.val ≤ nsDueAt s.nd place.ns_spaced_from) := by
+        (place.want_ns ≠ .Nothing → s5.due.val ≤ nsDueAt s.nd place) := by
       have small : s4.nd.own_len.val ≤ 4 := (congrArg UScalar.val hs3_nd_f.nd_own_len).trans_le inv.own_len_le
       cases hwn : place.want_ns with
       | Nothing =>
         exact ⟨s4, fun K => by simp [Std.bind_ok], rfl, by omega, by omega, fun h => absurd rfl h⟩
       | Multicast | Unicast =>
         obtain ⟨ready, hready, hreadyv⟩ := ns_due_spec s4 place small
-        rw [nsDueAt_congr (n' := s4.nd) hs3_nd_f.nd_own hs3_nd_f.nd_own_len hs3_nd_f.nd_retrans_ms] at hreadyv
+        rw [nsDueAt_congr (ndState' := s4.nd) hs3_nd_f.nd_own hs3_nd_f.nd_own_len hs3_nd_f.nd_retrans_ms] at hreadyv
         have hs5_due := sooner ready s4.due
         have hrow {w} (wanted : place.want_ns = w) : { place with want_ns := w } = place := by rw [← wanted]
         refine ⟨{ s4 with due := if ready < s4.due then ready else s4.due }, fun K => ?_, rfl, ?_, ?_, fun _ => ?_⟩
@@ -404,7 +404,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         hs'_keep.neighbours hs'_keep.now hs'_keep.keep_ms hq_f4 hqfin_arp
       exact
-        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
+        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndEntered, .ndSent, .ndOwn, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
           (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn, hq_def, hqfin_rt, hqfin_next])
           (by
@@ -532,6 +532,11 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.
               rw [hqfin_eq, hs'_keep.now]
               have hdl : cacheDeadline s'.nd n = cacheDeadline s.nd n := by unfold cacheDeadline; rw [hs'_nd]
               rw [hdl]; exact hfields' n hn hnz
+            case cacheUnsendable =>
+              intro n hn hnz hnl
+              have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
+              rw [hcs, hc_val] at hn
+              rw [hqfin_eq]; exact hunsendable' n hn hnz hnl
             case cacheFailed =>
               have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
               rw [hcs, hc_val]

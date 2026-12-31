@@ -37,11 +37,20 @@ theorem CacheFields.settled_since {now deadline since sent : Nat} {n : nd.Neighb
     (rests : ¬ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) : n.since.val = since :=
   fields.since_eq live (by_contra fun wants => rests (fields.want_ns_sent wants).2)
 
+/-- Correspondence between native `Neighbour6` timing fields and the RFC state's
+`unsendableBase` (`entered`, `sent`, `nsTimes`) on a live Neighbor Cache row. -/
+structure CacheUnsendable (entered : Nat) (lastNs : Option Nat) (n : nd.Neighbour6) : Prop where
+  sent_pos_spaced : 0 < n.sent.val → ∃ t, n.ns_spaced_from = .At t ∧ lastNs = some t.val
+  unsent_entered : n.sent.val = 0 → n.want_ns ≠ .Nothing → n.since.val = entered
+  idle_since_eq : (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
+    0 < n.sent.val ∧ n.ns_spaced_from = .At n.since
+
 /-- What `StateInv` says of the Duplicate Address Detection of one
 tentative own address `o`, by name. It takes only the values it reads (the
 clock `now`, `RetransTimer` `retrans`, and the RFC record's `started` and
 `dadTimes` at the address). -/
 structure OwnDadFacts (now : Nat) (retrans : U64) (started : Nat) (times : List Nat) (o : nd.Own) : Prop where
+  unicast : o.anycast = false
   sent_le : o.dad.sent.val ≤ 1
   started_le : started ≤ now
   unsent : o.dad.sent.val = 0 → times = [] ∧
@@ -94,7 +103,7 @@ theorem moved_congr {n n' : _root_.Link.Calls.NdState} (h : n'.deferrals = n.def
 theorem not_overdue_zero (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) :
     ¬ Late c n 0 := by
   rintro ⟨-, ⟨_, _, _, ⟨-, h, -⟩ | ⟨-, h⟩⟩ | ⟨_, _, _, ⟨-, h⟩ | ⟨-, -, -, h⟩⟩ |
-    ⟨_, _, _, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
+    ⟨_, _, _, ⟨h, -⟩ | ⟨h, -⟩⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
 
 /-- What is late or overdue at `t` reads the deferrals only at `t - 1`. -/
 theorem with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
@@ -300,6 +309,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Lin
         (fun n => if n.failed then none else some (readEntry n.entry))
   cache_fields : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
     CacheFields s.now.val (cacheDeadline s.nd n) (q.nd.since (ip6Of n.address)) (q.nd.sent (ip6Of n.address)) n
+  cache_unsendable : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
+    CacheUnsendable (q.nd.entered (ip6Of n.address)) (q.nd.nsTimes (ip6Of n.address)).getLast? n
   /-- A row whose address resolution failed (hidden from the cache view while
   its cooldown runs) was INCOMPLETE with no solicitation owed. -/
   cache_failed : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = true →
@@ -592,6 +603,40 @@ theorem StateInv.nsTimes_le {c : _root_.Link.Calls.Config} {s : lm.State} {q : _
   rcases inv.nsTimes_bound a t went with ⟨n, member, live, -, l, spaced, le⟩ | ⟨-, u, asked, le⟩
   · exact le.trans ((inv.cache_fields n member live).spaced_le l spaced)
   · exact le.trans (inv.ns_unheld_le.lastAsked asked)
+
+/-- On a live Neighbor Cache row that owes a solicitation, the native three-`RetransTimer`
+base and wait agree with the RFC record and bound its spacing deadline. -/
+theorem StateInv.unsendable_facts {c : _root_.Link.Calls.Config} {s : lm.State}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {n : nd.Neighbour6} (hn : n ∈ s.nd.cache.val) (hnz : n.address ≠ 0#u128)
+    (hlive : n.failed = false) (hwn : n.want_ns ≠ .Nothing) :
+    unsendableWaitVal s.nd.retrans_ms.val = 3 * s.nd.retrans_ms.val ∧
+    unsendableBaseVal n = q.nd.unsendableBase (ip6Of n.address) ∧
+    whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤ unsendableBaseVal n + 3 * s.nd.retrans_ms.val := by
+  have hcf := inv.cache_fields n hn hnz
+  have hcu := inv.cache_unsendable n hn hnz hlive
+  refine ⟨?_, ?_, ?_⟩
+  · have hrb := inv.retrans_bounds.2
+    have hu32 : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
+    have hu64 : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+    unfold unsendableWaitVal; omega
+  · unfold unsendableBaseVal _root_.Link.Calls.NdState.unsendableBase
+    rw [← hcf.sent_eq hlive]
+    by_cases hpos : 0 < n.sent.val
+    · obtain ⟨t0, hsp, hlast⟩ := hcu.sent_pos_spaced hpos
+      simp [hpos, hsp, hlast]
+    · have h0 : n.sent.val = 0 := by omega
+      simp [hpos, hcu.unsent_entered h0 hwn]
+  · cases hsp : n.ns_spaced_from with
+    | Never => simp [whenReady]
+    | At t0 =>
+      simp only [whenReady]
+      by_cases hpos : 0 < n.sent.val
+      · obtain ⟨t1, hsp1, -⟩ := hcu.sent_pos_spaced hpos
+        rw [hsp] at hsp1; obtain rfl := When.At.inj hsp1
+        simp [unsendableBaseVal, hpos, hsp]; omega
+      · have hle := inv.cache_spaced_le_since n hn hnz t0 hsp
+        simp [unsendableBaseVal, hpos]; omega
 
 /-- Helper: when the Ethernet MAC check in `Link.new` passes (`(address[0] &&& 1#u8) = 0#u8`),
 `macOf address` is an individual MAC (`isGroup = false`). -/

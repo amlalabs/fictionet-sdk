@@ -53,7 +53,8 @@ private theorem path_held6_read (stood : Stood o s n state m g r) (rest : AtRest
       obtain ⟨ethernet, asks⟩ := (waits view address reads held next).2.resolve_right (stood.link.over ▸ nofun)
       obtain ⟨_, own, _, is⟩ := (stood.assigned (reached.lower.medium.symm.trans ethernet)).of_own6 reached routed (given held)
       exact .inr (.inr ⟨address, sixteen_octets address ▸ goes6_of_records reached records holds reads source tos next leaves,
-        ethernet, asks, fun none_ => none_ _ own is⟩)
+        ethernet, asks, fun none_ => none_ _ own ⟨is, own_unicast_of_reached reached (reached.lower.medium.symm.trans ethernet)
+          stood.link.noAnycast _ own (by simp [is])⟩⟩)
 
 /-- On bare IP, a waiting IPv6 path lacks its source or its next hop. -/
 theorem path_held6_bare (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)

@@ -48,10 +48,12 @@ theorem places_neighbour_timer_work (self : PLink) (now : U64) (row : nd.Neighbo
 
 theorem places_unsendable6_work (self : PLink) (now : U64) (place : Usize) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.unsendable6 Effect.Places.placesMem self now place) 120 := by
-  have hcost : 1 + (1 + ((1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
+  have hcost : 1 + (1 + (fictionet_layer_link.Counted.discovery.unsendable_wait.cost +
       ((1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
-        (fictionet_layer_link.Counted.discovery.Link.ns_ready.cost +
-          (fictionet_layer_link.Counted.discovery.Link.no_source_place.cost + 64))))) ≤ 120 := by
+        ((fictionet_layer_link.Counted.discovery.unsendable_base.cost +
+          (fictionet_layer_link.Counted.elapsed.cost + fictionet_layer_link.Counted.discovery.Link.ns_ready.cost)) +
+          ((1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
+            (fictionet_layer_link.Counted.discovery.Link.no_source_place.cost + 64)))))) ≤ 120 := by
     cost_norm; omega
   refine Bounded.mono ?_ hcost
   have src := Work.Interface.nd_assigned_source_places_work self.nd
@@ -63,11 +65,31 @@ theorem places_unsendable6_work (self : PLink) (now : U64) (place : Usize) :
   intro _ _
   apply Bounded.bind_lift
   intro n _
+  apply Bounded.bind (fictionet_layer_link.Counted.discovery.unsendable_wait.bounded self.nd.retrans_ms)
+  intro wait
+  apply Bounded.bind tent
+  intro b
+  apply Bounded.bind (K₁ := fictionet_layer_link.Counted.discovery.unsendable_base.cost +
+      (fictionet_layer_link.Counted.elapsed.cost + fictionet_layer_link.Counted.discovery.Link.ns_ready.cost))
+    (by
+      cases b with
+      | true =>
+        simp only [↓reduceIte]
+        apply Bounded.bind (fictionet_layer_link.Counted.discovery.unsendable_base.bounded n)
+        intro i
+        apply Bounded.bind (fictionet_layer_link.Counted.elapsed.bounded now i wait)
+        intro b1
+        rw [← Nat.add_zero fictionet_layer_link.Counted.discovery.Link.ns_ready.cost]
+        apply Bounded.bind (fictionet_layer_link.Counted.discovery.Link.ns_ready.bounded Effect.Places.placesMem self n.ns_spaced_from now)
+        intro b2
+        exact Bounded.pure _
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact (fictionet_layer_link.Counted.discovery.Link.ns_ready.bounded Effect.Places.placesMem self n.ns_spaced_from now).mono (by omega))
+  intro due
   cases n.want_ns <;> simp only [_root_.Counted.c_pure_bind_value]
   all_goals
     apply Bounded.bind src
-    intro _
-    apply Bounded.bind tent
     intro _
     bound_done_split
 

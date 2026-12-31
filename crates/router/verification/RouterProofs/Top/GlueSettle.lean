@@ -560,10 +560,14 @@ private theorem places_prepare_settled_core {l l' : PLink} {ms : U64}
         rw [hs1eq, LinkEffect.advancedLink, LinkEffect.advancedNow_val]
         have := ht.now_le; have := ht.now_lt_max; omega
       exact UScalar.eq_of_val_eq (hs1n.trans hn3.symm)
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns ht3.inv.own_len_le hnext
+    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns ht3.inv.own_len_le hnext
     have ht3d : PlacesTimersSettled ms.val { s3 with due := due } := {
       inv := placesLinkInv_copy ht3.inv
-      extra := { ht3.extra with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns }
+      extra := { ht3.extra with
+        due_le_dad := hdue_dad
+        due_le_cache := hdue_cache
+        due_le_ns := hdue_ns
+        due_le_ns_tentative := hdue_ns_t }
       now_le := ht3.now_le
       now_lt_max := ht3.now_lt_max
       owed_up_zero := ht3.owed_up_zero

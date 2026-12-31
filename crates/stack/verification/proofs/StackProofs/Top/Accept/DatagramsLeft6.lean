@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.PathLeaves
 import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.DatagramAtRest6
+import StackProofs.Top.Accept.NoAnycast
 import StackProofs.Top.Accept.RecordGoes
 import StackProofs.Top.Accept.StillAsked6
 import StackProofs.Top.Glue.PollAppliedHeld
@@ -80,7 +81,9 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
     have assigned := (stood.assigned (reached.lower.medium.symm.trans ethernet)).of_own6 reached routed
       ((recorded a).1.trans held)
     have reason := (still_asked6 stood (stood.lower rested) small ethernet asks).resolve_left
-      (fun none_ => by obtain ⟨own, member, _, is⟩ := assigned; exact none_ _ member is)
+      (fun none_ => by
+        obtain ⟨own, member, _, is⟩ := assigned
+        exact none_ _ member ⟨is, own_unicast_of_reached reached (reached.lower.medium.symm.trans ethernet) stood.link.noAnycast _ member (by simp [is])⟩)
     have routedHop := (recorded source).2 t destination 0
     rw [goes, ← stood.with_.holds.ip] at routedHop
     refine .inl ⟨x.2.source, ?_, bytes16 hop, ?_, at_ ▸ reason⟩

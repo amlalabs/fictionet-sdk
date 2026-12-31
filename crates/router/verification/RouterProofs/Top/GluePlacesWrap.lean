@@ -181,7 +181,13 @@ theorem places_finish_apply6_ok (s : PLink) (now : U64) (at_ : Usize) (place : n
     obtain ⟨tent, htent⟩ := places_nd_has_tentative_ok l1.nd hl1inv.own_len_le
     simp only [hsrc, htent, Std.bind_ok]
     by_cases h0 : (src = 0#u128) && tent
-    · exact ⟨core.num.U64.MAX, by rw [ite_eq_left h0]⟩
+    · rw [ite_eq_left h0]
+      unfold discovery.Link.unsendable_tentative_at discovery.Link.ns_ready_at
+      obtain ⟨w, hw, _⟩ := LinkEffect.unsendable_wait_spec l1.nd.retrans_ms
+      obtain ⟨b, hb, _⟩ := LinkEffect.unsendable_base_spec p
+      obtain ⟨r0, hr0, _⟩ := LinkLayerState.when_ready_at_spec p.ns_spaced_from l1.nd.retrans_ms
+      simp only [hw, hb, lift, hr0, Std.bind_ok]
+      split_ifs <;> (simp only [Std.bind_ok]; exact places_active_at_ok_wrap _)
     · rw [ite_eq_right h0]
       cases p.ns_spaced_from <;> (simp only [Std.bind_ok]; exact places_active_at_ok_wrap _)
   unfold discovery.Link.finish_apply6

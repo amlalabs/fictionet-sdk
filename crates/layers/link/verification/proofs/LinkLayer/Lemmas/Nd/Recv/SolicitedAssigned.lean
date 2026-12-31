@@ -65,6 +65,7 @@ structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : lm.Sta
 
 theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
     {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
+    (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
@@ -94,7 +95,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   have hlen4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).2.1 host
   have marked : Late c q.nd s.now.val → m0 = true := fun late =>
-    hm0.mpr (.inr (late.overdue fun waits => waits.1 ⟨_, hta.2⟩))
+    hm0.mpr (late_accounted late)
   -- Step 1: `entry`, `ns_learn`, `apply6`
   obtain ⟨before, hbefore_ok, hbefore_eq⟩ := deps.entry_spec s.nd env.source
   have hbefore_map : before.map readEntry = q.nd.cache (ip6Of env.source) := by

@@ -290,7 +290,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := 
       intro hcl
       have hcl_now := hclean_all hcl
       rw [← hnow1_val, ← hs'_now] at hcl_now ⊢
-      exact deps.prepare_none_not_overdue now inv hcap invf hprep_eq finish_topRel_post.late hcl_now
+      exact deps.prepare_none_not_overdue now inv hcap invf hprep_eq finish_topRel_post.qnext hcl_now
     · have clock : (_root_.Link.Calls.rfc c).clock l now = s'.now.val := by rw [hclk, hs'_now, hnow1_val]
       rw [clock] at later owed
       exact LinkLayerProgress.solicitation_not_owed invf hsol' hw later

@@ -87,12 +87,15 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     · rw [howedNs', List.mem_append, List.mem_singleton] at hxmem
       rcases hxmem with hm | heq
       · have hne : x ≠ a := fun h => hnot_in_ns act (h ▸ hm)
-        have hsi_x : q'.nd.since x = q.nd.since x := by rw [hsince']; simp [hne]
-        rw [hsi_x] at hlt
+        rw [show q'.nd.since x = q.nd.since x by rw [hsince']; simp [hne],
+            show q'.nd.unsendableBase x = q.nd.unsendableBase x by
+              simp [_root_.Link.Calls.NdState.unsendableBase, q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne]] at hlt
         exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inl ⟨x, act, hm, hlt⟩))⟩
       · cases heq
-        have hsi_a : q'.nd.since a = next_t := by rw [hsince']; simp
-        rw [hsi_a] at hlt; omega
+        rw [show q'.nd.since a = next_t by rw [hsince']; simp,
+            show q'.nd.unsendableBase a = next_t by
+              simp [_root_.Link.Calls.NdState.unsendableBase, q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hc, hr]] at hlt
+        rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;> omega
     · have howedNa_eq : q'.nd.owedNa = q.nd.owedNa := by
         simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
       rw [howedNa_eq] at hs'
@@ -163,7 +166,16 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           rw [hrt_eq] at hx; exact si.routers_dom x d hx
         places_agree := _root_.Link.Calls.NdState.placesAgree_of_eq si.places_agree
           (by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry])
-          (by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]) }
+          (by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry])
+        unsendable := fun x en' hcx hr' hnm' hnu' => by
+          rw [hcache'] at hcx; by_cases hxa : x = a
+          · subst hxa; exact absurd (by rw [howedNs']; simp) hnu'
+          · simp only [hxa, ↓reduceIte] at hcx
+            rw [show q'.nd.since x = q.nd.since x by rw [hsince']; simp [hxa],
+                show q'.nd.unsendableBase x = q.nd.unsendableBase x by
+                  simp [_root_.Link.Calls.NdState.unsendableBase, q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa]]
+            exact si.unsendable x en' hcx hr' (fun h => hnm' (by rw [howedNs']; exact List.mem_append_left _ h))
+              (fun h => hnu' (by rw [howedNs']; exact List.mem_append_left _ h)) }
   refine ⟨q', hstep, by simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry], ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
@@ -334,12 +346,21 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       · rw [howedNs', List.mem_append, List.mem_singleton] at hxmem
         rcases hxmem with hm | heq
         · have hne : x ≠ a := fun h => hnot_in_ns act' (h ▸ hm)
-          have hsi_x : q'.nd.since x = q.nd.since x := by rw [hsince']; simp [hne]
-          rw [hsi_x] at hlt
+          rw [show q'.nd.since x = q.nd.since x by rw [hsince']; simp [hne],
+              show q'.nd.unsendableBase x = q.nd.unsendableBase x by
+                simp [_root_.Link.Calls.NdState.unsendableBase, q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hc]] at hlt
           exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inl ⟨x, act', hm, hlt⟩))⟩
         · cases heq
-          have hsi_a : q'.nd.since a = next_t := by rw [hsince']; simp
-          rw [hsi_a] at hlt; omega
+          rw [show q'.nd.since a = next_t by rw [hsince']; simp,
+              show q'.nd.unsendableBase a = q.nd.unsendableBase a by
+                simp [_root_.Link.Calls.NdState.unsendableBase, q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hc]] at hlt
+          rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩
+          · omega
+          · have hle_base := si.unsendable a en hc hr hnm hnu
+            have h3 : maxMulticastSolicit = 3 := rfl
+            rw [h3, show q'.nd.vars.retransTimer = q.nd.vars.retransTimer from rfl,
+                show q'.nd.retransChangedAt = q.nd.retransChangedAt from rfl] at hlt
+            exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inl ⟨a, en, hc, Or.inr ⟨hr, hnm, hnu, by omega⟩⟩)⟩
       · rw [howedNa_eq1] at hs'
         have hready0 : isUnspecified s'.ip.src = true ∨ (q.nd.cache s'.ip.src).any (·.reach != .incomplete) = true := by
           simpa [hcache'] using hready'
@@ -386,7 +407,17 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           routers_dom := fun x d hx => by
             rw [hrouters_eq1] at hx; exact si.routers_dom x d hx
           places_agree := _root_.Link.Calls.NdState.placesAgree_of_eq si.places_agree hrouters_eq1
-            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hact_ne_r]) }
+            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hact_ne_r])
+          unsendable := fun x en' hcx hr' hnm' hnu' => by
+            rw [hcache'] at hcx; by_cases hxa : x = a
+            · subst hxa; rcases hr with h | h
+              · exact absurd (by rw [howedNs']; simp [act, h]) hnm'
+              · exact absurd (by rw [howedNs']; simp [act, h]) hnu'
+            · rw [show q'.nd.since x = q.nd.since x by rw [hsince']; simp [hxa],
+                  show q'.nd.unsendableBase x = q.nd.unsendableBase x by
+                    simp [_root_.Link.Calls.NdState.unsendableBase, q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hc]]
+              exact si.unsendable x en' hcx hr' (fun h => hnm' (by rw [howedNs']; exact List.mem_append_left _ h))
+                (fun h => hnu' (by rw [howedNs']; exact List.mem_append_left _ h)) }
     refine ⟨router, qfinal, hstep, hrouters_eq1, ⟨rfl, rfl⟩,
       fun e he t' ht => by
         simp only [List.mem_singleton] at he; subst he
@@ -465,8 +496,9 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inl ⟨x, en', hcx, Or.inr ⟨h1, hnm', hnu', hlt⟩⟩)⟩
       · rw [howedNs'] at hxmem
         have hne : x ≠ a := fun h => hnot_in_ns act' (h ▸ hxmem)
-        have hsi_x : q'.nd.since x = q.nd.since x := by rw [hsince']; simp [hne]
-        rw [hsi_x] at hlt
+        rw [show q'.nd.since x = q.nd.since x by rw [hsince']; simp [hne],
+            show q'.nd.unsendableBase x = q.nd.unsendableBase x by
+              simp [_root_.Link.Calls.NdState.unsendableBase, q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne]] at hlt
         exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inl ⟨x, act', hxmem, hlt⟩))⟩
       · have hs0 := hna_sub_mem s' hs'
         have hready0 : isUnspecified s'.ip.src = true ∨ (q.nd.cache s'.ip.src).any (·.reach != .incomplete) = true := by
@@ -521,7 +553,15 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             rw [hr_eq'] at hx; exact si.routers_dom x d hx
           places_agree := _root_.Link.Calls.NdState.placesAgree_of_eq si.places_agree
             (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem])
-            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem]) }
+            (by simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem])
+          unsendable := fun x en' hcx hr' hnm' hnu' => by
+            rw [hcache'] at hcx; by_cases hxa : x = a
+            · simp [hxa] at hcx
+            · simp only [hxa, ↓reduceIte] at hcx; rw [howedNs'] at hnm' hnu'
+              rw [show q'.nd.since x = q.nd.since x by rw [hsince']; simp [hxa],
+                  show q'.nd.unsendableBase x = q.nd.unsendableBase x by
+                    simp [_root_.Link.Calls.NdState.unsendableBase, q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa]]
+              exact si.unsendable x en' hcx hr' hnm' hnu' }
     refine ⟨router, qfinal, hstep, (show q'.nd.routers = q.nd.routers by
         simp [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hacts_not_rem]), ⟨rfl, rfl⟩,
       fun e he t' ht => by
@@ -607,15 +647,15 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
     (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     {a : Ip6} {act : Action} (hmem : (a, act) ∈ q.nd.owedNs)
-    {src : Ip6} (hsrc : q.nd.assigned src = true)
-    (hdue : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + q.nd.vars.retransTimer ≤ next_t) :
+    {src : Ip6} (hsrc : q.nd.assignedUnicast src = true)
+    (hdue : (q.nd.nsTimes a).getLast?.getD 0 + q.nd.vars.retransTimer ≤ next_t) :
     ∃ e q', SimStepNsPost c dom rdom q next_t e q' := by
   obtain ⟨ha_dom, hsent_lt, hact_cas⟩ := si.owedNs_inv a act hmem
   obtain ⟨ha_unspec, ha_loop, ha_mcast⟩ := si.dom_valid a ha_dom
-  have hwf := si.sender_wf
+  have hwf := si.solicitationSender_wf
   have henc_ex : ∃ opts ip icmp r w,
       _root_.Link.Calls.NsAddressed q.nd a act ip r ∧
-      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w := by
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none (.ns a) opts ip icmp r w := by
     rcases hact_cas with ⟨rfl, en, hc, hr⟩ | ⟨rfl, en, hc, hr⟩
     · obtain ⟨opts, ip, icmp, r, w, build_ns_multicast_encodes_post⟩ :=
         build_ns_multicast_encodes hwf hsrc ha_unspec ha_loop ha_mcast
@@ -637,11 +677,9 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     | none => simp [NsSpacing]
     | some prev =>
       have hple : prev = (q.nd.nsTimes a).getLast?.getD 0 := by rw [hgl]; rfl
-      have h1 : prev + q.nd.vars.retransTimer ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + q.nd.vars.retransTimer :=
-        Nat.add_le_add_right (hple ▸ le_max_left _ _) _
       simp only [Option.toList_some, List.cons_append, List.nil_append, NsSpacing, List.pairwise_cons,
         List.mem_singleton, forall_eq, List.Pairwise.nil, and_true]
-      exact ⟨Nat.le_trans h1 hdue, fun _ h => by cases h⟩
+      exact ⟨hple ▸ hdue, fun _ h => by cases h⟩
   let q' : _root_.Link.Calls.State :=
     { q.at next_t with nd := { q.nd with
       owedNs := q.nd.owedNs.erase (a, act)
@@ -675,6 +713,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             hnu ((List.mem_erase_of_ne (fun he => hxa (congrArg Prod.fst he))).mpr h)
           exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inl ⟨x, en, hcx, Or.inr ⟨h1, hnm0, hnu0, hlt⟩⟩)⟩
     · have hne : x ≠ a := fun h => hnot_in' act' (h ▸ hxmem)
+      rw [show q'.nd.unsendableBase x = q.nd.unsendableBase x by simp [_root_.Link.Calls.NdState.unsendableBase, q', hne]] at hlt
       simp only [q', hne, ↓reduceIte] at hlt
       exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inl ⟨x, act', List.mem_of_mem_erase hxmem, hlt⟩))⟩
     · exact hnod_next ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inr h4))⟩
@@ -701,7 +740,13 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         owedNa_inv := fun s' hs' => by
           obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := si.owedNa_inv s' hs'
           exact ⟨Nat.le_trans h1 hle, h2, h3, h4, h5, h6, h7, h8⟩
-        routers_dom := si.routers_dom, places_agree := si.places_agree }
+        routers_dom := si.routers_dom, places_agree := si.places_agree
+        unsendable := fun x en hcx hr hnm hnu => by
+          by_cases hxa : x = a
+          · subst hxa; simp [_root_.Link.Calls.NdState.unsendableBase, q']
+          · simp only [_root_.Link.Calls.NdState.unsendableBase, q', hxa, ↓reduceIte]
+            exact si.unsendable x en hcx hr (fun h => hnm ((List.mem_erase_of_ne (fun he => hxa (congrArg Prod.fst he))).mpr h))
+              (fun h => hnu ((List.mem_erase_of_ne (fun he => hxa (congrArg Prod.fst he))).mpr h)) }
   refine ⟨.ns next_t a act opts ip icmp r w, q', hstep, rfl, ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he
@@ -913,7 +958,8 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
           obtain ⟨h1, h2⟩ := si.owedNa_inv s hs
           exact ⟨Nat.le_trans h1 hle, h2⟩
         routers_dom := fun a dd h => si.routers_dom a dd (hsub a dd h)
-        places_agree := _root_.Link.Calls.NdState.placesAgree_unlist si.places_agree r rfl rfl }
+        places_agree := _root_.Link.Calls.NdState.placesAgree_unlist si.places_agree r rfl rfl
+        unsendable := si.unsendable }
   · unfold simRank
     have e0 : q'.nd.owedUp = o := rfl
     have e1 : (q'.nd.own.map simOwnWeight).sum = (q.nd.own.map simOwnWeight).sum := rfl

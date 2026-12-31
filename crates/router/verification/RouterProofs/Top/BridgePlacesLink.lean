@@ -58,11 +58,18 @@ private theorem assigned_source_loop_ok (owned : Slice nd.Own) :
       (Slice.index_usize_spec owned at_ (by omega))
     rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_left hlt, ho, Std.bind_ok]
     cases o.state with
-    | Assigned => exact ⟨o.address, by simp only [Std.bind_ok, ↓reduceIte]⟩
+    | Assigned =>
+      cases o.anycast with
+      | false => exact ⟨o.address, by simp only [Std.bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]⟩
+      | true =>
+        obtain ⟨nxt, hnxt, hnxtv⟩ := LinkStationSend.ok_of_spec
+          (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+        simp only [Std.bind_ok, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hnxt]
+        exact ih nxt (by scalar_tac) (by scalar_tac)
     | Tentative | Duplicate =>
       obtain ⟨nxt, hnxt, hnxtv⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      simp only [Bool.false_eq_true, ↓reduceIte, hnxt, Std.bind_ok]
+      simp only [Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hnxt]
       exact ih nxt (by scalar_tac) (by scalar_tac)
 
 theorem places_nd_assigned_source_ok (n : PNd) (hown : n.own_len.val ≤ 8) :
@@ -194,12 +201,15 @@ private theorem places_next_due_loop1_ok (s : PLink) (hown : s.nd.own_len.val �
       ∃ d, Std.bind (Std.bind (discovery.Link.ns_due Effect.Places.placesMem s0 n0) g) k = ok d := by
     intro s0 n0 g k hown0 hf
     have hns : ∃ r, discovery.Link.ns_due Effect.Places.placesMem s0 n0 = ok r := by
-      unfold discovery.Link.ns_due discovery.Link.ns_ready_at when_ready_at
+      unfold discovery.Link.ns_due discovery.Link.unsendable_tentative_at discovery.Link.ns_ready_at when_ready_at
       obtain ⟨src, hsrc⟩ := places_nd_assigned_source_ok s0.nd hown0
       obtain ⟨tent, htent⟩ := places_nd_has_tentative_ok s0.nd hown0
+      obtain ⟨w, hw, _⟩ := LinkEffect.unsendable_wait_spec s0.nd.retrans_ms
+      obtain ⟨b, hb, _⟩ := LinkEffect.unsendable_base_spec n0
       simp only [hsrc, htent, Std.bind_ok]
       split
-      · exact ⟨core.num.U64.MAX, rfl⟩
+      · simp only [hw, hb, lift, Std.bind_ok]
+        cases n0.ns_spaced_from <;> (simp only [Std.bind_ok]; split <;> (simp only [Std.bind_ok]; exact active_at_ok _))
       · cases n0.ns_spaced_from <;> (simp only [Std.bind_ok]; exact active_at_ok _)
     obtain ⟨r, hr⟩ := hns
     rw [hr, Std.bind_ok]

@@ -16,12 +16,12 @@ namespace LinkDriven
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- An own address written in its place, its address and test state unchanged. -/
+/-- An own address written in its place, its address, test state, and anycast flag unchanged. -/
 theorem own_row_kept {s s' : lm.State} {i : Nat} {old new : nd.Own} (read : s.nd.own.val[i]? = some old)
     (write : s'.nd.own.val = s.nd.own.val.set i new) (state : new.state = old.state)
-    (addr : new.address = old.address)
+    (addr : new.address = old.address) (anycast : new.anycast = old.anycast)
     (kept : LinkRecord.Keeps [.ndOwn, .due] s s') (ready : LinkReady s → LinkReady s') : CountKept s s' := by
-  have source := own_row_source read write state addr kept
+  have source := own_row_source read write state addr anycast kept
   have ownNz (counted : CacheCounted s) :
       ∀ j < s'.nd.own_len.val, ∀ o, s'.nd.own.val[j]? = some o → o.address ≠ 0#u128 := by
     intro j hj o ho
@@ -56,7 +56,7 @@ theorem own_row_kept {s s' : lm.State} {i : Nat} {old new : nd.Own} (read : s.nd
 theorem dad_refused_kept {s s' : lm.State} {now : U64} {at_ : Usize}
     (run : discovery.Link.dad_refused lm.mem s now at_ = ok s') : CountKept s s' := by
   obtain ⟨_, _, read, write, kept⟩ := dad_refused_row run
-  exact own_row_kept read write rfl rfl kept (LinkLayerArp.dad_refused_step_kept run).ready
+  exact own_row_kept read write rfl rfl rfl kept (LinkLayerArp.dad_refused_step_kept run).ready
 
 theorem write_nd_ready_kept {s s' : lm.State} {out out' : Slice U8} {sent : Bool}
     (run : discovery.Link.write_nd_ready lm.mem s s.now out = ok (sent, s', out')) : CountKept s s' := by
@@ -65,7 +65,7 @@ theorem write_nd_ready_kept {s s' : lm.State} {out out' : Slice U8} {sent : Bool
   | dad run =>
     obtain ⟨_, _, _, _, _, index, _, rfl⟩ := LinkLayerNdWire.emit_dad_own_update run
     obtain ⟨_, read, write⟩ := array_index_mut_bounds _ _ _ _ index
-    exact own_row_kept read (write _) rfl rfl (by frame_same) ready
+    exact own_row_kept read (write _) rfl rfl rfl (by frame_same) ready
   | ns run =>
     obtain ⟨_, _, _, read, write, kept⟩ := emit_ns_row run
     exact restart_kept ⟨read, write, kept.mono⟩ ready rfl rfl rfl rfl rfl

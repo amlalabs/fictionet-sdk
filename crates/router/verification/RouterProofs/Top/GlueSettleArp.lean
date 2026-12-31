@@ -201,6 +201,7 @@ theorem places_fail_due_arp_extra_inv {s s' : PLink} {now : U64}
     due_le_dad := by rw [hfr]; exact hextra.due_le_dad
     due_le_cache := by rw [hfr]; exact hextra.due_le_cache
     due_le_ns := by rw [hfr]; exact hextra.due_le_ns
+    due_le_ns_tentative := by rw [hfr]; exact hextra.due_le_ns_tentative
     arp_sent_want := fun j hj r hget hp => hextra.arp_sent_want j hj r (hpend' j hj r hget hp) hp
     arp_due_le_pending := fun haddr j hj r hget hp hw => by
       rw [hfr] at haddr ⊢
@@ -574,6 +575,11 @@ theorem places_resolve4_extra_inv {s s' : PLink} {now : U64} {address : U32}
           rw [places_assigned_source_congr (n1 := s'.nd) (n2 := s1.nd) hk.nd_own hk.nd_own_len,
             places_has_tentative_congr (n1 := s'.nd) (n2 := s1.nd) hk.nd_own hk.nd_own_len] at hsrc
           rw [hk.nd_cache, hk.due, hk.nd_retrans_ms]; exact hx1.due_le_ns hsrc
+        due_le_ns_tentative := by
+          intro hasrc htent
+          rw [places_assigned_source_congr (n1 := s'.nd) (n2 := s1.nd) hk.nd_own hk.nd_own_len] at hasrc
+          rw [places_has_tentative_congr (n1 := s'.nd) (n2 := s1.nd) hk.nd_own hk.nd_own_len] at htent
+          rw [hk.nd_cache, hk.due, hk.nd_retrans_ms]; exact hx1.due_le_ns_tentative hasrc htent
         arp_sent_want := by
           intro j hj r hget hp hpos; rw [hk.neighbours, hback] at hget
           by_cases hjp : j = p.val

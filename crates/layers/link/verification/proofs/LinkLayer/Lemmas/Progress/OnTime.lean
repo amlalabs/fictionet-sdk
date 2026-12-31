@@ -383,7 +383,51 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : lm.State}
           simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
           rw [List.mem_filterMap]
           exact ⟨r, hm, by simp [bne_iff_ne.mpr hp.1, hp.2]⟩
-      places_agree := fun x => LinkLayerNdCore.placesAgree_of_inv (q := q) inv x }
+      places_agree := fun x => LinkLayerNdCore.placesAgree_of_inv (q := q) inv x
+      unsendable := fun a en hca hr hnm hnu => by
+        obtain ⟨n, hn_mem, hnz, ha_eq, hlive, hen_eq⟩ := hfind_cache a en hca
+        have hnone_act : ∀ act, (a, act) ∉ q.nd.owedNs := fun act hm => by
+          have hm' := inv.owedNs_perm.mem_iff.mp hm
+          rw [List.mem_filterMap] at hm'
+          obtain ⟨n', -, he'⟩ := hm'
+          split at he'
+          · cases he'
+          · cases hw : n'.want_ns <;> simp [hw, readSolicit] at he'
+            · exact hnm (he'.2 ▸ hm)
+            · exact hnu (he'.2 ▸ hm)
+        have hsi_eq : (started { q with arp := { q.arp with owed := [] } } t false).nd.since a = q.nd.since a := by
+          simp only [started, putOff, waiting]
+          split
+          · split
+            · rename_i hm; obtain ⟨⟨_, act⟩, hmem, rfl⟩ := List.mem_map.mp hm; exact absurd hmem (hnone_act act)
+            · rfl
+          · simp
+        have hwn : n.want_ns = .Nothing := by
+          cases hwn' : n.want_ns with
+          | Nothing => rfl
+          | Multicast =>
+            exfalso; apply hnm; apply inv.owedNs_perm.mem_iff.mpr
+            rw [List.mem_filterMap]
+            exact ⟨n, hn_mem, by simp [beq_false_of_ne hnz, hwn', readSolicit, ha_eq]⟩
+          | Unicast =>
+            exfalso; apply hnu; apply inv.owedNs_perm.mem_iff.mpr
+            rw [List.mem_filterMap]
+            exact ⟨n, hn_mem, by simp [beq_false_of_ne hnz, hwn', readSolicit, ha_eq]⟩
+        have hr_n : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe := by
+          cases hnr : n.entry.reach <;> simp [← hen_eq, readEntry, readReach, hnr] at hr ⊢
+        have hcu := inv.cache_unsendable n hn_mem hnz hlive
+        obtain ⟨hpos, hsp⟩ := hcu.idle_since_eq hr_n hwn
+        obtain ⟨t0, hsp0, hlast⟩ := hcu.sent_pos_spaced hpos
+        rw [hsp] at hsp0; obtain rfl := When.At.inj hsp0
+        have n_cf := inv.cache_fields n hn_mem hnz
+        have hsent_eq := n_cf.sent_eq hlive
+        have hsince_eq := n_cf.since_eq hlive hwn
+        rw [hsi_eq]
+        change q.nd.since a ≤ q.nd.unsendableBase a
+        unfold _root_.Link.Calls.NdState.unsendableBase
+        rw [← ha_eq, ← hsent_eq, ← hsince_eq, hlast]
+        simp only [hpos, ↓reduceIte]
+        exact le_rfl }
 
 /-- The link's own events finish any `StateInv` state that missed no deadline and is not overdue at `t`. -/
 theorem settled_finishes {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {t : Nat}
@@ -601,7 +645,7 @@ noncomputable def pureNextDue (s : lm.State) : Nat :=
       let acc1 := min acc n.deadline.val
       match n.want_ns with
       | .Nothing => acc1
-      | _ => min acc1 (nsDueAt s.nd n.ns_spaced_from)) d1
+      | _ => min acc1 (nsDueAt s.nd n)) d1
   s.nd.routers.val.foldl (fun acc r =>
     if r.address == 0#u128 then acc else min acc r.until.val) d2
 

@@ -348,8 +348,11 @@ private theorem places_timers_loop1_extra (now : U64) :
           now.val < n.deadline.val ∧
           (n.want_ns ≠ .Nothing →
             nd.Nd.assigned_source Effect.Places.placesMem out.nd = ok 0#u128 →
-            nd.Nd.has_tentative Effect.Places.placesMem out.nd = ok false →
-            discovery.Link.ns_ready Effect.Places.placesMem out n.ns_spaced_from now = ok false))) := by
+            (nd.Nd.has_tentative Effect.Places.placesMem out.nd = ok false →
+              discovery.Link.ns_ready Effect.Places.placesMem out n.ns_spaced_from now = ok false) ∧
+            (nd.Nd.has_tentative Effect.Places.placesMem out.nd = ok true →
+              discovery.Link.ns_ready Effect.Places.placesMem out n.ns_spaced_from now = ok false ∨
+                now.val < LinkLayerState.unsendableBaseVal n + LinkLayerState.unsendableWaitVal out.nd.retrans_ms.val)))) := by
   intro k
   induction k with
   | zero =>
@@ -389,8 +392,11 @@ private theorem places_timers_loop1_extra (now : U64) :
             now.val < n.deadline.val ∧
             (n.want_ns ≠ .Nothing →
               nd.Nd.assigned_source Effect.Places.placesMem s1.nd = ok 0#u128 →
-              nd.Nd.has_tentative Effect.Places.placesMem s1.nd = ok false →
-              discovery.Link.ns_ready Effect.Places.placesMem s1 n.ns_spaced_from now = ok false))) := by
+              (nd.Nd.has_tentative Effect.Places.placesMem s1.nd = ok false →
+                discovery.Link.ns_ready Effect.Places.placesMem s1 n.ns_spaced_from now = ok false) ∧
+              (nd.Nd.has_tentative Effect.Places.placesMem s1.nd = ok true →
+                discovery.Link.ns_ready Effect.Places.placesMem s1 n.ns_spaced_from now = ok false ∨
+                  now.val < LinkLayerState.unsendableBaseVal n + LinkLayerState.unsendableWaitVal s1.nd.retrans_ms.val)))) := by
       by_cases hne0 : row.address ≠ 0#u128
       · have hmed : s.medium ≠ .Ip := fun hm =>
           hne0 (hextra.ip_cache_empty hm place.val (by omega) row hrow_get)
@@ -470,13 +476,20 @@ private theorem places_timers_loop1_extra (now : U64) :
     · subst hjp
       rw [hprev2 place.val (by omega)] at hng
       obtain ⟨hdl, hnsq⟩ := hcur1 n hng hn0
-      refine ⟨hdl, fun hw hasrc hht => ?_⟩
+      refine ⟨hdl, fun hw hasrc => ?_⟩
       have hsrc1 : nd.Nd.assigned_source Effect.Places.placesMem s1.nd = ok 0#u128 := by
         unfold nd.Nd.assigned_source nd.Nd.owned at hasrc ⊢; rw [← ho2, ← hol2]; exact hasrc
-      have hht1 : nd.Nd.has_tentative Effect.Places.placesMem s1.nd = ok false := by
-        unfold nd.Nd.has_tentative nd.Nd.owned at hht ⊢; rw [← ho2, ← hol2]; exact hht
-      unfold discovery.Link.ns_ready; rw [hret2]
-      exact hnsq hw hsrc1 hht1
+      obtain ⟨hnsq0, hnsq1⟩ := hnsq hw hsrc1
+      refine ⟨fun hht => ?_, fun hht => ?_⟩
+      · have hht1 : nd.Nd.has_tentative Effect.Places.placesMem s1.nd = ok false := by
+          unfold nd.Nd.has_tentative nd.Nd.owned at hht ⊢; rw [← ho2, ← hol2]; exact hht
+        unfold discovery.Link.ns_ready; rw [hret2]
+        exact hnsq0 hht1
+      · have hht1 : nd.Nd.has_tentative Effect.Places.placesMem s1.nd = ok true := by
+          unfold nd.Nd.has_tentative nd.Nd.owned at hht ⊢; rw [← ho2, ← hol2]; exact hht
+        rcases hnsq1 hht1 with hnr | hlt
+        · left; unfold discovery.Link.ns_ready; rw [hret2]; exact hnr
+        · right; rw [hret2]; exact hlt
     · exact hrest2 j (by omega) hj2 n hng hn0
 
 private theorem places_timers_loop2_id (now : U64) :
@@ -534,8 +547,12 @@ theorem places_timers_extra_inv {s s' : PLink} {now : U64}
   have hid2 := places_timers_loop2_id now 2 (LinkEffect.linkOfRow cache) 0#usize routers
     rfl (by decide) hinv1 hl2
   rw [hid2] at hnext ⊢
-  obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns hinv1.own_len_le hnext
-  refine ⟨{ hex1 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns },
+  obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hinv1.own_len_le hnext
+  refine ⟨{ hex1 with
+      due_le_dad := hdue_dad
+      due_le_cache := hdue_cache
+      due_le_ns := hdue_ns
+      due_le_ns_tentative := hdue_ns_t },
     Nat.le_trans hge0 hge1, hmed1.trans hmed0, fun hlt hup0 => ?_⟩
   obtain ⟨_, hcache1⟩ := hpost1 hlt hup0
   refine {
@@ -551,7 +568,12 @@ theorem places_timers_extra_inv {s s' : PLink} {now : U64}
       intro t ht j hj n hget hne hw hasrc hht
       have hteq : t = now := UScalar.eq_of_val_eq ht
       subst hteq
-      exact (hcache1 j (Nat.zero_le _) hj n hget hne).2 hw hasrc hht
+      exact ((hcache1 j (Nat.zero_le _) hj n hget hne).2 hw hasrc).1 hht
+    cache_unsendable_tentative_quiet := by
+      intro t ht j hj n hget hne hw hasrc hht
+      have hteq : t = now := UScalar.eq_of_val_eq ht
+      subst hteq
+      exact ((hcache1 j (Nat.zero_le _) hj n hget hne).2 hw hasrc).2 hht
   }
 
 end RouterProofs.Top

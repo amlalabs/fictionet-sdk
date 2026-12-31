@@ -276,6 +276,19 @@ theorem places_forget6_extra_inv {s s' : PLink} {at_ : Usize}
             places_has_tentative_congr (n1 := { s1.nd with cache := LinkLayerState.arrayMutBack s1.nd.cache s2 }) hown1 hlen1] at hsrc
         rw [hdue1, hret1]
         exact hextra.due_le_ns hsrc j hj m hget hm0 hw
+    due_le_ns_tentative := by
+      intro hasrc htent j hj m hget hm0 hw
+      rw [hback] at hget
+      by_cases hja : j = at_.val
+      · subst hja
+        rw [List.getElem?_set_self (by rw [s.nd.cache.property]; scalar_tac)] at hget
+        obtain rfl := Option.some.inj hget; exact absurd hno0 hm0
+      · rw [List.getElem?_set_ne (Ne.symm hja)] at hget
+        dsimp only at hasrc htent ⊢
+        rw [places_assigned_source_congr (n1 := { s1.nd with cache := LinkLayerState.arrayMutBack s1.nd.cache s2 }) hown1 hlen1] at hasrc
+        rw [places_has_tentative_congr (n1 := { s1.nd with cache := LinkLayerState.arrayMutBack s1.nd.cache s2 }) hown1 hlen1] at htent
+        rw [hdue1, hret1]
+        exact hextra.due_le_ns_tentative hasrc htent j hj m hget hm0 hw
     arp_sent_want := hex1.arp_sent_want
     arp_due_le_pending := hex1.arp_due_le_pending
     now_lt_max := hex1.now_lt_max
@@ -435,6 +448,23 @@ theorem places_fail_resolution6_extra_inv {s s' : PLink} {now : U64} {address : 
               rw [hkdrop.nd_retrans_ms]
               exact ⟨fun hn => Nat.eq_zero_of_le_zero (Nat.le_trans hsdue.1 (by rw [hdue2, hnev hn])),
                 fun f hf => Nat.le_trans hsdue.1 (by rw [hdue2]; exact hat f hf)⟩
+          due_le_ns_tentative := by
+            intro hasrc htent j hj m hget hm0 hw
+            dsimp only [mid] at hasrc htent hget ⊢
+            rw [hback] at hget
+            by_cases hja : j = at_.val
+            · subst hja
+              rw [List.getElem?_set_self (by rw [s.nd.cache.property]; scalar_tac)] at hget
+              obtain rfl := Option.some.inj hget
+              exact absurd hrow_want.1 hw
+            · rw [List.getElem?_set_ne (Ne.symm hja)] at hget
+              rw [places_assigned_source_congr (n1 := { s2.nd with cache := newCache })
+                    hkdrop.nd_own hkdrop.nd_own_len] at hasrc
+              rw [places_has_tentative_congr (n1 := { s2.nd with cache := newCache })
+                    hkdrop.nd_own hkdrop.nd_own_len] at htent
+              rw [hkdrop.nd_retrans_ms]
+              exact Nat.le_trans hsdue.1
+                (by rw [hdue2]; exact hextra.due_le_ns_tentative hasrc htent j hj m hget hm0 hw)
           arp_sent_want := hex2.arp_sent_want
           arp_due_le_pending := hex2.arp_due_le_pending
           now_lt_max := hex2.now_lt_max
@@ -468,7 +498,11 @@ theorem places_finish_apply6_due {s s' : PLink} {now : U64} {at_ : Usize}
         (src ≠ 0#u128 ∨ nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok false)) →
       (place.ns_spaced_from = .Never → s'.due.val = 0) ∧
       (∀ f, place.ns_spaced_from = .At f →
-        s'.due.val ≤ min (f.val + s.nd.retrans_ms.val) (U64.max - 1))) := by
+        s'.due.val ≤ min (f.val + s.nd.retrans_ms.val) (U64.max - 1))) ∧
+    (place.want_ns ≠ .Nothing →
+      nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128 →
+      nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok true →
+      s'.due.val ≤ LinkLayerState.activeAt (LinkLayerState.unsendableTentativeAt s.nd.retrans_ms.val place)) := by
   unfold discovery.Link.finish_apply6 at h
   obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -483,33 +517,55 @@ theorem places_finish_apply6_due {s s' : PLink} {now : U64} {at_ : Usize}
     · obtain rfl := Library.ok_inj hs2; exact Nat.le_refl _
     · obtain ⟨_, _, hs2⟩ := Library.bind_ok_inv hs2; exact (places_schedule_due_le hs2).1
   refine ⟨by rw [hkres.due]; exact Nat.le_trans hd2_le hd1.1,
-    by rw [hkres.due]; exact Nat.le_trans hd2_le hd1.2, fun hw ⟨src, hsrc, hsrc_or⟩ => ?_⟩
-  cases hwn : place.want_ns with
-  | Nothing => exact absurd hwn hw
-  | Multicast | Unicast =>
-    rw [hwn] at hsb; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hsb
-    simp only [Bool.false_eq_true, ↓reduceIte] at hs2
-    obtain ⟨i, hi, hs2⟩ := Library.bind_ok_inv hs2
-    have hle_i := (places_schedule_due_le hs2).2
-    unfold discovery.Link.ns_due at hi
-    have hown1 : s1.nd.own = s.nd.own := hks1.nd_own
-    have hlen1 : s1.nd.own_len = s.nd.own_len := hks1.nd_own_len
-    rw [places_assigned_source_congr hown1 hlen1, hsrc, Std.bind_ok] at hi
-    obtain ⟨htent, htent_eq, hi⟩ := Library.bind_ok_inv hi
-    have hwait_f : ¬ (decide (src = 0#u128) && htent) = true := by
-      rcases hsrc_or with hne0 | htf
-      · simp [hne0]
-      · rw [places_has_tentative_congr hown1 hlen1] at htent_eq
-        obtain rfl := Library.ok_inj (htent_eq.symm.trans htf); simp
-    rw [ite_eq_right hwait_f] at hi
-    obtain ⟨r0, hr0, hact⟩ := Library.bind_ok_inv hi
-    unfold discovery.Link.ns_ready_at at hr0
-    obtain ⟨r0', hr0', hr0'v⟩ := LinkLayerState.when_ready_at_spec place.ns_spaced_from s1.nd.retrans_ms
-    obtain rfl := Library.ok_inj (hr0.symm.trans hr0')
-    have hact_v := places_active_at_val hact
-    have hret1 : s1.nd.retrans_ms = s.nd.retrans_ms := hks1.nd_retrans_ms
-    refine ⟨fun hnev => ?_, fun f hf => ?_⟩
-    · rw [hnev] at hr0'v; dsimp only at hr0'v; rw [hkres.due]; omega
-    · rw [hf] at hr0'v; dsimp only at hr0'v; rw [hkres.due, ← hret1]; omega
+    by rw [hkres.due]; exact Nat.le_trans hd2_le hd1.2,
+    fun hw ⟨src, hsrc, hsrc_or⟩ => ?_, fun hw hasrc htent => ?_⟩
+  · cases hwn : place.want_ns with
+    | Nothing => exact absurd hwn hw
+    | Multicast | Unicast =>
+      rw [hwn] at hsb; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hsb
+      simp only [Bool.false_eq_true, ↓reduceIte] at hs2
+      obtain ⟨i, hi, hs2⟩ := Library.bind_ok_inv hs2
+      have hle_i := (places_schedule_due_le hs2).2
+      unfold discovery.Link.ns_due at hi
+      have hown1 : s1.nd.own = s.nd.own := hks1.nd_own
+      have hlen1 : s1.nd.own_len = s.nd.own_len := hks1.nd_own_len
+      rw [places_assigned_source_congr hown1 hlen1, hsrc, Std.bind_ok] at hi
+      obtain ⟨htent, htent_eq, hi⟩ := Library.bind_ok_inv hi
+      have hwait_f : ¬ (decide (src = 0#u128) && htent) = true := by
+        rcases hsrc_or with hne0 | htf
+        · simp [hne0]
+        · rw [places_has_tentative_congr hown1 hlen1] at htent_eq
+          obtain rfl := Library.ok_inj (htent_eq.symm.trans htf); simp
+      rw [ite_eq_right hwait_f] at hi
+      obtain ⟨r0, hr0, hact⟩ := Library.bind_ok_inv hi
+      unfold discovery.Link.ns_ready_at at hr0
+      obtain ⟨r0', hr0', hr0'v⟩ := LinkLayerState.when_ready_at_spec place.ns_spaced_from s1.nd.retrans_ms
+      obtain rfl := Library.ok_inj (hr0.symm.trans hr0')
+      have hact_v := places_active_at_val hact
+      have hret1 : s1.nd.retrans_ms = s.nd.retrans_ms := hks1.nd_retrans_ms
+      refine ⟨fun hnev => ?_, fun f hf => ?_⟩
+      · rw [hnev] at hr0'v; dsimp only at hr0'v; rw [hkres.due]; omega
+      · rw [hf] at hr0'v; dsimp only at hr0'v; rw [hkres.due, ← hret1]; omega
+  · cases hwn : place.want_ns with
+    | Nothing => exact absurd hwn hw
+    | Multicast | Unicast =>
+      rw [hwn] at hsb; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hsb
+      simp only [Bool.false_eq_true, ↓reduceIte] at hs2
+      obtain ⟨i, hi, hs2⟩ := Library.bind_ok_inv hs2
+      have hle_i := (places_schedule_due_le hs2).2
+      unfold discovery.Link.ns_due at hi
+      have hown1 : s1.nd.own = s.nd.own := hks1.nd_own
+      have hlen1 : s1.nd.own_len = s.nd.own_len := hks1.nd_own_len
+      rw [places_assigned_source_congr hown1 hlen1, hasrc, Std.bind_ok,
+          places_has_tentative_congr hown1 hlen1, htent, Std.bind_ok] at hi
+      simp only [decide_true, Bool.and_self, ↓reduceIte] at hi
+      obtain ⟨r0, hr0, hact⟩ := Library.bind_ok_inv hi
+      have hsame : { place with want_ns := place.want_ns } = place := rfl
+      rw [← hwn, hsame] at hr0
+      obtain ⟨r0', hr0', hr0'v⟩ := places_unsendable_tentative_at_spec s1 place
+      obtain rfl := Library.ok_inj (hr0.symm.trans hr0')
+      have hact_v := places_active_at_val hact
+      have hret1 : s1.nd.retrans_ms = s.nd.retrans_ms := hks1.nd_retrans_ms
+      rw [hkres.due, ← hret1]; unfold LinkLayerState.activeAt; omega
 
 end RouterProofs.Top

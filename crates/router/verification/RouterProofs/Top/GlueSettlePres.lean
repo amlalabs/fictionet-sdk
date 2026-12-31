@@ -144,7 +144,7 @@ private theorem places_withdraw_own_extra_inv {s s' : PLink} {address : U128}
     have hdad_t := hshift (s.nd.own_len.val - at_.val) s.nd.own t at_ rfl hat_le
       (fun j hj o hget hst => ⟨hextra.own_dad_inv j hj o hget hst, hextra.own_dad_zero_deadline j hj o hget hst⟩) hloop
     have hilen : i.val ≤ 8 := by have := hinv.own_len_le; omega
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns hilen hnext
+    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hilen hnext
     refine ⟨{ hextra with
       own_dad_inv := by
         intro j hj o hget hst; dsimp only at hj; rw [hback] at hget
@@ -156,7 +156,8 @@ private theorem places_withdraw_own_extra_inv {s s' : PLink} {address : U128}
         exact (hdad_t j (by omega) o hget hst).2 hz
       due_le_dad := hdue_dad
       due_le_cache := hdue_cache
-      due_le_ns := hdue_ns }, by dsimp only; omega, rfl, rfl⟩
+      due_le_ns := hdue_ns
+      due_le_ns_tentative := hdue_ns_t }, by dsimp only; omega, rfl, rfl⟩
 
 /-- `Link::call` preserves `ExtraSettleInv`. -/
 theorem places_call_extra_inv {s s' : PLink} {now : U64}
@@ -448,6 +449,11 @@ theorem places_call_extra_inv {s s' : PLink} {now : U64}
                     intro _ j hj n hget hne _
                     rcases hdue_case with ⟨_, rfl⟩ | ⟨_, _, hip⟩
                     · exact ⟨fun _ => rfl, fun _ _ => Nat.zero_le _⟩
+                    · exact absurd (hnew_ok.1.ip_cache_empty hip j hj n hget) hne
+                  due_le_ns_tentative := by
+                    intro _ _ j hj n hget hne _
+                    rcases hdue_case with ⟨_, rfl⟩ | ⟨_, _, hip⟩
+                    · exact Nat.zero_le _
                     · exact absurd (hnew_ok.1.ip_cache_empty hip j hj n hget) hne }
               cases (LinkEffect.queue_up_effect Effect.Places.placesMem _ _ _ _ _).mp
                 ((LinkEffect.owe_up_run Effect.Places.placesMem).mp howe) <;>
@@ -515,7 +521,34 @@ theorem places_call_extra_inv {s s' : PLink} {now : U64}
                     (by dsimp only; rw [hback, List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)])
                     hown_tent
                   rw [hsame_src] at hsrc
-                  exact hnew_ok.1.due_le_ns ⟨src, hsrc, Or.inl hne0⟩ }
+                  exact hnew_ok.1.due_le_ns ⟨src, hsrc, Or.inl hne0⟩
+                due_le_ns_tentative := by
+                  intro hasrc _ j hj n hget hne hw
+                  have hsame_src := places_assigned_source_append_tentative (n1 := s6.nd)
+                    (n2 := { s6.nd with
+                             own := LinkLayerState.arrayMutBack s6.nd.own (put own),
+                             own_len := i1, generation := core.num.U64.wrapping_add s6.nd.generation 1#u64 })
+                    hlt8 (by dsimp only; omega)
+                    (fun k hk => by dsimp only; rw [hback, List.getElem?_set_ne (by omega)])
+                    (by dsimp only; rw [hback, List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)])
+                    hown_tent
+                  rw [hsame_src] at hasrc
+                  obtain ⟨b, hb⟩ := places_nd_has_tentative_ok s6.nd (by omega)
+                  cases b with
+                  | true =>
+                    exact hnew_ok.1.due_le_ns_tentative hasrc hb j hj n hget hne hw
+                  | false =>
+                    obtain ⟨hnev, hat⟩ := hnew_ok.1.due_le_ns ⟨0#u128, hasrc, Or.inr hb⟩ j hj n hget hne hw
+                    cases hsp : n.ns_spaced_from with
+                    | Never =>
+                      rw [hnev hsp]; exact Nat.zero_le _
+                    | At f =>
+                      have hle := hat f hsp
+                      dsimp only [LinkLayerState.activeAt, LinkLayerState.unsendableTentativeAt,
+                        LinkLayerState.whenReadyAt]
+                      rw [hsp]
+                      dsimp only [LinkLayerState.whenReady]
+                      omega }
 
 /-- `Used::unanswered` preserves `ExtraSettleInv` on `self.link`. -/
 theorem places_used_unanswered_extra_inv {D : Type _} {self after : interface.Used D} {now : U64}

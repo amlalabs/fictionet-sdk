@@ -23,7 +23,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- One field of `StateInv` in this group. -/
 inductive CacheFld where
-  | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
+  | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheUnsendable | cacheFailed
   | ndCooldown | owedNsPerm | nsTimesBound | nsUnheldLe | nsSourced | cacheSpacedLeSince
   | retransChangedAtLe
   deriving DecidableEq, Repr
@@ -34,6 +34,7 @@ def CacheFld.reads : CacheFld → List Part
   | .cacheNonmcast => [.ndCache]
   | .cacheEq => [.ndCache]
   | .cacheFields => [.ndReachableMs, .ndRetransMs, .ndCache, .now]
+  | .cacheUnsendable => [.ndCache]
   | .cacheFailed => [.ndCache]
   | .ndCooldown => [.ndCache, .now]
   | .owedNsPerm => [.ndCache]
@@ -48,6 +49,7 @@ def CacheFld.specReads : CacheFld → List SpecPart
   | .cacheNonmcast => []
   | .cacheEq => [.ndCache]
   | .cacheFields => [.ndSince, .ndSent]
+  | .cacheUnsendable => [.ndEntered, .ndNsTimes]
   | .cacheFailed => []
   | .ndCooldown => [.ndFailedUntil]
   | .owedNsPerm => [.ndOwedNs]
@@ -74,6 +76,8 @@ def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : lm.State)
             (fun n => if n.failed then none else some (readEntry n.entry))
   | .cacheFields => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
         CacheFields s.now.val (cacheDeadline s.nd n) (q.nd.since (ip6Of n.address)) (q.nd.sent (ip6Of n.address)) n
+  | .cacheUnsendable => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
+        CacheUnsendable (q.nd.entered (ip6Of n.address)) (q.nd.nsTimes (ip6Of n.address)).getLast? n
   | .cacheFailed => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = true →
         n.entry.reach = .Incomplete ∧ n.want_ns = .Nothing ∧ n.deadline.val < U64.max
   | .ndCooldown => NdCooldownInv s.nd.cache.val s.now.val q.nd
@@ -102,6 +106,7 @@ theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : lm.State}
   | cacheNonmcast => exact h.cache_nonmcast
   | cacheEq => exact h.cache_eq
   | cacheFields => exact h.cache_fields
+  | cacheUnsendable => exact h.cache_unsendable
   | cacheFailed => exact h.cache_failed
   | ndCooldown => exact h.nd_cooldown
   | owedNsPerm => exact h.owedNs_perm
@@ -143,6 +148,13 @@ theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : lm.
     simp only [CacheFld.holds] at h ⊢
     unfold cacheDeadline at h ⊢
     simp only [e0, e1, e2, e3, g0, g1]
+    exact h
+  | cacheUnsendable =>
+    have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
+    have g0 : q'.nd.entered = q.nd.entered := hq .ndEntered (by decide)
+    have g1 : q'.nd.nsTimes = q.nd.nsTimes := hq .ndNsTimes (by decide)
+    simp only [CacheFld.holds] at h ⊢
+    simp only [e0, g0, g1]
     exact h
   | cacheFailed =>
     have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)

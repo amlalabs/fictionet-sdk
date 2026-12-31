@@ -47,7 +47,8 @@ theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           mtu_bounds := si.mtu_bounds, own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
           cache_dom := si.cache_dom, cache_link := si.cache_link, sent_le := si.sent_le
           owedNs_nodup := si.owedNs_nodup, owedNs_uniq := si.owedNs_uniq, owedNs_inv := si.owedNs_inv
-          owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom, places_agree := si.places_agree }
+          owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom, places_agree := si.places_agree
+          unsendable := si.unsendable }
     · change queue.length + _ + (dom.map (simCacheWeight q)).sum +
           (q.nd.owedNa.map (simNaWeight q)).sum < simRank dom q
       unfold simRank
@@ -351,7 +352,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           rcases hs' with h | h
           · exact Or.inl h
           · exact Or.inr (List.mem_cons_of_mem _ h)
-        routers_dom := si.routers_dom, places_agree := si.places_agree }
+        routers_dom := si.routers_dom, places_agree := si.places_agree, unsendable := si.unsendable }
   · unfold simRank
     have hna_lt : (q'.nd.owedNa.map (simNaWeight q')).sum < (q.nd.owedNa.map (simNaWeight q)).sum := by
       have hfn : simNaWeight q' = simNaWeight q := rfl
@@ -413,7 +414,7 @@ theorem sim_step_expire_anycast {c : _root_.Link.Calls.Config} {dom rdom : List 
           rcases hs' with h | h
           · exact Or.inl h
           · exact Or.inr (List.mem_cons_of_mem _ h)
-        routers_dom := si.routers_dom, places_agree := si.places_agree }
+        routers_dom := si.routers_dom, places_agree := si.places_agree, unsendable := si.unsendable }
   · unfold simRank
     have hna_lt : (q'.nd.owedNa.map (simNaWeight q')).sum < (q.nd.owedNa.map (simNaWeight q)).sum := by
       have hfn : simNaWeight q' = simNaWeight q := rfl

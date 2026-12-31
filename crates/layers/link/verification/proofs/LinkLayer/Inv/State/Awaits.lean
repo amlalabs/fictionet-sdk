@@ -31,18 +31,22 @@ theorem StateInv.own_used (inv : StateInv c s q) : ∀ o ∈ s.nd.own.val.take s
   have inside : i < s.nd.own_len.val := by simp at inside; omega
   exact (inv.own_nonzero i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _)).1
 
-/-- The code finds no address to send from exactly when the record has none assigned. -/
+/-- The code finds no address to send from exactly when the record has no unicast address assigned. -/
 theorem StateInv.sourceIn_eq_zero_iff (inv : StateInv c s q) :
-    sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ↔ ¬ ∃ a, q.nd.assigned a = true := by
+    sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ↔ ¬ ∃ a, q.nd.assignedUnicast a = true := by
   rw [sourceIn_eq_zero inv.own_used]
-  simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap, not_exists]
+  simp only [_root_.Link.Calls.NdState.assignedUnicast, inv.own_eq, List.any_eq_true, List.mem_filterMap, not_exists]
   refine ⟨fun none_ a oa ⟨⟨o, member, read⟩, holds⟩ => ?_, fun none_ o member => ?_⟩
   · have := none_ o member
     cases state : o.state <;> simp_all [isAssigned]
-    subst read
-    simp at holds
+    · subst read
+      simp at holds
+    · subst read
+      simp_all
   · cases state : o.state <;> simp only [isAssigned, state]
-    exact absurd ⟨⟨o, member, by rw [state]⟩, by simp⟩ (none_ (ip6Of o.address) _)
+    cases anyc : o.anycast with
+    | true => rfl
+    | false => exact absurd ⟨⟨o, member, by rw [state]⟩, by simp [anyc]⟩ (none_ (ip6Of o.address) _)
 
 /-- The code tests an address exactly when the record has one tentative. -/
 theorem StateInv.tests_iff (inv : StateInv c s q) :
@@ -60,18 +64,18 @@ theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.n
   and_congr inv.sourceIn_eq_zero_iff inv.tests_iff
 
 /-- An address test that begins puts no solicitation forward. -/
-theorem nsDueAt_le_of_test_begins {n n' : lm.NdState} {o : nd.Own} (tested : o.state = .Tentative)
-    (own : n'.own.val.take n'.own_len.val = n.own.val.take n.own_len.val ++ [o])
-    (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n spaced ≤ nsDueAt n' spaced := by
-  by_cases waits : awaitsTest n
-  · have : awaitsTest n' := by
+theorem nsDueAt_le_of_test_begins {nd0 nd1 : lm.NdState} {o : nd.Own} (tested : o.state = .Tentative)
+    (own : nd1.own.val.take nd1.own_len.val = nd0.own.val.take nd0.own_len.val ++ [o])
+    (retrans : nd1.retrans_ms = nd0.retrans_ms) (row : nd.Neighbour6) : nsDueAt nd0 row ≤ nsDueAt nd1 row := by
+  by_cases waits : awaitsTest nd0
+  · have : awaitsTest nd1 := by
       obtain ⟨none_, p, member, tests⟩ := waits
       unfold awaitsTest
       rw [own]
       exact ⟨by simpa [sourceIn, List.find?_append, isAssigned, tested] using none_, p, List.mem_append_left _ member, tests⟩
-    rw [nsDueAt, nsDueAt, ite_eq_left waits, ite_eq_left this]
+    rw [nsDueAt, nsDueAt, ite_eq_left waits, ite_eq_left this, retrans]
   · rw [nsDueAt_sends waits, ← retrans]
-    exact activeAt_le_nsDueAt n' spaced
+    exact activeAt_le_nsDueAt nd1 row
 
 /-- A link without a timer awaits no test: a test has a deadline. -/
 theorem StateInv.sends_of_no_timer (inv : StateInv c s q) (idle : s.due = core.num.U64.MAX) : ¬ awaitsTest s.nd := by

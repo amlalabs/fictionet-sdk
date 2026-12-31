@@ -38,7 +38,7 @@ theorem LinkConfigRelBody.deferral (body : LinkConfigRelBody c₀ s l h cs) (set
       Machines.Calls.OnTime (linkConfigRfc c₀) l [.normal (.deferred s.now.val)] s.now.val s.now.val ∧
       ∀ slack, ¬ cs'.state.nd.Overdue { effectiveConfig c₀ cs' with timerSlack := slack } (s.now.val + 1) := by
   classical
-  let src : Bool := decide (∃ a, cs.state.nd.assigned a = true)
+  let src : Bool := decide (∃ a, cs.state.nd.assignedUnicast a = true)
   obtain ⟨m, missed⟩ := _root_.Link.Calls.exists_missedAt (effectiveConfig c₀ cs) cs.state.nd s.now.val
   have at_ : cs.state.at s.now.val = cs.state := by
     show ({ cs.state with arp := { cs.state.arp with clock := s.now.val } } : _root_.Link.Calls.State) = cs.state
@@ -56,7 +56,9 @@ theorem LinkConfigRelBody.deferral (body : LinkConfigRelBody c₀ s l h cs) (set
     rw [time]
     exact nsDue_of_native body.inv (of_decide_eq_false unplaced) settled (fun _ => body.cap_fresh.1.room_for_nd) sends
   have next (slack : Nat) := LinkLayerWakeProgress.not_overdue_next_of_held_under (slack := slack) inv
-    (fun unplaced sends p owed => Nat.lt_add_right _ (late unplaced sends p owed)) (by rw [put]; rfl)
+    (fun unplaced sends p owed => Nat.lt_add_right _ (late unplaced sends p owed))
+    (fun unplaced => by rw [put, Option.some.injEq] at unplaced; exact of_decide_eq_false unplaced)
+    (by rw [put]; rfl)
     (settled.of_nd nd time longer ups) fun _ => cap.room_for_nd
   refine ⟨{ cs with state := deferredState cs.state s.now.val src m },
     { runs := linkConfigRuns_append_normal body.runs (runs_single step)

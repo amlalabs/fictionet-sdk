@@ -50,7 +50,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     | arp _ _ t' _ _ | flush t' _ _ =>
       have ht' : t' = t := htime_eq t' rfl; subst t'
       have hm_f := missedAt_false hmiss hnm hnod
-      exact ⟨hm_f, hnod, hmatch⟩
+      exact ⟨hm_f, hnod, hmatch.of_same⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | forget _ _ =>
       subst hmiss; exact ⟨hnm, hnod, hmatch⟩
     | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hdn
@@ -60,15 +60,15 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
   | tick t' =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, m, hm, rfl⟩ := hstep
-    exact ⟨missedAt_false hm hnm hnod, hnod, hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, hnod, hmatch.of_same⟩
   | deferred t' =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, m, hm, src, -, rfl⟩ := hstep
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod ((late_withDeferral c q.nd _ src m).mp h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod ((late_withDeferral c q.nd _ src m).mp h), hmatch.of_same⟩
   | arpResolutionFailed _ =>
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
     obtain rfl := hstep.next
-    exact ⟨hnm, hnod, hmatch⟩
+    exact ⟨hnm, hnod, hmatch.of_same⟩
   | nd b f t' ip icmp out d declined router => exact absurd rfl (hnot_nd b f t' ip icmp out d declined router)
   | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | send6 _ _ _ _ _
   | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ =>
@@ -86,7 +86,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hsplit := hstep.owed_split
     have hm := hstep.missed
     obtain rfl := hstep.next
-    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
+    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch.of_same⟩
     rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
@@ -104,7 +104,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hsplit := hstep.owed_split
     have hm := hstep.missed
     obtain rfl := hstep.next
-    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
+    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch.of_same⟩
     rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
@@ -117,21 +117,23 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | nsUnsendable t' target act =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
+    have hk' := step_nsKind hstep hmatch.1
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain rfl := hstep.next
     exact ⟨missedAt_false hm hnm hnod, fun late =>
-      hnod (late_after_refresh_since (m := m) late), hmatch⟩
+      hnod (late_after_refresh_since (m := m) late), ⟨hk', hmatch.2⟩⟩
   | nsEnds t' target =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.nsEnds_iff.mp hstep
     obtain ⟨m, en, hstep⟩ := hstep
     have hm := hstep.missed
     obtain rfl := hstep.next
-    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), hmatch.forgotten t target⟩
+    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), (hmatch.forgotten t target).of_same⟩
   | dadEnd t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
+    have hk' := step_nsKind hstep hmatch.1
     replace hstep := LinkStep.dadEnd_iff.mp hstep
     obtain ⟨d, n', m, hstep⟩ := hstep
     obtain ⟨own', reports, ⟨_, _, _, hown'⟩, rfl⟩ := hstep.ends
@@ -213,18 +215,12 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         refine ⟨o0, ho0, ?_⟩
         split_ifs at hp' <;> exact hp'
       · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
-    · refine ⟨?_, ?_⟩
-      · intro b act hmem
-        dsimp only at hmem ⊢
-        generalize (q.nd.ipv6Disabled || reports.any fun | .duplicate _ d => d | _ => false) = dis at hmem ⊢
-        cases dis with
-        | true => simp at hmem
-        | false => simp only [Bool.false_eq_true, ↓reduceIte] at hmem ⊢; exact hmatch.1 b act hmem
-      · dsimp only
-        generalize (q.nd.ipv6Disabled || reports.any fun | .duplicate _ d => d | _ => false) = dis
-        cases dis with
-        | true => simp only [↓reduceIte]; exact hown'_pw.filter _
-        | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hown'_pw
+    · refine ⟨hk', ?_⟩
+      dsimp only
+      generalize (q.nd.ipv6Disabled || reports.any fun | .duplicate _ d => d | _ => false) = dis
+      cases dis with
+      | true => simp only [↓reduceIte]; exact hown'_pw.filter _
+      | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hown'_pw
   | nud t' a ev _ =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.nud_iff.mp hstep
@@ -266,18 +262,18 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · unfold _root_.Link.Calls.NdState.applyNud
       by_cases hcap : ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable &&
           c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) = true
-      · simp only [hcap, ↓reduceIte]; exact hmatch
+      · simp only [hcap, ↓reduceIte]; exact hmatch.of_same
       · simp only [hcap, Bool.false_eq_true, ↓reduceIte]
         have hfl_m : ∀ (n0 : _root_.Link.Calls.NdState),
             OwedNsMatched n0 →
             OwedNsMatched (if (_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable = true then
                 { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + 1)) else n0.failedUntil x }
-              else n0) := fun n0 h0 => by split_ifs <;> exact h0
-        apply hfl_m
+              else n0) := fun n0 h0 => by split_ifs <;> exact h0.of_same
+        refine (hfl_m _ ?_).of_same
         rcases hev_cases with rfl | rfl | ⟨rfl, -, -⟩
-        · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inl rfl) false (fun h => by cases h) false (by simp)).2
-        · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inr (Or.inl rfl)) false (fun h => by cases h) false (by simp)).2
-        · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))) false (fun h => by cases h) true (by simp)).2
+        · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inl rfl) false (fun h => by cases h) false (by simp)).2.of_same
+        · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inr (Or.inl rfl)) false (fun h => by cases h) false (by simp)).2.of_same
+        · exact (nudStep_preserves_not_overdue hnod hmatch (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))) false (fun h => by cases h) true (by simp)).2.of_same
   | resolve t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.resolve_iff.mp hstep
@@ -294,7 +290,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · have h1 : OwedNsMatched ((q.nd.setEntry t a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).1 false).act a
         (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).2) := by
         simpa [← hca_none] using hmatch'
-      exact h1
+      exact h1.of_same
   | collect t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.collect_iff.mp hstep
@@ -303,7 +299,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hrc := hstep.collectable
     have hm := hstep.missed
     obtain rfl := hstep.next
-    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), hmatch.forgotten t a⟩
+    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), (hmatch.forgotten t a).of_same⟩
   | evict t' cl a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.evict_iff.mp hstep
@@ -311,27 +307,27 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hm_f := missedAt_false hstep.missed hnm hnod
     have hset_nod : ¬ Late c ({ q.nd.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) t :=
       fun late => hnod (overdue_after_collect (m := m) late)
-    have hset_match : OwedNsMatched { q.nd.setEntry t a none false with missedDeadline := m } := hmatch.forgotten t a
+    have hset_match : OwedNsMatched { q.nd.setEntry t a none false with missedDeadline := m } := (hmatch.forgotten t a).of_same
     have hb := hstep.body
     cases cl with
     | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · exact ⟨hm_f, hset_nod, hset_match⟩
-      · exact ⟨hm_f, hnod, hmatch⟩
+      · exact ⟨hm_f, hnod, hmatch.of_same⟩
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · exact ⟨hm_f, fun hov => hset_nod (by
           change Late c ({ ({ q.nd.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) with
             owedUp := _ } : _root_.Link.Calls.NdState) t at hov
-          rwa [overdue_with_owedUp_iff] at hov), hset_match⟩
+          rwa [overdue_with_owedUp_iff] at hov), hset_match.of_same⟩
       · exact ⟨hm_f, hset_nod, hset_match⟩
-      · exact ⟨hm_f, hnod, hmatch⟩
+      · exact ⟨hm_f, hnod, hmatch.of_same⟩
   | retargetNa sol mac =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep
     obtain ⟨pre, post, hstep⟩ := hstep
     have hsplit := hstep.owed_split
     obtain rfl := hstep.next
-    refine ⟨hnm, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
+    refine ⟨hnm, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch.of_same⟩
     rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
@@ -343,21 +339,21 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, by rw [hsplit]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hpost), hany, hr, hlt⟩)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | collectDest _ =>
-    subst hstep; exact ⟨hnm, hnod, hmatch⟩
+    subst hstep; exact ⟨hnm, hnod, hmatch.of_same⟩
   | collectRouter t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch.of_same⟩
   | routerExpires t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨_, m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch.of_same⟩
   | age t' own' reports =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.age_iff.mp hstep
@@ -384,7 +380,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
             have hy'a := (age_mem_props hay).1
             rw [hx'a, hy'a]; exact hrel y hy
       exact hfm_pw q.nd.own hmatch.2
-    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, ⟨hmatch.1, hown'_pw⟩⟩
+    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, ⟨hmatch.1.frame rfl rfl, hown'_pw⟩⟩
     rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩ | h5
     · left
       have hfind_imp : ∀ (xs : List _root_.Link.Nd.Host.OwnAddress),
@@ -490,13 +486,13 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
   rw [hnd] at hb
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
 
-/-- A solicitation has an address to go from, or a test under way may give it one. -/
+/-- A solicitation has an assigned unicast address to go from. -/
 def CanSolicit (s : lm.State) : Prop :=
-  ¬ (nd.Nd.assigned_source lm.mem s.nd = ok 0#u128 ∧ nd.Nd.has_tentative lm.mem s.nd = ok false)
+  nd.Nd.assigned_source lm.mem s.nd ≠ ok 0#u128
 
 theorem CanSolicit.of_same {s s' : lm.State} (can : CanSolicit s) (own : s'.nd.own = s.nd.own)
     (len : s'.nd.own_len = s.nd.own_len) : CanSolicit s' := by
-  simpa only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len] using can
+  simpa only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, own, len] using can
 
 /-- A cache entry that is live-active at `s.now`: a failed row not yet let go (`failed = true ∧ now < deadline`),
 an `.Incomplete` entry, or a `.Delay` or `.Probe` entry the timers do not drop now. -/
@@ -521,7 +517,7 @@ theorem IsLiveActive.of_same {s s' : lm.State} {n : nd.Neighbour6} (live : IsLiv
 /-- With an address to solicit from, the timers drop no entry they kept without one. -/
 theorem IsLiveActive.of_can {s s' : lm.State} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
     (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) (can : CanSolicit s') : IsLiveActive s' n := by
-  have sendable : ¬ LinkEffect.Unsendable s' s'.now n := fun u => can ⟨u.source, u.untested⟩
+  have sendable : ¬ LinkEffect.Unsendable s' s'.now n := fun u => can u.source
   unfold IsLiveActive at live ⊢
   rw [now, retrans]
   rw [now] at sendable

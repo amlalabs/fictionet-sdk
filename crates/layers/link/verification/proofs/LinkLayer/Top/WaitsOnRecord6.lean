@@ -20,9 +20,9 @@ namespace LinkLayerTop
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- No IPv6 address of the host is assigned. -/
+/-- No unicast IPv6 address of the host is assigned. -/
 def NoneAssigned6 (link : lm.State) : Prop :=
-  ∀ own ∈ givenOwn link, own.state ≠ .Assigned
+  ∀ own ∈ givenOwn link, ¬ (own.state = .Assigned ∧ own.anycast = false)
 
 /-- The rules' state at a hop `a` that Link, with `places` for neighbours, still asks for at `now`. -/
 def WaitRecorded6 (places : Nat) (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) (now : Nat) : Prop :=
@@ -47,9 +47,9 @@ private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (kno
     NoneAssigned6 s ∨ WaitRecorded6 s.nd.cache.val.length q.nd (ip6Of address) t.val := by
   cases source : noSource s.nd with
   | true =>
-    refine .inl fun own given is => ?_
+    refine .inl fun own given ⟨is, uni⟩ => ?_
     have := (sourceIn_eq_zero inv.own_used).mp (of_decide_eq_true source) own given
-    simp [isAssigned, is] at this
+    simp [isAssigned, is, uni] at this
   | false =>
   refine .inr ?_
   rcases asks with ⟨some_, row, member, looks, rfl⟩ | none_ | none_
@@ -87,7 +87,7 @@ theorem _root_.LinkLayerForm.LinkClockRel.wait_recorded6 {target u : U64} (rel :
   have there := body.at_target
   have waits := ((asks.resolve_left (by omega)).waits late).resolve_left fun owed => owed.owed.ne' told
   exact (recorded there.inv early (body.not_cooling · past)
-    (waits.imp_right (.imp (·.source) (·.kept body.clock_le rfl rfl rfl fun _ => .inl)))).imp_right (⟨cs, there.runs, ·⟩)
+    (waits.imp_right (.imp (·.source) (fun none_ => none_.kept body.clock_le rfl rfl rfl (fun _ => .inl) none_.source none_.used)))).imp_right (⟨cs, there.runs, ·⟩)
 
 /-- Without IPv6 the host has no address. -/
 theorem _root_.LinkLayerForm.DisabledV6EthClockRel.none_assigned6 {target : U64}

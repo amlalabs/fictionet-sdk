@@ -41,10 +41,17 @@ theorem on_port {s timed : PLink} {now : U64} (from_ : Std.Array U8 6#usize)
   simp only [enabled, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ip, tick] at run
   have group : (if env.destination = nd.ALL_ROUTERS then do
       let k ← Slice.index_usize packet env.start
-      ok (decide (k = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION))
+      match k with
+      | 133#uscalar => ok true
+      | 135#uscalar => ok true
+      | 136#uscalar => ok true
+      | _ => ok false
     else ok false) = ok (decide (env.destination = nd.ALL_ROUTERS)) := by
-    split <;> rename_i eq <;> simp [eq, kind, Std.bind_ok]
-  rw [group, Std.bind_ok, Library.bind_ok_pair] at run
+    split <;> rename_i eq
+    · rw [kind, Std.bind_ok]; simp only [eq, decide_true]; unfold fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION; rfl
+    · simp [eq]
+  erw [group] at run
+  rw [Std.bind_ok, Library.bind_ok_pair] at run
   obtain ⟨heard, listens, run⟩ := Library.bind_ok_inv run
   have addressed : (heard || decide (env.destination = nd.ALL_ROUTERS)) = true := by
     rcases target with yes | groupAddr

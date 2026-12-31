@@ -251,7 +251,9 @@ private theorem places_own_place_work_cur (n : PNd) (addr : U128) :
 
 noncomputable def placesDueCostCur : Nat :=
   1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + (8 + 2 +
-    8 * (4 + 2 * fictionet_layer_link.Counted.nd.Nd.owned.cost + 2 * 8 +
+    8 * (5 + 2 * fictionet_layer_link.Counted.nd.Nd.owned.cost + 2 * 8 +
+      fictionet_layer_link.Counted.discovery.unsendable_wait.cost +
+      fictionet_layer_link.Counted.discovery.unsendable_base.cost +
       fictionet_layer_link.Counted.discovery.Link.ns_ready_at.cost +
       fictionet_layer_link.Counted.discovery.active_at.cost) + 2))
 

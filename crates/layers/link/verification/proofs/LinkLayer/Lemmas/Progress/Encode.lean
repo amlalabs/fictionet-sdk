@@ -200,7 +200,7 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : lm.State}
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   refine ⟨hready_eq.1, ?_⟩
-  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, sends, hlt⟩ | ⟨a, d, hrt, hlt⟩)
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hns_case⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -323,26 +323,44 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : lm.State}
         · exact hn_eq.1
         · exact hn_eq.1
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
-      rw [nsDueAt_sends (inv.awaitsTest_iff.not.mpr sends)] at hdb
-      have ht_le := hdue_bound _ hdb
-      have hsn : n.since.val ≤ q.nd.since a :=
-        haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)).1
-      have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
-          q.nd.since a + s.nd.retrans_ms.val := by
-        cases hl : n.ns_spaced_from with
-        | Never => simp [whenReady]
-        | At l =>
-          have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
-          simp only [whenReady]
+      rcases hns_case with ⟨sends, hlt⟩ | hlt
+      · rw [nsDueAt_sends (inv.awaitsTest_iff.not.mpr sends)] at hdb
+        have ht_le := hdue_bound _ hdb
+        have hsn : n.since.val ≤ q.nd.since a :=
+          haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)).1
+        have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
+            q.nd.since a + s.nd.retrans_ms.val := by
+          cases hl : n.ns_spaced_from with
+          | Never => simp [whenReady]
+          | At l =>
+            have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
+            simp only [whenReady]
+            omega
+        rw [hret_eq] at hlt
+        have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=
+          le_max_right _ _
+        have hmax2 : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val ≤
+            max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val)
+              q.nd.retransChangedAt :=
+          le_max_left _ _
+        omega
+      · have hlive := LinkLayerNdCore.live_of_want inv hn_mem hnz hwn
+        obtain ⟨hwait_eq, hbase_eq, hwr_le⟩ := inv.unsendable_facts hn_mem hnz hlive hwn
+        have h3 : maxMulticastSolicit = 3 := rfl
+        rw [h3, hret_eq, ← haeq, ← hbase_eq] at hlt
+        by_cases hwaits : awaitsTest s.nd
+        · rw [nsDueAt_awaits hwaits] at hdb
+          have hle_act : activeAt (unsendableTentativeAt s.nd.retrans_ms.val n) ≤
+              activeAt (unsendableBaseVal n + 3 * s.nd.retrans_ms.val) := by
+            unfold unsendableTentativeAt activeAt; rw [hwait_eq]; omega
+          have ht_le := hdue_bound _ (Nat.le_trans hdb hle_act)
           omega
-      rw [hret_eq] at hlt
-      have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=
-        le_max_right _ _
-      have hmax2 : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val ≤
-          max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val)
-            q.nd.retransChangedAt :=
-        le_max_left _ _
-      omega
+        · rw [nsDueAt_sends hwaits] at hdb
+          have hle_act : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) ≤
+              activeAt (unsendableBaseVal n + 3 * s.nd.retrans_ms.val) := by
+            unfold activeAt; omega
+          have ht_le := hdue_bound _ (Nat.le_trans hdb hle_act)
+          omega
   · -- Case 5: a default router, whose deadline bounds `due`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with

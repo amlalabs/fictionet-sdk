@@ -76,7 +76,7 @@ structure Ns (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (target : 
   owed : (target, act) ∈ q.nd.owedNs
   addressed : NsAddressed q.nd target act ip r
   spacing : NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t])
-  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none (.ns target) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd with
@@ -128,7 +128,7 @@ structure Rs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (opts : Li
     (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras)
   dst_eq : ip.dst = allRouters
-  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none .rs opts ip icmp r w
   missed : missedAt c q.nd t m
   next : q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 

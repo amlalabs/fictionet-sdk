@@ -18,7 +18,7 @@ theorem wake_by_full6_release
     {c₀ : _root_.Link.Calls.Config} {s : lm.State} {clock : U64} {log : List LinkConfigEv}
     {crossed : LinkCrossed} {cs : LinkConfigState} {config : fictionet_layer_link.memory.Config}
     (rel : LinkClockRelBody c₀ s clock log crossed cs)
-    (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
+    (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assignedUnicast a = true)
     (asks : ∀ b, AsksFirst cs.state.nd b)
     {places : Nat} {hop : U128} (nonzero : hop ≠ 0#u128) {from_ t : Nat} (clock_le : clock.val ≤ from_)
     (time : from_ < t)

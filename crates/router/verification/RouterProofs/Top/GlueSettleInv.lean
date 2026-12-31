@@ -74,6 +74,12 @@ structure ExtraSettleInv (s : PLink) : Prop where
     (n.ns_spaced_from = .Never → s.due.val = 0) ∧
     (∀ f, n.ns_spaced_from = .At f →
       s.due.val ≤ min (f.val + s.nd.retrans_ms.val) (U64.max - 1))
+  due_le_ns_tentative :
+    nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128 →
+    nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok true →
+    ∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n →
+    n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+    s.due.val ≤ LinkLayerState.activeAt (LinkLayerState.unsendableTentativeAt s.nd.retrans_ms.val n)
   arp_sent_want : ∀ j < 8, ∀ n, s.neighbours.val[j]? = some n →
     LinkEffect.isPending n.kept → 0 < n.sent.val → n.want = .Yes
   arp_due_le_pending : s.addresses_len ≠ 0#usize →
@@ -166,6 +172,13 @@ theorem extraSettleInv_copy {s s' : PLink} (h : ExtraSettleInv s)
         fun f hf => ?_⟩
       rw [h9]
       exact Nat.le_trans h13 (hat f hf)
+    due_le_ns_tentative := by
+      intro hasrc htent j hj n hget hne hw
+      rw [places_assigned_source_congr h7 h8] at hasrc
+      rw [places_has_tentative_congr h7 h8] at htent
+      rw [h6] at hget
+      rw [h9]
+      exact Nat.le_trans h13 (h.due_le_ns_tentative hasrc htent j hj n hget hne hw)
     arp_sent_want := h4 ▸ h.arp_sent_want
     arp_due_le_pending := by
       intro haddr j hj n hget hpend hwant
@@ -197,6 +210,13 @@ structure NdTimersQuiet (ms : Nat) (s : PLink) : Prop where
     nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128 →
     nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok false →
     discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now = ok false
+  cache_unsendable_tentative_quiet : ∀ (now : U64), now.val = ms →
+    ∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n →
+    n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+    nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128 →
+    nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok true →
+    discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now = ok false ∨
+      ms < LinkLayerState.unsendableBaseVal n + LinkLayerState.unsendableWaitVal s.nd.retrans_ms.val
 
 /-- `NdTimersQuiet` depends only on `s.nd`. -/
 theorem ndTimersQuiet_of_nd_eq {ms : Nat} {s s' : PLink}
@@ -209,6 +229,13 @@ theorem ndTimersQuiet_of_nd_eq {ms : Nat} {s s' : PLink}
       unfold discovery.Link.ns_ready
       rw [hretrans]
       exact hq.cache_unsendable_quiet now hnow j hj n (hnd ▸ hget) hne hw
+        (hnd ▸ hasrc) (hnd ▸ htent)
+    cache_unsendable_tentative_quiet := by
+      intro now hnow j hj n hget hne hw hasrc htent
+      have hretrans : s'.nd.retrans_ms = s.nd.retrans_ms := congrArg nd.Nd.retrans_ms hnd
+      unfold discovery.Link.ns_ready
+      rw [hretrans]
+      exact hq.cache_unsendable_tentative_quiet now hnow j hj n (hnd ▸ hget) hne hw
         (hnd ▸ hasrc) (hnd ▸ htent) }
 
 /-! ## 2. Arithmetic and lookup helpers -/
@@ -373,7 +400,7 @@ theorem places_assigned_source_append_tentative {n1 n2 : PNd} {o : nd.Own}
         (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have hnot2 : ¬ at1 < Slice.len sl2 := by scalar_tac
       rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_left hlt2, ho2, Std.bind_ok, ho2_eq, htent,
-        Std.bind_ok, ite_eq_right (by decide), hat1, Std.bind_ok,
+        Std.bind_ok, Bool.false_and, ite_eq_right (by decide), hat1, Std.bind_ok,
         nd.Nd.assigned_source_loop.eq_1, ite_eq_right hnot2,
         nd.Nd.assigned_source_loop.eq_1, ite_eq_right hnot1]
     | succ k ih =>
@@ -396,9 +423,16 @@ theorem places_assigned_source_append_tentative {n1 n2 : PNd} {o : nd.Own}
         (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_left hlt2, ho2, Std.bind_ok, hoeq,
         nd.Nd.assigned_source_loop.eq_1, ite_eq_left hlt1, ho1, Std.bind_ok]
-      cases o1.state <;> simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hat1]
-      · exact ih at1 (by scalar_tac) (by scalar_tac)
-      · exact ih at1 (by scalar_tac) (by scalar_tac)
+      cases o1.state with
+      | Assigned =>
+        cases o1.anycast with
+        | false => simp only [Std.bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
+        | true =>
+          simp only [Std.bind_ok, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hat1]
+          exact ih at1 (by scalar_tac) (by scalar_tac)
+      | Tentative | Duplicate =>
+        simp only [Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1]
+        exact ih at1 (by scalar_tac) (by scalar_tac)
   exact hloop n1.own_len.val 0#usize (by scalar_tac) (by scalar_tac)
 
 /-- Appending a `Tentative` entry makes `nd::Nd::has_tentative` return `ok true`. -/
@@ -606,6 +640,7 @@ theorem places_link_new_extra_inv (arenas : Effect.Interface.PlacesArenas) (medi
       due_le_dad := fun j hj => by rw [hfields.ndEq, hw.ownLenEq] at hj; exact absurd hj (by scalar_tac)
       due_le_cache := fun j hj n hget hne => absurd (hcache0 j hj n hget) hne
       due_le_ns := fun _ j hj n hget hne => absurd (hcache0 j hj n hget) hne
+      due_le_ns_tentative := fun _ _ j hj n hget hne => absurd (hcache0 j hj n hget) hne
       arp_sent_want := by
         intro j hj n hget hpend
         rw [hnbVal, List.getElem?_replicate] at hget

@@ -160,7 +160,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         owedNa_inv := fun s' hs' => by
           obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := si.owedNa_inv s' hs'
           exact ⟨Nat.le_trans h1 hle, by rw [hass']; exact h2, h3, h4, h5, h6, h7, h8⟩
-        routers_dom := si.routers_dom, places_agree := si.places_agree }
+        routers_dom := si.routers_dom, places_agree := si.places_agree, unsendable := si.unsendable }
   refine ⟨.dadNs next_t a opts ip icmp r w, q', hstep, rfl, ⟨rfl, rfl⟩,
     fun e he t' ht => by
       simp only [List.mem_singleton] at he; subst he

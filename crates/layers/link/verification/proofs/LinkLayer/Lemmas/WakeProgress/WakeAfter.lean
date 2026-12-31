@@ -119,7 +119,9 @@ theorem next_due_ahead {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_
         simp_all [cacheDeadline, activeAt, LiveRowQuiet]; omega
   · rw [value]
     by_cases waits : awaitsTest s.nd
-    · rw [nsDueAt, ite_eq_left waits]
+    · have := rows.solicitations_tentative waits n member used wants
+      rw [nsDueAt_awaits waits]
+      unfold unsendableTentativeAt activeAt
       omega
     · have := rows.solicitations waits n member used wants
       rw [nsDueAt_sends waits]

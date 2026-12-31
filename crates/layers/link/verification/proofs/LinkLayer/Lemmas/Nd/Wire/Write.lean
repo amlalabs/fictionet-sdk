@@ -283,18 +283,20 @@ theorem ndwire_write_spec
     rw [h6]
     exact .upper true
 
-/-- Full Ethernet + IPv6 + ND framing: `write_header` followed by `ndwire.write` on a buffer
-of length `14 + packet_len msg` produces bytes satisfying `Link.Nd.EncodesInEthernet`. -/
-theorem ndwire_write_eth_spec
+/-- Full Ethernet + IPv6 + ND framing for an arbitrary well-formed sender `snd` whose MAC
+is `c.station.recog.station`. -/
+private theorem ndwire_write_eth_spec_of
     {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
+    (inv : StateInv c s q) (snd : _root_.Link.Nd.Sender)
+    (hwf : snd.WellFormedUpTo c.deviceMtu) (hmac_s : snd.mac = c.station.recog.station)
+    (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
     (data : Std.Array U8 6#usize)
     (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
     (hlen : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg)
     (hmcast_to : _root_.Link.Nd.isMulticast (ip6Of msg.destination) = true →
       macOf msg.to = _root_.Link.Nd.multicastMac (ip6Of msg.destination))
     (hk_opt : msg.option = .Target → (LinkNdEmitRfc.kindOf msg.header) = .neighborAdvertisement)
-    (hspec_ok : WritePreconditions msg data (q.nd.sender c) cause) :
+    (hspec_ok : WritePreconditions msg data snd cause) :
     let ip : _root_.Link.Nd.IpFields :=
       ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
     ∃ (out' : Slice U8) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request),
@@ -309,13 +311,11 @@ theorem ndwire_write_eth_spec
       r.dst = macOf msg.to ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
-      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu snd cause (LinkNdEmitRfc.bodyOf msg.header)
         (optRawList msg data) ip icmp r (out'.val.map _root_.Link.ofWire) := by
   intro ip
-  have hwf := sender_wellFormed inv
-  have hmac : s.address.val.map _root_.Link.ofWire = (q.nd.sender c).mac.toList := by
-    change s.address.val.map _root_.Link.ofWire = c.station.recog.station.toList
-    rw [inv.station_mac, macOf_toList]
+  have hmac : s.address.val.map _root_.Link.ofWire = snd.mac.toList := by
+    rw [hmac_s, inv.station_mac, macOf_toList]
   have hfl_ge8 : 8 ≤ (LinkNdEmitRfc.kindOf msg.header).fixedLen := by
     cases msg.header <;> simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]
   have hfl_le40 : (LinkNdEmitRfc.kindOf msg.header).fixedLen ≤ 40 := by
@@ -330,7 +330,7 @@ theorem ndwire_write_eth_spec
   have hsl_len : sl.val.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
     rw [hslv, List.length_drop, hout1_len, hlen]; simp [LinkEffect.header_eq]; omega
   obtain ⟨sl1, W, hsl1, hsl1_len, hWlen, henc, hpm⟩ :=
-    ndwire_write_spec msg data sl (q.nd.sender c) cause hwf (fun kind => hdata kind ▸ hmac) hk_opt hsl_len hspec_ok
+    ndwire_write_spec msg data sl snd cause hwf (fun kind => hdata kind ▸ hmac) hk_opt hsl_len hspec_ok
   let out' := back sl1
   have hout'v : out'.val = msg.to.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val ++ sl1.val := by
     rw [hback sl1]
@@ -368,7 +368,7 @@ theorem ndwire_write_eth_spec
         (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) := hidx
     rw [hout1, Std.bind_ok, hidx', bind_pair_ok, hsl1, Std.bind_ok]
   refine ⟨out', W.map _root_.Link.ofWire, r, hrun, hout'_len, rfl, rfl, rfl, ?_⟩
-  refine ⟨henc, rfl, ⟨⟨pkt, rfl⟩, rfl, fun hm => hmcast_to hm⟩, ?_, pkt, rfl, hpm, Or.inl rfl⟩
+  refine ⟨henc, hmac_s.symm, ⟨⟨pkt, rfl⟩, rfl, fun hm => hmcast_to hm⟩, ?_, pkt, rfl, hpm, Or.inl rfl⟩
   -- `Eth.Encodes r (out'.val.map Link.ofWire)` with zero padding (frame length ≥ 62 ≥ 60)
   have hhdr : _root_.Link.Eth.header r =
       (msg.to.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val).map _root_.Link.ofWire := by
@@ -401,6 +401,85 @@ theorem ndwire_write_eth_spec
       ↓reduceIte, List.length_nil]
     exact ⟨by omega, by simp⟩
 
+/-- Full Ethernet + IPv6 + ND framing: `write_header` followed by `ndwire.write` on a buffer
+of length `14 + packet_len msg` produces bytes satisfying `Link.Nd.EncodesInEthernet`. -/
+theorem ndwire_write_eth_spec
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
+    (data : Std.Array U8 6#usize)
+    (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
+    (hlen : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg)
+    (hmcast_to : _root_.Link.Nd.isMulticast (ip6Of msg.destination) = true →
+      macOf msg.to = _root_.Link.Nd.multicastMac (ip6Of msg.destination))
+    (hk_opt : msg.option = .Target → (LinkNdEmitRfc.kindOf msg.header) = .neighborAdvertisement)
+    (hspec_ok : WritePreconditions msg data (q.nd.sender c) cause) :
+    let ip : _root_.Link.Nd.IpFields :=
+      ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
+    ∃ (out' : Slice U8) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request),
+      (do
+        let out1 ← write_header out msg.to s.address IPV6
+        let (sl, back) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER }
+        let sl1 ← ndwire.write msg data sl
+        ok (back sl1)) = ok out' ∧
+      out'.val.length = out.val.length ∧
+      r.dst = macOf msg.to ∧
+      r.src = c.station.recog.station ∧
+      r.tag = none ∧
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
+        (optRawList msg data) ip icmp r (out'.val.map _root_.Link.ofWire) :=
+  ndwire_write_eth_spec_of inv (q.nd.sender c) (sender_wellFormed inv) rfl msg out cause data hdata hlen hmcast_to hk_opt hspec_ok
+
+/-- Decomposed form of `ndwire_write_eth_spec_of`. -/
+private theorem ndwire_write_eth_parts_of
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (snd : _root_.Link.Nd.Sender)
+    (hwf : snd.WellFormedUpTo c.deviceMtu) (hmac_s : snd.mac = c.station.recog.station)
+    (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
+    (data : Std.Array U8 6#usize)
+    (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
+    (hlen : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg)
+    (hmcast_to : _root_.Link.Nd.isMulticast (ip6Of msg.destination) = true →
+      macOf msg.to = _root_.Link.Nd.multicastMac (ip6Of msg.destination))
+    (hk_opt : msg.option = .Target →
+      (LinkNdEmitRfc.kindOf msg.header) = .neighborAdvertisement)
+    (hspec_ok : WritePreconditions msg data snd cause) :
+    let ip : _root_.Link.Nd.IpFields :=
+      ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
+    ∃ (out1 sl : Slice U8) (back : Slice U8 → Slice U8) (sl1 : Slice U8)
+      (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request),
+      write_header out msg.to s.address IPV6 = ok out1 ∧
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) ∧
+      ndwire.write msg data sl = ok sl1 ∧
+      (back sl1).val.length = out.val.length ∧
+      r.dst = macOf msg.to ∧
+      r.src = c.station.recog.station ∧
+      r.tag = none ∧
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu snd cause (LinkNdEmitRfc.bodyOf msg.header)
+        (optRawList msg data) ip icmp r ((back sl1).val.map _root_.Link.ofWire) := by
+  intro ip
+  obtain ⟨out', icmp, r, hrun, hout'_len, hrdst, hrsrc, hrtag, henc⟩ :=
+    ndwire_write_eth_spec_of inv snd hwf hmac_s msg out cause data hdata hlen hmcast_to hk_opt hspec_ok
+  obtain ⟨out1, hout1, hout1v, hout1_len⟩ := write_header_spec out msg.to s.address IPV6
+    (by simp only [Slice.length]; omega)
+  obtain ⟨⟨sl, back⟩, hidx, hslv, hsl_len, hback⟩ := LinkStationSend.ok_of_spec
+    (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
+      { start := HEADER } out1 (by simp [Slice.length, hout1_len, LinkEffect.header_eq]; omega))
+  have hidx' : core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) := hidx
+  have hsl_val_len : sl.val.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
+    have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
+    simp only [Slice.length] at hout1_len
+    rw [hslv, List.length_drop, hout1_len, h14]; omega
+  obtain ⟨sl1, W, hsl1, -, -, -, -⟩ :=
+    ndwire_write_spec msg data sl snd cause hwf
+      (fun kind => by rw [hdata kind, hmac_s, inv.station_mac, macOf_toList]) hk_opt hsl_val_len hspec_ok
+  rw [hout1, Std.bind_ok, hidx', bind_pair_ok, hsl1, Std.bind_ok, ok.injEq] at hrun
+  subst hrun
+  exact ⟨out1, sl, back, sl1, icmp, r, hout1, hidx', hsl1, hout'_len, hrdst, hrsrc, hrtag, henc⟩
+
 /-- Decomposed form of `ndwire_write_eth_spec`: exposes the intermediate `write_header`,
 `index_mut`, and `ndwire.write` steps directly. -/
 theorem ndwire_write_eth_parts
@@ -427,27 +506,36 @@ theorem ndwire_write_eth_parts
       r.src = c.station.recog.station ∧
       r.tag = none ∧
       _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
-        (optRawList msg data) ip icmp r ((back sl1).val.map _root_.Link.ofWire) := by
-  intro ip
-  obtain ⟨out', icmp, r, hrun, hout'_len, hrdst, hrsrc, hrtag, henc⟩ :=
-    ndwire_write_eth_spec inv msg out cause data hdata hlen hmcast_to hk_opt hspec_ok
-  obtain ⟨out1, hout1, hout1v, hout1_len⟩ := write_header_spec out msg.to s.address IPV6
-    (by simp only [Slice.length]; omega)
-  obtain ⟨⟨sl, back⟩, hidx, hslv, hsl_len, hback⟩ := LinkStationSend.ok_of_spec
-    (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-      { start := HEADER } out1 (by simp [Slice.length, hout1_len, LinkEffect.header_eq]; omega))
-  have hidx' : core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) := hidx
-  have hsl_val_len : sl.val.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
-    have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
-    simp only [Slice.length] at hout1_len
-    rw [hslv, List.length_drop, hout1_len, h14]; omega
-  obtain ⟨sl1, W, hsl1, -, -, -, -⟩ :=
-    ndwire_write_spec msg data sl (q.nd.sender c) cause (sender_wellFormed inv)
-      (fun kind => by rw [hdata kind, ← macOf_toList, ← inv.station_mac]; rfl) hk_opt hsl_val_len hspec_ok
-  rw [hout1, Std.bind_ok, hidx', bind_pair_ok, hsl1, Std.bind_ok, ok.injEq] at hrun
-  subst hrun
-  exact ⟨out1, sl, back, sl1, icmp, r, hout1, hidx', hsl1, hout'_len, hrdst, hrsrc, hrtag, henc⟩
+        (optRawList msg data) ip icmp r ((back sl1).val.map _root_.Link.ofWire) :=
+  ndwire_write_eth_parts_of inv (q.nd.sender c) (sender_wellFormed inv) rfl msg out cause data hdata hlen hmcast_to hk_opt hspec_ok
+
+/-- Solicitation variant of `ndwire_write_eth_parts`, targeting `q.nd.solicitationSender c`. -/
+theorem ndwire_write_eth_parts_solicitation
+    {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (msg : ndwire.NdOut) (out : Slice U8) (cause : _root_.Link.Nd.Cause)
+    (data : Std.Array U8 6#usize)
+    (hdata : msg.option = .Source ∨ msg.option = .Target → data = s.address)
+    (hlen : out.val.length = 14 + 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg)
+    (hmcast_to : _root_.Link.Nd.isMulticast (ip6Of msg.destination) = true →
+      macOf msg.to = _root_.Link.Nd.multicastMac (ip6Of msg.destination))
+    (hk_opt : msg.option = .Target →
+      (LinkNdEmitRfc.kindOf msg.header) = .neighborAdvertisement)
+    (hspec_ok : WritePreconditions msg data (q.nd.solicitationSender c) cause) :
+    let ip : _root_.Link.Nd.IpFields :=
+      ⟨ip6Of msg.source, ip6Of msg.destination, 255, [], 0, none⟩
+    ∃ (out1 sl : Slice U8) (back : Slice U8 → Slice U8) (sl1 : Slice U8)
+      (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request),
+      write_header out msg.to s.address IPV6 = ok out1 ∧
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) ∧
+      ndwire.write msg data sl = ok sl1 ∧
+      (back sl1).val.length = out.val.length ∧
+      r.dst = macOf msg.to ∧
+      r.src = c.station.recog.station ∧
+      r.tag = none ∧
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) cause (LinkNdEmitRfc.bodyOf msg.header)
+        (optRawList msg data) ip icmp r ((back sl1).val.map _root_.Link.ofWire) :=
+  ndwire_write_eth_parts_of inv (q.nd.solicitationSender c) (solicitationSender_wellFormed inv) rfl msg out cause data hdata hlen hmcast_to hk_opt hspec_ok
 
 /-! ## Part 2: Emitting a queued ND NA (`Owed.Nd`) -/
 
@@ -526,13 +614,13 @@ theorem ns_ready_at_spec (s : lm.State) (ns_spaced_from : When) :
 theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {src : U128}
     (hsrc : nd.Nd.assigned_source lm.mem s.nd = ok src) :
-    (src ≠ 0#u128 → q.nd.assigned (ip6Of src) = true) ∧
-    (src = 0#u128 → ∀ a, q.nd.assigned a = false) := by
+    (src ≠ 0#u128 → q.nd.assignedUnicast (ip6Of src) = true) ∧
+    (src = 0#u128 → ∀ a, q.nd.assignedUnicast a = false) := by
   obtain ⟨src', hsrc', hspec⟩ := LinkLayerNdCore.assigned_source_first s.nd inv.own_len_le
   rw [hsrc] at hsrc'; rw [ok.injEq] at hsrc'; subst hsrc'
   constructor
   · intro hne
-    rcases hspec with ⟨i, hi, o, ho, hst, haddr⟩ | ⟨h0, -⟩
+    rcases hspec with ⟨i, hi, o, ho, hst, huni, haddr⟩ | ⟨h0, -⟩
     · have hmem : o ∈ s.nd.own.val.take s.nd.own_len.val := by
         have hlen4 : s.nd.own.val.length = 4 := s.nd.own.property
         have hlt : i < (s.nd.own.val.take s.nd.own_len.val).length := by
@@ -543,28 +631,29 @@ theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : lm.Stat
           have h1 := List.getElem?_eq_getElem hi4
           rw [ho] at h1; exact (Option.some.inj h1).symm
         rw [← hget]; exact List.getElem_mem hlt
-      simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap]
+      simp only [_root_.Link.Calls.NdState.assignedUnicast, inv.own_eq, List.any_eq_true, List.mem_filterMap]
       refine ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,
-        ⟨o, hmem, by simp [hst]⟩, by simp [haddr]⟩
+        ⟨o, hmem, by simp [hst]⟩, by simp [haddr, huni]⟩
     · exact absurd h0 hne
   · intro h0 a
-    rcases hspec with ⟨i, hi, o, ho, hst, haddr⟩ | ⟨-, hnone⟩
+    rcases hspec with ⟨i, hi, o, ho, hst, huni, haddr⟩ | ⟨-, hnone⟩
     · exfalso
       have := (inv.own_nonzero i hi o ho).1
       exact this (haddr.trans h0)
-    · cases ha : q.nd.assigned a
+    · cases ha : q.nd.assignedUnicast a
       · rfl
       · exfalso
-        simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap] at ha
+        simp only [_root_.Link.Calls.NdState.assignedUnicast, inv.own_eq, List.any_eq_true, List.mem_filterMap] at ha
         obtain ⟨x, ⟨o, ho, hfm⟩, hx⟩ := ha
         cases hst : o.state <;> simp only [hst, Option.some.injEq, reduceCtorEq] at hfm
         · subst hfm; simp at hx
         · subst hfm
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hx
           obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ho
           have hlen4 : s.nd.own.val.length = 4 := s.nd.own.property
           rw [List.length_take, hlen4] at hi
           have hi_lt : i < s.nd.own_len.val := by have := inv.own_len_le; omega
-          rw [List.getElem_take] at hst
-          exact hnone i hi_lt _ (List.getElem?_eq_getElem (by omega)) hst
+          rw [List.getElem_take] at hst hx
+          exact hnone i hi_lt _ (List.getElem?_eq_getElem (by omega)) ⟨hst, hx.1.2⟩
 
 end LinkLayerNdWire

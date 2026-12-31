@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.NsLate
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
+import LinkLayer.Lemmas.Nd.Wire.Write
 
 /-! # Nothing overdue the time after a "later" at the link's time
 
@@ -27,6 +28,7 @@ theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : lm.St
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late : q.nd.deferrals s.now.val = some false → ¬ q.nd.AwaitsTest →
       ∀ p ∈ q.nd.owedNs, s.now.val < nsDue q.nd p.1 + slack)
+    (hnoa : q.nd.deferrals s.now.val = some false → ¬ ∃ a, q.nd.assignedUnicast a = true)
     (hdef : (q.nd.deferrals s.now.val).isSome)
     (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length) :
     ¬ q.nd.Overdue { c with timerSlack := slack } (s.now.val + 1) := by
@@ -35,7 +37,7 @@ theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : lm.St
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hdef
   have hb' : q.nd.deferrals (s.now.val + 1 - 1) = some b := by simpa using hb
-  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, sends, hlt, hmv⟩ | ⟨sol, hsol, hany, hready, hlt, hmv⟩ | ⟨a, d, hrt, hlt⟩⟩
+  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hns_case⟩ | ⟨sol, hsol, hany, hready, hlt, hmv⟩ | ⟨a, d, hrt, hlt⟩⟩
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -121,14 +123,63 @@ theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : lm.St
         · have hlt_r := hc_ip (Or.inr hnr) hwn
           rw [← haeq, ← n_cf.since_eq hlive hwn, hret_eq] at hlt; omega
   · -- Case 3: owedNs, moved when an address was assigned at the "later",
-    -- else due no earlier than the link's time (`NsLate`)
-    cases b with
-    | true => exact hmv ⟨true, hb', by omega, rfl⟩
-    | false =>
-      have hdue := late hb sends (a, act) hmem
-      unfold LinkLayerProgress.nsDue at hdue
-      dsimp only at hdue hlt
-      omega
+    -- else due no earlier than the link's time (`NsLate` or three-`RetransTimer` bound)
+    rcases hns_case with ⟨sends, hlt, hmv⟩ | ⟨hlt, hmv⟩
+    · cases b with
+      | true => exact hmv ⟨true, hb', by omega, rfl⟩
+      | false =>
+        have hdue := late hb sends (a, act) hmem
+        unfold LinkLayerProgress.nsDue at hdue
+        dsimp only at hdue hlt
+        omega
+    · cases b with
+      | true => exact hmv ⟨true, hb', by omega, rfl⟩
+      | false =>
+        have hmem_f := inv.owedNs_perm.mem_iff.mp hmem
+        rw [List.mem_filterMap] at hmem_f
+        obtain ⟨n, hn_mem, hn_eq⟩ := hmem_f
+        by_cases hnz : n.address = 0#u128
+        · simp [hnz] at hn_eq
+        · have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
+          simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hn_eq
+          have hwn : n.want_ns ≠ .Nothing := fun h => by rw [h] at hn_eq; cases hn_eq
+          have haeq : ip6Of n.address = a := by
+            cases h : n.want_ns <;> rw [h] at hn_eq <;> simp [readSolicit] at hn_eq
+            · exact hn_eq.1
+            · exact hn_eq.1
+          have hlive := live_of_want inv hn_mem hnz hwn
+          obtain ⟨hwait_eq, hbase_eq, hwr_le⟩ := inv.unsendable_facts hn_mem hnz hlive hwn
+          have h3 : maxMulticastSolicit = 3 := rfl
+          dsimp only at hlt; rw [h3, hret_eq, ← haeq, ← hbase_eq] at hlt
+          by_cases hwaits : q.nd.AwaitsTest
+          · have hlt_t := settled.unready_tentative inv room (inv.awaitsTest_iff.mpr hwaits) hn_mem hnz hwn
+            rw [hwait_eq] at hlt_t
+            omega
+          · have hsrc_eq := assigned_source_eq s.nd inv.own_len_le
+            have hsrc0 : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 := by
+              by_contra hne
+              exact hnoa hb ⟨_, (LinkLayerNdWire.assigned_source_iff_assigned inv hsrc_eq).1 hne⟩
+            have hlate := (spaced_iff hnz hwn).mpr
+              (settled.unready inv room (hsrc0 ▸ hsrc_eq) (inv.awaitsTest_iff.not.mpr hwaits) hn_mem hnz)
+            have hlt_w : s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val := by
+              cases hsp : n.ns_spaced_from with
+              | Never => simp [hsp] at hlate
+              | At t0 =>
+                simp only [hsp] at hlate
+                by_cases hpos : 0 < n.sent.val
+                · obtain ⟨t1, ht1, hlast⟩ := (inv.cache_unsendable n hn_mem hnz hlive).sent_pos_spaced hpos
+                  rw [hsp] at ht1; obtain rfl := When.At.inj ht1
+                  rw [hlast] at hlt
+                  simp only [Option.getD_some] at hlt
+                  simp only [whenReady]
+                  omega
+                · have hbase_s : unsendableBaseVal n = n.since.val := by
+                    unfold unsendableBaseVal; simp [hpos]
+                  have hll := inv.cache_spaced_le_since n hn_mem hnz t0 hsp
+                  rw [hbase_s] at hlt
+                  simp only [whenReady]
+                  omega
+            omega
   · -- Case 4: an owed advertisement, moved by the "later" at the link's time
     exact hmv ⟨b, hb', by omega, trivial⟩
   · -- Case 5: a default router, alive at `s.now`
@@ -147,10 +198,12 @@ theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : lm.St
 theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late : NsLate s q)
+    (hnoa : q.nd.deferrals s.now.val = some false → ¬ ∃ a, q.nd.assignedUnicast a = true)
     (hdef : (q.nd.deferrals s.now.val).isSome)
     (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < s.owed_up.val.length) :
     ¬ q.nd.Overdue c (s.now.val + 1) :=
   not_overdue_next_of_held_under (slack := c.timerSlack) inv
-    (fun none_ sends p owed => by have := late none_ sends p owed; have := inv.timerSlack_eq; omega) hdef settled room
+    (fun none_ sends p owed => by have := late none_ sends p owed; have := inv.timerSlack_eq; omega)
+    hnoa hdef settled room
 
 end LinkLayerWakeProgress

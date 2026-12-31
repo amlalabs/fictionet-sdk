@@ -131,7 +131,7 @@ inductive TestsStep (now : U64) (a b : lm.State) : Prop
   | tells (step : TellsNone a b)
   | written {i : Nat} {own new : nd.Own} (kept : StepKept a b) (keeps : LinkRecord.Keeps [.ndOwn, .due] a b)
       (read : a.nd.own.val[i]? = some own) (write : b.nd.own.val = a.nd.own.val.set i new) (state : new.state = own.state)
-      (named : new.address = own.address)
+      (named : new.address = own.address) (anycast : new.anycast = own.anycast)
       (waits : (own.state = .Tentative → own.dad.sent.val = 1 → callClock now a < own.last.val + a.nd.retrans_ms.val) →
         new.state = .Tentative → new.dad.sent.val = 1 → callClock now a < new.last.val + a.nd.retrans_ms.val)
 
@@ -161,7 +161,7 @@ theorem tests_step (rests : TestsRest now owed a) (reached : min now.val (U64.ma
     | dad run =>
       obtain ⟨_, _, _, _, _, index, _, rfl⟩ := LinkLayerNdWire.emit_dad_own_update run
       obtain ⟨_, read, write⟩ := array_index_mut_bounds _ _ _ _ index
-      refine .written kept (by frame_same) read (write _) rfl rfl fun _ _ _ => ?_
+      refine .written kept (by frame_same) read (write _) rfl rfl rfl fun _ _ _ => ?_
       have := rests.ready.retrans
       unfold callClock
       dsimp only
@@ -174,13 +174,13 @@ theorem tests_step (rests : TestsRest now owed a) (reached : min now.val (U64.ma
   | popOwed run => exact .tells (.of_keeps (pop_owed_step_kept run) (pop_owed_keeps_parts lm.mem run))
   | dadRefused run =>
     obtain ⟨_, _, read, write, keeps⟩ := dad_refused_row run
-    exact .written (dad_refused_step_kept run) keeps read write rfl rfl id
+    exact .written (dad_refused_step_kept run) keeps read write rfl rfl rfl id
 
 theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
     (step : QuietStep a b) : TestsRest now owed b := by
   cases rests.tests_step reached step with
   | tells step => exact rests.step step
-  | written kept keeps read write _ _ waits => exact rests.own_written kept keeps read write waits
+  | written kept keeps read write _ _ _ waits => exact rests.own_written kept keeps read write waits
 
 /-- The lookups of ARP report only that a station is unreachable. -/
 theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_due_arp lm.mem a t = ok b) :

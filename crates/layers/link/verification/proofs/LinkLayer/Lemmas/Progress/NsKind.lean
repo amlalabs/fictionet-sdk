@@ -19,72 +19,125 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
-def NsKind (n : _root_.Link.Calls.NdState) : Prop :=
-  ∀ a act, (a, act) ∈ n.owedNs →
+/-- Owed solicitations match their entry's state, and every un-owed INCOMPLETE or PROBE entry has
+its timer no later than its three-`RetransTimer` base. -/
+structure NsKind (n : _root_.Link.Calls.NdState) : Prop where
+  kind : ∀ a act, (a, act) ∈ n.owedNs →
     (act = .multicastNs ∧ (n.cache a).any (·.reach == .incomplete)) ∨
     (act = .unicastNs ∧ (n.cache a).any (·.reach == .probe))
+  unsendable : ∀ a en, n.cache a = some en → (en.reach = .incomplete ∨ en.reach = .probe) →
+    (a, .multicastNs) ∉ n.owedNs → (a, .unicastNs) ∉ n.owedNs →
+    n.since a ≤ n.unsendableBase a
 
-/-- The frame: fewer owed solicitations over the same cache. -/
-theorem NsKind.sub {n n' : _root_.Link.Calls.NdState} (h : NsKind n)
-    (ho : ∀ p ∈ n'.owedNs, p ∈ n.owedNs) (hc : n'.cache = n.cache) : NsKind n' := by
-  intro a act hp
-  rw [hc]
-  exact h a act (ho _ hp)
-
+/-- The frame: same owed solicitations, cache, timer, and base fields. -/
 theorem NsKind.frame {n n' : _root_.Link.Calls.NdState} (h : NsKind n)
-    (ho : n'.owedNs = n.owedNs) (hc : n'.cache = n.cache) : NsKind n' :=
-  h.sub (fun _ hp => ho ▸ hp) hc
+    (ho : n'.owedNs = n.owedNs) (hc : n'.cache = n.cache)
+    (hs : n'.since = n.since := by rfl) (he : n'.entered = n.entered := by rfl)
+    (hse : n'.sent = n.sent := by rfl) (ht : n'.nsTimes = n.nsTimes := by rfl) : NsKind n' where
+  kind a act hp := by rw [hc]; exact h.kind a act (ho ▸ hp)
+  unsendable a en hca hr hnm hnu := by
+    rw [hc] at hca; rw [ho] at hnm hnu
+    have hbase : n'.unsendableBase a = n.unsendableBase a := by
+      unfold _root_.Link.Calls.NdState.unsendableBase; rw [hse, ht, he]
+    rw [hs, hbase]
+    exact h.unsendable a en hca hr hnm hnu
 
-theorem nsKind_nil {n : _root_.Link.Calls.NdState} (h : n.owedNs = []) : NsKind n := by
-  intro a act hp
-  rw [h] at hp
-  cases hp
+theorem nsKind_init {n : _root_.Link.Calls.NdState} (h : n.owedNs = [])
+    (hc : ∀ a, n.cache a = none) : NsKind n where
+  kind a act hp := by rw [h] at hp; cases hp
+  unsendable a en hca := by rw [hc] at hca; cases hca
 
 /-! ## The changes to the Neighbor Discovery state -/
 
 theorem nsKind_setEntry {n : _root_.Link.Calls.NdState} (h : NsKind n) (t : Nat) (a : Ip6)
-    (e : Option Entry) (cf : Bool) : NsKind (n.setEntry t a e cf) := by
-  intro b act hp
-  dsimp only [_root_.Link.Calls.NdState.setEntry] at hp ⊢
-  rw [List.mem_filter] at hp
-  obtain ⟨hp, hk⟩ := hp
-  by_cases hb : b = a
-  · subst hb
-    simp only [↓reduceIte] at hk ⊢
-    cases act <;> simp_all
-  · simp only [hb, ↓reduceIte]
-    exact h b act hp
+    (e : Option Entry) (cf : Bool)
+    (hcf : cf = true → e.any (·.reach == .reachable) = true := by intro h; cases h) :
+    NsKind (n.setEntry t a e cf) where
+  kind b act hp := by
+    dsimp only [_root_.Link.Calls.NdState.setEntry] at hp ⊢
+    rw [List.mem_filter] at hp
+    obtain ⟨hp, hk⟩ := hp
+    by_cases hb : b = a
+    · subst hb
+      simp only [↓reduceIte] at hk ⊢
+      cases act <;> simp_all
+    · simp only [hb, ↓reduceIte]
+      exact h.kind b act hp
+  unsendable b en hca hr hnm hnu := by
+    dsimp only [_root_.Link.Calls.NdState.setEntry] at hca hnm hnu ⊢
+    by_cases hb : b = a
+    · subst hb
+      simp only [↓reduceIte] at hca ⊢
+      subst hca
+      by_cases hmv : (n.cache b).map (·.reach) ≠ (some en).map (·.reach)
+      · have hmd : decide ((n.cache b).map (·.reach) ≠ (some en).map (·.reach)) = true := decide_eq_true hmv
+        simp only [_root_.Link.Calls.NdState.unsendableBase, eq_self, true_and, hmd, Bool.true_or, ↓reduceIte,
+          Nat.lt_irrefl]
+        exact Nat.le_refl t
+      · have hmd : decide ((n.cache b).map (·.reach) ≠ (some en).map (·.reach)) = false := decide_eq_false hmv
+        have hcf_f : cf = false := by
+          cases hc : cf with
+          | false => rfl
+          | true =>
+            have hreach := hcf hc
+            simp only [Option.any_some, beq_iff_eq] at hreach
+            rcases hr with hr | hr <;> rw [hreach] at hr <;> cases hr
+        simp only [_root_.Link.Calls.NdState.unsendableBase, eq_self, true_and, hmd, hcf_f, Bool.or_false,
+          Bool.false_eq_true, ↓reduceIte]
+        cases hcb : n.cache b with
+        | none => simp [hcb] at hmv
+        | some en0 =>
+          have hreq : en0.reach = en.reach := by
+            have := Classical.not_not.mp hmv; simp [hcb] at this; exact this
+          refine h.unsendable b en0 hcb (hreq ▸ hr) ?_ ?_
+          · intro hm; apply hnm; rw [List.mem_filter]; refine ⟨hm, ?_⟩
+            rcases h.kind b .multicastNs hm with ⟨-, hi⟩ | ⟨hc, -⟩
+            · simp [hcb] at hi; simp [← hreq, hi]
+            · cases hc
+          · intro hu; apply hnu; rw [List.mem_filter]; refine ⟨hu, ?_⟩
+            rcases h.kind b .unicastNs hu with ⟨hc, -⟩ | ⟨-, hi⟩
+            · cases hc
+            · simp [hcb] at hi; simp [← hreq, hi]
+    · simp only [hb, ↓reduceIte, false_and, _root_.Link.Calls.NdState.unsendableBase] at hca ⊢
+      refine h.unsendable b en hca hr ?_ ?_
+      · intro hm; apply hnm; rw [List.mem_filter]; exact ⟨hm, by simp [hb]⟩
+      · intro hu; apply hnu; rw [List.mem_filter]; exact ⟨hu, by simp [hb]⟩
 
 theorem nsKind_act {n : _root_.Link.Calls.NdState} (h : NsKind n) {a : Ip6} {acts : List Action}
     {cap : Option Nat}
     (hk : ∀ x ∈ acts, (x == .multicastNs || x == .unicastNs) = true →
       (x = .multicastNs ∧ (n.cache a).any (·.reach == .incomplete) = true) ∨
       (x = .unicastNs ∧ (n.cache a).any (·.reach == .probe) = true)) :
-    NsKind (n.act a acts cap) := by
-  intro b act hp
-  dsimp only [_root_.Link.Calls.NdState.act] at hp ⊢
-  rcases List.mem_append.mp hp with hp | hp
-  · exact h b act hp
-  · obtain ⟨x, hx, heq⟩ := List.mem_map.mp hp
-    rw [List.mem_filter] at hx
-    obtain ⟨h1, h2⟩ := Prod.mk.inj heq
-    rw [← h1, ← h2]
-    exact hk x hx.1 hx.2
+    NsKind (n.act a acts cap) where
+  kind b act hp := by
+    dsimp only [_root_.Link.Calls.NdState.act] at hp ⊢
+    rcases List.mem_append.mp hp with hp | hp
+    · exact h.kind b act hp
+    · obtain ⟨x, hx, heq⟩ := List.mem_map.mp hp
+      rw [List.mem_filter] at hx
+      obtain ⟨h1, h2⟩ := Prod.mk.inj heq
+      rw [← h1, ← h2]
+      exact hk x hx.1 hx.2
+  unsendable b en hca hr hnm hnu :=
+    h.unsendable b en hca hr (fun hm => hnm (List.mem_append_left _ hm))
+      (fun hu => hnu (List.mem_append_left _ hu))
 
 /-- An entry set to a `nudStep`-like result, then its owed actions. -/
 theorem nsKind_entry_act {n : _root_.Link.Calls.NdState} (h : NsKind n) (t : Nat) (a : Ip6)
-    (cf : Bool) (cap : Option Nat) {r : Option Entry × List Action} (hr : NudKind r) :
+    (cf : Bool) (cap : Option Nat) {r : Option Entry × List Action} (hr : NudKind r)
+    (hcf : cf = true → r.1.any (·.reach == .reachable) = true := by intro h; cases h) :
     NsKind ((n.setEntry t a r.1 cf).act a r.2 cap) := by
-  refine nsKind_act (nsKind_setEntry h t a r.1 cf) fun x hx hns => ?_
+  refine nsKind_act (nsKind_setEntry h t a r.1 cf hcf) fun x hx hns => ?_
   have hc : (n.setEntry t a r.1 cf).cache a = r.1 := by
     simp [_root_.Link.Calls.NdState.setEntry]
   rw [hc]
   exact hr x hx hns
 
 theorem nsKind_observed_act {n : _root_.Link.Calls.NdState} (h : NsKind n) (t : Nat) (a : Ip6)
-    (cf : Bool) (cap : Option Nat) {r : Option Entry × List Action} (hr : NudKind r) :
+    (cf : Bool) (cap : Option Nat) {r : Option Entry × List Action} (hr : NudKind r)
+    (hcf : cf = true → r.1.any (·.reach == .reachable) = true := by intro h; cases h) :
     NsKind ((n.setObservedEntry t a r.1 cf).act a r.2 cap) :=
-  (nsKind_entry_act h t a cf cap hr).frame rfl rfl
+  (nsKind_entry_act h t a cf cap hr hcf).frame rfl rfl
 
 theorem nsKind_observe {n : _root_.Link.Calls.NdState} (h : NsKind n) (t : Nat) (a : Ip6)
     (e : Option Entry) (d : Bool) : NsKind (n.observe t a e d) := by
@@ -97,7 +150,7 @@ theorem nsKind_ends {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdS
     {a : Ip6} {v : DadVerdict} (hn : NsKind n) (h : n.Ends c a v n') : NsKind n' := by
   obtain ⟨own', reports, -, rfl⟩ := h
   split
-  · exact nsKind_nil (by simp_all)
+  · exact nsKind_init (by simp_all) (by intro _; simp_all)
   · exact hn.frame (by simp_all) (by simp_all)
 
 theorem nsKind_setTest {n : _root_.Link.Calls.NdState} (h : NsKind n) (a : Ip6) (d : Dad) :
@@ -111,7 +164,30 @@ theorem nsKind_applyNud {n : _root_.Link.Calls.NdState} (h : NsKind n) (cap : Op
   dsimp only
   split
   · exact h
-  · split <;> split <;> exact hu.frame rfl rfl
+  · cases ev with
+    | retransTimeout k =>
+      dsimp only
+      have hstamp : NsKind { (n.setEntry t a (nudStep (n.cache a) (.retransTimeout k)).1 false).act a
+            (nudStep (n.cache a) (.retransTimeout k)).2 cap with
+          since := fun x => if x = a then t else
+            ((n.setEntry t a (nudStep (n.cache a) (.retransTimeout k)).1 false).act a
+              (nudStep (n.cache a) (.retransTimeout k)).2 cap).since x } :=
+        { kind := hu.kind
+          unsendable := fun b en hca hr hnm hnu => by
+            by_cases hb : b = a
+            · subst hb
+              have hca' : (nudStep (n.cache b) (.retransTimeout k)).1 = some en := by
+                simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hca
+              rcases nudStep_retrans_owes (n.cache b) k en hca' hr with ⟨-, hm⟩ | ⟨-, hu'⟩
+              · exfalso; apply hnm; apply List.mem_append_right
+                rw [List.mem_map]; exact ⟨.multicastNs, List.mem_filter.mpr ⟨hm, rfl⟩, rfl⟩
+              · exfalso; apply hnu; apply List.mem_append_right
+                rw [List.mem_map]; exact ⟨.unicastNs, List.mem_filter.mpr ⟨hu', rfl⟩, rfl⟩
+            · simp only [hb, ↓reduceIte]
+              exact hu.unsendable b en hca hr hnm hnu }
+      split <;> exact hstamp.frame rfl rfl
+    | send _ | upperConfirm | reachableTimeout | delayTimeout | linkFailure =>
+      dsimp only; split <;> exact hu.frame rfl rfl
 
 theorem nsKind_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {t : Nat} {ip : IpFields} {icmp : List UInt8} {body : Body} {os : List Option'} {declined : Bool}
@@ -153,7 +229,8 @@ theorem nsKind_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.
       · split at h
         · rw [h]; exact hn
         · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]
-          exact nsKind_observed_act hn t target _ none (naUpdate_kind _ _ _ _ _)
+          exact (nsKind_observed_act hn t target _ none (naUpdate_kind _ _ _ _ _)
+            (fun hc => (Bool.and_eq_true _ _ ▸ hc).2)).frame rfl rfl
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
@@ -231,12 +308,28 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.ns_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact h.sub (fun _ hp => List.mem_of_mem_erase hp) rfl
-  | nsUnsendable _ _ _ =>
+    refine ⟨fun a act' hp => h.kind a act' (List.mem_of_mem_erase hp), fun a en hca hr hnm hnu => ?_⟩
+    dsimp only [_root_.Link.Calls.NdState.unsendableBase] at hca hnm hnu ⊢
+    by_cases hta : a = target
+    · subst hta; simp
+    · simp only [hta, ↓reduceIte]
+      refine h.unsendable a en hca hr ?_ ?_
+      · intro hm; exact hnm ((List.mem_erase_of_ne (fun e => hta (Prod.mk.inj e).1)).mpr hm)
+      · intro hu; exact hnu ((List.mem_erase_of_ne (fun e => hta (Prod.mk.inj e).1)).mpr hu)
+  | nsUnsendable t target act =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
+    have hmem := hstep.owed
     obtain rfl := hstep.next
-    kind_same h
+    refine ⟨h.kind, fun a en hca hr hnm hnu => ?_⟩
+    dsimp only [_root_.Link.Calls.NdState.unsendableBase] at hca hnm hnu ⊢
+    by_cases hta : a = target
+    · subst hta
+      rcases h.kind a act hmem with ⟨rfl, -⟩ | ⟨rfl, -⟩
+      · exact absurd hmem hnm
+      · exact absurd hmem hnu
+    · simp only [hta, ↓reduceIte]
+      exact h.unsendable a en hca hr hnm hnu
   | nsEnds t _ =>
     replace hstep := LinkStep.nsEnds_iff.mp hstep
     obtain ⟨m, en, hstep⟩ := hstep
@@ -282,8 +375,8 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     · simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
       obtain ⟨en, m', -, -, -, -, rfl⟩ := hrest
       split
-      · exact nsKind_entry_act (h.frame rfl rfl) t hop false none (nudStep_kind _ _)
-      · exact nsKind_entry_act (h.frame rfl rfl) t hop false none (nudStep_kind _ _)
+      · exact (nsKind_entry_act h t hop false none (nudStep_kind _ _)).frame rfl rfl
+      · exact (nsKind_entry_act h t hop false none (nudStep_kind _ _)).frame rfl rfl
   | collect t _ =>
     replace hstep := LinkStep.collect_iff.mp hstep
     obtain ⟨en, m, hstep⟩ := hstep
@@ -344,7 +437,7 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
   | confirm t cf =>
     obtain ⟨-, m, -, hrest⟩ := hstep
     rcases hrest with ⟨a, -, rfl⟩ | ⟨-, rfl⟩
-    · kind_same (nsKind_observed_act h t a _ none (nudStep_kind (q.nd.cache a) (Confirm.event cf)))
+    · kind_same (nsKind_observed_act h t a _ none (nudStep_kind (q.nd.cache a) (Confirm.event cf)) (fun hc => hc))
     · kind_same h
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ =>
     obtain ⟨-, rfl⟩ := hstep
@@ -378,7 +471,7 @@ theorem runs_nsKind {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
     (hruns : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q) : NsKind q.nd := by
   induction hruns with
-  | nil h => subst h; exact nsKind_nil rfl
+  | nil h => subst h; exact nsKind_init rfl (fun _ => rfl)
   | snoc _ hstep ih => exact step_nsKind hstep ih
 
 end LinkLayerProgress

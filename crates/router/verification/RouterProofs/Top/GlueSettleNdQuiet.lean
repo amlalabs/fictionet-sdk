@@ -372,14 +372,27 @@ theorem places_next_due_gt_of_nd_ready_zero {s : PLink} {now due : U64} {len : U
     rfl (by decide) hdue0_gt hdue1
   intro j hj n hnget hne hw r hns_due
   unfold discovery.Link.ns_due at hns_due
-  obtain ⟨asrc, hasrc, hns_due⟩ := Library.bind_ok_inv hns_due
-  obtain ⟨htent, hhtent, hns_due⟩ := Library.bind_ok_inv hns_due
+  obtain ⟨asrc, hasrc, hns_due1⟩ := Library.bind_ok_inv hns_due
+  obtain ⟨htent, hhtent, hns_due2⟩ := Library.bind_ok_inv hns_due1
   by_cases hwait : (decide (asrc = 0#u128) && htent) = true
-  · rw [ite_eq_left hwait] at hns_due
-    obtain rfl := Library.ok_inj hns_due
-    rw [LinkLayerState.u64_max_val]; omega
-  · rw [ite_eq_right hwait] at hns_due
-    obtain ⟨r0, hr0, hact⟩ := Library.bind_ok_inv hns_due
+  · rw [ite_eq_left hwait] at hns_due2
+    obtain ⟨ha0, rfl⟩ : asrc = 0#u128 ∧ htent = true := by simpa using hwait
+    subst ha0
+    obtain ⟨r0, hr0, hact⟩ := Library.bind_ok_inv hns_due2
+    obtain ⟨r0', hr0', hr0'v⟩ := places_unsendable_tentative_at_spec s n
+    obtain rfl := Library.ok_inj (hr0.symm.trans hr0')
+    have hact_v := places_active_at_val hact
+    rcases hquiet.cache_unsendable_tentative_quiet now hnow j hj n hnget hne hw hasrc hhtent with hns_f | hlt_b
+    · unfold discovery.Link.ns_ready at hns_f
+      obtain ⟨r1, hr1, hr1v⟩ := LinkLayerState.when_ready_at_spec n.ns_spaced_from s.nd.retrans_ms
+      have hgt1 := when_ready_at_gt_of_not_elapsed (by omega) hns_f hr1
+      unfold LinkLayerState.unsendableTentativeAt at hr0'v
+      cases hsp : n.ns_spaced_from with
+      | Never => rw [hsp, LinkLayerState.when_elapsed_spec] at hns_f; cases Library.ok_inj hns_f
+      | At t0 => rw [hsp] at hr1v; simp only [hsp, LinkLayerState.whenReady] at hr0'v hr1v; omega
+    · unfold LinkLayerState.unsendableTentativeAt at hr0'v; omega
+  · rw [ite_eq_right hwait] at hns_due2
+    obtain ⟨r0, hr0, hact⟩ := Library.bind_ok_inv hns_due2
     have hns_false : discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now = ok false := by
       by_cases ha0 : asrc = 0#u128
       · subst ha0

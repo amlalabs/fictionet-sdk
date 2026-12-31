@@ -485,9 +485,13 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
               exact (List.mem_erase_of_ne hne).mpr h
       · right; right; left
         by_cases hat : a = target
-        · subst hat; exfalso; simp only [↓reduceIte] at hlt; omega
-        · simp only [hat, ↓reduceIte] at hlt
-          exact ⟨a, act', List.mem_of_mem_erase hmem, hlt⟩
+        · subst hat; exfalso
+          simp only [↓reduceIte,
+            List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
+            List.getLast?_singleton, Option.getD_some] at hlt
+          rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;> omega
+        · exact ⟨a, act', List.mem_of_mem_erase hmem,
+            by simpa [_root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.Moved, hat] using hlt⟩
       · exact Or.inr (Or.inr (Or.inr (Or.inl h4)))
       · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | dadNs t0 a opts ip icmp r w0 =>
@@ -596,65 +600,106 @@ theorem own_nodup_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
       · subst hfx; exact ip6Of_inj haddr
     · exact ih'
 
-/-- Every entry `(x, act) ∈ q.nd.owedNs` matches `q.nd.cache x`'s reachability state. -/
+/-- Every entry `(x, act) ∈ q.nd.owedNs` matches `q.nd.cache x`'s reachability state,
+and every un-owed INCOMPLETE/PROBE entry satisfies `since ≤ unsendableBase`. -/
 def OwedNsMatchesCache (n : _root_.Link.Calls.NdState) : Prop :=
-  ∀ x act, (x, act) ∈ n.owedNs →
+  (∀ x act, (x, act) ∈ n.owedNs →
     ∃ en, n.cache x = some en ∧
       ((act = .multicastNs ∧ en.reach = .incomplete) ∨
-       (act = .unicastNs ∧ en.reach = .probe))
+       (act = .unicastNs ∧ en.reach = .probe))) ∧
+  (∀ a en, n.cache a = some en → (en.reach = .incomplete ∨ en.reach = .probe) →
+    (a, .multicastNs) ∉ n.owedNs → (a, .unicastNs) ∉ n.owedNs →
+    n.since a ≤ n.unsendableBase a)
 
 theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     OwedNsMatchesCache q.nd := by
-  intro x act hmem
-  have hmem_f := inv.owedNs_perm.mem_iff.mp hmem
-  rw [List.mem_filterMap] at hmem_f
-  obtain ⟨n, hn_mem, hfn⟩ := hmem_f
-  by_cases hnz : n.address = 0#u128
-  · simp [hnz] at hfn
-  · have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
-    simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hfn
-    have hlive : n.failed = false := by
-      cases hfailed : n.failed with
-      | false => rfl
-      | true =>
-        have hnone := (inv.cache_failed n hn_mem hnz hfailed).2.1
-        simp [hnone, readSolicit] at hfn
-    have hcf := inv.cache_fields n hn_mem hnz
-    have hcache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
-      rw [inv.cache_eq]
-      obtain ⟨i, hi, hn_eq⟩ := List.getElem_of_mem hn_mem
-      have hsplit : s.nd.cache.val = s.nd.cache.val.take i ++ n :: s.nd.cache.val.drop (i + 1) := by
-        rw [← hn_eq, ← List.drop_eq_getElem_cons hi, List.take_append_drop]
-      have hnone : (s.nd.cache.val.take i).find?
-          (fun y => y.address != 0#u128 && decide (ip6Of y.address = ip6Of n.address)) = none := by
-        rw [List.find?_eq_none]
-        intro y hy
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hy
-        have hj_lt : j < i := by rw [List.length_take] at hj; omega
-        simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
-        intro hyz hip
-        have hgy : s.nd.cache.val[j]? = some ((s.nd.cache.val.take i)[j]'hj) := by
-          rw [List.getElem_take, List.getElem?_eq_getElem (by omega)]
-        have hgi : s.nd.cache.val[i]? = some n := by
-          rw [List.getElem?_eq_getElem hi, hn_eq]
-        exact inv.cache_nodup j i (by omega) (by omega) (by omega) _ _ hgy hgi
-          hyz hnz (ip6Of_inj hip)
-      rw [hsplit, List.find?_append, hnone]
-      simp [hnz, hlive]
-    cases hwn : n.want_ns with
-    | Nothing => rw [hwn] at hfn; cases hfn
-    | Multicast =>
-      rw [hwn] at hfn; simp only [readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hfn
-      obtain ⟨rfl, rfl⟩ := hfn
-      have hr := hcf.multicast_incomplete hwn
-      exact ⟨readEntry n.entry, hcache_n, Or.inl ⟨rfl, by simp [readEntry, readReach, hr]⟩⟩
-    | Unicast =>
-      rw [hwn] at hfn; simp only [readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hfn
-      obtain ⟨rfl, rfl⟩ := hfn
-      have hne_inc := hcf.unicast_resolved hwn
-      have hreach := (hcf.want_ns_sent (by rw [hwn]; intro hc; cases hc)).2
-      have hprobe : n.entry.reach = .Probe := hreach.resolve_left hne_inc
-      exact ⟨readEntry n.entry, hcache_n, Or.inr ⟨rfl, by simp [readEntry, readReach, hprobe]⟩⟩
+  refine ⟨?_, ?_⟩
+  · intro x act hmem
+    have hmem_f := inv.owedNs_perm.mem_iff.mp hmem
+    rw [List.mem_filterMap] at hmem_f
+    obtain ⟨n, hn_mem, hfn⟩ := hmem_f
+    by_cases hnz : n.address = 0#u128
+    · simp [hnz] at hfn
+    · have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
+      simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hfn
+      have hlive : n.failed = false := by
+        cases hfailed : n.failed with
+        | false => rfl
+        | true =>
+          have hnone := (inv.cache_failed n hn_mem hnz hfailed).2.1
+          simp [hnone, readSolicit] at hfn
+      have hcf := inv.cache_fields n hn_mem hnz
+      have hcache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
+        rw [inv.cache_eq]
+        obtain ⟨i, hi, hn_eq⟩ := List.getElem_of_mem hn_mem
+        have hsplit : s.nd.cache.val = s.nd.cache.val.take i ++ n :: s.nd.cache.val.drop (i + 1) := by
+          rw [← hn_eq, ← List.drop_eq_getElem_cons hi, List.take_append_drop]
+        have hnone : (s.nd.cache.val.take i).find?
+            (fun y => y.address != 0#u128 && decide (ip6Of y.address = ip6Of n.address)) = none := by
+          rw [List.find?_eq_none]
+          intro y hy
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hy
+          have hj_lt : j < i := by rw [List.length_take] at hj; omega
+          simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
+          intro hyz hip
+          have hgy : s.nd.cache.val[j]? = some ((s.nd.cache.val.take i)[j]'hj) := by
+            rw [List.getElem_take, List.getElem?_eq_getElem (by omega)]
+          have hgi : s.nd.cache.val[i]? = some n := by
+            rw [List.getElem?_eq_getElem hi, hn_eq]
+          exact inv.cache_nodup j i (by omega) (by omega) (by omega) _ _ hgy hgi
+            hyz hnz (ip6Of_inj hip)
+        rw [hsplit, List.find?_append, hnone]
+        simp [hnz, hlive]
+      cases hwn : n.want_ns with
+      | Nothing => rw [hwn] at hfn; cases hfn
+      | Multicast =>
+        rw [hwn] at hfn; simp only [readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hfn
+        obtain ⟨rfl, rfl⟩ := hfn
+        have hr := hcf.multicast_incomplete hwn
+        exact ⟨readEntry n.entry, hcache_n, Or.inl ⟨rfl, by simp [readEntry, readReach, hr]⟩⟩
+      | Unicast =>
+        rw [hwn] at hfn; simp only [readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hfn
+        obtain ⟨rfl, rfl⟩ := hfn
+        have hne_inc := hcf.unicast_resolved hwn
+        have hreach := (hcf.want_ns_sent (by rw [hwn]; intro hc; cases hc)).2
+        have hprobe : n.entry.reach = .Probe := hreach.resolve_left hne_inc
+        exact ⟨readEntry n.entry, hcache_n, Or.inr ⟨rfl, by simp [readEntry, readReach, hprobe]⟩⟩
+  · intro a en hca hr hnm hnu
+    rw [inv.cache_eq] at hca
+    cases hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) with
+    | none => simp [hf] at hca
+    | some nb =>
+      rw [hf] at hca
+      have hnb := List.mem_of_find?_eq_some hf
+      have hp := List.find?_some hf
+      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
+      obtain ⟨hnz, ha_eq⟩ := hp
+      cases hfl : nb.failed with
+      | true => simp [hfl] at hca
+      | false =>
+        simp only [Option.bind_some, hfl, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hca
+        have hwn : nb.want_ns = .Nothing := by
+          cases hw : nb.want_ns with
+          | Nothing => rfl
+          | Multicast =>
+            exfalso; apply hnm; apply inv.owedNs_perm.mem_iff.mpr
+            rw [List.mem_filterMap]
+            exact ⟨nb, hnb, by simp [beq_false_of_ne hnz, hw, readSolicit, ha_eq]⟩
+          | Unicast =>
+            exfalso; apply hnu; apply inv.owedNs_perm.mem_iff.mpr
+            rw [List.mem_filterMap]
+            exact ⟨nb, hnb, by simp [beq_false_of_ne hnz, hw, readSolicit, ha_eq]⟩
+        have hr_n : nb.entry.reach = .Incomplete ∨ nb.entry.reach = .Probe := by
+          cases hnr : nb.entry.reach <;> simp [← hca, readEntry, readReach, hnr] at hr ⊢
+        have hcu := inv.cache_unsendable nb hnb hnz hfl
+        obtain ⟨hpos, hsp⟩ := hcu.idle_since_eq hr_n hwn
+        obtain ⟨t0, hsp0, hlast⟩ := hcu.sent_pos_spaced hpos
+        rw [hsp] at hsp0; obtain rfl := When.At.inj hsp0
+        have n_cf := inv.cache_fields nb hnb hnz
+        unfold _root_.Link.Calls.NdState.unsendableBase
+        rw [← ha_eq, ← n_cf.sent_eq hfl, ← n_cf.since_eq hfl hwn, hlast]
+        simp only [hpos, ↓reduceIte]
+        exact le_rfl
 
 end LinkLayerTop

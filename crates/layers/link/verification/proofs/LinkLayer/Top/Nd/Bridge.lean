@@ -90,15 +90,14 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} {now : U64} {s' : lm.State} {q' : _root_.Link.Calls.State}
     (inv : StateInv c s q) (cap : ResolutionCapacity s) (inv' : StateInv c s' q')
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now = ok (none, s'))
-    (late : NsLate s' q')
+    (qnext : QuietNext c s' q')
     (hnm : q'.nd.missedDeadline = false)
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
-  rcases prepare_none_cases inv cap hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
+  rcases prepare_none_cases inv cap hprep with ⟨held, _⟩ | ⟨-, empty, rows⟩
   · have deferred : (q'.nd.deferrals s'.now.val).isSome :=
       inv'.deferrals_rel _ (Nat.le_succ _) (by simp [inv'.deferred_last _ held, LinkEffect.whenAt])
-    exact not_overdue_next_of_held inv' late deferred quiet
-      fun _ => (prepare_preserves_resolution_capacity inv cap hprep).room_for_nd
+    exact qnext deferred
   · obtain ⟨live, hperm, hlive⟩ := clean_owedNa_of_not_overdue inv' hnm hno
     exact fun overdue => (passed_of_overdue overdue).elim (timers_ahead_of_raw_quiet inv' rows) (no_answer_of_empty hperm hlive empty _)
 
@@ -115,9 +114,9 @@ noncomputable def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps 
   rank_next_due_le := fun hown hd => LinkLayerWakeProgress.wakeRank_next_due_le hown hd
   rank_request_header_none_le := fun inv hreq =>
     LinkLayerWakeProgress.wakeRank_request_header_none_le inv hreq
-  prepare_none_not_overdue := fun now inv cap inv' hprep late hclean =>
+  prepare_none_not_overdue := fun now inv cap inv' hprep qnext hclean =>
     ⟨hclean.1,
-      LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep late hclean.1 hclean.2.1,
+      LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep qnext hclean.1 hclean.2.1,
       hclean.2.2⟩
   prepare_settled := fun inv settle => let ⟨_, post⟩ := LinkLayerWakeProgress.settle_post inv settle; post.settled
   wake_step_progress := fun now s' _ w inv hsol hprep hpull hwake hw_ne hhalf => by

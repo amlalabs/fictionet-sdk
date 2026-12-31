@@ -11,10 +11,11 @@ namespace LinkDriven
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- It leaves whether the host has an address to send from, when the address and its state are the same. -/
+/-- It leaves whether the host has an address to send from, when the address, state, and anycast flag are the same. -/
 theorem own_row_source {s s' : lm.State} {i : Nat} {old new : nd.Own} (read : s.nd.own.val[i]? = some old)
     (write : s'.nd.own.val = s.nd.own.val.set i new) (state : new.state = old.state)
-    (addr : new.address = old.address) (kept : LinkRecord.Keeps [.ndOwn, .due] s s') :
+    (addr : new.address = old.address) (anycast : new.anycast = old.anycast)
+    (kept : LinkRecord.Keeps [.ndOwn, .due] s s') :
     noSource s'.nd = noSource s.nd := by
   have findEq : ∀ (l : List nd.Own) (k : Nat), l[k]? = some old →
       ((l.set k new).find? isAssigned).map nd.Own.address = (l.find? isAssigned).map nd.Own.address := by
@@ -27,7 +28,7 @@ theorem own_row_source {s s' : lm.State} {i : Nat} {old new : nd.Own} (read : s.
       | zero =>
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
         subst hk
-        have isA : isAssigned new = isAssigned x := by unfold isAssigned; rw [state]
+        have isA : isAssigned new = isAssigned x := by unfold isAssigned; rw [state, anycast]
         simp only [List.set_cons_zero, List.find?_cons, isA]
         cases isAssigned x <;> simp [addr]
       | succ k =>

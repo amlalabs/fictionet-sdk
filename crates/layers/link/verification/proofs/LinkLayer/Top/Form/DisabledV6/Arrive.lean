@@ -660,7 +660,7 @@ theorem DisabledV6EthConfigRelBody.deferral {c₀ : _root_.Link.Calls.Config} {s
       (h ++ [.deferred (callTime now)]) cs' := by
   classical
   let q := cs.state
-  let src : Bool := decide (∃ a, q.nd.assigned a = true)
+  let src : Bool := decide (∃ a, q.nd.assignedUnicast a = true)
   have clock : q.arp.clock = s.now.val := body.inv.shadow.clock_eq
   have missed : _root_.Link.Calls.missedAt (effectiveConfig c₀ cs) q.nd s.now.val false := by
     refine ⟨fun h => (by cases h), fun h => ?_⟩

@@ -94,6 +94,10 @@ inductive RowGoes (a : lm.State) (now : U64) (row new : nd.Neighbour6) (b : lm.S
       (since : new.failed = false → new.since = now) (cold : new.failed = true → row.failed = true ∨ Spent a.nd now row)
       (turns : new.want_ns ≠ .Nothing → new.failed = false → row.entry.reach = .Incomplete →
         LooksUp row ∧ ranOut a.nd now row = true ∧ new.ns_spaced_from = row.ns_spaced_from)
+      (base : new.want_ns ≠ .Nothing → new.failed = false →
+        new.sent = 0#u8 ∨
+          new.sent = row.sent ∧ new.ns_spaced_from = row.ns_spaced_from ∧ ranOut a.nd now row = true ∧
+            (row.entry.reach = .Incomplete ∨ row.entry.reach = .Probe))
       (queues : Queues a b [] ∨ Spent a.nd now row)
   | goes (some_ : row.address ≠ 0#u128) (empty : new = nd.NO_NEIGHBOUR6)
       (why : row.failed = true ∨ ranOut a.nd now row = true ∧ row.entry.reach = .Probe ∧ ¬ row.sent < nd.MAX_UNICAST_SOLICIT ∨
@@ -200,12 +204,12 @@ private theorem of_row (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? =
     have spent : Spent a.nd now row := ⟨some_, looks, out, spent⟩
     rw [(drop_owed_na_to_keeps_parts lm.mem drop).nd.trans (queue_up_keeps_parts lm.mem queue).nd,
       ← (pass_router_keeps_parts lm.mem pass).nd_cache] at write
-    exact .inr ⟨_, write, .stays rfl .rfl nofun (fun _ => .inr spent) nofun (.inr spent)⟩
+    exact .inr ⟨_, write, .stays rfl .rfl nofun (fun _ => .inr spent) nofun nofun (.inr spent)⟩
   | forgets w idle over =>
     exact .inr ⟨_, w.write, .goes some_ rfl (over.imp_right .inl) (.inl (gone_idle idle ▸ (Queues.refl a).keeps w.kept))⟩
-  | restarts w named live since known turns =>
+  | restarts w named live since known turns sent =>
     exact .inr ⟨_, w.write, .stays named known (fun _ => since) (fun failed => by rw [live] at failed; cases failed)
-      (fun _ _ => turns) (.inl ((Queues.refl a).keeps w.kept))⟩
+      (fun _ _ => turns) (fun _ _ => sent) (.inl ((Queues.refl a).keeps w.kept))⟩
 
 private theorem neighbour_timer (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? = some row)
     (some_ : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer lm.mem a now row = ok b) : Writes a b now slot row :=
@@ -353,7 +357,7 @@ theorem _root_.LinkLayerArp.QuietStepIf.cache (step : QuietStepIf looks a b) (di
       exact .same rfl ((Queues.refl a).keeps (changed := [.ndOwn, .due]) (by frame_same))
     | ns run =>
       obtain ⟨_, _, _, read, write, keeps⟩ := emit_ns_row run
-      exact .steps (.one distinct (.row read write (.stays rfl .rfl (fun _ => rfl) .inl (absurd rfl) (.inl ((Queues.refl a).keeps keeps)))) (.of_keeps kept keeps))
+      exact .steps (.one distinct (.row read write (.stays rfl .rfl (fun _ => rfl) .inl (absurd rfl) (absurd rfl) (.inl ((Queues.refl a).keeps keeps)))) (.of_keeps kept keeps))
     | rs run =>
       have keeps := emit_rs_keeps_parts run
       exact .same keeps.nd_cache ((Queues.refl a).keeps keeps)

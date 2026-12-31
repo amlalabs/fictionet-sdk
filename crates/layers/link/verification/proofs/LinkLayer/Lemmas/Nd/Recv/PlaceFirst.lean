@@ -85,7 +85,7 @@ structure PlaceGiven (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) before q'
   place : before = [] ∨ ∃ claim v, before = [.evict t claim v]
   kept : q' = { q with nd := { q.nd with
-    cache := q'.nd.cache, since := q'.nd.since, sent := q'.nd.sent, lost := q'.nd.lost
+    cache := q'.nd.cache, since := q'.nd.since, entered := q'.nd.entered, sent := q'.nd.sent, lost := q'.nd.lost
     owedNs := q'.nd.owedNs, failedUntil := q'.nd.failedUntil, owedUp := q'.nd.owedUp
     missedDeadline := q'.nd.missedDeadline } }
   cache : ∀ a, (∀ claim, .evict t claim a ∉ before) → q'.nd.cache a = q.nd.cache a
@@ -165,7 +165,7 @@ theorem evict_before_observed {c : _root_.Link.Calls.Config} {q q1 : _root_.Link
         allowed.2.2.imp (fun h => (List.mem_filter.mp h).1) fun h => (List.mem_filter.mp h).1⟩
   have finish (n : _root_.Link.Calls.NdState) (removes : claim.Removes c q q.arp.clock v m { q with nd := n })
       (kept : n = { q.nd with
-        cache := n.cache, since := n.since, sent := n.sent, lost := n.lost, owedNs := n.owedNs
+        cache := n.cache, since := n.since, entered := n.entered, sent := n.sent, lost := n.lost, owedNs := n.owedNs
         failedUntil := n.failedUntil, owedUp := n.owedUp, missedDeadline := n.missedDeadline })
       (cache : ∀ x, x ≠ v → n.cache x = q.nd.cache x) (mark : n.missedDeadline = m)
       (next : { q with nd := n.setObservedEntry q.arp.clock a after false } = q1) :

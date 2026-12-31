@@ -97,7 +97,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             have hphase1 : ∃ s1 q1,
                 (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
                 s1.now = s.now ∧ StateInv c s1 q1 ∧
-                (∃ o ∈ s1.nd.own.val.take s1.nd.own_len.val, o.state = .Assigned) ∧
+                (∃ o ∈ s1.nd.own.val.take s1.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false) ∧
                 (∀ nb ∈ s1.nd.cache.val, nb.address ≠ addr) ∧
                 (¬ HasActiveOrTentative s1 → activeCount s1.nd.cache.val = 0) := by
               have ha16 : a.val.length = 16 := a.property
@@ -156,15 +156,15 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     exact absurd (Or.inr (Or.inl ⟨jx, hjx, _, List.getElem?_eq_getElem hjx, hnz, Or.inr ⟨hfl, Or.inl hx_inc⟩⟩)) hhat0
               have hseed :
                   (∃ j < s.nd.own_len.val, ∃ o, s.nd.own.val[j]? = some o ∧
-                    (o.state = .Assigned ∨
+                    ((o.state = .Assigned ∧ o.anycast = false) ∨
                       (0 ≤ j ∧ o.state = .Tentative ∧ o.dad.sent.val = 1 ∧
                         o.last.val + s.nd.retrans_ms.val ≤ s.now.val ∧ o.deadline ≤ s.now))) ∧
-                  (¬ s.due ≤ s.now → ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) := by
+                  (¬ s.due ≤ s.now → ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false) := by
                 rcases hsrc_or_tent with hsrc_nz | htent
                 · obtain ⟨r, hr, hnz_imp, _⟩ := assigned_source_spec s.nd inv.own_len_le
                     (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
                   rw [hsrc, ok.injEq] at hr; subst hr
-                  obtain ⟨o, ho, hst, _⟩ := hnz_imp hsrc_nz
+                  obtain ⟨o, ho, hst, huni, _⟩ := hnz_imp hsrc_nz
                   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
                   have hj_lt : j < s.nd.own_len.val := by
                     have := inv.own_len_le; rw [List.length_take, s.nd.own.property] at hj; omega
@@ -173,7 +173,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     change j < 4
                     have := inv.own_len_le
                     omega
-                  refine ⟨⟨j, hj_lt, _, by rw [List.getElem_take, List.getElem?_eq_getElem hj4], Or.inl hst⟩, fun _ => ⟨_, ho, hst⟩⟩
+                  refine ⟨⟨j, hj_lt, _, by rw [List.getElem_take, List.getElem?_eq_getElem hj4], Or.inl ⟨hst, huni⟩⟩,
+                    fun _ => ⟨_, ho, hst, huni⟩⟩
                 · obtain ⟨b_t, hb_t, hbf_t⟩ := has_tentative_spec s.nd inv.own_len_le
                   obtain ⟨o_t, ho_t_mem, hst_t⟩ := hbf_t.mp (Library.ok_inj (hb_t.symm.trans htent))
                   obtain ⟨j_t, hj_t_take, ho_t_eq⟩ := List.getElem_of_mem ho_t_mem
@@ -208,14 +209,14 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have hs0_now : s0.now = s.now := by rw [hs0_eq]
                 have hs0_ownl : s0.nd.own_len = s.nd.own_len := by rw [hs0_eq]
                 have hs0_cache : s0.nd.cache = s.nd.cache := by rw [hs0_eq]
-                have hass_s0 : ∃ o ∈ s0.nd.own.val.take s0.nd.own_len.val, o.state = .Assigned := by
+                have hass_s0 : ∃ o ∈ s0.nd.own.val.take s0.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false := by
                   obtain ⟨j, hj, o, ho, hc⟩ := hseed.1
-                  obtain ⟨o', ho', hst'⟩ := timers_loop0_assigned_of_assigned_or_ready s.nd.own_len.val inv 0#usize
+                  obtain ⟨o', ho', hst', huni'⟩ := timers_loop0_assigned_of_assigned_or_ready s.nd.own_len.val inv 0#usize
                     (Nat.zero_le _) (by simp) hl0 j hj o ho hc
                   have hj0 : j < s0.nd.own_len.val := by rw [hs0_ownl]; exact hj
                   have htake_get : (s0.nd.own.val.take s0.nd.own_len.val)[j]? = some o' := by
                     rw [List.getElem?_take_of_lt hj0]; exact ho'
-                  exact ⟨o', List.mem_of_getElem? htake_get, hst'⟩
+                  exact ⟨o', List.mem_of_getElem? htake_get, hst', huni'⟩
                 obtain ⟨s2, hl1, pass⟩ := timers_loop1_pass _ (cachePure_of_stateInv inv0) 0#usize rfl
                 have hs2_now := pass.now_eq
                 have hs2_own := pass.own_eq
@@ -240,7 +241,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 rw [LinkEffect.timers_of_steps lm.mem hl0 (hs0_now ▸ hl1) (hs0_now ▸ loop2.run) due_run, ok.injEq] at htim_u
                 subst htim_u
                 refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,
-                  by change ∃ o ∈ n3.nd.own.val.take n3.nd.own_len.val, o.state = .Assigned; rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact hass_s0,
+                  by change ∃ o ∈ n3.nd.own.val.take n3.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false; rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact hass_s0,
                   by change ∀ nb ∈ n3.nd.cache.val, nb.address ≠ addr; rw [hn3_cache]; exact habs2, ?_⟩
                 · intro hnh
                   by_contra hpos
@@ -255,16 +256,16 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have hq := hq1
                   apply hnh; right; left
                   refine ⟨j, hj, _, List.getElem?_eq_getElem hj, hnz, Or.inr ⟨hnf, ?_⟩⟩
-                  have hcan : CanSolicit { n3 with due := d3 } := fun ⟨hsrc0, _⟩ => by
+                  have hcan : CanSolicit { n3 with due := d3 } := fun hsrc0 => by
                     obtain ⟨r, hr, _, hzero⟩ := assigned_source_spec n3.nd (by rw [hn3_ownl, hs2_ownl]; exact inv0.own_len_le)
                       (fun i hi o ho => by
                         have := inv1.own_nonzero i hi o ho; exact this.1)
-                    obtain ⟨o, ho, assigned⟩ := hass_s0
-                    exact hzero (Library.ok_inj (hr.symm.trans hsrc0)) o (by rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact ho) assigned
+                    obtain ⟨o, ho, assigned, unicast⟩ := hass_s0
+                    exact hzero (Library.ok_inj (hr.symm.trans hsrc0)) o (by rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact ho) ⟨assigned, unicast⟩
                   cases hrc : (n3.nd.cache.val[j]'hj).entry.reach <;> simp [hrc] at hpred
                   · exact Or.inl rfl
                   · exact Or.inr (Or.inl ⟨rfl, Or.inr hcan⟩)
-                  · right; right; refine ⟨rfl, fun u => hcan ⟨u.source, u.untested⟩, ?_⟩
+                  · right; right; refine ⟨rfl, fun u => hcan u.source, ?_⟩
                     by_cases hwn : (n3.nd.cache.val[j]'hj).want_ns = .Nothing
                     · right; left; exact (hq.2.1 _ hnb_mem hnz hnf hwn).2.2 (Or.inr hrc)
                     · left; exact hwn
@@ -294,15 +295,15 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have hnf : (s.nd.cache.val[j]'hj).failed = false := hpred.1.2
                   apply hnh; right; left
                   refine ⟨j, hj, _, List.getElem?_eq_getElem hj, hnz, Or.inr ⟨hnf, ?_⟩⟩
-                  have hcan : CanSolicit s := fun ⟨hsrc0, _⟩ => by
+                  have hcan : CanSolicit s := fun hsrc0 => by
                     obtain ⟨r, hr, _, hzero⟩ := assigned_source_spec s.nd inv.own_len_le
                       (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
-                    obtain ⟨o, ho, assigned⟩ := hseed.2 hdue
-                    exact hzero (Library.ok_inj (hr.symm.trans hsrc0)) o ho assigned
+                    obtain ⟨o, ho, assigned, unicast⟩ := hseed.2 hdue
+                    exact hzero (Library.ok_inj (hr.symm.trans hsrc0)) o ho ⟨assigned, unicast⟩
                   cases hrc : (s.nd.cache.val[j]'hj).entry.reach <;> simp [hrc] at hpred
                   · exact Or.inl rfl
                   · exact Or.inr (Or.inl ⟨rfl, Or.inr hcan⟩)
-                  · right; right; refine ⟨rfl, fun u => hcan ⟨u.source, u.untested⟩, ?_⟩
+                  · right; right; refine ⟨rfl, fun u => hcan u.source, ?_⟩
                     by_cases hwn : (s.nd.cache.val[j]'hj).want_ns = .Nothing
                     · right; left
                       have hdb := (inv.due_bound.2.2.1 _ hnb_mem hnz).1
@@ -336,8 +337,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             | noSource _ source =>
               obtain ⟨_, run, _, none_⟩ := assigned_source_spec s'.nd inv1.own_len_le
                 (fun i hi o ho => (inv1.own_nonzero i hi o ho).1)
-              obtain ⟨o, ho, assigned⟩ := hass1
-              exact absurd assigned (none_ (Library.ok_inj (run.symm.trans source)) o ho)
+              obtain ⟨o, ho, assigned, unicast⟩ := hass1
+              exact absurd ⟨assigned, unicast⟩ (none_ (Library.ok_inj (run.symm.trans source)) o ho)
             | noCredit _ _ _ credit =>
               have hup0_s1 : s'.owed_up_len.val = 0 := by
                 by_contra hne; exact hhat1 (Or.inl (by omega))

@@ -57,10 +57,10 @@ private theorem assigned_source_loop_eq (owned : Slice nd.Own) (k : Usize) (hk :
     have value1 : k1.val = k.val + 1 := value1
     rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_left (show k < Slice.len owned by scalar_tac), read, Std.bind_ok,
       List.drop_eq_getElem_cons inside, ← value]
-    cases state : o.state <;>
-      simp [sourceIn, isAssigned, state, next, ih k1 (by omega) (by omega), value1]
+    cases state : o.state <;> cases anyc : o.anycast <;>
+      simp [sourceIn, isAssigned, state, anyc, next, ih k1 (by omega) (by omega), value1]
 
-/-- `Nd::assigned_source` answers the first assigned address of the own table. -/
+/-- `Nd::assigned_source` answers the first assigned unicast address of the own table. -/
 theorem assigned_source_eq (n : lm.NdState) (hlen : n.own_len.val ≤ 4) :
     nd.Nd.assigned_source lm.mem n = ok (sourceIn (n.own.val.take n.own_len.val)) := by
   obtain ⟨owned, run, value, -⟩ := owned_spec n hlen
@@ -68,13 +68,13 @@ theorem assigned_source_eq (n : lm.NdState) (hlen : n.own_len.val ≤ 4) :
   rw [run, Std.bind_ok, assigned_source_loop_eq owned 0#usize (Nat.zero_le _), ← value]
   rfl
 
-/-- `Nd::assigned_source` answers an assigned address of the own table, or 0 when it has none. -/
+/-- `Nd::assigned_source` answers an assigned unicast address of the own table, or 0 when it has none. -/
 theorem assigned_source_first (ndState : lm.NdState) (hlen : ndState.own_len.val ≤ 4) :
     ∃ src, nd.Nd.assigned_source lm.mem ndState = ok src ∧
       ((∃ i < ndState.own_len.val, ∃ o, ndState.own.val[i]? = some o ∧
-          o.state = .Assigned ∧ o.address = src) ∨
+          o.state = .Assigned ∧ o.anycast = false ∧ o.address = src) ∨
        (src = 0#u128 ∧ ∀ i < ndState.own_len.val, ∀ o, ndState.own.val[i]? = some o →
-          o.state ≠ .Assigned)) := by
+          ¬ (o.state = .Assigned ∧ o.anycast = false))) := by
   refine ⟨_, assigned_source_eq ndState hlen, ?_⟩
   have used : ∀ i < ndState.own_len.val, (ndState.own.val.take ndState.own_len.val)[i]? = ndState.own.val[i]? :=
     fun i inside => List.getElem?_take_of_lt inside
@@ -83,28 +83,34 @@ theorem assigned_source_first (ndState : lm.NdState) (hlen : ndState.own_len.val
   | some o =>
     obtain ⟨i, bound, rfl⟩ := List.getElem_of_mem (List.mem_of_find?_eq_some first)
     have inside : i < ndState.own_len.val := (List.length_take ▸ bound).trans_le (Nat.min_le_left _ _)
-    refine .inl ⟨i, inside, _, (used i inside).symm.trans (List.getElem?_eq_getElem bound), ?_, rfl⟩
-    have := List.find?_some first
-    unfold isAssigned at this
-    split at this <;> simp_all
+    have hlt : i < ndState.own.val.length := (List.length_take ▸ bound).trans_le (Nat.min_le_right _ _)
+    have hfa := List.find?_some first
+    rw [List.getElem_take] at hfa
+    unfold isAssigned at hfa
+    cases hs : ndState.own.val[i].state with
+    | Tentative | Duplicate => simp [hs] at hfa
+    | Assigned =>
+      simp only [hs, Bool.not_eq_true'] at hfa
+      exact .inl ⟨i, inside, _, (used i inside).symm.trans (List.getElem?_eq_getElem bound),
+        by simpa [List.getElem_take] using hs, by simpa [List.getElem_take] using hfa, rfl⟩
   | none =>
-    refine .inr ⟨rfl, fun i inside o found assigned => ?_⟩
+    refine .inr ⟨rfl, fun i inside o found ⟨assigned, unicast⟩ => ?_⟩
     have := List.find?_eq_none.mp first o (List.mem_of_getElem? ((used i inside).trans found))
-    simp [isAssigned, assigned] at this
+    simp [isAssigned, assigned, unicast] at this
 
 theorem assigned_source_spec (n : lm.NdState) (hlen : n.own_len.val ≤ 4)
     (hnz : ∀ i < n.own_len.val, ∀ o, n.own.val[i]? = some o → o.address ≠ 0#u128) :
     ∃ a, nd.Nd.assigned_source lm.mem n = ok a ∧
-      (a ≠ 0#u128 → ∃ o ∈ n.own.val.take n.own_len.val, o.state = .Assigned ∧ o.address = a) ∧
-      (a = 0#u128 → ∀ o ∈ n.own.val.take n.own_len.val, o.state ≠ .Assigned) := by
+      (a ≠ 0#u128 → ∃ o ∈ n.own.val.take n.own_len.val, o.state = .Assigned ∧ o.anycast = false ∧ o.address = a) ∧
+      (a = 0#u128 → ∀ o ∈ n.own.val.take n.own_len.val, ¬ (o.state = .Assigned ∧ o.anycast = false)) := by
   obtain ⟨a, run, answer⟩ := assigned_source_first n hlen
   have used : ∀ i < n.own_len.val, (n.own.val.take n.own_len.val)[i]? = n.own.val[i]? := fun i inside =>
     List.getElem?_take_of_lt inside
   refine ⟨a, run, fun some => ?_, fun none o member assigned => ?_⟩
-  · rcases answer with ⟨i, inside, o, found, assigned, same⟩ | ⟨zero, -⟩
-    · exact ⟨o, List.mem_of_getElem? ((used i inside).trans found), assigned, same⟩
+  · rcases answer with ⟨i, inside, o, found, assigned, unicast, same⟩ | ⟨zero, -⟩
+    · exact ⟨o, List.mem_of_getElem? ((used i inside).trans found), assigned, unicast, same⟩
     · exact absurd zero some
-  · rcases answer with ⟨i, inside, o', found, -, same⟩ | ⟨-, others⟩
+  · rcases answer with ⟨i, inside, o', found, -, -, same⟩ | ⟨-, others⟩
     · exact hnz i inside o' found (same.trans none)
     · obtain ⟨i, bound, rfl⟩ := List.getElem_of_mem member
       have inside : i < n.own_len.val := (List.length_take ▸ bound).trans_le (Nat.min_le_left _ _)

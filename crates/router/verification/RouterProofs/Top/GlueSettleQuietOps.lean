@@ -64,7 +64,14 @@ theorem places_sending6_settled {s s' : PLink} {now : U64} {ms : Nat} {address d
           rw [places_assigned_source_congr hown1 hlen1] at hasrc
           rw [places_has_tentative_congr hown1 hlen1] at hht
           unfold discovery.Link.ns_ready; rw [hret1]
-          exact hq.cache_unsendable_quiet t ht j hj n hget hne hw hasrc hht }
+          exact hq.cache_unsendable_quiet t ht j hj n hget hne hw hasrc hht
+        cache_unsendable_tentative_quiet := by
+          intro t ht j hj n hget hne hw hasrc hht
+          rw [hc1] at hget
+          rw [places_assigned_source_congr hown1 hlen1] at hasrc
+          rw [places_has_tentative_congr hown1 hlen1] at hht
+          unfold discovery.Link.ns_ready; rw [hret1]
+          exact hq.cache_unsendable_tentative_quiet t ht j hj n hget hne hw hasrc hht }
     have harp1 := arpQuietAt_of_eq harp had1 harpd1 hnb1
     obtain ⟨at_, hplace, h⟩ := Library.bind_ok_inv h
     obtain ⟨clen, hclen, h⟩ := Library.bind_ok_inv h
@@ -214,7 +221,20 @@ theorem places_sending6_settled {s s' : PLink} {now : U64} {ms : Nat} {address d
                     rw [places_assigned_source_congr hkfin.nd_own hkfin.nd_own_len] at hasrc'
                     rw [places_has_tentative_congr hkfin.nd_own hkfin.nd_own_len] at hht'
                     unfold discovery.Link.ns_ready; rw [hkfin.nd_retrans_ms]
-                    exact hq1.cache_unsendable_quiet t ht j hj m hget hm0 hw hasrc' hht' }
+                    exact hq1.cache_unsendable_quiet t ht j hj m hget hm0 hw hasrc' hht'
+                cache_unsendable_tentative_quiet := by
+                  intro t ht j hj m hget hm0 hw hasrc' hht'
+                  rw [hback] at hget
+                  by_cases hja : j = at_.val
+                  · subst hja; rw [List.getElem?_set_self (by rw [s1.nd.cache.property]; scalar_tac)] at hget
+                    obtain rfl := Option.some.inj hget
+                    simp [LinkEffect.apply6WantNs, LinkEffect.apply6Solicits, LinkEffect.apply6Moved,
+                      LinkEffect.no_actions_eq, hsame_f] at hw
+                  · rw [List.getElem?_set_ne (Ne.symm hja)] at hget
+                    rw [places_assigned_source_congr hkfin.nd_own hkfin.nd_own_len] at hasrc'
+                    rw [places_has_tentative_congr hkfin.nd_own hkfin.nd_own_len] at hht'
+                    unfold discovery.Link.ns_ready; rw [hkfin.nd_retrans_ms]
+                    exact hq1.cache_unsendable_tentative_quiet t ht j hj m hget hm0 hw hasrc' hht' }
         | sendSame hne _ => exact absurd hr1_st.2 hne
       · rw [ite_eq_right hb5t] at h; obtain rfl := Library.ok_inj h
         exact ⟨hup1, hq1, harp1, hnow1⟩
@@ -286,6 +306,80 @@ theorem places_resolve4_settled {s s' : PLink} {now : U64} {ms : Nat} {address :
       · rw [List.getElem?_set_ne (Ne.symm hjp)] at hget
         exact hfq t ht j hj r hget hp h3 hsp
 
+private theorem places_assigned_source_set_tentative {s : PLink}
+    {own' : Std.Array nd.Own 8#usize} {idx : Nat} {oldO newO : nd.Own}
+    (hlen : s.nd.own_len.val ≤ 8) (hidx : idx < s.nd.own_len.val)
+    (hback : own'.val = s.nd.own.val.set idx newO)
+    (hold : s.nd.own.val[idx]? = some oldO)
+    (hold_t : oldO.state = .Tentative) (hnew_t : newO.state = .Tentative)
+    (hasrc' : nd.Nd.assigned_source Effect.Places.placesMem { s.nd with own := own' } = ok 0#u128) :
+    nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128 := by
+  unfold nd.Nd.assigned_source at hasrc' ⊢
+  obtain ⟨sl', hsl', hloop'⟩ := Library.bind_ok_inv hasrc'
+  obtain ⟨hsl'_len, hsl'_get⟩ := places_nd_owned_spec (n := { s.nd with own := own' }) hlen hsl'
+  dsimp only at hsl'_len hsl'_get
+  have howned1 : ∃ sl1, nd.Nd.owned Effect.Places.placesMem s.nd = ok sl1 := by
+    unfold nd.Nd.owned
+    change ∃ sl1, (do
+      let sr ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.own
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice nd.Own) sr
+        { «end» := s.nd.own_len }) = ok sl1
+    rw [LinkLayerState.array_as_ref_eq, Std.bind_ok]
+    simp only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeToUsizeSlice.index]
+    have hb : s.nd.own_len.val ≤ s.nd.own.to_slice.length := by
+      simp [Slice.length, Array.val_to_slice, s.nd.own.property]; omega
+    rw [ite_eq_left hb]; exact ⟨_, rfl⟩
+  obtain ⟨sl1, hsl1⟩ := howned1
+  obtain ⟨hsl1_len, hsl1_get⟩ := places_nd_owned_spec hlen hsl1
+  rw [hsl1, Std.bind_ok]
+  have hsame : ∀ (k : Nat) (at_ : Usize),
+      s.nd.own_len.val - at_.val = k → at_.val ≤ s.nd.own_len.val →
+      nd.Nd.assigned_source_loop sl1 at_ = nd.Nd.assigned_source_loop sl' at_ := by
+    intro k; induction k with
+    | zero =>
+      intro at_ _ _
+      rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_right (by scalar_tac),
+          nd.Nd.assigned_source_loop.eq_1, ite_eq_right (by scalar_tac)]
+    | succ k ih =>
+      intro at_ _ _
+      have hone : (1#usize).val = 1 := rfl
+      have h8v : (8#usize).val = 8 := rfl
+      obtain ⟨o1, ho1, ho1v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl1 at_ (by omega))
+      obtain ⟨o', ho', ho'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl' at_ (by omega))
+      obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_left (by scalar_tac), ho1, Std.bind_ok,
+          nd.Nd.assigned_source_loop.eq_1, ite_eq_left (by scalar_tac), ho', Std.bind_ok]
+      have hg1 : s.nd.own.val[at_.val]? = some o1 := by
+        have h := hsl1_get at_.val (by omega)
+        rw [List.getElem?_eq_getElem (by rw [← Slice.length]; omega)] at h
+        rw [← h]; exact congrArg some ho1v.symm
+      have hg' : own'.val[at_.val]? = some o' := by
+        have h := hsl'_get at_.val (by omega)
+        rw [List.getElem?_eq_getElem (by rw [← Slice.length]; omega)] at h
+        rw [← h]; exact congrArg some ho'v.symm
+      rw [hback] at hg'
+      by_cases hja : at_.val = idx
+      · rw [hja, List.getElem?_set_self (by rw [s.nd.own.property]; omega)] at hg'
+        obtain rfl := Option.some.inj hg'
+        rw [hja, hold] at hg1; obtain rfl := Option.some.inj hg1
+        rw [hold_t, hnew_t]
+        simp only [Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1]
+        exact ih at1 (by omega) (by omega)
+      · rw [List.getElem?_set_ne (Ne.symm hja)] at hg'
+        rw [hg1] at hg'; obtain rfl := Option.some.inj hg'
+        cases o1.state with
+        | Assigned =>
+          cases o1.anycast with
+          | false => simp only [Std.bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
+          | true =>
+            simp only [Std.bind_ok, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hat1]
+            exact ih at1 (by omega) (by omega)
+        | Tentative | Duplicate =>
+          simp only [Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1]
+          exact ih at1 (by omega) (by omega)
+  rw [hsame s.nd.own_len.val 0#usize (by scalar_tac) (by scalar_tac)]
+  exact hloop'
+
 /-! ## 3. `Link::emit` preserves `PlacesLinkInv` and quiescence -/
 
 /-- `Link::emit` preserves `PlacesLinkInv`, `owed_up_len`, `NdTimersQuiet`, and `ArpQuietAt`,
@@ -352,6 +446,51 @@ theorem places_emit_inv_and_settled {s s' : PLink} {now : U64} {ms : Nat} {out o
         have hdl_val := places_active_at_sat_add_val hdl
         rw [hs1now] at hdl_val; dsimp only [LinkEffect.advancedLink] at hdl_val
         have hret_pos : 0 < s.nd.retrans_ms.val := hinv.retrans_pos
+        have htent_at : tested.state = .Tentative := by
+          have hloop_t : ∀ (owned : Slice nd.Own) (k : Nat) (at_ res : Usize),
+              owned.length - at_.val = k → at_.val ≤ owned.length →
+              discovery.Link.ready_dad_loop (LinkEffect.advancedLink s now).now
+                (core.convert.num.FromU32U8.from s.nd.dad_transmits) s.nd.retrans_ms owned at_ = ok res →
+              res.val < owned.length → ∃ o, owned.val[res.val]? = some o ∧ o.state = .Tentative := by
+            intro owned k; induction k with
+            | zero =>
+              intro at_ res _ _ hr hlt'
+              rw [discovery.Link.ready_dad_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
+              obtain rfl := Library.ok_inj hr; scalar_tac
+            | succ k ih =>
+              intro at_ res _ _ hr hlt'
+              rw [discovery.Link.ready_dad_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
+              obtain ⟨o, ho, hr⟩ := Library.bind_ok_inv hr
+              obtain ⟨o', ho', ho'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec owned at_ (by omega))
+              obtain rfl := Library.ok_inj (ho.symm.trans ho')
+              obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
+              obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
+              obtain ⟨b2, hb2, hr⟩ := Library.bind_ok_inv hr
+              split at hr
+              · rename_i hc; obtain rfl := Library.ok_inj hr
+                have hb2t : b2 = true := by
+                  simp only [Bool.and_eq_true] at hc; exact hc.1.1
+                have hst : o.state = .Tentative := by
+                  cases hs : o.state with
+                  | Tentative => rfl
+                  | Assigned | Duplicate => rw [hs] at hb2; obtain rfl := Library.ok_inj hb2; cases hb2t
+                exact ⟨o, by rw [List.getElem?_eq_getElem (by rw [← Slice.length]; omega)]; exact congrArg some ho'v.symm, hst⟩
+              · obtain ⟨at1, hat1, hr⟩ := Library.bind_ok_inv hr
+                have hat1v := Library.add_val hat1; have hone : (1#usize).val = 1 := rfl
+                exact ih at1 res (by omega) (by omega) hr hlt'
+          unfold discovery.Link.ready_dad at hdad
+          simp only [lift, Std.bind_ok] at hdad
+          obtain ⟨owned, howned, hdad⟩ := Library.bind_ok_inv hdad
+          obtain ⟨hown_len, hown_get⟩ := places_nd_owned_spec hinv.own_len_le howned
+          obtain ⟨o, ho_get, ho_st⟩ := hloop_t owned owned.length 0#usize dad_at (by scalar_tac) (Nat.zero_le _) hdad (by scalar_tac)
+          rw [hown_get dad_at.val (by scalar_tac)] at ho_get
+          have ht_get : s.nd.own.val[dad_at.val]? = some tested := by
+            rw [List.getElem?_eq_getElem (by simpa [Slice.length, Array.val_to_slice] using hlt_at)]
+            simpa [Array.val_to_slice] using congrArg some ht'v.symm
+          rw [ht_get] at ho_get; obtain rfl := Option.some.inj ho_get; exact ho_st
+        let newOwn : nd.Own := { tested with
+          dad := { sent := i1 }, deadline := dl,
+          last := (LinkEffect.advancedLink s now).now, refused := .Never }
         refine ⟨placesLinkInv_copy hi1, rfl, ?_, harp1, hs1now⟩
         refine {
           dad_quiet := by
@@ -363,58 +502,23 @@ theorem places_emit_inv_and_settled {s s' : PLink} {now : U64} {ms : Nat} {out o
           cache_deadline_gt := hq1.cache_deadline_gt
           cache_unsendable_quiet := by
             intro _ _ _ _ _ _ _ _ _ hht'
-            have htent_at : tested.state = .Tentative := by
-              have hloop_t : ∀ (owned : Slice nd.Own) (k : Nat) (at_ res : Usize),
-                  owned.length - at_.val = k → at_.val ≤ owned.length →
-                  discovery.Link.ready_dad_loop (LinkEffect.advancedLink s now).now
-                    (core.convert.num.FromU32U8.from s.nd.dad_transmits) s.nd.retrans_ms owned at_ = ok res →
-                  res.val < owned.length → ∃ o, owned.val[res.val]? = some o ∧ o.state = .Tentative := by
-                intro owned k; induction k with
-                | zero =>
-                  intro at_ res _ _ hr hlt'
-                  rw [discovery.Link.ready_dad_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-                  obtain rfl := Library.ok_inj hr; scalar_tac
-                | succ k ih =>
-                  intro at_ res _ _ hr hlt'
-                  rw [discovery.Link.ready_dad_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-                  obtain ⟨o, ho, hr⟩ := Library.bind_ok_inv hr
-                  obtain ⟨o', ho', ho'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec owned at_ (by omega))
-                  obtain rfl := Library.ok_inj (ho.symm.trans ho')
-                  obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-                  obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-                  obtain ⟨b2, hb2, hr⟩ := Library.bind_ok_inv hr
-                  split at hr
-                  · rename_i hc; obtain rfl := Library.ok_inj hr
-                    have hb2t : b2 = true := by
-                      simp only [Bool.and_eq_true] at hc; exact hc.1.1
-                    have hst : o.state = .Tentative := by
-                      cases hs : o.state with
-                      | Tentative => rfl
-                      | Assigned | Duplicate => rw [hs] at hb2; obtain rfl := Library.ok_inj hb2; cases hb2t
-                    exact ⟨o, by rw [List.getElem?_eq_getElem (by rw [← Slice.length]; omega)]; exact congrArg some ho'v.symm, hst⟩
-                  · obtain ⟨at1, hat1, hr⟩ := Library.bind_ok_inv hr
-                    have hat1v := Library.add_val hat1; have hone : (1#usize).val = 1 := rfl
-                    exact ih at1 res (by omega) (by omega) hr hlt'
-              unfold discovery.Link.ready_dad at hdad
-              simp only [lift, Std.bind_ok] at hdad
-              obtain ⟨owned, howned, hdad⟩ := Library.bind_ok_inv hdad
-              obtain ⟨hown_len, hown_get⟩ := places_nd_owned_spec hinv.own_len_le howned
-              obtain ⟨o, ho_get, ho_st⟩ := hloop_t owned owned.length 0#usize dad_at (by scalar_tac) (Nat.zero_le _) hdad (by scalar_tac)
-              rw [hown_get dad_at.val (by scalar_tac)] at ho_get
-              have ht_get : s.nd.own.val[dad_at.val]? = some tested := by
-                rw [List.getElem?_eq_getElem (by simpa [Slice.length, Array.val_to_slice] using hlt_at)]
-                simpa [Array.val_to_slice] using congrArg some ht'v.symm
-              rw [ht_get] at ho_get; obtain rfl := Option.some.inj ho_get; exact ho_st
-            let newOwn : nd.Own := { tested with
-              dad := { sent := i1 }, deadline := dl,
-              last := (LinkEffect.advancedLink s now).now, refused := .Never }
             have hht_true := places_has_tentative_of_mem
               (n := { s.nd with own := LinkLayerState.arrayMutBack s.nd.own (put newOwn) })
               (idx := dad_at.val) (o := newOwn)
-              hinv.own_len_le (by scalar_tac : dad_at.val < s.nd.own_len.val)
+              hinv.own_len_le hd_lt
               (by rw [hback, List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt_at)])
               htent_at
-            cases Library.ok_inj (hht_true.symm.trans hht') }
+            cases Library.ok_inj (hht_true.symm.trans hht')
+          cache_unsendable_tentative_quiet := by
+            intro t ht j hj n hget hne hw hasrc' _
+            have htested_get : s.nd.own.val[dad_at.val]? = some tested := by
+              rw [List.getElem?_eq_getElem (by simpa [Slice.length, Array.val_to_slice] using hlt_at)]
+              simpa [Array.val_to_slice] using congrArg some ht'v.symm
+            have hht_orig : nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok true :=
+              places_has_tentative_of_mem hinv.own_len_le hd_lt htested_get htent_at
+            have hasrc_orig : nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128 :=
+              places_assigned_source_set_tentative hinv.own_len_le hd_lt hback htested_get htent_at htent_at hasrc'
+            exact hq1.cache_unsendable_tentative_quiet t ht j hj n hget hne hw hasrc_orig hht_orig }
       · rw [ite_eq_right (show ¬ dad_at < (LinkEffect.advancedLink s now).nd.own_len from hd_lt)] at hnd
         obtain ⟨ns_at, _, hnd⟩ := Library.bind_ok_inv hnd
         obtain ⟨clen, hclen, hnd⟩ := Library.bind_ok_inv hnd
@@ -508,7 +612,14 @@ theorem places_emit_inv_and_settled {s s' : PLink} {now : U64} {ms : Nat} {out o
               · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt_ns)] at hget
                 obtain rfl := Option.some.inj hget; exact absurd rfl hw
               · rw [List.getElem?_set_ne (Ne.symm hja)] at hget
-                exact hq1.cache_unsendable_quiet t ht j hj m hget hm0 hw hasrc' hht' }
+                exact hq1.cache_unsendable_quiet t ht j hj m hget hm0 hw hasrc' hht'
+            cache_unsendable_tentative_quiet := by
+              intro t ht j hj m hget hm0 hw hasrc' hht'; rw [hback] at hget
+              by_cases hja : j = ns_at.val
+              · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt_ns)] at hget
+                obtain rfl := Option.some.inj hget; exact absurd rfl hw
+              · rw [List.getElem?_set_ne (Ne.symm hja)] at hget
+                exact hq1.cache_unsendable_tentative_quiet t ht j hj m hget hm0 hw hasrc' hht' }
         · rw [ite_eq_right hns_lt] at hnd
           obtain ⟨rs, hrs, hnd⟩ := Library.bind_ok_inv hnd
           rw [places_ready_rs_false (extraSettleInv_advancedLink hextra)] at hrs

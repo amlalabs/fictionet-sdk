@@ -54,6 +54,8 @@ structure EthernetReads (s : lm.State) (cs : LinkConfigState) : Prop where
   own6 : ∀ a : U128, ip6Of a ∈ cs.state.nd.own.map (·.address) ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state ≠ .Duplicate
   assigned6 : ∀ a : U128, cs.state.nd.assigned (ip6Of a) = true ↔ ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Assigned
+  unicast_of_no_anycast : (∀ entry ∈ cs.state.nd.own, entry.anycast = false) →
+    ∀ o ∈ givenOwn s, o.state ≠ .Duplicate → o.anycast = false
   told6 : ∀ a : U128, .report (.assigned (bytes16 a)) ∈ cs.state.nd.owedUp ↔ LinkLayerTop.AssignedOwed s a
   duplicate6 : ∀ a : U128, ip6Of a ∈ cs.state.dups.map Prod.fst ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Duplicate
@@ -100,17 +102,17 @@ private theorem own_row (inv : StateInv c s cs.state) {entry : _root_.Link.Nd.Ho
 
 /-- The rules have the address of each row that is no duplicate, and have it assigned when the row is. -/
 private theorem row_own (inv : StateInv c s cs.state) {o : nd.Own} (given : o ∈ givenOwn s) (live : o.state ≠ .Duplicate) :
-    ∃ entry ∈ cs.state.nd.own, entry.address = ip6Of o.address ∧
+    ∃ entry ∈ cs.state.nd.own, entry.address = ip6Of o.address ∧ entry.anycast = o.anycast ∧
       (o.state = .Assigned → entry.status = .assigned false) := by
   rw [inv.own_eq]
   cases state : o.state with
   | Duplicate => exact absurd state live
   | Tentative =>
     exact ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩,
-      List.mem_filterMap.mpr ⟨o, given, by rw [state]⟩, rfl, nofun⟩
+      List.mem_filterMap.mpr ⟨o, given, by rw [state]⟩, rfl, rfl, nofun⟩
   | Assigned =>
     exact ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,
-      List.mem_filterMap.mpr ⟨o, given, by rw [state]⟩, rfl, fun _ => rfl⟩
+      List.mem_filterMap.mpr ⟨o, given, by rw [state]⟩, rfl, rfl, fun _ => rfl⟩
 
 /-- An address is assigned in the rules when its row is. -/
 private theorem assigned_reads (inv : StateInv c s cs.state) (a : U128) :
@@ -121,7 +123,7 @@ private theorem assigned_reads (inv : StateInv c s cs.state) (a : U128) :
     obtain ⟨o, given, same, -, -, assigned⟩ := own_row inv member
     exact ⟨o, given, ip6Of_inj (same.symm.trans named), assigned d status⟩
   · rintro ⟨o, given, rfl, state⟩
-    obtain ⟨entry, member, named, assigned⟩ := row_own inv given (by simp [state])
+    obtain ⟨entry, member, named, -, assigned⟩ := row_own inv given (by simp [state])
     exact ⟨entry, member, named, false, assigned state⟩
 
 /-- The rules owe IP the report that an address is assigned when it waits in Link's queue. -/
@@ -163,6 +165,9 @@ theorem reads_of_stateInv (inv : StateInv c s cs.state)
       obtain ⟨entry, member, named, -⟩ := row_own inv given live
       exact List.mem_map.mpr ⟨entry, member, named⟩
   assigned6 := assigned_reads inv
+  unicast_of_no_anycast noAny o given live := by
+    obtain ⟨entry, member, -, anycast, -⟩ := row_own inv given live
+    exact anycast.symm.trans (noAny entry member)
   told6 := told_reads inv
   duplicate6 a := by
     constructor

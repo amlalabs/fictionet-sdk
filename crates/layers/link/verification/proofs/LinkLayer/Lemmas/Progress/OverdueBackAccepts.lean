@@ -65,7 +65,9 @@ theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
         · rw [h]; exact back_refl c T n
         · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]
           exact (((back_setEntry hk target _ _).trans (by back_same)).trans
-            (back_act (cap := none) fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _))).trans (by back_same)
+            (back_act (cap := none)
+              (fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _))
+              (fun hns => absurd hns (naUpdate_no_ns _ _ _ _ _)))).trans (by back_same)
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
@@ -78,13 +80,15 @@ theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
         n₂.cache = (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined).cache →
         n₂.since = (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined).since →
         n₂.owedNs = (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined).owedNs →
+        n₂.entered = (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined).entered →
+        n₂.sent = (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined).sent →
         n₂.nsTimes = (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined).nsTimes →
         n₂.vars = vars' →
         n₂.retransChangedAt = (if vars'.retransTimer ≠ n.vars.retransTimer then T
           else n.retransChangedAt) →
         (∀ x dd, n₂.routers x = some dd → T ≤ dd ∨ n.routers x = some dd) →
         Back c T (n.observe T ip.src (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined) n₂ := by
-      intro n₂ hi ho hd hc hs hn ht hv hr hro
+      intro n₂ hi ho hd hc hs hn hent hse ht hv hr hro
       have hv1 := _root_.Link.Calls.NdState.observe_vars n T ip.src
         (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined
       have hr1 := _root_.Link.Calls.NdState.observe_retransChangedAt n T ip.src
@@ -103,7 +107,7 @@ theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
           rw [hv, hv1, hr, hr1]
           exact ⟨Classical.not_not.mp hrt, by simp [hrt]⟩
       refine ⟨fun h => hi ▸ h, hvars, fun x d' h => ?_, fun x en' h => ?_, ?_,
-        fun x dd h => ?_⟩
+        fun x dd h => ?_, fun p hp => ?_⟩
       · rw [htest] at h
         exact Or.inr (Or.inr ⟨d', h, rfl, by rw [hd]⟩)
       · rw [hc] at h
@@ -114,13 +118,19 @@ theorem back_accepts {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr ⟨hp, by rw [hs], by rw [ht], h1, h2⟩)
       · rw [hro1]; exact hro x dd h
+      · rcases hvars with h | ⟨h1, h2⟩
+        · left; unfold nsUnsendableDue; omega
+        · right; left
+          refine ⟨hn ▸ hp, ?_⟩
+          unfold nsUnsendableDue _root_.Link.Calls.NdState.unsendableBase
+          rw [hent, hse, ht, h1, h2]
     rcases h with ⟨-, -, -, -, h⟩ | ⟨-, -, h⟩
     · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h
       rw [h]
-      exact hob.trans (hbase _ rfl rfl rfl rfl rfl rfl rfl rfl rfl fun x dd h => Or.inr h)
+      exact hob.trans (hbase _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl fun x dd h => Or.inr h)
     · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h
       rw [h]
-      refine hob.trans (hbase _ rfl rfl rfl rfl rfl rfl rfl rfl rfl fun x dd h => ?_)
+      refine hob.trans (hbase _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl fun x dd h => ?_)
       dsimp only at h
       split at h
       · exact Or.inl (routerUpdate_ge h)

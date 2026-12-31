@@ -44,13 +44,15 @@ theorem silentAt_step_preserves_not_overdue_nud_delay
             fun h => hnu' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxa]⟩)), hlt⟩
     · by_cases hxa : x = a
       · subst hxa; exfalso
-        simp [n2, n1, hr_eq, hc0, hr0, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hlt
-        omega
+        rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;>
+          (simp [n2, n1, hr_eq, hc0, hr0, _root_.Link.Calls.NdState.unsendableBase,
+            _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hlt; omega)
       · right; right; left
         simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
           hxa, Ne.symm hxa, ↓reduceIte, List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq,
-          false_and, and_false, exists_false, or_false] at hmem hlt
-        exact ⟨x, act', hmem.1, hlt⟩
+          false_and, and_false, exists_false, or_false] at hmem
+        exact ⟨x, act', hmem.1, by simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.unsendableBase,
+          _root_.Link.Calls.NdState.Moved, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hlt⟩
     · right; right; right; left
       have hsol0 : sol ∈ q.nd.owedNa := by
         simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hsol
@@ -64,19 +66,29 @@ theorem silentAt_step_preserves_not_overdue_nud_delay
     · obtain ⟨a5, d5, h5a, h5b⟩ := h5
       refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
       simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
-  · intro x act' hx
-    simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
-      List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq] at hx ⊢
-    by_cases hxa : x = a
-    · subst hxa; simp only [↓reduceIte]
-      rcases hx with ⟨_, hcond⟩ | ⟨a1, ⟨ha1_m, _⟩, -, rfl⟩
-      · cases act' <;> simp at hcond
-        exact ⟨{ en0 with reach := .probe }, rfl, Or.inr ⟨rfl, rfl⟩⟩
-      · rw [List.mem_singleton] at ha1_m; subst ha1_m
-        exact ⟨{ en0 with reach := .probe }, rfl, Or.inr ⟨rfl, rfl⟩⟩
-    · simp only [hxa, ↓reduceIte]
-      rcases hx with ⟨hm, _⟩ | ⟨_, _, hne, _⟩
-      · exact hmatch x act' hm
-      · exact absurd hne.symm hxa
+  · refine ⟨?_, ?_⟩
+    · intro x act' hx
+      simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+        List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq] at hx ⊢
+      by_cases hxa : x = a
+      · subst hxa; simp only [↓reduceIte]
+        rcases hx with ⟨_, hcond⟩ | ⟨a1, ⟨ha1_m, _⟩, -, rfl⟩
+        · cases act' <;> simp at hcond
+          exact ⟨{ en0 with reach := .probe }, rfl, Or.inr ⟨rfl, rfl⟩⟩
+        · rw [List.mem_singleton] at ha1_m; subst ha1_m
+          exact ⟨{ en0 with reach := .probe }, rfl, Or.inr ⟨rfl, rfl⟩⟩
+      · simp only [hxa, ↓reduceIte]
+        rcases hx with ⟨hm, _⟩ | ⟨_, _, hne, _⟩
+        · exact hmatch.1 x act' hm
+        · exact absurd hne.symm hxa
+    · intro x en hcx hr hnm' hnu'
+      by_cases hxa : x = a
+      · subst hxa; exfalso; apply hnu'
+        simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act]
+      · simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.act,
+          _root_.Link.Calls.NdState.setEntry, hxa, false_and, ↓reduceIte] at hcx ⊢
+        exact hmatch.2 x en hcx hr
+          (fun h => hnm' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxa]⟩)))
+          (fun h => hnu' (List.mem_append_left _ (List.mem_filter.mpr ⟨h, by simp [hxa]⟩)))
 
 end LinkLayerTop

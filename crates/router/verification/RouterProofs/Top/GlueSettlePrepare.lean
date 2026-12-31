@@ -265,9 +265,9 @@ theorem places_prepare_none_settled_extra {s s' : PLink} {now : U64} {ms : Nat}
     obtain ⟨hi2, hx2, hi3, hx3, h12, h23⟩ := hsettle_info hs
     have h13 : s1.now = s3.now := h12.trans h23
     have hi3d : PlacesLinkInv { s3 with due := due } := placesLinkInv_copy hi3
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
+    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
     have hx3d : ExtraSettleInv { s3 with due := due } :=
-      { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns }
+      { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
     rw [h13] at harp hge hnd
     obtain ⟨hn_eq, hd_eq, ho_eq, hup_le, harp_gt⟩ := harp_info hi3d hx3d harp
     dsimp only at hn_eq hd_eq ho_eq hup_le harp_gt

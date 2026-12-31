@@ -94,7 +94,7 @@ theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀
               exact ⟨by rw [state]; exact ho, by rw [state]; exact hw⟩
         obtain ⟨hown, howed⟩ := hkeep one_time hrun_t
         have waits1 : cs1.state.nd.AwaitsTest := by
-          unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned
+          unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assignedUnicast
             _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test at waits ⊢
           rwa [hown, agree.own_eq]
         have hp1 : p ∈ cs1.state.nd.owedNs := howed ▸ agree.owedNs_perm.mem_iff.mpr hp

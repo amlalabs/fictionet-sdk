@@ -18,7 +18,7 @@ fields). -/
 inductive SpecPart where
   | arpTable | arpOwed | arpAsked | arpClock | arpUnanswered
   | addrs4 | dups | failed4
-  | ndCache | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
+  | ndCache | ndFailedUntil | ndSince | ndEntered | ndSent | ndOwn | ndStarted | ndDadTimes
   | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndLost | ndRs | ndRas
   | ndEnabled | ndOwedUp | ndIpv6Disabled | ndRetransChangedAt | ndDadFinished
   | ndMissedDeadline | ndDadRefused | ndDadNonce | ndDeferrals | ndRouterTold
@@ -38,6 +38,7 @@ def SpecPart.Same : SpecPart → _root_.Link.Calls.State → _root_.Link.Calls.S
   | .ndCache, q, q' => q'.nd.cache = q.nd.cache
   | .ndFailedUntil, q, q' => q'.nd.failedUntil = q.nd.failedUntil
   | .ndSince, q, q' => q'.nd.since = q.nd.since
+  | .ndEntered, q, q' => q'.nd.entered = q.nd.entered
   | .ndSent, q, q' => q'.nd.sent = q.nd.sent
   | .ndOwn, q, q' => q'.nd.own = q.nd.own
   | .ndStarted, q, q' => q'.nd.started = q.nd.started

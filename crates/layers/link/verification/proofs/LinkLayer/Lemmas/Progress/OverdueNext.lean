@@ -83,7 +83,7 @@ theorem step_back {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     obtain rfl : t = T := hT'
-    exact back_solicit q.nd target act _ (fun x hx => by simp [hx]) _ m
+    exact back_solicit q.nd target act _ (by simp) (fun x hx => by simp [hx]) _ (fun x hx => by simp [hx]) m
   | nsUnsendable t target act =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
@@ -129,7 +129,9 @@ theorem step_back {c : _root_.Link.Calls.Config}
         (nudStep none (.send (q.nd.routers a).isSome)).1.map (·.reach) := by
       rw [hnone]; simp [nudStep]
     exact ((back_setEntry hk a _ false).trans
-      (back_act (cap := none) fun _ => Nat.le_of_eq (setEntry_since_self (Or.inl hmv)).symm)).trans (by back_same)
+      (back_act (cap := none)
+        (fun _ => Nat.le_of_eq (setEntry_since_self (Or.inl hmv)).symm)
+        (fun _ => Nat.le_of_eq (setEntry_unsendableBase_self hmv).symm))).trans (by back_same)
   | send6 t f hop r w =>
     replace hstep := LinkStep.send6_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
@@ -150,11 +152,13 @@ theorem step_back {c : _root_.Link.Calls.Config}
       subst htT
       split
       · refine (back_of_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans
-          ((back_setEntry (hk.frame rfl rfl) hop _ false).trans (back_act (cap := none) fun ⟨x, hx, _⟩ => ?_))
-        rw [hno] at hx; cases hx
+          ((back_setEntry (hk.frame rfl rfl) hop _ false).trans (back_act (cap := none)
+            (fun ⟨x, hx, _⟩ => by rw [hno] at hx; cases hx)
+            (fun ⟨x, hx, _⟩ => by rw [hno] at hx; cases hx)))
       · refine (back_of_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).trans
-          ((back_setEntry (hk.frame rfl rfl) hop _ false).trans (back_act (cap := none) fun ⟨x, hx, _⟩ => ?_))
-        rw [hno] at hx; cases hx
+          ((back_setEntry (hk.frame rfl rfl) hop _ false).trans (back_act (cap := none)
+            (fun ⟨x, hx, _⟩ => by rw [hno] at hx; cases hx)
+            (fun ⟨x, hx, _⟩ => by rw [hno] at hx; cases hx)))
   | collect t _ =>
     replace hstep := LinkStep.collect_iff.mp hstep
     obtain ⟨en, m, hstep⟩ := hstep
@@ -268,11 +272,17 @@ theorem step_back {c : _root_.Link.Calls.Config}
         rcases q.nd.cache a with _ | en
         · rfl
         · simp only [nudStep]; split <;> rfl
-      refine (((back_setEntry hk a _ _).trans (by back_same)).trans
-        (back_act (cap := none) ?_)).trans (by back_same)
-      rintro ⟨x, hx, _⟩
-      rw [hno] at hx
-      cases hx
+      let res := nudStep (q.nd.cache a) (Confirm.event cf)
+      have h1 : Back c t q.nd (q.nd.setEntry t a res.1 (res.1.any (·.reach == .reachable))) :=
+        back_setEntry hk a res.1 (res.1.any (·.reach == .reachable))
+      have h2 : Back c t (q.nd.setEntry t a res.1 (res.1.any (·.reach == .reachable)))
+          (q.nd.setObservedEntry t a res.1 (res.1.any (·.reach == .reachable))) := by back_same
+      have h3 : Back c t (q.nd.setObservedEntry t a res.1 (res.1.any (·.reach == .reachable)))
+          ((q.nd.setObservedEntry t a res.1 (res.1.any (·.reach == .reachable))).act a res.2) :=
+        back_act (cap := none)
+          (fun ⟨x, hx, _⟩ => by rw [hno] at hx; cases hx)
+          (fun ⟨x, hx, _⟩ => by rw [hno] at hx; cases hx)
+      exact ((h1.trans h2).trans h3).trans (by back_same)
     · back_same
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ =>
     obtain ⟨-, rfl⟩ := hstep

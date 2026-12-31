@@ -71,7 +71,7 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : lm.State}
   have hclk : (_root_.Link.Calls.rfc c).clock l now = s'.now.val := by
     rw [clock_eq_max hrun inv now]; omega
   let N := s'.now.val
-  let src : Bool := decide (∃ a, q.nd.assigned a = true)
+  let src : Bool := decide (∃ a, q.nd.assignedUnicast a = true)
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd N
   have hat : q.at N = q := by
     show ({ q with arp := { q.arp with clock := s'.now.val } } : _root_.Link.Calls.State) = q
@@ -97,11 +97,19 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : lm.State}
     intro hd sends p hp
     change (if s'.now.val = s'.now.val then some src else q.nd.deferrals s'.now.val) = some false at hd
     simp only [↓reduceIte, Option.some.injEq] at hd
-    have hnoa : ¬ ∃ a, q.nd.assigned a = true := by
+    have hnoa : ¬ ∃ a, q.nd.assignedUnicast a = true := by
       intro h; simp [src, h] at hd
     exact (nsDue_of_native inv hnoa settled (fun _ => hcap.room_for_nd) sends p hp).le
   have qnext'' : QuietNext c (LinkEffect.markDeferred s') q'' := fun hsome =>
-    LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome (settled.of_nd rfl rfl le_rfl)
+    LinkLayerWakeProgress.not_overdue_next_of_held inv'' late''
+      (fun hd => by
+        change (if s'.now.val = s'.now.val then some src else q.nd.deferrals s'.now.val) = some false at hd
+        simp only [↓reduceIte, Option.some.injEq] at hd
+        rintro ⟨a, ha⟩
+        have ha' : q.nd.assignedUnicast a = true := ha
+        simp [src] at hd
+        exact Bool.false_ne_true ((hd a).symm.trans ha'))
+      hsome (settled.of_nd rfl rfl le_rfl)
       fun _ => hcap.room_for_nd
   have hrel'' : TopRel c (LinkEffect.markDeferred s') (l ++ [.deferred N])
       (h ++ [.deferred (Machines.callTime now)]) :=

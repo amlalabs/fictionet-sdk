@@ -85,7 +85,7 @@ theorem shadowState_unshadowState {q : _root_.Link.Calls.State} {mtu : Nat}
   cases q with
   | mk arp addrs4 dups nd0 failed4 =>
     cases nd0 with
-    | mk cache failedUntil since sent own started dadTimes routers dest vars
+    | mk cache failedUntil since entered sent own started dadTimes routers dest vars
         owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
         dadFinished missedDeadline dadRefused =>
       cases vars
@@ -100,7 +100,7 @@ theorem unshadowState_shadowState {q : _root_.Link.Calls.State} {mtu : Nat}
   cases q with
   | mk arp addrs4 dups nd0 failed4 =>
     cases nd0 with
-    | mk cache failedUntil since sent own started dadTimes routers dest vars
+    | mk cache failedUntil since entered sent own started dadTimes routers dest vars
         owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
         dadFinished missedDeadline dadRefused =>
       cases vars
@@ -282,7 +282,7 @@ theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : lm.State}
       cases q with
       | mk arp addrs4 dups nd0 failed4 =>
         cases nd0 with
-        | mk cache failedUntil since sent own started dadTimes routers dest vars
+        | mk cache failedUntil since entered sent own started dadTimes routers dest vars
             owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
             dadFinished missedDeadline dadRefused =>
           cases vars
@@ -307,7 +307,7 @@ theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : lm.State}
     cases q with
     | mk arp addrs4 dups nd0 failed4 =>
       cases nd0 with
-      | mk cache failedUntil since sent own started dadTimes routers dest vars
+      | mk cache failedUntil since entered sent own started dadTimes routers dest vars
           owedNa owedNs nsTimes rs ras enabled owedUp routerTold routerPlaces routerNext ipv6Disabled retransChangedAt
           dadFinished missedDeadline dadRefused =>
         cases vars

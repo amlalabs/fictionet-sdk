@@ -37,7 +37,7 @@ private theorem wake_by_timer (called : LinkCalled config False s) {t : Nat}
 
 /-- Until Link wakes, a neighbour that it looks up keeps its place, when an address is assigned to ask from. -/
 theorem LinkClockRelBody.lookup_keeps_or_wakes (rel : LinkClockRelBody c₀ s clock log crossed cs)
-    (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
+    (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assignedUnicast a = true)
     {hop : Ip6} {entry : Entry} (cached : cs.state.nd.cache hop = some entry)
     (incomplete : entry.reach = .incomplete) (t : Nat) :
     LookupKeepsPlace cs.state.nd t hop ∨ ∃ w, lm.layer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by

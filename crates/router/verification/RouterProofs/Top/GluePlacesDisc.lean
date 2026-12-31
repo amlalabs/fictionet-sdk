@@ -369,16 +369,28 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
       obtain ⟨kind, hk, _⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec p env.start (by change env.start.val < p.val.length; omega))
       rw [hs1, Std.bind_ok, Std.bind_ok]
-      let group := decide (env.destination = nd.ALL_ROUTERS) &&
-        decide (kind = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION)
+      let isGroupKind : U8 → Bool := fun k =>
+        match k with
+        | 133#uscalar => true
+        | 135#uscalar => true
+        | 136#uscalar => true
+        | _ => false
+      let group := decide (env.destination = nd.ALL_ROUTERS) && isGroupKind kind
       have hg : (if env.destination = nd.ALL_ROUTERS then do
           let k ← Slice.index_usize p env.start
-          ok (decide (k = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION))
+          match k with
+          | 133#uscalar => ok true
+          | 135#uscalar => ok true
+          | 136#uscalar => ok true
+          | _ => ok false
         else ok false) = ok group := by
-        unfold group
-        split <;> rename_i eq <;> simp [eq, hk, Std.bind_ok]
+        unfold group isGroupKind
+        split <;> rename_i eq
+        · rw [hk, Std.bind_ok]; simp only [eq, decide_true, Bool.true_and]; split <;> rfl
+        · simp [eq]
       simp only [↓reduceIte]
-      rw [hg, Std.bind_ok, Library.bind_ok_pair, hbl, Std.bind_ok, hbm, Std.bind_ok]
+      erw [hg]
+      rw [Std.bind_ok, Library.bind_ok_pair, hbl, Std.bind_ok, hbm, Std.bind_ok]
       by_cases hdrop : ((decide (¬ (bl || group) = true) || decide (env.source = 1#u128)) || bm) = true
       · exact ⟨true, s1, by rw [ite_eq_left hdrop], h1inv, h1now⟩
       · rw [ite_eq_right hdrop]

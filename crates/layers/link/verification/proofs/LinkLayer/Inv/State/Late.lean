@@ -35,10 +35,15 @@ def Late (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) (t : Nat
         (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
         max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
     (∃ a act, (a, act) ∈ n.owedNs ∧
-      max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
-        c.timerSlack < t ∧
-      ¬ n.Moved t (max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer)
-        n.retransChangedAt + c.timerSlack) (· = true)) ∨
+      ((max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
+          c.timerSlack < t ∧
+        ¬ n.Moved t (max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer)
+          n.retransChangedAt + c.timerSlack) (· = true)) ∨
+       (max (max (n.unsendableBase a + maxMulticastSolicit * n.vars.retransTimer)
+          ((n.nsTimes a).getLast?.getD 0 + n.vars.retransTimer)) n.retransChangedAt + c.timerSlack < t ∧
+        ¬ n.Moved t (max (max (n.unsendableBase a + maxMulticastSolicit * n.vars.retransTimer)
+          ((n.nsTimes a).getLast?.getD 0 + n.vars.retransTimer)) n.retransChangedAt + c.timerSlack)
+          (· = true)))) ∨
     (∃ s ∈ n.owedNa, (n.own.any fun o => o.address == s.target && o.anycast) = true ∧
       (isUnspecified s.ip.src = true ∨ (n.cache s.ip.src).any (·.reach != .incomplete) = true) ∧
       s.received + maxAnycastDelayTime < t ∧
@@ -48,12 +53,14 @@ def Late (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) (t : Nat
 /-- What is overdue is late. -/
 theorem Late.of_overdue {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     (over : n.Overdue c t) : Late c n t :=
-  ⟨over.1, over.2.imp_right (Or.imp_right (Or.imp_left fun ⟨a, act, owed, _, late⟩ => ⟨a, act, owed, late⟩))⟩
+  ⟨over.1, over.2.imp_right (Or.imp_right (Or.imp_left fun ⟨a, act, owed, h⟩ =>
+    ⟨a, act, owed, h.imp_left (·.2)⟩))⟩
 
 /-- A state that awaits no test has nothing late that is not overdue. -/
 theorem Late.overdue {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     (late : Late c n t) (sends : ¬ n.AwaitsTest) : n.Overdue c t :=
-  ⟨late.1, late.2.imp_right (Or.imp_right (Or.imp_left fun ⟨a, act, owed, late⟩ => ⟨a, act, owed, sends, late⟩))⟩
+  ⟨late.1, late.2.imp_right (Or.imp_right (Or.imp_left fun ⟨a, act, owed, h⟩ =>
+    ⟨a, act, owed, h.imp_left (⟨sends, ·⟩)⟩))⟩
 
 /-- Where nothing is late, an event marks no missed deadline. -/
 theorem missedAt_of_not_late {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
@@ -84,7 +91,7 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
     have hne : x ≠ a := by
       intro hxa; subst hxa
       simp at hmem
-    simp only [hne, false_and, ↓reduceIte] at hto
+    simp only [_root_.Link.Calls.NdState.unsendableBase, hne, false_and, ↓reduceIte] at hto
     exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩
   · refine ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, hs0, hanyc, ?_, hexp⟩)))⟩
     rcases hres with hunsp | hca
@@ -109,10 +116,12 @@ theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link
       rcases due with ⟨_, late⟩ | ⟨_, _, _, late⟩ <;> simp at late <;> omega
     · simp only [same, ↓reduceIte] at due
       exact ⟨enabled, .inr (.inl ⟨x, entry, cached, due⟩)⟩
-  · by_cases same : x = a
-    · subst x; simp at due; omega
-    · simp only [same, ↓reduceIte] at due
-      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, due⟩))⟩
+  · rcases due with due | due
+    · by_cases same : x = a
+      · subst x; simp at due; omega
+      · simp only [same, ↓reduceIte] at due
+        exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, .inl due⟩))⟩
+    · exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, .inr due⟩))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
 

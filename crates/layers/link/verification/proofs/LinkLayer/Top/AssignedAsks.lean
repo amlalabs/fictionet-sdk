@@ -14,13 +14,14 @@ namespace LinkLayerTop
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- **A host with an assigned IPv6 address has one to ask from.** -/
+/-- **A host with an assigned unicast IPv6 address has one to ask from.** -/
 theorem EthernetAt.assigned_asks {link : lm.State} (eth : EthernetAt link) {own : nd.Own}
-    (given : own ∈ LinkLayerForm.givenOwn link) (assigned : own.state = .Assigned) : ¬ NoneAsks link.nd := by
+    (given : own ∈ LinkLayerForm.givenOwn link) (assigned : own.state = .Assigned)
+    (unicast : own.anycast = false) : ¬ NoneAsks link.nd := by
   intro none_
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
   have source := Library.ok_inj ((assigned_source_eq link.nd inv.own_len_le).symm.trans none_.source)
   have := (sourceIn_eq_zero inv.own_used).mp source own given
-  simp [isAssigned, assigned] at this
+  simp [isAssigned, assigned, unicast] at this
 
 end LinkLayerTop

@@ -62,6 +62,14 @@ theorem CallRan.unresolved_begun (c : CallRan codeOffsets s n call m next seen e
       exact List.mem_append_left _ here)
   obtain ⟨_, -, held⟩ := reached.link_log_held
   have related : LinkRelated mm.base _ := ⟨_, _, mm.base.linkRel ▸ held⟩
+  have noAny : ∀ e ∈ mm.linkLog, SetsNoAnycast e := fun e here => by
+    rw [follows.linkLog] at here
+    rcases List.mem_append.mp here with old | added
+    · exact c.stood.link.noAnycast e old
+    · exact sets_no_anycast_of_shown c.low e (by
+        rw [at_.parts, ← List.append_assoc, PublicObservation.linkSteps_append]
+        exact List.mem_append_left _ added)
   exact (related.ethernet (follows.base ▸ ethernet)).assigned_asks given assigned
+    (own_unicast_of_reached reached (follows.base ▸ ethernet) noAny _ given (by simp [assigned]))
 
 end StackAccept

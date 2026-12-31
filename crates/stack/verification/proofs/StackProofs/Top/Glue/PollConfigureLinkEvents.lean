@@ -290,7 +290,7 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
       requestsPutOff_single fun cs hrun _ waits pending member => by
         obtain ⟨_, agree⟩ := linkConfigRuns_agree body0.at_target.runs hrun
         have waiting : cs0.state.nd.AwaitsTest := by
-          unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned
+          unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assignedUnicast
             _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test at waits ⊢
           rwa [agree.own_eq]
         exact LinkLayerProgress.putsOff_startEvents waiting pending (agree.owedNs_perm.mem_iff.mpr member)

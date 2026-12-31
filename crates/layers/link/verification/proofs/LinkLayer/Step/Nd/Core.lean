@@ -60,36 +60,39 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : lm.State}
 theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ a, nd.Nd.assigned_source lm.mem s.nd = ok a ∧
-      (a ≠ 0#u128 → q.nd.assigned (ip6Of a) = true) ∧
-      (a = 0#u128 ↔ ¬ ∃ x, q.nd.assigned x = true) := by
+      (a ≠ 0#u128 → q.nd.assignedUnicast (ip6Of a) = true) ∧
+      (a = 0#u128 ↔ ¬ ∃ x, q.nd.assignedUnicast x = true) := by
   obtain ⟨a, ha, hne, hz⟩ := assigned_source_spec s.nd inv.own_len_le
     (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
   refine ⟨a, ha, ?_, ?_⟩
   · intro h
-    obtain ⟨o, ho, hasg, rfl⟩ := hne h
-    unfold _root_.Link.Calls.NdState.assigned
+    obtain ⟨o, ho, hasg, huni, rfl⟩ := hne h
+    unfold _root_.Link.Calls.NdState.assignedUnicast
     rw [inv.own_eq, List.any_eq_true]
     exact ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,
-      List.mem_filterMap.mpr ⟨o, ho, by simp [hasg]⟩, by simp⟩
+      List.mem_filterMap.mpr ⟨o, ho, by simp [hasg]⟩, by simp [huni]⟩
   · constructor
     · rintro rfl ⟨x, hx⟩
-      unfold _root_.Link.Calls.NdState.assigned at hx
+      unfold _root_.Link.Calls.NdState.assignedUnicast at hx
       rw [inv.own_eq, List.any_eq_true] at hx
       obtain ⟨oa, hoa, hcond⟩ := hx
       obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hoa
       cases hs : o.state with
       | Tentative => simp [hs] at hfm; subst hfm; simp at hcond
-      | Assigned => exact hz rfl o ho hs
+      | Assigned =>
+        simp [hs] at hfm; subst hfm
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
+        exact hz rfl o ho ⟨hs, hcond.1.2⟩
       | Duplicate => simp [hs] at hfm
     · intro hno
       by_contra hne0
-      obtain ⟨o, ho, hasg, rfl⟩ := hne hne0
+      obtain ⟨o, ho, hasg, huni, rfl⟩ := hne hne0
       apply hno
       refine ⟨ip6Of o.address, ?_⟩
-      unfold _root_.Link.Calls.NdState.assigned
+      unfold _root_.Link.Calls.NdState.assignedUnicast
       rw [inv.own_eq, List.any_eq_true]
       exact ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,
-        List.mem_filterMap.mpr ⟨o, ho, by simp [hasg]⟩, by simp⟩
+        List.mem_filterMap.mpr ⟨o, ho, by simp [hasg]⟩, by simp [huni]⟩
 
 theorem has_tentative_iff {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :

@@ -242,6 +242,7 @@ theorem places_dad_timer_extra_inv {s s' : PLink} {now : U64} {at_ : Usize}
         due_le_cache := fun _ _ _ _ _ => by dsimp only [midLink]; scalar_tac
         due_le_ns := fun _ _ _ _ _ _ _ =>
           ⟨(fun _ => by dsimp only [midLink]; scalar_tac), (fun _ _ => by dsimp only [midLink]; scalar_tac)⟩
+        due_le_ns_tentative := fun _ _ _ _ _ _ _ _ => by dsimp only [midLink]; scalar_tac
         arp_sent_want := hextra.arp_sent_want
         arp_due_le_pending := hextra.arp_due_le_pending
         now_lt_max := hextra.now_lt_max
@@ -283,75 +284,54 @@ theorem places_unsendable6_extra_inv {s s' : PLink} {now : U64} {place : Usize}
       (s'.owed_up_len.val = 0 →
         (∀ n, s'.nd.cache.val[place.val]? = some n → n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
           nd.Nd.assigned_source Effect.Places.placesMem s'.nd = ok 0#u128 →
-          nd.Nd.has_tentative Effect.Places.placesMem s'.nd = ok false →
-          discovery.Link.ns_ready Effect.Places.placesMem s' n.ns_spaced_from now = ok false) ∧
+          (nd.Nd.has_tentative Effect.Places.placesMem s'.nd = ok false →
+            discovery.Link.ns_ready Effect.Places.placesMem s' n.ns_spaced_from now = ok false) ∧
+          (nd.Nd.has_tentative Effect.Places.placesMem s'.nd = ok true →
+            discovery.Link.ns_ready Effect.Places.placesMem s' n.ns_spaced_from now = ok false ∨
+              now.val < LinkLayerState.unsendableBaseVal n + LinkLayerState.unsendableWaitVal s'.nd.retrans_ms.val)) ∧
         (∀ n, s'.nd.cache.val[place.val]? = some n → n.address ≠ 0#u128 →
           s.nd.cache.val[place.val]? = some n)) := by
-  unfold discovery.Link.unsendable6 at h
-  obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h
-  change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok sl at hsl
-  rw [LinkLayerState.array_as_ref_eq] at hsl; obtain rfl := Library.ok_inj hsl
-  obtain ⟨row, hrow, h⟩ := Library.bind_ok_inv h
-  have hlt : place.val < s.nd.cache.to_slice.length := by
-    simp only [Slice.index_usize, Slice.getElem?_Usize_eq] at hrow
-    cases hg : s.nd.cache.to_slice.val[place.val]? with
-    | none => rw [hg] at hrow; simp at hrow
-    | some _ => exact (List.getElem?_eq_some_iff.mp hg).1
-  obtain ⟨row', hrow', hrow'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice place hlt)
-  obtain rfl := Library.ok_inj (hrow.symm.trans hrow')
-  have hrow_get : s.nd.cache.val[place.val]? = some row := by
-    have hl : place.val < s.nd.cache.val.length := by simpa [Slice.length, Array.val_to_slice] using hlt
-    rw [List.getElem?_eq_getElem hl]; simpa [Array.val_to_slice] using congrArg some hrow'v.symm
-  obtain ⟨⟨s1w, b⟩, hsb, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  have hbw : b = true ↔ row.want_ns = .Nothing := by
-    cases hw : row.want_ns <;> rw [hw] at hsb <;> obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hsb <;> simp
-  obtain ⟨asrc, hasrc, h⟩ := Library.bind_ok_inv h
-  obtain ⟨htent, hhtent, h⟩ := Library.bind_ok_inv h
-  obtain ⟨hnsr, hhnsr, h⟩ := Library.bind_ok_inv h
-  by_cases hcond : (decide (¬ b = true) && decide (asrc = 0#u128) && decide (¬ htent = true) && hnsr) = true
-  · rw [ite_eq_left hcond] at h
-    obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨hx1, hnd1, hge1, hmed1, _, _⟩ := places_no_source_place_extra_inv hextra hgive
-    cases b3 with
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨hx', hup', ho', hol', hret', hrch', hdt', hmed', hcf⟩ := places_forget6_extra_inv hx1 h
-      have hno0 : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [LinkEffect.no_neighbour6_eq]
-      refine ⟨hx', by rw [hup']; exact hge1, ho'.trans (congrArg nd.Nd.own hnd1),
-        hol'.trans (congrArg nd.Nd.own_len hnd1), hret'.trans (congrArg nd.Nd.retrans_ms hnd1),
-        hrch'.trans (congrArg nd.Nd.reachable_ms hnd1),
-        by rw [hdt', hx1.dad_transmits_eq, hextra.dad_transmits_eq], hmed'.trans hmed1,
-        fun j hne => by rw [hcf, List.getElem?_set_ne (Ne.symm hne), hnd1],
-        fun _ => ⟨fun n hng hn0 => ?_, fun n hng hn0 => ?_⟩⟩
-      · rw [hcf, List.getElem?_set_self (by rw [hnd1]; simpa [Slice.length, Array.val_to_slice] using hlt)] at hng
-        obtain rfl := Option.some.inj hng; exact absurd hno0 hn0
-      · rw [hcf, List.getElem?_set_self (by rw [hnd1]; simpa [Slice.length, Array.val_to_slice] using hlt)] at hng
-        obtain rfl := Option.some.inj hng; exact absurd hno0 hn0
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain rfl := Library.ok_inj h
-      have h32 : 32 ≤ s1.owed_up_len.val := by
-        cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s _ false s1).mp hgive with
-        | resolving _ _ hcap hq =>
-          rw [Effect.Interface.places_up_capacity_eq] at hcap
-          obtain rfl := Library.ok_inj hcap
-          cases (LinkEffect.queue_up_effect Effect.Places.placesMem s _ 32#usize false s1).mp hq with
-          | full hf => scalar_tac
-      exact ⟨hx1, hge1, congrArg nd.Nd.own hnd1, congrArg nd.Nd.own_len hnd1,
-        congrArg nd.Nd.retrans_ms hnd1, congrArg nd.Nd.reachable_ms hnd1,
-        congrArg nd.Nd.dad_transmits hnd1, hmed1, fun _ _ => by rw [hnd1], fun h0 => by omega⟩
-  · rw [ite_eq_right hcond] at h
-    obtain rfl := Library.ok_inj h
+  obtain ⟨row, hrow_get, hrun⟩ := places_unsendable6_run h
+  have hlt : place.val < s.nd.cache.val.length := (List.getElem?_eq_some_iff.mp hrow_get).1
+  cases hrun with
+  | stays hnot =>
     refine ⟨hextra, Nat.le_refl _, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ => ⟨?_, fun n hget _ => hget⟩⟩
-    intro n hget _ hw hasrc0 hht0
+    intro n hget _ hw hasrc0
     rw [hrow_get] at hget; obtain rfl := Option.some.inj hget
-    obtain rfl := Library.ok_inj (hasrc.symm.trans hasrc0)
-    obtain rfl := Library.ok_inj (hhtent.symm.trans hht0)
-    have hbf : b = false := Bool.eq_false_iff.mpr fun ht => hw (hbw.mp ht)
-    have hnsrf : hnsr = false := by
-      cases hnsr with
-      | false => rfl
-      | true => simp [hbf] at hcond
-    rw [hnsrf] at hhnsr; exact hhnsr
+    have hnsr_ok : ∃ b, discovery.Link.ns_ready Effect.Places.placesMem s row.ns_spaced_from now = ok b := by
+      unfold discovery.Link.ns_ready; rw [LinkLayerState.when_elapsed_spec]; exact ⟨_, rfl⟩
+    obtain ⟨b, hb⟩ := hnsr_ok
+    refine ⟨fun hht0 => ?_, fun hht1 => ?_⟩
+    · cases b with
+      | false => exact hb
+      | true => exact False.elim (hnot ⟨hw, hasrc0, hb, .inl hht0⟩)
+    · cases b with
+      | false => exact Or.inl hb
+      | true =>
+        right; by_contra hge
+        exact hnot ⟨hw, hasrc0, hb, .inr ⟨hht1, Nat.le_of_not_lt hge⟩⟩
+  | full _ hgive =>
+    have h32 : 32 ≤ s.owed_up_len.val := by
+      cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s row false s).mp hgive with
+      | resolving _ _ hcap hq =>
+        rw [Effect.Interface.places_up_capacity_eq] at hcap
+        obtain rfl := Library.ok_inj hcap
+        cases (LinkEffect.queue_up_effect Effect.Places.placesMem s _ 32#usize false s).mp hq with
+        | full hf => scalar_tac
+    exact ⟨hextra, Nat.le_refl _, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun h0 => by omega⟩
+  | @ends told _ _ hgive hforget =>
+    obtain ⟨hx1, hnd1, hge1, hmed1, _, _⟩ := places_no_source_place_extra_inv hextra hgive
+    obtain ⟨hx', hup', ho', hol', hret', hrch', hdt', hmed', hcf⟩ := places_forget6_extra_inv hx1 hforget
+    have hno0 : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [LinkEffect.no_neighbour6_eq]
+    refine ⟨hx', by rw [hup']; exact hge1, ho'.trans (congrArg nd.Nd.own hnd1),
+      hol'.trans (congrArg nd.Nd.own_len hnd1), hret'.trans (congrArg nd.Nd.retrans_ms hnd1),
+      hrch'.trans (congrArg nd.Nd.reachable_ms hnd1),
+      by rw [hdt', hx1.dad_transmits_eq, hextra.dad_transmits_eq], hmed'.trans hmed1,
+      fun j hne => by rw [hcf, List.getElem?_set_ne (Ne.symm hne), hnd1],
+      fun _ => ⟨fun n hng hn0 => ?_, fun n hng hn0 => ?_⟩⟩
+    · rw [hcf, List.getElem?_set_self (by rw [hnd1]; exact hlt)] at hng
+      obtain rfl := Option.some.inj hng; exact absurd hno0 hn0
+    · rw [hcf, List.getElem?_set_self (by rw [hnd1]; exact hlt)] at hng
+      obtain rfl := Option.some.inj hng; exact absurd hno0 hn0
 
 end RouterProofs.Top

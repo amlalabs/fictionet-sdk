@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.Progress.SimEnds
+import LinkLayer.Lemmas.Progress.NsDue
 
 /-! # The timers of the record, and what each does when it is due
 
@@ -22,7 +23,7 @@ def dadDue (n : _root_.Link.Calls.NdState) (a : Ip6) (d : Dad) : Nat :=
   else max ((n.dadTimes a).getLast?.getD 0 + n.vars.retransTimer) n.retransChangedAt
 
 open Classical in
-/-- The time of every Neighbor Discovery timer that runs. A solicitation that waits for an address test has none. -/
+/-- The time of every Neighbor Discovery timer that runs. -/
 noncomputable def simDeadlines (dom : List Ip6) (n : _root_.Link.Calls.NdState) : List Nat :=
   (n.own.filterMap fun o =>
     match o.status with
@@ -36,8 +37,10 @@ noncomputable def simDeadlines (dom : List Ip6) (n : _root_.Link.Calls.NdState) 
       if (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs then
         some (max (n.since a + n.vars.retransTimer) n.retransChangedAt)
       else none) ++
-  if n.AwaitsTest then [] else n.owedNs.map fun p =>
-    max (max ((n.nsTimes p.1).getLast?.getD 0) (n.since p.1) + n.vars.retransTimer) n.retransChangedAt
+  if n.AwaitsTest then
+    n.owedNs.map fun p => nsUnsendableDue n p.1
+  else
+    n.owedNs.map fun p => min (nsDue n p.1) (nsUnsendableDue n p.1)
 
 theorem test_deadline {o : OwnAddress} {d : Dad} (held : o ∈ q.nd.own) (tests : o.status = .tentative d) :
     dadDue q.nd o.address d ∈ simDeadlines dom q.nd := by
@@ -58,16 +61,21 @@ theorem retrans_deadline (si : SimInv c dom rdom q t) {a : Ip6} {en : Entry} (fo
     by rcases waits with reach | reach <;> simp [found, reach, multi, uni]⟩)
 
 theorem owed_deadline {a : Ip6} {act : Action} (owed : (a, act) ∈ q.nd.owedNs) (sends : ¬ q.nd.AwaitsTest) :
-    max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + q.nd.vars.retransTimer) q.nd.retransChangedAt ∈
-      simDeadlines dom q.nd := by
+    min (nsDue q.nd a) (nsUnsendableDue q.nd a) ∈ simDeadlines dom q.nd := by
   simp only [simDeadlines, ite_eq_right sends, List.mem_append, List.mem_map]
   exact .inr ⟨(a, act), owed, rfl⟩
+
+theorem owed_unsendable_deadline {a : Ip6} {act : Action} (owed : (a, act) ∈ q.nd.owedNs) :
+    ∃ z ∈ simDeadlines dom q.nd, z ≤ nsUnsendableDue q.nd a := by
+  by_cases waits : q.nd.AwaitsTest
+  · exact ⟨nsUnsendableDue q.nd a, by simp only [simDeadlines, ite_eq_left waits, List.mem_append, List.mem_map]; exact .inr ⟨(a, act), owed, rfl⟩, le_rfl⟩
+  · exact ⟨min (nsDue q.nd a) (nsUnsendableDue q.nd a), owed_deadline owed waits, Nat.min_le_right _ _⟩
 
 /-- Nothing is overdue before the first deadline has passed. -/
 theorem not_overdue_until (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = []) {next : Nat}
     (first : ∀ z ∈ simDeadlines dom q.nd ++ rdom.filterMap q.nd.routers, next ≤ z) : ¬ q.nd.Overdue c next := by
   have timer {z} (there : z ∈ simDeadlines dom q.nd) : next ≤ z := first z (List.mem_append_left _ there)
-  rintro ⟨-, ⟨a, d, tests, wait⟩ | ⟨a, en, found, wait⟩ | ⟨a, act, owed, sends, late, -⟩ | ⟨s, member, -⟩ |
+  rintro ⟨-, ⟨a, d, tests, wait⟩ | ⟨a, en, found, wait⟩ | ⟨a, act, owed, ⟨sends, late, -⟩ | ⟨late, -⟩⟩ | ⟨s, member, -⟩ |
     ⟨a, d, listed, late⟩⟩
   · obtain ⟨o, held, rfl, status⟩ := si.mem_of_test tests
     have due := timer (test_deadline held status)
@@ -82,6 +90,11 @@ theorem not_overdue_until (si : SimInv c dom rdom q t) (answered : q.nd.owedNa =
     · have := timer (retrans_deadline si found waits multi uni)
       omega
   · have := timer (owed_deadline owed sends)
+    dsimp only [nsDue] at this
+    omega
+  · obtain ⟨z, hz, hle⟩ := owed_unsendable_deadline owed
+    have := timer hz
+    dsimp only [nsUnsendableDue] at hle
     omega
   · rw [answered] at member; cases member
   · have := first d (List.mem_append_right _ (List.mem_filterMap.mpr ⟨a, si.routers_dom a d listed, listed⟩))
@@ -122,15 +135,20 @@ theorem sim_fires (hroom : ∀ k, c.resolutionOwedUp = some k → 0 < k) (si : S
         exact ⟨_, q', .of_step post.step post.routers_eq post.own post.from_time post.sim_inv post.rank_lt⟩
       · cases timer
   · split at waits
-    · cases waits
+    · rename_i awaits
+      obtain ⟨⟨a, act⟩, owed, timer⟩ := List.mem_map.mp waits
+      dsimp only [nsUnsendableDue] at timer
+      obtain ⟨q', post⟩ := sim_step_nsEnds si answered room owed awaits.1 (.inr (by omega))
+        fun last there => by rw [Option.mem_def.mp there, Option.getD_some] at timer; omega
+      exact ⟨_, q', post⟩
     · rename_i sends
       obtain ⟨⟨a, act⟩, owed, timer⟩ := List.mem_map.mp waits
-      dsimp only at timer
-      by_cases assigned : ∃ x, q.nd.assigned x = true
+      dsimp only [nsDue, nsUnsendableDue] at timer
+      by_cases assigned : ∃ x, q.nd.assignedUnicast x = true
       · obtain ⟨x, assigned⟩ := assigned
         obtain ⟨e, q', post⟩ := sim_step_ns si le_rfl settled owed assigned (by omega)
         exact ⟨_, q', .of_step post.step post.routers_eq post.own post.from_time post.sim_inv post.rank_lt⟩
-      · obtain ⟨q', post⟩ := sim_step_nsEnds si answered room owed assigned (fun tests => sends ⟨assigned, tests⟩)
+      · obtain ⟨q', post⟩ := sim_step_nsEnds si answered room owed assigned (.inl fun tests => sends ⟨assigned, tests⟩)
           fun last there => by rw [Option.mem_def.mp there, Option.getD_some] at timer; omega
         exact ⟨_, q', post⟩
   · obtain ⟨sel, q', post⟩ := sim_step_routerExpires si le_rfl settled listed passed

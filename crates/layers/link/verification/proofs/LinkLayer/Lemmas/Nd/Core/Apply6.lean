@@ -178,7 +178,7 @@ structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : lm.State) 
          s' = s ∧
          (s'.owed_up_len = 0#usize →
            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
-           (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
+           (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false) →
            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
        s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
                      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
@@ -196,7 +196,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : lm.State} {q 
   have stays (why : LinkEffect.Resolve6NowStays lm.mem s address)
       (quiet : s.due = core.num.U64.MAX → s.owed_up_len = 0#usize →
         address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
-        (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
+        (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false) →
         ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address) :
       ∃ s' es q', Resolve6NowSpecFullPost c s q address s' es q' :=
     ⟨s, [], q, {
@@ -245,7 +245,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : lm.State} {q 
     (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
   by_cases has0 : asrc = 0#u128
   · exact stays (.noSource wanted (has0 ▸ hasrc))
-      (fun _ _ _ _ _ ⟨o, ho, hasg⟩ => absurd hasg (hasrc_z has0 o ho))
+      (fun _ _ _ _ _ ⟨o, ho, hasg, huni⟩ => absurd ⟨hasg, huni⟩ (hasrc_z has0 o ho))
   have credit := has_resolution_credit_spec s true inv.owed_up_len_le inv.notice_places.room
   obtain ⟨granted, credit_run⟩ : ∃ granted, Link.has_resolution_credit lm.mem s true = ok granted :=
     ⟨_, credit⟩

@@ -203,7 +203,7 @@ theorem apply6_forget_row {c : _root_.Link.Calls.Config} {s : lm.State} {q : _ro
       exact routers_mem_of_find?_eq inv (routers_len_2 s1.nd) hr_nodup1 address actions hr_eq1 r hr hrz
   · have hinv_m := inv.with_missedDeadline m (by intro h; unfold _root_.Link.Calls.missedAt at hm; exact hm.mpr (Or.inl h))
     exact
-      (LinkStateFrame.inv_frame hinv_m [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .ndCache, .ndRouters, .ndGeneration, .ndDests, .ndNsUnheld] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndOwedUp]
+      (LinkStateFrame.inv_frame hinv_m [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .ndCache, .ndRouters, .ndGeneration, .ndDests, .ndNsUnheld] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndEntered, .ndSent, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndOwedUp]
         (by frame_same using hs2_keep)
         (by
           frame_same [hqb_keep.arp, hqb_keep.addrs4, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
@@ -334,6 +334,25 @@ theorem apply6_forget_row {c : _root_.Link.Calls.Config} {s : lm.State} {q : _ro
             · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
             · rw [List.getElem_set_ne (Ne.symm hja)] at hnz hl ⊢
               exact inv.cache_spaced_le_since _ (List.getElem_mem (by simpa using hj)) hnz l hl
+          case cacheUnsendable =>
+            intro n hn hnz hnl
+            have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
+            rw [hcs, hc_val] at hn
+            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
+            have hj8 : j < s.nd.cache.val.length := by rw [List.length_set] at hj; exact hj
+            by_cases hja : j = at0.val
+            · subst hja; rw [List.getElem_set_self] at hnz; simp [LinkEffect.no_neighbour6_eq] at hnz
+            · rw [List.getElem_set_ne (Ne.symm hja)] at hnz hnl ⊢
+              have hne_a : (s.nd.cache.val[j]'hj8).address ≠ address :=
+                fun e => inv.cache_nodup j at0.val hj8 hat0_8 hja _ _
+                  (List.getElem?_eq_getElem hj8) hevic_get hnz (hevic_addr ▸ haddr_nz) (e.trans hevic_addr.symm)
+              have hne_ip : ip6Of (s.nd.cache.val[j]'hj8).address ≠ ip6Of address :=
+                fun e => hne_a (ip6Of_inj e)
+              have hent : q_base.nd.entered (ip6Of (s.nd.cache.val[j]'hj8).address) =
+                  q.nd.entered (ip6Of (s.nd.cache.val[j]'hj8).address) := by
+                simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
+              rw [hent, hqb_keep.ns_times]
+              exact inv.cache_unsendable _ (List.getElem_mem hj8) hnz hnl
           case routersNodup =>
             rw [hs'_nd, hs12_keep.nd_routers]; exact hr_nodup1
           case routersEq =>

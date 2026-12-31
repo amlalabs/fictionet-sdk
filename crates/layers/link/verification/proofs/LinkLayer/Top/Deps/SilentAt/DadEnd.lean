@@ -53,7 +53,7 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
       List.any_cons, List.any_nil, Bool.or_false, hdis0, ↓reduceIte] at hn'_eq
     subst hn'_eq
     refine ⟨by simp [hnm, hm_f], fun hod => by simp [Late] at hod,
-      ?_, fun _ _ hx => by simp at hx⟩
+      ?_, ⟨fun _ _ hx => by simp at hx, fun _ _ hca _ _ _ => by simp at hca⟩⟩
     have hnd' : (own'.map (·.address)).Nodup := by rw [hmap_own']; exact hnd_own
     exact hnd'.sublist ((List.filter_sublist).map _)
   | false =>

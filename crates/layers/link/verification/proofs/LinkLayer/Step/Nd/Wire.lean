@@ -511,7 +511,8 @@ theorem dad_refused_spec
                 · subst heq
                   simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
                   subst hx
-                  refine { sent_le := hdad_inv.sent_le
+                  refine { unicast := hdad_inv.unicast
+                           sent_le := hdad_inv.sent_le
                            started_le := hdad_inv.started_le
                            unsent := fun _ => ⟨hdad0.1, ?_⟩
                            sent_once := fun h => by simp only [o'] at h; omega }

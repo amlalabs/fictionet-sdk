@@ -1,5 +1,6 @@
 import LinkLayer.Top.WaitsOnRecord6
 import StackProofs.Top.Accept.AssignedStand
+import StackProofs.Top.Accept.NoAnycast
 import StackProofs.Top.Control.AnsweredLog
 import StackProofs.Top.Control.OwnHops
 
@@ -20,6 +21,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {st : IpEvolvedState} {f : StackBoundary.Frame}
 
 theorem AssignedStand.owed_source6 (stand : AssignedStand state m) (reached : PublicReached p state m)
+    (ethernet : m.base.medium = .Ethernet) (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e)
     (run : AccountedLog m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st)
     (owed : f ∈ st.q.owed) (six : f.nextHop.length = 16) (single : Host.multicast6 f.nextHop = false) :
     ¬ NoneAssigned6 state.ifaceState.stack.link := by
@@ -41,6 +43,6 @@ theorem AssignedStand.owed_source6 (stand : AssignedStand state m) (reached : Pu
     obtain ⟨entry, -, is⟩ := List.mem_map.mp here
     obtain ⟨_, given, _, assigned⟩ := stand.of_own6 (a := entry.address) reached runs
       (List.any_eq_true.mpr ⟨cidr, held ▸ .head _, by rw [← is]; exact beq_self_eq_true _⟩)
-    exact fun none_ => none_ _ given assigned
+    exact fun none_ => none_ _ given ⟨assigned, own_unicast_of_reached reached ethernet sets _ given (by simp [assigned])⟩
 
 end StackAcceptJoin

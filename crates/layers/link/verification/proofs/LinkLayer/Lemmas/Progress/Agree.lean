@@ -107,7 +107,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
                    missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
   | deferred t =>
     obtain ⟨-, m₁, hm1, src₁, hsrc₁, rfl⟩ := h1; obtain ⟨-, m₂, hm2, src₂, hsrc₂, rfl⟩ := h2
-    have hsrc : src₁ = src₂ := Bool.eq_iff_iff.mpr (by rw [hsrc₁, hsrc₂, h.assigned_eq])
+    have hsrc : src₁ = src₂ := Bool.eq_iff_iff.mpr (by rw [hsrc₁, hsrc₂, h.assignedUnicast_eq])
     subst hsrc
     exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
                    missedDeadline_eq := h.missedAt_eq t hm1 hm2

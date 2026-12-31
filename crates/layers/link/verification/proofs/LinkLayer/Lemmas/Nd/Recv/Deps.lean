@@ -76,7 +76,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
           (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
             (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-              d.val = nsDueAt s.nd n.ns_spaced_from))) ∨
+              d.val = nsDueAt s.nd n))) ∨
           (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until))
   found_duplicate_spec :
     ∀ (s : lm.State) (at' : Usize) (o : nd.Own),
@@ -488,12 +488,23 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     apply hnod; refine ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, ?_⟩))⟩
     by_cases hxa : x = a
     · subst hxa
-      by_cases hmv : ¬ (n.cache x).map (·.reach) = after.map (·.reach) ∨ conf = true
-      · simp [hmv] at hlt; omega
-      · simp [hmv] at hlt
-        exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
-    · simp [hxa] at hlt
-      exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
+      by_cases hmv : (n.cache x).map (·.reach) ≠ after.map (·.reach)
+      · have hmd : decide ((n.cache x).map (·.reach) ≠ after.map (·.reach)) = true := decide_eq_true hmv
+        simp only [_root_.Link.Calls.NdState.unsendableBase, hmd, Bool.true_or, eq_self, true_and, ↓reduceIte,
+          Nat.lt_irrefl] at hlt
+        rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;> omega
+      · have hmd : decide ((n.cache x).map (·.reach) ≠ after.map (·.reach)) = false := decide_eq_false hmv
+        rcases hlt with ⟨hlt1, hlt2⟩ | ⟨hlt1, hlt2⟩
+        · cases hc : conf with
+          | true =>
+            simp only [hmd, hc, Bool.or_true, eq_self, true_and, ↓reduceIte] at hlt1; omega
+          | false =>
+            simp only [hmd, hc, Bool.or_false, Bool.false_eq_true, eq_self, true_and, ↓reduceIte] at hlt1 hlt2
+            exact Or.inl ⟨hlt1, hlt2⟩
+        · simp only [_root_.Link.Calls.NdState.unsendableBase, hmd, Bool.false_eq_true, eq_self, true_and, ↓reduceIte] at hlt1 hlt2
+          exact Or.inr ⟨hlt1, hlt2⟩
+    · simp only [_root_.Link.Calls.NdState.unsendableBase, hxa, false_and, ↓reduceIte] at hlt
+      exact hlt
   · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
     rcases hnoexp sol hsol hany with hle | hmv
     · have := hgt.1; omega

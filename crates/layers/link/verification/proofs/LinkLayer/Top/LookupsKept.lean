@@ -66,7 +66,7 @@ theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6
       exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_to_from _)⟩
   have kept : WaitsUntil6 popped _ t := ⟨by rw [parts]; exact swept.distinct, ready, fun le => by
     rw [parts] at le ⊢
-    refine (swept.waits le).imp (fun owed => ?_) (.imp id (.imp (·.same rfl) (·.kept le_rfl rfl rfl rfl fun _ => .inl)))
+    refine (swept.waits le).imp (fun owed => ?_) (.imp id (.imp (·.same rfl) (fun none_ => none_.kept le_rfl rfl rfl rfl (fun _ => .inl) none_.source none_.used)))
     obtain ⟨other, here, fails⟩ := owed
     rw [told] at here
     exact ⟨other, parts ▸ (List.mem_cons.mp here).resolve_left fun is => failed (is ▸ fails), fails⟩⟩

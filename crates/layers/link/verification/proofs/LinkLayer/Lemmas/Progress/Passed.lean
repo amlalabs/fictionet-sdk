@@ -26,8 +26,11 @@ def TimerPassed (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) (
      ((en.reach = .incomplete ∨ en.reach = .probe) ∧
       (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
       max (n.since a + n.vars.retransTimer) n.retransChangedAt < t))) ∨
-  (∃ a act, (a, act) ∈ n.owedNs ∧ ¬ n.AwaitsTest ∧
-    max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt < t) ∨
+  (∃ a act, (a, act) ∈ n.owedNs ∧
+    ((¬ n.AwaitsTest ∧
+      max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt < t) ∨
+     max (max (n.unsendableBase a + maxMulticastSolicit * n.vars.retransTimer)
+       ((n.nsTimes a).getLast?.getD 0 + n.vars.retransTimer)) n.retransChangedAt < t)) ∨
   (∃ a d, n.routers a = some d ∧ d < t)
 
 /-- An answer for an anycast address was due before `t`. -/
@@ -40,7 +43,7 @@ variable {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat
 
 /-- What is overdue has passed. -/
 theorem passed_of_overdue (overdue : n.Overdue c t) : TimerPassed c n t ∨ AnswerPassed n t := by
-  obtain ⟨-, ⟨a, d, test, late⟩ | ⟨a, en, found, late⟩ | ⟨a, act, owed, sends, late, -⟩ |
+  obtain ⟨-, ⟨a, d, test, late⟩ | ⟨a, en, found, late⟩ | ⟨a, act, owed, hns⟩ |
     ⟨s, owed, any, ready, late, -⟩ | ⟨a, d, router, late⟩⟩ := overdue
   · refine .inl (.inl ⟨a, d, test, ?_⟩)
     rcases late with ⟨left, late, -⟩ | ⟨sent, late⟩
@@ -50,7 +53,10 @@ theorem passed_of_overdue (overdue : n.Overdue c t) : TimerPassed c n t ∨ Answ
     rcases late with ⟨reach, late⟩ | ⟨reach, many, one, late⟩
     · exact .inl ⟨reach, Nat.lt_of_le_of_lt (Nat.le_add_right _ _) late⟩
     · exact .inr ⟨reach, many, one, Nat.lt_of_le_of_lt (Nat.le_add_right _ _) late⟩
-  · exact .inl (.inr (.inr (.inl ⟨a, act, owed, sends, Nat.lt_of_le_of_lt (Nat.le_add_right _ _) late⟩)))
+  · refine .inl (.inr (.inr (.inl ⟨a, act, owed, ?_⟩)))
+    rcases hns with ⟨sends, late, -⟩ | ⟨late, -⟩
+    · exact .inl ⟨sends, Nat.lt_of_le_of_lt (Nat.le_add_right _ _) late⟩
+    · exact .inr (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) late)
   · exact .inr ⟨s, owed, any, ready, late⟩
   · exact .inl (.inr (.inr (.inr ⟨a, d, router, Nat.lt_of_le_of_lt (Nat.le_add_right _ _) late⟩)))
 

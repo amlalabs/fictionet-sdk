@@ -48,12 +48,18 @@ structure NoPlace6 (link : lm.State) (t : U64) (address : U128) : Prop where
   routers : ∀ router ∈ link.nd.routers.val, lifetimeOver t router = false
   soon : t.val < link.now.val + link.nd.retrans_ms.val
   width : link.nd.own_len.val ≤ 4
+  source : noSource link.nd = false
+  used : ∀ o ∈ link.nd.own.val.take link.nd.own_len.val, o.address ≠ 0#u128
 
 theorem NoPlace6.kept (none_ : NoPlace6 a t address) (clock : a.now.val ≤ b.now.val) (routers : b.nd.routers = a.nd.routers)
     (retrans : b.nd.retrans_ms = a.nd.retrans_ms) (own : b.nd.own_len = a.nd.own_len)
-    (rows : ∀ row ∈ b.nd.cache.val, row ∈ a.nd.cache.val ∨ KeepsPlace a.nd t address row) : NoPlace6 b t address := by
+    (rows : ∀ row ∈ b.nd.cache.val, row ∈ a.nd.cache.val ∨ KeepsPlace a.nd t address row)
+    (source : noSource b.nd = false)
+    (used : ∀ o ∈ b.nd.own.val.take b.nd.own_len.val, o.address ≠ 0#u128) :
+    NoPlace6 b t address := by
   have listed x : Listed b.nd x ↔ Listed a.nd x := by unfold Listed; rw [routers]
-  refine ⟨fun row member => ?_, (listed _).not.mpr none_.unlisted, routers ▸ none_.routers, ?_, own ▸ none_.width⟩
+  refine ⟨fun row member => ?_, (listed _).not.mpr none_.unlisted, routers ▸ none_.routers, ?_, own ▸ none_.width,
+    source, used⟩
   · obtain ⟨some_, other, live, keeps, runs⟩ := (rows row member).elim (none_.rows row) id
     refine ⟨some_, other, live, keeps.imp_right (listed _).mpr, fun waits => ?_⟩
     have := runs waits
@@ -131,7 +137,9 @@ theorem unread (held : WaitsAt now a address t) (tells : TellsNone a b) (cache :
   have tests := tells.tests
   simp only [testParts, Prod.mk.injEq] at tests
   exact held.kept tells cache fun _ none_ => none_.kept tests.1.symm.le routers tests.2.2.2.1 tests.2.2.1
-    fun _ => .inl ∘ (cache ▸ ·)
+    (fun _ => .inl ∘ (cache ▸ ·))
+    (by unfold noSource; rw [tests.2.1, tests.2.2.1]; exact none_.source)
+    (by rw [tests.2.1, tests.2.2.1]; exact none_.used)
 
 /-- A step that leaves Neighbor Discovery, and what is queued. -/
 theorem of_nd (held : WaitsAt now a address t) (nd : b.nd = a.nd) (ready : LinkReady b) (clock : b.now = a.now)
@@ -143,7 +151,8 @@ theorem of_nd (held : WaitsAt now a address t) (nd : b.nd = a.nd) (ready : LinkR
     unfold RowOpen6
     rw [nd]
     exact (held.waits le).imp (.mono told) (.imp_right (.imp (·.same (by simp only [testParts, nd, clock]))
-      (·.kept clock.symm.le (by rw [nd]) (by rw [nd]) (by rw [nd]) fun _ => .inl ∘ (nd ▸ ·))))
+      (fun none_ => none_.kept clock.symm.le (by rw [nd]) (by rw [nd]) (by rw [nd])
+        (fun _ => .inl ∘ (nd ▸ ·)) (by rw [nd]; exact none_.source) (by rw [nd]; exact none_.used))))
 
 /-- A step of ARP writes neither. -/
 theorem of_arp (held : WaitsAt now a address t) (nd : b.nd = a.nd := by exact rfl)
@@ -175,6 +184,7 @@ theorem unread_keeps {changed : List LinkRecord.Part} (held : WaitsAt now a addr
 theorem own_written {i : Nat} {own new : nd.Own} (held : WaitsAt now a address t) (kept : StepKept a b)
     (keeps : LinkRecord.Keeps [.ndOwn, .due] a b) (read : a.nd.own.val[i]? = some own)
     (write : b.nd.own.val = a.nd.own.val.set i new) (state : new.state = own.state) (named : new.address = own.address)
+    (anycast : new.anycast = own.anycast)
     (test : t.val < a.now.val + a.nd.retrans_ms.val → (own.dad.sent.val = 1 → t.val < own.last.val + a.nd.retrans_ms.val) →
       new.dad.sent.val = 1 → t.val < new.last.val + a.nd.retrans_ms.val) : WaitsAt now b address t where
   distinct := by unfold CacheNodup; rw [keeps.nd_cache]; exact held.distinct
@@ -184,7 +194,17 @@ theorem own_written {i : Nat} {own new : nd.Own} (held : WaitsAt now a address t
     unfold RowOpen6
     rw [keeps.nd_cache]
     refine (held.waits le).imp (.mono fun _ told => by rwa [told_of_keeps keeps]) (.imp_right (.imp (fun none_ => ?_)
-      (·.kept keeps.now.symm.le keeps.nd_routers keeps.nd_retrans_ms keeps.nd_own_len fun _ => .inl ∘ (keeps.nd_cache ▸ ·))))
+      (fun none_ => none_.kept keeps.now.symm.le keeps.nd_routers keeps.nd_retrans_ms keeps.nd_own_len
+        (fun _ => .inl ∘ (keeps.nd_cache ▸ ·))
+        (own_row_source read write state named anycast keeps ▸ none_.source)
+        (fun o ho => by
+          rw [keeps.nd_own_len, write, List.take_set] at ho
+          rcases List.mem_or_eq_of_mem_set ho with hm | rfl
+          · exact none_.used o hm
+          · by_cases hi : i < a.nd.own_len.val
+            · exact named ▸ none_.used own (List.mem_of_getElem? (by rw [List.getElem?_take_of_lt hi]; exact read))
+            · rw [List.set_eq_of_length_le (by simp; omega)] at ho
+              exact none_.used o ho))))
     have rows {j row} (there : b.nd.own.val[j]? = some row) :
         i = j ∧ row = new ∨ a.nd.own.val[j]? = some row := by
       rw [write] at there
@@ -193,7 +213,7 @@ theorem own_written {i : Nat} {own new : nd.Own} (held : WaitsAt now a address t
         rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at there
         exact .inl ⟨rfl, there.symm⟩
       · exact .inr ((List.getElem?_set_ne this).symm.trans there)
-    refine ⟨own_row_source read write state named keeps ▸ none_.source, fun j inside row there tentative => ?_,
+    refine ⟨own_row_source read write state named anycast keeps ▸ none_.source, fun j inside row there tentative => ?_,
       fun j inside row there tentative => ?_⟩ <;> rw [keeps.nd_own_len] at inside <;> rw [keeps.nd_retrans_ms]
     · rcases rows there with ⟨rfl, rfl⟩ | there
       · rw [state] at tentative
@@ -225,7 +245,9 @@ theorem written (held : WaitsAt now a address t) (tells : TellsNone a b) (read :
   · refine .inr (.inr ((place le none_).imp (·.same tells.tests) fun keeps => ?_))
     have tests := tells.tests
     simp only [testParts, Prod.mk.injEq] at tests
-    refine none_.kept tests.1.symm.le routers tests.2.2.2.1 tests.2.2.1 fun x member => ?_
+    refine none_.kept tests.1.symm.le routers tests.2.2.2.1 tests.2.2.1 (fun x member => ?_)
+      (by unfold noSource; rw [tests.2.1, tests.2.2.1]; exact none_.source)
+      (by rw [tests.2.1, tests.2.2.1]; exact none_.used)
     rw [write] at member
     exact (List.mem_or_eq_of_mem_set member).imp_right (by rintro rfl; exact keeps)
 
@@ -252,7 +274,7 @@ theorem row_step (held : WaitsAt now a address t) (tells : TellsNone a b) (read 
     obtain ⟨-, -, live, -, runs⟩ := none_.rows row (List.mem_of_getElem? read)
     obtain ⟨out, probes, -⟩ := over.resolve_left (by simp [live])
     exact absurd (ranOut_later le out) (by simp [runs (.inr probes)])
-  | restarts w named live since known _ =>
+  | restarts w named live since known _ _ =>
     exact held.written tells w.read w.write w.kept.nd_routers
       (cacheNodup_set_same_addr held.distinct w.read w.write named) (fun _ looks => .inr ⟨⟨known.mp looks.1, live⟩, named⟩)
       fun _ none_ => .inr (none_.restarted read named live (since.trans held.clock.symm) known)
@@ -262,11 +284,30 @@ theorem neighbour_timer (held : WaitsAt now a address t) (read : a.nd.cache.val[
     WaitsAt now b address t :=
   held.row_step (TellsNone.neighbour_timer run) read some_ (neighbour_timer_held held.distinct read some_ run)
 
-private theorem untested_rows {n : lm.NdState} (width : n.own_len.val ≤ 4) (none_ : nd.Nd.has_tentative lm.mem n = ok false) {i own}
-    (inside : i < n.own_len.val) (read : n.own.val[i]? = some own) : own.state ≠ .Tentative := by
-  obtain ⟨_, run, found⟩ := LinkLayerNdWire.nd_has_tentative_spec n width
-  obtain rfl := Library.ok_inj (run.symm.trans none_)
-  exact fun tentative => Bool.false_ne_true (found.mpr ⟨i, inside, own, read, tentative⟩)
+private theorem sourceIn_set_ne_zero {l : List nd.Own} {k : Nat} {old new : nd.Own}
+    (read : l[k]? = some old) (unassigned : isAssigned old = false) (named : new.address = old.address)
+    (used : ∀ o ∈ l, o.address ≠ 0#u128) (has : sourceIn l ≠ 0#u128) :
+    sourceIn (l.set k new) ≠ 0#u128 := by
+  induction l generalizing k with
+  | nil => cases read
+  | cons x xs ih =>
+    cases k with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at read
+      subst read
+      simp only [List.set_cons_zero, sourceIn, List.find?_cons] at has ⊢
+      rw [unassigned] at has
+      cases isAssigned new
+      · exact has
+      · simpa [named] using used x (List.mem_cons_self ..)
+    | succ k =>
+      simp only [List.getElem?_cons_succ] at read
+      simp only [List.set_cons_succ, sourceIn, List.find?_cons] at has ⊢
+      cases hix : isAssigned x
+      · rw [hix] at has
+        exact ih read (fun o ho => used o (List.mem_cons_of_mem _ ho)) has
+      · rw [hix] at has
+        exact has
 
 /-- A lookup that no address can ask for ends with its notice. -/
 theorem unsendable {place : Usize} (held : WaitsAt now a address t)
@@ -280,11 +321,12 @@ theorem unsendable {place : Usize} (held : WaitsAt now a address t)
     obtain ⟨_, -, emptied, kept⟩ := forget6_fields forget
     rw [same] at emptied
     refine held.written tells read emptied (kept.nd_routers.trans (congrArg (·.routers) same))
-      (cacheNodup_set_zero held.distinct emptied) (fun _ looks => .inl ?_) fun _ none_ => .inl ⟨?_, ?_, ?_⟩
-    · exact (TellsNone.forget6 forget).failure ((TellsNone.no_source_place giveUp).kept.ready held.ready)
-        (.of_no_source held.ready looks giveUp)
-    · exact decide_eq_true (Library.ok_inj ((assigned_source_eq a.nd none_.width).symm.trans unsendable.source))
-    all_goals exact fun i inside own there tentative => absurd tentative (untested_rows none_.width unsendable.untested inside there)
+      (cacheNodup_set_zero held.distinct emptied) (fun _ looks => .inl ?_) fun _ none_ => by
+        have hns : noSource a.nd = true :=
+          decide_eq_true (Library.ok_inj ((assigned_source_eq a.nd none_.width).symm.trans unsendable.source))
+        exact absurd (hns.symm.trans none_.source) (by decide)
+    exact (TellsNone.forget6 forget).failure ((TellsNone.no_source_place giveUp).kept.ready held.ready)
+      (.of_no_source held.ready looks giveUp)
 
 theorem timers (held : WaitsAt now a address t) (run : discovery.Link.timers lm.mem a now = ok b) : WaitsAt now b address t := by
   have walk := timers_walk run
@@ -293,21 +335,34 @@ theorem timers (held : WaitsAt now a address t) (run : discovery.Link.timers lm.
   | refl => exact held
   | @tail timed next _ step before =>
     cases step with
-    | dad inside read tentative run =>
+    | @dad at_ own _ inside read tentative run =>
       have ready := (dad_timer_step_kept run).ready before.ready
       cases (dad_timer_effect read).mp run with
       | waits => exact before
       | ends test owe =>
         have queue := (owe_up_run lm.mem).mp owe
-        have kept : LinkRecord.Keeps _ timed next := .trans (cs₁ := [.ndOwn, .ndGeneration, .due]) (by frame_same)
-          (queue_up_keeps_parts lm.mem queue)
+        have qkeeps := queue_up_keeps_parts lm.mem queue
+        have kept : LinkRecord.Keeps _ timed next := .trans (cs₁ := [.ndOwn, .ndGeneration, .due]) (by frame_same) qkeeps
+        have own_write : next.nd.own.val = timed.nd.own.val.set at_.val (assignedRow own) := by
+          rw [qkeeps.nd_own]; simp [assignOwn, Std.Array.set]
         refine ⟨by unfold CacheNodup; rw [kept.nd_cache]; exact before.distinct, ready, kept.now.trans before.clock,
           fun le => ?_⟩
         unfold RowOpen6
         rw [kept.nd_cache]
         refine (before.waits le).imp (show FailureOwed (assignOwn _ _ _) _ → FailureOwed next _ from .mono fun _ =>
-          told_stays (a := assignOwn _ _ _) before.ready.owed_up_start (before.ready.enough_places.notices) queue) (.imp_right (.imp (fun none_ => ?_) (·.kept kept.now.symm.le
-            kept.nd_routers kept.nd_retrans_ms kept.nd_own_len fun _ => .inl ∘ (kept.nd_cache ▸ ·))))
+          told_stays (a := assignOwn _ _ _) before.ready.owed_up_start (before.ready.enough_places.notices) queue) (.imp_right (.imp (fun none_ => ?_)
+          (fun none_ => none_.kept kept.now.symm.le kept.nd_routers kept.nd_retrans_ms kept.nd_own_len
+            (fun _ => .inl ∘ (kept.nd_cache ▸ ·))
+            (by
+              unfold noSource
+              rw [kept.nd_own_len, own_write, List.take_set, decide_eq_false_iff_not]
+              exact sourceIn_set_ne_zero (old := own) (by rw [List.getElem?_take_of_lt inside]; exact read)
+                (by simp [isAssigned, tentative]) rfl none_.used (of_decide_eq_false none_.source))
+            (fun o ho => by
+              rw [kept.nd_own_len, own_write, List.take_set] at ho
+              rcases List.mem_or_eq_of_mem_set ho with hm | rfl
+              · exact none_.used o hm
+              · exact none_.used own (List.mem_of_getElem? (by rw [List.getElem?_take_of_lt inside]; exact read))))))
         obtain ⟨_, ran, over⟩ := LinkNdHostRfc.dad_done_once timed.nd.retrans_ms _ now _
         rw [before.ready.dad_transmits] at test
         obtain ⟨sent, past⟩ := over.mp (Library.ok_inj (ran.symm.trans test))
@@ -467,7 +522,7 @@ theorem write_nd_ready {out out' : Slice U8} {sent : Bool} (held : WaitsAt now a
   | dad run =>
     obtain ⟨_, _, _, _, _, index, _, rfl⟩ := LinkLayerNdWire.emit_dad_own_update run
     obtain ⟨_, read, write⟩ := array_index_mut_bounds _ _ _ _ index
-    exact held.own_written kept (by frame_same) read (write _) rfl rfl fun soon _ _ => held.clock ▸ soon
+    exact held.own_written kept (by frame_same) read (write _) rfl rfl rfl fun soon _ _ => held.clock ▸ soon
   | ns run =>
     obtain ⟨_, _, _, read, write, keeps⟩ := emit_ns_row run
     exact held.written (.of_keeps kept keeps) read write keeps.nd_routers (cacheNodup_set_same_addr held.distinct read write rfl)
@@ -487,7 +542,7 @@ theorem quiet_step (held : WaitsAt a.now a address t) (step : QuietStep a b) : W
   | popOwed run => exact held.unread_keeps (pop_owed_step_kept run) (pop_owed_keeps_parts lm.mem run)
   | dadRefused run =>
     obtain ⟨_, _, read, write, keeps⟩ := dad_refused_row run
-    exact held.own_written (dad_refused_step_kept run) keeps read write rfl rfl fun _ => id
+    exact held.own_written (dad_refused_step_kept run) keeps read write rfl rfl rfl fun _ => id
 
 theorem fail_due_arp {passed : U64} (held : WaitsAt now a address t) (run : Link.fail_due_arp lm.mem a passed = ok b) :
     WaitsAt now b address t :=
@@ -508,7 +563,7 @@ theorem waitsUntil6Keeper : SendKeeper (lm := lm) now (WaitsUntil6 · address t)
     ⟨held.distinct, held.ready.unread, fun le => (held.waits (on.trans le)).imp id (.imp id (.imp
       (fun none_ => ⟨none_.source, none_.tested, fun i inside own read tentative =>
         (none_.soon i inside own read tentative).trans_le (Nat.add_le_add_right on _)⟩)
-      (·.kept on rfl rfl rfl fun _ => .inl)))⟩
+      (fun none_ => none_.kept on rfl rfl rfl (fun _ => .inl) none_.source none_.used)))⟩
   dfs {a _ _ _} held ran := by
     cases (destination_for_send_effect lm.mem _ _ _).mp ran with
     | kept => exact held

@@ -164,11 +164,11 @@ theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (quiet : LinkLayerNdCore.RowsQuiet s) :
     ¬ TimerPassed c q.nd (s.now.val + 1) := by
-  obtain ⟨hown, hcache, hns, hrouters⟩ := quiet
+  obtain ⟨hown, hcache, hns, hns_tent, hrouters⟩ := quiet
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, sends, hlt⟩ | ⟨a, d, hrt, hlt⟩)
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hns_case⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -265,27 +265,52 @@ theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : lm.State}
     · have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
       simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hn_eq
       have hwn : n.want_ns ≠ .Nothing := fun h => by rw [h] at hn_eq; cases hn_eq
-      have hns_gt := hns (inv.awaitsTest_iff.not.mpr sends) n hn_mem hnz hwn
       have haeq : ip6Of n.address = a := by
         cases h : n.want_ns <;> rw [h] at hn_eq <;> simp [readSolicit] at hn_eq
         · exact hn_eq.1
         · exact hn_eq.1
-      have hsn : n.since.val ≤ q.nd.since a :=
-        haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed (live_of_want inv hn_mem hnz hwn)).1
-      have hwr_le : s.now.val < q.nd.since a + s.nd.retrans_ms.val := by
-        cases hl : n.ns_spaced_from with
-        | Never => rw [hl] at hns_gt; exact False.elim hns_gt
-        | At l =>
-          have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
-          rw [hl] at hns_gt; dsimp only at hns_gt; omega
-      rw [hret_eq] at hlt
-      have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=
-        le_max_right _ _
-      have hmax2 : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val ≤
-          max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val)
-            q.nd.retransChangedAt :=
-        le_max_left _ _
-      omega
+      rcases hns_case with ⟨sends, hlt⟩ | hlt
+      · have hns_gt := hns (inv.awaitsTest_iff.not.mpr sends) n hn_mem hnz hwn
+        have hsn : n.since.val ≤ q.nd.since a :=
+          haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed (live_of_want inv hn_mem hnz hwn)).1
+        have hwr_le : s.now.val < q.nd.since a + s.nd.retrans_ms.val := by
+          cases hl : n.ns_spaced_from with
+          | Never => rw [hl] at hns_gt; exact False.elim hns_gt
+          | At l =>
+            have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
+            rw [hl] at hns_gt; dsimp only at hns_gt; omega
+        rw [hret_eq] at hlt
+        have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=
+          le_max_right _ _
+        have hmax2 : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val ≤
+            max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val)
+              q.nd.retransChangedAt :=
+          le_max_left _ _
+        omega
+      · have hlive := live_of_want inv hn_mem hnz hwn
+        obtain ⟨hwait_eq, hbase_eq, hwr_le⟩ := inv.unsendable_facts hn_mem hnz hlive hwn
+        have h3 : maxMulticastSolicit = 3 := rfl
+        rw [h3, hret_eq, ← haeq, ← hbase_eq] at hlt
+        by_cases hwaits : awaitsTest s.nd
+        · have hlt_t := hns_tent hwaits n hn_mem hnz hwn
+          rw [hwait_eq] at hlt_t
+          omega
+        · have hns_gt := hns hwaits n hn_mem hnz hwn
+          cases hl : n.ns_spaced_from with
+          | Never => rw [hl] at hns_gt; exact False.elim hns_gt
+          | At l =>
+            rw [hl] at hns_gt
+            by_cases hpos : 0 < n.sent.val
+            · obtain ⟨t0, ht0, hlast⟩ := (inv.cache_unsendable n hn_mem hnz hlive).sent_pos_spaced hpos
+              rw [hl] at ht0; obtain rfl := When.At.inj ht0
+              rw [hlast] at hlt
+              simp only [Option.getD_some] at hlt
+              omega
+            · have hbase_s : unsendableBaseVal n = n.since.val := by
+                unfold unsendableBaseVal; simp [hpos]
+              have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
+              rw [hbase_s] at hlt
+              omega
   · -- Case 5: a default router, alive at `s.now`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with

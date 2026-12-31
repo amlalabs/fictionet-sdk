@@ -431,7 +431,7 @@ theorem row_timers_pass {place : Usize} (inside : place.val < s.nd.cache.val.len
         refine CanSolicit.of_same ?_ timed.own_eq timed.own_len_eq
         by_contra cannot
         refine quiet ⟨?_, ?_, ?_⟩ <;> grind
-      have sendable : ¬ LinkEffect.Unsendable s₁ s₁.now new' := fun u => can ⟨u.source, u.untested⟩
+      have sendable : ¬ LinkEffect.Unsendable s₁ s₁.now new' := fun u => can u.source
       rw [timed.now_eq, timed.retrans_ms_eq] at *
       tauto
     · intro j other from_ below there0 alive reach

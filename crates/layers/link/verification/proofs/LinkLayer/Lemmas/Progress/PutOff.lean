@@ -21,20 +21,21 @@ def putOff (n : _root_.Link.Calls.NdState) (t : Nat) (owed : List (Ip6 × Action
 /-- What is overdue with later timers, no more than the slack after them, was overdue before. -/
 theorem overdue_of_putOff {owed : List (Ip6 × Action)} (over : (putOff n t owed).Overdue c u)
     (soon : u ≤ t + c.timerSlack := by omega) : n.Overdue c u := by
-  obtain ⟨on, dad | ⟨a, en, held, wait⟩ | ⟨a, act, waits, sends, late, moved⟩ | rest⟩ := over
+  obtain ⟨on, dad | ⟨a, en, held, wait⟩ | ⟨a, act, waits, ⟨sends, late, moved⟩ | ⟨late, moved⟩⟩ | rest⟩ := over
   · exact ⟨on, .inl dad⟩
   · refine ⟨on, .inr (.inl ⟨a, en, held, ?_⟩)⟩
     dsimp only [putOff] at wait
     split at wait
     · rcases wait with ⟨_, late⟩ | ⟨_, _, _, late⟩ <;> omega
     · exact wait
-  · refine ⟨on, .inr (.inr (.inl ⟨a, act, waits, sends, ?_⟩))⟩
+  · refine ⟨on, .inr (.inr (.inl ⟨a, act, waits, .inl ⟨sends, ?_⟩⟩))⟩
     dsimp only [putOff] at late moved
     split at late
     · omega
     · rename_i kept
       rw [ite_eq_right kept] at moved
       exact ⟨late, moved⟩
+  · exact ⟨on, .inr (.inr (.inl ⟨a, act, waits, .inr ⟨late, moved⟩⟩))⟩
   · exact ⟨on, .inr (.inr (.inr rest))⟩
 
 /-- The solicitations that wait for an address test. -/
@@ -45,13 +46,14 @@ noncomputable def waiting (n : _root_.Link.Calls.NdState) : List (Ip6 × Action)
 theorem overdue_of_late_putOff (late : Late c (putOff n t (waiting n)) u) (soon : u ≤ t + c.timerSlack := by omega) :
     n.Overdue c u := by
   by_cases waits : n.AwaitsTest
-  · obtain ⟨on, dad | held | ⟨a, act, owed, late, -⟩ | rest⟩ := late
+  · obtain ⟨on, dad | held | ⟨a, act, owed, ⟨late, -⟩ | ⟨late, moved⟩⟩ | rest⟩ := late
     · exact ⟨on, .inl dad⟩
     · exact overdue_of_putOff ⟨on, .inr (.inl held)⟩
     · dsimp only [putOff] at late
       have there : a ∈ n.owedNs.map Prod.fst := List.mem_map.mpr ⟨_, owed, rfl⟩
       rw [waiting, ite_eq_left waits, ite_eq_left there] at late
       omega
+    · exact ⟨on, .inr (.inr (.inl ⟨a, act, owed, .inr ⟨late, moved⟩⟩))⟩
     · exact ⟨on, .inr (.inr (.inr rest))⟩
   · exact overdue_of_putOff (late.overdue waits)
 

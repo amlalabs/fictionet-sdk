@@ -157,7 +157,8 @@ private theorem refused_at (c : CallRan o s n call m next seen entries calls ite
     (refused : LinkRefused m.base.linkCfg (PublicObservation.linkSteps seen) .localNetwork hop bytes) {P : LinkHost → Prop}
     (now : LinkNow s (r.and (recordsSeen seen items)) P) :
     ∃ past later q cs, (r.and (recordsSeen seen items)).linkLog = past.map .of ++ later.map .of ∧
-      BySetters (past ++ later) ∧ (∀ e ∈ later, e ∈ PublicObservation.linkSteps seen) ∧
+      BySetters (past ++ later) ∧ NoAnycast (past ++ later) ∧
+      (∀ e ∈ later, e ∈ PublicObservation.linkSteps seen) ∧
       Machines.Rfc.Runs (· = linkConfigInit s.link) (LinkConfigStep s.link) past q ∧
       Machines.Rfc.Runs (· = q) (LinkConfigStep s.link) later cs ∧ P (.of cs) ∧
       SendRefusable (effectiveConfig s.link q) q.state hop bytes .localNetwork := by
@@ -168,6 +169,10 @@ private theorem refused_at (c : CallRan o s n call m next seen entries calls ite
   have setters : BySetters (next.linkLog.drop n) := fun e here => bySetters_of_kept
     (next.base.linkRfc ▸ c.there.crossed.lower.lower) (noAddressCall_of_linked c.there.crossed.lower.linked) e
     (List.mem_of_mem_drop here)
+  have noAny : NoAnycast (next.linkLog.drop n) := fun e here =>
+    no_anycast_of_reached c.there
+      (c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows).noAnycast e
+      (List.mem_of_mem_drop here)
   have log : next.linkLog.drop n = m.linkLog.drop n ++ past ++ .normal own :: later := by
     rw [c.ordered.valid.follows.linkLog, split, List.drop_append_of_le_length c.stood.with_.records.started,
       List.append_assoc]
@@ -187,7 +192,7 @@ private theorem refused_at (c : CallRan o s n call m next seen entries calls ite
   obtain ⟨cs, rfl, runs⟩ := runs_back runs record
   obtain ⟨q, ran, runs⟩ := LinkLayerProgress.runs_split_append runs
   obtain ⟨_, step, -⟩ := LinkLayerState.runs_cons_split runs
-  exact ⟨_, _, q, cs, public_, log ▸ setters, fun e here => split ▸ List.mem_append_right _ here, ran, runs, shown,
+  exact ⟨_, _, q, cs, public_, log ▸ setters, log ▸ noAny, fun e here => split ▸ List.mem_append_right _ here, ran, runs, shown,
     (refusable step asked told device).1⟩
 
 /-- The device refused no frame that is on Link's record. -/
@@ -203,7 +208,7 @@ private theorem refused_in_poll (c : CallRan o s n call m next seen entries call
     (some_ : heldBy after.ifaceState.cx.addressing false ≠ []) {bytes : Nat}
     (refused : LinkRefused m.base.linkCfg (PublicObservation.linkSteps seen) .localNetwork hop bytes) :
     LookupLost s (r.and (recordsSeen seen items)).linkLog hop := by
-  obtain ⟨past, later, q, cs, log, setters, within, ran, runs, ⟨shown, -⟩, refused⟩ :=
+  obtain ⟨past, later, q, cs, log, setters, -, within, ran, runs, ⟨shown, -⟩, refused⟩ :=
     refused_at c normal refused (addressing_in_record c.there c.holds c.starts c.records)
   obtain ⟨x, has⟩ := List.exists_mem_of_ne_nil _ some_
   obtain ⟨y, has, -⟩ := List.mem_map.mp ((shown _).mpr (List.mem_map_of_mem has))
@@ -224,11 +229,12 @@ private theorem refused_in_poll6 (c : CallRan o s n call m next seen entries cal
     LookupLost s (r.and (recordsSeen seen items)).linkLog hop := by
   obtain ⟨long, named, away⟩ := station
   obtain ⟨a, rfl⟩ : ∃ a : _root_.Link.Nd.Ip6, a.toList = hop := ⟨⟨hop.toArray, by simpa using long⟩, by simp⟩
-  obtain ⟨past, later, q, cs, log, setters, within, ran, runs, ⟨⟨x, has⟩, on⟩, refused⟩ := refused_at c normal refused some_
+  obtain ⟨past, later, q, cs, log, setters, noAny, within, ran, runs, ⟨⟨x, has⟩, on⟩, refused⟩ := refused_at c normal refused some_
   obtain ⟨had, was⟩ := own_before runs fun e here => quiet e (within e here)
   obtain ⟨own, here, is, -⟩ := LinkLayerProgress.assigned_iff.mp has
   rw [log]
   exact refused_lost6 ran (fun ev here => setters ev (List.mem_append_left _ here))
+    (fun ev here => noAny ev (List.mem_append_left _ here))
     (fun why frame here => never_dropped c why frame (log ▸ here)) (log ▸ plain_solicits c.there c.records) refused (was on)
     (List.ne_nil_of_mem (List.mem_map.mp (had own.address (List.mem_map_of_mem here))).choose_spec.1)
     (fun is => named (by rw [is]; rfl)) (fun is => away (by rw [is]; rfl))

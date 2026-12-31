@@ -317,7 +317,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
       intro hcl
       have hcl_now := fpost.clean hcl
       rw [← hnow1_val, ← hs'_now] at hcl_now ⊢
-      exact deps.prepare_none_not_overdue now inv hcap fpost.inv hprep_eq fpost.late hcl_now
+      exact deps.prepare_none_not_overdue now inv hcap fpost.inv hprep_eq fpost.body.quiet_next hcl_now
     · have clock : (linkConfigRfc c₀).clock l now = s'.now.val := by rw [hclk, hs'_now, hnow1_val]
       rw [clock] at later ⊢
       exact linkConfig_not_due_before_wake (linkConfigRuns_append_normal body.runs fpost.runs) fpost.inv hsol' hw later

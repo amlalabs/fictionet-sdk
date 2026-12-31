@@ -69,8 +69,9 @@ theorem of_keeps (keeps : LinkRecord.Keeps [.neighbours, .neighboursUsed, .neigh
 theorem of_step (step : TestsStep now a b) : SameHost a b := by
   cases step with
   | tells step => exact of_tells step
-  | @written i own new kept keeps read write state named _ =>
-    refine ⟨kept.clock, hostParts_of_held kept.held, kept.own, keeps.nd_link_mtu, own_row_source read write state named keeps, ?_⟩
+  | @written i own new kept keeps read write state named anycast _ =>
+    refine ⟨kept.clock, hostParts_of_held kept.held, kept.own, keeps.nd_link_mtu,
+      own_row_source read write state named anycast keeps, ?_⟩
     have inside := (List.getElem?_eq_some_iff.mp read).1
     unfold Testing
     rw [keeps.nd_own_len, write]
@@ -115,6 +116,33 @@ theorem none_asks (same : SameHost a b) (ready : LinkReady a) (ready' : LinkRead
     fun ⟨source, idle⟩ => asks ⟨by rw [assigned_source_eq a.nd ready.own_len, source], idle ▸ run⟩
   exact some_ ⟨Library.ok_inj (assigned.symm.trans none_.source), Library.ok_inj (tentatives.symm.trans none_.untested)⟩
 
+theorem has_tentative_eq (same : SameHost a b) (ready : LinkReady a) (ready' : LinkReady b) :
+    nd.Nd.has_tentative lm.mem b.nd = nd.Nd.has_tentative lm.mem a.nd := by
+  have testing {link : lm.State} (r : LinkReady link) : ∃ found, nd.Nd.has_tentative lm.mem link.nd = ok found ∧
+      (found = true ↔ Testing link.nd) := by
+    obtain ⟨found, run, is⟩ := has_tentative_spec link.nd r.own_len
+    refine ⟨found, run, is.trans ⟨fun ⟨own, member, state⟩ => ?_, fun ⟨i, inside, own, read, state⟩ => ?_⟩⟩
+    · obtain ⟨i, inside, at_⟩ := List.getElem_of_mem member
+      rw [List.getElem_take] at at_
+      rw [List.length_take] at inside
+      exact ⟨i, by omega, own, List.getElem?_eq_some_iff.mpr ⟨by omega, at_⟩, state⟩
+    · exact ⟨own, List.mem_of_getElem? (i := i) (by rw [List.getElem?_take_of_lt inside, read]), state⟩
+  obtain ⟨fb, runb, isb⟩ := testing ready'
+  obtain ⟨fa, runa, isa⟩ := testing ready
+  rw [runb, runa, ok.injEq]
+  exact Bool.eq_iff_iff.mpr (isb.trans (same.testing.trans isa.symm))
+
+theorem unsendable (same : SameHost a b) (ready : LinkReady a) (ready' : LinkReady b)
+    (retrans : b.nd.retrans_ms = a.nd.retrans_ms) {row : nd.Neighbour6}
+    (ends : Unsendable b now row) : Unsendable a now row := by
+  have htent := same.has_tentative_eq ready ready'
+  have hsrc : nd.Nd.assigned_source lm.mem a.nd = ok 0#u128 := by
+    have sb := Library.ok_inj ((assigned_source_eq b.nd ready'.own_len).symm.trans ends.source)
+    rw [assigned_source_eq a.nd ready.own_len,
+      of_decide_eq_true (same.source.symm.trans (decide_eq_true sb))]
+  exact ⟨ends.wants, hsrc, by simpa only [discovery.Link.ns_ready, retrans] using ends.spaced,
+    ends.due.imp (fun h => htent ▸ h) (fun ⟨h, hle⟩ => ⟨htent ▸ h, by rwa [retrans] at hle⟩)⟩
+
 end SameHost
 
 /-- A link in order with nothing due, and with room for what it reports to IP. -/
@@ -150,7 +178,8 @@ private theorem table {changed : List LinkRecord.Part} (kept : LinkSettled now a
     LinkSettled now a c := by
   have keeps := keeps.mono (cs₂ := [.neighbours, .neighboursUsed, .neighbourHint, .arpDue]) few
   exact ⟨kept.host.trans (.of_keeps keeps), keeps.now ▸ kept.reached, kept.tests.unread_keeps keeps places,
-    keeps.now ▸ kept.cache.same kept.ready (by rw [keeps.nd]) ((Queues.refl b).keeps keeps) (by rw [keeps.nd]; exact ⟨rfl, rfl, id⟩), arp,
+    keeps.now ▸ kept.cache.same kept.ready (by rw [keeps.nd]) ((Queues.refl b).keeps keeps)
+      (by rw [keeps.nd]; exact ⟨rfl, rfl, fun _ e => e.of_same (by rw [keeps.nd]) (by rw [keeps.nd]) (by rw [keeps.nd]), id⟩), arp,
     kept.learns.trans (.same (by rw [keeps.nd])), kept.start⟩
 
 /-- **Every call of the sending side** keeps it. -/
@@ -174,7 +203,8 @@ theorem keeper : SendKeeper (lm := lm) now (LinkSettled now a) where
         | written _ keeps => exact keeps.nd_retrans_ms
       exact ⟨kept.host.trans same, same.clock ▸ kept.reached, kept.tests.quiet_step reached step,
         same.clock ▸ kept.cache.quiet kept.ready kept.tested step
-          ⟨retrans, same.source, same.none_asks kept.ready (kept.tests.quiet_step reached step).ready⟩,
+          ⟨retrans, same.source, fun _ => same.unsendable kept.ready (kept.tests.quiet_step reached step).ready retrans,
+            fun h => by rw [same.has_tentative_eq kept.ready (kept.tests.quiet_step reached step).ready]; exact h⟩,
         kept.arp.same (neighbourReadyKeeper.step kept.arp.table step.kept) step.kept.unchanged.1 same.clock
           fun _ _ => step.kept.table.2.2.2.2.resolve_left id,
         noneLearnedKeeper.step reached kept.learns (.quiet step), kept.start⟩
@@ -277,8 +307,8 @@ theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 2 < a.upward
     have tested := tested_of_early inv early
     rwa [callClock, Nat.max_eq_right reached], fun _ _ => trivial⟩
   refine ⟨.refl a, reached, tests, { cache with
-    rows := { rows with }
-    waits := fun row member some_ looks => (cache.waits row member some_ looks).of_same looks rfl fun none_ => ⟨none_.source, none_.untested⟩ }, .refl ⟨{ coherent with }, inv.nb_nodup⟩ ?_, .refl a,
+    rows := rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id
+    waits := fun row member some_ looks => (cache.waits row member some_ looks).of_same looks rfl fun e => e.of_same rfl rfl rfl }, .refl ⟨{ coherent with }, inv.nb_nodup⟩ ?_, .refl a,
     ⟨ready, fun _ => eth, early, room⟩⟩
   by_cases addressed : a.addresses_len = 0#usize
   · exact .inr ⟨addressed, arp⟩

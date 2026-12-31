@@ -504,10 +504,12 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     intro now_ next
     refine cleanAt_of_not_overdue inv' (hs1_now.le.trans (Nat.le_succ t)) (clean now_).1 (fun late => next.2.1 ?_)
     have slack : 1 ≤ c.timerSlack := by rw [inv.timerSlack_eq]; decide
-    have kind : LinkLayerProgress.NsKind q.nd := fun a act member => by
-      obtain ⟨en, held, ⟨rfl, reach⟩ | ⟨rfl, reach⟩⟩ := owedNsMatchesCache_of_stateInv inv a act member
-      · exact Or.inl ⟨rfl, by simp [held, reach]⟩
-      · exact Or.inr ⟨rfl, by simp [held, reach]⟩
+    have kind : LinkLayerProgress.NsKind q.nd :=
+      { kind := fun a act member => by
+          obtain ⟨en, held, ⟨rfl, reach⟩ | ⟨rfl, reach⟩⟩ := (owedNsMatchesCache_of_stateInv inv).1 a act member
+          · exact Or.inl ⟨rfl, by simp [held, reach]⟩
+          · exact Or.inr ⟨rfl, by simp [held, reach]⟩
+        unsendable := (owedNsMatchesCache_of_stateInv inv).2 }
     have distinct : LinkLayerProgress.OwnNodup q.nd := own_nodup_of_stateInv inv
     have kind1 := LinkLayerProgress.runs_keep_nsKind hrun_pre kind
     have distinct1 := LinkLayerProgress.runs_keep_ownNodup hrun_pre distinct

@@ -25,6 +25,34 @@ namespace LinkLayerProgress
 def nsDue (n : _root_.Link.Calls.NdState) (a : Ip6) : Nat :=
   max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt
 
+/-- The three-`RetransTimer` deadline of the solicitation owed for `a` (`Overdue`, without the slack). -/
+def nsUnsendableDue (n : _root_.Link.Calls.NdState) (a : Ip6) : Nat :=
+  max (max (n.unsendableBase a + maxMulticastSolicit * n.vars.retransTimer)
+    ((n.nsTimes a).getLast?.getD 0 + n.vars.retransTimer)) n.retransChangedAt
+
+/-- Every solicitation owed in `n'` has its three-`RetransTimer` deadline no earlier than `T`, or was
+owed in `n` with no earlier deadline, or came from a retransmit timeout of an un-owed INCOMPLETE/PROBE
+entry in `n` whose own timer was no later. -/
+def NsUnsendableBack (T : Nat) (n n' : _root_.Link.Calls.NdState) : Prop :=
+  ∀ p ∈ n'.owedNs, T ≤ nsUnsendableDue n' p.1 ∨
+    (p ∈ n.owedNs ∧ nsUnsendableDue n p.1 ≤ nsUnsendableDue n' p.1) ∨
+    (∃ en, n.cache p.1 = some en ∧ (en.reach = .incomplete ∨ en.reach = .probe) ∧
+      (p.1, .multicastNs) ∉ n.owedNs ∧ (p.1, .unicastNs) ∉ n.owedNs ∧
+      max (n.since p.1 + n.vars.retransTimer) n.retransChangedAt ≤ nsUnsendableDue n' p.1)
+
+theorem nsUnsendableBack_of_eq {T : Nat} {n n' : _root_.Link.Calls.NdState}
+    (ho : n'.owedNs = n.owedNs) (he : n'.entered = n.entered) (hs : n'.sent = n.sent)
+    (hn : n'.nsTimes = n.nsTimes) (hv : n'.vars.retransTimer = n.vars.retransTimer)
+    (hr : n'.retransChangedAt = n.retransChangedAt) : NsUnsendableBack T n n' := by
+  intro p hp
+  right; left
+  refine ⟨ho ▸ hp, ?_⟩
+  unfold nsUnsendableDue _root_.Link.Calls.NdState.unsendableBase
+  rw [he, hs, hn, hv, hr]
+
+theorem nsUnsendableBack_refl (T : Nat) (n : _root_.Link.Calls.NdState) : NsUnsendableBack T n n :=
+  nsUnsendableBack_of_eq rfl rfl rfl rfl rfl rfl
+
 /-- Every solicitation owed in `n'` is due no earlier than `t`, or was owed in
 `n` and its deadline did not move earlier. -/
 def NsFine (t : Nat) (n n' : _root_.Link.Calls.NdState) : Prop :=

@@ -552,6 +552,22 @@ theorem router_advertised_mk_inv
           obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
           rw [heq] at hnz hl ⊢
           exact inv1_rl.cache_spaced_le_since n (List.mem_of_getElem? hn) hnz l hl
+        case cacheUnsendable =>
+          intro n' hn' hnz hnl
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
+          obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj _ (List.getElem?_eq_getElem hj)
+          have hcu := inv1_rl.cache_unsendable n (List.mem_of_getElem? hn)
+            (by rw [heq] at hnz; exact hnz) (by rw [heq] at hnl; exact hnl)
+          have hent : q_final.nd.entered =
+              (if fullOmit = true then q1 else
+                { q1 with nd := lifetimeTold c.maxOwedUp q1.nd env.source lifetime s1.now.val (selectedRouter s1_rl.nd) }).nd.entered := by
+            cases fullOmit <;> rfl
+          have hnst : q_final.nd.nsTimes =
+              (if fullOmit = true then q1 else
+                { q1 with nd := lifetimeTold c.maxOwedUp q1.nd env.source lifetime s1.now.val (selectedRouter s1_rl.nd) }).nd.nsTimes := by
+            cases fullOmit <;> rfl
+          rw [heq, hent, hnst]
+          exact ⟨hcu.sent_pos_spaced, hcu.unsent_entered, hcu.idle_since_eq⟩
         case retransChangedAtLe =>
           rw [hnow_eq]
           simp only [q_final, rca_ra]

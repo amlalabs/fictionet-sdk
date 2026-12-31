@@ -105,6 +105,8 @@ theorem places_unsendable6_ok_inv_now (s : PLink) (now : U64) (place : Usize)
   have hok : ∃ s', discovery.Link.unsendable6 Effect.Places.placesMem s now place = ok s' := by
     unfold discovery.Link.unsendable6
     obtain ⟨n, hn, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice place (by omega))
+    obtain ⟨wait, hwait, _⟩ := LinkEffect.unsendable_wait_spec s.nd.retrans_ms
+    obtain ⟨base, hbase, _⟩ := LinkEffect.unsendable_base_spec n
     obtain ⟨src, hsrc⟩ := places_nd_assigned_source_ok s.nd hinv.own_len_le
     obtain ⟨tent, htent⟩ := places_nd_has_tentative_ok s.nd hinv.own_len_le
     have hnsr : ∃ b, discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now = ok b := by
@@ -112,39 +114,45 @@ theorem places_unsendable6_ok_inv_now (s : PLink) (now : U64) (place : Usize)
       rw [LinkLayerState.when_elapsed_spec]
       exact ⟨_, rfl⟩
     obtain ⟨b2, hb2⟩ := hnsr
+    have hdue : ∃ d, (if tent then do
+        let i ← discovery.unsendable_base n
+        let b1 ← elapsed now i wait
+        let b2 ← discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now
+        ok (b1 && b2)
+      else discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now) = ok d := by
+      cases tent with
+      | false => exact ⟨b2, hb2⟩
+      | true => exact ⟨decide (base.val + wait.val ≤ now.val) && b2, by simp [hbase, LinkLayerState.elapsed_spec, hb2]⟩
+    obtain ⟨d, hd⟩ := hdue
     change ∃ s', (do
       let sl ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache
       let n ← Slice.index_usize sl place
-      let (s1, b) ← match n.want_ns with
-        | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
-        | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
-        | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
+      let wait ← discovery.unsendable_wait s.nd.retrans_ms
+      let b ← nd.Nd.has_tentative Effect.Places.placesMem s.nd
+      let due ←
+        if b then do
+          let i ← discovery.unsendable_base n
+          let b1 ← elapsed now i wait
+          let b2 ← discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now
+          ok (b1 && b2)
+        else discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now
+      let b1 ← match n.want_ns with
+        | nd.Solicit.Nothing => ok true
+        | nd.Solicit.Multicast => ok false
+        | nd.Solicit.Unicast => ok false
       let i ← nd.Nd.assigned_source Effect.Places.placesMem s.nd
-      let b1 ← nd.Nd.has_tentative Effect.Places.placesMem s.nd
-      let b2 ← discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now
-      if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2 then do
-        let (b3, self1) ← discovery.Link.no_source_place Effect.Places.placesMem s { n with want_ns := s1 }
-        if b3 then discovery.Link.forget6 Effect.Places.placesMem self1 place else ok self1
+      if ((¬ b1) && (i = 0#u128)) && due then do
+        let (b2, self1) ← discovery.Link.no_source_place Effect.Places.placesMem s n
+        if b2 then discovery.Link.forget6 Effect.Places.placesMem self1 place else ok self1
       else ok s) = ok s'
-    simp only [LinkLayerState.array_as_ref_eq, hn, hsrc, htent, hb2, Std.bind_ok]
+    simp only [LinkLayerState.array_as_ref_eq, hn, hwait, htent, hd, hsrc, Std.bind_ok]
     cases n.want_ns with
-    | Nothing =>
-      exact ⟨s, by simp [Std.bind_ok, Std.uncurry_apply_pair]⟩
-    | Multicast =>
-      simp only [Std.bind_ok, Std.uncurry_apply_pair]
-      by_cases hc : (((¬ false) && (src = 0#u128)) && (¬ tent)) && b2
+    | Nothing => exact ⟨s, by simp⟩
+    | Multicast | Unicast =>
+      simp only [Std.bind_ok]
+      by_cases hc : ((¬ false) && (src = 0#u128)) && d
       · rw [ite_eq_left hc]
-        obtain ⟨b3, s1, hgive⟩ := places_no_source_place_ok s { n with want_ns := nd.Solicit.Multicast } hinv
-        simp only [hgive, Std.bind_ok, Std.uncurry_apply_pair]
-        cases b3 with
-        | false => exact ⟨s1, rfl⟩
-        | true => exact places_forget6_ok s1 place hlt
-      · exact ⟨s, by rw [ite_eq_right hc]⟩
-    | Unicast =>
-      simp only [Std.bind_ok, Std.uncurry_apply_pair]
-      by_cases hc : (((¬ false) && (src = 0#u128)) && (¬ tent)) && b2
-      · rw [ite_eq_left hc]
-        obtain ⟨b3, s1, hgive⟩ := places_no_source_place_ok s { n with want_ns := nd.Solicit.Unicast } hinv
+        obtain ⟨b3, s1, hgive⟩ := places_no_source_place_ok s n hinv
         simp only [hgive, Std.bind_ok, Std.uncurry_apply_pair]
         cases b3 with
         | false => exact ⟨s1, rfl⟩

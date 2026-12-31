@@ -22,7 +22,9 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 /-- The work of finding the next deadline with `P` places in the Neighbor Cache. -/
 noncomputable def discovery.Link.configured_due_cost (P : Nat) : Nat :=
   1 + (nd.Nd.owned.cost + (4 + 2 +
-    P * (4 + 2 * nd.Nd.owned.cost + 2 * 4 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + 2))
+    P * (5 + 2 * nd.Nd.owned.cost + 2 * 4 + discovery.unsendable_wait.cost +
+      discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+      discovery.active_at.cost) + 2))
 
 theorem discovery.Link.next_due_configured_work (self : lm.State) :
     Bounded (discovery.Link.next_due lm.mem self) (discovery.Link.configured_due_cost self.nd.cache.val.length) := by

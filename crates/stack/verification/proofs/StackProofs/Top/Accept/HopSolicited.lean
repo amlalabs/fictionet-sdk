@@ -318,7 +318,7 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
 theorem step_solicited {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) (counted : Solicited q'.nd a) :
     Solicited q.nd a ∨ c.bareIp = false ∧ ∃ t act opts ip icmp r w, e = .ns t a act opts ip icmp r w ∧
-      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w := by
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none (.ns a) opts ip icmp r w := by
   cases e with
   | ns t target act opts ip icmp r w =>
     obtain ⟨-, ether, -, -, -, -, encodes, _, -, rfl⟩ := step

@@ -62,19 +62,38 @@ theorem dad_timer_kept {s s' : lm.State} {at_ : Usize} {own : nd.Own} (inside : 
       intro noSrc
       have zero : sourceIn (s'.nd.own.val.take s'.nd.own_len.val) = 0#u128 := by
         simpa [noSource] using noSrc
-      have used : ∀ o ∈ s'.nd.own.val.take s'.nd.own_len.val, o.address ≠ 0#u128 := by
+      have used' : ∀ o ∈ s'.nd.own.val.take s'.nd.own_len.val, o.address ≠ 0#u128 := by
         intro o ho
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
         have hjLen : j < s'.nd.own_len.val := by simp only [List.length_take] at hj; omega
         have hjVal : j < s'.nd.own.val.length := by simp only [List.length_take] at hj; omega
         rw [List.getElem_take]
         exact ownNz counted j hjLen _ (List.getElem?_eq_getElem hjVal)
-      have mem : assignedRow own ∈ s'.nd.own.val.take s'.nd.own_len.val := by
-        refine List.mem_of_getElem? (i := at_.val) ?_
-        rw [List.getElem?_take_of_lt (by rw [kept.nd_own_len]; scalar_tac), written,
-          List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1]
-      have notAssigned := (sourceIn_eq_zero used).mp zero (assignedRow own) mem
-      simp [isAssigned, assignedRow] at notAssigned
+      have used : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.address ≠ 0#u128 := by
+        intro o ho
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
+        have hjLen : j < s.nd.own_len.val := by simp only [List.length_take] at hj; omega
+        have hjVal : j < s.nd.own.val.length := by simp only [List.length_take] at hj; omega
+        rw [List.getElem_take]
+        exact counted.ownNonzero j hjLen _ (List.getElem?_eq_getElem hjVal)
+      have none' := (sourceIn_eq_zero used').mp zero
+      simpa [noSource] using (sourceIn_eq_zero used).mpr fun o ho => by
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
+        have hjLen : j < s.nd.own_len.val := by simp only [List.length_take] at hj; omega
+        have hjVal : j < s.nd.own.val.length := by simp only [List.length_take] at hj; omega
+        by_cases h : at_.val = j
+        · subst h
+          have eq : (s.nd.own.val.take s.nd.own_len.val)[at_.val]'hj = own := by
+            rw [List.getElem_take]
+            have := List.getElem?_eq_getElem hjVal
+            rw [read, Option.some.injEq] at this
+            exact this.symm
+          rw [eq]; simp [isAssigned, tentative]
+        · have mem' : (s.nd.own.val.take s.nd.own_len.val)[j]'hj ∈ s'.nd.own.val.take s'.nd.own_len.val := by
+            refine List.mem_of_getElem? (i := j) ?_
+            rw [List.getElem?_take_of_lt (by rw [kept.nd_own_len]; exact hjLen), written,
+              List.getElem?_set_ne h, List.getElem?_eq_getElem hjVal, List.getElem_take]
+          exact none' _ mem'
     exact ⟨fun _ => kept.now, fun counted => counted.carry (ready counted.ready)
       (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_reachable_ms
       (ownNz counted),
@@ -265,7 +284,7 @@ theorem timer_step_kept {now : U64} {s s' : lm.State} (step : LinkLayerArp.Timer
       | forgets w _ _ =>
         rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
         rw [← read', no_neighbour6_eq]
-      | restarts w named _ _ _ =>
+      | restarts w named _ _ _ _ =>
         rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
         rw [← read', named] at zero
         exact absurd zero held

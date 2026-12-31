@@ -783,7 +783,7 @@ theorem disabled_deferred {c : _root_.Link.Calls.Config} {s_p : lm.State}
     rw [disabled_clock_eq_max hrun inv now]; omega
   have hqclk : q.arp.clock = s_p.now.val := inv.shadow.clock_eq
   let N := s_p.now.val
-  let src : Bool := decide (∃ a, q.nd.assigned a = true)
+  let src : Bool := decide (∃ a, q.nd.assignedUnicast a = true)
   have hm : _root_.Link.Calls.missedAt c q.nd N false := by
     refine ⟨fun h => (by cases h), fun h => ?_⟩
     rcases h with h | h

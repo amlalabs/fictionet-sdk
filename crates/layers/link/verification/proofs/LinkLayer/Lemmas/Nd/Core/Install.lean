@@ -777,7 +777,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.L
             cases hget
             obtain ⟨hdad, hdlv, hnv⟩ := hown_props.fresh hst
             have hip_list : (ip6Of own_new.address).toList = bytes16 address := by rw [hown_props.address_eq]; exact ip6Of_toList address
-            refine { sent_le := by rw [hdad]; decide
+            have huni : own_new.anycast = false := by
+              have hnd := hown_props.tentative_iff.mp hst
+              rw [hown_props.anycast_eq]
+              simp [_root_.Link.Nd.Host.NeedsDad] at hnd
+              exact hnd.2
+            refine { unicast := huni
+                     sent_le := by rw [hdad]; decide
                      started_le := by dsimp only [q']; simp [hip_list]
                      unsent := fun _ => ⟨by dsimp only [q']; simp [hip_list], by dsimp only [q']; simp [hip_list, hdlv, ownRetryAt, hnv]⟩
                      sent_once := fun h1 => by rw [hdad] at h1; cases h1 }
@@ -840,6 +846,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.L
           rw [hdl, hs'_keep.now]; exact inv.cache_fields n hn hnz
         case cacheFailed =>
           rw [hs'_nd]; exact inv.cache_failed
+        case cacheUnsendable =>
+          rw [hs'_nd]; exact inv.cache_unsendable
         case ndCooldown =>
           rw [hs'_nd, hs'_keep.now]; exact inv.nd_cooldown
         case owedNsPerm =>
@@ -983,7 +991,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.L
           · intro n hn hnz
             have h1 := hdb1.2.2.1 n (by rw [hs1_nd_eq]; exact hn) hnz
             exact ⟨by omega, fun hwn => Nat.le_trans (by have := h1.2 hwn; omega)
-              (nsDueAt_le_of_test_begins tested ht_own_take (by rw [hs1_nd_eq]) n.ns_spaced_from)⟩
+              (nsDueAt_le_of_test_begins tested ht_own_take (by rw [hs1_nd_eq]) n)⟩
           · intro r hr hnz
             have := hdb1.2.2.2 r (by rw [hs1_nd_eq]; exact hr) hnz; omega))
 

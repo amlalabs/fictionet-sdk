@@ -43,7 +43,8 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : LowerAtRest s
     | V4 hop => exact put_off_waits4 stood rest put
     | V6 hop =>
       exact put_off_waits6 stood rest small put fun single =>
-        (stood.assigned (stood.with_.holds.medium.symm.trans medium)).owed_source6 stood.with_.reached run
+        (stood.assigned (stood.with_.holds.medium.symm.trans medium)).owed_source6 stood.with_.reached
+          (stood.with_.holds.medium.symm.trans medium) stood.link.noAnycast run
           (owed ▸ .head _) (by rw [← is]; simp [IpLayerWire.addrOf]) (is ▸ single)
 
 theorem reports_at_rest (stood : Stood o s n state m g r) (rest : LowerAtRest state (msOf clock)) :

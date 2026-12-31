@@ -29,7 +29,8 @@ structure Quietly (n : lm.NdState) (now : U64) (row : nd.Neighbour6) (after : Op
   givenUp : actions.queued = .Unreachable →
     row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true ∧ ¬ row.sent < nd.MAX_MULTICAST_SOLICIT
   stays : ∀ en, after = some en → (row.entry.reach = .Incomplete ↔ en.reach = .Incomplete) ∧
-    (discovery.same_reach row.entry.reach en.reach = ok false ∨ actions.solicit ≠ .Nothing)
+    (discovery.same_reach row.entry.reach en.reach = ok false ∨
+      actions.solicit ≠ .Nothing ∧ (row.entry.reach = .Incomplete ∨ row.entry.reach = .Probe))
   solicits : actions.solicit ≠ .Nothing → row.failed = false ∧ ranOut n now row = true
 
 /-- What a step of the state machine makes of the entry `row` in the place `slot` when no message came from it. -/
@@ -45,6 +46,9 @@ inductive RowStep (s : lm.State) (now : U64) (slot : Nat) (row : nd.Neighbour6) 
       (known : row.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
       (turns : row.entry.reach = .Incomplete →
         LooksUp row ∧ ranOut s.nd now row = true ∧ new.ns_spaced_from = row.ns_spaced_from)
+      (sent : new.sent = 0#u8 ∨
+        new.sent = row.sent ∧ new.ns_spaced_from = row.ns_spaced_from ∧ ranOut s.nd now row = true ∧
+          (row.entry.reach = .Incomplete ∨ row.entry.reach = .Probe))
 
 /-- `apply6` for an address the cache holds. -/
 theorem apply6_held {s s' : lm.State} {now : U64} {slot : Nat} {row : nd.Neighbour6} {after : Option nd.Entry}
@@ -74,18 +78,28 @@ theorem apply6_held {s s' : lm.State} {now : U64} {slot : Nat} {row : nd.Neighbo
       obtain rfl := Option.some.inj ((cache_index_bounds _ _ _ place.row).2.symm.trans read)
       obtain rfl := update_evicts_none place
       obtain ⟨known, anew⟩ := quiet.stays _ rfl
-      obtain ⟨new, w, named, entry, live, since, -, spaced⟩ := placed_ns place rfl <| by
-        rcases anew with moved | asks
+      obtain ⟨new, w, named, entry, live, since, -, spaced, sentEq⟩ := placed_ns place rfl <| by
+        rcases anew with moved | ⟨asks, -⟩
         · have same := place.sameReach
           rw [moved, ok.injEq] at same
           subst same
           simp [apply6Restamp, apply6Moved]
         · cases solicits : actions.solicit <;> grind [apply6Restamp, apply6Moved, apply6Solicits]
-      refine .restarts w named live since (entry ▸ known) fun waits => ?_
-      have ⟨live, out⟩ := quiet.solicits (anew.resolve_left (by
-        rw [waits, known.mp waits]
-        exact fun same => Bool.noConfusion (Library.ok_inj (show ok true = ok false from same))))
-      exact ⟨⟨waits, live⟩, out, spaced rfl⟩
+      refine .restarts w named live since (entry ▸ known) (fun waits => ?_) ?_
+      · have ⟨live, out⟩ := quiet.solicits (anew.resolve_left (by
+          rw [waits, known.mp waits]
+          exact fun same => Bool.noConfusion (Library.ok_inj (show ok true = ok false from same)))).1
+        exact ⟨⟨waits, live⟩, out, spaced rfl⟩
+      · split at sentEq
+        · exact .inl sentEq
+        · rename_i hmov
+          have hsr := place.sameReach
+          have hsame : ∀ (b : nd.Neighbour6) (s : Bool), ¬ (apply6Moved false b s = true) → s = true := by
+            intro b s hs; cases s <;> simp [apply6Moved] at hs ⊢
+          rw [hsame _ _ hmov] at hsr
+          have ⟨asks, reach⟩ := anew.resolve_left fun hno =>
+            Bool.noConfusion (Library.ok_inj (hno.symm.trans hsr))
+          exact .inr ⟨sentEq, spaced rfl, (quiet.solicits asks).2, reach⟩
 
 theorem apply6_held_kept {s s' : lm.State} {slot : Nat} {row : nd.Neighbour6} {after : Option nd.Entry}
     {actions : nd.Actions} (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
@@ -114,8 +128,8 @@ theorem apply6_held_kept {s s' : lm.State} {slot : Nat} {row : nd.Neighbour6} {a
       obtain rfl := Option.some.inj ((cache_index_bounds _ _ _ place.row).2.symm.trans read)
       obtain rfl := update_evicts_none place
       obtain ⟨known, anew⟩ := quiet.stays _ rfl
-      obtain ⟨new, w, named, entry, live, since, wantNs, -⟩ := placed_ns place rfl <| by
-        rcases anew with moved | asks
+      obtain ⟨new, w, named, entry, live, since, wantNs, -, -⟩ := placed_ns place rfl <| by
+        rcases anew with moved | ⟨asks, -⟩
         · have same := place.sameReach
           rw [moved, ok.injEq] at same
           subst same
@@ -124,7 +138,7 @@ theorem apply6_held_kept {s s' : lm.State} {slot : Nat} {row : nd.Neighbour6} {a
       refine update_kept w ready held named live since (entry ▸ known) fun wants => ?_
       cases ask : actions.solicit with
       | Nothing =>
-        rcases anew with moved | asks
+        rcases anew with moved | ⟨asks, -⟩
         · have same := place.sameReach
           rw [moved, ok.injEq] at same
           subst same
@@ -165,7 +179,7 @@ theorem retrans_quiet {n : lm.NdState} {now : U64} {row : nd.Neighbour6} {after 
   | incompleteResend _ _ solicit | probeResend _ _ solicit =>
     rw [soliciting_eq, ok.injEq] at solicit
     subst solicit
-    exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr (by simp)⟩,
+    exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr ⟨by simp, asked⟩⟩,
       fun _ => ⟨live, out⟩⟩
   | incompleteUnreachable waits spent =>
     exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inr rfl⟩, fun _ => ⟨live, waits, out, spent⟩, by rintro _ ⟨⟩,

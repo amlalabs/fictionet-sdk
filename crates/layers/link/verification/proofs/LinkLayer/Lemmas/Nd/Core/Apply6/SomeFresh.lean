@@ -56,6 +56,8 @@ structure Apply6Pre (c : _root_.Link.Calls.Config) (s : lm.State)
     ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry))
   hfields' : ∀ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 →
     CacheFields s.now.val (cacheDeadline s.nd n) (q_col.nd.since (ip6Of n.address)) (q_col.nd.sent (ip6Of n.address)) n
+  hunsendable' : ∀ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 → n.failed = false →
+    CacheUnsendable (q_col.nd.entered (ip6Of n.address)) (q_col.nd.nsTimes (ip6Of n.address)).getLast? n
   hns_perm' : q_col.nd.owedNs.Perm ((s.nd.cache.val.set at1.val place).filterMap fun n =>
     if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·))
   hns_t : ∀ a t, t ∈ q.nd.nsTimes a →
@@ -165,7 +167,8 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
             (∀ a, q_col.nd.cache a =
               if before.address ≠ 0#u128 ∧ a = ip6Of before.address then none else q_base.nd.cache a) ∧
             (∀ a, a ≠ ip6Of before.address ∨ before.address = 0#u128 →
-              q_col.nd.since a = q_base.nd.since a ∧ q_col.nd.sent a = q_base.nd.sent a) ∧
+              q_col.nd.since a = q_base.nd.since a ∧ q_col.nd.sent a = q_base.nd.sent a ∧
+              q_col.nd.entered a = q_base.nd.entered a) ∧
             q_col.nd.owedNs = (if before.address ≠ 0#u128 then
               q_base.nd.owedNs.filter (fun p => if p.1 = ip6Of before.address then false else true)
               else q_base.nd.owedNs) ∧
@@ -354,7 +357,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                     by_cases ha : a = ip6Of before.address
                     · subst ha; simp [hbnz, hbef_q_none]
                     · simp [ha],
-                  fun _ _ => ⟨rfl, rfl⟩,
+                  fun _ _ => ⟨rfl, rfl, rfl⟩,
                   by dsimp only [q_col]; rw [ite_eq_left hbnz, hfilt_id],
                   fun a => by
                     dsimp only [q_col]
@@ -371,7 +374,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                     by_cases ha : a = ip6Of before.address
                     · subst ha; simp [hbnz, hbef_q_none]
                     · simp [ha],
-                  fun _ _ => ⟨rfl, rfl⟩,
+                  fun _ _ => ⟨rfl, rfl, rfl⟩,
                   by rw [ite_eq_left hbnz, hfilt_id],
                   fun a => by simp [hlive_cd],
                   hns_b⟩
@@ -523,7 +526,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
             refine ⟨s2, [], q_base, .keep (by simp [hbz]), rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
               h12.hs2_upeq, .nil rfl, by simp, by simp,
               ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl, rfl, rfl⟩,
-              fun a => by simp [hbz], fun _ _ => ⟨rfl, rfl⟩, by simp [hbz], fun a => by simp [hbz], ?_, ?_,
+              fun a => by simp [hbz], fun _ _ => ⟨rfl, rfl, rfl⟩, by simp [hbz], fun a => by simp [hbz], ?_, ?_,
               hs2_keep.nd_ns_unheld ▸ based.clear _⟩
             · intro a t ht
               rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
@@ -600,7 +603,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
             have hsince_p : q_col.nd.since (ip6Of address) = s.now.val := by
               rw [hss.1]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, Bool.true_or, and_self, ↓reduceIte, ite_self]
             have hsent_p : q_col.nd.sent (ip6Of address) = 0 := by
-              rw [hss.2]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, and_self, ↓reduceIte]
+              rw [hss.2.1]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, and_self, ↓reduceIte]
             refine { since_eq := fun _ _ => by simp [place, hsince_p]
                      since_owed := fun _ => by simp [place, hsince_p]
                      since_le := by simp [place]
@@ -643,7 +646,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
               rw [hss.1]; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
             have hsent_j : q_col.nd.sent (ip6Of (s.nd.cache.val[j]'hj8).address) =
                 q.nd.sent (ip6Of (s.nd.cache.val[j]'hj8).address) := by
-              rw [hss.2]; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
+              rw [hss.2.1]; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
             rw [hsince_j, hsent_j]
             exact inv.cache_fields _ (List.getElem_mem hj8) hnz
         have hns_perm' : q_col.nd.owedNs.Perm ((s.nd.cache.val.set at1.val place).filterMap fun n =>
@@ -850,9 +853,48 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                     cases actions.solicit <;> rfl
                   simpa [place, LinkEffect.apply6Moved, LinkEffect.apply6Restamp, hw]
                     using hfin }))
+        have hunsendable' : ∀ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 → n.failed = false →
+            CacheUnsendable (q_col.nd.entered (ip6Of n.address)) (q_col.nd.nsTimes (ip6Of n.address)).getLast? n := by
+          intro n hn hnz hnl
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
+          have hj8 : j < s.nd.cache.val.length := by rw [List.length_set] at hj; exact hj
+          by_cases hja : j = at1.val
+          · subst hja; rw [List.getElem_set_self]
+            have hent_col : q_col.nd.entered (ip6Of address) = s.now.val := by
+              have hss := (hqcol_ss (ip6Of address) (by
+                by_cases h0 : before.address = 0#u128
+                · exact .inr h0
+                · exact .inl fun e => hnot_in at1.val hat1_lt8 before hbef_get (ip6Of_inj e.symm))).2.2
+              have hq_none : q.nd.cache (ip6Of address) = none := by
+                rw [inv.cache_eq]
+                have hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of address)) = none := by
+                  rw [List.find?_eq_none]; intro nb hnb; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
+                  intro _ he; exact hnot_mem nb hnb (ip6Of_inj he)
+                rw [hf]; rfl
+              rw [hss]; dsimp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+              simp [hq_none]
+            refine ⟨fun h => by simp [place] at h, fun _ _ => by simp [place, hent_col], fun hr hwn => ?_⟩
+            exact absurd hwn (hinc_sol en rfl hr (fun nb hnb he => absurd he (hnot_mem nb hnb)))
+          · rw [List.getElem_set_ne (Ne.symm hja)] at hnz hnl ⊢
+            have hne_a : (s.nd.cache.val[j]'hj8).address ≠ address :=
+              hnot_in j hj8 _ (List.getElem?_eq_getElem hj8)
+            have hne_ip : ip6Of (s.nd.cache.val[j]'hj8).address ≠ ip6Of address :=
+              fun e => hne_a (ip6Of_inj e)
+            have hne_b : ip6Of (s.nd.cache.val[j]'hj8).address ≠ ip6Of before.address ∨ before.address = 0#u128 := by
+              by_cases h0 : before.address = 0#u128
+              · exact .inr h0
+              · exact .inl fun e => inv.cache_nodup j at1.val hj8 hat1_lt8 hja _ _
+                  (List.getElem?_eq_getElem hj8) hbef_get hnz h0 (ip6Of_inj e)
+            have hent : q_col.nd.entered (ip6Of (s.nd.cache.val[j]'hj8).address) =
+                q.nd.entered (ip6Of (s.nd.cache.val[j]'hj8).address) := by
+              rw [(hqcol_ss _ hne_b).2.2]
+              simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
+            have hnst : q_col.nd.nsTimes = q.nd.nsTimes := hqcol_f.ns_times
+            rw [hent, hnst]
+            exact inv.cache_unsendable _ (List.getElem_mem hj8) hnz hnl
         exact ⟨⟨at1, s3, place, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
           hs3_up_step, hs3_upeq, rfl, rfl, hruns_col, hsil_col, hes_col_le, hqcol_f,
-          fun j hj _ nb hnb => hnot_in j hj nb hnb, hcache_eq', hfields', hns_perm',
+          fun j hj _ nb hnb => hnot_in j hj nb hnb, hcache_eq', hfields', hunsendable', hns_perm',
           hns_t, hnu_b,
           List.set_set (a := nd.NO_NEIGHBOUR6) (b := place) .. ▸ sourced.write _ fun _ _ asked => sourced.lastAsked asked,
           (fun _ asked => hnu_b.lastAsked asked), Or.inr rfl, fun _ => rfl, rfl, hcooldown_col⟩⟩

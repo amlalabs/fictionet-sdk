@@ -246,22 +246,24 @@ theorem p3_stale {q : State} (h : P3 q) : ∀ a en, q.nd.cache a = some en → e
   · subst ha; rw [h.2.2.2.2.1] at hen; cases hen; rfl
   · rw [h.2.2.2.2.2 a ha] at hen; cases hen
 
-/-- The state the deferral at 1000 leaves: an address was assigned. -/
+/-- The state the deferral at 1000 leaves: no unicast address was assigned. -/
 def qD (q : State) : State :=
-  { q.at 1000 with nd := { q.nd.withDeferral 1000 true with missedDeadline := false } }
+  { q.at 1000 with nd := { q.nd.withDeferral 1000 false with missedDeadline := false } }
 
 theorem step_deferred {q : State} (h : P3 q) : Step ka q (.deferred 1000) (qD q) := by
   have hst := p3_stale h
   obtain ⟨⟨-, -, hown, hns, hr, hmd, -, -, -⟩, hclk, -, hna, -, -⟩ := h
   refine ⟨by rw [hclk]; decide, false, missedAt_false hmd (not_overdue hown hns hr hst ?_),
-    true, ?_, rfl⟩
+    false, ?_, rfl⟩
   · intro s hs hlt
     rw [hna] at hs
     simp only [List.mem_singleton] at hs
     subst hs
     simp [s1, maxAnycastDelayTime] at hlt
-  · simp only [true_iff]
-    exact ⟨xLl, by simp [NdState.assigned, hown, oa]⟩
+  · constructor
+    · intro hf; cases hf
+    · rintro ⟨a, ha⟩
+      simp [NdState.assignedUnicast, hown, oa] at ha
 
 /-- The report of `xLl`'s valid lifetime ending. -/
 def rep : StackBoundary.AddressReport := .invalid xLl.toList
@@ -290,7 +292,7 @@ theorem step_age {q : State} (h : P3 q) : Step ka (qD q) (.age 1001 [] [rep]) (q
     rw [hna] at hs'
     simp only [List.mem_singleton] at hs'
     subst hs'
-    exact ⟨true, rfl, by decide, trivial⟩
+    exact ⟨false, rfl, by decide, trivial⟩
 
 /-- The state once the report went up. -/
 def qU (q : State) : State :=

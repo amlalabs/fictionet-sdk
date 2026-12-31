@@ -19,7 +19,9 @@ namespace LinkLayerProgress
 at `T`: its entry's timer is stamped at `T`. -/
 theorem back_solicit {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link.Calls.NdState)
     (target : Ip6) (act : Action) (nt : Ip6 → List Nat)
-    (hnt : ∀ x, x ≠ target → nt x = n.nsTimes x) (sent : Ip6 → Nat) (m : Bool) :
+    (hnt_t : (nt target).getLast? = some T)
+    (hnt : ∀ x, x ≠ target → nt x = n.nsTimes x)
+    (sent : Ip6 → Nat) (hsent : ∀ x, x ≠ target → sent x = n.sent x) (m : Bool) :
     Back c T n { n with
       owedNs := n.owedNs.erase (target, act)
       nsTimes := nt
@@ -27,7 +29,7 @@ theorem back_solicit {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link.C
       since := fun x => if x = target then T else n.since x
       missedDeadline := m } := by
   refine ⟨id, Or.inr ⟨rfl, rfl⟩, fun _ d' h => Or.inr (Or.inr ⟨d', h, rfl, rfl⟩),
-    fun x en' h => ?_, nsFine_intro fun p hp => ?_, fun _ _ h => Or.inr h⟩
+    fun x en' h => ?_, nsFine_intro fun p hp => ?_, fun _ _ h => Or.inr h, fun p hp => ?_⟩
   · by_cases hx : x = target
     · left; simp [hx]
     · right
@@ -37,6 +39,12 @@ theorem back_solicit {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link.C
     · left; simp [hpt]
     · right; right
       exact ⟨List.mem_of_mem_erase hp, by simp [hpt], hnt _ hpt, rfl, rfl⟩
+  · by_cases hpt : p.1 = target
+    · left; unfold nsUnsendableDue; rw [hpt]; dsimp only; rw [hnt_t]; simp
+    · right; left
+      refine ⟨List.mem_of_mem_erase hp, ?_⟩
+      unfold nsUnsendableDue _root_.Link.Calls.NdState.unsendableBase
+      dsimp only; simp only [hnt _ hpt, hsent _ hpt]; exact le_refl _
 
 /-- A Duplicate Address Detection solicitation for `a` sent at `T`. -/
 theorem back_dadSend {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link.Calls.NdState)
@@ -46,7 +54,8 @@ theorem back_dadSend {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link.C
       dadRefused := r
       missedDeadline := m } := by
   refine ⟨id, Or.inr ⟨rfl, rfl⟩, fun x d' hx => ?_, fun _ en' h => Or.inr ⟨en', h, rfl, le_refl _,
-    fun _ hp => hp⟩, nsFine_of_eq rfl rfl rfl rfl rfl, fun _ _ h => Or.inr h⟩
+    fun _ hp => hp⟩, nsFine_of_eq rfl rfl rfl rfl rfl, fun _ _ h => Or.inr h,
+    nsUnsendableBack_of_eq rfl rfl rfl rfl rfl rfl⟩
   by_cases hxa : x = a
   · subst hxa
     right; left
@@ -64,7 +73,8 @@ theorem back_dropRouter {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Lin
       missedDeadline := m } := by
   refine ⟨id, Or.inr ⟨rfl, rfl⟩, fun _ d' h => Or.inr (Or.inr ⟨d', h, rfl, rfl⟩),
     fun _ en' h => Or.inr ⟨en', h, rfl, le_refl _, fun _ hp => hp⟩,
-    nsFine_of_eq rfl rfl rfl rfl rfl, fun x dd h => ?_⟩
+    nsFine_of_eq rfl rfl rfl rfl rfl, fun x dd h => ?_,
+    nsUnsendableBack_of_eq rfl rfl rfl rfl rfl rfl⟩
   dsimp only at h
   split at h
   · cases h
@@ -79,10 +89,12 @@ theorem back_own {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Link.Ca
     (hs : n'.since = n.since) (hn : n'.owedNs = n.owedNs) (ht : n'.nsTimes = n.nsTimes)
     (hro : n'.routers = n.routers)
     (hdad : ∀ x d', n'.test x = some d' → d'.sent ≠ c.transmits ∨
-      (n.test x = some d' ∧ n'.dadTimes x = n.dadTimes x)) :
+      (n.test x = some d' ∧ n'.dadTimes x = n.dadTimes x))
+    (he : n'.entered = n.entered := by rfl) (hse : n'.sent = n.sent := by rfl) :
     Back c T n n' := by
   refine ⟨fun h => hi ▸ h, Or.inr ⟨hv, hr⟩, fun x d' h => ?_, fun _ en' h => ?_,
-    nsFine_of_eq hn hs ht hv hr, fun _ _ h => Or.inr (hro ▸ h)⟩
+    nsFine_of_eq hn hs ht hv hr, fun _ _ h => Or.inr (hro ▸ h),
+    nsUnsendableBack_of_eq hn he hse ht hv hr⟩
   · rcases hdad x d' h with h | ⟨h1, h2⟩
     · exact Or.inl h
     · exact Or.inr (Or.inr ⟨d', h1, rfl, h2⟩)

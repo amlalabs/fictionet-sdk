@@ -117,6 +117,10 @@ structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
   routers_dom : ∀ a d, q.nd.routers a = some d → a ∈ rdom
   /-- The places of the Default Router List hold exactly the routers listed. -/
   places_agree : q.nd.PlacesAgree
+  /-- Every un-owed INCOMPLETE or PROBE entry has its timer no later than its three-`RetransTimer` base. -/
+  unsendable : ∀ a en, q.nd.cache a = some en → (en.reach = .incomplete ∨ en.reach = .probe) →
+    (a, .multicastNs) ∉ q.nd.owedNs → (a, .unicastNs) ∉ q.nd.owedNs →
+    q.nd.since a ≤ q.nd.unsendableBase a
 
 theorem SimInv.mem_of_test {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat} (_si : SimInv c dom rdom q cur_t)
@@ -190,6 +194,24 @@ theorem SimInv.sender_wf {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       subst hi_eq; rw [← hg₁, ← hg₂]
     subst ho_eq
     rw [hst₁] at hmatch; cases hmatch.2
+
+theorem SimInv.solicitationSender_wf {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
+    {q : _root_.Link.Calls.State} {cur_t : Nat} (si : SimInv c dom rdom q cur_t) :
+    (q.nd.solicitationSender c).WellFormedUpTo c.deviceMtu := by
+  have hwf := si.sender_wf
+  have hsub : ∀ a, q.nd.assignedUnicast a = true → q.nd.assigned a = true := by
+    intro a ha
+    unfold _root_.Link.Calls.NdState.assignedUnicast at ha
+    unfold _root_.Link.Calls.NdState.assigned
+    rw [List.any_eq_true] at ha ⊢
+    obtain ⟨o, ho, hp⟩ := ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hp
+    exact ⟨o, ho, by simp [hp.1.1, hp.2]⟩
+  refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, fun a ha => hwf.2.2.2.1 a ?_, fun a ht ha => hwf.2.2.2.2 a ht (hsub a ha)⟩
+  rcases ha with ha | hf | ht
+  · exact Or.inl (hsub a ha)
+  · exact Or.inr (Or.inl hf)
+  · exact Or.inr (Or.inr ht)
 
 def simOwnWeight (o : OwnAddress) : Nat :=
   match o.status with

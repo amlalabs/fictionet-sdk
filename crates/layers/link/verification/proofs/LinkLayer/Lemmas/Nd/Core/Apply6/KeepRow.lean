@@ -49,6 +49,8 @@ theorem apply6_keep_row {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root
     · rfl
   have hqb_since : q_base.nd.since = q.nd.since := by
     funext a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnone_q, hsol_none]
+  have hqb_entered : q_base.nd.entered = q.nd.entered := by
+    funext a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnone_q]
   have hqb_sent : q_base.nd.sent = q.nd.sent := by
     funext a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnone_q]
   have hqb_lost : q_base.nd.lost = q.nd.lost := by
@@ -90,7 +92,7 @@ theorem apply6_keep_row {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root
     (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .ndRouters, .ndGeneration, .ndDests] [.ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedUp]
       (by frame_same using hs2_keep)
       (by
-        frame_same [hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_failed, hqb_since, hqb_sent, hqb_lost, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
+        frame_same [hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_failed, hqb_since, hqb_entered, hqb_sent, hqb_lost, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
       (by
         state_frame_rest
         case noticePlaces => exact inv.notice_places.same hs2_places hs2_keep.upward_notices

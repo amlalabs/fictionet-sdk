@@ -59,7 +59,7 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
     ResolutionCapacity s →
     StateInv c s' q' →
     lm.layer.prepare s now = ok (none, s') →
-    NsLate s' q' →
+    QuietNext c s' q' →
     SettledAt c s' q' s'.now.val →
     SettledAt c s' q' (s'.now.val + 1)
   /-- `prepare`'s settle leaves the timers nothing to do. -/

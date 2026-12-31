@@ -261,14 +261,14 @@ theorem step_confirm_preserves_not_overdue {c : _root_.Link.Calls.Config}
   · have hev : _root_.Link.Nd.Host.Confirm.event cf = .upperConfirm := rfl
     obtain ⟨hnod', hmatch'⟩ := nudStep_preserves_not_overdue hnod hmatch (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
       ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) .upperConfirm).1.any (·.reach == .reachable))
-      (fun _ => rfl) false (by simp)
+      id false (by simp)
     refine ⟨hm_f, ?_, ?_⟩
     · rw [overdue_with_missed_iff, hev]
       change ¬ Late c ({ (q.nd.setEntry t a _ _).act a _ with
         failedUntil := fun x => if x = a then none else q.nd.failedUntil x } : _root_.Link.Calls.NdState) t
       rw [overdue_with_failedUntil_iff]; exact hnod'
-    · rw [hev]; exact hmatch'
-  · exact ⟨hm_f, hnod, hmatch⟩
+    · rw [hev]; exact hmatch'.of_same
+  · exact ⟨hm_f, hnod, hmatch.of_same⟩
 
 /-! ## Section 6: `resolve6_top_spec` (`Busy` and `prepare = none → wake ≠ U64.max`) -/
 
@@ -344,14 +344,15 @@ theorem wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.Config}
         simp [LinkEffect.plainWake, h1, hup]
       rw [e]; exact hplain
 
-/-- An assigned address is one to solicit from. -/
+/-- An assigned unicast address is one to solicit from. -/
 theorem _root_.LinkLayerState.StateInv.canSolicit {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} {o : nd.Own} (inside : i < s.nd.own_len.val)
-    (read : s.nd.own.val[i]? = some o) (assigned : o.state = .Assigned) : CanSolicit s := by
-  rintro ⟨source, -⟩
+    (read : s.nd.own.val[i]? = some o) (assigned : o.state = .Assigned) (unicast : o.anycast = false) :
+    CanSolicit s := by
+  intro source
   rw [assigned_source_eq s.nd inv.own_len_le, ok.injEq, sourceIn_eq_zero inv.own_used] at source
   have := source o (List.mem_of_getElem? (by rw [List.getElem?_take_of_lt inside]; exact read))
-  simp [isAssigned, assigned] at this
+  simp [isAssigned, assigned, unicast] at this
 
 /-- `timers_loop0` preserves `HasActiveOrTentative` (any tentative address that ceases to be
 tentative is promoted via `owe_up`, making `owed_up_len > 0`). -/
@@ -442,7 +443,8 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
                     rw [same.nd]
                     simp [LinkEffect.assignOwn, hat4]
                   exact Or.inr (Or.inl ⟨j, by rw [hs1_cache]; exact hj8, n, by rw [hs1_cache]; exact hn_get, IsLiveActive.of_can ⟨hnz, hlive⟩
-                    hnow1 hret1 (inv1.canSolicit (by rw [hs1_ownl]; exact hlt_nat) assigned rfl)⟩)
+                    hnow1 hret1 (inv1.canSolicit (by rw [hs1_ownl]; exact hlt_nat) assigned rfl
+                      (inv.own_dad_inv at'.val hlt_nat o ho_get hst).unicast)⟩)
                 · by_cases hie : i = at'.val
                   · subst hie; rw [ho_get, Option.some.injEq] at ho'; subst ho'
                     obtain ⟨sent, elapsed⟩ := ready.mp hv

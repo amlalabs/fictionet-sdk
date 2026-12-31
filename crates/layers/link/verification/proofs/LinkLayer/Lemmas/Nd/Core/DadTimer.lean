@@ -231,7 +231,7 @@ theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : lm.State
     | Reachable | Stale => rw [hrc] at hnb_act; cases hnb_act
   | Multicast | Unicast =>
     have hdb2 := hdb.2 (by simp [hwn])
-    have : nsDueAt s.nd nb.ns_spaced_from ≤ U64.max - 1 := by
+    have : nsDueAt s.nd nb ≤ U64.max - 1 := by
       rw [nsDueAt_sends (inv.sends_of_no_timer hdue)]; exact Nat.min_le_right _ _
     have := u64_max_nat; omega
 

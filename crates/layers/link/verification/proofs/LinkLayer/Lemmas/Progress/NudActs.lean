@@ -48,4 +48,25 @@ theorem naUpdate_kind (router solicited override : Bool) (tl : Option Mac) (e : 
     NudKind (naUpdate router solicited override tl e) :=
   fun x hx hns => absurd ⟨x, hx, hns⟩ (naUpdate_no_ns router solicited override tl e)
 
+/-- A retransmit timeout that leaves an INCOMPLETE or PROBE entry owes its solicitation. -/
+theorem nudStep_retrans_owes (e : Option Entry) (k : Nat) (en : Entry)
+    (h1 : (nudStep e (.retransTimeout k)).1 = some en)
+    (h2 : en.reach = .incomplete ∨ en.reach = .probe) :
+    (en.reach = .incomplete ∧ .multicastNs ∈ (nudStep e (.retransTimeout k)).2) ∨
+    (en.reach = .probe ∧ .unicastNs ∈ (nudStep e (.retransTimeout k)).2) := by
+  rcases e with _ | ⟨r, l, ir⟩
+  · simp [nudStep] at h1
+  · cases r <;> simp only [nudStep] at h1 ⊢ <;> (try split at h1) <;>
+      simp only [Option.some.injEq, reduceCtorEq] at h1 <;> (try subst h1) <;> simp_all
+
+/-- A retransmit timeout that owes a solicitation kept an INCOMPLETE or PROBE entry. -/
+theorem nudStep_retrans_ns_entry {e : Option Entry} {k : Nat}
+    (h : ∃ x ∈ (nudStep e (.retransTimeout k)).2, (x == .multicastNs || x == .unicastNs) = true) :
+    ∃ en, e = some en ∧ (en.reach = .incomplete ∨ en.reach = .probe) ∧
+      (nudStep e (.retransTimeout k)).1 = some en := by
+  obtain ⟨x, hx, hns⟩ := h
+  rcases e with _ | ⟨r, l, ir⟩
+  · simp [nudStep] at hx
+  · cases r <;> simp only [nudStep] at hx ⊢ <;> (try split at hx) <;> simp_all
+
 end LinkLayerProgress

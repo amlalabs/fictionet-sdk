@@ -106,7 +106,7 @@ theorem places_apply6_extra_inv {s s' : PLink} {now : U64} {address : U128}
           exact ⟨by scalar_tac, by simpa [Array.val_to_slice] using hget⟩
       obtain ⟨rows, back, written, hmut, hupd, hkfin, _⟩ :=
         LinkEffect.finish_apply6_writes Effect.Places.placesMem hpl.finish
-      obtain ⟨hdue_fin, hdl_fin, hns_fin⟩ := places_finish_apply6_due hpl.finish
+      obtain ⟨hdue_fin, hdl_fin, hns_fin, hns_fin_t⟩ := places_finish_apply6_due hpl.finish
       change Array.Insts.CoreConvertAsMutSlice.as_mut s2.nd.cache = ok (rows, back) at hmut
       rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut
       have hlen2 : slot.val < s2.nd.cache.to_slice.length := by
@@ -300,6 +300,23 @@ theorem places_apply6_extra_inv {s s' : PLink} {now : U64} {address : U128}
             rw [hkfin.nd_retrans_ms]
             exact ⟨fun hn => Nat.eq_zero_of_le_zero (Nat.le_trans hdue_fin (by rw [hnev hn])),
               fun f hf => Nat.le_trans hdue_fin (hat f hf)⟩
+        due_le_ns_tentative := by
+          intro hasrc htent j hj m hget hm0 hw
+          have hown_fin : s'.nd.own = s2.nd.own := hkfin.nd_own
+          have hlen_fin : s'.nd.own_len = s2.nd.own_len := hkfin.nd_own_len
+          rw [places_assigned_source_congr hown_fin hlen_fin] at hasrc
+          rw [places_has_tentative_congr hown_fin hlen_fin] at htent
+          rw [hkfin.nd_cache] at hget; dsimp only at hget; rw [hback] at hget
+          by_cases hjs : j = slot.val
+          · subst hjs
+            rw [List.getElem?_set_self (by rw [s1.nd.cache.property]; scalar_tac)] at hget
+            obtain rfl := Option.some.inj hget
+            rw [hkfin.nd_retrans_ms]
+            exact hns_fin_t hw hasrc htent
+          · rw [List.getElem?_set_ne (Ne.symm hjs)] at hget
+            have hget2 : s2.nd.cache.val[j]? = some m := by rw [hc2]; exact hget
+            rw [hkfin.nd_retrans_ms]
+            exact Nat.le_trans hdue_fin (hx2.due_le_ns_tentative hasrc htent j hj m hget2 hm0 hw)
         arp_sent_want := by rw [hkfin.neighbours]; exact hx2.arp_sent_want
         arp_due_le_pending := by
           intro haddr j hj m hget hp hw

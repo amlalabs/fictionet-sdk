@@ -52,7 +52,7 @@ theorem owed_lately {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
 theorem LinkConfigRel.unasked6 (rel : LinkConfigRel c₀ s l h) (rests : s.due.val = U64.max ∨ t < s.due.val) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       ∀ a, (a, .multicastNs) ∈ cs.state.nd.owedNs → cs.state.nd.nsTimes a = [] →
-        (¬ ∃ b, cs.state.nd.assigned b = true) ∨
+        (¬ ∃ b, cs.state.nd.assignedUnicast b = true) ∨
           t < cs.state.nd.since a + cs.state.nd.vars.retransTimer ∧
             ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ a ∉ others ∧ 8 < others.length ∧
               ∀ b ∈ others, ∃ w ∈ cs.state.nd.lost b, t < w + cs.state.nd.vars.retransTimer := by

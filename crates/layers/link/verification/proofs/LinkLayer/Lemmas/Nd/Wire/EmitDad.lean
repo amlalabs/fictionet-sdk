@@ -108,6 +108,227 @@ theorem setTest_own_at {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_
   simp only [g, ↓reduceIte]
   rfl
 
+private theorem emit_dad_own_dad_at {now : Nat} {retrans : U64} {started : Nat}
+    {o : nd.Own} {sent1 : U32} {dl sNow : U64}
+    (hdad_inv : OwnDadFacts now retrans started [] o)
+    (hsent0 : o.dad.sent.val = 0) (hsent1v : sent1.val = o.dad.sent.val + 1)
+    (hsnow : sNow.val = now)
+    (hdlv : dl.val = activeAt (core.num.U64.saturating_add sNow retrans).val) :
+    OwnDadFacts now retrans started [sNow.val]
+      { o with dad := { o.dad with sent := sent1 }, deadline := dl, last := sNow, refused := .Never } :=
+  { unicast := hdad_inv.unicast
+    sent_le := by show sent1.val ≤ 1; omega
+    started_le := hdad_inv.started_le
+    unsent := fun h => by change sent1.val = 0 at h; omega
+    sent_once := fun _ => ⟨rfl, hsnow.le, by
+      show dl.val = activeAt (sNow.val + retrans.val)
+      rw [hdlv, Library.u64_saturating_add_val]
+      exact activeAt_min_u64_max _⟩ }
+
+private theorem emit_dad_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (idx : Usize) (o : nd.Own) (hidx : idx.val < s.nd.own_len.val)
+    (ho : s.nd.own.val[idx.val]? = some o) (hst : o.state = .Tentative)
+    (sent1 : U32) (dl due' : U64) (ownArr' : Std.Array nd.Own 4#usize) (m : Bool)
+    (hsent0 : o.dad.sent.val = 0) (hsent1v : sent1.val = o.dad.sent.val + 1)
+    (hdlv : dl.val = activeAt (core.num.U64.saturating_add s.now s.nd.retrans_ms).val)
+    (hownArr'_val : ownArr'.val = s.nd.own.val.set idx.val
+      { o with dad := { o.dad with sent := sent1 }, deadline := dl, last := s.now, refused := .Never })
+    (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m)
+    (hdue'_bound : dueBound { s with nd := { s.nd with own := ownArr' }, due := due' }) :
+    StateInv c { s with nd := { s.nd with own := ownArr' }, due := due' }
+      { q.at s.now.val with nd := { q.nd.setTest (ip6Of o.address) ⟨o.dad.sent.val + 1, 0⟩ with
+        dadTimes := fun x => if x = ip6Of o.address then q.nd.dadTimes x ++ [s.now.val] else q.nd.dadTimes x
+        dadRefused := fun x => if x = ip6Of o.address then none else q.nd.dadRefused x
+        missedDeadline := m } } := by
+  let o' : nd.Own :=
+    { o with dad := { o.dad with sent := sent1 }, deadline := dl, last := s.now, refused := .Never }
+  let s' : lm.State := { s with nd := { s.nd with own := ownArr' }, due := due' }
+  let q' : _root_.Link.Calls.State :=
+    { q.at s.now.val with nd := { q.nd.setTest (ip6Of o.address) ⟨o.dad.sent.val + 1, 0⟩ with
+      dadTimes := fun x => if x = ip6Of o.address then q.nd.dadTimes x ++ [s.now.val] else q.nd.dadTimes x
+      dadRefused := fun x => if x = ip6Of o.address then none else q.nd.dadRefused x
+      missedDeadline := m } }
+  have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
+  have hown_le : s.nd.own_len.val ≤ 4 := inv.own_len_le
+  have hnonzero := inv.own_nonzero idx.val hidx o ho
+  have hdad_inv := inv.own_dad_inv idx.val hidx o ho hst
+  have hdad0 := hdad_inv.unsent hsent0
+  have hnonce_inv := inv.own_nonce_inv idx.val hidx o ho hst
+  have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
+  have hq'_own : q'.nd.own =
+      (s'.nd.own.val.take s'.nd.own_len.val).filterMap fun x =>
+        match x.state with
+        | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
+        | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
+        | .Duplicate => none := by
+    have h1 := setTest_own_at inv idx o hidx ho hst sent1 dl s.now .Never
+    dsimp only [q', s']
+    rw [hownArr'_val]
+    simpa [hsent1v] using h1
+  have hown_any_eq : ∀ a, (q'.nd.own.any fun x => x.address == a && x.anycast) =
+      (q.nd.own.any fun x => x.address == a && x.anycast) := by
+    intro a
+    change ((q.nd.setTest (ip6Of o.address) ⟨o.dad.sent.val + 1, 0⟩).own.any
+      fun x => x.address == a && x.anycast) = (q.nd.own.any fun x => x.address == a && x.anycast)
+    dsimp only [_root_.Link.Calls.NdState.setTest]
+    rw [List.any_map]
+    apply congrArg (fun f => List.any q.nd.own f)
+    funext x
+    dsimp only [Function.comp_def]
+    split <;> (try cases x.status) <;> rfl
+  have hown_ass_eq : ∀ a, q'.nd.assigned a = q.nd.assigned a := by
+    intro a
+    change ((q.nd.setTest (ip6Of o.address) ⟨o.dad.sent.val + 1, 0⟩).own.any
+      fun x => x.address == a && match x.status with | .assigned _ => true | .tentative _ => false) =
+      (q.nd.own.any fun x => x.address == a && match x.status with | .assigned _ => true | .tentative _ => false)
+    dsimp only [_root_.Link.Calls.NdState.setTest]
+    rw [List.any_map]
+    apply congrArg (fun f => List.any q.nd.own f)
+    funext x
+    dsimp only [Function.comp_def]
+    split
+    · cases hx : x.status <;> simp [hx]
+    · rfl
+  refine
+    (LinkStateFrame.inv_frame inv [.due, .ndOwn] [.arpClock, .ndOwn, .ndDadTimes, .ndMissedDeadline, .ndDadRefused]
+      (by frame_same [hst])
+      (by frame_same [hq_at])
+      (by
+        state_frame_rest
+        case clockEq =>
+          dsimp only [q', s']; rw [hq_at]; exact inv.clock_eq
+        case owedNdRel =>
+          obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
+          refine ⟨dropped, live, hperm, fun x hx => ?_, ?_⟩
+          · obtain ⟨⟨held, ha⟩, late⟩ := hdrop x hx
+            exact ⟨⟨(hown_ass_eq x.target).trans held, by rw [hown_any_eq]; exact ha⟩, late.imp_left fun hmd => hm.mpr (Or.inl hmd)⟩
+          · exact hlive.imp fun {o1 o2} h => by
+              have hclk : q'.arp.clock = q.arp.clock := by dsimp only [q']; rw [hq_at]
+              have hanyc_n : ndNaAnycastOf q'.nd.own o2 = ndNaAnycastOf q.nd.own o2 := by
+                simp only [ndNaAnycastOf, q']; exact hown_any_eq o2.target
+              have hrep_n : ndNaReplyOf q'.nd.own s'.address o2 = ndNaReplyOf q.nd.own s.address o2 := by
+                simp only [ndNaReplyOf, s', hanyc_n]
+              exact { h with
+                received_le := by rw [hclk]; exact h.received_le
+                header_source := by rw [hrep_n]; exact h.header_source
+                destination_eq := by rw [hrep_n]; exact h.destination_eq
+                option_eq := by rw [hrep_n]; exact h.option_eq
+                reply_link_ok := by rw [hrep_n]; exact h.reply_link_ok
+                anycast_at_ok := by rw [hanyc_n]; exact h.anycast_at_ok
+                target_assigned := by
+                  have hass := h.target_assigned
+                  change q'.nd.assigned o2.target = true
+                  rw [show q'.nd.assigned o2.target = q.nd.assigned o2.target from hown_ass_eq o2.target]
+                  exact hass }
+        case ownNonzero =>
+          intro i hi x hx
+          dsimp only [s'] at hi hx; rw [hownArr'_val, List.getElem?_set] at hx
+          split at hx
+          · rename_i heq
+            simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
+            cases hx; exact hnonzero
+          · exact inv.own_nonzero i hi x hx
+        case ownNodup =>
+          dsimp only [s']; rw [hownArr'_val, List.take_set]
+          have hmap_set : ((s.nd.own.val.take s.nd.own_len.val).set idx.val o').map nd.Own.address =
+              (s.nd.own.val.take s.nd.own_len.val).map nd.Own.address := by
+            rw [List.map_set]
+            have hget : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[idx.val]? = some o.address := by
+              rw [List.getElem?_map, List.getElem?_take_of_lt hidx, ho]; rfl
+            apply List.ext_getElem (by simp)
+            intro i h1 h2
+            by_cases hi : i = idx.val
+            · subst hi; rw [List.getElem_set_self]
+              have := List.getElem?_eq_getElem h2
+              rw [hget] at this; exact Option.some.inj this
+            · rw [List.getElem_set_ne (Ne.symm hi)]
+          rw [hmap_set]; exact inv.own_nodup
+        case ownEq =>
+          exact hq'_own
+        case dupsMem =>
+          intro a
+          dsimp only [q', s']; rw [hq_at, inv.dups_mem a, hownArr'_val, List.take_set]
+          constructor
+          · rintro ⟨x, hx, hxd, hxa⟩
+            obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+            have hne : i ≠ idx.val := by
+              intro heq; subst heq
+              rw [List.getElem_take] at hxd
+              have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
+              rw [ho] at h1; rw [(Option.some.inj h1).symm, hst] at hxd; cases hxd
+            refine ⟨((s.nd.own.val.take s.nd.own_len.val).set idx.val o')[i]'(by rw [List.length_set]; exact hi),
+              List.getElem_mem _, ?_, ?_⟩
+            · rw [List.getElem_set_ne (Ne.symm hne)]; exact hxd
+            · rw [List.getElem_set_ne (Ne.symm hne)]; exact hxa
+          · rintro ⟨x, hx, hxd, hxa⟩
+            obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+            rw [List.length_set] at hi
+            by_cases heq : i = idx.val
+            · subst heq; rw [List.getElem_set_self] at hxd; simp [hst] at hxd
+            · rw [List.getElem_set_ne (Ne.symm heq)] at hxd hxa
+              exact ⟨(s.nd.own.val.take s.nd.own_len.val)[i]'hi, List.getElem_mem hi, hxd, hxa⟩
+        case ownDadInv =>
+          intro i hi x hx hxs
+          dsimp only [s', q'] at hi hx ⊢
+          rw [hownArr'_val, List.getElem?_set] at hx
+          by_cases heq : idx.val = i
+          · subst heq
+            simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
+            cases hx
+            simp only [_root_.Link.Calls.NdState.setTest, ↓reduceIte, hdad0.1, List.nil_append]
+            exact emit_dad_own_dad_at (hdad0.1 ▸ hdad_inv) hsent0 hsent1v rfl hdlv
+          · simp only [heq, ↓reduceIte] at hx
+            have hne_addr : x.address ≠ o.address := by
+              have hnodup := inv.own_nodup
+              have htake_len : (s.nd.own.val.take s.nd.own_len.val).length = s.nd.own_len.val := by
+                rw [List.length_take, hown4]; have := inv.own_len_le; omega
+              have hmap_len : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).length = s.nd.own_len.val := by
+                rw [List.length_map, htake_len]
+              have hgx : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[i]'(by omega) = x.address := by
+                simp only [List.getElem_map, List.getElem_take]
+                have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := i) (by have := inv.own_len_le; omega)
+                rw [hx] at h1; exact congrArg nd.Own.address (Option.some.inj h1).symm
+              have hgo : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[idx.val]'(by omega) = o.address := by
+                simp only [List.getElem_map, List.getElem_take]
+                have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
+                rw [ho] at h1; exact congrArg nd.Own.address (Option.some.inj h1).symm
+              intro e
+              have hinj := List.nodup_iff_injective_getElem.mp hnodup
+              have hfin : (⟨i, by omega⟩ : Fin ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).length) =
+                  ⟨idx.val, by omega⟩ := hinj (by dsimp only; rw [hgx, hgo, e])
+              exact heq (congrArg Fin.val hfin).symm
+            have hne_ip : ip6Of x.address ≠ ip6Of o.address := fun e => hne_addr (ip6Of_inj e)
+            simpa [hne_ip, _root_.Link.Calls.NdState.setTest] using inv.own_dad_inv i hi x hx hxs
+        case ownRefusedInv =>
+          intro i hi x hx hxs
+          dsimp only [s', q'] at hi hx ⊢
+          rw [hownArr'_val, List.getElem?_set] at hx
+          by_cases heq : idx.val = i
+          · subst heq
+            simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
+            cases hx
+            refine ⟨by simp, fun t ht => by simp at ht⟩
+          · simp only [heq, ↓reduceIte] at hx
+            have hne_ip : ip6Of x.address ≠ ip6Of o.address := fun e =>
+              inv.own_addr_ne hi hidx (Ne.symm heq) hx ho (ip6Of_inj e)
+            have h := LinkStateFrame.OwnFld.ofInv inv .ownRefusedInv i hi x hx hxs
+            refine ⟨by simpa [hne_ip] using h.1, fun t ht => ?_⟩
+            obtain ⟨h0, h1, h2⟩ := h.2 t ht
+            exact ⟨h0, by simpa [hne_ip, _root_.Link.Calls.State.at, _root_.Link.Calls.NdState.setTest] using h1, h2⟩
+        case ownNonceInv =>
+          intro i hi x hx hxs
+          dsimp only [s', q'] at hi hx ⊢
+          rw [hownArr'_val, List.getElem?_set] at hx
+          by_cases heq : idx.val = i
+          · subst heq
+            simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
+            cases hx
+            simpa [_root_.Link.Calls.NdState.setTest] using hnonce_inv
+          · simp only [heq, ↓reduceIte] at hx
+            simpa [_root_.Link.Calls.NdState.setTest] using inv.own_nonce_inv i hi x hx hxs
+        case dueBoundFld =>
+          exact hdue'_bound))
+
 /-- What `emit_dad_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
 structure EmitDadSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (idx : Usize) (out : Slice U8) (o : nd.Own) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.emit_dad lm.mem s s.now idx out = ok (s', out')
@@ -281,187 +502,8 @@ theorem emit_dad_spec
       exact opts_eq
     · simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth
   -- Preserve `StateInv c s' q'`
-  have hinv' : StateInv c s' q' := by
-    have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
-    have hq'_own : q'.nd.own =
-        (s'.nd.own.val.take s'.nd.own_len.val).filterMap fun x =>
-          match x.state with
-          | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
-          | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
-          | .Duplicate => none := by
-      have h1 := setTest_own_at inv idx o hidx ho hst sent1 dl s.now .Never
-      dsimp only [q', s']
-      rw [hownArr'_val]
-      simpa [hsent1v] using h1
-    have hown_any_eq : ∀ a, (q'.nd.own.any fun x => x.address == a && x.anycast) =
-        (q.nd.own.any fun x => x.address == a && x.anycast) := by
-      intro a
-      change ((q.nd.setTest (ip6Of o.address) ⟨o.dad.sent.val + 1, 0⟩).own.any
-        fun x => x.address == a && x.anycast) = (q.nd.own.any fun x => x.address == a && x.anycast)
-      dsimp only [_root_.Link.Calls.NdState.setTest]
-      rw [List.any_map]
-      apply congrArg (fun f => List.any q.nd.own f)
-      funext x
-      dsimp only [Function.comp_def]
-      split <;> (try cases x.status) <;> rfl
-    have hown_ass_eq : ∀ a, q'.nd.assigned a = q.nd.assigned a := by
-      intro a
-      change ((q.nd.setTest (ip6Of o.address) ⟨o.dad.sent.val + 1, 0⟩).own.any
-        fun x => x.address == a && match x.status with | .assigned _ => true | .tentative _ => false) =
-        (q.nd.own.any fun x => x.address == a && match x.status with | .assigned _ => true | .tentative _ => false)
-      dsimp only [_root_.Link.Calls.NdState.setTest]
-      rw [List.any_map]
-      apply congrArg (fun f => List.any q.nd.own f)
-      funext x
-      dsimp only [Function.comp_def]
-      split
-      · cases hx : x.status <;> simp [hx]
-      · rfl
-    refine
-      (LinkStateFrame.inv_frame inv [.due, .ndOwn] [.arpClock, .ndOwn, .ndDadTimes, .ndMissedDeadline, .ndDadRefused]
-        (by frame_same [hst])
-        (by frame_same [hq_at])
-        (by
-          state_frame_rest
-          case clockEq =>
-            dsimp only [q', s']; rw [hq_at]; exact inv.clock_eq
-          case owedNdRel =>
-            obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
-            refine ⟨dropped, live, hperm, fun x hx => ?_, ?_⟩
-            · obtain ⟨⟨held, ha⟩, late⟩ := hdrop x hx
-              exact ⟨⟨(hown_ass_eq x.target).trans held, by rw [hown_any_eq]; exact ha⟩, late.imp_left fun hmd => hm.mpr (Or.inl hmd)⟩
-            · exact hlive.imp fun {o1 o2} h => by
-                have hclk : q'.arp.clock = q.arp.clock := by dsimp only [q']; rw [hq_at]
-                have hanyc_n : ndNaAnycastOf q'.nd.own o2 = ndNaAnycastOf q.nd.own o2 := by
-                  simp only [ndNaAnycastOf, q']; exact hown_any_eq o2.target
-                have hrep_n : ndNaReplyOf q'.nd.own s'.address o2 = ndNaReplyOf q.nd.own s.address o2 := by
-                  simp only [ndNaReplyOf, s', hanyc_n]
-                exact { h with
-                  received_le := by rw [hclk]; exact h.received_le
-                  header_source := by rw [hrep_n]; exact h.header_source
-                  destination_eq := by rw [hrep_n]; exact h.destination_eq
-                  option_eq := by rw [hrep_n]; exact h.option_eq
-                  reply_link_ok := by rw [hrep_n]; exact h.reply_link_ok
-                  anycast_at_ok := by rw [hanyc_n]; exact h.anycast_at_ok
-                  target_assigned := by
-                    have hass := h.target_assigned
-                    change q'.nd.assigned o2.target = true
-                    rw [show q'.nd.assigned o2.target = q.nd.assigned o2.target from hown_ass_eq o2.target]
-                    exact hass }
-          case ownNonzero =>
-            intro i hi x hx
-            dsimp only [s'] at hi hx; rw [hownArr'_val, List.getElem?_set] at hx
-            split at hx
-            · rename_i heq
-              simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
-              cases hx; exact hnonzero
-            · exact inv.own_nonzero i hi x hx
-          case ownNodup =>
-            dsimp only [s']; rw [hownArr'_val, List.take_set]
-            have hmap_set : ((s.nd.own.val.take s.nd.own_len.val).set idx.val o').map nd.Own.address =
-                (s.nd.own.val.take s.nd.own_len.val).map nd.Own.address := by
-              rw [List.map_set]
-              have hget : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[idx.val]? = some o.address := by
-                rw [List.getElem?_map, List.getElem?_take_of_lt hidx, ho]; rfl
-              apply List.ext_getElem (by simp)
-              intro i h1 h2
-              by_cases hi : i = idx.val
-              · subst hi; rw [List.getElem_set_self]
-                have := List.getElem?_eq_getElem h2
-                rw [hget] at this; exact Option.some.inj this
-              · rw [List.getElem_set_ne (Ne.symm hi)]
-            rw [hmap_set]; exact inv.own_nodup
-          case ownEq =>
-            exact hq'_own
-          case dupsMem =>
-            intro a
-            dsimp only [q', s']; rw [hq_at, inv.dups_mem a, hownArr'_val, List.take_set]
-            constructor
-            · rintro ⟨x, hx, hxd, hxa⟩
-              obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-              have hne : i ≠ idx.val := by
-                intro heq; subst heq
-                rw [List.getElem_take] at hxd
-                have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-                rw [ho] at h1; rw [(Option.some.inj h1).symm, hst] at hxd; cases hxd
-              refine ⟨((s.nd.own.val.take s.nd.own_len.val).set idx.val o')[i]'(by rw [List.length_set]; exact hi),
-                List.getElem_mem _, ?_, ?_⟩
-              · rw [List.getElem_set_ne (Ne.symm hne)]; exact hxd
-              · rw [List.getElem_set_ne (Ne.symm hne)]; exact hxa
-            · rintro ⟨x, hx, hxd, hxa⟩
-              obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-              rw [List.length_set] at hi
-              by_cases heq : i = idx.val
-              · subst heq; rw [List.getElem_set_self] at hxd; simp [o', hst] at hxd
-              · rw [List.getElem_set_ne (Ne.symm heq)] at hxd hxa
-                exact ⟨(s.nd.own.val.take s.nd.own_len.val)[i]'hi, List.getElem_mem hi, hxd, hxa⟩
-          case ownDadInv =>
-            intro i hi x hx hxs
-            dsimp only [s', q'] at hi hx ⊢
-            rw [hownArr'_val, List.getElem?_set] at hx
-            by_cases heq : idx.val = i
-            · subst heq
-              simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
-              cases hx
-              refine { sent_le := by simp [o', hsent1v, hsent0]
-                       started_le := hdad_inv.started_le
-                       unsent := fun h => by simp [o', hsent1v, hsent0] at h
-                       sent_once := fun _ => ?_ }
-              refine ⟨?_, le_refl _, ?_⟩
-              · simp [o', hdad0.1]
-              · simp only [o', hdlv, Library.u64_saturating_add_val]
-                exact activeAt_min_u64_max _
-            · simp only [heq, ↓reduceIte] at hx
-              have hne_addr : x.address ≠ o.address := by
-                have hnodup := inv.own_nodup
-                have htake_len : (s.nd.own.val.take s.nd.own_len.val).length = s.nd.own_len.val := by
-                  rw [List.length_take, hown4]; have := inv.own_len_le; omega
-                have hmap_len : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).length = s.nd.own_len.val := by
-                  rw [List.length_map, htake_len]
-                have hgx : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[i]'(by omega) = x.address := by
-                  simp only [List.getElem_map, List.getElem_take]
-                  have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := i) (by have := inv.own_len_le; omega)
-                  rw [hx] at h1; exact congrArg nd.Own.address (Option.some.inj h1).symm
-                have hgo : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[idx.val]'(by omega) = o.address := by
-                  simp only [List.getElem_map, List.getElem_take]
-                  have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-                  rw [ho] at h1; exact congrArg nd.Own.address (Option.some.inj h1).symm
-                intro e
-                have hinj := List.nodup_iff_injective_getElem.mp hnodup
-                have hfin : (⟨i, by omega⟩ : Fin ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).length) =
-                    ⟨idx.val, by omega⟩ := hinj (by dsimp only; rw [hgx, hgo, e])
-                exact heq (congrArg Fin.val hfin).symm
-              have hne_ip : ip6Of x.address ≠ ip6Of o.address := fun e => hne_addr (ip6Of_inj e)
-              simpa [hne_ip, _root_.Link.Calls.NdState.setTest] using inv.own_dad_inv i hi x hx hxs
-          case ownRefusedInv =>
-            intro i hi x hx hxs
-            dsimp only [s', q'] at hi hx ⊢
-            rw [hownArr'_val, List.getElem?_set] at hx
-            by_cases heq : idx.val = i
-            · subst heq
-              simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
-              cases hx
-              refine ⟨by simp [o'], fun t ht => by simp [o'] at ht⟩
-            · simp only [heq, ↓reduceIte] at hx
-              have hne_ip : ip6Of x.address ≠ ip6Of o.address := fun e =>
-                inv.own_addr_ne hi hidx (Ne.symm heq) hx ho (ip6Of_inj e)
-              have h := LinkStateFrame.OwnFld.ofInv inv .ownRefusedInv i hi x hx hxs
-              refine ⟨by simpa [hne_ip] using h.1, fun t ht => ?_⟩
-              obtain ⟨h0, h1, h2⟩ := h.2 t ht
-              exact ⟨h0, by simpa [hne_ip, _root_.Link.Calls.State.at, _root_.Link.Calls.NdState.setTest] using h1, h2⟩
-          case ownNonceInv =>
-            intro i hi x hx hxs
-            dsimp only [s', q'] at hi hx ⊢
-            rw [hownArr'_val, List.getElem?_set] at hx
-            by_cases heq : idx.val = i
-            · subst heq
-              simp only [show idx.val < s.nd.own.val.length by omega, ↓reduceIte] at hx
-              cases hx
-              simpa [o', _root_.Link.Calls.NdState.setTest] using hnonce_inv
-            · simp only [heq, ↓reduceIte] at hx
-              simpa [_root_.Link.Calls.NdState.setTest] using inv.own_nonce_inv i hi x hx hxs
-          case dueBoundFld =>
-            exact hdue'_bound))
+  have hinv' : StateInv c s' q' :=
+    emit_dad_stateInv inv idx o hidx ho hst sent1 dl due' ownArr' m hsent0 hsent1v hdlv hownArr'_val hm hdue'_bound
   exact ⟨s', out', optRawList msg data, ⟨ip6Of 0#u128, ip6Of group, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
                                                                                                            out_len := by rw [hout'_len, hlen],
                                                                                                            step := hstep,

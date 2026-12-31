@@ -34,6 +34,9 @@ structure RowsQuiet (s : lm.State) : Prop where
     match n.ns_spaced_from with
     | .Never => False
     | .At t => s.now.val < t.val + s.nd.retrans_ms.val
+  solicitations_tentative : awaitsTest s.nd → ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+    s.now.val < max (unsendableBaseVal n + unsendableWaitVal s.nd.retrans_ms.val)
+      (whenReady n.ns_spaced_from s.nd.retrans_ms.val)
   routers : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val
 
 /-- The parts `RowsQuiet` reads. -/
@@ -48,6 +51,7 @@ theorem RowsQuiet.unread (quiet : RowsQuiet s) (same : quietParts s' = quietPart
   · rw [now, own, len, retrans]; exact quiet.tests
   · rw [now, cache, retrans]; exact quiet.neighbors
   · unfold awaitsTest; rw [now, cache, retrans, own, len]; exact quiet.solicitations
+  · unfold awaitsTest; rw [now, cache, retrans, own, len]; exact quiet.solicitations_tentative
   · rw [now, routers]; exact quiet.routers
 
 /-- The link's timer is after its time. -/
@@ -83,6 +87,12 @@ theorem RowsQuiet.of_due (inv : StateInv c s q) (later : s.now.val < s.due.val) 
     cases spaced : n.ns_spaced_from with
     | Never => simp only [spaced, whenReady] at *; omega
     | At t => simp only [spaced, whenReady] at *; omega
+  · intro waits n member used wants
+    have bound := (inv.due_bound.2.2.1 n member used).2 wants
+    rw [nsDueAt_awaits waits] at bound
+    have := clamp (unsendableTentativeAt s.nd.retrans_ms.val n)
+    unfold unsendableTentativeAt at bound this
+    omega
   · intro r member used
     have bound := inv.due_bound.2.2.2 r member used
     have := (inv.routers_fields r member used).2
@@ -129,6 +139,14 @@ theorem RowsQuiet.apply6 {address : U128} {en : nd.Entry} {actions : nd.Actions}
     · have sends := ((inv'.cache_fields n member used).want_ns_sent wants).2
       rcases target n member at_ with reach | reach <;> rw [reach] at sends <;> rcases sends with h | h <;> cases h
     · exact quiet.solicitations sends n (post.other_cache_mem n member used at_) used wants
+  · intro waits n member used wants
+    unfold awaitsTest at waits
+    rw [own, len] at waits
+    rw [now, retrans]
+    by_cases at_ : n.address = address
+    · have sends := ((inv'.cache_fields n member used).want_ns_sent wants).2
+      rcases target n member at_ with reach | reach <;> rw [reach] at sends <;> rcases sends with h | h <;> cases h
+    · exact quiet.solicitations_tentative waits n (post.other_cache_mem n member used at_) used wants
   · intro r member used
     obtain ⟨old, held, oldUsed, same⟩ := post.routers_preserved r member used
     rw [now, ← same]

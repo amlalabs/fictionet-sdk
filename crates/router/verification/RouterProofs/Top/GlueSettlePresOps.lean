@@ -260,9 +260,9 @@ theorem places_prepare_extra_inv {s s' : PLink} {now : U64}
   | owed hs _ _ _ _ _ | nd hs _ _ _ _ _ => exact (hsettle hs).2
   | @due _ _ s3 _ _ due _ hs _ _ _ _ _ hnext harp =>
     obtain ⟨hi3, hx3⟩ := hsettle hs
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
+    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
     have hx3d : ExtraSettleInv { s3 with due := due } :=
-      { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns }
+      { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
     cases harp with
     | quiet _ => exact hx3d
     | request _ hr => exact places_request_header_extra_inv (placesLinkInv_copy hi3) hx3d hr
@@ -276,8 +276,8 @@ theorem places_prepare_extra_inv {s s' : PLink} {now : U64}
     cases hheld with
     | owed _ | nd _ _ _ _ | idle _ _ => exact hx3
     | @due _ due _ _ _ _ hnext =>
-      obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
-      exact { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns }
+      obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
+      exact { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
 
 /-- `Link::set_ipv4_broadcasts` preserves `ExtraSettleInv`. -/
 theorem places_set_ipv4_broadcasts_extra_inv {s s' : PLink} {broadcasts : Slice U32}
@@ -478,7 +478,7 @@ private theorem places_emit_dad_extra_inv {s s' : PLink} {now : U64} {at_ : Usiz
   have hback : (LinkLayerState.arrayMutBack s.nd.own (put newEntry)).val =
       s.nd.own.val.set at_.val newEntry := by
     rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s.nd.own.property), hputval]
-  obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ :=
+  obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ :=
     places_next_due_le_dad_and_ns (s := sMid) hinv.own_len_le hnext
   exact { hextra with
     own_dad_inv := by
@@ -505,7 +505,8 @@ private theorem places_emit_dad_extra_inv {s s' : PLink} {now : U64} {at_ : Usiz
         exact hextra.own_dad_zero_deadline j hj o hget hst hz
     due_le_dad := hdue_dad
     due_le_cache := hdue_cache
-    due_le_ns := hdue_ns }
+    due_le_ns := hdue_ns
+    due_le_ns_tentative := hdue_ns_t }
 
 private theorem places_emit_ns_extra_inv {s s' : PLink} {now : U64} {place : Usize} {out out' : Slice U8}
     (hinv : PlacesLinkInv s) (hextra : ExtraSettleInv s)
@@ -587,7 +588,7 @@ private theorem places_emit_ns_extra_inv {s s' : PLink} {now : U64} {place : Usi
   have hback : (LinkLayerState.arrayMutBack s.nd.cache (put newRow)).val =
       s.nd.cache.val.set place.val newRow := by
     rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s.nd.cache.property), hputval]
-  obtain ⟨hdue_dad, hdue_cache, hdue_ns⟩ :=
+  obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ :=
     places_next_due_le_dad_and_ns (s := sMid) hinv.own_len_le hnext
   exact { hextra with
     cache_nodup := by
@@ -637,7 +638,8 @@ private theorem places_emit_ns_extra_inv {s s' : PLink} {now : U64} {place : Usi
         exact hextra.ip_cache_empty hmed j hj m hget
     due_le_dad := hdue_dad
     due_le_cache := hdue_cache
-    due_le_ns := hdue_ns }
+    due_le_ns := hdue_ns
+    due_le_ns_tentative := hdue_ns_t }
 
 private theorem places_write_request_extra_inv {s s' : PLink} {out out' : Slice U8}
     (hextra : ExtraSettleInv s)

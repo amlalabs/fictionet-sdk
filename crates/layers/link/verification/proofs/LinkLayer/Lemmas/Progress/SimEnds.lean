@@ -35,8 +35,9 @@ theorem SimProgress.of_step {e : _root_.Link.Calls.Ev} (step : _root_.Link.Calls
 /-- With no own address left and none under test, a solicitation that is due ends the lookup of its neighbor. -/
 theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [])
     (room : c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) = false) {a : Ip6} {act : Action}
-    (owed : (a, act) ∈ q.nd.owedNs) (unassigned : ¬ ∃ x, q.nd.assigned x = true)
-    (untested : ¬ ∃ x, q.nd.tentative x = true)
+    (owed : (a, act) ∈ q.nd.owedNs) (unassigned : ¬ ∃ x, q.nd.assignedUnicast x = true)
+    (untested : (¬ ∃ x, q.nd.tentative x = true) ∨
+      q.nd.unsendableBase a + maxMulticastSolicit * q.nd.vars.retransTimer ≤ t)
     (due : ∀ last ∈ (q.nd.nsTimes a).getLast?, last + q.nd.vars.retransTimer ≤ t) :
     ∃ q', SimProgress c dom rdom q t [.nsEnds t a] q' := by
   obtain ⟨listed, few, kind⟩ := si.owedNs_inv a act owed
@@ -78,7 +79,15 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
         rw [sent x other, cached, ite_eq_right other]
         exact si.owedNs_inv x act' there
       owedNa_inv := fun s member => absurd (answered ▸ member : s ∈ []) List.not_mem_nil
-      routers_dom := si.routers_dom, places_agree := si.places_agree }
+      routers_dom := si.routers_dom, places_agree := si.places_agree
+      unsendable := fun x en' there hr hnm hnu => by
+        obtain ⟨other, found0⟩ := held there
+        have hub_x : q'.nd.unsendableBase x = q.nd.unsendableBase x := by
+          simp [_root_.Link.Calls.NdState.unsendableBase, q', _root_.Link.Calls.NdState.setEntry, other]
+        rw [since x other, hub_x]
+        exact si.unsendable x en' found0 hr
+          (fun h => hnm ((owes x .multicastNs).mpr ⟨h, other⟩))
+          (fun h => hnu ((owes x .unicastNs).mpr ⟨h, other⟩)) }
   refine ⟨q', .of_step step rfl ⟨rfl, rfl⟩ (fun e member t' time => ?_) inv ?_⟩
   · obtain rfl := List.mem_singleton.mp member
     exact (Option.some.inj time).le

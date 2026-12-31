@@ -68,14 +68,22 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     obtain ⟨m, en, step⟩ := LinkStep.nsEnds_iff.mp hstep
     have missed := silentAt_step_preserves_not_overdue_missed hnm hnod m step.missed
     obtain rfl := step.next
-    refine ⟨missed, fun late => hnod (overdue_after_collect (m := m) late), hnd_own, ?_⟩
-    intro a act owed
-    simp only [_root_.Link.Calls.NdState.setEntry, List.mem_filter] at owed
-    obtain ⟨entry, row, matching⟩ := hmatch a act owed.1
-    have other : a ≠ target := by
-      rintro rfl
-      simp at owed
-    exact ⟨entry, by simpa [_root_.Link.Calls.NdState.setEntry, other] using row, matching⟩
+    refine ⟨missed, fun late => hnod (overdue_after_collect (m := m) late), hnd_own, ?_, ?_⟩
+    · intro a act owed
+      simp only [_root_.Link.Calls.NdState.setEntry, List.mem_filter] at owed
+      obtain ⟨entry, row, matching⟩ := hmatch.1 a act owed.1
+      have other : a ≠ target := by
+        rintro rfl
+        simp at owed
+      exact ⟨entry, by simpa [_root_.Link.Calls.NdState.setEntry, other] using row, matching⟩
+    · intro a en hca hr hnm' hnu'
+      by_cases hat : a = target
+      · subst hat; simp [_root_.Link.Calls.NdState.setEntry] at hca
+      · simp only [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.unsendableBase, hat,
+          false_and, ↓reduceIte] at hca ⊢
+        exact hmatch.2 a en hca hr
+          (fun h => hnm' (List.mem_filter.mpr ⟨h, by simp [hat]⟩))
+          (fun h => hnu' (List.mem_filter.mpr ⟨h, by simp [hat]⟩))
   | dadEnd t0 a =>
     exact silentAt_step_preserves_not_overdue_dadEnd hstep hsil hnm hnod hnd_own hmatch
   | nud t0 a ev _ =>

@@ -44,23 +44,26 @@ attribute [local instance] LinkLayerNdBridge.instDecidableEqReach_linkLayer
 
 /-! ## Section 3: `TimersQuiescent` preservation & `ndRecvDeps` -/
 
-/-- Helper: if `StateInv c s q` and `q.nd.assigned a = true`, then `assigned_source ≠ 0`. -/
+/-- Helper: if `StateInv c s q` and `q.nd.assignedUnicast a = true`, then `assigned_source ≠ 0`. -/
 theorem assigned_source_ne_zero_of_assigned {c : _root_.Link.Calls.Config}
     {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hass : ∃ a, q.nd.assigned a = true) :
+    (hass : ∃ a, q.nd.assignedUnicast a = true) :
     ∃ src, nd.Nd.assigned_source lm.mem s.nd = ok src ∧ src ≠ 0#u128 := by
   obtain ⟨src, hsrc, -, hsrc_z⟩ :=
     assigned_source_spec s.nd inv.own_len_le (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
   refine ⟨src, hsrc, fun h0 => ?_⟩
   obtain ⟨a, ha⟩ := hass
-  unfold _root_.Link.Calls.NdState.assigned at ha
+  unfold _root_.Link.Calls.NdState.assignedUnicast at ha
   rw [inv.own_eq, List.any_eq_true] at ha
   obtain ⟨oa, hoa, hst⟩ := ha
   obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hoa
   cases hos : o.state with
   | Duplicate => rw [hos] at hfm; cases hfm
   | Tentative => rw [hos] at hfm; cases hfm; simp at hst
-  | Assigned => exact hsrc_z h0 o ho hos
+  | Assigned =>
+    rw [hos] at hfm; cases hfm
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hst
+    exact hsrc_z h0 o ho ⟨hos, hst.1.2⟩
 
 /-- What `dad_timer_quiescent` gives about `s1`, `es1`, `q1`. -/
 structure DadTimerQuiescentPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (at' : Usize) (o : nd.Own) (s1 : lm.State) (es1 : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where

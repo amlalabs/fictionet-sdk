@@ -33,6 +33,22 @@ theorem nd.Nd.has_tentative.work
   have hlen := hN rows native
   bound_done
 
+theorem discovery.Link.unsendable_tentative_at.work
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (n : nd.Neighbour6) :
+    Bounded (discovery.Link.unsendable_tentative_at memoryMemoryInst self n)
+      (1 + discovery.unsendable_wait.cost + discovery.unsendable_base.cost +
+        discovery.Link.ns_ready_at.cost) := by
+  unfold discovery.Link.unsendable_tentative_at
+  bound_done
+
 theorem discovery.Link.ns_due.work
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
@@ -46,9 +62,12 @@ theorem discovery.Link.ns_due.work
     (hO : ∀ owned, fictionet_layer_link.nd.Nd.owned memoryMemoryInst self.nd = ok owned →
       (Slice.len owned).val ≤ O) :
     Bounded (discovery.Link.ns_due memoryMemoryInst self n)
-      (3 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) := by
+      (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+        discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+        discovery.active_at.cost) := by
   have src := nd.Nd.assigned_source.work memoryMemoryInst self.nd hO
   have tent := nd.Nd.has_tentative.work memoryMemoryInst self.nd hO
+  have wait := discovery.Link.unsendable_tentative_at.work memoryMemoryInst self n
   unfold discovery.Link.ns_due
   bound_done
 
@@ -70,12 +89,16 @@ theorem discovery.Link.next_due.work
       self.nd.routers = ok routers → (Slice.len routers).val ≤ R) :
     Bounded (discovery.Link.next_due memoryMemoryInst self)
       (1 + (nd.Nd.owned.cost + (O + 2 +
-        N * (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + R))) := by
+        N * (5 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+          discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+          discovery.active_at.cost) + R))) := by
   have nsDue : ∀ (l : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
       Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) (n : nd.Neighbour6),
       l.nd = self.nd →
       Bounded (discovery.Link.ns_due memoryMemoryInst l n)
-        (3 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) :=
+        (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+          discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+          discovery.active_at.cost) :=
     fun l n hnd => discovery.Link.ns_due.work memoryMemoryInst l n (by rw [hnd]; exact hO)
   unfold discovery.Link.next_due
   apply Bounded.bind_tick
@@ -97,16 +120,28 @@ theorem discovery.Link.next_due.work
       self.owed_up_start self.owed_up_len self.upward_notices self.now self.due self.arp_due
       self.deferred self.last_deferral self.prior_deferral due cache 0#usize nsDue).mono
       (show ((Slice.len cache).val - (0#usize).val) *
-          (1 + (3 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost)) ≤
-          N * (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) by
-        rw [show 1 + (3 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) =
-          4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost by omega]
+          (1 + (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+            discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+            discovery.active_at.cost)) ≤
+          N * (5 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+            discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+            discovery.active_at.cost) by
+        rw [show 1 + (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+            discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+            discovery.active_at.cost) =
+          5 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+            discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+            discovery.active_at.cost by omega]
         exact Nat.mul_le_mul_right _ (by have := hN cache hc; scalar_tac))
   have loop0 : Bounded (discovery.Link.next_due_loop0 self.nd.solicit_at owned 0#usize) O :=
     (discovery.Link.next_due_loop0_rounds_le self.nd.solicit_at owned 0#usize).mono (by scalar_tac)
   rw [show O + 2 +
-      N * (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + R =
-      O + (1 + (N * (4 + 2 * nd.Nd.owned.cost + 2 * O + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) +
+      N * (5 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+        discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+        discovery.active_at.cost) + R =
+      O + (1 + (N * (5 + 2 * nd.Nd.owned.cost + 2 * O + discovery.unsendable_wait.cost +
+        discovery.unsendable_base.cost + discovery.Link.ns_ready_at.cost +
+        discovery.active_at.cost) +
         (1 + R))) by omega]
   apply Bounded.bind loop0
   intro due

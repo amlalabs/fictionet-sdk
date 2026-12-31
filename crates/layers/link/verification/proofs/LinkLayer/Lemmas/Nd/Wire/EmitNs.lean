@@ -60,9 +60,9 @@ theorem emit_ns_spec
   obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.want_ns_sent hn_want
   have hne1 : n.address ≠ 1#u128 :=
     hcf.not_loopback (by rcases hreach_ip with h | h <;> simp [h])
-  have hsrc_ass : q.nd.assigned (ip6Of src) = true :=
+  have hsrc_ass : q.nd.assignedUnicast (ip6Of src) = true :=
     (assigned_source_iff_assigned inv hsrc).1 hsrc_nz
-  have hwf := sender_wellFormed inv
+  have hwf := solicitationSender_wellFormed inv
   have hsrc_wf := hwf.addresses_ok (ip6Of src) (Or.inl hsrc_ass)
   -- `q.nd.cache (ip6Of n.address) = some (readEntry n.entry)`
   have hcache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
@@ -129,7 +129,7 @@ theorem emit_ns_spec
         fun hm => by rw [isMulticast_ip6Of, decide_eq_true_eq] at hm; exact False.elim (hnm hm)⟩
     | _ => exact False.elim hact_props
   obtain ⟨out1, sl, back, sl1, icmp, r, hout1, hidx_sl, hsl1, hout'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_parts inv msg out .none s.address (fun _ => rfl)
+    ndwire_write_eth_parts_solicitation inv msg out .none s.address (fun _ => rfl)
       (by simp [msg, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, hlen])
       hdst_ok.2.2.2
       (fun h => by simp [msg] at h)
@@ -435,6 +435,33 @@ theorem emit_ns_spec
             · exact inv.cache_spaced_le_since x (by rw [hcsplit]; simp [h1]) hxz l hl
             · simp [n'] at hl ⊢; rw [← hl]
             · exact inv.cache_spaced_le_since x (by rw [hcsplit]; simp [h2]) hxz l hl
+          case cacheUnsendable =>
+            intro x hx hxz hxl
+            rw [hc'split, List.mem_append, List.mem_cons] at hx
+            rcases hx with h1 | rfl | h2
+            · have hmem_old : x ∈ s.nd.cache.val := by rw [hcsplit]; simp [h1]
+              have hne_addr : x.address ≠ n.address := by
+                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem h1
+                have hj_lt : j < place.val := by omega
+                have hgx : s.nd.cache.val[j]? = some (c1[j]'hj) := by
+                  rw [hcsplit, List.getElem?_append_left hj, List.getElem?_eq_getElem hj]
+                exact inv.cache_nodup j place.val (by omega) hplace (by omega) _ n hgx hn hxz hn_nz
+              have hne_ip : ip6Of x.address ≠ ip6Of n.address := fun e => hne_addr (ip6Of_inj e)
+              simpa [q', hne_ip] using inv.cache_unsendable x hmem_old hxz hxl
+            · refine ⟨fun _ => ⟨s.now, rfl, by simp [q', n']⟩, fun h0 => by simp only [n', hsent1v] at h0; omega,
+                fun _ _ => ⟨by simp only [n', hsent1v]; omega, rfl⟩⟩
+            · have hmem_old : x ∈ s.nd.cache.val := by rw [hcsplit]; simp [h2]
+              have hne_addr : x.address ≠ n.address := by
+                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem h2
+                have hgx : s.nd.cache.val[place.val + 1 + j]? = some (c2[j]'hj) := by
+                  rw [hcsplit, List.getElem?_append_right (by omega), hc1_len]
+                  have : place.val + 1 + j - place.val = j + 1 := by omega
+                  rw [this, List.getElem?_cons_succ, List.getElem?_eq_getElem hj]
+                have hlen_c2 : c2.length = s.nd.cache.val.length - (place.val + 1) := by
+                  have := congrArg List.length hcsplit; simp [hc1_len] at this; omega
+                exact inv.cache_nodup (place.val + 1 + j) place.val (by omega) hplace (by omega) _ n hgx hn hxz hn_nz
+              have hne_ip : ip6Of x.address ≠ ip6Of n.address := fun e => hne_addr (ip6Of_inj e)
+              simpa [q', hne_ip] using inv.cache_unsendable x hmem_old hxz hxl
           case dueBoundFld =>
             exact hdue'_bound))
   exact ⟨s', out', act, optRawList msg s.address, ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
@@ -472,15 +499,15 @@ theorem emit_rs_spec
       «to» := macArr,
       option := opt,
       anycast_at := .Never }
-  have hwf := sender_wellFormed inv
-  have hsrc_ok : (q.nd.sender c).assigned (ip6Of src) ∨
-      (_root_.Link.Nd.isUnspecified (ip6Of src) = true ∧ ¬ ∃ a, (q.nd.sender c).assigned a) := by
+  have hwf := solicitationSender_wellFormed inv
+  have hsrc_ok : (q.nd.solicitationSender c).assigned (ip6Of src) ∨
+      (_root_.Link.Nd.isUnspecified (ip6Of src) = true ∧ ¬ ∃ a, (q.nd.solicitationSender c).assigned a) := by
     by_cases h0 : src = 0#u128
     · right
       refine ⟨by rw [h0, ip6Of_zero]; rfl, ?_⟩
       rintro ⟨a, ha⟩
       have hff := (assigned_source_iff_assigned inv hsrc).2 h0 a
-      change q.nd.assigned a = true at ha
+      change q.nd.assignedUnicast a = true at ha
       rw [hff] at ha; cases ha
     · exact Or.inl ((assigned_source_iff_assigned inv hsrc).1 h0)
   have hsrc_nl : _root_.Link.Nd.isLoopback (ip6Of src) = false := by
@@ -493,7 +520,7 @@ theorem emit_rs_spec
     by_cases h0 : src = 0#u128 <;>
       simp [h0, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen]
   obtain ⟨out1, sl, back, sl1, icmp, r, hout1, hidx_sl, hsl1, hout'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_parts inv msg out .none s.address (fun _ => rfl) hlen_msg
+    ndwire_write_eth_parts_solicitation inv msg out .none s.address (fun _ => rfl) hlen_msg
       (fun _ => hmacArr_eq)
       (fun h => by dsimp only [msg, opt] at h; split at h <;> cases h)
       (by

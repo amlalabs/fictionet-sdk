@@ -39,7 +39,8 @@ theorem message_wait4 (stood : Stood o s n state m g r) (rest : AtRest state (ms
       (stood.link.putOff.message at_ip.reports
         (wake_put_off at_ip.reports at_ip.inv.owed stood.link.putOff.named woke early)).2 f more owed
     refine ⟨saved, fun hop same => ⟨start, at_, ?_⟩, fun six single =>
-      (stood.assigned (stood.link.putOff.ethernet (saved start (at_ ▸ early)))).owed_source6 stood.with_.reached run
+      (stood.assigned (stood.link.putOff.ethernet (saved start (at_ ▸ early)))).owed_source6 stood.with_.reached
+        (stood.link.putOff.ethernet (saved start (at_ ▸ early))) stood.link.noAnycast run
         (owed ▸ .head _) six single⟩
     have lookup {u : U64} (before : u.val < wake.val) :=
       stood.link.putOff.waits not_false hop u

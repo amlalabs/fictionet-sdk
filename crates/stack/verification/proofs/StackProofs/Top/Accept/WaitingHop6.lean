@@ -20,9 +20,9 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {d : Dial}
 
-/-- IP has no IPv6 address when Link has none assigned. -/
+/-- IP has no IPv6 address when Link has no unicast one assigned. -/
 private theorem source_unassigned6 (stood : Stood codeOffsets s n state m g r) (ethernet : s.medium = .Ethernet)
-    (none_ : LinkNow s r fun q => ¬ ∃ b, q.state.nd.assigned b = true) (a : Std.Array U8 16#usize) :
+    (none_ : LinkNow s r fun q => ¬ ∃ b, q.state.nd.assignedUnicast b = true) (a : Std.Array U8 16#usize) :
     NotHeld s r (RfcFormIpReading.ipAddrOf (.V6 a)) := by
   have reached := stood.with_.reached
   have ⟨records, holds⟩ := And.intro stood.with_.records stood.with_.holds
@@ -34,10 +34,16 @@ private theorem source_unassigned6 (stood : Stood codeOffsets s n state m g r) (
     show RfcFormIpReading.ipAddrOf (.V6 a) = _ from (IpLayerWire.u128_from_be_bytes_wire a).symm] at own
   have assigned := (stood.assigned medium).of_own6 reached (holds.ip ▸ IpLayerTop.runs_any_start run.runs) own
   obtain ⟨cs, runs, _, reads⟩ := reached.link_reads (reached.lower.medium.trans medium)
-  obtain ⟨_, runs, has⟩ := reached.linkNow holds stood.starts records (P := fun q => ∃ b, q.nd.assigned b = true)
-    ⟨cs, runs, _, (reads.assigned6 _).mpr assigned⟩ fun _ _ => id
+  have hno_any := (no_anycast_of_reached reached stood.link.noAnycast).own runs
+  have has_u : ∃ b, cs.state.nd.assignedUnicast b = true := by
+    have ha := (reads.assigned6 _).mpr assigned
+    simp only [_root_.Link.Calls.NdState.assigned, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at ha
+    obtain ⟨o, ho, -, hst⟩ := ha
+    exact ⟨o.address, List.any_eq_true.mpr ⟨o, ho, by simp [hst, hno_any o ho]⟩⟩
+  obtain ⟨_, runs, has⟩ := reached.linkNow holds stood.starts records (P := fun q => ∃ b, q.nd.assignedUnicast b = true)
+    ⟨cs, runs, has_u⟩ fun _ _ => id
   obtain ⟨_, runs', none_⟩ := none_
-  simp only [_root_.Link.Calls.NdState.assigned, ← (link_once stood runs runs').own_eq] at none_
+  simp only [_root_.Link.Calls.NdState.assignedUnicast, ← (link_once stood runs runs').own_eq] at none_
   exact none_ has
 
 /-- **An IPv6 hop that Link waits for** was asked for, or may not be asked for yet, or the source is not held. -/

@@ -63,4 +63,13 @@ theorem no_anycast_of_reached {state : p.State} {m : PublicModel p} (reached : P
 #print axioms sets_no_anycast_of_shown
 #print axioms no_anycast_of_reached
 
+/-- On Ethernet, every live own IPv6 row at Link is unicast when no event asked for an anycast address. -/
+theorem own_unicast_of_reached {state : p.State} {m : PublicModel p}
+    (reached : PublicReached p state m) (ethernet : m.base.medium = .Ethernet)
+    (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e) :
+    ∀ own ∈ LinkLayerForm.givenOwn state.ifaceState.stack.link,
+      own.state ≠ fictionet_layer_link.nd.OwnState.Duplicate → own.anycast = false := by
+  obtain ⟨cs, runs, _, reads⟩ := reached.link_reads (reached.lower.medium.trans ethernet)
+  exact reads.unicast_of_no_anycast ((no_anycast_of_reached reached sets).own runs)
+
 end StackAcceptJoin

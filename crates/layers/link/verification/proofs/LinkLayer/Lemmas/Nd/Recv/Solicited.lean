@@ -63,6 +63,7 @@ private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : 
 `Step.nd (.accept (.ns (ip6Of target)) os)`. -/
 theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := lm) c)
     {s : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
+    (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
@@ -223,7 +224,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps (lm := 
         have h8 : (8#usize).val = 8 := rfl
         omega
       have hlt8 : s.owed_len < 8#usize := hroom
-      have admitted := solicited_assigned_branch deps inv fresh b f ip icmp env target rd.slla os idx o
+      have admitted := solicited_assigned_branch deps inv fresh late_accounted b f ip icmp env target rd.slla os idx o
         hroom hcarries hrecog hident hip_src hip_dst hnlb hnmc hrec hslla
         hlt_val ho ho_addr host
       obtain ⟨s', es, q', branch_post⟩ := admitted
@@ -541,7 +542,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         have hrec_ns : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', ns_post⟩ :=
-          solicited_spec deps inv_e hnoexp_e b f ip icmp env target rd os
+          solicited_spec deps inv_e hnoexp_e late_accounted b f ip icmp env target rd os
             (fun _ _ _ _ _ _ => by have h1 := hroom (receives_accept_ns hrec_ns).1; omega) hs_e_up
             hcarries hrecog hident_e rfl rfl hnlb hnmc hrec_ns hslla hnonce
         have hsol_ok := ns_post.run

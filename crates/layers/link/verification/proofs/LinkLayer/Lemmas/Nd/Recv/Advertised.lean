@@ -565,11 +565,12 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : lm.State}
     have hri := inv1.own_refused_inv i hi o ho htent
     have hdl := hdl1 ⟨hi, htent⟩
     have haddr : o'.address = o.address := by rw [heq]
+    have hany' : o'.anycast = o.anycast := by rw [heq]
     have hsent' : o'.dad = o.dad := by rw [heq]
     have hlast' : o'.last = o.last := by rw [heq]
     have href' : o'.refused = o.refused := by rw [heq]
     rw [haddr]
-    refine { sent_le := ?_, started_le := hdi.started_le, unsent := ?_, sent_once := ?_ } <;>
+    refine { unicast := hany'.trans hdi.unicast, sent_le := ?_, started_le := hdi.started_le, unsent := ?_, sent_once := ?_ } <;>
       (try rw [hsent']) <;> (try rw [hlast'])
     · exact hdi.sent_le
     · intro hs0

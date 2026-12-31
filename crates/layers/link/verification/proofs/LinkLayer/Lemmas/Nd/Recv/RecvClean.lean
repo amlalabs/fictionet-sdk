@@ -95,7 +95,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect (m := m)
             (by simpa [Late, _root_.Link.Calls.NdState.test,
-              _root_.Link.Calls.NdState.dadRetryAt] using hov)),
+              _root_.Link.Calls.NdState.dadRetryAt,
+              _root_.Link.Calls.NdState.unsendableBase] using hov)),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
@@ -211,14 +212,17 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           _root_.Link.Nd.Host.nudStep, List.mem_append, List.mem_filter] at hmem hlt
         rcases hmem with ⟨hm, -⟩ | hm
         · by_cases hxa : x = a
-          · subst hxa; simp [hnone] at hlt; omega
-          · simp [hxa] at hlt
-            exact hnod ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hm, hlt.1,
-              fun ⟨b, hb, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hb))⟩))⟩
+          · subst hxa
+            rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;>
+              simp [_root_.Link.Calls.NdState.unsendableBase, hnone] at hlt <;> omega
+          · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hm,
+              by simpa [_root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.Moved, hxa] using hlt⟩))⟩
         · simp only [List.mem_map, List.mem_filter] at hm
           obtain ⟨act', ⟨hact', -⟩, hpair⟩ := hm
           have hxa : x = a := (Prod.mk.inj hpair).1.symm
-          subst hxa; simp [hnone] at hlt; omega
+          subst hxa
+          rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;>
+            simp [_root_.Link.Calls.NdState.unsendableBase, hnone] at hlt <;> omega
       · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
         rcases hnoexp s hs ha with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 hmv]
     · intro x act hmem
@@ -471,7 +475,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             · exact (hrouter ra rd hra hrlt (by simpa using hov.1)).elim
             · left; refine ⟨x, d, htx, ?_⟩; simpa [hrt_eq] using hdt
             · right; left; refine ⟨x, en, hcx, ?_⟩; simpa [hrt_eq] using hor
-            · right; right; left; refine ⟨x, act, hm, ?_⟩; simpa [hrt_eq] using hlt
+            · right; right; left; refine ⟨x, act, hm, ?_⟩
+              simpa [_root_.Link.Calls.NdState.unsendableBase, _root_.Link.Calls.NdState.Moved, hrt_eq] using hlt
             · exfalso; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; rcases hnoexp s (by simpa using hs) (by simpa using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using hmv)]
           · rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨_, _, _, ⟨_, hlt⟩ | ⟨_, hlt⟩⟩ | ⟨x, en, hcx, ⟨hd, hlt⟩ | ⟨_, _, _, hlt⟩⟩ | ⟨_, _, _, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
             · exact (hrouter ra rd hra hrlt (by simpa using hov.1)).elim
@@ -479,7 +484,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             · simp [hrt_eq] at hlt; omega
             · exact hnod_se ⟨hov.1, Or.inr (Or.inl ⟨x, en, hcx, Or.inl ⟨hd, hlt⟩⟩)⟩
             · simp [hrt_eq] at hlt; omega
-            · simp [hrt_eq] at hlt; omega
+            · rcases hlt with ⟨hlt, -⟩ | ⟨hlt, -⟩ <;> (simp [hrt_eq] at hlt; omega)
             · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; rcases hnoexp s (by simpa using hs) (by simpa using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using hmv)]
         have currentRouter (ra : _root_.Link.Nd.Ip6) (rd : Nat) (hra : q₁.nd.routers ra = some rd)
             (late : rd + c.timerSlack < t') (enabled : q₁.nd.ipv6Disabled = false) : False :=

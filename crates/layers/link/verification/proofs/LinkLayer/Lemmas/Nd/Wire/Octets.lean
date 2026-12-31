@@ -660,6 +660,25 @@ theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : lm.State} {q : _ro
     subst hi_eq
     rw [hst1] at hst2; cases hst2
 
+/-- `q.nd.solicitationSender c` is well-formed up to `c.deviceMtu` under `StateInv c s q`. -/
+theorem solicitationSender_wellFormed {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) :
+    (q.nd.solicitationSender c).WellFormedUpTo c.deviceMtu := by
+  have hwf := sender_wellFormed inv
+  have hsub : ∀ a, q.nd.assignedUnicast a = true → q.nd.assigned a = true := by
+    intro a ha
+    unfold _root_.Link.Calls.NdState.assignedUnicast at ha
+    unfold _root_.Link.Calls.NdState.assigned
+    rw [List.any_eq_true] at ha ⊢
+    obtain ⟨o, ho, hp⟩ := ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hp
+    exact ⟨o, ho, by simp [hp.1.1, hp.2]⟩
+  refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, fun a ha => hwf.2.2.2.1 a ?_, fun a ht ha => hwf.2.2.2.2 a ht (hsub a ha)⟩
+  rcases ha with ha | hf | ht
+  · exact Or.inl (hsub a ha)
+  · exact Or.inr (Or.inl hf)
+  · exact Or.inr (Or.inr ht)
+
 /-- Packet and sender obligations shared by the IPv6 and Ethernet writers. -/
 def WritePreconditions (out : ndwire.NdOut) (data : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause) : Prop :=

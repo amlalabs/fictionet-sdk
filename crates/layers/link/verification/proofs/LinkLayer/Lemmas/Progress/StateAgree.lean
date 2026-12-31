@@ -27,6 +27,7 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   dups_eq : q₁.dups = q₂.dups
   cache_eq : q₁.nd.cache = q₂.nd.cache
   since_eq : q₁.nd.since = q₂.nd.since
+  entered_eq : q₁.nd.entered = q₂.nd.entered
   sent_eq : q₁.nd.sent = q₂.nd.sent
   own_eq : q₁.nd.own = q₂.nd.own
   started_eq : q₁.nd.started = q₂.nd.started
@@ -56,7 +57,7 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   routerTold_eq : q₁.nd.routerTold = q₂.nd.routerTold
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     .refl _, .refl _, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
     fun _ _ _ _ _ => rfl, rfl, rfl⟩
 
@@ -107,15 +108,19 @@ theorem StateAgree.assigned_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateA
     q₁.nd.assigned = q₂.nd.assigned := by
   funext a; simp [_root_.Link.Calls.NdState.assigned, h.own_eq]
 
+theorem StateAgree.assignedUnicast_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
+    q₁.nd.assignedUnicast = q₂.nd.assignedUnicast := by
+  funext a; simp [_root_.Link.Calls.NdState.assignedUnicast, h.own_eq]
+
 theorem StateAgree.overdue_iff {c : _root_.Link.Calls.Config}
     {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) (t : Nat) :
     q₁.nd.Overdue c t ↔ q₂.nd.Overdue c t := by
-  unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
+  unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved _root_.Link.Calls.NdState.unsendableBase
   rw [h.deferrals_eq, h.ipv6Disabled_eq, h.test_eq, h.dadTimes_eq, h.started_eq, h.retransTimer_eq,
-    h.retransChangedAt_eq, h.cache_eq, h.since_eq, h.nsTimes_eq, h.own_eq, h.routers_eq,
+    h.retransChangedAt_eq, h.cache_eq, h.since_eq, h.entered_eq, h.sent_eq, h.nsTimes_eq, h.own_eq, h.routers_eq,
     show q₁.nd.dadRetryAt = q₂.nd.dadRetryAt by
       funext a; simp [_root_.Link.Calls.NdState.dadRetryAt, h.dadRefused_eq, h.retransTimer_eq]]
-  simp only [h.owedNs_perm.mem_iff, h.owedNa_perm.mem_iff, _root_.Link.Calls.NdState.AwaitsTest, h.assigned_eq,
+  simp only [h.owedNs_perm.mem_iff, h.owedNa_perm.mem_iff, _root_.Link.Calls.NdState.AwaitsTest, h.assignedUnicast_eq,
     h.tentative_eq]
 
 theorem StateAgree.missedAt_eq {c : _root_.Link.Calls.Config}
@@ -171,6 +176,7 @@ theorem StateAgree.setEntry_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
     { h with
       cache_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, h.cache_eq]
       since_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.since_eq]
+      entered_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.entered_eq]
       sent_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.sent_eq]
       lost_eq := by simp [_root_.Link.Calls.NdState.setEntry, h.cache_eq, h.nsTimes_eq, h.lost_eq]
       owedNs_perm := by

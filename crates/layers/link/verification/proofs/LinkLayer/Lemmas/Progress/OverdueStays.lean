@@ -197,7 +197,7 @@ theorem overdue_next_back {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root
   · refine Or.inl ⟨a, d, stays.test a d tested, ?_⟩
     simpa only [moved, _root_.Link.Calls.NdState.dadRetryAt, stays.times, stays.started, stays.refused,
       stays.retrans, stays.changed] using due
-  · obtain ⟨-, vars, -, cache, -, -⟩ := back
+  · obtain ⟨-, vars, -, cache, -, -, -⟩ := back
     obtain ⟨a, en', held, timer⟩ := entry
     refine Or.inr (Or.inl ?_)
     rcases cache a en' held with fresh | ⟨en, before, reach, since, owed⟩
@@ -207,22 +207,31 @@ theorem overdue_next_back {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root
       · exact Or.inl ⟨reach.trans delay, by omega⟩
       · rw [stays.retrans, stays.changed] at late
         exact Or.inr ⟨reach ▸ probing, fun h => noMulti (owed _ h), fun h => noUni (owed _ h), by omega⟩
-  · obtain ⟨-, -, -, -, fine, -⟩ := back
-    obtain ⟨a, act, member, late, still⟩ := solicit
-    have late' : nsDue n' a + c.timerSlack < T + 1 := late
-    refine Or.inr (Or.inr (Or.inl ?_))
-    rcases fine (a, act) member with fresh | ⟨before, sooner⟩
-    · dsimp only at fresh; omega
-    · dsimp only at sooner
-      refine ⟨a, act, before, (by omega : nsDue n a + c.timerSlack < T + 1), ?_⟩
-      rintro ⟨src, recorded, due, assigned⟩
-      exact still ⟨src, by rw [stays.deferrals]; exact recorded, by omega, assigned⟩
+  · obtain ⟨-, -, -, -, fine, -, uns⟩ := back
+    obtain ⟨a, act, member, ⟨late, still⟩ | ⟨late, still⟩⟩ := solicit
+    · have late' : nsDue n' a + c.timerSlack < T + 1 := late
+      refine Or.inr (Or.inr (Or.inl ?_))
+      rcases fine (a, act) member with fresh | ⟨before, sooner⟩
+      · dsimp only at fresh; omega
+      · dsimp only at sooner
+        refine ⟨a, act, before, Or.inl ⟨(by omega : nsDue n a + c.timerSlack < T + 1), ?_⟩⟩
+        rintro ⟨src, recorded, due, assigned⟩
+        exact still ⟨src, by rw [stays.deferrals]; exact recorded, by omega, assigned⟩
+    · have late' : nsUnsendableDue n' a + c.timerSlack < T + 1 := late
+      rcases uns (a, act) member with fresh | ⟨before, sooner⟩ | ⟨en, held, reach, noM, noU, le⟩
+      · dsimp only at fresh; omega
+      · refine Or.inr (Or.inr (Or.inl ⟨a, act, before, Or.inr ⟨
+          Nat.lt_of_le_of_lt (Nat.add_le_add_right (by simpa only [nsUnsendableDue] using sooner) c.timerSlack) late', ?_⟩⟩))
+        rintro ⟨src, recorded, due, assigned⟩
+        exact still ⟨src, by rw [stays.deferrals]; exact recorded, by dsimp only [nsUnsendableDue] at sooner; omega, assigned⟩
+      · exact Or.inr (Or.inl ⟨a, en, held, Or.inr ⟨reach, noM, noU,
+          Nat.lt_of_le_of_lt (Nat.add_le_add_right (by simpa only using le) c.timerSlack) late'⟩⟩)
   · obtain ⟨s₀, member₀, received, ip, target⟩ := stays.owed s member
     refine Or.inr (Or.inr (Or.inr (Or.inl ⟨s₀, member₀, ?_, ?_, by omega, ?_⟩)))
     · rw [target]; exact stays.anycast _ anycast
     · rw [ip]; exact ready.imp id (stays.ready _)
     · rw [received, ← moved]; exact still
-  · obtain ⟨-, -, -, -, -, routers⟩ := back
+  · obtain ⟨-, -, -, -, -, routers, -⟩ := back
     obtain ⟨a, d, listed, late⟩ := router
     rcases routers a d listed with fresh | before
     · omega

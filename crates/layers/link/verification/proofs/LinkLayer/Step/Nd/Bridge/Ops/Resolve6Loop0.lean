@@ -31,10 +31,10 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
          s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
       ∀ j < s.nd.own_len.val, ∀ o, s.nd.own.val[j]? = some o →
-        (o.state = .Assigned ∨
+        ((o.state = .Assigned ∧ o.anycast = false) ∨
           (at'.val ≤ j ∧ o.state = .Tentative ∧ o.dad.sent.val = 1 ∧
             o.last.val + s.nd.retrans_ms.val ≤ s.now.val ∧ o.deadline ≤ s.now)) →
-        ∃ o', s'.nd.own.val[j]? = some o' ∧ o'.state = .Assigned := by
+        ∃ o', s'.nd.own.val[j]? = some o' ∧ o'.state = .Assigned ∧ o'.anycast = false := by
   intro m; induction m with
   | zero =>
     intro s s' q inv at' hle hm hl0 j hj o ho hcond
@@ -81,8 +81,9 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
         by_cases hj_eq : j = at'.val
         · subst hj_eq; rw [ho_at_get, Option.some.injEq] at ho; subst ho
           rcases hcond with h | ⟨_, _, hsent, hle_now, _⟩
-          · rw [hst_at] at h; cases h
-          · have row : s1.nd.own.val[at'.val]? = some (LinkEffect.assignedRow o_at) := by
+          · rw [hst_at] at h; cases h.1
+          · have huni_at : o_at.anycast = false := (inv.own_dad_inv at'.val hlt_nat o_at ho_at_get hst_at).unicast
+            have row : s1.nd.own.val[at'.val]? = some (LinkEffect.assignedRow o_at) := by
               have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
               obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o_at.last s.now o_at.dad
               cases (LinkEffect.dad_timer_effect ho_at_get).mp hdt with
@@ -93,14 +94,14 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
                 rw [(LinkEffect.queue_up_keeps_parts lm.mem ((LinkEffect.owe_up_run lm.mem).mp owe)).nd]
                 exact (congrArg (·[at'.val]?) (Array.set_val_eq ..)).trans (List.getElem?_set_self (by omega))
             exact ih inv1 at1 (by rw [hs1_ownl]; omega) (by rw [hs1_ownl]; omega) (hs1_now ▸ hl0)
-              at'.val (by rw [hs1_ownl]; exact hj) _ row (Or.inl rfl)
+              at'.val (by rw [hs1_ownl]; exact hj) _ row (Or.inl ⟨rfl, huni_at⟩)
         · have ho1 : s1.nd.own.val[j]? = some o := by rw [hoth1 j (by have := inv.own_len_le; omega) hj_eq]; exact ho
           exact ih inv1 at1 (by rw [hs1_ownl]; omega) (by rw [hs1_ownl]; omega) (hs1_now ▸ hl0)
             j (by rw [hs1_ownl]; exact hj) o ho1
             (hcond.imp id (fun h => ⟨by omega, h.2.1, h.2.2.1, by rw [hs1_now, hs1_ret]; exact h.2.2.2.1,
               by rw [hs1_now]; exact h.2.2.2.2⟩))
       · simp only [hst_at, decide_eq_false hdl_at, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hat1] at hl0
-        have hj_ne : j ≠ at'.val ∨ o.state = .Assigned := by
+        have hj_ne : j ≠ at'.val ∨ (o.state = .Assigned ∧ o.anycast = false) := by
           rcases hcond with h | ⟨_, _, _, _, hdl⟩
           · exact Or.inr h
           · left; intro heq; subst heq; rw [ho_at_get, Option.some.injEq] at ho; subst ho; exact hdl_at hdl
@@ -110,7 +111,7 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
            | Or.inl hne => hcond.imp id (fun h => ⟨by omega, h.2⟩))
     | Assigned | Duplicate =>
       simp only [hst_at, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1] at hl0
-      have hj_ne : j ≠ at'.val ∨ o.state = .Assigned := by
+      have hj_ne : j ≠ at'.val ∨ (o.state = .Assigned ∧ o.anycast = false) := by
         rcases hcond with h | ⟨_, hst, _⟩
         · exact Or.inr h
         · left; intro heq; subst heq; rw [ho_at_get, Option.some.injEq] at ho; subst ho; rw [hst_at] at hst; cases hst

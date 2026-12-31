@@ -211,7 +211,7 @@ structure Ns (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (target : 
   owed : (target, act) ∈ q.nd.owedNs
   addressed : NsAddressed q.nd target act ip r
   spacing : NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t])
-  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none (.ns target) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd with
@@ -254,8 +254,9 @@ structure NsEnds (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (targe
   clock_le : q.arp.clock ≤ t
   ipv6_on : q.nd.ipv6Disabled = false
   owed : ∃ act, (target, act) ∈ q.nd.owedNs
-  unassigned : ¬ ∃ a, q.nd.assigned a = true
-  untested : ¬ ∃ a, q.nd.tentative a = true
+  unassigned : ¬ ∃ a, q.nd.assignedUnicast a = true
+  untested : (¬ ∃ a, q.nd.tentative a = true) ∨
+    q.nd.unsendableBase target + maxMulticastSolicit * q.nd.vars.retransTimer ≤ t
   due : ∀ last ∈ (q.nd.nsTimes target).getLast?, last + q.nd.vars.retransTimer ≤ t
   missed : missedAt c q.nd t m
   found : q.nd.cache target = some en
@@ -338,7 +339,7 @@ structure Rs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (opts : Li
     (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras)
   dst_eq : ip.dst = allRouters
-  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.solicitationSender c) .none .rs opts ip icmp r w
   missed : missedAt c q.nd t m
   next : q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 

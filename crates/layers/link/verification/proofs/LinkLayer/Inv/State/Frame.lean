@@ -159,6 +159,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.C
         cache_nonmcast := h (.cache .cacheNonmcast)
         cache_eq := h (.cache .cacheEq)
         cache_fields := h (.cache .cacheFields)
+        cache_unsendable := h (.cache .cacheUnsendable)
         cache_failed := h (.cache .cacheFailed)
         nd_cooldown := h (.cache .ndCooldown)
         owedNs_perm := h (.cache .owedNsPerm)

@@ -49,7 +49,7 @@ private theorem due_past (stood : Stood o s n state m g r) (rest : LowerAtRest s
 
 /-- A neighbor that is owed its first solicitation waits for a source, or for the times that Link forgot. -/
 private def Unasked (t : Nat) (q : _root_.Link.Calls.State) : Prop :=
-  ∀ a, (a, .multicastNs) ∈ q.nd.owedNs → q.nd.nsTimes a = [] → (¬ ∃ b, q.nd.assigned b = true) ∨
+  ∀ a, (a, .multicastNs) ∈ q.nd.owedNs → q.nd.nsTimes a = [] → (¬ ∃ b, q.nd.assignedUnicast b = true) ∨
     t < q.nd.since a + q.nd.vars.retransTimer ∧
       ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ a ∉ others ∧ 8 < others.length ∧
         ∀ b ∈ others, ∃ w ∈ q.nd.lost b, t < w + q.nd.vars.retransTimer
@@ -77,7 +77,7 @@ private theorem unasked (stood : Stood o s n state m g r) (rest : LowerAtRest st
     have rel := stage.1.at_target
     obtain ⟨cs, runs, -, -, none_, -⟩ := rel.reads
     exact ⟨plain rel.solicits_plain, reached.linkNow stood.with_.holds stood.starts stood.with_.records (P := Unasked t)
-      ⟨cs, runs, fun _ _ _ => .inl (by simp [_root_.Link.Calls.NdState.assigned, none_])⟩ fun _ _ => id⟩
+      ⟨cs, runs, fun _ _ _ => .inl (by simp [_root_.Link.Calls.NdState.assignedUnicast, none_])⟩ fun _ _ => id⟩
 
 /-- On bare IP Link looks up no neighbor. -/
 private theorem lookup_ethernet (stood : Stood o s n state m g r)
@@ -97,7 +97,7 @@ private theorem lookup_ethernet (stood : Stood o s n state m g r)
 theorem looked_up6 (stood : Stood o s n state m g r) (rest : LowerAtRest state t)
     (looks : LinkNow s r fun q => LooksUp (q.state.nd.cache a)) :
     (∃ sent ∈ g.sent, AsksFor s.medium sent.2 a.toList) ∨ NoRequestYet s r t a.toList ∨
-      s.medium = .Ethernet ∧ LinkNow s r fun q => ¬ ∃ b, q.state.nd.assigned b = true := by
+      s.medium = .Ethernet ∧ LinkNow s r fun q => ¬ ∃ b, q.state.nd.assignedUnicast b = true := by
   have made := stood.with_.made
   have ethernet := lookup_ethernet stood looks
   obtain ⟨plain, q, runs, owes⟩ := unasked stood rest ethernet

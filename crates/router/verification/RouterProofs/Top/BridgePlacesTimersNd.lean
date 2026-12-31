@@ -278,16 +278,14 @@ private theorem places_finish_apply6_step {s s' : PLink} {t : U64} {at_ : Usize}
       Effect.Places.placesMem l r) 32 := fun l r => by
     have hown : ∀ rows, nd.Nd.owned Effect.Places.placesMem l.nd = ok rows → (Slice.len rows).val ≤ 8 :=
       fun rows h => (Work.Interface.places_owned_success_bounds l.nd rows h).2
-    have has := fictionet_layer_link.Counted.nd.Nd.assigned_source.work (N := 8)
-      Effect.Places.placesMem l.nd hown
-    have hht := fictionet_layer_link.Counted.nd.Nd.has_tentative.work (N := 8)
-      Effect.Places.placesMem l.nd hown
-    have hc : 1 + (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
-        (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
+    have hns := fictionet_layer_link.Counted.discovery.Link.ns_due.work (O := 8)
+      Effect.Places.placesMem l r hown
+    have hc : 4 + 2 * fictionet_layer_link.Counted.nd.Nd.owned.cost + 2 * 8 +
+        fictionet_layer_link.Counted.discovery.unsendable_wait.cost +
+        fictionet_layer_link.Counted.discovery.unsendable_base.cost +
         fictionet_layer_link.Counted.discovery.Link.ns_ready_at.cost +
         fictionet_layer_link.Counted.discovery.active_at.cost ≤ 32 := by cost_norm; omega
-    refine Bounded.mono ?_ hc
-    unfold fictionet_layer_link.Counted.discovery.Link.ns_due; bound_done_split
+    exact hns.mono hc
   unfold fictionet_layer_link.Counted.discovery.Link.finish_apply6 at hrun
   obtain ⟨_, c0, c1, h0, hrun, he0⟩ := _root_.Counted.run_bind_inv_explicit hrun
   have hc0 : c0 ≤ 1 := Bounded.tick.run_le h0
@@ -422,6 +420,15 @@ theorem places_unsendable6_step {s s' : PLink} {t : U64} {place : Usize}
       Effect.Places.placesMem s n.ns_spaced_from t) 4 := by
     have hc : fictionet_layer_link.Counted.discovery.Link.ns_ready.cost ≤ 4 := by cost_norm; omega
     exact (fictionet_layer_link.Counted.discovery.Link.ns_ready.bounded _ _ _ _).mono hc
+  have hwait_b : Bounded (fictionet_layer_link.Counted.discovery.unsendable_wait s.nd.retrans_ms) 1 := by
+    have hc : fictionet_layer_link.Counted.discovery.unsendable_wait.cost ≤ 1 := by cost_norm; omega
+    exact (fictionet_layer_link.Counted.discovery.unsendable_wait.bounded _).mono hc
+  have hbase_b : Bounded (fictionet_layer_link.Counted.discovery.unsendable_base n) 1 := by
+    have hc : fictionet_layer_link.Counted.discovery.unsendable_base.cost ≤ 1 := by cost_norm; omega
+    exact (fictionet_layer_link.Counted.discovery.unsendable_base.bounded _).mono hc
+  have hel_b : ∀ base wait, Bounded (fictionet_layer_link.Counted.elapsed t base wait) 1 := fun base wait => by
+    have hc : fictionet_layer_link.Counted.elapsed.cost ≤ 1 := by cost_norm; omega
+    exact (fictionet_layer_link.Counted.elapsed.bounded _ _ _).mono hc
   unfold fictionet_layer_link.Counted.discovery.Link.unsendable6 at hrun
   obtain ⟨_, c0, c1, h0, hrun, he0⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hc0 : c0 ≤ 1 := Bounded.tick.run_le h0
   obtain ⟨cs, c2, c3, h2, hrun, he2⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hc2 : c2 ≤ 1 := (Bounded.storage _).run_le h2
@@ -430,27 +437,40 @@ theorem places_unsendable6_step {s s' : PLink} {t : U64} {place : Usize}
     have ⟨_, hg⟩ := places_array_read_inv (_root_.Counted.run_storage_ok h2) (_root_.Counted.run_lift_ok h4)
     rw [hget] at hg; exact Option.some.inj hg.symm
   subst n1
-  obtain ⟨⟨s1w, b⟩, c6, c7, h6, hrun, he6⟩ := _root_.Counted.run_bind_inv_explicit hrun; dsimp only at hrun
-  have hc6 : c6 = 0 := by cases hw : n.want_ns <;> (rw [hw] at h6; exact (_root_.Counted.run_pure_value_ok h6).2)
+  obtain ⟨wait, cw, c5', hw, hrun, hew⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hcw := hwait_b.run_le hw
+  obtain ⟨b_tent, c10, c11, h10, hrun, he10⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hc10 := hht.run_le h10
+  obtain ⟨due, cdue, c11', hdue, hrun, hedue⟩ := _root_.Counted.run_bind_inv_explicit hrun
+  have hcdue : cdue ≤ 6 := by
+    cases b_tent with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hdue
+      have := hnsr.run_le hdue; omega
+    | true =>
+      simp only [↓reduceIte] at hdue
+      obtain ⟨base, cb, cb', hb, hdue, heb⟩ := _root_.Counted.run_bind_inv_explicit hdue; have hcb := hbase_b.run_le hb
+      obtain ⟨be, ce, ce', he, hdue, hee⟩ := _root_.Counted.run_bind_inv_explicit hdue; have hce := (hel_b base wait).run_le he
+      obtain ⟨bn, cn, cn', hn_, hdue, hen⟩ := _root_.Counted.run_bind_inv_explicit hdue; have hcn := hnsr.run_le hn_
+      have hcp := (_root_.Counted.run_pure_value_ok hdue).2
+      omega
+  obtain ⟨b, c6, c7, h6, hrun, he6⟩ := _root_.Counted.run_bind_inv_explicit hrun
+  have hc6 : c6 = 0 := by cases hw' : n.want_ns <;> (rw [hw'] at h6; exact (_root_.Counted.run_pure_value_ok h6).2)
   have hb_nothing : n.want_ns = .Nothing → b = true := by
-    intro hw; rw [hw] at h6
-    obtain ⟨he, _⟩ := _root_.Counted.run_pure_value_ok h6; exact (Prod.mk.inj he).2
+    intro hw'; rw [hw'] at h6
+    exact (_root_.Counted.run_pure_value_ok h6).1
   obtain ⟨src, c8, c9, h8, hrun, he8⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hc8 := has.run_le h8
-  obtain ⟨b1, c10, c11, h10, hrun, he10⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hc10 := hht.run_le h10
-  obtain ⟨b2, c12, c13, h12, hrun, he12⟩ := _root_.Counted.run_bind_inv_explicit hrun; have hc12 := hnsr.run_le h12
   split at hrun
   · rename_i hcond
     have hnb : b = false := by simp at hcond; exact hcond.1
     have hne : n.address ≠ 0#u128 := by
-      rcases hpre with h | hw
+      rcases hpre with h | hw'
       · exact h
-      · rw [hb_nothing hw] at hnb; cases hnb
+      · rw [hb_nothing hw'] at hnb; cases hnb
     obtain ⟨⟨b3, s1⟩, c14, c15, h14, hrun, he14⟩ := _root_.Counted.run_bind_inv_explicit hrun; dsimp only at hrun
     have hc14 : c14 ≤ 8 := by
       have hc : fictionet_layer_link.Counted.discovery.Link.no_source_place.cost ≤ 8 := by cost_norm; omega
       exact ((fictionet_layer_link.Counted.discovery.Link.no_source_place.bounded _ _ _).mono hc).run_le h14
     have hgup := (fictionet_layer_link.Counted.discovery.Link.no_source_place.erase
-      Effect.Places.placesMem s { n with want_ns := s1w } (b3, s1)).mpr ⟨c14, h14⟩
+      Effect.Places.placesMem s n (b3, s1)).mpr ⟨c14, h14⟩
     unfold discovery.Link.no_source_place at hgup
     obtain ⟨bi, _, hgup⟩ := Library.bind_ok_inv hgup
     have hgu : (b3 = false ∧ s1 = s) ∨

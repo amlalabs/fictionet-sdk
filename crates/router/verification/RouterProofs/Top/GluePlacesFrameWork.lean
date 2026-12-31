@@ -247,7 +247,7 @@ private theorem places_discovery_work (self : PLink) (now : U64) (from_ : Array 
         refine Bounded.bind_sub (K₁ := 0) ?_ (fun pair _ _ => ?_) (by omega)
         · refine Bounded.bind_sub (K₁ := 0) ?_ (fun _ _ _ => Bounded.pure_le _ _) (by omega)
           bound_ite
-          · apply Bounded.bind_lift; intro _ _; exact Bounded.pure_le _ _
+          · apply Bounded.bind_lift; intro _ _; split <;> exact Bounded.pure_le _ _
           · exact Bounded.pure_le _ _
         rcases pair with ⟨envelope, _⟩
         dsimp only

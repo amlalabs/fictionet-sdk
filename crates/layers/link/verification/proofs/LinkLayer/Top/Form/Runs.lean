@@ -78,7 +78,7 @@ theorem linkConfigRuns_nsKind {c₀ : _root_.Link.Calls.Config}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs) :
     LinkLayerProgress.NsKind cs.state.nd := by
   induction hrun with
-  | nil h0 => subst h0; exact LinkLayerProgress.nsKind_nil rfl
+  | nil h0 => subst h0; exact LinkLayerProgress.nsKind_init rfl (fun _ => rfl)
   | @snoc _ _ _ ev _ hstep ih =>
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>

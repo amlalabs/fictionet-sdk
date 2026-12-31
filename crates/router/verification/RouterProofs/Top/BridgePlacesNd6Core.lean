@@ -14,6 +14,7 @@ import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.NeighbourTimer
 import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Discovery.Timers
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Nd.DropRouter
 
 /-! # Core `RouterLink` IPv6 Neighbor Discovery invariant lemmas
@@ -432,29 +433,149 @@ theorem places_dad_timer_inv {s s' : PLink} {now : U64} {at_ : Usize}
         ((LinkEffect.owe_up_run Effect.Places.placesMem).mp howe) <;> rfl
     exact ⟨h1, hnow1, hlen1⟩
 
+/-- Row `row` wants a solicitation with no usable source and its unsendable deadline elapsed. -/
+structure PlacesUnsendable (s : PLink) (now : U64) (row : nd.Neighbour6) : Prop where
+  wants : row.want_ns ≠ .Nothing
+  source : nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok 0#u128
+  spaced : discovery.Link.ns_ready Effect.Places.placesMem s row.ns_spaced_from now = ok true
+  due : nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok false ∨
+    (nd.Nd.has_tentative Effect.Places.placesMem s.nd = ok true ∧
+      LinkLayerState.unsendableBaseVal row + LinkLayerState.unsendableWaitVal s.nd.retrans_ms.val ≤ now.val)
+
+/-- Effect relation for `discovery::Link::unsendable6` on `PLink`. -/
+inductive PlacesUnsendable6Run (s : PLink) (now : U64) (place : Usize) (row : nd.Neighbour6) : PLink → Prop
+  | stays (sendable : ¬ PlacesUnsendable s now row) : PlacesUnsendable6Run s now place row s
+  | full (unsendable : PlacesUnsendable s now row)
+      (refused : discovery.Link.no_source_place Effect.Places.placesMem s row = ok (false, s)) :
+      PlacesUnsendable6Run s now place row s
+  | ends {told s' : PLink} (unsendable : PlacesUnsendable s now row)
+      (giveUp : discovery.Link.no_source_place Effect.Places.placesMem s row = ok (true, told))
+      (forget : discovery.Link.forget6 Effect.Places.placesMem told place = ok s') :
+      PlacesUnsendable6Run s now place row s'
+
+theorem places_unsendable6_run {s s' : PLink} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 Effect.Places.placesMem s now place = ok s') :
+    ∃ row, s.nd.cache.val[place.val]? = some row ∧ PlacesUnsendable6Run s now place row s' := by
+  unfold discovery.Link.unsendable6 at h
+  obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h
+  change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok sl at hsl
+  rw [LinkLayerState.array_as_ref_eq] at hsl; obtain rfl := Library.ok_inj hsl
+  obtain ⟨row, hrow, h⟩ := Library.bind_ok_inv h
+  have hlt : place.val < s.nd.cache.to_slice.length := by
+    simp only [Slice.index_usize, Slice.getElem?_Usize_eq] at hrow
+    cases hg : s.nd.cache.to_slice.val[place.val]? with
+    | none => rw [hg] at hrow; simp at hrow
+    | some _ => exact (List.getElem?_eq_some_iff.mp hg).1
+  obtain ⟨row', hrow', hrow'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice place hlt)
+  obtain rfl := Library.ok_inj (hrow.symm.trans hrow')
+  have hrow_get : s.nd.cache.val[place.val]? = some row := by
+    have hl : place.val < s.nd.cache.val.length := by simpa [Slice.length, Array.val_to_slice] using hlt
+    rw [List.getElem?_eq_getElem hl]; simpa [Array.val_to_slice] using congrArg some hrow'v.symm
+  refine ⟨row, hrow_get, ?_⟩
+  obtain ⟨wait, hwait, hwaitv⟩ := LinkEffect.unsendable_wait_spec s.nd.retrans_ms
+  rw [hwait, Std.bind_ok] at h
+  obtain ⟨tests, htests, h⟩ := Library.bind_ok_inv h
+  obtain ⟨due, hdue, h⟩ := Library.bind_ok_inv h
+  obtain ⟨nothing, hread, h⟩ := Library.bind_ok_inv h
+  have hsame : nothing = true ↔ row.want_ns = .Nothing := by
+    cases hw : row.want_ns <;> rw [hw] at hread <;> obtain rfl := Library.ok_inj hread <;> simp
+  obtain ⟨src, hsrc, h⟩ := Library.bind_ok_inv h
+  have hdue_iff : due = true ↔
+      discovery.Link.ns_ready Effect.Places.placesMem s row.ns_spaced_from now = ok true ∧
+      (tests = false ∨ (tests = true ∧
+        LinkLayerState.unsendableBaseVal row + LinkLayerState.unsendableWaitVal s.nd.retrans_ms.val ≤ now.val)) := by
+    cases tests with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hdue
+      constructor
+      · intro ht; subst ht; exact ⟨hdue, .inl rfl⟩
+      · rintro ⟨hr', _⟩; exact Library.ok_inj (hdue.symm.trans hr')
+    | true =>
+      simp only [↓reduceIte] at hdue
+      obtain ⟨base, hbase, hbasev⟩ := LinkEffect.unsendable_base_spec row
+      rw [hbase, Std.bind_ok] at hdue
+      obtain ⟨b1, hb1, hdue⟩ := Library.bind_ok_inv hdue
+      obtain ⟨b2, hb2, hdue⟩ := Library.bind_ok_inv hdue
+      obtain rfl := Library.ok_inj hdue
+      rw [LinkLayerState.elapsed_spec] at hb1
+      have hb1v : b1 = decide (base.val + wait.val ≤ now.val) := (Library.ok_inj hb1).symm
+      constructor
+      · intro ht
+        rw [Bool.and_eq_true] at ht
+        have h1 : base.val + wait.val ≤ now.val := of_decide_eq_true (hb1v ▸ ht.1)
+        exact ⟨ht.2 ▸ hb2, .inr ⟨rfl, by rw [← hbasev, ← hwaitv]; exact h1⟩⟩
+      · rintro ⟨hr', hcase⟩
+        rcases hcase with hf | ⟨-, hle⟩
+        · cases hf
+        · have h2 : b2 = true := Library.ok_inj (hb2.symm.trans hr')
+          have h1 : b1 = true := by rw [hb1v, decide_eq_true (by rw [hbasev, hwaitv]; exact hle)]
+          simp [h1, h2]
+  split at h
+  · rename_i hends
+    obtain ⟨⟨hnb, rfl⟩, hdt⟩ : ((¬ nothing = true) ∧ src = 0#u128) ∧ due = true := by simpa using hends
+    have hwants : row.want_ns ≠ .Nothing := fun hw => hnb (hsame.mpr hw)
+    obtain ⟨hsp, htor⟩ := hdue_iff.mp hdt
+    have huns : PlacesUnsendable s now row :=
+      ⟨hwants, hsrc, hsp, htor.imp
+        (fun (ht : tests = false) => by subst ht; exact htests)
+        (fun ⟨(ht : tests = true), hle⟩ => ⟨by subst ht; exact htests, hle⟩)⟩
+    obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
+    cases b3 with
+    | true => simp only [↓reduceIte] at h; exact .ends huns hgive h
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      obtain rfl := Library.ok_inj h
+      have hs1_eq : s1 = s := by
+        cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s row false s1).mp hgive with
+        | resolving _ _ _ hqu =>
+          cases (LinkEffect.queue_up_effect Effect.Places.placesMem s _ _ false s1).mp hqu with
+          | full => rfl
+      subst hs1_eq; exact .full huns hgive
+  · rename_i hstays
+    obtain rfl := Library.ok_inj h
+    refine .stays fun ⟨hwants, hsrc', hsp', hdue'⟩ => hstays ?_
+    obtain rfl := Library.ok_inj (hsrc.symm.trans hsrc')
+    have hnf : nothing = false := Bool.eq_false_iff.mpr fun ht => hwants (hsame.mp ht)
+    have hdt : due = true := hdue_iff.mpr ⟨hsp', hdue'.imp
+      (fun ht => Library.ok_inj (htests.symm.trans ht))
+      (fun ⟨ht, hle⟩ => ⟨Library.ok_inj (htests.symm.trans ht), hle⟩)⟩
+    simp [hnf, hdt]
+
+theorem places_unsendable_tentative_at_spec (s : PLink) (n : nd.Neighbour6) :
+    ∃ r, discovery.Link.unsendable_tentative_at Effect.Places.placesMem s n = ok r ∧
+      r.val = min U64.max (LinkLayerState.unsendableTentativeAt s.nd.retrans_ms.val n) := by
+  unfold discovery.Link.unsendable_tentative_at discovery.Link.ns_ready_at
+  obtain ⟨w, hw, hwv⟩ := LinkEffect.unsendable_wait_spec s.nd.retrans_ms
+  obtain ⟨b, hb, hbv⟩ := LinkEffect.unsendable_base_spec n
+  obtain ⟨r0, hr0, hr0v⟩ := LinkLayerState.when_ready_at_spec n.ns_spaced_from s.nd.retrans_ms
+  simp only [hw, hb, lift, hr0, Std.bind_ok]
+  have hsat : (core.num.U64.saturating_add b w).val =
+      min U64.max (LinkLayerState.unsendableBaseVal n + LinkLayerState.unsendableWaitVal s.nd.retrans_ms.val) := by
+    rw [Library.u64_saturating_add_val, hbv, hwv]
+  have hr0_eq : r0.val = min U64.max (LinkLayerState.whenReady n.ns_spaced_from s.nd.retrans_ms.val) := by
+    cases hsp : n.ns_spaced_from with
+    | Never => rw [hsp] at hr0v; simp [LinkLayerState.whenReady, hr0v]
+    | At t0 => rw [hsp] at hr0v; simp [LinkLayerState.whenReady, hr0v]
+  unfold LinkLayerState.unsendableTentativeAt
+  by_cases hgt : core.num.U64.saturating_add b w > r0
+  · refine ⟨core.num.U64.saturating_add b w, by simp [hgt], ?_⟩
+    have hgtv : r0.val < (core.num.U64.saturating_add b w).val := hgt
+    omega
+  · refine ⟨r0, by simp [hgt], ?_⟩
+    have hle : (core.num.U64.saturating_add b w).val ≤ r0.val := by scalar_tac
+    omega
+
 theorem places_unsendable6_inv {s s' : PLink} {now : U64} {place : Usize}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.unsendable6 Effect.Places.placesMem s now place = ok s') :
     PlacesLinkInv s' ∧ s'.now = s.now := by
-  unfold discovery.Link.unsendable6 at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
+  obtain ⟨_, _, hrun⟩ := places_unsendable6_run h
+  cases hrun with
+  | stays _ | full _ _ => exact ⟨hinv, rfl⟩
+  | ends _ hgive hforget =>
     obtain ⟨h1, hnow1⟩ := places_no_source_place_inv hinv hgive
-    cases b3 with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain rfl := Library.ok_inj h; exact ⟨h1, hnow1⟩
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨h2, _, hnow2⟩ := places_forget6_inv h1 h
-      exact ⟨h2, hnow2.trans hnow1⟩
-  · obtain rfl := Library.ok_inj h; exact ⟨hinv, rfl⟩
+    obtain ⟨h2, _, hnow2⟩ := places_forget6_inv h1 hforget
+    exact ⟨h2, hnow2.trans hnow1⟩
 
 private theorem places_timers_loop0_inv (now : U64) :
     ∀ (k : Nat) (s : PLink) (at_ : Usize) (res),

@@ -61,7 +61,7 @@ structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q :
          s' = s ∧
          (s'.owed_up_len = 0#usize →
            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
-           (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
+           (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned ∧ o.anycast = false) →
            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
        s' = { s with
           nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }

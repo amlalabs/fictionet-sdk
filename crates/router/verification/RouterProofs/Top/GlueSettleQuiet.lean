@@ -165,29 +165,20 @@ theorem places_timers_noop_of_quiet {s s' : PLink} {now : U64} {ms : Nat}
             have : row.deadline.val ≤ now.val := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hc).2
             omega
           rw [ite_eq_right hcond_f] at hs2; obtain rfl := Library.ok_inj hs2
-          unfold discovery.Link.unsendable6 at huns
-          obtain ⟨sl2, hsl2, huns⟩ := Library.bind_ok_inv huns
-          change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok sl2 at hsl2
-          rw [LinkLayerState.array_as_ref_eq] at hsl2; obtain rfl := Library.ok_inj hsl2
-          obtain ⟨row2, hrow2, huns⟩ := Library.bind_ok_inv huns
-          obtain rfl := Library.ok_inj (hrow'.symm.trans hrow2)
-          obtain ⟨⟨_, bu⟩, hbu, huns⟩ := Library.bind_ok_inv huns; simp only [Std.uncurry_apply_pair] at huns
-          obtain ⟨asrc, hasrc, huns⟩ := Library.bind_ok_inv huns
-          obtain ⟨htent, hhtent, huns⟩ := Library.bind_ok_inv huns
-          obtain ⟨hnsr, hhnsr, huns⟩ := Library.bind_ok_inv huns
-          have hnot_uns : ¬ (((decide (¬ bu = true) && decide (asrc = 0#u128)) && decide (¬ htent = true)) && hnsr) = true := by
-            intro hc
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-            obtain ⟨⟨⟨hbf, rfl⟩, htf⟩, rfl⟩ := hc
-            have hbf' : bu = false := Bool.eq_false_iff.mpr hbf
-            have htf' : htent = false := Bool.eq_false_iff.mpr htf
-            have hwn : row.want_ns ≠ .Nothing := by
-              intro h0; rw [h0] at hbu; obtain ⟨_, htr⟩ := Library.ok_pair_inj hbu
-              rw [hbf'] at htr; cases htr
-            have hnr := hq.cache_unsendable_quiet now hnow place.val (by omega) row hrow_get hne0 hwn
-              hasrc (htf' ▸ hhtent)
-            cases Library.ok_inj (hhnsr.symm.trans hnr)
-          rw [ite_eq_right hnot_uns] at huns; exact (Library.ok_inj huns).symm
+          obtain ⟨row2, hrow2, huns_r⟩ := places_unsendable6_run huns
+          rw [hrow_get] at hrow2; obtain rfl := Option.some.inj hrow2
+          cases huns_r with
+          | stays _ => rfl
+          | full hu _ | ends hu _ _ =>
+            exfalso
+            rcases hu.due with htf | ⟨htt, hle⟩
+            · have hnr := hq.cache_unsendable_quiet now hnow place.val (by omega) row hrow_get hne0
+                hu.wants hu.source htf
+              cases Library.ok_inj (hu.spaced.symm.trans hnr)
+            · rcases hq.cache_unsendable_tentative_quiet now hnow place.val (by omega) row hrow_get hne0
+                hu.wants hu.source htt with hnr | hlt_b
+              · cases Library.ok_inj (hu.spaced.symm.trans hnr)
+              · omega
         · have h0 : row.address = 0#u128 := Classical.not_not.mp hne0
           simp only [h0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hs1
           exact (Library.ok_inj hs1).symm
@@ -548,6 +539,10 @@ theorem places_resolve6_now_settled {s s' : PLink} {now : U64} {ms : Nat} {addre
                         · rw [List.getElem?_set_ne (Ne.symm hjs)] at hget
                           exact hq.cache_deadline_gt j hj n hget hne
                       cache_unsendable_quiet := by
+                        intro _ _ _ _ _ _ _ _ hasrc' _
+                        rw [places_assigned_source_congr hown_eq hlen_eq] at hasrc'
+                        exact absurd (Library.ok_inj (hsrc.symm.trans hasrc')) hsrc0
+                      cache_unsendable_tentative_quiet := by
                         intro _ _ _ _ _ _ _ _ hasrc' _
                         rw [places_assigned_source_congr hown_eq hlen_eq] at hasrc'
                         exact absurd (Library.ok_inj (hsrc.symm.trans hasrc')) hsrc0 }
