@@ -395,11 +395,13 @@ where
     /// What else becomes of a packet for the router itself than to wait for
     /// its `Net`.
     fn why_not_for_host(&self, from: Origin, is_made: bool, seen: &Seen<'_>) -> Option<Fate> {
-        if !is_made
-            && header::is_echo_request(seen)
-            && let Some(me) = self.answerer(from, seen)
-        {
-            return Some(Fate::Answer(me));
+        if !is_made && header::is_echo_request(seen) {
+            if !is_unicast(seen.source) || self.broadcast_port(seen.source).is_some() {
+                return Some(Fate::Drop(End::Unrouted));
+            }
+            if let Some(me) = self.answerer(from, seen) {
+                return Some(Fate::Answer(me));
+            }
         }
         if !self.has_net {
             return Some(Fate::Drop(End::NoPort));
@@ -479,15 +481,6 @@ where
     /// networks and the routes. A link-local address is on the link that the
     /// packet, or the one it is about, came from.
     fn way(&self, from: Origin, is_made: bool, to: Address) -> Way {
-        if is_link_local(to) {
-            if owns(self.ports.all(), from, to) {
-                return Way::Hop(Hop::Host);
-            }
-            return match from {
-                Origin::Port(port) if is_made | !is_v4(to) => out_of(port, to),
-                _ => Way::Never,
-            };
-        }
         let here = match from {
             Origin::Port(_) if !is_made => Way::Hop(Hop::Host),
             _ => Way::Never,
@@ -505,6 +498,12 @@ where
         }
         if owns(self.ports.all(), from, to) {
             return Way::Hop(Hop::Host);
+        }
+        if is_link_local(to) {
+            return match from {
+                Origin::Port(port) if is_made | !is_v4(to) => out_of(port, to),
+                _ => Way::Never,
+            };
         }
         let route = self.route_for(to);
         if let Some(network) = self.broadcast_port(to) {
