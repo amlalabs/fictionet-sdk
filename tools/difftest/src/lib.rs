@@ -26,6 +26,7 @@ pub mod app;
 pub mod configs;
 pub mod dnswire;
 pub mod dst;
+mod fin_edge;
 #[cfg(feature = "formal-tcpip")]
 pub mod formal_tcpip;
 #[cfg(feature = "freertos")]

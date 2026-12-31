@@ -1082,6 +1082,13 @@ impl SimTarget {
         t
     }
 
+    /// RECEIVE, for a program that holds what comes ([`Role::ListenHold`]).
+    pub(crate) fn read(&mut self, buffer: &mut [u8]) -> crate::stack::Received {
+        self.socket.map_or(crate::stack::Received::Invalid, |s| {
+            self.stack.tcp_recv(s, buffer)
+        })
+    }
+
     fn app(&mut self) {
         let Some(s) = self.socket else { return };
         if matches!(self.role, Role::UdpEcho { .. }) {
@@ -1175,6 +1182,11 @@ impl<'a> LinuxTarget<'a> {
             start: Instant::now(),
             events: Vec::new(),
         }
+    }
+
+    /// What the guest answered at the end of command `id`, once.
+    pub(crate) fn done(&mut self, id: u64) -> Option<String> {
+        self.vm.done(id)
     }
 
     fn now(&self) -> i64 {
@@ -1461,13 +1473,17 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
     if options.sim {
         for pairing in Pairing::each_subject() {
             cells.extend(run_sim(pairing, options));
+            cells.extend(crate::fin_edge::run_sim(pairing, options));
         }
     }
     if let Some(config) = &options.linux {
         let mut config = config.clone();
         config.dir = config.dir.join("p");
         match Vm::boot(&config) {
-            Ok(mut vm) => cells.extend(run_linux(options, &mut vm)),
+            Ok(mut vm) => {
+                cells.extend(run_linux(options, &mut vm));
+                cells.extend(crate::fin_edge::run_linux(options, &mut vm));
+            }
             Err(e) => cells.push(crate::suite::boot_failure(Pairing::Linux, &e.to_string())),
         }
     }
