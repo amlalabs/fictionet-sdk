@@ -17,7 +17,7 @@ use super::write::{
     AnyAnswer, BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
 use super::{Ask, Memory, Outcome, RecordRow, Server, Transport, Truncate};
-use crate::{Name, zones};
+use crate::{Name, Question, zones};
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Name as ProtoName, Record};
 
@@ -136,9 +136,45 @@ const fn failed(reply: Reply) -> Reply {
 }
 
 impl<M: Memory> Server<M> {
-    /// Answers the query `query` that came on `on`, into `out`.
+    /// Answers the query `query` that came on `on`, into `out`. To log the
+    /// question with the answer, use [`Server::answer_and_question`].
     pub fn answer(&mut self, on: Transport, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
         self.reply_to(on, Truncate::AsNeeded, query, out, ask)
+    }
+
+    /// Like [`Server::answer`], also returning the original question of a
+    /// whole QUERY with one question. The name keeps its case even when
+    /// the answer follows an alias. It is copied from the expanded name
+    /// in the server's scratch space, without allocation or a second parse.
+    ///
+    /// A truncated reply, [`Outcome::NoRoom`] or [`Outcome::Missing`] still
+    /// gives the question. A malformed message, a different opcode, zero
+    /// or several questions, or a name that could not be staged gives
+    /// `None`.
+    pub fn answer_and_question(
+        &mut self,
+        on: Transport,
+        query: &[u8],
+        out: &mut [u8],
+        ask: Ask,
+    ) -> (Outcome, Option<Question>) {
+        let (answer, asked) = self.respond(on, Truncate::AsNeeded, query, out, ask);
+        let Some((len, qtype, qclass)) = asked else {
+            return (answer, None);
+        };
+        let stage = self.arenas.stage.as_ref();
+        if (len > stage.len()) | (len > names::NAME_MAX) {
+            return (answer, None);
+        }
+        let name = Name::copied(stage, 0, len);
+        (
+            answer,
+            Some(Question {
+                name,
+                qtype,
+                qclass,
+            }),
+        )
     }
 
     /// Answers the query `query` that came on `on`, into `out`, with a reply
@@ -151,16 +187,30 @@ impl<M: Memory> Server<M> {
         out: &mut [u8],
         ask: Ask,
     ) -> Outcome {
+        self.respond(on, truncate, query, out, ask).0
+    }
+
+    /// A question starts at the front of the stage. Lookups append to it.
+    /// Return its length, type and class so only a caller that wants to
+    /// keep the name has to copy it.
+    fn respond(
+        &mut self,
+        on: Transport,
+        truncate: Truncate,
+        query: &[u8],
+        out: &mut [u8],
+        ask: Ask,
+    ) -> (Outcome, Option<(usize, u16, u16)>) {
         if (query.len() < 12) | (octet(query, 2) >= 0x80) {
-            return Outcome::Dropped;
+            return (Outcome::Dropped, None);
         }
         let q = read::read(query);
         if q.opcode() != 0 {
-            return self.unsupported(&q, on, truncate, out);
+            return (self.unsupported(&q, on, truncate, out), None);
         }
         if !q.whole {
             // FORMERR (RFC 1035 section 4.1.1).
-            return self.error(&q, query, FORMERR, on, truncate, out);
+            return (self.error(&q, query, FORMERR, on, truncate, out), None);
         }
         let opt = q.opt.is_some();
         let version_ok = match q.opt {
@@ -179,33 +229,34 @@ impl<M: Memory> Server<M> {
                 rcode,
                 ..Reply::empty(opt)
             };
-            return self.finish(&q, reply, on, truncate, out);
+            return (self.finish(&q, reply, on, truncate, out), None);
         }
         let Some(asked) = q.first else {
-            return Outcome::Dropped;
+            return (Outcome::Dropped, None);
         };
         let mut reply = Reply::empty(opt);
         reply.any = AnyAnswer::on(on);
         let Some(len) = read::expand(query, asked.name.start, self.arenas.stage.as_mut(), 0) else {
-            return Outcome::Dropped;
+            return (Outcome::Dropped, None);
         };
         reply.echo = true;
         reply.qname_len = len;
         reply.qtype = asked.kind;
         reply.qclass = asked.class;
         reply.staged = len;
+        let question = Some((len, asked.kind, asked.class));
         if !version_ok {
             reply.rcode = BADVERS;
-            return self.finish(&q, reply, on, truncate, out);
+            return (self.finish(&q, reply, on, truncate, out), question);
         }
         if (asked.kind == 251) | (asked.kind == 252) {
             // No zone is transferred: IXFR and AXFR are refused on either
             // transport (RFC 1034 section 4.3.5: "The AXFR may cause an
             // error, such as refused").
             reply.rcode = REFUSED;
-            return self.finish(&q, reply, on, truncate, out);
+            return (self.finish(&q, reply, on, truncate, out), question);
         }
-        self.standard(&q, reply, on, truncate, out, ask)
+        (self.standard(&q, reply, on, truncate, out, ask), question)
     }
 
     /// Answers the UDP query `query` with no more than the header, the

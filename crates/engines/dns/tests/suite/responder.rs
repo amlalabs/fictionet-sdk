@@ -256,6 +256,66 @@ fn udp(s: &mut Server<Owned>, qname: &str, qtype: u16) -> Reply {
 }
 
 #[test]
+fn the_answer_reports_the_original_question_even_without_a_reply() {
+    let mut s = server();
+    example(&mut s);
+    let mut out = [0; 512];
+    for (asked, kind, class, ask, room) in [
+        ("Alias.eXample.", AAAA, 1, Ask::Never, 512),
+        ("www.example.", A, 1, Ask::Never, 0),
+        ("new.example.", A, 1, Ask::Missing, 512),
+        ("version.bind.", TXT, 3, Ask::Never, 512),
+        (".", NS, 1, Ask::Never, 512),
+    ] {
+        let mut q = query(7, asked, kind, None);
+        *q.last_mut().unwrap() = class;
+        for on in [Transport::Tcp, Transport::Udp] {
+            let mut expected = out;
+            let usual = s.answer(on, &q, &mut expected[..room], ask);
+            let (answer, question) = s.answer_and_question(on, &q, &mut out[..room], ask);
+            assert_eq!(answer, usual);
+            assert_eq!(out, expected);
+            if room == 0 {
+                assert!(matches!(answer, Outcome::NoRoom { .. }));
+            } else if ask == Ask::Missing {
+                assert!(matches!(answer, Outcome::Missing(_)));
+            }
+            let question = question.unwrap();
+            assert_eq!(question.name.wire(), name(asked).wire());
+            assert_eq!((question.qtype, question.qclass), (kind, class as u16));
+        }
+    }
+}
+
+#[test]
+fn a_bad_query_never_reports_an_old_question() {
+    let mut s = server();
+    example(&mut s);
+    let mut out = [0; 512];
+    let q = query(9, "example.", NS, Some(1232));
+    let mut reply = q.clone();
+    reply[2] = 0x80;
+    let mut unsupported = q.clone();
+    unsupported[2] = 0x08;
+    let mut multiple = query(8, "www.example.", A, None);
+    multiple[5] = 2;
+    multiple.extend_from_slice(&multiple.clone()[12..]);
+    for bad in [
+        &q[..3],
+        &q[..q.len() - 1],
+        &reply,
+        &unsupported,
+        &multiple,
+        &[0; 12],
+    ] {
+        let mut call =
+            |bytes: &[u8]| s.answer_and_question(Transport::Udp, bytes, &mut out, Ask::Never);
+        assert!(call(&q).1.is_some());
+        assert!(call(bad).1.is_none());
+    }
+}
+
+#[test]
 fn answers_with_authority() {
     let mut s = server();
     example(&mut s);
@@ -604,6 +664,14 @@ fn large_answer_is_truncated_over_udp_and_whole_over_tcp() {
     assert!(r.tc());
     assert!(r.answer.is_empty());
     assert_eq!(r.questions, 1);
+    let mut out = [0; 512];
+    let q = query(3, "Big.example.", A, None);
+    let (answer, asked) = s.answer_and_question(Transport::Udp, &q, &mut out, Ask::Never);
+    let Outcome::Reply { length } = answer else {
+        panic!("expected a truncated answer");
+    };
+    assert!(decode(&out[..length]).tc());
+    assert_eq!(asked.unwrap().name.wire(), name("Big.example.").wire());
     let r = ask(
         &mut s,
         Transport::Udp,
