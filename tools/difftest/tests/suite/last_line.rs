@@ -7,7 +7,7 @@ use fictionet_difftest::monitor::Violation;
 use fictionet_difftest::run::Outcome;
 use fictionet_difftest::scenarios::{self, Scenario};
 use fictionet_difftest::suite::{
-    Cell, Options, Pairing, Turns, cell, closing, over_seeds, render, rounds,
+    Cell, Options, Pairing, Ran, Turns, cell, closing, over_seeds, render, rounds,
 };
 
 fn options(seeds: u64) -> Options {
@@ -67,6 +67,19 @@ fn a_failure_of_fictionet_fails_the_run() {
     let (line, is_passed) = closing(&cells, &[]);
     assert_eq!(line, "Fictionet did not pass: scenarios");
     assert!(!is_passed);
+}
+
+#[test]
+fn the_last_line_names_what_did_not_pass_and_what_was_not_run() {
+    let not = Ran::Not("there is no guest".into());
+    let parts = [
+        ("dst", Ran::Failed),
+        ("router", not),
+        ("http", Ran::Passed),
+        ("ssh", Ran::Failed),
+    ];
+    let line = "Fictionet did not pass: dst, ssh; not run: router (there is no guest)";
+    assert_eq!(closing(&[], &parts), (line.into(), false));
 }
 
 #[test]

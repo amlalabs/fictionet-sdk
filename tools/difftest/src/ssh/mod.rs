@@ -103,6 +103,9 @@ fn real_clients(openssh: PathBuf, folder: &Folder) -> io::Result<(String, bool)>
     Ok((out, ok))
 }
 
+/// What [`Options::only`] can name.
+pub const CASES: [&str; 2] = ["clients", "scripts"];
+
 fn run(openssh: PathBuf, options: &Options) -> io::Result<(String, bool)> {
     let folder = Folder::new()?;
     let wants = |name| options.only.as_deref().is_none_or(|only| only == name);

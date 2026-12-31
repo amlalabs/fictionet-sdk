@@ -26,7 +26,7 @@ use std::time::Instant;
 use fictionet_difftest::http::{outside, tools};
 use fictionet_difftest::linux_setup::LinuxSetup;
 use fictionet_difftest::router;
-use fictionet_difftest::suite::{self, Options, Turns};
+use fictionet_difftest::suite::{self, Options, Ran, Turns};
 use fictionet_difftest::vm::{Second, VmConfig, kernels};
 use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases, ssh};
 
@@ -214,12 +214,14 @@ fn run_dst(args: &Args, kernels: Vec<PathBuf>, linux: Option<VmConfig>, turns: &
     ok
 }
 
+/// Why nothing was compared with Linux.
+const NO_GUEST: &str = "there is no guest";
+
 /// `--part router`: prints its report; gives whether both routers sent the
 /// same.
-fn run_router(args: &Args, linux: Option<VmConfig>) -> bool {
+fn run_router(args: &Args, linux: Option<VmConfig>) -> Ran {
     let Some(config) = linux else {
-        eprintln!("difftest: --part router compares with Linux, and there is no guest");
-        return true;
+        return Ran::Not(NO_GUEST.into());
     };
     let options = router::RouterOptions {
         only: args.only.clone(),
@@ -230,7 +232,7 @@ fn run_router(args: &Args, linux: Option<VmConfig>) -> bool {
     };
     let (text, ok) = router::run_all(&options, &config);
     print!("{text}");
-    ok
+    ok.into()
 }
 
 /// `--part ssh`: prints its report; gives whether Fictionet passed.
@@ -355,26 +357,41 @@ fn main() -> ExitCode {
         ));
     }
     let dst_vm = vm("vm-dst", Second::None, args.linux_setup.clone());
-    let dst_ok = !part("dst") || run_dst(&args, kernels, dst_vm, &turns);
     let router_vm = vm("vm-router", Second::Card, None);
-    let router_ok = !part("router") || run_router(&args, router_vm);
-    let long_ok = !part("long") || run_long(&args);
-    let http_ok = !part("http") || run_http(&args);
-    let ssh_ok = !part("ssh") || run_ssh(&args);
-    if options
-        .parts
-        .iter()
-        .any(|p| !["dst", "long", "router", "http", "ssh"].contains(&p.as_str()))
-    {
+    let mut parts: Vec<(&str, Ran)> = Vec::new();
+    if part("dst") {
+        parts.push(("dst", run_dst(&args, kernels, dst_vm, &turns).into()));
+    }
+    if part("router") {
+        parts.push(("router", run_router(&args, router_vm)));
+    }
+    if part("long") {
+        parts.push(("long", run_long(&args).into()));
+    }
+    if part("http") {
+        parts.push(("http", run_http(&args).into()));
+    }
+    if part("ssh") {
+        parts.push(("ssh", run_ssh(&args).into()));
+    }
+    let has_scenarios = ["tcp", "probes", "send", "configs", "net"]
+        .into_iter()
+        .any(part);
+    if has_scenarios {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
-    let parts = [
-        ("dst", dst_ok),
-        ("router", router_ok),
-        ("long", long_ok),
-        ("http", http_ok),
-        ("ssh", ssh_ok),
-    ];
+    if has_scenarios && !args.sim && options.linux.is_none() {
+        parts.push(("scenarios", Ran::Not(NO_GUEST.into())));
+    }
+    let only = args.only.as_deref().unwrap_or_default();
+    let is_named = !cells.is_empty()
+        || part("router") && router::has_case(only)
+        || part("ssh") && ssh::CASES.contains(&only);
+    let only_flag = format!("--only {only}");
+    if args.only.is_some() && !is_named {
+        let why = format!("no case of {} has that name", options.parts.join(", "));
+        parts.push((&only_flag, Ran::Not(why)));
+    }
     let (line, is_passed) = suite::closing(&cells, &parts);
     println!("{line}");
     if is_passed {

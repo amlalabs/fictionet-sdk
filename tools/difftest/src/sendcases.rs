@@ -3405,6 +3405,8 @@ fn cell(
         violations,
         peer_violations,
         peer_failure: Vec::new(),
+        peer: None,
+        is_harness_failure: false,
         elapsed_ms: events.last().map_or(0, |e| e.time_us / 1000),
         trace: Vec::new(),
         states: String::new(),

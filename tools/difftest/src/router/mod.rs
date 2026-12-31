@@ -234,6 +234,12 @@ fn run_seeds(
     Ok(differences)
 }
 
+/// Whether a case has this name.
+#[must_use]
+pub fn has_case(name: &str) -> bool {
+    cases::all().iter().any(|(case, _)| *case == name)
+}
+
 /// Runs the cases, then the seeds; gives the report, and whether both routers
 /// sent the same everywhere.
 #[must_use]

@@ -579,6 +579,11 @@ pub struct Cell {
     /// Why the run failed through the peer, not the stack under test: a
     /// peer that stalled into a zero window (RFC 9293 MUST-36).
     pub peer_failure: Vec<String>,
+    /// The stack in this process at the other end. `None`: Linux in a guest,
+    /// or the harness itself, whose broken rules are the test.
+    pub peer: Option<Kind>,
+    /// Whether the harness failed, and the stack under test never ran.
+    pub is_harness_failure: bool,
     /// Scenario time taken.
     pub elapsed_ms: i64,
     /// The trace of the run, one line per frame, kept when it failed.
@@ -594,10 +599,26 @@ impl Cell {
         self.problems.is_empty() && self.violations.iter().all(|v| !v.must())
     }
 
-    /// Whether the run failed through the peer.
+    /// The MUST rules Fictionet broke as the peer.
+    fn broken_as_peer(&self) -> impl Iterator<Item = &Violation> {
+        let is_ours = self.peer == Some(Kind::Ours);
+        self.peer_violations
+            .iter()
+            .filter(move |v| is_ours && v.must())
+    }
+
+    /// Whether the run failed through the peer, or Fictionet was the peer
+    /// and broke a rule.
     #[must_use]
-    pub const fn peer_failed(&self) -> bool {
-        !self.peer_failure.is_empty()
+    pub fn peer_failed(&self) -> bool {
+        !self.peer_failure.is_empty() || self.broken_as_peer().next().is_some()
+    }
+
+    /// Whether Fictionet failed, at either end.
+    #[must_use]
+    pub fn fictionet_failed(&self) -> bool {
+        let is_tested = self.pairing.subject_is_ours() && !self.is_harness_failure;
+        is_tested && !self.passed() || self.peer == Some(Kind::Ours) && self.peer_failed()
     }
 }
 
@@ -770,6 +791,8 @@ pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &
         violations,
         peer_violations,
         peer_failure,
+        peer: (!pairing.linux()).then(|| pairing.peer()),
+        is_harness_failure: false,
         elapsed_ms: outcome.elapsed_us / 1000,
         states: format!(
             "{} (at the end: poll_at {:?} us, send queue {}, read and sent {:?})",
@@ -813,7 +836,8 @@ pub fn wanted<'a>(options: &Options, all: &'a [Scenario]) -> Vec<(usize, &'a Sce
 }
 
 /// Runs a scenario's rounds on one stack under test (one round unless it
-/// repeats); gives the first failing round's cell, or the last one.
+/// repeats); gives the first failing round's cell, or the last one, with the
+/// rules Fictionet broke as the peer in the rounds before.
 pub fn rounds(
     scenario: &Scenario,
     (index, seed): (usize, u64),
@@ -824,12 +848,14 @@ pub fn rounds(
 ) -> Cell {
     let total = scenario.repeat.max(1);
     let mut last = None;
+    let mut broken_before = Vec::new();
     for round in 0..total {
         let mut plan = scenario.plan_round(index, seed, round);
         plan.tick_us = options.tick_us;
         plan.one_frame_per_poll = options.one_frame_per_poll;
         let outcome = go(&plan, subject);
         let mut c = cell(scenario, pairing, &outcome, options);
+        c.peer_violations.append(&mut broken_before);
         if !c.passed() {
             if total > 1 {
                 c.problems.insert(
@@ -839,13 +865,15 @@ pub fn rounds(
             }
             return c;
         }
+        broken_before.extend(c.broken_as_peer().cloned());
         last = Some(c);
     }
     last.unwrap_or_else(|| boot_failure(pairing, "no round ran"))
 }
 
 /// Runs a scenario with `run` on each of `options.seeds` link seeds; gives
-/// the cell of the first seed that failed, with how many did.
+/// the cell of the first seed that failed, with how many did, and with the
+/// rules Fictionet broke as the peer on the others.
 pub fn over_seeds(options: &Options, run: impl FnMut(u64) -> Cell) -> Cell {
     let total = options.seeds.max(1);
     let mut cells: Vec<Cell> = (options.seed..options.seed + total).map(run).collect();
@@ -861,11 +889,16 @@ pub fn over_seeds(options: &Options, run: impl FnMut(u64) -> Cell) -> Cell {
             peer_failed += 1;
             c.peer_failure.insert(0, format!("link seed {seed}"));
         }
+        for v in &mut cells[at].peer_violations {
+            v.detail = format!("link seed {seed}: {}", v.detail);
+        }
         if rank(&cells[first]) < rank(&cells[at]) {
             first = at;
         }
     }
-    let mut c = cells.swap_remove(first);
+    let mut c = cells.remove(first);
+    let elsewhere = cells.iter().flat_map(Cell::broken_as_peer);
+    c.peer_violations.extend(elsewhere.cloned());
     if failed > 0 {
         c.problems
             .insert(0, format!("failed with {failed} of {total} link seeds"));
@@ -926,6 +959,8 @@ pub fn boot_failure(pairing: Pairing, error: &str) -> Cell {
         violations: Vec::new(),
         peer_violations: Vec::new(),
         peer_failure: Vec::new(),
+        peer: None,
+        is_harness_failure: true,
         elapsed_ms: 0,
         trace: Vec::new(),
         states: String::new(),
@@ -1164,8 +1199,11 @@ fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
             );
         }
     }
-    let (ours, others): (Vec<&Cell>, Vec<&Cell>) =
-        cells.iter().partition(|c| c.pairing.subject_is_ours());
+    let (ours, others): (Vec<&Cell>, Vec<&Cell>) = cells
+        .iter()
+        .filter(|c| !c.is_harness_failure)
+        .partition(|c| c.pairing.subject_is_ours());
+    let as_peer = others.iter().filter(|c| c.fictionet_failed()).count();
     let _ = writeln!(out, "\n{:.1} s", started.elapsed().as_secs_f64());
     for (who, runs) in [
         ("other stacks under test", others),
@@ -1174,24 +1212,67 @@ fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
         let failed = runs.iter().filter(|c| !c.passed()).count();
         let _ = writeln!(out, "{who}: {} runs, {failed} failed", runs.len());
     }
+    let _ = writeln!(out, "Fictionet as their peer: {as_peer} failed");
 }
 
-/// The last line of the command, and whether Fictionet passed: in `cells`,
-/// whatever other stacks did there, and in the parts that ran on their own,
-/// each with whether it passed.
-#[must_use]
-pub fn closing(cells: &[Cell], parts: &[(&str, bool)]) -> (String, bool) {
-    let has_failed = |c: &Cell| c.pairing.subject_is_ours() && !c.passed();
-    let mut failed = Vec::new();
-    if cells.iter().any(has_failed) {
-        failed.push("scenarios");
+/// How a part that runs on its own came out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ran {
+    /// Fictionet did everything right.
+    Passed,
+    /// It did not.
+    Failed,
+    /// Nothing was run, and why.
+    Not(String),
+}
+
+impl From<bool> for Ran {
+    fn from(is_passed: bool) -> Self {
+        if is_passed {
+            Self::Passed
+        } else {
+            Self::Failed
+        }
     }
-    failed.extend(parts.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name));
-    if failed.is_empty() {
+}
+
+/// The last line of the command, and whether everything asked for ran and
+/// Fictionet passed: in `cells`, whatever other stacks did there, and in the
+/// parts that ran on their own.
+#[must_use]
+pub fn closing(cells: &[Cell], parts: &[(&str, Ran)]) -> (String, bool) {
+    let mut failed = Vec::new();
+    if cells.iter().any(Cell::fictionet_failed) {
+        failed.push("scenarios".to_owned());
+    }
+    let mut not_run = Vec::new();
+    for (name, ran) in parts {
+        match ran {
+            Ran::Passed => {}
+            Ran::Failed => failed.push((*name).to_owned()),
+            Ran::Not(why) => not_run.push(format!("{name} ({why})")),
+        }
+    }
+    let mut no_guest: Vec<String> = Vec::new();
+    for c in cells.iter().filter(|c| c.is_harness_failure) {
+        let heading = c.pairing.heading().to_owned();
+        if !no_guest.contains(&heading) {
+            no_guest.push(heading);
+        }
+    }
+    let said: Vec<String> = [
+        ("Fictionet did not pass", failed),
+        ("the harness failed, no guest booted for", no_guest),
+        ("not run", not_run),
+    ]
+    .into_iter()
+    .filter(|(_, names)| !names.is_empty())
+    .map(|(what, names)| format!("{what}: {}", names.join(", ")))
+    .collect();
+    if said.is_empty() {
         return ("Fictionet passed".into(), true);
     }
-    let line = format!("Fictionet did not pass: {}", failed.join(", "));
-    (line, false)
+    (said.join("; "), false)
 }
 
 /// The table, then every failure and note with its details.

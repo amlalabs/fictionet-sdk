@@ -1306,6 +1306,8 @@ pub(crate) fn cell(
         violations: Vec::new(),
         peer_violations: Vec::new(),
         peer_failure: Vec::new(),
+        peer: None,
+        is_harness_failure: false,
         elapsed_ms: 0,
         trace: lines,
         states: String::new(),
