@@ -4,6 +4,7 @@
 mod accounts;
 mod actions;
 mod api;
+mod card;
 mod changes;
 mod common;
 mod communities;

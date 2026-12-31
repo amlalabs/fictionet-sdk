@@ -31,7 +31,7 @@ mod words;
 
 use time::OffsetDateTime;
 
-pub use markdown::item;
+pub use markdown::rules;
 use parts::{icon, media, user_path};
 use words::{date, escape, sentence};
 

@@ -430,8 +430,13 @@ details.options nav { right: 0; width: max-content; }
 .numbers dt { color: var(--strong); font-weight: 700; }
 .numbers dd { color: var(--weak); font-size: 12px; }
 .rules { padding: 0; color: var(--weak); list-style: none; counter-reset: rule; }
-.rules li { position: relative; padding: 10px 16px 10px 48px; counter-increment: rule; }
-.rules li::before { content: counter(rule); position: absolute; left: 20px; color: var(--weak); }
+.rules > li { counter-increment: rule; }
+.rules > li:not(:has(> details)), .rules summary { position: relative; padding: 10px 8px 10px 48px; }
+.rules > li:not(:has(> details))::before, .rules summary::before { content: counter(rule); position: absolute; top: 50%; left: 20px; translate: 0 -50%; }
+.rules summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rules summary:hover { background: var(--control); }
+.rules summary .icon { color: var(--strong); }
+.rules .text { margin: 0; padding: 0 16px 4px 48px; }
 .popular { margin-top: 8px; padding: 0; list-style: none; }
 .popular a { display: flex; align-items: center; gap: 12px; padding: 9px 0; color: var(--text); }
 .popular .badge { width: 32px; height: 32px; font-size: 16px; }

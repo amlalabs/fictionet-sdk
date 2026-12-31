@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::find::{Listing, Replies, Shown, Thing};
 use crate::form::Form;
-use crate::pages::{item, markdown};
+use crate::pages::{self, markdown};
 use crate::{
     Changes, Comment, Community, Content, DELETED, HOST, Id, Label, Message, Mistake, Permit, Post,
     Reddit, User, Voice, WikiMode, host,
@@ -566,16 +566,14 @@ pub fn settings(community: &Community) -> Value {
     })
 }
 
-/// The rules of `community`: the numbered lines of its description.
+/// The rules of `community`, which are in its description.
 pub fn rules(community: &Community) -> Value {
-    let rules = community.description.lines().filter_map(item);
-    let rules = rules
-        .filter(|(numbered, _)| *numbered)
-        .map(|(_, rule)| rule);
-    let rules = rules.enumerate().map(|(place, rule)| {
+    let (_, rules) = pages::rules(&community.description);
+    let rules = rules.iter().enumerate();
+    let rules = rules.map(|(place, (rule, longer))| {
         json!({
             "kind": "all",
-            "description": "",
+            "description": longer,
             "short_name": rule,
             "violation_reason": rule,
             "created_utc": seconds(community.created),

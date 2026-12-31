@@ -1,10 +1,11 @@
 //! What stands above and beside the posts of a community.
 
 use super::Page;
-use super::markdown::item;
+use super::markdown::rules;
 use super::parts::{form, icon, media, members, sheet};
 use super::words::{capital, compact, date, escape};
-use crate::{Community, CommunityKind, Id};
+use crate::{Community, CommunityKind, DELETED, Id};
+use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -52,28 +53,24 @@ impl Page<'_> {
         )
     }
 
-    /// What `community` is, beside its posts. The numbered lines of its
-    /// description are its rules.
+    /// What `community` is, beside its posts. A rule with a longer text opens
+    /// to show it.
     pub(super) fn community_card(&self, community: &Community) -> String {
         let name = &community.name;
-        let numbered = |line: &&str| item(line).is_some_and(|(numbered, _)| numbered);
-        let lines = community.description.lines();
-        let (rules, about): (Vec<_>, Vec<_>) = lines.partition(numbered);
-        let rules = rules.into_iter().filter_map(item).map(|(_, rule)| {
+        let (about, rules) = rules(&community.description);
+        let rules = rules.iter().map(|(rule, longer)| {
             let rule = self.marks(rule);
-            format!("<li>{rule}</li>")
+            if longer.is_empty() {
+                return format!("<li>{rule}</li>");
+            }
+            format!(
+                "<li><details><summary><span>{rule}</span>{}</summary>\
+                 <div class=\"text\">{}</div></details></li>",
+                icon("chevron"),
+                self.markdown(longer)
+            )
         });
         let rules: String = rules.collect();
-        let week = self.now.saturating_sub(7 * 24 * 3600);
-        let posts = self.site.posts.iter().filter(|post| {
-            let inside = post.community == *name;
-            inside && post.created > week
-        });
-        let comments = self.site.comments.iter().filter(|comment| {
-            let post = self.site.post(comment.post);
-            comment.created > week && post.is_some_and(|post| post.community == *name)
-        });
-        let contributions = posts.count() + comments.count();
         let rules = if rules.is_empty() {
             rules
         } else {
@@ -99,10 +96,7 @@ impl Page<'_> {
         format!(
             "<section class=\"card\"><h2><a href=\"/r/{name}/\">{}</a></h2><p>{}</p>\
              <div class=\"text\">{}</div><p class=\"fact\">{}Created {}</p>\
-             <p class=\"fact\">{}{}</p><dl class=\"numbers\">\
-             <div><dt>{}</dt><dd>Members</dd></div>\
-             <div><dt>{}</dt><dd>Weekly contributions</dd></div></dl>\
-             {}{wiki}{rules}<hr><h3>Moderators</h3>{}\
+             <p class=\"fact\">{}{}</p>{}{}{wiki}{rules}<hr><h3>Moderators</h3>{}\
              <a class=\"button\" href=\"/message/compose?to=r/{name}\">{}Message Mods</a></section>",
             escape(&community.title),
             escape(&community.public_description),
@@ -111,11 +105,35 @@ impl Page<'_> {
             date(community.created),
             icon(sign),
             capital(community.kind.name()),
-            compact(community.subscribers() as i64),
-            compact(contributions as i64),
+            self.numbers(community),
             self.own_flair(community),
             moderators.collect::<String>(),
             icon("inbox"),
+        )
+    }
+
+    /// How many visited `community` in the last seven days, and how many posts
+    /// and comments were written there.
+    fn numbers(&self, community: &Community) -> String {
+        let week = self.now.saturating_sub(7 * 24 * 3600);
+        let posts = self.site.posts.iter().filter(|post| {
+            let inside = post.community == community.name;
+            inside && post.created > week
+        });
+        let comments = self.site.comments.iter().filter(|comment| {
+            let post = self.site.post(comment.post);
+            comment.created > week && post.is_some_and(|post| post.community == community.name)
+        });
+        let authors = posts.map(|post| &post.author);
+        let authors = authors.chain(comments.map(|comment| &comment.author));
+        let authors: Vec<_> = authors.collect();
+        let writers: BTreeSet<_> = authors.iter().filter(|name| **name != DELETED).collect();
+        let visitors = community.weekly_visitors as usize + writers.len();
+        format!(
+            "<dl class=\"numbers\"><div><dt>{}</dt><dd>Weekly visitors</dd></div>\
+             <div><dt>{}</dt><dd>Weekly contributions</dd></div></dl>",
+            compact(visitors as i64),
+            compact(authors.len() as i64)
         )
     }
 

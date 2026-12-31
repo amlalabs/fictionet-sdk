@@ -80,6 +80,10 @@ pub struct Community {
     pub banner: Option<String>,
     /// Subscribers from before the start, who have no accounts here.
     pub earlier: u32,
+    /// How many visit it in a week who have no accounts here. Its page adds
+    /// the accounts that wrote in it in the last seven days. Who only reads is
+    /// not counted.
+    pub weekly_visitors: u32,
     /// The accounts that joined it.
     pub members: BTreeSet<String>,
     /// Who can see it and post in it.

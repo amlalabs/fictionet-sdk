@@ -1,7 +1,7 @@
 //! What moderators look at, and how others tell them.
 
 use super::Page;
-use super::markdown::item;
+use super::markdown::rules;
 use super::parts::{button, group, hidden, radio, sheet, tabs, tick};
 use super::wiki::modes;
 use super::words::{capital, counted, escape};
@@ -291,10 +291,8 @@ impl Page<'_> {
         let id: Id = id.parse().map_err(|_| missing())?;
         let post = self.site.post_of(id).ok_or_else(missing)?;
         let community = self.site.open_to(self.reader, &post.community)?;
-        let rules = community.description.lines().filter_map(item);
-        let rules = rules
-            .filter(|(numbered, _)| *numbered)
-            .map(|(_, rule)| rule);
+        let (_, rules) = rules(&community.description);
+        let rules = rules.into_iter().map(|(rule, _)| rule);
         let choices = rules.chain(RULES).map(|rule| {
             // A report has at most a hundred characters.
             let rule: String = rule.chars().take(100).collect();

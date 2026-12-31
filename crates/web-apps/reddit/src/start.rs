@@ -74,12 +74,16 @@ pub struct NewCommunity {
     /// One or two sentences for the list of communities.
     pub public_description: String,
     /// The text beside its posts, in Markdown. The page shows a numbered list
-    /// in it as the rules.
+    /// in it as the rules. The indented lines under a rule are its longer text.
     pub description: String,
     /// Its age.
     pub hours_ago: f64,
     /// How many subscribers it has. Its creator is one, and so are `members`.
     pub subscribers: u32,
+    /// How many visit it in a week who have no accounts here. Its page adds
+    /// the accounts that wrote in it in the last seven days. Who only reads is
+    /// not counted.
+    pub weekly_visitors: u32,
     /// The accounts that joined it, besides its creator.
     pub members: Vec<String>,
     /// The accounts that keep order in it, besides its creator. They may do
@@ -109,6 +113,7 @@ impl Default for NewCommunity {
             description: String::new(),
             hours_ago: 0.0,
             subscribers: 1,
+            weekly_visitors: 0,
             members: Vec::new(),
             moderators: Vec::new(),
             kind: CommunityKind::Public,
@@ -314,6 +319,7 @@ impl Reddit {
                 }
             }
             community.contributors.extend(contributors);
+            community.weekly_visitors = start.weekly_visitors;
             community.icon.clone_from(&start.icon);
             community.banner.clone_from(&start.banner);
             let earlier = (start.subscribers as usize).checked_sub(community.members.len());

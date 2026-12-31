@@ -655,6 +655,7 @@ impl Reddit {
             icon: None,
             banner: None,
             earlier: 0,
+            weekly_visitors: 0,
             members: BTreeSet::from([creator.to_owned()]),
             kind,
             moderators: vec![Moderator {

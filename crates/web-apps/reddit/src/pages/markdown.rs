@@ -27,7 +27,6 @@ impl Page<'_> {
         self.blocks(&text.lines().collect::<Vec<_>>(), 0)
     }
 
-    #[expect(clippy::too_many_lines, reason = "one arm for each kind of block")]
     fn blocks(&self, lines: &[&str], depth: usize) -> String {
         let mut html = String::new();
         let mut rest = lines;
@@ -66,14 +65,7 @@ impl Page<'_> {
                 html += "</blockquote>";
                 count
             } else if let Some((numbered, _)) = item(line).filter(|_| depth < NESTED) {
-                let mut count = run(&|line| {
-                    line.trim().is_empty()
-                        || line.starts_with(' ')
-                        || item(line).is_some_and(|(n, _)| n == numbered)
-                });
-                while rest[count - 1].trim().is_empty() {
-                    count -= 1;
-                }
+                let count = list(rest, numbered);
                 html += &self.items(&rest[..count], numbered, depth + 1);
                 count
             } else if let Some((level, text)) = heading(bare) {
@@ -104,21 +96,9 @@ impl Page<'_> {
         html
     }
 
-    /// The list that `lines` are. A line that starts no item belongs to the
-    /// item above it.
+    /// The list that `lines` are.
     fn items(&self, lines: &[&str], numbered: bool, depth: usize) -> String {
-        let indent = |line: &str| line.bytes().take_while(|&octet| octet == b' ').count();
-        let own = lines.first().map_or(0, |line| indent(line));
-        let inside = own + if numbered { 3 } else { 2 };
-        let mut items: Vec<Vec<&str>> = Vec::new();
-        for line in lines {
-            match (item(line).filter(|_| indent(line) <= own), items.last_mut()) {
-                (Some((_, text)), _) => items.push(vec![text]),
-                (None, Some(last)) => last.push(&line[indent(line).min(inside)..]),
-                (None, None) => {}
-            }
-        }
-        let items: String = items
+        let items: String = items(lines, numbered)
             .iter()
             .map(|lines| match lines[..] {
                 [line] => format!("<li>{}</li>", self.marks(line)),
@@ -376,6 +356,65 @@ fn is_rule(line: &str) -> bool {
         && marks.iter().all(|mark| *mark == marks[0])
 }
 
+/// How many of `lines` the list has that the first of them starts.
+fn list(lines: &[&str], numbered: bool) -> usize {
+    let inside = |line: &&&str| {
+        line.trim().is_empty()
+            || line.starts_with(' ')
+            || item(line).is_some_and(|(its, _)| its == numbered)
+    };
+    let count = lines.iter().take_while(inside).count();
+    let last = lines[..count]
+        .iter()
+        .rposition(|line| !line.trim().is_empty());
+    last.map_or(0, |last| last + 1)
+}
+
+/// The items of the list that `lines` are, each as its lines. A line that
+/// starts no item belongs to the item above it.
+fn items<'a>(lines: &[&'a str], numbered: bool) -> Vec<Vec<&'a str>> {
+    let indent = |line: &str| line.bytes().take_while(|&octet| octet == b' ').count();
+    let own = lines.first().map_or(0, |line| indent(line));
+    let inside = own + if numbered { 3 } else { 2 };
+    let mut items: Vec<Vec<&str>> = Vec::new();
+    for line in lines {
+        match (item(line).filter(|_| indent(line) <= own), items.last_mut()) {
+            (Some((_, text)), _) => items.push(vec![text]),
+            (None, Some(last)) => last.push(&line[indent(line).min(inside)..]),
+            (None, None) => {}
+        }
+    }
+    items
+}
+
+/// The rules in the `description` of a community, which are the items of its
+/// numbered lists: the first line of each, and the longer text under it, which
+/// may be empty. Before them the lines that are no rules.
+pub fn rules(description: &str) -> (Vec<&str>, Vec<(&str, String)>) {
+    let lines: Vec<_> = description.lines().collect();
+    let (mut about, mut rules) = (Vec::new(), Vec::new());
+    let mut rest = &lines[..];
+    while let [line, after @ ..] = rest {
+        let Some((numbered, _)) = item(line) else {
+            about.push(*line);
+            rest = after;
+            continue;
+        };
+        let (list, after) = rest.split_at(list(rest, numbered));
+        if numbered {
+            rules.extend(items(list, numbered).iter().map(|lines| {
+                let longer = lines[1..].join("\n");
+                let longer = longer.trim_end().trim_start_matches('\n');
+                (lines[0], longer.to_owned())
+            }));
+        } else {
+            about.extend(list);
+        }
+        rest = after;
+    }
+    (about, rules)
+}
+
 /// The level and the text of the heading that `line` is.
 fn heading(line: &str) -> Option<(&'static str, &str)> {
     let text = line.trim_start_matches('#');
@@ -386,7 +425,7 @@ fn heading(line: &str) -> Option<(&'static str, &str)> {
 }
 
 /// Whether the item of a list that `line` starts is numbered, and its text.
-pub fn item(line: &str) -> Option<(bool, &str)> {
+fn item(line: &str) -> Option<(bool, &str)> {
     let line = line.trim_start_matches(' ');
     if let Some(text) = line.strip_prefix(['-', '*', '+']) {
         return Some((false, text.strip_prefix(' ')?.trim()));
