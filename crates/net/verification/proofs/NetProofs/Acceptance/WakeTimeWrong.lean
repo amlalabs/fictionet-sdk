@@ -62,7 +62,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
   obtain ⟨mintedA, mintedB⟩ := pair.minted
   obtain ⟨s₃, s₄, told, queued, rowA, rowB, _, _, _, bindA, bindB, sent⟩ :=
-    bare_ip_loopback_told_send sources sizes ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent set
+    bare_ip_loopback_told_send sources ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent set
       pair 1#u16 2#u16 (by decide) (by decide) (by decide) one_ (by decide)
   have deferred : queued.udp.udp.deferred_at = core.num.U64.MAX := by rw [sent.udp]; exact sent.idle.udpDeferred
   obtain ⟨publicA, publicB⟩ := standard_owned_udp_pair_public_bind set pair (by decide) (by decide) (by decide)
@@ -77,7 +77,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) _ (by exact publicA)) <|
     .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) _ (by exact publicB)) <|
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by
-      exact set_ip_addrs_first gives sent.idle.generation ready.generation (sent.tells.sized _))) <|
+      exact set_ip_addrs_first gives sent.idle.generation ready.generation sent.tells)) <|
     .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ (by rw [StackEffect.udp_view_send_slice]; exact send)) <|
     .nil _, rowA, rowB, ready.now, deferred, sent.rows,
     UdpLayerTop.queue_busy sent.view⟩
@@ -88,11 +88,11 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
       BareIpLoopbackLowerIdle n.iface.core.stack ∧ n.iface.core.stack.link.owed_up_len = 0#usize ∧
       OwnedTcpIdle n.sockets.tcp.host ∧ n.sockets.udp.count = 0#usize ∧
       Stack.sync_link_due Lo.link.mem Lo.ip.mem n.iface.core.stack = ok n.iface.core.stack := by
-  obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, sizes, _, _, generation, up, later, six, _, _, lower, _, sync⟩ :=
+  obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, _, _, _, generation, up, later, six, _, _, lower, _, sync⟩ :=
     bare_ip_loopback_interface_configure StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
-  obtain ⟨told, _, ran, _, idle⟩ := set.set_ip_addrs configured source sizes generation up later six
+  obtain ⟨told, _, ran, _, idle⟩ := set.set_ip_addrs configured source generation up later six
   exact ⟨_, { iface := { core := next }, sockets := told }, ⟨[], none⟩, start,
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by exact ran)) (.nil _), lower, up, idle.tcpIdle, idle.udpCount, sync⟩
 

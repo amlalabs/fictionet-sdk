@@ -304,8 +304,8 @@ theorem Four.step {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
       exact ⟨answer4_names four.named answer, four.router⟩
   | inHost _ ev taken =>
     obtain ⟨start, _, move, rfl⟩ := step.inside
-    have routers : Routers4 (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c₀) taken))) := by
-      unfold owedInside; split <;> exact four.routers c₀
+    have routers : Routers4 (sizesInside ev st.q (insideHost (hostConfigTaking (st.hostConfig c₀) taken))) := by
+      unfold sizesInside; split <;> exact four.routers c₀
     have moved := taken_step (q := { start.state st.q with sent4 := [] }) routers four.named move.step
     exact ⟨moved.1, fun g listed => four.router g (moved.2 ▸ listed)⟩
 

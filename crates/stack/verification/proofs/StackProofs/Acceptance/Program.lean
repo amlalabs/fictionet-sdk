@@ -316,26 +316,12 @@ def abandonedOf : fictionet_interface_streams.tcp.TcpReport → Nat
   | .Abandoned octets => octets.val
   | _ => 0
 
-/-- The longest datagram of UDP, its header included, that goes to this address on a device with packets of `mtu` octets: what IP's
-header leaves of a packet and IP's length field can say (RFC 791 3.1, RFC 8200 3). None goes by IPv6 on a link under 1280
-octets (RFC 8200 5). -/
-def longestTo (mtu : Nat) : addresses.Address → Nat
-  | .V4 _ => min (mtu - 20) (65535 - 20)
-  | .V6 _ => if mtu < 1280 then 0 else min (mtu - 40) 65535
-
-/-- What a socket is told of a datagram to `remote` that UDP dropped before IP had it: what IP answers a SEND of it, as "The application
-interface to UDP MUST provide the full services of the IP/transport interface" (RFC 1122 4.1.4). A datagram too long is told with the
-length that goes (Linux: EMSGSIZE). A source that is no longer the host's is an "error in arguments" (RFC 791 3.3). -/
-def unsentError (mtu : Nat) (why : fictionet_interface_datagrams_with_ports.SendRefusal) (remote : addresses.Address) :
-    fictionet_interface_datagrams.SendRefusal :=
-  match why with
-  | .DoesNotFit => .TooLarge ⟨BitVec.ofNat 32 (longestTo mtu remote)⟩
-  | _ => .Arguments
-
 /-- The errors UDP handed up for the socket in `slot`: an ICMP error about a datagram it sent, or
-the refusal of one it queued, by IP or by UDP itself. A failed address lookup reads as the ICMPv6 message that says so
-(RFC 4861 7.2.2: "address unreachable", type 1 code 3). -/
-def errorsOn (mtu : Nat) (slot : Usize) (items : List UdpEv) : List sockets.udp.UdpError :=
+the refusal of one it queued, by IP or by UDP itself. UDP refuses only one whose source is not the host's (`Finishes`). The socket
+is told what IP answers a SEND of it, as "The application interface to UDP MUST provide the full services of the IP/transport
+interface" (RFC 1122 4.1.4): an "error in arguments" (RFC 791 3.3). A failed address lookup reads as the ICMPv6 message that says
+so (RFC 4861 7.2.2: "address unreachable", type 1 code 3). -/
+def errorsOn (slot : Usize) (items : List UdpEv) : List sockets.udp.UdpError :=
   items.filterMap fun
     | .up (.record report) | .up (.answer (.inl (.inr (.pulled (.Up report))))) => match report with
       | .Icmp row _ e => if row = slot then some (.Icmp e.message) else none
@@ -343,7 +329,7 @@ def errorsOn (mtu : Nat) (slot : Usize) (items : List UdpEv) : List sockets.udp.
         if row = slot then some (match why with
           | .AddressUnreachable6 => .Icmp { kind := 1#u8, code := 3#u8, rest := Std.Array.repeat 4#usize 0#u8 }
           | why => .Refused why) else none
-      | .Unsent row why remote => if row = slot then some (.Refused (unsentError mtu why remote)) else none
+      | .Unsent row _ _ => if row = slot then some (.Refused .Arguments) else none
       | _ => none
     | _ => none
 
@@ -477,7 +463,7 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
       fun _ => g.icmp h
     abandoned := fun h => g.abandoned h +
       ((g.nm h).elim 0 fun nm => ((reportsOn nm more.tcpEvents).map abandonedOf).sum)
-    udpError := fun h => ((g.port h).bind fun at_ => (errorsOn s.mtu.val at_.1 (passedIn more.udpLog)).getLast?).orElse
+    udpError := fun h => ((g.port h).bind fun at_ => (errorsOn at_.1 (passedIn more.udpLog)).getLast?).orElse
       fun _ => g.udpError h
     limit := match step.call with
       | .receiveLimit limit => limit

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.DatagramSizes
 import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
@@ -18,6 +19,8 @@ link, IP, UDP and TCP that start empty and for which, after every call:
   layer handed the next is what the next one took (`Crossed`); no layer left a packet alone that its
   rules make it take (`LeftOnly`); every ICMP, IGMP and MLD message is owed for an event on record
   (`ControlRun`), and the answers to plain Echo Requests and to packets that nobody takes are read from the frames too (`MessagesAnswered`);
+* a UDP datagram that goes is one packet, which its destination takes (`InOnePiece`), and of each that IP refused as too long the
+  socket is told the length that would have gone (`EachTold`);
 * a packet that the host sends to an address of its own crosses no link: it arrives at once, as it was sent, and neither the frames
   nor Link's record have it (`Crossed.inside`; RFC 1122 3.2.1.3). Only a bare IP device that is a loopback carries it;
 * no connection and no listener ends because a resource manager asked for it: this host has none
@@ -210,6 +213,9 @@ structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
     ended (proj (entries log)) = true ∧ pastListen log = false ∧ userEnded log = false
   /-- UDP takes every packet. -/
   udpLeft : ∀ b, .offered b ∉ (ordinaryIn r.udpLog)
+  /-- A datagram that goes is one packet, which its destination takes, and of one that IP refused as too long the socket is told
+  what would have gone. -/
+  udpSizes : InOnePiece s r ∧ EachTold s r
   /-- No SYN of a connection passes a reset that was owed for its pair when it opened and may go by the same next hop. -/
   resetsFirst : ResetsFirst o s r
 
@@ -693,7 +699,6 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
       s.udpStart.addrs ∧ s.udpStart.addrs.any_ip = false ∧ s.udpStart.s6 = start.udpHost.source6 ∧
     s.udpStart.s4 = (if start.udpHost.source4 ≠ 0#u32 then start.udpHost.source4
       else (s.udpStart.addrs.v4.val.find? (· ≠ 0#u32)).getD 0#u32)
-  udpSizes : s.udpStart.z4 = start.udpHost.size4_max ∧ s.udpStart.z6 = start.udpHost.size6_max
   /-- Whether a socket may send from 0.0.0.0 while the host has no address, as DHCP does. -/
   udpBootstrap : p.udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok s.udpStart.boot
   udpAtOpen : p.udp.AT_OPEN = ok s.udpAtOpen

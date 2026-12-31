@@ -71,8 +71,7 @@ structure SocketsTold (before after : p.Sockets) : Prop where
     udp := { before.udp with
       udp := { before.udp.udp with
         rows := after.udp.udp.rows, source4 := after.udp.udp.source4, source6 := after.udp.udp.source6
-        addresses := after.udp.udp.addresses, size4_max := after.udp.udp.size4_max
-        size6_max := after.udp.udp.size6_max, deferred_at := after.udp.udp.deferred_at } } }
+        addresses := after.udp.udp.addresses, deferred_at := after.udp.udp.deferred_at } } }
   tcpRows : EachHeld p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst TcpTold
     before.tcp.host.rows after.tcp.host.rows
   udpRows : EachHeld p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst

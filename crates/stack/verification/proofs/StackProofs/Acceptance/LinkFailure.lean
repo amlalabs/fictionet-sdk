@@ -297,8 +297,8 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
       refine .timed after ?_ ?_ <;> aesop (add safe apply AddsTold.same)
   case up u selected =>
     simp only [_root_.Link.Calls.Step] at step
-    obtain ⟨pre, post, is, step⟩ := step
-    have popped : AddsTold q.arp.clock q.nd.owedUp (pre ++ post) := ⟨fun x mem => .inl (by rw [is]; simp at mem ⊢; tauto)⟩
+    obtain ⟨post, is, step⟩ := step
+    have popped : AddsTold q.arp.clock q.nd.owedUp post := ⟨fun x mem => .inl (is ▸ .tail _ mem)⟩
     split at step
     · obtain ⟨-, rfl⟩ := step
       refine .still rfl ?_
@@ -366,7 +366,7 @@ theorem early_no_failure {c : Config} {log : List LinkEvent} (allowed : (linkFor
         cases e
         case up u selected =>
           obtain rfl := List.mem_singleton.mp tells
-          obtain ⟨_, _, is, -⟩ := step
+          obtain ⟨_, is, -⟩ := step
           obtain ⟨clock, owes⟩ := link_owes before
           intro four
           have := (owes _ (by rw [is]; simp)).unreachable hop silent rfl four
@@ -399,7 +399,7 @@ theorem link_hands_no_failure {c : Config} {log : List LinkEvent} (allowed : (li
         cases e
         case up u selected =>
           obtain rfl := List.mem_singleton.mp tells
-          obtain ⟨_, _, is, -⟩ := step
+          obtain ⟨_, is, -⟩ := step
           exact ((link_owes before).2 _ (by rw [is]; simp)).failure f rfl
         case station e =>
           cases e

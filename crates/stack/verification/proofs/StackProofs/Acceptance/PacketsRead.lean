@@ -104,8 +104,8 @@ private theorem ipv4_up {s : Settings} {log : List LinkEvent} {events : List Lin
       exact ⟨frame, crossed, fun _ => by rw [plain.fits.mp bare]; exact List.map_injective_iff.mpr ofWire_injective whole⟩
     | up _ _ =>
       cases List.mem_singleton.mp made
-      obtain ⟨_, _, owed, _⟩ := step
-      exact absurd rfl (no_ip_owed reached _ (owed ▸ List.mem_append_right _ List.mem_cons_self) _)
+      obtain ⟨_, owed, _⟩ := step
+      exact absurd rfl (no_ip_owed reached _ (owed ▸ List.mem_cons_self) _)
     | _ => first | (cases made; done) | cases List.mem_singleton.mp made
   | _ => cases made
 

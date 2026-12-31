@@ -182,8 +182,8 @@ structure OnSettings {p : PublicProfile} {M : Type} {acquire : Bool} (b : Builde
   ipv4Ids : start.ipv4Ids = ⟨b.secrets.ipv4_identifications⟩
   isnKey : start.tcpKey = b.secrets.tcp_sequence_numbers
   cookieKey : start.cookieKey = b.cookie_key.map (·.seed)
-  /-- A new network has no address, and no room for a datagram before it has one. -/
-  udpHost : start.udpHost = ⟨0#u32, 0#u128, 0#usize, 0#usize, b.secrets.udp_ports⟩
+  /-- A new network has no address. -/
+  udpHost : start.udpHost = ⟨0#u32, 0#u128, b.secrets.udp_ports⟩
   id : start.id = 0#u32
   linkArenas : start.linkArenas = link
   ipArenas : start.ipArenas = ip

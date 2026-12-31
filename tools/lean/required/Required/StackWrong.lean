@@ -16,6 +16,7 @@ import StackProofs.Acceptance.SendsWhatFits
 import StackProofs.Acceptance.WrongBackOff
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
+import StackProofs.Acceptance.WrongDatagramSizes
 import StackProofs.Acceptance.WrongCrossed
 import StackProofs.Acceptance.WrongFirstHop
 import StackProofs.Acceptance.WrongSendRefused
@@ -30,6 +31,7 @@ import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongGateway
 import StackProofs.Acceptance.WrongHiddenOpen
 import StackProofs.Acceptance.WrongInside
+import StackProofs.Acceptance.WrongInsideSize
 import StackProofs.Top.Accept.RestOnLink
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
@@ -123,6 +125,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.other_datagram_unsent_refuted
   StackAccept.other_unsent_error_refuted
   StackAccept.silent_unsent_refuted
+  StackAccept.other_reason_refuted
   StackAccept.link_hands_no_failure
   StackAccept.ip_gets_no_advice
   StackAccept.jumbo_fragment_dropped_refuted
@@ -195,6 +198,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.silent_refuted
   StackAccept.early_refusal_refuted
   StackAccept.large_refusal_refuted
+  StackAccept.inside_refusal_refuted
   StackAccept.kept_refuted
   StackAccept.waits_for_hop
   StackAccept.far_source_refuted
@@ -206,6 +210,14 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.WrongInside.twice_refused
   StackAccept.WrongInside.other_reassembly_refused
   StackAccept.WrongInside.on_link_refused
+  StackAccept.WrongInside.link_sized_refuted
+  StackAccept.WrongSizes.udp_lets_it_go
+  StackAccept.WrongSizes.in_parts_refuted
+  StackAccept.WrongSizes.too_long_refuted
+  StackAccept.WrongSizes.silent_refuted
+  StackAccept.WrongSizes.made_up_refuted
+  StackAccept.WrongSizes.other_length_refuted
+  StackAccept.WrongSizes.whole_mtu_refuted
   StackAccept.WrongInside.rest_follows_on_link
   StackGlue.Poll.PublicReached.rest_follows_on_link
   StackAccept.router_wrong

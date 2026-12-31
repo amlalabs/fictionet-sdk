@@ -104,11 +104,11 @@ def passedIn (log : List UdpItem) : List UdpEv :=
     | .ordinary item | .apart item => some item
     | .accepted _ => none
 
-/-- How a datagram ended: it left as these octets, IP or Link refused it, or UDP did. -/
+/-- How a datagram ended: it left as these octets, IP or Link refused it, or UDP did, for its source. -/
 inductive Outcome where
   | sent (wire : List U8)
   | reported (why : fictionet_interface_datagrams.SendRefusal)
-  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+  | refused
 
 def bytes (octets : List U8) : List UInt8 := octets.map fun b => ⟨b.bv⟩
 
@@ -136,10 +136,11 @@ inductive Finishes (d : Datagram) : Outcome → UdpEv → Prop where
       (is : report = .IpResult (some d.slot) (.Refused why)) (item : UdpEv)
       (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.pulled (.Up report)))))) :
       Finishes d (.reported why) item
-  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) {report : Ab}
-      (is : report = .Unsent d.slot why d.to_.remote.address) (item : UdpEv)
+  /-- UDP drops a datagram for its source alone: "When a host sends a UDP datagram, the source address MUST be (one of) the IP
+  address(es) of the host" (RFC 1122 4.1.3.6). One that is too long goes to IP, which knows what its destination takes. -/
+  | refused {report : Ab} (is : report = .Unsent d.slot .SourceNotLocal d.to_.remote.address) (item : UdpEv)
       (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.pulled (.Up report)))))) :
-      Finishes d (.refused why) item
+      Finishes d .refused item
 
 /-- The item ends a datagram. -/
 def ends : UdpEv → Bool

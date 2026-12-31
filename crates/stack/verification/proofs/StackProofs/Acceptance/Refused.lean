@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.ControlOwed
 import StackProofs.Acceptance.Program
+import StackProofs.Acceptance.Takes
 import StackProofs.Acceptance.TcpMisfit
 import StackProofs.Acceptance.TcpTableMemory
 
@@ -361,15 +362,13 @@ inductive BindRefused (h : sockets.UdpHandle) (at_ : sockets.ListenEndpoint) : s
 /-- The octets of UDP's header and IP's. -/
 def headers (v6 : Bool) : Nat := if v6 then 48 else 28
 
-/-- The path takes no datagram of this length whole. What the host learned of an IPv4 path is in a cache of its own (`MaxSizesWithPmtu4`).
-An IPv6 path takes no more than the link does now, which a router may have lowered since: the path MTU is "the minimum link MTU of all
-the links in a path" (RFC 8201 2). -/
+/-- A datagram of `len` octets is longer than any that the host in `st` receives. -/
+def MoreThanReceived (v6 : Bool) (len : Nat) (st : IpEvolvedState) : Prop := hostTakes s.ip st v6 < headers v6 + len
+
+/-- The path takes no datagram of this length whole. -/
 def PathTakesLess (from_ to_ : addresses.Address) (len : Nat) : Prop :=
   ∃ st, Machines.Rfc.Runs (ipStart s) (IpNativeRoutedStep s.ip) r.ipLog st ∧
-    let path : Host.PathKey := ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_, RfcFormIpReading.ipAddrOf to_, 0⟩
-    let host := st.q.cfg6 (st.hostConfig s.ip)
-    let limit := st.q.paths.sendLimit host path
-    (if isV6 to_ then min host.mtu6 limit else st.q.pmtu4.limit limit (Host.addr4 path.destination)) < headers (isV6 to_) + len
+    pathTakes s.ip st ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_, RfcFormIpReading.ipAddrOf to_, 0⟩ < headers (isV6 to_) + len
 
 /-- `now`: the time of the call, in milliseconds. -/
 inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp.UdpTo) :
@@ -394,10 +393,17 @@ inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ :
       (chosen : g.asksSource h to_ = some source ∨
         g.asksSource h to_ = none ∧ SourceFor s r addressing to_.remote.address (some source))
       (none_ : IpNow s r fun st => ¬ HasWay s now source to_.remote.address st) : DatagramRefused now h len to_ .Unaddressable
-  | large (more : s.mtu.val < headers (isV6 to_.remote.address) + len ∨ 65535 < headers (isV6 to_.remote.address) + len) :
+  /-- It goes on the link, which takes less. -/
+  | large (leaves : ¬ StaysHere s r now (RfcFormIpReading.ipAddrOf to_.remote.address))
+      (more : s.mtu.val < headers (isV6 to_.remote.address) + len ∨ 65535 < headers (isV6 to_.remote.address) + len) :
       DatagramRefused now h len to_ .TooLarge
-  /-- The datagram may not be fragmented and the path is known to take less (RFC 1191 6.1). -/
-  | whole (asked : (g.udpOptions h).df_mode = .Do) (from_ : addresses.Address)
+  /-- It is for the host itself, which receives less. -/
+  | toItself (stays : StaysHere s r now (RfcFormIpReading.ipAddrOf to_.remote.address))
+      (more : IpNow s r (MoreThanReceived s (isV6 to_.remote.address) len) ∨ 65535 < headers (isV6 to_.remote.address) + len) :
+      DatagramRefused now h len to_ .TooLarge
+  /-- The datagram may not be fragmented, goes on the link, and the path is known to take less (RFC 1191 6.1). -/
+  | whole (asked : (g.udpOptions h).df_mode = .Do) (leaves : ¬ StaysHere s r now (RfcFormIpReading.ipAddrOf to_.remote.address))
+      (from_ : addresses.Address)
       (less : PathTakesLess s r from_ to_.remote.address len) : DatagramRefused now h len to_ .TooLarge
   /-- The socket's own queue holds as many datagrams as it can, or no run of octets as long as this one is free:
   one is, when twice as many are. -/

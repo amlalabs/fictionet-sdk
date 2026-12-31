@@ -87,7 +87,7 @@ theorem Crossed.asked (crossed : Crossed o s r) {req : FictionetSpec.Ip.Host.Sen
     refine ⟨d, List.mem_of_getElem? at_, ?_⟩
     cases finishes with
     | sent asks => exact congrArg ipAddrOf asks.destination
-    | reported _ _ _ here | refused _ _ _ here => rcases here with is | is <;> cases is
+    | reported _ _ _ here | refused _ _ here => rcases here with is | is <;> cases is
   | refusal why =>
     rcases why with (⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩) | _ <;> cases is
   | call q => cases q <;> cases is
