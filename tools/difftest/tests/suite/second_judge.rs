@@ -331,7 +331,7 @@ fn scripted<F: planted::Fault + 'static>(
         let segment = wire::Segment {
             sport: PORTS.0,
             dport: PORTS.1,
-            ack: their_next,
+            ack: their_next + segment.ack,
             window: 65535,
             ..segment
         };
@@ -422,6 +422,38 @@ fn a_pace_without_its_ack_is_refused() {
     assert_eq!(said.ran, Ran::Failed, "{}", said.text);
     let why = "no ACK for a segment with an old timestamp";
     assert!(said.text.contains(why), "{}", said.text);
+}
+
+/// Each segment draws an ACK by RFC 9293 3.10.7.4, and the stack sends none.
+#[test]
+fn a_missing_ack_is_refused() {
+    let old = segment(1, flag::ACK, 10);
+    let mut unsent = segment(11, flag::ACK, 0);
+    unsent.ack = 100_000;
+    let mut passed = Vec::new();
+    for (what, last) in [
+        ("text that came before", old),
+        ("empty, before the window", segment(0, flag::ACK, 0)),
+        ("text past the window", segment(500_000, flag::ACK, 10)),
+        ("an ACK for what was not sent", unsent),
+    ] {
+        let segments = || {
+            vec![
+                segment(0, flag::SYN, 0),
+                segment(1, flag::ACK, 0),
+                last.clone(),
+                last.clone(),
+            ]
+        };
+        let tcp = subject_host(1).tcp;
+        let said = scripted("missing-ack", Sound, tcp, 20, segments());
+        assert_eq!(said.ran, Ran::Passed, "{what}: {}", said.text);
+        let said = scripted("missing-ack", Mute, tcp, 20, segments());
+        if said.ran == Ran::Passed {
+            passed.push(what);
+        }
+    }
+    assert!(passed.is_empty(), "passed without an ACK: {passed:?}");
 }
 
 /// A run of the difftest.
