@@ -64,22 +64,21 @@ fn reply<M: Memory>(server: &mut Server<M>) -> (usize, bool) {
 }
 
 #[test]
-fn a_reply_over_udp_is_as_long_as_the_settings_allow() {
-    let make = |payload, most| {
+fn a_reply_over_udp_is_as_long_as_udp_reply_bytes_allows() {
+    let make = |most| {
         let mut server = Server::builder(LIMITS)
-            .udp_payload_bytes(payload)
+            // The queries that the server takes: they bound no reply.
+            .udp_payload_bytes(512)
             .udp_reply_bytes(most)
             .build()
             .unwrap();
         fill(&mut server, 50);
         reply(&mut server)
     };
-    let (whole, cut) = make(4096, 4096);
+    let (whole, cut) = make(4096);
     assert!(whole > 800 && !cut);
-    for (payload, most) in [(512, 4096), (4096, 512)] {
-        let (length, cut) = make(payload, most);
-        assert!(length <= 512 && cut);
-    }
+    let (length, cut) = make(512);
+    assert!(length <= 512 && cut);
 }
 
 #[test]

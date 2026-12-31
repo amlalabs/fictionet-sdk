@@ -1500,6 +1500,42 @@ fn a_query_with_opt_gets_a_reply_with_a_large_wildcard_rrsig() {
     }
 }
 
+/// Loads an answer of about 2,000 octets, and gives a query for it from a
+/// client that takes `payload` octets over UDP.
+fn about_2000_octets(s: &mut Server<Owned>, payload: Option<u16>) -> Vec<u8> {
+    let z = example(s);
+    let big = name("big.example.");
+    // 24 TXT records of 61 octets of RDATA.
+    for i in 0..24u8 {
+        let mut text = vec![60u8];
+        text.extend(std::iter::repeat_n(b'a' + i, 60));
+        s.add_record(z, &rec(&big, TXT, 60, &text)).unwrap();
+    }
+    query(3, "big.example.", TXT, payload)
+}
+
+/// `udp_reply_bytes` alone allows longer replies. The client's own size
+/// still counts (RFC 6891 section 6.2.3), and without an OPT record it is
+/// 512 (RFC 1035 section 4.2.1).
+#[test]
+fn udp_reply_bytes_allows_a_reply_of_2000_octets() {
+    for (payload, most) in [(Some(4096), 4096), (Some(1500), 1500), (None, 512)] {
+        let mut s = Server::builder(LIMITS)
+            .udp_reply_bytes(4096)
+            .build()
+            .unwrap();
+        let q = about_2000_octets(&mut s, payload);
+        let mut out = vec![0; 65535];
+        let Outcome::Reply { length } = s.answer(Transport::Udp, &q, &mut out, Ask::Never) else {
+            panic!("no reply");
+        };
+        assert!(length <= most, "{length} octets for {payload:?}");
+        let whole = length > 1900;
+        assert_eq!(whole, most == 4096, "{length} octets for {payload:?}");
+        assert_eq!(decode(&out[..length]).tc(), !whole);
+    }
+}
+
 /// The server keeps no DNS cookies (RFC 7873), so every UDP query comes
 /// from a client without a valid one, and its reply is at most 1,232
 /// octets (BIND's and Unbound's `max-udp-size`, the DNS Flag Day 2020
@@ -1512,15 +1548,7 @@ fn udp_replies_without_a_cookie_are_at_most_1232_octets() {
         .udp_payload_bytes(4096)
         .build()
         .unwrap();
-    let z = example(&mut s);
-    let big = name("big.example.");
-    // 24 TXT records of 61 octets of RDATA: about 2,000 octets in all.
-    for i in 0..24u8 {
-        let mut text = vec![60u8];
-        text.extend(std::iter::repeat_n(b'a' + i, 60));
-        s.add_record(z, &rec(&big, TXT, 60, &text)).unwrap();
-    }
-    let q = query(3, "big.example.", TXT, Some(4096));
+    let q = about_2000_octets(&mut s, Some(4096));
     let mut out = vec![0; 65535];
     let Outcome::Reply { length } = s.answer(Transport::Udp, &q, &mut out, Ask::Never) else {
         panic!("no reply");

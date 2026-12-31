@@ -10,7 +10,7 @@ use fictionet_engine_dns::responder::{
 };
 use fictionet_engine_dns::{Class, Data, Name, Record, RecordType, Soa};
 
-fn server_with(reply_records: usize, payload: u16) -> Server<Owned> {
+fn server_with(reply_records: usize, udp_reply_bytes: u16) -> Server<Owned> {
     Server::builder(Limits {
         zones: 8,
         records: 512,
@@ -18,7 +18,7 @@ fn server_with(reply_records: usize, payload: u16) -> Server<Owned> {
         octets: 65536,
         reply_records,
     })
-    .udp_payload_bytes(payload)
+    .udp_reply_bytes(udp_reply_bytes)
     .build()
     .unwrap()
 }
