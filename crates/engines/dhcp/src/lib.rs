@@ -68,7 +68,7 @@ use server::Span;
 
 pub use builder::{BuildError, Builder, Layout, Limits, Table};
 pub use owned::Owned;
-pub use values::{configuration_code, valid};
+use values::configuration_code;
 
 /// The broadcast address of `address`'s subnet under `mask` (RFC 1122
 /// section 3.3.6). A subnet of one or two addresses has none of its own:

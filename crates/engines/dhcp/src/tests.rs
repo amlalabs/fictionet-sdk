@@ -1,6 +1,7 @@
 //! Properties of the client: what each spec transition requires of its
 //! outputs and state, checked on whole exchanges and on random schedules.
 
+use super::values::valid;
 use super::*;
 use core::time;
 use std::rc::Rc;
