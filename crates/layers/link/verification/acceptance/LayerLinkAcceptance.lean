@@ -252,7 +252,7 @@ theorem wake_rejects_always_now :
     obtain ⟨_, start, meets⟩ := claim Unit memory.Config.DEFAULT ownedArenas .Ethernet defaultMac defaultSources MTU _ made
     rw [← LinkMemory.owned_is_translated] at meets
     exact deaf_call_refused (m := .owned) start meets)
-  (pin := 15390494301744210367)
+  (pin := 12947061862132793836)
 
 #print axioms owned_link_starts
 #print axioms LinkLayerTop.owned_link_meets_rfc
