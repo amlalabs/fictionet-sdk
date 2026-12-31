@@ -1,4 +1,4 @@
-import IpLayer.Top.Runs.TakenStep
+import IpLayer.Top.Runs.InsideHost
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
 import StackProofs.Top.Glue.PollNativeUnifiedIpCrossed
@@ -11,18 +11,6 @@ open Machines Machines.Calls IpLayerTop
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- A step inside the host that makes no ICMPv6 error is a step of the RFC host. -/
-private theorem _root_.IpLayerTop.InsideMove.host {c : Config} {st : IpEvolvedState} {now : Nat} {ev : Whole.Ev}
-    {taken : TakenAddress} {start : InsideStart} {q : Whole.State} (move : InsideMove c st now ev taken start q)
-    (plain : sendsError6 ev = false) :
-    let hosts := Whole.Hosts.fixed (sizesInside ev st.q (insideHost (hostConfigTaking (st.hostConfig c) taken)))
-    Whole.HostStepAnyIds4 hosts IpLayerHost.ipChoices { start.state st.q with six := (start.state st.q).six.onlyHeld } ev
-      { q with sent4 := (start.state st.q).sent4 ++ q.sent4, six := (start.state st.q).six.onlyHeld } := by
-  have ordinary : ¬ ev.Reconfig := by
-    have about := move.about
-    cases ev <;> first | exact id | exact False.elim (about.elim (absurd rfl) (absurd rfl))
-  exact (Whole.StepAnyIds4.of_empty (takenStep_plain plain move.step)).hostFixed ordinary
 
 private theorem routed_step_reasm_entry
     {c : Config}
@@ -43,11 +31,14 @@ private theorem routed_step_reasm_entry
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
       exact fun _ held => Or.inl (List.mem_filter.mp held).1
   | inHost now ev taken =>
-    obtain ⟨start, q, move, rfl⟩ := step.inside
     cases error : sendsError6 ev with
-    | true => exact fun _ held => .inl (takenStep_error_reasm error move.step _ held)
+    | true =>
+      obtain ⟨_, _, move, rfl⟩ := step.inside
+      exact fun _ held => .inl (takenStep_error_reasm error move.step _ held)
     | false =>
-      have entries := hostStep_reasm_entry (move.host error)
+      obtain ⟨_, _, _, host, before, after⟩ := step.host_reassembly error
+      have entries := hostStep_reasm_entry host
+      rw [before, after] at entries
       exact entries
 
 /-- A reassembly of IPv6 fragments is there after the record has taken an IPv6 packet. -/
@@ -80,12 +71,13 @@ private theorem routed_step_v6_transport_origin
   cases ev with
   | evolved e => exact ipEvolvedStep_v6_transport_origin step.1 source made
   | inHost now ev taken =>
-    obtain ⟨start, q, move, rfl⟩ := step.inside
     cases error : sendsError6 ev with
     | true => cases ev <;> first | (cases error; done) | cases made
     | false =>
-      have origin := hostStep_v6_transport_origin (move.host error) (pr' := pr) source
-      exact origin made
+      obtain ⟨_, _, _, host, before, _⟩ := step.host_reassembly error
+      have origin := hostStep_v6_transport_origin host (pr' := pr) source made
+      rw [before] at origin
+      exact origin
   | _ => cases made
 
 private theorem routed_runs_v6_transport_origin
@@ -157,13 +149,14 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
     | _ => cases whole
   | inHost now e taken =>
     cases whole
-    obtain ⟨start, q, move, rfl⟩ := step.inside
     cases error : sendsError6 ev with
     | false =>
-      obtain ⟨_, hs, -⟩ := move.host error
-      have origin := hostStep_six_origin hs six
+      obtain ⟨_, _, _, ⟨_, host, _⟩, before, _⟩ := step.host_reassembly error
+      have origin := hostStep_six_origin host six
+      rw [before] at origin
       exact origin
     | true =>
+      obtain ⟨_, _, move, rfl⟩ := step.inside
       cases ev with
       | reject6 => exact .inl ⟨_, _, rfl⟩
       | completeReasmReject6 =>
