@@ -366,7 +366,7 @@ TcpLayer.Inv.TopInv.ResendKept 15922555729902451272
 TcpLayer.Inv.TopInv.RowCongestionHistory 15977463814332810529
 TcpLayer.Inv.TopInv.RowDefs.ActiveRow 9871418645160938285
 TcpLayer.Inv.TopInv.RowDefs.ClosedRow 9627417465813256917
-TcpLayer.Inv.TopInv.RowDefs.ColdMask 8225299308823019580
+TcpLayer.Inv.TopInv.RowDefs.ColdMask 1417701219709798938
 TcpLayer.Inv.TopInv.RowDefs.DeferredFirst 17168139382650568873
 TcpLayer.Inv.TopInv.RowDefs.EcnEcho 13991336033045223395
 TcpLayer.Inv.TopInv.RowDefs.EdgeSync 9823320253215733012
