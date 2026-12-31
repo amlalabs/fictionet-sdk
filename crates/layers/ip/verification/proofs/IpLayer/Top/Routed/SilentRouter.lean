@@ -22,47 +22,40 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
   {rows4 : List routes.Route4} {rows6 : List routes.Route6} {now : U64}
-  {notice : fictionet_interface_packets.AddressUnreachable (Slice U8)}
+  {hop : fictionet_core.addresses.Address} {silent : Bool}
   {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- Unless a router was silent, neither the clock nor the choice of a default route changes. -/
-theorem HostGaveUp.answered (gave : HostGaveUp mem rows4 rows6 now notice before after)
-    (heard : IpEffect.isNoAnswer notice.reason = false) :
+theorem HostGaveUp.answered (gave : HostGaveUp mem rows4 rows6 now hop silent before after) (heard : silent = false) :
     after.now = before.now ∧ after.default4 = before.default4 ∧ after.default6 = before.default6 := by
-  obtain ⟨_, same⟩ := gave
-  rw [heard] at same
-  cases same
+  subst heard
+  obtain ⟨_, rfl⟩ := gave
   exact ⟨rfl, rfl, rfl⟩
 
 /-- When a router was silent, the default route through it is passed over at the time of the notice. -/
-theorem HostGaveUp.passed (gave : HostGaveUp mem rows4 rows6 now notice before after)
-    (silent : IpEffect.isNoAnswer notice.reason = true) :
+theorem HostGaveUp.passed (gave : HostGaveUp mem rows4 rows6 now hop silent before after) (heard : silent = true) :
     after.now.val = max (callNow now).val before.now.val ∧
       after.default4.val = passedDefault (liveDefault4 after.now.val)
-        (fun row => decide (natBytes 4 row.gateway.val = addrOf notice.next_hop)) before.default4.val rows4 ∧
+        (fun row => decide (natBytes 4 row.gateway.val = addrOf hop)) before.default4.val rows4 ∧
       after.default6.val = passedDefault (liveDefault6 after.now.val)
-        (fun row => decide (natBytes 16 row.gateway.val = addrOf notice.next_hop)) before.default6.val rows6 := by
-  obtain ⟨_, moved⟩ := gave
-  rw [silent, ite_eq_left rfl] at moved
-  obtain ⟨timed, clock, passed⟩ := moved
+        (fun row => decide (natBytes 16 row.gateway.val = addrOf hop)) before.default6.val rows6 := by
+  subst heard
+  obtain ⟨_, timed, clock, passed⟩ := gave
   rw [set_now_route_cache_eq] at clock
   cases Library.ok_inj clock
   have same : after.now = _ := congrArg (·.now) passed.host
   exact ⟨same ▸ later_clock now before.now, same ▸ passed.default4, same ▸ passed.default6⟩
 
 /-- IP draws no Identification when it gives a hop up. -/
-theorem HostGaveUp.idle (gave : HostGaveUp mem rows4 rows6 now notice before after) : (hostIds before).Idle (hostIds after) := by
-  cases heard : IpEffect.isNoAnswer notice.reason with
+theorem HostGaveUp.idle (gave : HostGaveUp mem rows4 rows6 now hop silent before after) :
+    (hostIds before).Idle (hostIds after) := by
+  cases silent with
   | false =>
-    obtain ⟨_, same⟩ := gave
-    rw [heard] at same
-    cases same
+    obtain ⟨_, rfl⟩ := gave
     exact .refl _
   | true =>
-    have clock := (gave.passed heard).1
-    obtain ⟨_, moved⟩ := gave
-    rw [heard, ite_eq_left rfl] at moved
-    obtain ⟨_, timed, passed⟩ := moved
+    have clock := (gave.passed rfl).1
+    obtain ⟨_, _, timed, passed⟩ := gave
     rw [set_now_route_cache_eq] at timed
     cases Library.ok_inj timed
     exact hostIds_idle (congrArg (·.ident4) passed.host) (by omega)
@@ -81,7 +74,7 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
     (read6 : ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok rows ∧
       st.routes6 = rows.val.take s.host.routes6_len.val)
     (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
-    let lost := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop) (IpEffect.isNoAnswer notice.reason)
+    let lost := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop) (notice.reason matches .NoAnswer)
     ∃ s' es q, let st' := IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
@@ -125,10 +118,10 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
         rw [← at_.routes6, triedOrder_eq_nil] at none_; simp [IpEvolvedState.tried6, none_, triedOrder_nil])) e (List.mem_filter.mp left).1 }
   have lose (q : Whole.State) (same : q.owed = st.q.owed) : IpNativeRoutedStep c₀ { st with q } (.evolved (.normal lost))
       (IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)) :=
-    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q notice.next_hop (IpEffect.isNoAnswer notice.reason)
-        (same ▸ at_.inv.owed.sameWay)),
+    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q
+        notice.next_hop (notice.reason matches .NoAnswer) (same ▸ at_.inv.owed.sameWay)),
       IpEvolvedEv.noEnd4 rfl⟩
-  cases heard : IpEffect.isNoAnswer notice.reason with
+  cases heard : notice.reason matches .NoAnswer with
   | false =>
     obtain ⟨clock, stays4, stays6⟩ := gave.answered heard
     refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q rfl), gave.idle, ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩

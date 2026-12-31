@@ -102,14 +102,14 @@ theorem RoutedInv.lower_progress (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
   · exact ⟨s, run, rfl, h⟩
   · exact ⟨_, run, rfl, routedInv_frame h [.deferredAt] [] (by ip_frame_same) (by ip_frame_same) (by routed_frame_rest)⟩
 
-/-- What IP does to its host when the link gave `notice.next_hop` up: the messages owed to it and a Redirect through it go.
-When its router was silent, the clock moves on to `now` and the default route through it is passed over. -/
+/-- What IP does to its host when the link gave `hop` up: the messages owed to it and a Redirect through it go.
+When its router was `silent`, the clock moves on to `now` and the default route through it is passed over. -/
 def HostGaveUp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (rows4 : List routes.Route4)
-    (rows6 : List routes.Route6) (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    (rows6 : List routes.Route6) (now : U64) (hop : fictionet_core.addresses.Address) (silent : Bool)
     (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  ∃ icmp, let left := { before with icmp, redirect4_set := holdsPast before notice.next_hop }
-    if IpEffect.isNoAnswer notice.reason then
-      ∃ timed, Host.set_now mem left (callNow now) = ok timed ∧ PassedDefault rows4 rows6 (addrOf notice.next_hop) timed after
+  ∃ icmp, let left := { before with icmp, redirect4_set := holdsPast before hop }
+    if silent then
+      ∃ timed, Host.set_now mem left (callNow now) = ok timed ∧ PassedDefault rows4 rows6 (addrOf hop) timed after
     else after = left
 
 /-- IP takes the notice of an unreachable next hop, whatever its static routes and its MTU. -/
@@ -122,7 +122,7 @@ theorem RoutedInv.arrive_unreachable {rows4 : List routes.Route4} {rows6 : List 
     (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     ∃ s', Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
-      HostGaveUp mem rows4 rows6 now notice s.host s'.host ∧
+      HostGaveUp mem rows4 rows6 now notice.next_hop (notice.reason matches .NoAnswer) s.host s'.host ∧
       RoutedInv mem c e4 e6 (triedOrder (·.prefix_len) s'.host.default4.val rows4)
         (triedOrder (·.prefix_len) s'.host.default6.val rows6) g4 g6 s' (hopLost notice.next_hop q) := by
   obtain ⟨given, run, host, inv⟩ := h.gives_up notice.next_hop
@@ -130,9 +130,10 @@ theorem RoutedInv.arrive_unreachable {rows4 : List routes.Route4} {rows6 : List 
       rows4 = rows.val.take given.host.routes4_len.val := by rw [host]; exact read4
   have read6 : ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref given.host.routes6 = ok rows ∧
       rows6 = rows.val.take given.host.routes6_len.val := by rw [host]; exact read6
-  rw [IpEffect.arrive_unreachable_effect, run, Std.bind_ok]
+  obtain ⟨silent, is⟩ : ∃ silent, (notice.reason matches .NoAnswer) = silent := ⟨_, rfl⟩
+  rw [IpEffect.arrive_unreachable_effect notice is, is, run, Std.bind_ok]
   unfold IpEffect.afterSilence HostGaveUp
-  cases IpEffect.isNoAnswer notice.reason
+  cases silent
   · obtain ⟨s', ran, same, left⟩ := inv.lower_progress
     refine ⟨s', by simp [ran], ⟨given.host.icmp, same.trans host⟩, ?_⟩
     obtain ⟨_, run4, -, rfl⟩ := inv.routes4Take

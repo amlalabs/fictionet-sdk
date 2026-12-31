@@ -72,7 +72,8 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
   have fitted := SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)
   have redirect := kept_of (arrive_unreachable_redirect4 StackDriven.ipMem_laws actual)
   dsimp only [ipHostView, tablesView] at redirect
-  let lost : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop) (IpEffect.isNoAnswer u.reason)))
+  let lost : IpNativeRoutedEv :=
+    .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop) (u.reason matches .NoAnswer)))
   obtain ⟨quiet, ids, still, outside, unjudged_, noError, below, above, up, down⟩ : (∀ ev ∈ es ++ [lost], IpEvQuiet apart ev) ∧
       (∀ ev ∈ es ++ [lost], ∀ a b, RoutedIds c₀ a (IpLayerId4.hostIds s.host) ev b (IpLayerId4.hostIds s.host)) ∧
       (es ++ [lost]).any (·.touchesHops4) = false ∧ (es ++ [lost]).any StackAccept.insideOnly = false ∧ (es ++ [lost]).all unjudged

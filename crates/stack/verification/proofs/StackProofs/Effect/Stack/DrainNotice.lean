@@ -282,12 +282,12 @@ theorem deliver_unreachable_eq (ip : StackIp im) (now : U64)
     (u : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     deliver_link_up_notice im.mem ip now (.Unreachable u) = (do
       let given ← Ip.unreachable (StackEffect.stackMem im) ip u.next_hop
-      let left ← IpEffect.afterSilence (StackEffect.stackMem im) (IpEffect.isNoAnswer u.reason) now u.next_hop given
+      let left ← IpEffect.afterSilence (StackEffect.stackMem im) (u.reason matches .NoAnswer) now u.next_hop given
       let ip1 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (StackEffect.stackMem im) left
       ok (true, ip1)) := by
   cases hr : u.reason <;>
-    simp [hr, deliver_link_up_notice, IpEffect.afterSilence, IpEffect.isNoAnswer,
+    simp [hr, deliver_link_up_notice, IpEffect.afterSilence,
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
       Machines.call_time_eq, StackEffect.stackMem]
 
@@ -331,7 +331,8 @@ theorem deliver_quiet (ip : StackIp im) (now : U64) (record : fictionet_interfac
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
     have given : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop) := ⟨rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨left, passes, quiet⟩ := after_silence_quiet (IpLayerDropTo.gaveUp ip u.next_hop) (IpEffect.isNoAnswer u.reason) now u.next_hop
+    obtain ⟨left, passes, quiet⟩ :=
+      after_silence_quiet (IpLayerDropTo.gaveUp ip u.next_hop) (u.reason matches .NoAnswer) now u.next_hop
     obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame left
     refine ⟨ip2, ?_, (given.trans quiet).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, bind_ok, passes, bind_ok, run2, bind_ok]

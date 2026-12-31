@@ -43,7 +43,7 @@ theorem arrive_unreachable6_routing {mem : Mem} {ip next : IpState} {now : U64} 
     routing next.host = routing ip.host := by
   obtain ⟨_, _, given, silence, last, -⟩ := IpEffect.arrive_unreachable_ran run
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran given
-  simp only [IpEffect.afterSilence, IpEffect.isNoAnswer, Bool.false_eq_true, ↓reduceIte] at silence
+  simp only [IpEffect.afterSilence, Bool.false_eq_true, ↓reduceIte] at silence
   cases Library.ok_inj silence
   rw [lower_progress_host last]
   unfold IpLayerDropTo.gaveUp
