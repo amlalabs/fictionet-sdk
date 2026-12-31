@@ -53,18 +53,16 @@ theorem emit_not_ipv4 {header} (prepared : lm.layer.prepare s now = ok (some hea
   · rw [framed_word framed, arp_eq]; decide +kernel
   · rw [framed_word discovery.toFramed, ipv6_eq]; decide +kernel
 
-/-- **A frame of IPv6 that `emit` writes for a `prepare` that offered one does not name TCP in its header.** -/
-theorem emit_not_tcp6 {header} (prepared : lm.layer.prepare s now = ok (some header, ready))
+/-- **A frame of IPv6 that `emit` writes for a `prepare` that offered one names ICMPv6 in its header, or nothing.** -/
+theorem emit_next6 {header} (prepared : lm.layer.prepare s now = ok (some header, ready))
     (ran : lm.layer.emit ready now out = ok (s_, out_)) (ipv6 : word out_.val 12 = 0x86DD) :
-    octet out_.val 20 ≠ 6 := by
+    octet out_.val 20 = 0 ∨ octet out_.val 20 = 58 := by
   obtain framed | discovery := emit_framed prepared ran
   · rw [framed_word framed, arp_eq] at ipv6; exact absurd ipv6 (by decide +kernel)
-  · intro named
-    refine discovery.next ?_
-    unfold octet at named
+  · unfold octet
     cases at_ : out_.val[20]? with
-    | none => simp [at_] at named
-    | some x => rw [at_] at named; exact congrArg some (UScalar.eq_of_val_eq named)
+    | none => exact .inl rfl
+    | some x => obtain rfl | rfl := discovery.next x at_ <;> simp
 
 /-- **A frame of IPv4 that `wrap` writes, after `header` answered that it may go, is for a next hop of IPv4.** -/
 theorem wrap_ipv4 {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s) (ethernet : s.medium = .Ethernet)

@@ -345,27 +345,47 @@ private theorem runs_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls
   simp only [ranOut, lasts, looks.1, Option.any_some, decide_eq_false_iff_not, not_le]
   exact due.trans_le (activeAt_le _)
 
-/-- It holds at a link that owes IP nothing, before its timer. -/
-theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
-    (early : now.val < a.due.val) (none_ : a.owed_up_len.val = 0) : NoneEnds now a a where
-  rows := .of_early inv early
+/-- It holds at a link that owes IP nothing, where no lookup is over and no router's lifetime is. -/
+private theorem of_rest {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+    (none_ : a.owed_up_len.val = 0) (rows : RowsRest now a)
+    (waits : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → LooksUp row → GoesOn a now row)
+    (lives : ∀ router ∈ a.nd.routers.val, router.address ≠ 0#u128 → now.val < router.since.val + router.lifetime_ms.val) :
+    NoneEnds now a a where
+  rows := rows
   asks row member spent := by
     have fields := inv.cache_fields row member spent.1
     have idle : row.want_ns = .Nothing := by_contra fun owes => spent.2.2.2
       (by rw [max_multicast_solicit_eq]; exact (fields.want_ns_sent owes).1)
-    exact Bool.false_ne_true ((runs_early inv early member spent.1 spent.2.1 idle).symm.trans spent.2.2.1)
-  waits row member some_ looks := ⟨runs_early inv early member some_ looks, not_unsendable_of_early inv early member some_⟩
+    exact Bool.false_ne_true (((waits row member spent.1 spent.2.1).runs idle).symm.trans spent.2.2.1)
+  waits := waits
   lives router member := by
     by_cases some_ : router.address = 0#u128
     · simp [lifetimeOver, some_]
-    have due := early.trans_le (inv.due_bound.2.2.2 router member some_)
-    rw [(inv.routers_fields router member some_).2] at due
-    have over := due.trans_le (activeAt_le _)
-    simp only [lifetimeOver, Bool.and_eq_false_iff, decide_eq_false_iff_not]
-    exact .inr (by omega)
+    · simp only [lifetimeOver, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      exact .inr (not_le.mpr (lives router member some_))
   told := by simp [toldUp, none_, ringElems_zero]
   few := by simpa [toldUp, none_, ringElems_zero] using placesLeft_le a.nd
   failed row member _ is := ⟨row, member, rfl, is⟩
+
+/-- It holds at a link that owes IP nothing, before its timer. -/
+theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+    (early : now.val < a.due.val) (none_ : a.owed_up_len.val = 0) : NoneEnds now a a :=
+  .of_rest inv none_ (.of_early inv early)
+    (fun row member some_ looks => ⟨runs_early inv early member some_ looks, not_unsendable_of_early inv early member some_⟩)
+    fun router member some_ => by
+      have due := early.trans_le (inv.due_bound.2.2.2 router member some_)
+      rw [(inv.routers_fields router member some_).2] at due
+      exact due.trans_le (activeAt_le _)
+
+/-- It holds after the timers ran, at a link that owes IP nothing. -/
+theorem of_timers {c : _root_.Link.Calls.Config} {s : lm.State} {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
+    (post : LinkLayerNdBridge.TimersQuiescentFullPost c s q a es q') (none_ : a.owed_up_len.val = 0) (rows : RowsRest a.now a) :
+    NoneEnds a.now a a := by
+  have room : a.owed_up_len.val < a.owed_up.val.length := none_ ▸ Nat.zero_lt_of_lt post.inv.owed_up_start_lt
+  refine .of_rest post.inv none_ rows (fun row member some_ looks => ⟨fun idle => ?_, fun ends =>
+    post.goes_on row member some_ ⟨ends, fun _ _ => room⟩⟩) post.quiescent.2.2
+  have runs := (post.quiescent.2.1 row member some_ looks.2 idle).2.2 (.inl ⟨looks.1, .inr room⟩)
+  simpa only [ranOut, lasts, looks.1, Option.any_some, decide_eq_false_iff_not, not_le] using runs
 
 end NoneEnds
 

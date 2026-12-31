@@ -85,7 +85,7 @@ private theorem parametersTold_step {mtu : Nat} (bound : c.configuredMtuBound = 
   | directLearn4 => obtain ⟨-, rfl⟩ := step; exact { was with }
 
 /-- What Link tells IP of its parameters, from its start on. -/
-private theorem linkConfigRuns_parameters (bound : c.configuredMtuBound = true)
+theorem linkConfigRuns_parameters (bound : c.configuredMtuBound = true)
     (runs : Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) log q) :
     ParametersTold c False (toldMtu c log) q.state.nd ∧ ∀ p, .parameters p ∈ log.flatMap (linkConfigRfc c).up → NamesLocal p := by
   induction runs with

@@ -123,6 +123,33 @@ theorem destination_slot_v6_host (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s
   unfold Link.destination_slot
   simp only [on, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, run, other, lift, known]
 
+/-- An IPv6 next hop with an answer is a group, answered with its Ethernet address, or a neighbor that the cache has resolved. -/
+theorem destination_slot_v6_inv {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {s : Link M A N O N6 R6 D6 Ow OU}
+    {a : Std.Array U8 16#usize} {mac : Std.Array U8 6#usize} {slot : Usize}
+    (run : Link.destination_slot mem s (.V6 a) = ok (some mac, slot)) :
+    if a.val.head? = some 255#u8 then mac.val = 51#u8 :: 51#u8 :: a.val.drop 12
+    else nd.Nd.resolved mem s.nd (core.num.U128.from_be_bytes a) = ok (some mac) := by
+  have on : Link.ipv6_disabled mem s = ok false := by
+    unfold Link.destination_slot at run
+    obtain ⟨disabled, is, run⟩ := Library.bind_ok_inv run
+    cases disabled
+    · exact is
+    · exact nomatch (Prod.mk.inj (Library.ok_inj run)).1
+  have first : a.val.head? = some (a.val[0]'(by rw [a.property]; decide)) := by rw [List.head?_eq_getElem?]; simp
+  split
+  next group =>
+    rw [destination_slot_v6_group mem s a on (Option.some.inj (first.symm.trans group))] at run
+    obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj run)).1
+    match a.val, a.property with
+    | [_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _], _ => rfl
+  next host =>
+    unfold Link.destination_slot at run
+    obtain ⟨i, read, value⟩ := Library.ok_of_spec (Array.index_usize_spec a 0#usize (by simp [a.property]))
+    have other : i ≠ 255#u8 := fun is => host (first.trans (congrArg some (value.symm.trans is)))
+    simp only [on, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, read, other, lift] at run
+    obtain ⟨_, known, run⟩ := Library.bind_ok_inv run
+    exact (Prod.mk.inj (Library.ok_inj run)).1 ▸ known
+
 end LinkEffect
 
 namespace LinkStationSend

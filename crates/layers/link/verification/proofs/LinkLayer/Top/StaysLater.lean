@@ -145,14 +145,30 @@ theorem unsendable (same : SameHost a b) (ready : LinkReady a) (ready' : LinkRea
 
 end SameHost
 
-/-- A link in order with nothing due, and with room for what it reports to IP. -/
+/-- Before the ARP timer no lookup of ARP is over. -/
+theorem NoneOver.of_early (rows : RowsDue a) (arp : a.now.val < a.arp_due.val) : NoneOver a := by
+  by_cases addressed : a.addresses_len = 0#usize
+  · exact .inr ⟨addressed, arp⟩
+  refine .inl fun row member ⟨open_, sent, late, over⟩ => ?_
+  have due := arp.trans_le ((rows (Nat.pos_of_ne_zero fun none_ => addressed (UScalar.eq_of_val_eq none_)) row member open_).trans
+    (activeAt_le _))
+  rw [spaced_spec, ok.injEq] at late
+  rw [arpRetryAt, ite_eq_left (by rw [sent, arp_attempts_eq]; rfl)] at due
+  have over : row.failed.until.val ≤ a.now.val := over
+  cases asked : row.asked with
+  | Never => simp only [asked, whenReady] at due; omega
+  | At t =>
+    simp only [asked, whenReady, decide_eq_true_eq] at due late
+    omega
+
+/-- A link in order that holds no failure past its time, and with room for what it reports to IP. -/
 structure LinkStart (a : lm.State) : Prop where
   ready : LinkReady a
   ether : a.medium = .Ethernet → EthernetAt a
-  early : a.now.val < a.due.val
+  cold : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → a.now.val < row.deadline.val
   room : 2 < a.upward_notices.val
 
-/-- From `a`, where nothing was due, to `b` the sending side went on at `now`, no lookup ended, and no link address was
+/-- From `a`, where no lookup was over, to `b` the sending side went on at `now`, no lookup ended, and no link address was
 learned. -/
 structure LinkSettled (now : U64) (a b : lm.State) : Prop where
   host : SameHost a b
@@ -258,7 +274,7 @@ theorem supports_family (kept : LinkSettled now a b) (address : fictionet_core.a
 /-- **A frame that `a` answers `Later` for, `b` does too.** -/
 theorem stays_later (kept : LinkSettled now a b) : StaysLater a b := by
   intro request a' later
-  have ⟨ready, ether, early, _⟩ := kept.start
+  have ⟨ready, ether, cold, _⟩ := kept.start
   have eth := ether (later_ethernet later)
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
   have coherent := LinkCoherent.of_stateInv inv
@@ -301,8 +317,8 @@ theorem stays_later (kept : LinkSettled now a b) : StaysLater a b := by
         obtain ⟨old, member, same, failed⟩ := kept.cache.failed row (List.mem_of_getElem? there) (named ▸ some_) failed
         obtain ⟨_, run, is⟩ := resolution_failed6_lookup inv hop some_
         obtain rfl := Library.ok_inj (open_.symm.trans run)
-        exact absurd (is.mpr ⟨old, member, same.trans named, failed,
-          early.trans_le (inv.due_bound.2.2.1 old member (same.trans named ▸ some_)).1⟩) Bool.false_ne_true
+        exact absurd (is.mpr ⟨old, member, same.trans named, failed, cold old member (same.trans named ▸ some_) failed⟩)
+          Bool.false_ne_true
 
 /-- It holds where Link has nothing to do and owes IP nothing. -/
 theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 2 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a) (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
@@ -314,23 +330,11 @@ theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 2 < a.upward
   have tests : TestsRest now True a := ⟨ready, by
     have tested := tested_of_early inv early
     rwa [callClock, Nat.max_eq_right reached], fun _ _ => trivial⟩
-  refine ⟨.refl a, reached, tests, { cache with
+  exact ⟨.refl a, reached, tests, { cache with
     rows := rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id
-    waits := fun row member some_ looks => (cache.waits row member some_ looks).of_same looks rfl fun e => e.of_same rfl rfl rfl }, .refl ⟨{ coherent with }, inv.nb_nodup⟩ ?_, .refl a,
-    ⟨ready, fun _ => eth, early, room⟩⟩
-  by_cases addressed : a.addresses_len = 0#usize
-  · exact .inr ⟨addressed, arp⟩
-  refine .inl fun row member ⟨open_, sent, late, over⟩ => ?_
-  have due := arp.trans_le ((eth.rows_due (Nat.pos_of_ne_zero fun none_ => addressed (UScalar.eq_of_val_eq none_)) row member open_).trans
-    (activeAt_le _))
-  rw [spaced_spec, ok.injEq] at late
-  rw [arpRetryAt, ite_eq_left (by rw [sent, arp_attempts_eq]; rfl)] at due
-  have over : row.failed.until.val ≤ a.now.val := over
-  cases asked : row.asked with
-  | Never => simp only [asked, whenReady] at due; omega
-  | At t =>
-    simp only [asked, whenReady, decide_eq_true_eq] at due late
-    omega
+    waits := fun row member some_ looks => (cache.waits row member some_ looks).of_same looks rfl fun e => e.of_same rfl rfl rfl },
+    .refl ⟨{ coherent with }, inv.nb_nodup⟩ (.of_early eth.rows_due arp), .refl a,
+    ⟨ready, fun _ => eth, fun row member some_ _ => early.trans_le (inv.due_bound.2.2.1 row member some_).1, room⟩⟩
 
 end LinkSettled
 

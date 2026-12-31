@@ -65,7 +65,7 @@ theorem pull {answer} (kept : LinkSettled now a b) (run : lm.takes.pull b now = 
     | nothing passes => exact ⟨(swept_advanced keeper kept passes).holds, nofun⟩
 
 /-- A call that writes the station's address, the receive limit or the hint of the ARP table, and nothing else. -/
-private theorem of_frame (kept : LinkSettled now a b)
+theorem of_frame (kept : LinkSettled now a b)
     (frame : c = { b with address := c.address, neighbour_hint := c.neighbour_hint, receive_limit := c.receive_limit })
     (coherent : LinkCoherent b → LinkCoherent c) : LinkSettled now a c := by
   replace coherent := coherent kept.arp.table.1
@@ -102,7 +102,7 @@ theorem send_to {request answer} (kept : LinkSettled now a b) (run : Link.send_t
 
 /-- A link on the IP medium that owes IP nothing. -/
 theorem of_bare {config : memory.Config} {defers : Prop} (quiet : BareQuiet a) (bare : a.medium = .Ip) (called : LinkCalled config defers a)
-    (room : 2 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a)
+    (room : 2 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val)
     (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
   obtain ⟨_, _, inv⟩ := quiet
   have empty (row : nd.Neighbour6) (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) : False :=
@@ -110,7 +110,7 @@ theorem of_bare {config : memory.Config} {defers : Prop} (quiet : BareQuiet a) (
   have ready := called.ready
   refine ⟨.refl a, reached, .of_untested ready.1 fun i inside own read => (inv.own_assigned i inside own read).assigned, ?_,
     .refl ready.2.1 (.inl fun row member due => (inv.nb_idle row member).1 due.1), .refl a,
-    ⟨ready.1, fun ether => (nomatch bare.symm.trans ether), (idle.timers none_).2, room⟩⟩
+    ⟨ready.1, fun ether => (nomatch bare.symm.trans ether), fun row member some_ => (empty row member some_).elim, room⟩⟩
   refine ⟨⟨fun _ _ _ _ _ _ _ read _ some_ _ => (empty _ (List.mem_of_getElem? read) some_).elim,
       fun row member some_ => (empty row member some_).elim, fun row member some_ => (empty row member some_).elim,
       fun row member some_ => (empty row member some_).elim, fun row member some_ => (empty row member some_).elim⟩,
