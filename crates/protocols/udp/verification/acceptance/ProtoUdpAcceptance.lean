@@ -442,7 +442,7 @@ protocol that uses zero UDP checksums: `crates/layers/udp` enables no tunnel mod
 (`UdpLayer/Top/CallForm.lean`, `facts.sendTunnelPorts = Udp.noTunnelPorts`;
 `UdpLayerRfc.no_tunnel`). On 2026-11-24 they moved, unchanged, to their own
 optional spec, `UdpTunnelExtSpec`, listed below as optional, not implemented.
-* `Udp.TunnelRequirements` (RFC 6936 section 5 items 3-5; RFC 8085 3.4.1):
+* `Udp.TunnelRequirements` (see also RFC 8085 section 3.4.1) applies RFC 6936 section 5 items 3-5:
   "This section is an applicability statement that identifies requirements
   and recommendations for protocols and tunnel encapsulations that are
   transported over an IPv6 transport flow (e.g., a tunnel) that does not

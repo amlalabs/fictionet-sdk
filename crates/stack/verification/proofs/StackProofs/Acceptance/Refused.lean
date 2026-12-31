@@ -28,7 +28,7 @@ open StackEffect.StorageSliceVec (memoryPlaces)
 def Unspecified (a : addresses.Address) : Prop := valueOf a = 0
 
 /-- No connection goes to it: unspecified, multicast, the limited broadcast address or that of the Link-Local prefix,
-169.254.255.255 (RFC 9293 3.9.2.3: "A TCP implementation MUST reject as an error a local OPEN call for an invalid
+169.254.255.255 (RFC 9293 3.9.1.1: "A TCP implementation MUST reject as an error a local OPEN call for an invalid
 remote IP address (e.g., a broadcast or multicast address)"; RFC 3927 2.6.2); nor to 127.0.0.0/8 ("Addresses of this form MUST NOT appear outside a host", RFC 1122
 3.2.1.3 (g)) or 0.0.0.0/8 ("It MUST NOT be sent, except as a source address as part of an initialization
 procedure by which the host learns its full IP address", (b)). -/
@@ -41,7 +41,7 @@ def NoRemote : addresses.Address → Prop
 
 /-- No datagram goes to it: 0.0.0.0/8, 127.0.0.0/8 (RFC 1122 3.2.1.3 (b) and (g), as for `NoRemote`), the unspecified IPv6 address
 ("must not be used as the destination address of IPv6 packets", RFC 4291 2.5.2) or the loopback one ("must never be sent outside of a
-single node", 2.5.3). -/
+single node", RFC 4291 2.5.3). -/
 def NoDestination : addresses.Address → Prop
   | .V4 octets => let a := (core.num.U32.from_be_bytes octets).val
       a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127
@@ -75,7 +75,7 @@ def NotHeld (a : List UInt8) : Prop :=
 /-- A packet to `to_` stays inside the host at `now` (`IpEvolvedState.Keeps`). -/
 def StaysHere (now : Nat) (to_ : List UInt8) : Prop := IpNow s r fun st => st.Keeps s.ip (s.medium = .Ip) now to_
 
-/-- The interface was given the IPv6 address, and the host does not have it yet: "an address on which
+/-- The interface was given the IPv6 address, and the host does not have it yet: "An address on which
 the Duplicate Address Detection procedure is applied is said to be tentative until the procedure
 has completed successfully" (RFC 4862 5.4). -/
 def Tentative (a : addresses.Address) : Prop :=

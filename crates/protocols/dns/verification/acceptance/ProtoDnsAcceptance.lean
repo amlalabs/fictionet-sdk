@@ -193,7 +193,7 @@ octets, and the rule forbids that. -/
     simp at hfold)
   (pin := 4788141404556860469)
 
-/- RFC 6891 6.1.1 and 7: "a FORMERR (RFC=1) MUST be returned". The mutant's
+/- RFC 6891 6.1.1 and 7: "a FORMERR (RCODE=1) MUST be returned". The mutant's
 reader accepts every message whole, so `Dns.Satisfiable.q3`, which obliges a
 FORMERR, is accepted with no error, which the rule forbids. -/
 #rfc_acceptance DnsRows.reader_mustReply

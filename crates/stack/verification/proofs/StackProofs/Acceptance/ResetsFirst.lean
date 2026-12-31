@@ -3,7 +3,7 @@ import StackProofs.Acceptance.Sent
 
 /-! # The resets of a pair and its SYN leave in the order in which they came to be due
 
-"ABORT: ... <SEQ=SND.NXT><CTL=RST>" is sent in the call (RFC 9293 3.10.5), a CLOSED port answers the segment that came (3.10.7.1),
+ABORT sends "a reset segment: <SEQ=SND.NXT><CTL=RST>" in the call (RFC 9293 3.10.5), a CLOSED port answers the segment that came (3.10.7.1),
 and a listener answers the SYN (3.10.7.2). A device without room can hold all of these back. What is due first then still leaves
 first, for the resets and the SYN or SYN,ACK of one pair:
 

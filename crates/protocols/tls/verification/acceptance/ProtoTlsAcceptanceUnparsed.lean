@@ -343,7 +343,7 @@ theorem finished_complete : ∀ (h : Tls.HashAlg) (vd : Tls.Bytes), (Tls.finishe
     cases hv)
   (pin := 15873366039006176546)
 
-/-! ### RFC 7685 section 3, `padding`: "The padding extension MUST be filled with zero bytes". The
+/-! ### RFC 7685 section 3, `padding`: "The client MUST fill the padding extension completely with zero bytes". The
 reader takes every octet of the extension data. -/
 
 /-- Decode: padding `read_from` gives is all zero octets, the whole data. -/

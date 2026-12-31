@@ -179,7 +179,7 @@ noncomputable def IpHost.draws4 (c₀ : Config) (pick : RoutePick) (st : IpHost)
   | .redirect .. | .reportUnsent .. | .sizes6 .. | .called _ => a
 
 /-- A step of the host with its record of draws, which keeps what this host keeps of RFC 6864 4.3: an Identification repeats only
-once its counter went around (`countedIds4`; `rfc/ip/DEVIATIONS.md`, "IPv4 Identification repeats once a counter wraps"). -/
+once its counter went around (`countedIds4`; see the section on counter wrap in `rfc/ip/DEVIATIONS.md`). -/
 def StepDraws4 (asked : Clauses) (c₀ : Config) (pick : RoutePick) : IpHost × Draws4 → Event → IpHost × Draws4 → Prop
   | (st, a), ev, (st', a') => Step asked c₀ pick st ev st' ∧ a' = st.draws4 c₀ pick ev st' a ∧ countedIds4 c₀ a'.drawn a'.sent
 

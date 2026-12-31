@@ -41,8 +41,9 @@ def ErrorLimit (past : List Nat) (now : Nat) : Prop :=
 /-- The only reasons for no Destination Unreachable about the refused IPv4 datagram `p`
 (RFC 1122 3.2.2.1: "A host SHOULD generate Destination Unreachable messages"). RFC 1122
 3.2.2 forbids one; the host no longer has the address it was sent to; or it came in a frame
-to a link-layer group, which RFC 1122 does not name and Linux does not answer ("No replies to
-physical multicast/broadcast", `__icmp_send`, net/ipv4/icmp.c, v6.12). The host's own: the
+to a link-layer group, which RFC 1122 does not name. Linux does not answer such frames
+("No replies to physical multicast/broadcast" in `__icmp_send`, net/ipv4/icmp.c, v6.12).
+The host's own: the
 limit on the rate of errors, the ring of owed messages is full, there is no first hop to the
 source, or the shortest such message is longer than the MTU. `cfg` is the host that took the datagram. -/
 inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (cfg : HostConfig) (st : IpEvolvedState) (past : List Nat) (at_ : U64)

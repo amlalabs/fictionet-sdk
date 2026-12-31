@@ -73,8 +73,8 @@ def Ends (o : Offsets) (s : Settings) (r : Records) (calls : List UserCall) (nm 
       ended (proj (entries log)) = true ∨ userEnded log = true)
 
 /-- Why CLOSE closed nothing: the socket is unknown, or it has no connection, or one that is over
-("If the user does not have access to this connection, return 'error: connection illegal for this
-process'. Otherwise, return 'error: connection does not exist'", RFC 9293 3.10.4, CLOSED). -/
+(RFC 9293 section 3.10.4, CLOSED). A user without access gets "error: connection illegal for this process"
+and other users get "error: connection does not exist" (RFC 9293 section 3.10.4). -/
 def CloseRefused (o : Offsets) (s : Settings) (r : Records) (g : Program) (h : sockets.TcpHandle) : Closing → Prop
   | .closed => False
   | .unknownHandle => h ∉ g.tcps

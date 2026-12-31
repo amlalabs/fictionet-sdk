@@ -22,9 +22,9 @@ def valueOf : addresses.Address → Nat
   | .V6 octets => (core.num.U128.from_be_bytes octets).val
 
 /-- No router has it, so no packet can follow a route by it. For IPv4 a loopback address ("MUST NOT appear outside a host",
-RFC 1122 3.2.1.3 (g); Linux takes such a route) or a group (nobody answers ARP for one; Linux refuses the route,
-`fib_check_nh_v4_gw`, "Nexthop has invalid gateway"). For IPv6 the unspecified address ("must never be assigned to any node",
-RFC 4291 2.5.2), the loopback address (on "an imaginary link that goes nowhere", 2.5.3) or a group ("Address resolution is
+RFC 1122 3.2.1.3 (g); Linux takes such a route) or a group (nobody answers ARP for one).
+Linux refuses the route in `fib_check_nh_v4_gw` with "Nexthop has invalid gateway". For IPv6 the unspecified address ("must never be assigned to any node",
+RFC 4291 2.5.2), the loopback address (on "an imaginary link that goes nowhere", RFC 4291 2.5.3) or a group ("Address resolution is
 never performed on multicast addresses", RFC 4861 7.2); Linux refuses all three (`ip6_validate_gw`). -/
 def NotForRouters (a : addresses.Address) : Prop :=
   if isV6 a then valueOf a ≤ 1 ∨ valueOf a / 2 ^ 120 = 255 else valueOf a / 2 ^ 24 = 127 ∨ valueOf a / 2 ^ 28 = 14

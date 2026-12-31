@@ -84,8 +84,8 @@ def EchoRequest6 (cfg : HostConfig) (p : List UInt8) : Prop :=
 
 /-- The only reasons for no Echo Reply to `p`: "Every node MUST implement an ICMPv6 Echo responder function that receives Echo Requests
 and originates corresponding Echo Replies" (RFC 4443 4.2); one to a group "SHOULD be sent" too. `hop`: the path of the reply has a
-first hop. The last: a packet longer than the link's MTU, with more data than the host receives. "The node must be able to accept packets
-as large as that link's MTU" (RFC 8200 5), and no longer ones. -/
+first hop. The last: a packet longer than the link's MTU, with more data than the host receives. RFC 8200 section 5 requires that
+"the node must be able to accept packets as large as that link's MTU". This host limits reception to that size. -/
 def EchoDrop6 (cfg : HostConfig) (q : State) (hop : Prop) (p : List UInt8) : Prop :=
   q.ring ≤ q.messages ∨ source6 p = List.replicate 16 0 ∨ loopback6 (source6 p) = true ∨ ¬ hop ∨
     (multicast6 (destination6 p) = true ∧ ¬ ∃ a, (nodeAddresses cfg).ownUnicast a) ∨

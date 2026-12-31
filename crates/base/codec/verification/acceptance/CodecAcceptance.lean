@@ -21,9 +21,9 @@ namespace CodecAcceptance
 def sl (l : List U8) (h : l.length ≤ 4294967295 := by decide) : Slice U8 :=
   Slice.from l (by have := h; scalar_tac)
 
-/-- The bytes of the first example of RFC 1071 section 3: "the sum of
-these bytes": 00 01 f2 03 f4 f5 f6 f7, whose one's-complement sum is
-ddf2, so whose checksum is 220d. -/
+/-- RFC 1071 section 3 gives the bytes 00 01 f2 03 f4 f5 f6 f7 in its first example.
+The row "Final Swap: dd f2 ddf2 ddf2" in RFC 1071 section 3 gives the one's-complement
+sum ddf2, so the checksum is 220d. -/
 def rfc1071 : List U8 := [0x00#u8, 0x01#u8, 0xf2#u8, 0x03#u8, 0xf4#u8, 0xf5#u8, 0xf6#u8, 0xf7#u8]
 
 theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +kernel

@@ -10,7 +10,7 @@ after a poll that sends:
 
 * the SYN of each connection the program dialled is among the frames that went out after the dial,
   with the sequence number of that connection (`SynGone`, read from the octets of the frames; RFC
-  9293 3.10.1: "a SYN segment of the form <SEQ=ISS><CTL=SYN> is sent"), or went inside the host if the
+  9293 3.10.1: "A SYN segment of the form <SEQ=ISS><CTL=SYN> is sent"), or went inside the host if the
   remote address is its own (`SynInside`), and it went again each time
   RFC 6298 asks while nothing comes back (`SynAgain`);
 * a connection that has nothing in flight has no data that RFC 9293 3.8.6.2.1 lets go, no FIN to
@@ -67,7 +67,7 @@ def measuredRto (p : RtoProfile) (srtt rttvar : Rat) : Rat :=
   p.bound (if srtt.den = 1 ∧ (4 * rttvar).den = 1 then exact else (exact + 1 / 1000).ceil)
 
 /-- The retransmission timeout of a host that has it in whole milliseconds, after the log. It is the host's own that is
-doubled: "The host MUST set RTO <- RTO * 2" (RFC 6298 5.5). -/
+doubled: "The host MUST set RTO <- RTO * 2" (RFC 6298 section 5, rule (5.5)). -/
 def wholeRto (p : RtoProfile) (a : Agreed) (tr : List (Entry fictionet_interface_datagrams.IcmpMessage)) : Rat :=
   (prefixes tr).foldl (fun whole pe =>
     let before := rtoAfter p a pe.1
@@ -85,7 +85,7 @@ def EchoAtOne (a : Agreed) (before : List (Entry fictionet_interface_datagrams.I
     reducedThisWindow a before = false ∧ ∃ w, congestionNow before = some w ∧ w.cwnd ≤ w.smss
 
 /-- `x` is such an echo and the first of its window of data: "TCP should not react to congestion indications more than once
-every window of data" (RFC 3168 6.1.2), and the peer repeats the echo "until it receives a CWR packet" (6.1.3). So since every
+every window of data" (RFC 3168 6.1.2), and the peer repeats the echo "until it receives a CWR packet" (RFC 3168 6.1.3). So since every
 earlier one new data went, and all that had gone by then is acknowledged. The segments say that, whatever the host has on
 record of its window. -/
 def EchoAtOneSegment (a : Agreed) (before : List (Entry fictionet_interface_datagrams.IcmpMessage)) (x : Rx) : Prop :=
@@ -141,7 +141,7 @@ def FailedBefore (n : _root_.Link.Calls.NdState) (b : _root_.Link.Nd.Ip6) (now :
 place that it asked for in that time. "Note that all Neighbor Solicitations are rate-limited on a per-neighbor basis. A node
 MUST NOT send Neighbor Solicitations to the same neighbor more frequently than once every RetransTimer milliseconds" (RFC 4861
 7.3.3): a neighbor that Link never asked for need not wait, but Link has room for the times of eight that lost their place
-(`rfc/link/DEVIATIONS.md`, "Bounded Neighbor Cache"), and beyond them it does not know which one `hop` is. -/
+(see the section on neighbor cache eviction in `rfc/link/DEVIATIONS.md`), and beyond them it does not know which one `hop` is. -/
 def Forgot6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop :=
   ∃ a : _root_.Link.Nd.Ip6, a.toList = hop ∧ (∃ e, n.cache a = some e ∧ e.reach = .incomplete) ∧ n.sent a = 0 ∧
     now < n.since a + n.vars.retransTimer ∧
@@ -310,7 +310,7 @@ def synTimes (d : Dial) : List Int :=
       (ipNativeRoutedTime s.ip)).map fun ms => 1000 * (ms : Int)
 
 /-- The timer of the SYN that went at `last` runs longer, since it expired while a SYN could not go: "The host MUST set RTO <-
-RTO * 2" at each expiry (RFC 6298 5.5). A timeout is a second longer than all before it together, so this one is no longer than
+RTO * 2" at each expiry (RFC 6298 section 5, rule (5.5)). A timeout is a second longer than all before it together, so this one is no longer than
 the time from the dial to `last` and a second. -/
 def BackedOff (clock last : Int) (d : Dial) : Prop :=
   clock < last + (last - max d.now 0) + 1000 * (1000 + 1) ∧
@@ -333,7 +333,7 @@ the program sent on the connection are among the frames that went out after the 
 remote address may have become its own since the answer. Then a socket of this host may be the other end, and a packet of it that
 comes inside counts as a frame does: it may be a reset. With nothing in flight
 the rules below always let some go: all of them, or as many as the window or a segment takes. The answer
-had no MSS option, so "TCP implementations MUST assume a default send MSS of 536 for IPv4" (RFC 9293 3.7.1). -/
+had no MSS option, so "TCP implementations MUST assume a default send MSS of 536 (576 - 40) for IPv4" (RFC 9293 3.7.1). -/
 def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
   ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
     ¬ WentInside s r d (ComesBack · d.toFlow) →

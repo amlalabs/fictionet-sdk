@@ -51,7 +51,7 @@ def AckAtZeroWindow (a : Agreed) (before : TcpEntries) (x : Rx) (more : RecvMore
     (zeroWindowRegime a (proj before) = true ∨ zeroWindowRegime a (proj (before ++ [.received x more])) = true)
 
 /-- The entry starts, or starts again, the retransmission timer of the segment at `y`. A segment that the layer below put off
-starts it only if no timer ran ("if the timer is not running, start it running", RFC 6298 5.1), as in `TimerManagedOk` of
+starts it only if no timer ran ("if the timer is not running, start it running", RFC 6298 section 5, rule (5.1)), as in `TimerManagedOk` of
 `rfc/tcp`. -/
 def startsTimer (a : Agreed) (before : TcpEntries) (y : UInt32) : Entry fictionet_interface_datagrams.IcmpMessage → Prop
   | .sent x _ => occupies x.seg y = true

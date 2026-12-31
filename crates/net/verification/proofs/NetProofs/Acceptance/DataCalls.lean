@@ -148,7 +148,7 @@ def nativeData : DataCalls where
 
 /-! ## What they must do -/
 
-/-- From "this host on this network", which a host may send only while it learns its address, to every
+/-- From "This host on this network", which a host may send only while it learns its address, to every
 host on the link: { 0, 0 } and { -1, -1 } of RFC 1122 3.2.1.3 (a) and (c). -/
 def everyHost (port : U16) : sockets.udp.UdpTo where
   remote := { address := .V4 (Array.repeat 4#usize 255#u8), port }
