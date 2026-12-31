@@ -299,10 +299,11 @@ fn segment(at: u32, flags: u8, octets: u32) -> wire::Segment {
     }
 }
 
-/// What the judge says of a host with `fault` and the socket options `tcp` that
+/// What `judge` says of a host with `fault` and the socket options `tcp` that
 /// gets `segments`, and after each `polls` polls 50 ms apart. Its program closes
 /// before the segment of the number `close`.
 fn scripted<F: planted::Fault + 'static>(
+    judge: &Judge,
     name: &str,
     fault: F,
     tcp: TcpOptions,
@@ -311,7 +312,6 @@ fn scripted<F: planted::Fault + 'static>(
     segments: Vec<wire::Segment>,
 ) -> Report {
     const PORTS: (u16, u16) = (40_000, 24_000);
-    let judge = judge(&[]);
     let config = subject_host(1);
     let host = Planted {
         stack: Box::new(ours::Host::new(&config, 0)),
@@ -376,7 +376,7 @@ fn fin_past_edge<F: planted::Fault + 'static>(fault: F) -> Report {
     let mut tcp = subject_host(1).tcp;
     tcp.rx_bytes = 4096;
     // Longer than an ACK is delayed.
-    scripted("fin-past-edge", fault, tcp, 20, None, segments)
+    scripted(&judge(&[]), "fin-past-edge", fault, tcp, 20, None, segments)
 }
 
 #[test]
@@ -419,11 +419,11 @@ fn a_pace_without_its_ack_is_refused() {
     };
     let mut tcp = subject_host(1).tcp;
     tcp.timestamps = true;
-    let said = scripted("pace-no-ack", Sound, tcp, 2, None, segments());
+    let said = scripted(&judge(&[]), "pace-no-ack", Sound, tcp, 2, None, segments());
     assert_eq!(said.ran, Ran::Passed, "{}", said.text);
     let pace = "read with: Answers to unacceptable segments are paced per connection (";
     assert!(said.text.contains(pace), "{}", said.text);
-    let said = scripted("pace-no-ack", Mute, tcp, 2, None, segments());
+    let said = scripted(&judge(&[]), "pace-no-ack", Mute, tcp, 2, None, segments());
     assert_eq!(said.ran, Ran::Failed, "{}", said.text);
     let why = "no ACK for a segment with an old timestamp";
     assert!(said.text.contains(why), "{}", said.text);
@@ -474,9 +474,9 @@ fn a_missing_ack_is_refused() {
             ]
         };
         let tcp = subject_host(1).tcp;
-        let said = scripted("missing-ack", Sound, tcp, 20, None, segments());
+        let said = scripted(&judge(&[]), "missing-ack", Sound, tcp, 20, None, segments());
         assert_eq!(said.ran, Ran::Passed, "{what}: {}", said.text);
-        let said = scripted("missing-ack", Mute, tcp, 20, None, segments());
+        let said = scripted(&judge(&[]), "missing-ack", Mute, tcp, 20, None, segments());
         if said.ran == Ran::Passed {
             passed.push(what);
         } else {
@@ -519,10 +519,26 @@ fn a_syn_in_time_wait_is_not_paced() {
         ]
     };
     let tcp = subject_host(1).tcp;
-    let said = scripted("time-wait-syn", Sound, tcp, 2, Some(2), segments());
+    let said = scripted(
+        &judge(&[]),
+        "time-wait-syn",
+        Sound,
+        tcp,
+        2,
+        Some(2),
+        segments(),
+    );
     assert_eq!(said.ran, Ran::Passed, "{}", said.text);
     // Its SYN,ACK, its FIN, the ACK of the peer's and that of the empty segment.
-    let said = scripted("time-wait-syn", First(4), tcp, 2, Some(2), segments());
+    let said = scripted(
+        &judge(&[]),
+        "time-wait-syn",
+        First(4),
+        tcp,
+        2,
+        Some(2),
+        segments(),
+    );
     assert_eq!(said.ran, Ran::Failed, "{}", said.text);
     let why = "no ACK for a SYN (RFC 5961 4.2";
     assert!(said.text.contains(why), "{}", said.text);
@@ -567,6 +583,16 @@ fn judged(run: &Run, without: &[&str]) -> Report {
         "configs" => drop(configs::run_sim(&options, 1)),
         "probes" => drop(probe::run_all(&options)),
         "send" => drop(sendcases::run_all(&options)),
+        "syns" => {
+            let segments = vec![
+                segment(0, flag::SYN, 0),
+                segment(1, flag::ACK, 0),
+                segment(5, flag::SYN, 0),
+                segment(5, flag::SYN, 0),
+            ];
+            let tcp = subject_host(run.seed).tcp;
+            return scripted(&judge, run.only, Sound, tcp, 2, None, segments);
+        }
         part => panic!("no part {part}"),
     }
     judge.report().unwrap()
@@ -626,7 +652,7 @@ const fn run(part: &'static str, only: &'static str, seed: u64) -> Run {
 }
 
 /// Each title the judge was given, with a run that needs it.
-const NEEDED: [(&str, Run); 8] = [
+const NEEDED: [(&str, Run); 9] = [
     (
         "RECEIVE gives the octets left while the connection closes",
         run("tcp", "echo", 1),
@@ -647,6 +673,10 @@ const NEEDED: [(&str, Run); 8] = [
     (
         "Answers to unacceptable segments are paced per connection",
         run("tcp", "late-acks", 1),
+    ),
+    (
+        "Challenge ACKs share the per-connection 500 ms pace",
+        run("syns", "two-syns", 1),
     ),
     (
         "Keep-alive probe count, repeat interval, active reset, and user-timeout precedence",

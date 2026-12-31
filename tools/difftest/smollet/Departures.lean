@@ -109,29 +109,37 @@ def isEmpty (t : Tcb) (seg : Seg) : Bool :=
 def Reading.isPaced (r : Reading) (now : Instant) : Bool :=
   r.pacedAt.any (!hasPassed 500 · now)
 
+/-- Whether `seg` acknowledges something not yet sent. -/
+def isUnsent (t : Tcb) (seg : Seg) : Bool :=
+  seg.ack.any (SeqNum.slt t.sndNxt ·)
+
+/-- Whether the ACK of `seg` lies below SND.UNA - MAX.SND.WND. -/
+def isTooOld (t : Tcb) (seg : Seg) : Bool :=
+  seg.ack.any fun ack => SeqNum.slt (ack.add t.maxSndWnd) t.sndUna
+
 /-- Whether `p` draws an ACK that the host paces: it is empty and old, outside
 the window, before a closed one, or its ACK is out of range, or it is a SYN, or
 a reset in the window and not at RCV.NXT. -/
 def Reading.drawsPaced (r : Reading) (l : Step) (p : Packet) : Bool :=
   let t := r.tcb
-  let isOutOfRange := p.seg.ack.any fun ack =>
-    !SeqNum.sle ack t.sndNxt || SeqNum.slt (ack.add t.maxSndWnd) t.sndUna
   t.receives p && t.synAcked && isEmpty t p.seg &&
     if p.seg.rst then t.acceptable p.seg && p.seg.seq != t.rcvNxt
-    else p.seg.syn || r.isOld l || !t.acceptable p.seg || t.rcvWnd == 0 || isOutOfRange
+    else p.seg.syn || r.isOld l || !t.acceptable p.seg || t.rcvWnd == 0 ||
+      isUnsent t p.seg || isTooOld t p.seg
 
 /-- What `p` is if it draws an ACK at once, and the rule. Smollet's specification
 allows the ACK and does not ask for it. A segment that is answered with a reset
-is not here. Nor are two for which RFC 5961 has an ACK too: a SYN in the window
-(4.2), and an ACK of octets acknowledged long ago (5.2). -/
+is not here, so in SYN-RECEIVED only one that is not acceptable is. -/
 def Reading.draws (r : Reading) (l : Step) (p : Packet) : Option String :=
   let t := r.tcb
   if !t.receives p || p.seg.rst || [.closed, .listen, .synSent].contains t.state then none
   else if r.isOld l then some "a segment with an old timestamp (RFC 7323 5.3, R1)"
+  else if p.seg.syn && t.state != .synReceived then some "a SYN (RFC 5961 4.2, a MUST)"
   else if !t.acceptable p.seg then
     some "a segment that is not acceptable (RFC 9293 3.10.7.4, first step, a small \"should\")"
-  else if !p.seg.syn && t.state != .synReceived && p.seg.ack.any (SeqNum.slt t.sndNxt ·) then
-    some "an ACK of something not yet sent (RFC 5961 5.2, a MUST)"
+  else if t.state == .synReceived then none
+  else if isUnsent t p.seg then some "an ACK of something not yet sent (RFC 5961 5.2, a MUST)"
+  else if isTooOld t p.seg then some "an ACK that is too old (RFC 5961 5.2, a MUST)"
   else none
 
 /-- `r` after the segment `p` came and left the TCB `t`. TS.Recent is as in RFC
@@ -248,13 +256,24 @@ def mssFloor : Departure where
       | none => []
     | _ => []
 
+/-- Whether `l` is a SYN in the window, whose ACK is a challenge ACK. -/
+def Reading.isChallenge (r : Reading) (l : Step) : Bool :=
+  match l.event with
+  | .arrive p _ => p.seg.syn && r.tcb.acceptable p.seg && !r.isOld l
+  | _ => false
+
 /-- An ACK for an unacceptable segment without text or FIN goes at most once
 per 500 ms. -/
 def pacedAnswer : Departure where
   title := "Answers to unacceptable segments are paced per connection"
   excuses r l := match l.event with
-    | .arrive p _ => isEmpty r.tcb p.seg && r.isPaced l.now
+    | .arrive p _ => isEmpty r.tcb p.seg && r.isPaced l.now && !r.isChallenge l
     | _ => false
+
+/-- The ACK for a SYN in the window goes at most once in the same 500 ms. -/
+def pacedChallenge : Departure where
+  title := "Challenge ACKs share the per-connection 500 ms pace"
+  excuses r l := r.isChallenge l && r.tcb.state != .timeWait && r.isPaced l.now
 
 /-- A keep-alive limit reached with no user timeout set resets the peer. -/
 def keepAliveReset : Departure where
@@ -268,7 +287,8 @@ def keepAliveReset : Departure where
 
 /-- The entries that a run needs. -/
 def departures : List Departure :=
-  [leftWhileClosing, closedSaysHow, rightEdge, mssFloor, pacedAnswer, keepAliveReset]
+  [leftWhileClosing, closedSaysHow, rightEdge, mssFloor, pacedAnswer, pacedChallenge,
+    keepAliveReset]
 
 /-! ## What the RFCs say and smollet's specification leaves out
 

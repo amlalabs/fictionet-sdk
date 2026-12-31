@@ -174,11 +174,12 @@ held or dropped, so a record can be read in many ways. When there are too many
 to follow, the judge stops there and says so. The last line of the run has how
 many connections it judged to the end, stopped in and did not read.
 
-It asks for the ACK that three kinds of segment draw: one with an old timestamp
-(RFC 7323 5.3), one that is not acceptable (RFC 9293 3.10.7.4, a small "should")
-and one with an ACK of something not yet sent (RFC 5961 5.2, a MUST). It takes
-any segment with an ACK sent at that moment for it, one with data too. It sees
-no other answer that never comes. It says nothing on SYN cookies, a connection
+It asks for the ACK that these segments draw: one with an old timestamp (RFC 7323
+5.3), one that is not acceptable (RFC 9293 3.10.7.4, a small "should"), a SYN on
+an open connection (RFC 5961 4.2, a MUST), and an ACK that is too old or of
+something not yet sent (RFC 5961 5.2, a MUST). It takes any segment with an ACK
+sent at that moment for it, one with data too. It sees no other answer that never
+comes. It says nothing on SYN cookies, a connection
 opened again from TIME-WAIT, urgent data, SACK or congestion control. The parts
 `dst` and `long`, with many connections on a host, are not judged by it.
 
