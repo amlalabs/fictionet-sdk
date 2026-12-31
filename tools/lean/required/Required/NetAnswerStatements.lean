@@ -168,7 +168,7 @@ info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 NetProofs.Acceptance.NetworkCalls 11910105255514069928
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 16052774308486515504
+NetProofs.Acceptance.RoutesPut 6135146170305834733
 NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Lemmas.Calls.GivenList 16124956799454619615
 NetProofs.Top.RoutesPut 11472762801035069853
@@ -176,10 +176,11 @@ RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
 RfcFormLinkReading 603344019658529579
 RfcFormTcpRowPlaces 2094031828883917464
-StackProofs.Acceptance.Program 12182016858401913692
+StackProofs.Acceptance.Program 10743831527964198545
 StackProofs.Acceptance.PublicCall 3149980890947514248
 StackProofs.Acceptance.PublicNetStart 153512213110765732
 StackProofs.Acceptance.PublicProfile 967010419551552299
+StackProofs.Acceptance.RoutesRight 10991436474109788967
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
