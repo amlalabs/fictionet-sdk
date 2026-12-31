@@ -5,8 +5,6 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Cidr_impl_address
 public import FictionetCore.Groups.addresses_Cidr_impl_length
 public import FictionetLayerIp.Groups.given_GivenRoute
-public import FictionetLayerIp.Groups.given_GivenAddrs
-public import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
 public section
@@ -26,12 +24,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::default_routers]: loop 0:
+/-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::default_routes]: loop 0:
     Source: 'crates/layers/ip/src/given.rs' -/
 @[rust_loop]
-def given.GivenRoutes.default_routers_loop
-  (own : given.GivenAddrs) (like : fictionet_core.addresses.Address)
-  (list : Slice given.GivenRoute) (count : Std.Usize) (i : Std.Usize) :
+def given.GivenRoutes.default_routes_loop
+  (like : fictionet_core.addresses.Address) (list : Slice given.GivenRoute)
+  (count : Std.Usize) (i : Std.Usize) :
   Result Std.Usize
   := do
   let i1 := Slice.len list
@@ -56,24 +54,21 @@ def given.GivenRoutes.default_routers_loop
           | fictionet_core.addresses.Address.V4 _ => ok false
           | fictionet_core.addresses.Address.V6 _ => ok true
     let i2 ← fictionet_core.addresses.Cidr.impl.length route.cidr
-    let b ← given.GivenAddrs.holds own route.via_router
-    let count1 ←
-      if (same && (i2 = 0#u8)) && (¬ b)
-      then count + 1#usize
-      else ok count
+    let count1 ← if same && (i2 = 0#u8)
+                   then count + 1#usize
+                   else ok count
     let i3 ← i + 1#usize
-    given.GivenRoutes.default_routers_loop own like list count1 i3
+    given.GivenRoutes.default_routes_loop like list count1 i3
   else ok count
 partial_fixpoint
 
-/-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::default_routers]:
+/-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::default_routes]:
     Source: 'crates/layers/ip/src/given.rs' -/
-def given.GivenRoutes.default_routers
-  (self : given.GivenRoutes) (own : given.GivenAddrs)
-  (like : fictionet_core.addresses.Address) :
+def given.GivenRoutes.default_routes
+  (self : given.GivenRoutes) (like : fictionet_core.addresses.Address) :
   Result Std.Usize
   := do
   let list ← given.GivenRoutes.as_slice self
-  given.GivenRoutes.default_routers_loop own like list 0#usize 0#usize
+  given.GivenRoutes.default_routes_loop like list 0#usize 0#usize
 
 end fictionet_layer_ip

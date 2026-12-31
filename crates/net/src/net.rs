@@ -335,7 +335,8 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// [`Route`] has an example. The routes count at once, also for what already waits to
     /// be sent: it stays, and goes by them at the next [`poll`](Self::poll). When there are
     /// several routes to everything, the first is used, and the next one if its router does
-    /// not answer.
+    /// not answer. A route through 0.0.0.0 leads nowhere: the others are used as if it were
+    /// not there.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -449,9 +450,10 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
 
     /// Lets this network answer for addresses that it does not have. It is off at first.
     ///
-    /// When it is on, the network takes a packet for any address that a route leads to
-    /// through one of its own addresses. Use it to stand in for a whole range of
-    /// addresses. An ordinary machine never does this (RFC 1122 section 3.2.1.3).
+    /// When it is on, the network takes a packet for any address whose route goes through one
+    /// of its own addresses. Of several routes to an address, the one that is used counts: see
+    /// [`set_routes`](Self::set_routes). Use it to stand in for a whole range of addresses. An
+    /// ordinary machine never does this (RFC 1122 section 3.2.1.3).
     pub fn set_any_ip(&mut self, any_ip: bool) {
         self.iface.set_any_ip(any_ip, &mut self.sockets);
     }

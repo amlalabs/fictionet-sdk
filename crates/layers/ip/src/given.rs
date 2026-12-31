@@ -235,9 +235,8 @@ impl GivenRoutes {
         &self.view[..len]
     }
 
-    /// How many default routes of the IP version of `like` go through a router
-    /// other than one of `own`'s addresses.
-    fn default_routers(&self, own: &GivenAddrs, like: Address) -> usize {
+    /// How many default routes of the IP version of `like` there are.
+    fn default_routes(&self, like: Address) -> usize {
         let list = self.as_slice();
         let mut count = 0;
         let mut i = 0;
@@ -248,7 +247,7 @@ impl GivenRoutes {
                 (Address::V4(_), Address::V4(_), Address::V4(_))
                     | (Address::V6(_), Address::V6(_), Address::V6(_))
             );
-            if same & (route.cidr.length() == 0) & !own.holds(route.via_router) {
+            if same & (route.cidr.length() == 0) {
                 count += 1;
             }
             i += 1;
@@ -256,17 +255,16 @@ impl GivenRoutes {
         count
     }
 
-    /// What IP routes by, for a host holding `own`. A default route that
-    /// never expires and goes through a router other than one of `own`'s
-    /// addresses is IP's default gateway, if it is the only default route
-    /// of its family through such a router; every other route goes in IP's
-    /// table of static routes, which IP searches by longest prefix, and
-    /// which `any_ip` reads for routes that point at the host's own
-    /// addresses. So of several default routes IP uses the first, and the
-    /// next when that one's router fails. A route of one family through a
-    /// router of the other is left out. Expiry is IP's, in whole
-    /// milliseconds: a route kept through the microsecond `expires_at` is
-    /// kept through its millisecond.
+    /// What IP routes by, for a host holding `own`. The only default route
+    /// of a family is IP's default gateway, if it never expires and goes
+    /// through a router other than one of `own`'s addresses; every other
+    /// route goes in IP's table of static routes, which IP searches by
+    /// longest prefix, and which `any_ip` reads for routes that point at
+    /// the host's own addresses. So of several default routes IP uses the
+    /// first, and the next when that one's router fails. A route of one
+    /// family through a router of the other is left out. Expiry is IP's, in
+    /// whole milliseconds: a route kept through the microsecond `expires_at`
+    /// is kept through its millisecond.
     #[must_use]
     pub fn routing(&self, own: &GivenAddrs) -> Routing {
         let mut routing = Routing::NONE;
@@ -282,7 +280,7 @@ impl GivenRoutes {
             let gateway = !held
                 & route.expires_at.is_none()
                 & (route.cidr.length() == 0)
-                & (self.default_routers(own, route.via_router) == 1);
+                & (self.default_routes(route.via_router) == 1);
             match (route.cidr.address(), route.via_router) {
                 (Address::V4(prefix), Address::V4(via)) => {
                     if gateway {

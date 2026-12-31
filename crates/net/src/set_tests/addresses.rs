@@ -33,20 +33,24 @@ fn ip_chooses_the_gateway_and_the_expiry_of_the_routes() {
     assert_eq!(&n.routes()[..], &[expiring, held, gateway][..]);
     let (iface, _) = n.split();
     assert_eq!(iface.core().routes().len(), 3);
+    // Two default routes stand in the table in the order given, also the one
+    // through the host's own address.
     let routing = iface.core().addressing().routing;
-    assert_eq!(routing.gateway4, u32::from_be_bytes([10, 0, 0, 9]));
-    assert_eq!(routing.routes4_len, 2);
-    assert_eq!(
-        routing.routes4[0].gateway,
-        u32::from_be_bytes([10, 0, 0, 8])
-    );
+    assert_eq!(routing.gateway4, 0);
+    assert_eq!(routing.routes4_len, 3);
+    let via = |at: usize| routing.routes4[at].gateway.to_be_bytes();
+    assert_eq!(via(0), [10, 0, 0, 8]);
+    assert_eq!(via(1), [10, 0, 0, 1]);
+    assert_eq!(via(2), [10, 0, 0, 9]);
     assert_eq!(
         routing.routes4[0].expires_at, 3,
         "2500 us is kept through its millisecond"
     );
-    assert_eq!(
-        routing.routes4[1].gateway,
-        u32::from_be_bytes([10, 0, 0, 1])
-    );
     assert_eq!(routing.routes4[1].expires_at, u64::MAX);
+    // The only default route is the default gateway.
+    n.set_routes(&[expiring, gateway]).unwrap();
+    let (iface, _) = n.split();
+    let routing = iface.core().addressing().routing;
+    assert_eq!(routing.gateway4, u32::from_be_bytes([10, 0, 0, 9]));
+    assert_eq!(routing.routes4_len, 1);
 }

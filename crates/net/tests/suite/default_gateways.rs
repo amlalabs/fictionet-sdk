@@ -240,3 +240,24 @@ fn the_routes_stay_in_the_order_asked_when_a_gateway_is_passed_over() {
         assert_eq!(host.net.routes()[..], asked, "{family:?}");
     }
 }
+
+/// "When there are several routes to everything, the first is used": also when a later one goes
+/// through an address of the host, as a route for `any_ip` does.
+#[test]
+fn a_later_default_route_through_an_own_address_does_not_come_first() {
+    for family in BOTH {
+        let own = match family {
+            Family::V4 => through(family, 1),
+            Family::V6 => Route::new_ipv6_gateway(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
+        };
+        for any_ip in [false, true] {
+            let mut host = Host::new(family, &[through(family, 2), own]);
+            host.net.set_any_ip(any_ip);
+            assert_eq!(
+                host.run(3, &[]),
+                (vec![2], [0, 0, 30, 0, 0]),
+                "{family:?}, any_ip {any_ip}"
+            );
+        }
+    }
+}

@@ -80,12 +80,11 @@ private def rowOf (r : given.GivenRoute) : Option routes.Route4 :=
 /-- The IPv4 rows in use. -/
 def rowsOf (table : given.Routing) : List routes.Route4 := table.routes4.val.take table.routes4_len.val
 
-/-- An IPv4 default route through a router that is not the host itself. -/
-private abbrev default4 (own : List fictionet_core.addresses.Cidr) : given.GivenRoute → Bool :=
-  IpGiven.isDefault own (.V4 (Array.repeat 4#usize 0#u8))
+/-- An IPv4 default route. -/
+private abbrev default4 : given.GivenRoute → Bool :=
+  IpGiven.isDefault (.V4 (Array.repeat 4#usize 0#u8))
 
-private theorem isDefault_v4 (own : List fictionet_core.addresses.Cidr) (via : Std.Array U8 4#usize) :
-    IpGiven.isDefault own (.V4 via) = default4 own := by
+private theorem isDefault_v4 (via : Std.Array U8 4#usize) : IpGiven.isDefault (.V4 via) = default4 := by
   funext ⟨⟨net, _⟩, router, _, _⟩
   cases net <;> cases router <;> rfl
 
@@ -95,7 +94,7 @@ private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (all :
     let next := IpGiven.routeStep own all table r
     next.routes4_len.val ≤ table.routes4_len.val + 1 ∧
     (rowsOf next = rowsOf table ++ (rowOf r).toList ∧ next.gateway4 = table.gateway4 ∨
-      rowsOf next = rowsOf table ∧ all.countP (default4 own) = 1 ∧ default4 own r = true ∧ r.expires_at = none ∧
+      rowsOf next = rowsOf table ∧ all.countP default4 = 1 ∧ default4 r = true ∧ r.expires_at = none ∧
         ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ next.gateway4 = row.gateway) := by
   have succ : (⟨table.routes4_len.bv + BitVec.ofNat _ 1⟩ : Usize).val = table.routes4_len.val + 1 := by
     obtain ⟨z, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := table.routes4_len) (y := 1#usize) (by scalar_tac))
@@ -106,9 +105,9 @@ private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (all :
   case V4.V4 net via =>
     split_ifs with default
     · simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at default
-      obtain ⟨⟨⟨other, never⟩, zero⟩, one⟩ := default
+      obtain ⟨⟨⟨-, never⟩, zero⟩, one⟩ := default
       rw [isDefault_v4] at one
-      exact ⟨Nat.le_succ _, .inr ⟨rfl, one, by simpa [IpGiven.isDefault, IpGiven.sameFamily, zero] using other,
+      exact ⟨Nat.le_succ _, .inr ⟨rfl, one, by simp [IpGiven.isDefault, IpGiven.sameFamily, zero],
         never, _, rfl, zero, rfl⟩⟩
     · refine ⟨succ.le, .inl ⟨?_, rfl⟩⟩
       simp only [rowsOf, succ, Array.set_val_eq, Option.toList_some]
@@ -116,20 +115,19 @@ private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (all :
   all_goals (try split_ifs) <;> exact ⟨Nat.le_succ _, .inl ⟨(List.append_nil _).symm, by trivial⟩⟩
 
 /-- What IP has of the routes given: a row for each that is not the default gateway, and nothing else. -/
-private structure Holds (own : List fictionet_core.addresses.Cidr) (rs : List given.GivenRoute)
-    (table : given.Routing) : Prop where
+private structure Holds (rs : List given.GivenRoute) (table : given.Routing) : Prop where
   few : table.routes4_len.val ≤ rs.length
   origin : ∀ row ∈ rowsOf table, ∃ r ∈ rs, rowOf r = some row
   all : ∀ r ∈ rs, ∀ row, rowOf r = some row → row ∈ rowsOf table ∨
     row.prefix_len.val = 0 ∧ (row.gateway ≠ 0#u32 → table.gateway4 ≠ 0#u32)
   gateway : table.gateway4 = 0#u32 ∨
-    ∃ r ∈ rs, default4 own r = true ∧
+    ∃ r ∈ rs, default4 r = true ∧
       ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ r.expires_at = none ∧ row.gateway = table.gateway4
 
 /-- A gateway held is a default route, so the only default route of all finds none held. -/
 private theorem holds_routing (own : List fictionet_core.addresses.Cidr) {all : List given.GivenRoute}
     (few : all.length ≤ 8) {rs : List given.GivenRoute} (first : rs <+: all) :
-    Holds own rs (rs.foldl (IpGiven.routeStep own all) given.Routing.NONE) := by
+    Holds rs (rs.foldl (IpGiven.routeStep own all) given.Routing.NONE) := by
   induction rs using List.reverseRecOn with
   | nil =>
     have empty : given.Routing.NONE.routes4_len.val = 0 := by simp [given.Routing.NONE]
@@ -138,10 +136,10 @@ private theorem holds_routing (own : List fictionet_core.addresses.Cidr) {all : 
     have within := first.length_le
     simp only [List.length_append, List.length_singleton] at within
     obtain ⟨short, origin, every, gateway⟩ := ih ((List.prefix_append ..).trans first)
-    have free (one : all.countP (default4 own) = 1) (is : default4 own r = true) :
+    have free (one : all.countP default4 = 1) (is : default4 r = true) :
         (done.foldl (IpGiven.routeStep own all) given.Routing.NONE).gateway4 = 0#u32 :=
       gateway.resolve_right fun ⟨old, there, default, _⟩ => by
-        have two := first.sublist.countP_le (p := default4 own)
+        have two := first.sublist.countP_le (p := default4)
         have := List.countP_pos_iff.mpr ⟨old, there, default⟩
         simp only [List.countP_append, List.countP_singleton, is, ↓reduceIte] at two
         omega

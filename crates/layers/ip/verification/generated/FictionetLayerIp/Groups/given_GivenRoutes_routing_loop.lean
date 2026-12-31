@@ -14,7 +14,7 @@ public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
-public import FictionetLayerIp.Groups.given_GivenRoutes_default_routers_loop
+public import FictionetLayerIp.Groups.given_GivenRoutes_default_routes_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,7 +56,7 @@ def given.GivenRoutes.routing_loop
         ok (route.expires_at, expires_at1)
     let b := core.option.Option.is_none o
     let i2 ← fictionet_core.addresses.Cidr.impl.length route.cidr
-    let i3 ← given.GivenRoutes.default_routers self own route.via_router
+    let i3 ← given.GivenRoutes.default_routes self route.via_router
     let a ← fictionet_core.addresses.Cidr.impl.address route.cidr
     let routing1 ←
       match a with

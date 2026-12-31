@@ -2,7 +2,7 @@ import AddressOctets
 import CidrFacts
 import IpLayer.Top.Given.Lists
 import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
-import FictionetLayerIp.Groups.given_GivenRoutes_default_routers_loop
+import FictionetLayerIp.Groups.given_GivenRoutes_default_routes_loop
 import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 import FictionetLayerIp.Groups.given_Routing_NONE
 import FictionetLayerIp.Groups.given_same_address
@@ -12,9 +12,8 @@ import FictionetLayerIp.Groups.routes_Route4
 
 `GivenRoutes.routing` reads the routes in the order given and builds IP's
 routing from them, one route at a time. `routeStep` says what one route does:
-a default route that never expires, through a router that is not one of the
-host's own addresses, is the family's default gateway if it is the only
-default route of the family through such a router;
+the only default route of a family is its default gateway, if it never expires
+and goes through a router that is not one of the host's own addresses;
 any other route goes at the end of the family's static routes while there is
 room; a route of one family through a router of the other is left out. -/
 
@@ -45,18 +44,16 @@ def sameFamily : fictionet_core.addresses.Address → fictionet_core.addresses.A
   | .V4 _, .V4 _ | .V6 _, .V6 _ => true
   | _, _ => false
 
-/-- `route` is a default route of the family of `like`, through a router that is not one of the host's own addresses. -/
-def isDefault (own : List fictionet_core.addresses.Cidr) (like : fictionet_core.addresses.Address)
-    (route : given.GivenRoute) : Bool :=
-  sameFamily route.cidr.address like && sameFamily route.via_router like && route.cidr.length.val == 0 &&
-    !own.any fun c => sameAddr c.address route.via_router
+/-- `route` is a default route of the family of `like`. -/
+def isDefault (like : fictionet_core.addresses.Address) (route : given.GivenRoute) : Bool :=
+  sameFamily route.cidr.address like && sameFamily route.via_router like && route.cidr.length.val == 0
 
 /-- What one of the routes `all` does to IP's routing, for a host holding `own`. -/
 def routeStep (own : List fictionet_core.addresses.Cidr) (all : List given.GivenRoute) (acc : given.Routing)
     (route : given.GivenRoute) : given.Routing :=
   let held := own.any fun c => sameAddr c.address route.via_router
   let gateway := !held && route.expires_at.isNone && route.cidr.length.val == 0 &&
-    all.countP (isDefault own route.via_router) == 1
+    all.countP (isDefault route.via_router) == 1
   match route.cidr.address, route.via_router with
   | .V4 p, .V4 via =>
     if gateway then
@@ -189,33 +186,33 @@ theorem succ_ok (a : Usize) (h : a.val < 8) :
   generalize 2 ^ System.Platform.numBits = N at hN ⊢
   rw [Nat.mod_eq_of_lt (by omega : 1 < N), Nat.mod_eq_of_lt (by omega)]
 
-private theorem default_routers_loop_ok (own : given.GivenAddrs) (like : fictionet_core.addresses.Address)
+private theorem default_routes_loop_ok (like : fictionet_core.addresses.Address)
     (list : Slice given.GivenRoute) (count i : Usize) (read : i.val ≤ list.length) (few : count.val ≤ i.val) :
-    given.GivenRoutes.default_routers_loop own like list count i ⦃ n =>
-      n.val = count.val + (list.val.drop i.val).countP (isDefault own.list like) ⦄ := by
-  unfold given.GivenRoutes.default_routers_loop
+    given.GivenRoutes.default_routes_loop like list count i ⦃ n =>
+      n.val = count.val + (list.val.drop i.val).countP (isDefault like) ⦄ := by
+  unfold given.GivenRoutes.default_routes_loop
   by_cases more : i < Slice.len list
   · simp only [more, ↓reduceIte]
     step as ⟨route, isRoute⟩
     have rest : list.val.drop i.val = route :: list.val.drop (i.val + 1) := by
       rw [isRoute]; exact List.drop_eq_getElem_cons _
-    rw [holds_ok own, rest, List.countP_cons]
+    rw [rest, List.countP_cons]
     obtain ⟨⟨net, width⟩, via, _, _⟩ := route
     have width_ : width = 0#u8 ↔ width.val = 0 := u8_zero width
     cases net <;> cases via <;> cases like <;>
-      simp only [bind_ok, CidrFacts.address_eq, CidrFacts.length_eq, isDefault, sameFamily, width_] <;> split <;> step*
+      simp only [bind_ok, CidrFacts.address_eq, CidrFacts.length_eq, isDefault, sameFamily, width_] <;> split <;> step* <;>
+        simp_all
   · have done : list.val.length ≤ i.val := by scalar_tac
     simp [more, List.drop_eq_nil_of_le done]
 termination_by list.length - i.val
 decreasing_by all_goals scalar_tac
 
-private theorem default_routers_ok (given_ : given.GivenRoutes) (own : given.GivenAddrs)
-    (like : fictionet_core.addresses.Address) :
-    ∃ n, given.GivenRoutes.default_routers given_ own like = ok n ∧
-      (n = 1#usize ↔ given_.list.countP (isDefault own.list like) = 1) := by
+private theorem default_routes_ok (given_ : given.GivenRoutes) (like : fictionet_core.addresses.Address) :
+    ∃ n, given.GivenRoutes.default_routes given_ like = ok n ∧
+      (n = 1#usize ↔ given_.list.countP (isDefault like) = 1) := by
   obtain ⟨list, read, is⟩ := given_routes_as_slice given_
-  obtain ⟨n, run, counted⟩ := ok_of_spec (default_routers_loop_ok own like list 0#usize 0#usize (by simp) (by simp))
-  refine ⟨n, by simp only [given.GivenRoutes.default_routers, read, bind_ok, run], ?_⟩
+  obtain ⟨n, run, counted⟩ := ok_of_spec (default_routes_loop_ok like list 0#usize 0#usize (by simp) (by simp))
+  refine ⟨n, by simp only [given.GivenRoutes.default_routes, read, bind_ok, run], ?_⟩
   simp only [show (0#usize).val = 0 from rfl, List.drop_zero, Nat.zero_add, is] at counted
   rw [← counted]
   exact ⟨fun one => by rw [one]; rfl, fun one => UScalar.eq_of_val_eq one⟩
@@ -244,7 +241,7 @@ private theorem routing_loop_ok (given_ : given.GivenRoutes) (own : given.GivenA
         rw [hx, hi2]; exact List.drop_eq_getElem_cons (by simpa [Slice.length] using hil)
       rw [hdrop, List.foldl_cons, ← ih (routeStep own.list given_.list acc x) i2 (by simp at hi2; omega)
         (by simp at hi2; scalar_tac)]
-      obtain ⟨n, counted, one⟩ := default_routers_ok given_ own x.via_router
+      obtain ⟨n, counted, one⟩ := default_routes_ok given_ x.via_router
       simp only [hlt, ↓reduceIte, hxr, bind_ok, holds_ok own, counted, hi2r]
       clear ih counted
       rcases x with ⟨⟨addr, pl⟩, via, pu, ea⟩

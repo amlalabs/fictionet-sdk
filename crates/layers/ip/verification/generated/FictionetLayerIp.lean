@@ -33,7 +33,7 @@ public import FictionetLayerIp.Groups.given_GivenRoutes_NONE
 public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
-public import FictionetLayerIp.Groups.given_GivenRoutes_default_routers_loop
+public import FictionetLayerIp.Groups.given_GivenRoutes_default_routes_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 public import FictionetLayerIp.Groups.icmp_QUEUE
 public import FictionetLayerIp.Groups.icmp_Message
