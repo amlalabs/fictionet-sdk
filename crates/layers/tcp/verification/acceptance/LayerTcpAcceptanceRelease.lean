@@ -71,14 +71,14 @@ theorem borrow_gives_host :
 
 /-- The release theorem on that storage. -/
 theorem borrow_meets_rfc_release : type_of% (TcpTop.tcp_meets_rfc borrowMem borrow_buf_lawful
-    borrow_runs_lawful borrow_rows_lawful borrow_owed_lawful borrow_counts) :=
+    borrow_runs_lawful borrow_rows_lawful borrow_owed_lawful borrow_more borrow_counts) :=
   TcpTop.tcp_meets_rfc borrowMem borrow_buf_lawful borrow_runs_lawful borrow_rows_lawful
-    borrow_owed_lawful borrow_counts
+    borrow_owed_lawful borrow_more borrow_counts
 
 /-- The release theorem on vectors, `net`'s heap storage (`heap_gives_host` starts a host there). -/
 theorem heap_meets_rfc_release : type_of% (TcpTop.tcp_meets_rfc heapMem heap_laws.buf
-    heap_laws.runs heap_laws.rows heap_laws.owed heap_counts) :=
-  TcpTop.tcp_meets_rfc heapMem heap_laws.buf heap_laws.runs heap_laws.rows heap_laws.owed
+    heap_laws.runs heap_laws.rows heap_laws.owed heap_laws.more heap_counts) :=
+  TcpTop.tcp_meets_rfc heapMem heap_laws.buf heap_laws.runs heap_laws.rows heap_laws.owed heap_laws.more
     heap_counts
 
 #print axioms borrow_gives_host
@@ -98,14 +98,14 @@ end TcpLayerAcceptance
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (conn.Conn (Slice U8) (Slice assemble.Run)),
     Slice Owed, TcpLayerAcceptance.borrowMem, TcpLayerAcceptance.borrow_buf_lawful,
     TcpLayerAcceptance.borrow_runs_lawful, TcpLayerAcceptance.borrow_rows_lawful,
-    TcpLayerAcceptance.borrow_owed_lawful, TcpLayerAcceptance.borrow_counts, trivial⟩)
+    TcpLayerAcceptance.borrow_owed_lawful, TcpLayerAcceptance.borrow_more, TcpLayerAcceptance.borrow_counts, trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple :=
     fun mem => TcpLayerAcceptance.dropsArrivals mem)
   (refutes := fun claim => TcpLayerAcceptance.dropped_arrival_refused fun mem laws counts => by
     simpa only [TcpLayerAcceptance.settlesBy_runs] using
       (TcpTop.written_out_iff mem (TcpLayerAcceptance.dropsArrivals mem)
         (TcpLayerTopJoin.tcpHostApiWithSettleOn mem)).mpr
-          (claim mem laws.buf laws.runs laws.rows laws.owed counts))
+          (claim mem laws.buf laws.runs laws.rows laws.owed laws.more counts))
   (pin := 2067622073274874842)
 
 /-- `borrow_gives_host`, as `#stack_shape` takes it. -/
@@ -120,6 +120,7 @@ B1 (hypotheses): buf is a storage form on [mem], which is not storage the constr
 B1 (hypotheses): runs is a storage form on [mem], which is not storage the constructor or the layer takes: Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
 B1 (hypotheses): rows is a storage form on [mem], which is not storage the constructor or the layer takes: Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 B1 (hypotheses): owed is a storage form on [mem], which is not storage the constructor or the layer takes: Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst mem.coreconvertAsMutSelf_OwedSliceOwedInst
+B1 (hypotheses): more names [mem] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ (table : Rw) (size : Usize), ∃ answer table', mem.more_sent table size = ok (answer, table') ∧ Machines.Storage.RowsAg …
 B1 (hypotheses): counts names [mem] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ (t : Rw), ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n
 B2 (a configuration the constructor accepts): TcpLayerAcceptance.release_starts cannot be checked: the statement has no constructor answer
 C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of [Machines.Calls.MeetsRfc, Machines.Calls.StackMeetsRfc]: it is written by hand, with 0 antecedents of its own

@@ -37,7 +37,7 @@ noncomputable def tcpMemoryOf (row : Nat) : RowPlaces :=
 /-- The socket on `row` has the buffers it was opened with: those asked for, or larger ones where they came with the
 network. -/
 def TcpHas (row : Nat) (buffers : TcpBuffers) : Prop :=
-  (p.tcp.AT_OPEN = ok true → ∃ places, sockets.layout.TcpPlaces.of buffers = ok places ∧
+  (p.tcp.AT_OPEN = ok true → ∃ places, sockets.layout.TcpPlaces.at_open buffers = ok places ∧
     tcpMemoryOf n row = StackEffect.StorageSliceVec.memoryPlaces places) ∧
   buffers.receive_bytes ≤ (tcpMemoryOf n row).receive_bytes ∧ buffers.send_bytes ≤ (tcpMemoryOf n row).send_bytes
 

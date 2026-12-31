@@ -1,3 +1,4 @@
+import CoreProofs.Lemmas.RowsAgree
 import FictionetLayerTcp
 import StorageLaws
 
@@ -14,7 +15,8 @@ namespace TcpLayerTopInv
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The four `StorageLaws` for `memory.Memory M Bf Rn Rw Ow`. -/
+/-- The four `StorageLaws` for `memory.Memory M Bf Rn Rw Ow`, and what a request for more runs
+keeps. -/
 structure TcpStorageLaws (mem : memory.Memory M Bf Rn Rw Ow) : Prop where
   buf : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -27,6 +29,9 @@ structure TcpStorageLaws (mem : memory.Memory M Bf Rn Rw Ow) : Prop where
   owed : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst
+  /-- More runs are given or refused at any request, and the rows read as before. -/
+  more : ∀ rows runs, ∃ answer rows', mem.more_sent rows runs = ok (answer, rows') ∧
+    Machines.Storage.RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows' rows
 
 /-- Both views of a row read the same optional value. -/
 theorem TcpStorageLaws.read_row_mut {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)

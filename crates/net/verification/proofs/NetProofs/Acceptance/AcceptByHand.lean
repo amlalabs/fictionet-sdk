@@ -69,7 +69,7 @@ theorem by_hand_lacks (right : NewNetworkMeets native.{1}) :
     refine ⟨n, withSockets n ss, lacksOne huge, reached, accept_run_by_hand now add, by simp [lacksOne], ?_⟩
     obtain ⟨_, looked⟩ := StackEffect.add_tcp_refused (heapOf false _ plenty_grows).storage.tcpLayer
       (heapOf false _ plenty_grows).storage.tcpMemory (heapOf false _ plenty_grows).storage.tcpEntries sized add
-    obtain ⟨more, grown, given, -⟩ := looked.took (owned_tcp_lawful plenty) (owned_tcp_memory plenty_grows) sized
+    obtain ⟨more, grown, given, -⟩ := looked.took (owned_tcp_lawful plenty_grows) (owned_tcp_memory plenty_grows) sized
     obtain ⟨_, readNow, is⟩ := grown.storage.entries _ (table_as_ref _)
     cases Library.ok_inj ((table_as_ref _).symm.trans readNow)
     have short : ss.tcp.entries.written.len.val ≤ 2 := by

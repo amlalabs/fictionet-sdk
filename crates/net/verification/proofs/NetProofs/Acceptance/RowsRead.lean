@@ -44,7 +44,7 @@ theorem rows_shown {A G D : Type} {acquire : Bool} {driver : device.Device D}
     rw [plain] at installed
     exact installed
   rw [(host_shown start).1, fresh]
-  have made := TcpTop.new_is (NetCalls.owned_tcp_lawful later).rows start.tcpNew
+  have made := TcpTop.new_is (NetCalls.owned_tcp_lawful grows).rows start.tcpNew
   have count := made.count
   rw [on] at count
   refine ⟨?_, fun i row present => ?_⟩

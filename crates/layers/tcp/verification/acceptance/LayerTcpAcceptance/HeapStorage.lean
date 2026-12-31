@@ -5,7 +5,8 @@ import LayerTcpAcceptance.Discharged
 /-! # Examples: the TCP layer on the heap
 
 `heapMem` is the TCP layer's memory on `alloc::vec::Vec`: `net`'s `OwnedTcp`
-(`crates/net/src/iface/owned.rs`). `heap_laws`: it keeps every storage law the release theorem asks for;
+(`crates/net/src/iface/owned.rs`), on an allocator that gives each larger table
+of sent packets. `heap_laws`: it keeps every storage law the release theorem asks for;
 `heap_counts`: its row table says how many places it has.
 `heap_gives_host`: `TcpTop.startTcp` gives a host there, with the limits of `net`'s crate example
 on a device of IP MTU 1500. -/
@@ -33,12 +34,15 @@ def heapMem :
       (alloc.vec.Vec.Insts.CoreConvertAsMutSlice _)
   coreconvertAsRefSelf_OwedSliceOwedInst := alloc.vec.Vec.Insts.CoreConvertAsRefSlice _
   coreconvertAsMutSelf_OwedSliceOwedInst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
+  more_sent rows runs :=
+    ok (some { slice := Slice.from (List.replicate runs.val assemble.Run.EMPTY) (by simp; scalar_tac) }, rows)
 
 theorem heap_laws : TcpLayerTopInv.TcpStorageLaws heapMem where
   buf := Machines.Storage.sliceLawful_vec _
   runs := Machines.Storage.sliceLawful_vec _
   rows := Machines.Storage.rowsLawful_vec _
   owed := Machines.Storage.sliceLawful_vec _
+  more rows _ := ⟨_, rows, rfl, .refl _ rows⟩
 
 theorem heap_counts : TcpTop.Counts heapMem := TcpTop.vecs_count
 

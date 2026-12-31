@@ -143,7 +143,7 @@ def TcpPlaceTaken (row : U32) : Prop :=
 /-- The place `row` has memory of the size `memory` for a new TCP socket with `buffers`: of the size asked for, or, when places
 keep what they came with, its own, which is no smaller. -/
 def TcpMemoryAt (row : U32) (buffers : sockets.layout.TcpBuffers) (memory : RowPlaces) : Prop :=
-  if s.tcpAtOpen then ∃ places, sockets.layout.TcpPlaces.of buffers = ok places ∧ memory = memoryPlaces places
+  if s.tcpAtOpen then ∃ places, sockets.layout.TcpPlaces.at_open buffers = ok places ∧ memory = memoryPlaces places
   else memory = placeMemory s r row ∧ buffers.receive_bytes ≤ memory.receive_bytes ∧ buffers.send_bytes ≤ memory.send_bytes
 
 /-- Why there is no place for a new TCP socket with `buffers`. `denied` is what the storage refused in the call. -/
@@ -153,7 +153,7 @@ inductive NoTcpPlace (denied : Denied → Prop) (buffers : sockets.layout.TcpBuf
   | taken (all : ∀ row : U32, row.val < tcpPlacesNow s r → TcpPlaceTaken g row ∨ ¬ ∃ memory, TcpMemoryAt s r row buffers memory)
       (stays : s.tcpAtOpen = true → denied .place ∨ U32.max < tcpPlacesNow s r)
   /-- Places take their memory from the storage, and it refused what was asked for. -/
-  | memory (atOpen : s.tcpAtOpen = true) (places : sockets.layout.TcpPlaces) (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+  | memory (atOpen : s.tcpAtOpen = true) (places : sockets.layout.TcpPlaces) (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (no : denied (.buffers places))
   /-- No socket can have such buffers. -/
   | misfit (no : TcpMisfit buffers)

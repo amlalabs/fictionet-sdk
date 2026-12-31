@@ -33,7 +33,7 @@ theorem release_as_it_runs : ReleaseWith tcpTakes Tcp.settle Tcp.refit := by
   intro M Bf Rn Rw Ow mem laws counts
   simpa only [settlesBy_runs] using
     (written_out_iff mem (tcpTakes mem) (tcpHostApiWithSettleOn mem)).mpr
-      (tcp_meets_rfc mem laws.buf laws.runs laws.rows laws.owed counts)
+      (tcp_meets_rfc mem laws.buf laws.runs laws.rows laws.owed laws.more counts)
 
 /-! ## The host with no connection, as `startTcp` gives it -/
 
@@ -48,7 +48,8 @@ theorem top_starts : startTcp topMem topInit = ok (some topHost) := by
   have unkeyed : topInit.cookieKey = none := rfl
   simp only [startTcp, made, unkeyed, placed, bind_ok]
 
-theorem top_laws : TcpStorageLaws topMem := ⟨buffer_lawful, runs_lawful, emptyRows_lawful, owed_lawful⟩
+theorem top_laws : TcpStorageLaws topMem := ⟨buffer_lawful, runs_lawful, emptyRows_lawful, owed_lawful,
+  fun rows _ => ⟨none, rows, rfl, .refl _ rows⟩⟩
 
 theorem top_counts : Counts topMem := fun _ => ⟨0#usize, rfl⟩
 

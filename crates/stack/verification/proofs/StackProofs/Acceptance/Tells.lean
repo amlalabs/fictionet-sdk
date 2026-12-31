@@ -26,7 +26,7 @@ def TellsMemory (s : Settings) (log : List TcpLayerTopJoin.TcpSettleEv) (g g' : 
   ∀ e ∈ log, ∀ row memory, e.fitted row = some memory → s.tcpAtOpen = true ∧
     (¬ memory.HasMemory ∧ (∀ h ∈ g'.tcps, h.row.val ≠ row) ∨
       (∃ given, g'.tcpRows = given ++ g.tcpRows ∧ ∃ new ∈ given, new.val = row) ∧
-        ∃ buffers places, tcpBuffersAsked call = some buffers ∧ sockets.layout.TcpPlaces.of buffers = ok places ∧
+        ∃ buffers places, tcpBuffersAsked call = some buffers ∧ sockets.layout.TcpPlaces.at_open buffers = ok places ∧
           memory = memoryPlaces places)
 
 /-- What the call told its caller of the sockets is true of the records `r.and more`, of which `more` came in the call. A

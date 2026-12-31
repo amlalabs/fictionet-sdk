@@ -722,6 +722,7 @@ def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option 
   fictionet_corelayerPlacesSelf_RowsConnInst.take := fun rs _ => ok (none, rs)
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  more_sent := memory.Memory.more_sent.default Unit (Slice U8) (Slice assemble.Run) (Slice Owed)
 
 
 def owedRst : Owed where

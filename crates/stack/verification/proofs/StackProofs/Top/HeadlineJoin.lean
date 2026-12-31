@@ -504,13 +504,7 @@ theorem iface_reach_joined_open_api
     (groups6 : Slice U128)
     {MT Bf Rn Rw Ow : Type}
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
-    (hTBuf : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_BufferSliceU8Inst
-      tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hTRuns : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_RunsSliceRunInst
-      tcpMem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hTRows : Machines.Storage.RowsLawful tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hTOwed : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst
-      tcpMem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws tcpMem)
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
@@ -588,12 +582,11 @@ theorem iface_reach_joined_open_api
     exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
   have hmin := LinkEffect.link_new_device_mtu_min lm.mem linkCfg linkArenas medium linkAddr
     linkSources deviceMtu _ startLink
-  have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg
+  have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem laws tcpCfg
     tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
-  let laws : TcpLayerTopInv.TcpStorageLaws tcpMem := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
   let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
   have cleared := ((TcpLayerTopJoin.RowsUntagged.on_cookie_key
-    (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
+    (TcpLayerTop.RowsUntagged.of_new laws.rows startTcp) installed).on_device onDevice)
   have openStart : Rel₃ _ [] [] :=
     .start start₃ cleared
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
@@ -698,13 +691,7 @@ theorem stack_reach_joined_open_api
     (groups6 : Slice U128)
     {MT Bf Rn Rw Ow : Type}
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
-    (hTBuf : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_BufferSliceU8Inst
-      tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hTRuns : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_RunsSliceRunInst
-      tcpMem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hTRows : Machines.Storage.RowsLawful tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hTOwed : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst
-      tcpMem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws tcpMem)
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
@@ -782,12 +769,11 @@ theorem stack_reach_joined_open_api
     exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
   have hmin := LinkEffect.link_new_device_mtu_min lm.mem linkCfg linkArenas medium linkAddr
     linkSources deviceMtu _ startLink
-  have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg
+  have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem laws tcpCfg
     tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
-  let laws : TcpLayerTopInv.TcpStorageLaws tcpMem := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
   let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
   have cleared := ((TcpLayerTopJoin.RowsUntagged.on_cookie_key
-    (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
+    (TcpLayerTop.RowsUntagged.of_new laws.rows startTcp) installed).on_device onDevice)
   have openStart : Rel₃ _ [] [] :=
     .start start₃ cleared
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit

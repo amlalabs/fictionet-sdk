@@ -20,7 +20,7 @@ variable {o : Offsets} {s : Settings} {r more : Records} {g g' : Program}
 
 /-- TCP's record has other memory for the new socket than what the program asked for. -/
 theorem other_memory_refuted {step : Step} {h : sockets.TcpHandle} {buffers : sockets.layout.TcpBuffers}
-    {places : sockets.layout.TcpPlaces} (atOpen : s.tcpAtOpen = true) (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+    {places : sockets.layout.TcpPlaces} (atOpen : s.tcpAtOpen = true) (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
     (call : step.call = .tcpAdd buffers (.Ok h)) (other : g'.memory s (r.and more) h ≠ memoryPlaces places) : ¬ Tells o s r more g g' step := by
   rintro ⟨⟨tcp, -⟩, -, has, -⟩
   rw [call] at tcp

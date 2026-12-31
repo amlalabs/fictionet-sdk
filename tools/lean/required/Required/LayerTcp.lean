@@ -1,3 +1,4 @@
+import LayerTcpAcceptance.HeapGrows
 import LayerTcpAcceptance.MemoryOfEachCall
 import LayerTcpAcceptance.OneSizeHolds
 import LayerTcpAcceptance.RefitKeepsBuffer
@@ -7,6 +8,8 @@ import LayerTcpAcceptance.WrongSizes
 import RestsOnFoundations
 import RfcFormTcpCalls.UnsentKept
 import StatementPin
+import TcpLayer.Lemmas.Flight.AlikeGrown
+import TcpLayer.Lemmas.Flight.GrowRefused
 import TcpLayer.Top.Calls.MeetsRfc
 import TcpLayer.Top.Join.TimersRun
 import TcpLayer.Top.Wake.NoneToStart
@@ -30,6 +33,9 @@ foundations alone (`RestsOnFoundations`). -/
   TcpProtoSpec.HostCalls.UnsentKept.no_answer_refuted
   TcpLayerFlight.sent_once_rfc
   TcpLayerFlight.sent_once_history_rfc
+  TcpLayerFlight.KeepsUp.sent
+  TcpLayerFlight.grow_sent_refused
+  TcpLayerAcceptance.heap_gives_more
   TcpLayerAcceptance.sample_taken_wit
   TcpLayerAcceptance.sent_time_from_log
   TcpLayerAcceptance.never_measured_refuted

@@ -60,6 +60,7 @@ def borrowMem :
     core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _)
   coreconvertAsMutSelf_OwedSliceOwedInst :=
     core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)
+  more_sent := memory.Memory.more_sent.default Unit (Slice U8) (Slice assemble.Run) (Slice Owed)
 
 theorem borrow_buf_lawful :
     Machines.Storage.SliceLawful borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -74,6 +75,12 @@ theorem borrow_runs_lawful :
 theorem borrow_rows_lawful :
     Machines.Storage.RowsLawful borrowMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst :=
   Machines.Storage.rowsLawful_mutSlice _
+
+/-- The borrowed places give no larger table of sent packets. -/
+theorem borrow_more (rows : Slice (conn.Conn (Slice U8) (Slice assemble.Run))) (runs : Usize) :
+    ∃ answer rows', borrowMem.more_sent rows runs = ok (answer, rows') ∧
+      Machines.Storage.RowsAgree borrowMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows' rows :=
+  ⟨none, rows, rfl, .refl _ rows⟩
 
 theorem borrow_owed_lawful :
     Machines.Storage.SliceLawful borrowMem.coreconvertAsRefSelf_OwedSliceOwedInst

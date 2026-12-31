@@ -54,9 +54,10 @@ theorem tcp_meets_rfc_named {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn 
     fun _ _ => tcp_meets_open_resolution_with_settle⟩
 
 /-- **What TCP does in its two traits, in the host calls of RFC 9293 3.9.1 and in its reports is
-allowed by RFC 9293**, on any lawful storage, heap or fixed, whose row table can say how many places
-it has (`counts`, which is `Counts mem`: `Tcp::new` counts the rows it is given; arrays, slices,
-borrowed slices and vectors can, `Top/Calls/Fits.lean`). It does not cover the answer of
+allowed by RFC 9293**, on any lawful storage, heap or fixed, that answers when it is asked for a
+larger table of sent packets, with one or without (`more`), and whose row table can say how many
+places it has (`counts`, which is `Counts mem`: `Tcp::new` counts the rows it is given; arrays,
+slices, borrowed slices and vectors can, `Top/Calls/Fits.lean`). It does not cover the answer of
 `Tcp::settle` and `Tcp::refit`, a device MTU changed after the start, CLOSE and ABORT as the stack makes them, nor
 the other calls, reads and answers listed at the head of this file. The input is the configuration,
 the arenas, the ISN key, the cookie key if any, and the device's IP MTU: 0 (none yet) or 68 to 65535. -/
@@ -68,6 +69,8 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (owed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (more : ∀ table size, ∃ answer table', mem.more_sent table size = ok (answer, table') ∧
+      Machines.Storage.RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst table' table)
     (counts : ∀ t, ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n) :
     ∃ Rel : _ → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (S := Tcp M Bf Rn Rw Ow) (fun (c : memory.Config × memory.Arenas M Bf Rn Rw Ow ×
@@ -120,6 +123,6 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         (Rel (config, arenas, key, cookieKey, deviceMtu))
         (arrivalEvidence := some (tcpArrivalEvidence deviceMtu.val)) :=
   (written_out_iff mem (tcpTakes mem) (tcpHostApiWithSettleOn mem)).mp
-    (tcp_meets_rfc_named mem ⟨buf, runs, rows, owed⟩ counts)
+    (tcp_meets_rfc_named mem ⟨buf, runs, rows, owed, more⟩ counts)
 
 end TcpTop

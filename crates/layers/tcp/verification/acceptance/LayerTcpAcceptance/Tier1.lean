@@ -392,6 +392,7 @@ def pairMem : memory.Memory Unit (Slice U8) (Slice assemble.Run)
   fictionet_corelayerPlacesSelf_RowsConnInst.take := fun t _ => ok (none, t)
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  more_sent := memory.Memory.more_sent.default Unit (Slice U8) (Slice assemble.Run) (Slice Owed)
 
 
 /-- A host with a CLOSED row at 0 and a row listening on port 80 at 1. -/

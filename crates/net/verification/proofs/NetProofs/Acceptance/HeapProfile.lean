@@ -38,7 +38,7 @@ abbrev heapOf {A G D : Type} (acquire : Bool) (driver : device.Device D)
   tcp := NetCalls.ownedTcp later
   udp := NetCalls.ownedUdp acquire later
   storage := {
-    tcpLayer := NetCalls.owned_tcp_lawful later
+    tcpLayer := NetCalls.owned_tcp_lawful grows
     tcpEntries := NetCalls.table_lawful _ _
     tcpBuffers := vecBufferAsRefInjective
     tcpMemory := NetCalls.owned_tcp_memory grows

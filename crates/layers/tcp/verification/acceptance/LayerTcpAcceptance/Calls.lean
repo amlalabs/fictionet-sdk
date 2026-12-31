@@ -35,6 +35,7 @@ def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed
   fictionet_corelayerPlacesSelf_RowsConnInst.take := fun _ _ => ok (none, ())
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  more_sent := memory.Memory.more_sent.default Unit (Slice U8) (Slice assemble.Run) (Slice Owed)
 
 
 /-- The host with no rows: what `Tcp::new` answers on no connection and one
