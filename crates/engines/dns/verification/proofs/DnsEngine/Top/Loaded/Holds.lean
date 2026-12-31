@@ -1,13 +1,12 @@
-import DnsEngine.Lemmas.Lib.InRust
-import DnsEngine.Top.Loaded.Alias
 import DnsEngine.Lemmas.Responder.Store.Good
 import DnsEngine.Lemmas.Responder.Undecoded
 import DnsEngine.Lemmas.Responder.Writes.Answer
+import DnsEngine.Top.Loaded.Address
 
 /-! # What the tables of a loaded server hold
 
-`Holds` is the server that runs, once a program has loaded it: its tables have the one zone, the owners and the addresses that were loaded, and
-NS records and aliases that were loaded alone. The builder and each call keep it. -/
+`Holds` is the server that runs, once a program has loaded it: its tables have the one zone and the addresses that were loaded, and NS
+records that were loaded alone. The builder and each call keep it. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderBare DnsEffect.Responder.Store
@@ -17,10 +16,6 @@ set_option autoImplicit false
 namespace DnsLoaded
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
-
-/-- No slice is so long that the counts that go past its end leave a `usize`. -/
-theorem RustSlice.short {octets : Slice U8} (isSlice : RustSlice octets) : octets.length + 65600 ≤ Usize.max :=
-  Library.room_after_isize isSlice
 
 /-- The tables of `s` hold `zone`, whose handle is `handle`, and `records`. A reply has room for `most` records. -/
 structure Holds (most : Nat) (zone : responder.store.Zone) (handle : Usize) (records : List records.Record)
@@ -35,8 +30,6 @@ structure Holds (most : Nat) (zone : responder.store.Zone) (handle : Usize) (rec
   addresses : zone.class = 1#u16 → ∀ n, addressRRs n (zoneRRs MI s 0) = addressesAt n records
   servers : ∀ r ∈ zoneRRs MI s 0, r.type.val = Dns.RRType.ns → r.name = nameOf zone.origin ∨
     ∃ record ∈ records, IsNs record.data ∧ r.name = nameOf record.owner
-  owners : ∀ record ∈ records, ∃ r ∈ zoneRRs MI s 0, Dns.Name.Equiv r.name (nameOf record.owner)
-  aliases : ∀ r ∈ zoneRRs MI s 0, ∀ target, AliasTo r target → ∃ record ∈ records, aliasTarget record.data = some target
 
 variable {MI} {most : Nat} {zone : responder.store.Zone} {handle : Usize} {given : List records.Record}
   {s s' : responder.Server M Z R B O S X}
@@ -84,10 +77,7 @@ theorem Holds.of_zone (hlaw : DnsResponderArena.MemoryLawful MI) {limits : respo
     servers := fun r mem ns => .inl <| by
       rcases alone.rrs r mem with soa | ⟨_, atOrigin⟩
       · rw [soa] at ns; cases ns
-      · exact atOrigin.trans on_eq.symm
-    owners := nofun
-    aliases := fun r mem target isAlias => by
-      rcases alone.rrs r mem with type | ⟨type, _⟩ <;> cases isAlias <;> simp_all [Dns.RRType.soa, Dns.RRType.ns, Dns.RRType.cname] }
+      · exact atOrigin.trans on_eq.symm }
 
 theorem Holds.here (held : Holds MI most zone handle given s) : 0 < (zoneRows MI s).length := by rw [held.one]; exact Nat.one_pos
 
@@ -137,27 +127,7 @@ theorem Holds.add_record (hlaw : DnsResponderArena.MemoryLawful MI) {record : re
         · exact old mem
         · obtain rfl := List.mem_singleton.mp new
           rw [read.type, fin16_val] at ns
-          exact .inr ⟨record, by simp, isNs_of isKind ns, read.owner.trans (nameOf_eq isName).symm⟩
-    owners := fun other isGiven => by
-      rcases List.mem_append.mp isGiven with old | new
-      · obtain ⟨r, mem, same⟩ := held.owners other old
-        cases accepted with
-        | held _ _ _ rows => exact ⟨r, rows ▸ mem, same⟩
-        | added _ _ rows => exact ⟨r, rows ▸ List.mem_append_left _ mem, same⟩
-      · obtain rfl := List.mem_singleton.mp new
-        obtain ⟨r, mem, -, same⟩ := accepted.holds
-        exact ⟨r, mem, nameOf_eq isName ▸ same⟩
-    aliases := fun r mem target isAlias => by
-      have old (mem : r ∈ zoneRRs MI s 0) : ∃ other ∈ given ++ [record], aliasTarget other.data = some target := by
-        obtain ⟨other, isGiven, same⟩ := held.aliases r mem target isAlias
-        exact ⟨other, List.mem_append_left _ isGiven, same⟩
-      cases accepted with
-      | held _ _ _ rows => exact old (rows ▸ mem)
-      | added read _ rows =>
-        rcases List.mem_append.mp (rows ▸ mem) with mem | new
-        · exact old mem
-        · obtain rfl := List.mem_singleton.mp new
-          exact ⟨record, by simp, aliasTarget_eq isKind read isAlias⟩ }
+          exact .inr ⟨record, by simp, isNs_of isKind ns, read.owner.trans (nameOf_eq isName).symm⟩ }
 
 theorem Holds.rowsShort (hlaw : DnsResponderArena.MemoryLawful MI) (held : Holds MI most zone handle given s) :
     DnsResponderLookupFrame.RowsShort MI s :=

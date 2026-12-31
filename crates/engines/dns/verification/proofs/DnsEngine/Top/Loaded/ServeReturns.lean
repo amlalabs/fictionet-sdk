@@ -38,7 +38,8 @@ theorem serve_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGo
     (isStream : stream.length + 65600 ≤ Usize.max) (isBuffer : buffer.length + 65600 ≤ Usize.max) :
     ∃ served s' out' buffer', responder.stream.serve MI s stream out buffer ask = ok (served, s', out', buffer') := by
   suffices walk : ∀ turn, ∀ st : ServeState M Z R B O S X, StoreGood MI config st.server → st.buffer.length + 65600 ≤ Usize.max →
-      st.consumed.val ≤ stream.length → st.written.val ≤ st.out.length → ∃ fin stop, Serves MI stream ask st turn fin stop from
+      st.consumed.val ≤ stream.length → st.written.val ≤ st.out.length →
+      ∃ fin stop, DnsEffect.Responder.Stream.Serves MI stream ask st turn fin stop from
     let ⟨fin, stop, walk⟩ := walk 0#usize (start s out buffer) good isBuffer (Nat.zero_le _) (Nat.zero_le _)
     ⟨⟨fin.consumed, fin.written, stop⟩, _, _, _, (serve_effect ..).mpr (.run walk rfl rfl rfl)⟩
   refine DnsEffect.Lib.climb (n := stream.length + 1) (by omega) (fun _ over _ _ _ _ _ => ⟨_, _, .spent over⟩)

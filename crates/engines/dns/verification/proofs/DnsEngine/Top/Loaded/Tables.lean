@@ -78,6 +78,9 @@ structure Tables (udp : Nat) (loads : Loads) (s : responder.Server M Z R B O S X
   /-- The handle of a zone is its place. -/
   handles : ∀ {i : Nat} {handle : Usize} {zone : responder.store.Zone}, loads.zones[i]? = some (handle, zone) → handle.val = i
   given : ∀ r ∈ (dataOf MI s).held, loads.Gives r
+  /-- Each record is one that has an RR. -/
+  read : ∀ record ∈ loads.records, ∃ r, RecordRR (fin16 record.1.class) (nameOf record.2.owner) (typeOf record.2.data) record.2.ttl_s
+    (wireOf (dataOctets record.2.data)) r
   kept : ∀ r, loads.Gives r → ∃ y ∈ (dataOf MI s).held, Dns.SameRR y r ∧ y.ttlRaw = r.ttlRaw
   blocked : blockedNames MI s = loads.blocked.map nameOf
 
@@ -106,6 +109,7 @@ theorem Tables.same (tables : Tables MI udp loads s) (good : ∀ {config}, Store
   zones := data ▸ tables.zones
   handles := tables.handles
   given := data ▸ tables.given
+  read := tables.read
   kept := data ▸ tables.kept
   blocked := (congrArg Dns.Run.ServedData.blocked data).trans tables.blocked
 
@@ -115,7 +119,7 @@ theorem Tables.of_made {limits : responder.Limits} (made : (engine MI).New limit
   have empty : dataOf MI s = ⟨[], [], []⟩ := by
     simp [dataOf, zoneRows, recordRows, blockedNames, blockedRows, fields.zones_len, fields.records_len, fields.blocked_len]
   exact { good := ⟨_, built_good MI builder arenas s run, isUdp⟩, zones := by rw [empty]; rfl, handles := nofun,
-          given := by rw [empty]; nofun, blocked := congrArg Dns.Run.ServedData.blocked empty
+          given := by rw [empty]; nofun, read := nofun, blocked := congrArg Dns.Run.ServedData.blocked empty
           kept := by rintro r (⟨mem, _⟩ | ⟨mem, _⟩ | ⟨mem, _⟩) <;> cases mem }
 
 theorem Tables.add_zone (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables MI udp loads s) (origin : NameOk zone.origin)
@@ -150,6 +154,7 @@ theorem Tables.add_zone (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tab
         · exact .inl (tables.given r old)
         · exact .inr (.inl isSoa)
       · exact .inr (.inr isNs)
+    read := tables.read
     kept := fun r gives => by
       rcases gives_zone.mp gives with old | is | is
       · exact tookNs.keeps (tookSoa.keeps (tables.kept r old))
@@ -179,6 +184,10 @@ theorem Tables.add_record (hlaw : DnsResponderArena.MemoryLawful MI) (tables : T
       rcases took.new r mem with old | rfl
       · exact .inl (tables.given r old)
       · exact .inr is
+    read := fun other mem => by
+      rcases List.mem_append.mp mem with old | new
+      · exact tables.read other old
+      · exact List.mem_singleton.mp new ▸ ⟨x, is⟩
     kept := fun r gives => by
       rcases gives_record.mp gives with old | new
       · exact took.keeps (tables.kept r old)
@@ -199,17 +208,21 @@ theorem Tables.block (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables
     zones := (congrArg (List.map _) zones).trans tables.zones
     handles := tables.handles
     given := fun r mem => gives_blocked.mpr (tables.given r (held ▸ mem))
+    read := tables.read
     kept := fun r gives => held ▸ tables.kept r (gives_blocked.mp gives)
     blocked := now }
+
+theorem Tables.rowsShort (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables MI udp loads s) : DnsResponderLookupFrame.RowsShort MI s :=
+  have ⟨_, good, _⟩ := tables.good
+  DnsResponderLookup.storeGood_rowsShort MI hlaw good
+
+/-- A call that changes the frame alone keeps the tables. -/
+theorem Tables.frame (tables : Tables MI udp loads s) (frame : DnsResponderBare.Frame MI s s') : Tables MI udp loads s' :=
+  tables.same (frame.good ·) frame.data
 
 /-- What a program loaded into the server that runs is what its tables hold. -/
 theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) {limits : responder.Limits} (given : Given (engine MI) limits udp loads s) :
     Tables MI udp loads s := by
-  have frame {loads : Loads} {s s' : responder.Server M Z R B O S X} (before : Tables MI udp loads s)
-      (frame : DnsResponderLookupFrame.RowsShort MI s → DnsResponderBare.Frame MI s s') : Tables MI udp loads s' :=
-    have ⟨_, good, _⟩ := before.good
-    have frame := frame (DnsResponderLookup.storeGood_rowsShort MI hlaw good)
-    before.same (frame.good ·) frame.data
   induction given with
   | made made => exact .of_made made
   | zone _ origin call before => exact before.add_zone hlaw origin call
@@ -231,9 +244,9 @@ theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) {limits : responder.Li
     have ⟨_, good, _⟩ := before.good
     exact before.block hlaw isName call
       (((block_out MI hlaw (good.toW MI none) isName.choose_spec call).refused _ rfl).1.trans before.blocked)
-  | answered _ call before => exact frame before fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
-  | truncated _ call before => exact frame before fun short => (DnsResponderWrites.truncated_writes hlaw short call).frame
-  | served _ call before => exact frame before fun short => DnsResponderWrites.serve_frame hlaw short call
+  | answered _ call before => exact before.frame (DnsResponderWrites.answer_writes hlaw (before.rowsShort hlaw) call).frame
+  | truncated _ call before => exact before.frame (DnsResponderWrites.truncated_writes hlaw (before.rowsShort hlaw) call).frame
+  | served _ call before => exact before.frame (DnsResponderWrites.serve_frame hlaw (before.rowsShort hlaw) call)
 
 /-! ## The zones -/
 

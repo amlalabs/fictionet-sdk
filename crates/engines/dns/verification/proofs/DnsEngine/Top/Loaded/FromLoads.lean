@@ -1,4 +1,4 @@
-import DnsEngine.Lemmas.Lib.InRust
+import DnsEngine.Top.Loaded.Short
 import DnsEngine.Top.Loaded.Tables
 import DnsEngine.Top.Responder.LookupMeets
 
@@ -47,7 +47,7 @@ theorem Tables.allowed (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} {l
     (read : Dns.decodeLenient (wireOf query.val) = .ok q) :
     ∃ full reply, Allowed (authority (dataOf MI s) udp) (transportOf on) q full reply (wireOf (out'.val.take length.val)) := by
   obtain ⟨_, good, rfl⟩ := held.good
-  exact allowed_of_good hlaw good (Library.room_after_isize isQuery) (Library.room_after_isize isOut) run read
+  exact allowed_of_good hlaw good isQuery.short isOut.short run read
 
 /-- Whatever a program loaded, each reply comes from it, says nothing else, and is whole if it fits. -/
 theorem engine_answers_from_loaded (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersFromWhatWasLoaded (engine MI) := by

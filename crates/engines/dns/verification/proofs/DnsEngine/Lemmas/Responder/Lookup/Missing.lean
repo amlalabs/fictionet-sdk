@@ -80,7 +80,7 @@ structure Missed (ask : responder.Ask) (held : List Dns.RR) (zones : List (Dns.Z
   asks : ask = .Missing
   reached : ReachedBy question answer question.qclass n
   rows : ∀ x ∈ answer, FromZones held x
-  absent : ∃ zone ∈ zones, zone.1.Contains n ∧ ¬ zone.1.NameExists zone.2.1 zone.2.2 n
+  absent : ∃ zone ∈ zones, zone.2.1 = question.qclass ∧ zone.1.Contains n ∧ ¬ zone.1.NameExists zone.2.1 zone.2.2 n
 
 variable {config : responder.Config} {held : List Dns.RR} {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {query : Dns.Message}
   {question : Dns.Question} {visited : List Dns.Name} {answer : List Dns.RR} {n : Dns.Name} {first : Bool}
@@ -100,10 +100,11 @@ theorem one_name_missed (hlaw : DnsResponderArena.MemoryLawful MI)
   | absent _ view best zone uncut _ notHeld _ absent =>
     obtain ⟨asks, rfl, rfl⟩ := absent_missing absent
     obtain ⟨_, octets⟩ := drop_of_at (inv.named.2.2 _ view)
-    obtain ⟨rfl, here, -, contains⟩ := inzone MI hlaw good view _ _ _ n _ inv.named.1 octets best zone uncut
+    obtain ⟨rfl, here, rclass, contains⟩ := inzone MI hlaw good view _ _ _ n _ inv.named.1 octets best zone uncut
     obtain ⟨_, rows⟩ := inv.ainv.rows
     refine ⟨inv.named.moves moves hlaw, asks, ?_, fun x mem => rows.allFrom.1 x (by simp [Secs.all, rows.an, mem]),
-      _, inv.zones ▸ DnsResponderStore.zoneOf_mem MI s _ here, contains, not_exists_of MI hlaw good _ here _ _ n _ inv.named.1 octets notHeld⟩
+      _, inv.zones ▸ DnsResponderStore.zoneOf_mem MI s _ here, Fin.ext (rclass.trans inv.qclass), contains,
+      not_exists_of MI hlaw good _ here _ _ n _ inv.named.1 octets notHeld⟩
     cases first with
     | true => exact .question (inv.fst rfl).2
     | false => exact answerName_cases (inv.reach (inv.later_qtype rfl).1 (inv.later_qtype rfl).2)

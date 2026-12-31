@@ -1,4 +1,5 @@
 import DnsEngine.Top.Loaded.Lookup
+import DnsEngine.Top.Loaded.Short
 import DnsEngine.Top.Responder.LookupMeets
 
 /-! # The server that runs answers what was loaded

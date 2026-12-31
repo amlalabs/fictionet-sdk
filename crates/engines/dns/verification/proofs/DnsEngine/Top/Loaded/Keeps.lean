@@ -1,5 +1,6 @@
 import DnsEngine.Top.Loaded.Missing
 import DnsEngine.Top.Loaded.ServeReturns
+import DnsEngine.Top.Loaded.Short
 
 /-! # The server that runs keeps every query
 
@@ -64,11 +65,12 @@ theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {lacks : Dns
       RustSlice message.message → Framed stream st.consumed message taken → st.consumed.val ≤ stream.length →
       responder.resolve.Server.answer_or_fail MI st.server message.message st.buffer ask = ok (outcome, s1, buffer1) →
       Turn rel (lacks (wireOf message.message.val)) (wireOf message.message.val) room buffer1 outcome ∧ Inv s1 ∧ buffer1.length = room)
-    {turns : Usize} {fin : ServeState M Z R B O S X} {stop : responder.stream.Stop} (walk : Serves MI stream ask st turns fin stop) :
+    {turns : Usize} {fin : ServeState M Z R B O S X} {stop : responder.stream.Stop}
+    (walk : DnsEffect.Responder.Stream.Serves MI stream ask st turns fin stop) :
     ∀ {messages replies}, Inv st.server → st.buffer.length = room → turns.val ≤ st.consumed.val → Kept rel stream st messages replies →
-      ∃ messages replies, Kept rel stream fin messages replies ∧ ∀ {zone loads},
-        (∀ {message missing}, lacks message missing → ask = .Missing ∧ Lacks zone loads message (nameOf missing)) →
-        Left zone loads (wireOf (stream.val.drop fin.consumed.val)) (st.out.length - fin.written.val) room ask stop := by
+      ∃ messages replies, Kept rel stream fin messages replies ∧ ∀ {loads},
+        (∀ {message missing}, lacks message missing → ask = .Missing ∧ Lacks loads message (nameOf missing)) →
+        Left loads (wireOf (stream.val.drop fin.consumed.val)) (st.out.length - fin.written.val) room ask stop := by
   -- One message is answered.
   have answered {st : ServeState M Z R B O S X} {taken : Usize} {message : fictionet_proto_dns.dns_framing.StreamMessage}
       {outcome : responder.Outcome} {s1 : responder.Server M Z R B O S X} {buffer1 : Slice U8} (held : Inv st.server)
@@ -158,18 +160,20 @@ theorem kept_none {server : responder.Server M Z R B O S X} {out buffer : Slice 
 
 /-- The server that runs answers or keeps every query on a TCP connection, however short the buffers are. -/
 theorem engine_keeps (hlaw : DnsResponderArena.MemoryLawful MI) : KeepsEveryQuery (engine MI) := by
-  intro most zone handle loads s loaded stream out buffer ask isStream isOut isBuffer
-  have held := holds_loaded hlaw loaded
+  intro limits udp loads s given stream out buffer ask isStream isOut isBuffer
+  have held := tables hlaw given
+  obtain ⟨_, good, -⟩ := held.good
   obtain ⟨served, s', out', buffer', run⟩ :=
-    serve_returns hlaw held.good.choose_spec ask (RustSlice.short isStream) (RustSlice.short isBuffer) (out := out)
+    serve_returns hlaw good ask (RustSlice.short isStream) (RustSlice.short isBuffer) (out := out)
   refine ⟨served, s', out', buffer', run, ?_⟩
   cases (serve_effect MI s stream out buffer ask _).mp run with
   | run walk consumed written stopped =>
-    obtain ⟨messages, replies, kept, left⟩ := serves_keep (rel := Settled) (Inv := Holds MI most zone handle loads)
-      (lacks := fun message missing => ask = .Missing ∧ Lacks zone loads message (nameOf missing)) isStream
+    obtain ⟨messages, replies, kept, left⟩ := serves_keep (rel := Settled) (Inv := Tables MI udp loads)
+      (lacks := fun message missing => ask = .Missing ∧ Lacks loads message (nameOf missing)) isStream
       (fun held isRoom isQuery _ _ run => by
         have writes := DnsResponderWrites.answer_or_fail_writes hlaw (held.rowsShort hlaw) run
-        exact ⟨isRoom ▸ turn hlaw held.good.choose_spec (missing_lacks hlaw held isQuery.short) isQuery.short (isRoom ▸ isBuffer.short) run,
+        obtain ⟨_, good, -⟩ := held.good
+        exact ⟨isRoom ▸ turn hlaw good (held.lacks hlaw isQuery.short) isQuery.short (isRoom ▸ isBuffer.short) run,
           held.frame writes.frame, writes.length.trans isRoom⟩) walk held rfl (Nat.le_refl _) kept_none
     rw [consumed, written, stopped]
     exact ⟨by rw [kept.taken], ⟨replies, by rw [kept.taken]; exact kept.settled, kept.written⟩, left id⟩

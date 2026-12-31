@@ -2,7 +2,6 @@ import Dns.Facts.DecodedLength
 import DnsEngine.Lemmas.Responder.Finish.Always
 import DnsEngine.Lemmas.Responder.Writes.Rcode
 import DnsEngine.Top.Loaded.FromLoads
-import DnsEngine.Top.Loaded.Holds
 import DnsEngine.Top.Loaded.Truncated
 
 /-! # A reply cut short
