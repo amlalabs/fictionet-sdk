@@ -10,6 +10,7 @@ import DnsEngine.Top.Loaded.LoadsReturn
 import DnsEngine.Top.Loaded.LoopWays
 import DnsEngine.Top.Loaded.NothingOwed
 import DnsEngine.Top.Loaded.Truncates
+import DnsEngine.Top.Loaded.WithinQuery
 import DnsEngine.Top.Loaded.Witness
 import DnsEngine.Top.Loaded.WrongAnswer
 import DnsEngine.Top.Loaded.WrongCut
@@ -50,6 +51,7 @@ a server that always fails. -/
   DnsLoaded.engine_returns
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
+  DnsLoaded.engine_truncates_within
   DnsLoaded.build_in_returns
   DnsLoaded.nothing_owed
   DnsLoaded.well_kept
@@ -111,6 +113,8 @@ a server that always fails. -/
   DnsLoaded.WrongTruncated.silence_refuted
   DnsLoaded.WrongTruncated.endless_refuted
   DnsLoaded.WrongTruncated.panic_refuted
+  DnsLoaded.WrongTruncated.whole_longer_refuted
+  DnsLoaded.WrongTruncated.unasked_opt_longer_refuted
 
 /-! `Name::from_text` returns the name that a text spells, and wrong readers that the statement refuses. -/
 

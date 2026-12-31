@@ -9,9 +9,9 @@ again over TCP. It has no records, which keeps it short, and must still be a rig
 What is right for a query is said elsewhere, of `answer`. So the truncated reply is compared with the reply that `answer` gives to the same
 query, on the same server and with a buffer for every message (`TruncatesWhatItAnswers`): it is that reply without its records (`cutShort`).
 
-Not said, and so open:
-* that the reply is no longer than the query, for each query that decodes;
-* which clients get a truncated reply, which is the rate limit's choice. -/
+That it is no longer than the query is said in `TruncatesWithinTheQuery`.
+
+Not said, and so open: which clients get a truncated reply, which is the rate limit's choice. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
