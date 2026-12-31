@@ -13,16 +13,13 @@ use fictionet::net::time::Instant;
 use fictionet::net::{Error, Net, OwnedNet, Secrets, TcpStream};
 use fictionet::{Address, Cidr, Endpoint};
 
-/// Polls `net` for 100 ms from `start`, and gives what `reader` then reads.
-fn run(
-    net: &mut OwnedNet,
-    wire: &mut Loopback,
-    start: i64,
-    reader: &TcpStream,
-) -> Result<String, Error> {
+fn poll(net: &mut OwnedNet, wire: &mut Loopback, start: i64) {
     for ms in start..start + 100 {
         net.poll(Instant::from_millis(ms), wire);
     }
+}
+
+fn read(net: &mut OwnedNet, reader: &TcpStream) -> Result<String, Error> {
     let mut text = [0; 100];
     let n = net.tcp_mut(reader).recv(&mut text)?;
     Ok(String::from_utf8_lossy(&text[..n]).into_owned())
@@ -53,10 +50,11 @@ fn main() -> Result<(), Error> {
         TcpBuffers::new(),
         TcpOptions::new(),
     )?;
-    run(&mut net, &mut wire, 0, &client)?;
+    poll(&mut net, &mut wire, 0);
     let server = net.accept(&mut listener)?.expect("the client connected");
     net.tcp_mut(&server).send(b"Red or blue?")?;
-    let question = run(&mut net, &mut wire, 100, &client)?;
+    poll(&mut net, &mut wire, 100);
+    let question = read(&mut net, &client)?;
     assert_eq!(question, "Red or blue?");
     println!("server: {question}");
 
@@ -68,8 +66,10 @@ fn main() -> Result<(), Error> {
     // One connection, two answers. Neither copy sees the other's.
     net.tcp_mut(&client).send(b"Red.")?;
     fork.tcp_mut(&client).send(b"Blue.")?;
-    let original = run(&mut net, &mut wire, 200, &server)?;
-    let copy = run(&mut fork, &mut fork_wire, 200, &server)?;
+    poll(&mut net, &mut wire, 200);
+    poll(&mut fork, &mut fork_wire, 200);
+    let original = read(&mut net, &server)?;
+    let copy = read(&mut fork, &server)?;
     assert_eq!(original, "Red.");
     assert_eq!(copy, "Blue.");
     println!("client: {original}");
