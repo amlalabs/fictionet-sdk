@@ -49,6 +49,7 @@ use crate::common;
 use crate::common::Opens;
 
 use common::*;
+use fictionet_interface_streams::tcp::TcpSetting;
 use fictionet_layer_tcp::{Recovery, Stamps, State, Syns, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
@@ -73,7 +74,7 @@ fn data_end(which: Phase, r: &fictionet_layer_tcp::Incarnation) -> u64 {
     }
 }
 
-/// The 16 option sets with CUBIC on the row under test (A).
+/// The 16 option sets with the congestion control setting on the row under test (A).
 fn row_opts() -> Vec<Opts> {
     Opts::all()
         .into_iter()
@@ -542,7 +543,7 @@ fn class_e3_third_duplicate_loss_reaction() {
             assert_eq!(g.recovery, Recovery::Fast, "{l}");
             assert_eq!(after.inc.send.una, before.inc.send.una, "{l}");
             let flight = before.inc.send.max - before.inc.send.una;
-            if !o.cubic_a {
+            if algorithm(o.cubic_a) == fictionet_layer_tcp::Algorithm::Reno {
                 assert_eq!(
                     g.ssthresh,
                     (flight / 2).max(2 * g0.mss),
@@ -715,7 +716,7 @@ fn class_d_ece_cut() {
                 );
                 assert!(g.cwnd < g0.cwnd, "{l}: strict cut (emitCwndRed arm (a))");
                 assert!(g.ssthresh <= g0.ssthresh, "{l}");
-                if !o.cubic_a {
+                if algorithm(o.cubic_a) == fictionet_layer_tcp::Algorithm::Reno {
                     let flight = before.inc.send.max - before.inc.send.una;
                     assert_eq!(g.ssthresh, (flight / 2).max(2 * g0.mss).min(g0.ssthresh));
                 }
@@ -750,9 +751,7 @@ fn closing_one_smss(o: Opts) -> (Host, Host, u64) {
     a.connect(0, ends, 1).unwrap();
     a.rows[0].set_timestamps(o.ts);
     a.rows[0].set_ecn(o.ecn);
-    if o.cubic_a {
-        a.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
-    }
+    a.rows[0].apply_setting(TcpSetting::Cubic(o.cubic_a));
     let lost = drain(&mut a, 1);
     assert_eq!(lost.len(), 1, "the first SYN, lost");
     let at = a.rows[0].incarnation.timers.retransmit;
@@ -1232,6 +1231,7 @@ fn closing_retransmit_armed_with_data_outstanding() {
 /// `class_a_cubic_avoidance_ack_stays_within_the_log_bounds`: the Reno-friendly
 /// estimate `west` grows by 3 * acked * SMSS / cwnd, the first bound by
 /// SMSS / 2 or to `west`); the row stays CLOSE-WAIT.
+#[cfg(feature = "cubic")]
 #[test]
 fn class_a_cubic_avoidance_in_close_wait() {
     for o in row_opts().into_iter().filter(|o| o.cubic_a) {

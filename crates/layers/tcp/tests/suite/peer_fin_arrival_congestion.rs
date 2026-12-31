@@ -41,6 +41,7 @@
 //! holds on every case, and that the false clause is hit.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::ALGORITHMS;
 use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
@@ -880,7 +881,7 @@ fn check_adv_reaction(s: &Seen, f: &mut Found) {
                 }
             }
         } else {
-            let cubic = s.case.algorithm == Algorithm::Cubic;
+            let cubic = s.case.algorithm != Algorithm::Reno;
             if (!cubic || c.cwnd <= c.ssthresh) && c2.cwnd > c.cwnd + mss {
                 f.fail("R3 cwnd grew by more than SMSS on one ACK", s);
             }
@@ -952,7 +953,7 @@ fn check_entry(s: &Seen, f: &mut Found) {
         f.fail("E entry record cwnd > ssthresh", s);
     }
     let flight = max - una;
-    let bound = if s.case.algorithm == Algorithm::Cubic {
+    let bound = if s.case.algorithm != Algorithm::Reno {
         (7 * flight / 10).max(2 * c2.mss)
     } else {
         (flight / 2).max(2 * c2.mss)
@@ -1037,8 +1038,6 @@ fn check_queue(s: &Seen, f: &mut Found) {
     }
 }
 
-const ALGORITHMS: [Algorithm; 2] = [Algorithm::Reno, Algorithm::Cubic];
-
 /// Runs `cases` random cases from the starts `starts` with `shape`, keeping those `keep`
 /// accepts, and applies `check`.
 fn search(
@@ -1054,7 +1053,7 @@ fn search(
     let mut kept = 0;
     for i in 0..cases {
         let start = starts[i % starts.len()];
-        let algorithm = ALGORITHMS[(i / starts.len()) % 2];
+        let algorithm = ALGORITHMS[(i / starts.len()) % ALGORITHMS.len()];
         let ecn = r.coin();
         let sack = r.below(4) != 0;
         let (mut l, case) = build(&mut r, start, algorithm, ecn, sack);
@@ -1453,7 +1452,7 @@ fn other_fin_8_rto_estimate() {
     let mut cases = 0;
     for i in 0..CASES {
         let start = OTHER_STARTS[i % OTHER_STARTS.len()];
-        let algorithm = ALGORITHMS[(i / OTHER_STARTS.len()) % 2];
+        let algorithm = ALGORITHMS[(i / OTHER_STARTS.len()) % ALGORITHMS.len()];
         let (ecn, sack) = (r.coin(), r.coin());
         let (mut l, case) = build(&mut r, start, algorithm, ecn, sack);
         let srtt = l.row().rtt.smoothed_rtt();
@@ -1553,7 +1552,7 @@ fn reenter_on_repairing_ack(start: Start, algorithm: Algorithm, ecn: bool, text:
 
 #[test]
 fn est_bare_adv_leaf_0_is_false_reentry_on_repairing_fin() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         for ecn in [false, true] {
             reenter_on_repairing_ack(Start::Established, algorithm, ecn, &[]);
         }
@@ -1562,21 +1561,21 @@ fn est_bare_adv_leaf_0_is_false_reentry_on_repairing_fin() {
 
 #[test]
 fn close_wait_dup_leaf_0_is_false_reentry_on_repairing_fin() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         reenter_on_repairing_ack(Start::CloseWait, algorithm, false, &[]);
     }
 }
 
 #[test]
 fn fin_wait_1_bare_leaf_0_is_false_reentry_on_repairing_fin() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         reenter_on_repairing_ack(Start::FinWait1, algorithm, true, &[]);
     }
 }
 
 #[test]
 fn other_fin_3_is_false_reentry_on_repairing_text_fin() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         reenter_on_repairing_ack(Start::Established, algorithm, false, b"hello");
     }
 }
@@ -1644,14 +1643,14 @@ fn ece_fin_into_time_wait(algorithm: Algorithm, text: &[u8]) {
 
 #[test]
 fn fin_wait_1_bare_leaf_0_is_false_ece_fin_into_time_wait() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         ece_fin_into_time_wait(algorithm, &[]);
     }
 }
 
 #[test]
 fn other_fin_3_is_false_ece_text_fin_into_time_wait() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         ece_fin_into_time_wait(algorithm, b"bye");
     }
 }
@@ -1662,7 +1661,7 @@ fn other_fin_3_is_false_ece_text_fin_into_time_wait() {
 /// enters TIME-WAIT.
 #[test]
 fn fin_wait_1_bare_ece_fin_at_iss_into_time_wait_no_cut() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         let mut l = Link::fin_wait_1_at_iss(algorithm, true, false, 3);
         let before = *l.row();
         assert_eq!(before.ecn.reduced_until, 0);
@@ -1684,7 +1683,7 @@ fn fin_wait_1_bare_ece_fin_at_iss_into_time_wait_no_cut() {
 /// congestion (the arrival is refused, the row stays FIN-WAIT-1).
 #[test]
 fn other_fin_nonadv_ece_fin_at_iss_records_no_congestion() {
-    for algorithm in ALGORITHMS {
+    for &algorithm in ALGORITHMS {
         let mut l = Link::fin_wait_1_at_iss(algorithm, true, false, 3);
         let before = *l.row();
         assert_eq!(before.ecn.reduced_until, 0);
@@ -1713,7 +1712,7 @@ fn other_fin_nonadv_ece_fin_at_iss_records_no_congestion() {
 fn starts_are_reachable() {
     let mut r = Rng(1);
     for start in STARTS_ALL {
-        for algorithm in ALGORITHMS {
+        for &algorithm in ALGORITHMS {
             for (ecn, sack) in [(false, false), (true, true)] {
                 let (l, _) = build(&mut r, start, algorithm, ecn, sack);
                 let row = l.row();

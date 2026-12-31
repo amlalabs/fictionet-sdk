@@ -21,7 +21,8 @@ use crate::common;
 use crate::common::Opens;
 
 use common::*;
-use fictionet_layer_tcp::{Algorithm, Bound, Ecn, Ends, Fin, Recovery, Sack, Stamps, State, wire};
+use fictionet_interface_streams::tcp::TcpSetting;
+use fictionet_layer_tcp::{Bound, Ecn, Ends, Fin, Recovery, Sack, Stamps, State, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
 fn initial_window(mss: u64) -> u64 {
@@ -43,9 +44,7 @@ fn fw1_iss(o: Opts, rto: bool) -> (Host, u64) {
     b.listen(0, 80, Bound::Any).unwrap();
     b.rows[0].set_timestamps(o.ts);
     b.rows[0].set_ecn(o.ecn);
-    if o.cubic_b {
-        b.rows[0].set_congestion_control(Algorithm::Cubic);
-    }
+    b.rows[0].apply_setting(TcpSetting::Cubic(o.cubic_b));
     let ends = Ends {
         network: A_TO_B,
         local_port: 10000,

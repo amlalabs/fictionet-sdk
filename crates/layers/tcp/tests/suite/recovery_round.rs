@@ -752,11 +752,13 @@ fn every_third_lost_newreno() {
     every_third(Algorithm::Reno, false);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn every_third_lost_sack_cubic() {
     every_third(Algorithm::Cubic, true);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn every_third_lost_newreno_cubic() {
     every_third(Algorithm::Cubic, false);
@@ -767,11 +769,7 @@ fn generated(seed: u64) -> Case {
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let flight = 8 + r.below(400);
     let sack = r.below(4) != 0;
-    let algorithm = if r.below(3) == 0 {
-        Algorithm::Cubic
-    } else {
-        Algorithm::Reno
-    };
+    let algorithm = crate::common::algorithm(r.below(3) == 0);
     let total = if r.below(2) == 0 {
         flight
     } else {
@@ -940,6 +938,7 @@ fn holes_equal_budget() {
     for (sack, algorithm) in [
         (true, Algorithm::Reno),
         (false, Algorithm::Reno),
+        #[cfg(feature = "cubic")]
         (true, Algorithm::Cubic),
     ] {
         for extra in [0, 1] {

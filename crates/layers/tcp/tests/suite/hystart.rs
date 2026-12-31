@@ -182,6 +182,7 @@ fn rising_rtt_enters_conservative_slow_start_reno() {
     rising_rtt_enters_conservative_slow_start(false);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn rising_rtt_enters_conservative_slow_start_cubic() {
     rising_rtt_enters_conservative_slow_start(true);
@@ -219,6 +220,7 @@ fn falling_rtt_returns_to_slow_start_reno() {
     falling_rtt_returns_to_slow_start(false);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn falling_rtt_returns_to_slow_start_cubic() {
     falling_rtt_returns_to_slow_start(true);
@@ -247,6 +249,7 @@ fn css_rounds_end_in_congestion_avoidance(cubic: bool) {
     for t in &took[1..] {
         assert_eq!(t.ssthresh_after, ssthresh);
     }
+    #[cfg(feature = "cubic")]
     if cubic {
         // RFC 9438 section 4.10: the first avoidance epoch after a loss-free
         // exit takes K = 0 and W_max = the cwnd it starts at.
@@ -274,6 +277,7 @@ fn css_rounds_end_in_congestion_avoidance_reno() {
     css_rounds_end_in_congestion_avoidance(false);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn css_rounds_end_in_congestion_avoidance_cubic() {
     css_rounds_end_in_congestion_avoidance(true);
@@ -328,6 +332,7 @@ fn timeout_in_css_ends_hystart_reno() {
     timeout_in_css_ends_hystart(false);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn timeout_in_css_ends_hystart_cubic() {
     timeout_in_css_ends_hystart(true);

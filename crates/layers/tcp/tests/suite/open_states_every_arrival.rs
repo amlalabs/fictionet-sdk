@@ -110,12 +110,12 @@ fn warm(o: Opts) -> (Host, Host, u64) {
     (a, b, t)
 }
 
-/// A in `st`, eight segments (and its FIN where sent) unseen by B, after a
+/// A in `st`, `segments` segments (and its FIN where sent) unseen by B, after a
 /// retransmission timeout when `rto`. FIN-WAIT-2 has nothing outstanding.
-fn at_state(o: Opts, st: St, rto: bool) -> (Host, Host, u64) {
+fn at_state(o: Opts, st: St, rto: bool, segments: usize) -> (Host, Host, u64) {
     let (mut a, mut b, mut t) = warm(o);
     let mss = a.rows[0].incarnation.congestion.mss as usize;
-    let data = vec![5u8; 8 * mss];
+    let data = vec![5u8; segments * mss];
     match st {
         St::Established => {
             row_send(&mut a, 0, &data).unwrap();
@@ -285,8 +285,8 @@ struct Seen {
 }
 
 fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
-    let (mut a, _b, t) = at_state(o, st, rto);
-    let (mut ta, _tb, _) = at_state(o, st, rto);
+    let (mut a, _b, t) = at_state(o, st, rto, 8);
+    let (mut ta, _tb, _) = at_state(o, st, rto, 8);
     let now = t + 1;
     let Some((seg, _)) = arrival(&o, st, kind, &mut a, now) else {
         return;
@@ -645,7 +645,9 @@ fn every_open_state_every_arrival() {
 fn ae_arm_after_rto_clears_the_old_point() {
     let mut n = 0;
     for o in row_opts().into_iter().filter(|o| o.sack) {
-        let (mut a, _b, t) = at_state(o, St::Established, true);
+        // Reno halves the flight at timeout. Leave room to send more
+        // than four new segments before passing the recovery point.
+        let (mut a, _b, t) = at_state(o, St::Established, true, 10);
         let mut now = t + 1;
         // Acknowledge the resent segments one by one until new text is out
         // beyond the old recovery point.
@@ -764,8 +766,8 @@ fn open_tail_kept_fin() {
                     if all && st != St::FinWait1 {
                         continue;
                     }
-                    let (mut a, _b, t) = at_state(o, st, false);
-                    let (mut ta, _tb, _) = at_state(o, st, false);
+                    let (mut a, _b, t) = at_state(o, st, false, 8);
+                    let (mut ta, _tb, _) = at_state(o, st, false, 8);
                     let now = t + 1;
                     for h in [&mut a, &mut ta] {
                         let r = h.rows[0].incarnation;

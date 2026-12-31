@@ -260,7 +260,7 @@ fn into_fast_recovery(ecn: bool, algorithm: Algorithm) -> (Host, u32) {
 /// growing, but must not leave it larger than the same ACK without ECE.
 #[test]
 fn partial_ack_with_ece_still_deflates_cwnd() {
-    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+    for &algorithm in crate::common::ALGORITHMS {
         partial_ack_deflates(algorithm);
     }
 }
@@ -292,7 +292,7 @@ fn partial_ack_deflates(algorithm: Algorithm) {
 /// that follows leaves cwnd at ssthresh and ends fast recovery.
 #[test]
 fn fast_recovery_cwnd_bounds_without_sack() {
-    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+    for &algorithm in crate::common::ALGORITHMS {
         for flags in [0u8, ECE] {
             let (mut a, iss) = into_fast_recovery(true, algorithm);
             let base = 1 + MSS;
@@ -441,7 +441,7 @@ fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
 /// application-limited (RFC 9438 section 5.8).
 #[test]
 fn ack_of_fin_counts_data_octets_only() {
-    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+    for &algorithm in crate::common::ALGORITHMS {
         // Text and FIN acknowledged by one ACK.
         let (mut a, iss) = open(false, 8192);
         a.rows[0].set_congestion_control(algorithm);
@@ -456,6 +456,7 @@ fn ack_of_fin_counts_data_octets_only() {
         assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
         let grown = match algorithm {
             Algorithm::Reno => c.cwnd + 100,
+            #[cfg(feature = "cubic")]
             Algorithm::Cubic => c.cwnd,
         };
         assert_eq!(

@@ -11,7 +11,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["alloc"]
+default = ["alloc", "fictionet-net/socket-tcp-cubic"]
 # `OwnedRouter`, and `Vec` as a container.
 alloc = []
 
@@ -22,7 +22,7 @@ fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
-fictionet-net = { path = "../net", default-features = false, features = ["socket-tcp-cubic"] }
+fictionet-net = { path = "../net", default-features = false }
 fictionet-stack = { path = "../stack", default-features = false }
 fictionet-proto-ip = { path = "../protocols/ip" }
 fictionet-proto-link = { path = "../protocols/link" }

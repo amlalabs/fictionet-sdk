@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 
 use common::*;
 use fictionet_core::layer::Layer;
+use fictionet_interface_streams::tcp::TcpSetting;
 use fictionet_layer_tcp::{
     Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, KeepAlive, Recovery, Sack, Stamps,
     State, Syns, lift_seq, wire,
@@ -258,9 +259,7 @@ impl Episode {
         for h in [&mut a, &mut b] {
             h.rows[0].set_timestamps(ts);
             h.rows[0].set_ecn(ecn);
-            if rng.chance(50) {
-                h.rows[0].set_congestion_control(Algorithm::Cubic);
-            }
+            h.rows[0].apply_setting(TcpSetting::Cubic(rng.chance(50)));
             h.rows[0].set_nagle(rng.chance(30));
             if rng.chance(20) {
                 h.rows[0].set_keep_alive(1000 + rng.below(20_000));
@@ -338,7 +337,7 @@ impl Episode {
         let pre_rto = pre.rtt.rto();
         let pre_srtt = pre.rtt.smoothed_rtt();
         let now = self.now;
-        self.cubic = matches!(self.hosts[i].rows[0].settings.algorithm, Algorithm::Cubic);
+        self.cubic = self.hosts[i].rows[0].settings.algorithm != Algorithm::Reno;
         f(&mut self.hosts[i], now);
         let post = self.hosts[i].rows[0].incarnation;
         if std::env::var_os("FALSIFY_TRACE").is_some() {
@@ -1355,12 +1354,7 @@ impl Episode {
             } else if what < 89 + (step / 100) as u64 && (step > 40 || mode == 1) {
                 let _ = row.close();
             } else if what < 92 {
-                let alg = if what.is_multiple_of(2) {
-                    Algorithm::Cubic
-                } else {
-                    Algorithm::Reno
-                };
-                row.set_congestion_control(alg);
+                row.apply_setting(TcpSetting::Cubic(what.is_multiple_of(2)));
             } else if what < 96 && row.incarnation.state == State::Closed {
                 if i == 0 {
                     let _ = h.connect(0, ends, now);
@@ -1753,10 +1747,13 @@ fn alive_sync_probes_answered_search() {
 }
 
 /// same_ack_quiet_drop_sack (search part; the LARGEST_WINDOW run is
-/// `reno_inflation_past_largest_then_cubic_drop`).
+/// `reno_inflation`).
 #[test]
 fn same_ack_drop_in_sack_recovery_search() {
-    let rep = search();
+    let mut rep = search();
+    // With Reno alone, text carrying the same ACK shrinks cwnd in SACK recovery.
+    Episode::new(27_743).run(700, &mut rep);
+    rep.episodes += 1;
     holds(&rep, "same_ack_quiet_drop_sack");
 }
 
@@ -1933,12 +1930,9 @@ fn syn_sent_before_its_syn_left_takes_the_peer_syn() {
     }
 }
 
-/// same_ack_quiet_drop_sack and cwnd_le_largest, the run the search found:
-/// Reno, SACK off, fast recovery entered by three duplicates; duplicate
-/// ACKs inflate cwnd by one SMSS each past LARGEST_WINDOW; the row switches
-/// to CUBIC, and the next duplicate ACK caps cwnd: a cwnd drop on an
-/// ESTABLISHED same ACK, recovery kept, no ECN-Echo, outside SACK recovery.
-fn reno_inflation_past_largest_then_cubic_drop() -> (Option<String>, Option<String>) {
+/// Enter Reno fast recovery without SACK and inflate the window by
+/// duplicate ACKs up to its limit.
+fn reno_inflation() -> (Host, Vec<u8>, u64) {
     let o = Opts {
         sack: false,
         ..Opts::PLAIN
@@ -1965,13 +1959,28 @@ fn reno_inflation_past_largest_then_cubic_drop() -> (Option<String>, Option<Stri
         let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, 3, 0);
         n += 1;
     }
-    let _ = &mut b;
     let r = a.rows[0].incarnation;
     eprintln!(
         "after {n} duplicates: cwnd {} (LARGEST {LARGEST})",
         r.congestion.cwnd
     );
-    let past = r.congestion.cwnd > LARGEST;
+    (a, dup, n)
+}
+
+#[test]
+fn reno_inflation_stays_at_or_below_largest_window() {
+    let (a, _, n) = reno_inflation();
+    let cwnd = a.rows[0].incarnation.congestion.cwnd;
+    assert!(
+        cwnd <= LARGEST,
+        "cwnd {cwnd} > {LARGEST} after {n} duplicate ACKs"
+    );
+}
+
+#[cfg(feature = "cubic")]
+#[test]
+fn same_ack_drop_outside_sack_recovery_after_the_switch() {
+    let (mut a, dup, _) = reno_inflation();
     a.rows[0].set_congestion_control(Algorithm::Cubic);
     let p = a.rows[0].incarnation;
     let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, 3, 0);
@@ -1983,35 +1992,11 @@ fn reno_inflation_past_largest_then_cubic_drop() -> (Option<String>, Option<Stri
     let drop = q.congestion.cwnd < p.congestion.cwnd
         && q.congestion.recovery == p.congestion.recovery
         && q.state == State::Established;
-    let largest = past.then(|| {
-        format!(
-            "cwnd {} > {LARGEST} after {n} duplicate ACKs (Reno, fast recovery, SACK off)",
-            r.congestion.cwnd
-        )
-    });
-    let sack = drop.then(|| {
-        format!(
-            "cwnd {} -> {} on an ESTABLISHED duplicate ACK after the switch to CUBIC, recovery kept, no ECN-Echo, SACK off",
-            p.congestion.cwnd, q.congestion.cwnd
-        )
-    });
-    (largest, sack)
-}
-
-/// cwnd_le_largest on the run above.
-#[test]
-fn reno_inflation_stays_at_or_below_largest_window() {
-    if let (Some(m), _) = reno_inflation_past_largest_then_cubic_drop() {
-        panic!("cwnd_le_largest: {m}");
-    }
-}
-
-/// same_ack_quiet_drop_sack on the run above.
-#[test]
-fn same_ack_drop_outside_sack_recovery_after_the_switch() {
-    if let (_, Some(m)) = reno_inflation_past_largest_then_cubic_drop() {
-        panic!("same_ack_quiet_drop_sack: {m}");
-    }
+    assert!(
+        !drop,
+        "cwnd {} -> {} on an ESTABLISHED duplicate ACK after the switch to CUBIC, recovery kept, no ECN-Echo, SACK off",
+        p.congestion.cwnd, q.congestion.cwnd
+    );
 }
 
 /// snd_sync's new unsent_syn_no_syns fact: at ISS
@@ -2178,9 +2163,7 @@ fn syn_sent_timeout_keeps_cwnd_at_most_smss() {
         for mtu in [0u16, 1280, 576, 296, 68] {
             for icmp_at in 0..4u64 {
                 let mut a = made(65536, 9 + u32::from(opts));
-                if opts & 1 != 0 {
-                    a.rows[0].set_congestion_control(Algorithm::Cubic);
-                }
+                a.rows[0].apply_setting(TcpSetting::Cubic(opts & 1 != 0));
                 a.rows[0].set_ecn(opts & 2 != 0);
                 a.rows[0].set_timestamps(opts & 4 != 0);
                 let ends = Ends {
@@ -2264,9 +2247,7 @@ fn syn_unsent_rows_cwnd_above_smss_targeted() {
         for mtu in [0u16, 1280, 576, 296, 68] {
             // Active open.
             let mut a = made(65536, 21 + u32::from(opts));
-            if opts & 1 != 0 {
-                a.rows[0].set_congestion_control(Algorithm::Cubic);
-            }
+            a.rows[0].apply_setting(TcpSetting::Cubic(opts & 1 != 0));
             a.rows[0].set_ecn(opts & 2 != 0);
             a.rows[0].set_timestamps(opts & 4 != 0);
             let ends = Ends {
@@ -2287,9 +2268,7 @@ fn syn_unsent_rows_cwnd_above_smss_targeted() {
             // Passive open.
             for peer in [None, Some(1u16), Some(12), Some(536), Some(1460)] {
                 let mut b = made(65536, 41 + u32::from(opts));
-                if opts & 1 != 0 {
-                    b.rows[0].set_congestion_control(Algorithm::Cubic);
-                }
+                b.rows[0].apply_setting(TcpSetting::Cubic(opts & 1 != 0));
                 b.rows[0].set_ecn(opts & 2 != 0);
                 b.rows[0].set_timestamps(opts & 4 != 0);
                 b.listen(0, 80, Bound::Any).unwrap();

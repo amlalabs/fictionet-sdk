@@ -300,10 +300,7 @@ fn assert_entry_facts(l: &Link, ack: u64, max: u64, limited: u64, what: &str) {
 /// SACKed (RFC 6675 IsLost with DupThresh = 3).
 #[test]
 fn advancing_ack_enters_sack_recovery_from_outside_it() {
-    let mut algorithms = vec![Algorithm::Reno];
-    #[cfg(feature = "cubic")]
-    algorithms.push(Algorithm::Cubic);
-    for &algorithm in &algorithms {
+    for &algorithm in crate::common::ALGORITHMS {
         for ecn in [false, true] {
             for place in [Where::Established, Where::CloseWait, Where::FinWait1] {
                 for ece in [false, true] {
@@ -355,10 +352,7 @@ fn advancing_ack_enters_sack_recovery_from_outside_it() {
 /// and the new entry's values meet the rule against those exit values.
 #[test]
 fn full_ack_ends_recovery_and_enters_a_new_one() {
-    let mut algorithms = vec![Algorithm::Reno];
-    #[cfg(feature = "cubic")]
-    algorithms.push(Algorithm::Cubic);
-    for &algorithm in &algorithms {
+    for &algorithm in crate::common::ALGORITHMS {
         for ecn in [false, true] {
             for place in [Where::Established, Where::CloseWait, Where::FinWait1] {
                 let what = format!("{algorithm:?} ecn {ecn} {place:?} re-entry");

@@ -165,7 +165,8 @@ fn call(run: &mut Run, closed: &mut bool, fin_sent: &mut bool) -> &'static str {
 fn no_text_and_no_fin_is_left_before_the_wake() {
     let mut met = Met::new();
     let mut calls = 0u64;
-    for seed in 1..=40_000u32 {
+    // The last run puts a FIN on hold with Reno alone.
+    for seed in (1..=40_000u32).chain([46_150]) {
         let mut run = Run::new(seed, seed % 2 == 0, (seed % 4) as u8, None);
         if seed % 8 == 0 {
             let left = run.below(100_000);
@@ -436,7 +437,8 @@ impl Several {
 fn no_syn_and_no_reset_is_left_before_the_wake() {
     let mut met = Met::new();
     let mut calls = 0u64;
-    for seed in 1..=40_000u32 {
+    // The last run puts a FIN on hold with Reno alone.
+    for seed in (1..=40_000u32).chain([46_150]) {
         let mut run = Several {
             a: made_rows(ROWS, 1 << 12, seed),
             now: if seed % 8 == 0 { LAST - 5_000 } else { 1 },

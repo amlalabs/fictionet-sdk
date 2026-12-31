@@ -14,8 +14,8 @@
 
 use crate::common::Opens;
 use fictionet_layer_tcp::{
-    Algorithm, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
-    State, Syns, Tcp, runs_for, wire,
+    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns,
+    Tcp, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -256,10 +256,11 @@ fn class_a_karn_marker_cleared_only_when_covered() {
 /// neither cuts it nor enters fast recovery (slow start here; the
 /// congestion-avoidance arm is bounded by `cubicCaBounds`, open with
 /// `cubic_sync`).
+#[cfg(feature = "cubic")]
 #[test]
 fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
     let (mut a, _b, _segs, t) = closing_pair();
-    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    a.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
     let (cwnd, ssthresh, _) = cong(&a);
     let mss = a.rows[0].incarnation.congestion.mss;
     let una = a.rows[0].incarnation.send.una;
@@ -279,10 +280,11 @@ fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
 /// most one SMSS or within the log's second bound, and within its first. The
 /// bounds are accumulated as `cubicCaBounds` does from an empty history, so
 /// they are at most the log's.
+#[cfg(feature = "cubic")]
 #[test]
 fn class_a_cubic_avoidance_ack_stays_within_the_log_bounds() {
     let (mut a, _b, _segs, t) = closing_pair();
-    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    a.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
     let mss = a.rows[0].incarnation.congestion.mss;
     a.rows[0].incarnation.congestion.cwnd = 2 * mss;
     a.rows[0].incarnation.congestion.ssthresh = mss;

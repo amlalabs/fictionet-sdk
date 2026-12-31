@@ -410,6 +410,7 @@ fn random_reno_ecn() {
     sweep(Algorithm::Reno, false, true, true, 40);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn random_cubic() {
     sweep(Algorithm::Cubic, true, false, true, 40);
@@ -650,6 +651,7 @@ mod scripted {
         ece_on_third_duplicate_after_reduction(Algorithm::Reno);
     }
 
+    #[cfg(feature = "cubic")]
     #[test]
     fn cubic_ece_fast_entry_caps_cwnd_at_ssthresh_plus_three() {
         ece_on_third_duplicate_after_reduction(Algorithm::Cubic);

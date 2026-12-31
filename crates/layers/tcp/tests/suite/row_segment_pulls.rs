@@ -18,6 +18,7 @@ use crate::common::Opens;
 use crate::common::SendData;
 
 use common::*;
+use fictionet_interface_streams::tcp::TcpSetting;
 use fictionet_layer_tcp::{
     Answered, Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State,
     Syns, lift_seq,
@@ -649,9 +650,7 @@ fn hosts(o: &Opts, bytes: usize) -> (Host, Host) {
 fn options_at(o: &Opts, h: &mut Host, at: usize) {
     h.rows[at].set_timestamps(o.ts);
     h.rows[at].set_ecn(o.ecn);
-    if o.cubic_a {
-        h.rows[at].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
-    }
+    h.rows[at].apply_setting(TcpSetting::Cubic(o.cubic_a));
 }
 
 fn options(o: &Opts, h: &mut Host) {

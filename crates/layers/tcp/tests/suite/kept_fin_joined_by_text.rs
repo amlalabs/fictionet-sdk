@@ -376,7 +376,7 @@ fn kept_join_reaction_is_the_ack_stage_reaction() {
         assert!(before.inc.send.una < after.inc.send.una, "{l}");
         assert_ne!(g0.recovery, Recovery::Fast, "{l}");
         assert_eq!(g.recovery, Recovery::None, "{l}: no recovery entered");
-        if k.o.cubic_b {
+        if algorithm(k.o.cubic_b) != Algorithm::Reno {
             assert!(
                 g.cwnd <= g0.cwnd || (g0.cwnd <= g0.ssthresh && g.cwnd <= g0.cwnd + g0.mss),
                 "{l}: CUBIC slice condition"

@@ -43,6 +43,22 @@ pub fn made_rows(connections: usize, bytes: usize, seed: u32) -> Host {
     heap::made_with(connections, bytes, seed, None)
 }
 
+/// Controllers compiled into this build.
+pub const ALGORITHMS: &[Algorithm] = &[
+    Algorithm::Reno,
+    #[cfg(feature = "cubic")]
+    Algorithm::Cubic,
+];
+
+/// A request for CUBIC leaves a Reno-only build on Reno.
+pub const fn algorithm(cubic: bool) -> Algorithm {
+    match cubic {
+        #[cfg(feature = "cubic")]
+        true => Algorithm::Cubic,
+        _ => Algorithm::Reno,
+    }
+}
+
 /// Options of a pair: Timestamps, ECN, SACK (both ends offer or neither
 /// does: SACK-permitted is struck from both SYNs on the wire when off), and
 /// each end's congestion control.
@@ -66,7 +82,7 @@ impl Opts {
         bytes: 65536,
     };
 
-    /// Every combination of Timestamps, ECN and SACK, Reno and CUBIC on B.
+    /// Every combination of Timestamps, ECN, SACK and a request for CUBIC on B.
     pub fn all() -> Vec<Self> {
         let mut v = Vec::new();
         for ts in [false, true] {
@@ -277,9 +293,7 @@ pub fn pair_on(o: Opts, seed: u32, a_to_b: Network, b_to_a: Network) -> (Host, H
     b.listen(0, 80, Bound::Any).unwrap();
     b.rows[0].set_timestamps(o.ts);
     b.rows[0].set_ecn(o.ecn);
-    if o.cubic_b {
-        b.rows[0].set_congestion_control(Algorithm::Cubic);
-    }
+    b.rows[0].apply_setting(TcpSetting::Cubic(o.cubic_b));
     let ends = Ends {
         network: a_to_b,
         local_port: 10000,
@@ -288,9 +302,7 @@ pub fn pair_on(o: Opts, seed: u32, a_to_b: Network, b_to_a: Network) -> (Host, H
     a.connect(0, ends, 1).unwrap();
     a.rows[0].set_timestamps(o.ts);
     a.rows[0].set_ecn(o.ecn);
-    if o.cubic_a {
-        a.rows[0].set_congestion_control(Algorithm::Cubic);
-    }
+    a.rows[0].apply_setting(TcpSetting::Cubic(o.cubic_a));
     settle_on(&mut a, &mut b, 1, o.sack, &a_to_b, &b_to_a);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
@@ -304,12 +316,10 @@ pub fn pair_on(o: Opts, seed: u32, a_to_b: Network, b_to_a: Network) -> (Host, H
         assert_eq!(matches!(g.ecn, Ecn::On), o.ecn, "ECN agreed as asked");
         assert_eq!(matches!(g.sack, Sack::On), o.sack, "SACK agreed as asked");
     }
-    if o.cubic_b {
-        b.rows[0].set_congestion_control(Algorithm::Cubic);
-    }
-    if o.cubic_a {
-        a.rows[0].set_congestion_control(Algorithm::Cubic);
-    }
+    b.rows[0].apply_setting(TcpSetting::Cubic(o.cubic_b));
+    a.rows[0].apply_setting(TcpSetting::Cubic(o.cubic_a));
+    assert_eq!(a.rows[0].settings.algorithm, algorithm(o.cubic_a));
+    assert_eq!(b.rows[0].settings.algorithm, algorithm(o.cubic_b));
     a.rows[0].set_nagle(false);
     b.rows[0].set_nagle(false);
     (a, b)

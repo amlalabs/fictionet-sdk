@@ -188,7 +188,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         0,
     );
     let c = a.rows[0].incarnation.congestion;
-    let cubic = matches!(algorithm, Algorithm::Cubic);
+    let cubic = algorithm != Algorithm::Reno;
     let cb = if cubic {
         (7 * flight / 10).max(c.mss)
     } else {
@@ -228,6 +228,7 @@ fn reno_ece_on_fast_entry_meets_the_ecn_bound() {
     }
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn cubic_ece_on_fast_entry_meets_the_ecn_bound() {
     for &(w, s) in &[(8000, 64000), (8000, 2000), (12000, 3000), (4000, 64000)] {
@@ -344,6 +345,7 @@ fn reno_quiet_fast_without_sack_keeps_cwnd() {
     quiet_fast(Algorithm::Reno);
 }
 
+#[cfg(feature = "cubic")]
 #[test]
 fn cubic_quiet_fast_without_sack_keeps_cwnd() {
     quiet_fast(Algorithm::Cubic);

@@ -622,10 +622,7 @@ fn assert_fast_una_le_recover(l: &Link, what: &str) {
 /// ECN on and off.
 #[test]
 fn fast_recovery_keeps_snd_una_at_or_below_recover() {
-    let mut algorithms = vec![Algorithm::Reno];
-    #[cfg(feature = "cubic")]
-    algorithms.push(Algorithm::Cubic);
-    for &algorithm in &algorithms {
+    for &algorithm in crate::common::ALGORITHMS {
         for ecn in [false, true] {
             for sack_entry in [true, false] {
                 let what = format!("{algorithm:?} ecn {ecn} sack entry {sack_entry}");
@@ -805,12 +802,7 @@ fn reenters_after_recovery_exit(algorithm: Algorithm, ecn: bool, state: State, t
 
 #[test]
 fn a_repairing_fin_records_the_exit_before_reentering_recovery() {
-    let algorithms = [
-        Algorithm::Reno,
-        #[cfg(feature = "cubic")]
-        Algorithm::Cubic,
-    ];
-    for algorithm in algorithms {
+    for &algorithm in crate::common::ALGORITHMS {
         reenters_after_recovery_exit(algorithm, false, State::Established, &[]);
         reenters_after_recovery_exit(algorithm, true, State::Established, &[]);
         reenters_after_recovery_exit(algorithm, false, State::CloseWait, &[]);
