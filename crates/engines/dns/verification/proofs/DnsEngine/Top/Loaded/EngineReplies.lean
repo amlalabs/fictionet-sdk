@@ -48,7 +48,9 @@ theorem engine_replies (hlaw : DnsResponderArena.MemoryLawful MI) : RepliesToEve
       refine .noRoom isQuery over (by omega) fun more isMore long => ?_
       obtain ⟨_, _, _, finish, said, -⟩ := answers isMore.short
       cases said with
-      | whole => exact ⟨_, _, _, sends.run finish⟩
+      | whole wrote =>
+        rw [UScalar.eq_of_val_eq (isLength.trans wrote.1.symm)]
+        exact ⟨_, _, sends.run finish⟩
       | noRoom isLength' over => simp only [Slice.length] at long over; omega
 
 end DnsLoaded

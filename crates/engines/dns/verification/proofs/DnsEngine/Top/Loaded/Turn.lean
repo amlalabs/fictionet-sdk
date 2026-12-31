@@ -18,14 +18,20 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : re
   {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {outcome : responder.Outcome}
 
 /-- What comes of `message`, with a buffer of `room` octets that is `out` afterwards. `rel` holds for a message and its reply, if it has one, and
-`lacks` for a name that is reported missing. -/
-inductive Turn (rel : Dns.Bytes → Option Dns.Bytes → Prop) (lacks : names.Name → Prop) (message : Dns.Bytes) (room : Nat) (out : Slice U8) : responder.Outcome → Prop
-  | dropped (silent : rel message none) : Turn rel lacks message room out .Dropped
+`stops` for the reason why `serve` stops at it. -/
+inductive Turn (rel : Dns.Bytes → Option Dns.Bytes → Prop) (stops : responder.stream.Stop → Prop) (message : Dns.Bytes) (room : Nat)
+    (out : Slice U8) : responder.Outcome → Prop
+  | dropped (silent : rel message none) : Turn rel stops message room out .Dropped
   | reply {length : Usize} (sent : rel message (some (wireOf (out.val.take length.val)))) (inBuffer : length.val ≤ room)
-      (most : length.val ≤ longestMessage) : Turn rel lacks message room out (.Reply length)
-  | noRoom {length : Usize} (over : room < length.val) (most : length.val ≤ longestFailure) :
-      Turn rel lacks message room out (.NoRoom length)
-  | missing {missing : names.Name} (is : lacks missing) : Turn rel lacks message room out (.Missing missing)
+      (most : length.val ≤ longestMessage) : Turn rel stops message room out (.Reply length)
+  | noRoom {length : Usize} (is : stops (.BufferFull length)) : Turn rel stops message room out (.NoRoom length)
+  | missing {missing : names.Name} (is : stops (.Missing missing)) : Turn rel stops message room out (.Missing missing)
+
+/-- `serve` may stop at a message for which `lacks` holds of the missing name, or for which a buffer of `room` octets is too short. -/
+def MayStop (room : Nat) (lacks : names.Name → Prop) : responder.stream.Stop → Prop
+  | .BufferFull length => room < length.val ∧ length.val ≤ longestFailure
+  | .Missing missing => lacks missing
+  | .Incomplete | .OutFull _ => False
 
 /-- Only a query gets more than nothing. -/
 theorem answered_query (run : responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out')) (kept : outcome ≠ .Dropped) :
@@ -77,7 +83,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
     (reported : ∀ {missing s' out'}, responder.resolve.Server.answer MI s .Tcp query out ask = ok (.Missing missing, s', out') → lacks missing)
     (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max)
     (run : responder.resolve.Server.answer_or_fail MI s query out ask = ok (outcome, s', out')) :
-    Turn Settled lacks (wireOf query.val) out.length out' outcome := by
+    Turn Settled (MayStop out.length lacks) (wireOf query.val) out.length out' outcome := by
   have rowsShort := DnsResponderLookup.storeGood_rowsShort MI hlaw good
   cases (answer_or_fail_effect MI s query out ask _).mp run with
   | answered answer room =>
@@ -131,6 +137,6 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
           (by rw [DnsResponderFinish.fa_qr]; rfl)
       · rw [failure.header]
         exact (DnsResponderError.header_of _ _ (by scalar_tac) (DnsResponderFinish.flagsAT_lt _ _ _ _)).id_val.trans reads.id_val
-    | noRoom isLength over => exact .noRoom (writes.length ▸ over) (isLength ▸ failure.few)
+    | noRoom isLength over => exact .noRoom ⟨writes.length ▸ over, isLength ▸ failure.few⟩
 
 end DnsLoaded

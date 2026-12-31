@@ -3,11 +3,12 @@ import DnsEngine.Top.Loaded.Replies
 
 /-! # What `RepliesToEveryQuery` refuses
 
-Each server below ends every call in the same way, whatever the message is and however long the buffer. The wrong ones
+Each server below but one ends every call in the same way, whatever the message is and however long the buffer. The wrong ones
 
 * are silent (`silent_refuted`);
 * reply to a reply (`echo_refuted`);
 * say that 100 octets are enough, and then that they are not (`never_enough_refuted`);
+* ask for the longest buffer though the reply is short (`greedy_refuted`): a program with shorter ones would never have a reply;
 * report a missing name to a program that did not ask to hear of one (`unasked_refuted`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -54,8 +55,22 @@ theorem never_enough_refuted : ¬ RepliesToEveryQuery (server (.NoRoom 100#usize
   obtain ⟨buffer, isBuffer, length⟩ := a_buffer
   cases ends replies (Dns.Encode.message question) (rustSlice_octets []) with
   | noRoom _ _ _ enough =>
-    obtain ⟨_, again⟩ := enough buffer isBuffer (by rw [length]; decide)
-    cases again
+    cases enough buffer isBuffer (by rw [length]; decide)
+
+/-- Its replies have 29 octets, but it writes them only to a buffer of 512. -/
+def greedy : Calls Unit :=
+  { server .Dropped with answer := fun _ _ _ out _ => ok (if out.length < 512 then .NoRoom 512#usize else .Reply 29#usize, (), out) }
+
+theorem greedy_refuted : ¬ RepliesToEveryQuery greedy := by
+  intro replies
+  obtain ⟨buffer, isBuffer, length⟩ := a_buffer
+  have replied := replies (.made (limits := room) (udp := 0) (s := ()) trivial) (on := .Udp) (ask := .Never)
+    (rustSlice_octets (Dns.Encode.message question)) (rustSlice_octets []) rfl
+  simp only [octets_length, List.length_nil, Nat.min_zero, Nat.zero_lt_succ, ↓reduceIte] at replied
+  cases replied with
+  | noRoom _ _ _ enough =>
+    obtain ⟨_, _, again⟩ := enough buffer isBuffer (by rw [length]; decide)
+    simp [greedy, length] at again
 
 theorem unasked_refuted : ¬ RepliesToEveryQuery (server (.Missing origin)) := by
   intro replies

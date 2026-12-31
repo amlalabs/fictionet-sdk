@@ -57,26 +57,35 @@ theorem sent_octets {buffer reply : Slice U8} {length : Usize} (inBuffer : lengt
   subst sliced
   exact ⟨octets, size⟩
 
+/-- Why `serve` stopped where `rest` is left of the stream, with `left` octets of `out`. `rel` and `stops` are as in `Turn`. -/
+inductive Halted (rel : Dns.Bytes → Option Dns.Bytes → Prop) (stops : Dns.Bytes → responder.stream.Stop → Prop) (rest : Dns.Bytes)
+    (left room : Nat) : responder.stream.Stop → Prop
+  | incomplete (none : (Dns.deframe rest).1 = []) : Halted rel stops rest left room .Incomplete
+  | outFull {message reply : Dns.Bytes} {length : Usize} (first : (Dns.deframe rest).1.head? = some message) (sent : rel message (some reply))
+      (isLength : length.val = reply.length + 2) (over : left < length.val) (most : reply.length ≤ min room longestMessage) :
+      Halted rel stops rest left room (.OutFull length)
+  | stopped {message : Dns.Bytes} {stop : responder.stream.Stop} (first : (Dns.deframe rest).1.head? = some message) (is : stops message stop) :
+      Halted rel stops rest left room stop
+
 /-- `serve` from any point where it has kept every query. `Inv` holds for the server between two messages, and `answered` says what comes of one
 of them. -/
-theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {lacks : Dns.Bytes → names.Name → Prop} {ask : responder.Ask} {room : Nat}
-    (isStream : RustSlice stream)
+theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {stops : Dns.Bytes → responder.stream.Stop → Prop}
+    {ask : responder.Ask} {room : Nat} (isStream : RustSlice stream)
     (answered : ∀ {st : ServeState M Z R B O S X} {message} {taken : Usize} {outcome s1 buffer1}, Inv st.server → st.buffer.length = room →
       RustSlice message.message → Framed stream st.consumed message taken → st.consumed.val ≤ stream.length →
       responder.resolve.Server.answer_or_fail MI st.server message.message st.buffer ask = ok (outcome, s1, buffer1) →
-      Turn rel (lacks (wireOf message.message.val)) (wireOf message.message.val) room buffer1 outcome ∧ Inv s1 ∧ buffer1.length = room)
+      Turn rel (stops (wireOf message.message.val)) (wireOf message.message.val) room buffer1 outcome ∧ Inv s1 ∧ buffer1.length = room)
     {turns : Usize} {fin : ServeState M Z R B O S X} {stop : responder.stream.Stop}
     (walk : DnsEffect.Responder.Stream.Serves MI stream ask st turns fin stop) :
     ∀ {messages replies}, Inv st.server → st.buffer.length = room → turns.val ≤ st.consumed.val → Kept rel stream st messages replies →
-      ∃ messages replies, Kept rel stream fin messages replies ∧ ∀ {loads udp},
-        (∀ {message missing}, lacks message missing → ask = .Missing ∧ Lacks loads udp message (nameOf missing)) →
-        Left loads udp (wireOf (stream.val.drop fin.consumed.val)) (st.out.length - fin.written.val) room ask stop := by
+      ∃ messages replies, Kept rel stream fin messages replies ∧
+        Halted rel stops (wireOf (stream.val.drop fin.consumed.val)) (st.out.length - fin.written.val) room stop := by
   -- One message is answered.
   have answered {st : ServeState M Z R B O S X} {taken : Usize} {message : fictionet_proto_dns.dns_framing.StreamMessage}
       {outcome : responder.Outcome} {s1 : responder.Server M Z R B O S X} {buffer1 : Slice U8} (held : Inv st.server)
       (isRoom : st.buffer.length = room) (inStream : st.consumed.val ≤ stream.length) (framed : Framed stream st.consumed message taken)
       (run : responder.resolve.Server.answer_or_fail MI st.server message.message st.buffer ask = ok (outcome, s1, buffer1)) :
-      (Turn rel (lacks (wireOf message.message.val)) (wireOf message.message.val) room buffer1 outcome ∧ Inv s1 ∧ buffer1.length = room) ∧
+      (Turn rel (stops (wireOf message.message.val)) (wireOf message.message.val) room buffer1 outcome ∧ Inv s1 ∧ buffer1.length = room) ∧
         2 ≤ taken.val ∧ st.consumed.val + taken.val ≤ stream.length := by
     obtain ⟨size, inside, -⟩ := framed_deframe framed inStream
     refine ⟨answered held isRoom ?_ framed inStream run, by omega, inside⟩
@@ -89,7 +98,7 @@ theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {lacks : Dns
     omega
   | @incomplete st _ _ _ slice parsed =>
     intro messages replies _ _ _ kept
-    refine ⟨messages, replies, kept, fun _ => ?_⟩
+    refine ⟨messages, replies, kept, .incomplete ?_⟩
     obtain ⟨rest, index, isRest, -⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec (α := U8) { start := st.consumed } stream kept.inStream)
     simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst] at slice
@@ -98,7 +107,6 @@ theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {lacks : Dns
     obtain ⟨_, parse, -, deframed⟩ := DnsFraming.parse_deframe rest
     rw [parsed, ok.injEq] at parse
     subst parse
-    show (Dns.deframe _).1 = []
     rw [← isRest]
     exact congrArg Prod.fst deframed
   | dropped _ framed run moved step _ ih =>
@@ -130,33 +138,37 @@ theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {lacks : Dns
     intro messages replies held isRoom _ kept
     obtain ⟨⟨came, -, same⟩, -⟩ := answered held isRoom kept.inStream framed run
     cases came with
-    | reply _ inBuffer few =>
-      have isLength := (sent_octets (by omega) sliced).2
+    | reply sent inBuffer few =>
+      obtain ⟨octets, isLength⟩ := sent_octets (by omega) sliced
       obtain ⟨unchanged, over⟩ := frame_refused kept.inOut view wrote
       obtain ⟨_, first⟩ := framed_first framed kept.inStream
-      refine ⟨messages, replies, ⟨kept.inStream, unchanged ▸ kept.inOut, kept.taken, kept.settled, unchanged ▸ kept.written⟩, fun _ => ⟨?_, ?_, ?_⟩⟩
-      · simp [first]
-      · have := over (by unfold longestMessage at few; omega)
-        simp only
-        omega
-      · unfold longestMessage at few ⊢
-        omega
-  | crowded _ framed run =>
+      have over := over (by unfold longestMessage at few; omega)
+      have long : (wireOf (buffer1.val.take length.val)).length = length.val := by rw [← octets, wireOf_length]; exact isLength
+      exact ⟨messages, replies, ⟨kept.inStream, unchanged ▸ kept.inOut, kept.taken, kept.settled, unchanged ▸ kept.written⟩,
+        .outFull (by rw [first]; rfl) sent (by omega) (by simp only; omega) (by omega)⟩
+  | crowded _ framed run | wanting _ framed run =>
     intro messages replies held isRoom _ kept
     obtain ⟨⟨came, -⟩, -⟩ := answered held isRoom kept.inStream framed run
     obtain ⟨_, first⟩ := framed_first framed kept.inStream
-    cases came with
-    | noRoom over few => exact ⟨messages, replies, { kept with }, fun _ => ⟨by simp [first], over, few⟩⟩
-  | wanting _ framed run =>
-    intro messages replies held isRoom _ kept
-    obtain ⟨⟨came, -⟩, -⟩ := answered held isRoom kept.inStream framed run
-    obtain ⟨_, first⟩ := framed_first framed kept.inStream
-    cases came with
-    | missing is => exact ⟨messages, replies, { kept with }, fun lacked => ⟨(lacked is).1, _, by simp [first], (lacked is).2⟩⟩
+    cases came
+    exact ⟨messages, replies, { kept with }, .stopped (by rw [first]; rfl) (by assumption)⟩
 
 /-- `serve` with nothing taken yet. -/
 theorem kept_none {server : responder.Server M Z R B O S X} {out buffer : Slice U8} : Kept rel stream (start server out buffer) [] [] :=
   ⟨Nat.zero_le _, Nat.zero_le _, by simp [start, wireOf, empty_deframe], .nil, by simp [start, wireOf]⟩
+
+theorem Halted.left {loads : Loads} {udp left room : Nat} {rest : Dns.Bytes} {ask : responder.Ask} {stop : responder.stream.Stop}
+    (halted : Halted rel (fun message => MayStop room fun missing => ask = .Missing ∧ Lacks loads udp message (nameOf missing)) rest left room stop) :
+    Left loads udp rest left room ask stop := by
+  have some_ {rest : List Dns.Bytes} {message : Dns.Bytes} (first : rest.head? = some message) : rest ≠ [] := by rintro rfl; cases first
+  cases halted with
+  | incomplete none_ => exact none_
+  | outFull first _ isLength over most => exact ⟨some_ first, over, by omega⟩
+  | stopped first is =>
+    cases stop with
+    | Incomplete | OutFull => exact is.elim
+    | BufferFull => exact ⟨some_ first, is⟩
+    | Missing => exact ⟨is.1, _, first, is.2⟩
 
 /-- The server that runs answers or keeps every query on a TCP connection, however short the buffers are. -/
 theorem engine_keeps (hlaw : DnsResponderArena.MemoryLawful MI) : KeepsEveryQuery (engine MI) := by
@@ -168,14 +180,14 @@ theorem engine_keeps (hlaw : DnsResponderArena.MemoryLawful MI) : KeepsEveryQuer
   refine ⟨served, s', out', buffer', run, ?_⟩
   cases (serve_effect MI s stream out buffer ask _).mp run with
   | run walk consumed written stopped =>
-    obtain ⟨messages, replies, kept, left⟩ := serves_keep (rel := Settled) (Inv := Tables MI udp loads)
-      (lacks := fun message missing => ask = .Missing ∧ Lacks loads udp message (nameOf missing)) isStream
+    obtain ⟨messages, replies, kept, halted⟩ := serves_keep (rel := Settled) (Inv := Tables MI udp loads)
+      (stops := fun message => MayStop buffer.length fun missing => ask = .Missing ∧ Lacks loads udp message (nameOf missing)) isStream
       (fun held isRoom isQuery _ _ run => by
         have writes := DnsResponderWrites.answer_or_fail_writes hlaw (held.rowsShort hlaw) run
         obtain ⟨_, good, -⟩ := held.good
         exact ⟨isRoom ▸ turn hlaw good (held.lacks hlaw isQuery.short) isQuery.short (isRoom ▸ isBuffer.short) run,
           held.frame writes.frame, writes.length.trans isRoom⟩) walk held rfl (Nat.le_refl _) kept_none
     rw [consumed, written, stopped]
-    exact ⟨by rw [kept.taken], ⟨replies, by rw [kept.taken]; exact kept.settled, kept.written⟩, left id⟩
+    exact ⟨by rw [kept.taken], ⟨replies, by rw [kept.taken]; exact kept.settled, kept.written⟩, halted.left⟩
 
 end DnsLoaded
