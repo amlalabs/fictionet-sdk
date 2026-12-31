@@ -17,7 +17,6 @@ use crate::args::{Put, optional, put_optional, slice, value};
 use crate::device::Device;
 use crate::error::{Code, code};
 use crate::memory::{Own, Wanted, split};
-use crate::network::Network;
 use crate::state::{Net, Placed, Records, State, enter, run, tcp_records};
 use crate::types::{
     Allocator as Functions, Capacity, Cidr, Config, Device as CDevice, FAMILY_IPV4, FAMILY_IPV6,
@@ -108,7 +107,7 @@ pub unsafe extern "C" fn fnet_new(
         // SAFETY: the caller's contract for `device`.
         let mut device = unsafe { Device::new(&device) }?;
         // SAFETY: the caller's contract for `memory`.
-        let (own, sockets) = unsafe { split(memory, size, &limits) };
+        let (own, sockets) = unsafe { split(memory, size, &limits) }?;
         let own = Own::cut(own, &limits);
         // With no memory for the groups there is none for the sockets either:
         // the network without any tells what else is wrong first.
@@ -229,14 +228,12 @@ pub unsafe extern "C" fn fnet_destroy(net: *mut *mut Net) -> i32 {
         let n = place?;
         // SAFETY: `n` is a network C made, by the contract.
         unsafe { enter(n) }?.nothing_out()?;
-        // SAFETY: `n` is a live network no call is using: drop it in place
-        // and clear its magic, so a later call on it is refused as long as
-        // the memory is there.
+        // SAFETY: no other call uses this network. Clear both handles
+        // before dropping the state can call the program's allocator.
         let block = unsafe {
-            core::ptr::drop_in_place::<dyn Network>((*n).state.net);
-            core::ptr::drop_in_place(&raw mut (*n).state);
             (&raw mut (*n).magic).write(0);
             net.write(core::ptr::null_mut());
+            core::ptr::drop_in_place(&raw mut (*n).state);
             (&raw const (*n).block).read()
         };
         if let Some(((allocator, layout), first)) = block.zip(NonNull::new(n)) {
@@ -276,7 +273,7 @@ pub unsafe extern "C" fn fnet_poll(
         // SAFETY: `net` is live (`run` checked it). Only `polling` is
         // written here, apart from `state`, which `s` borrows.
         unsafe { (&raw mut (*net).polling).write(true) };
-        let result = s.net.poll(Instant::from_micros(now_us), &mut device);
+        let result = s.net().poll(Instant::from_micros(now_us), &mut device);
         // SAFETY: as above.
         unsafe { (&raw mut (*net).polling).write(false) };
         put_optional(
@@ -303,7 +300,7 @@ pub unsafe extern "C" fn fnet_poll_delay(net: *mut Net, now_us: i64, delay_us: *
     run(state, |s| {
         let out = out?;
         s.nothing_out()?;
-        let delay = s.net.poll_delay(Instant::from_micros(now_us));
+        let delay = s.net().poll_delay(Instant::from_micros(now_us));
         out.put(delay.map_or(-1, |d| i64::try_from(d.total_micros()).unwrap_or(i64::MAX)));
         Ok(())
     })
@@ -322,11 +319,11 @@ pub unsafe extern "C" fn fnet_set_addresses(
     count: usize,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let cidrs = unsafe { slice(cidrs, count) };
-    // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
+        // SAFETY: the caller's contract, with no reservation out.
+        let cidrs = unsafe { slice(cidrs, count) };
         let cidrs = cidrs?;
         let none = Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED).cidr;
         let mut list = [none; IFACE_MAX_ADDR_COUNT];
@@ -336,7 +333,7 @@ pub unsafe extern "C" fn fnet_set_addresses(
             *list.get_mut(held).ok_or(Code::Full)? = cidr;
             held += 1;
         }
-        s.net.set_addresses(&list[..held])
+        s.net().set_addresses(&list[..held])
     })
 }
 
@@ -349,13 +346,13 @@ fn default_route(
 ) -> Result<(), Code> {
     let mut list = [Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED); IFACE_MAX_ROUTE_COUNT];
     let mut held = 0;
-    let routes = s.net.route_list();
+    let routes = s.net().route_list();
     let kept = routes.iter().filter(|r| !is_default(r)).copied();
     for r in kept.chain(route) {
         *list.get_mut(held).ok_or(Code::RouteTableFull)? = r;
         held += 1;
     }
-    s.net.set_routes(&list[..held])
+    s.net().set_routes(&list[..held])
 }
 
 /// Sets the default route of the router's family through `*router`
@@ -429,7 +426,7 @@ pub unsafe extern "C" fn fnet_join_multicast(
     run(state, |s| {
         s.nothing_out()?;
         let group = group?.required()?;
-        let done = s.net.join(group);
+        let done = s.net().join(group);
         put_optional(joined.as_ref(), done.into());
         Ok(())
     })
@@ -455,7 +452,7 @@ pub unsafe extern "C" fn fnet_leave_multicast(
     run(state, |s| {
         s.nothing_out()?;
         let group = group?.required()?;
-        let done = s.net.leave(group);
+        let done = s.net().leave(group);
         put_optional(left.as_ref(), done.into());
         Ok(())
     })

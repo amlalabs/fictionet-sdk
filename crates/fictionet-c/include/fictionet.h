@@ -46,6 +46,9 @@
 extern "C" {
 #endif
 
+/* A count that makes an array or buffer span more than PTRDIFF_MAX
+ * octets gives FNET_ERR_INVALID_COUNT before any octet is accessed. */
+
 /* ---- Errors ---------------------------------------------------------- */
 
 typedef int32_t fnet_err_t;
@@ -220,7 +223,8 @@ typedef struct {
 /* The device under a network. The network calls the callbacks only
  * inside fnet_poll and keeps none of them after it returns.
  *  receive:  the oldest received frame and its length in *len, valid
- *            until release; NULL for none (no release follows).
+ *            until release; NULL for none (no release follows). A frame
+ *            longer than PTRDIFF_MAX octets is released unread.
  *  release:  frees the frame receive gave.
  *  transmit: len octets to fill with a frame, valid until send; NULL when
  *            the device cannot take a frame now. Non-NULL promises the
@@ -294,7 +298,7 @@ fnet_err_t fnet_create(const fnet_allocator_t *allocator, const fnet_config_t *c
                        const fnet_capacity_t *capacity, const fnet_device_t *device,
                        int64_t now_us, fnet_net_t **net);
 
-/* Destroys *net and sets *net to NULL. The memory fnet_new was given is the
+/* Sets *net to NULL before freeing any memory. The memory fnet_new was given is the
  * program's again; every block fnet_create took goes back through free.
  * Nothing is sent: close the connections and poll until closed first. */
 fnet_err_t fnet_destroy(fnet_net_t **net);

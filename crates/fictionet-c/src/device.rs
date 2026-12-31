@@ -73,6 +73,10 @@ impl RustDevice for Device {
         if frame.is_null() {
             return None;
         }
+        if !crate::args::fits::<u8>(len) {
+            self.release();
+            return None;
+        }
         // SAFETY: by `new`'s contract the frame is valid for reads of `len`
         // octets until `release`, which only a later call of `self`
         // (borrowed mutably for as long as the slice lives) makes.
@@ -85,6 +89,9 @@ impl RustDevice for Device {
     }
 
     fn transmit(&mut self, timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+        if !crate::args::fits::<u8>(len) {
+            return None;
+        }
         // SAFETY: the C program's callback with its own `user`.
         let room = unsafe { (self.transmit)(self.user, timestamp.total_micros(), len) };
         if room.is_null() {

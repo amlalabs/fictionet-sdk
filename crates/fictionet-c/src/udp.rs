@@ -24,7 +24,7 @@ fn change<H: Handle, N: Handle>(
     let (net, record) = s.udp_record(h)?;
     let slot = core::mem::replace(&mut record.slot, UdpSlot::Free);
     match change(net, slot) {
-        Ok(holds) => Ok(s.fill_udp(index as usize, holds)),
+        Ok(holds) => Ok(s.fill_udp(index, holds)),
         Err((slot, e)) => {
             record.slot = slot;
             Err(e)
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn fnet_bind_udp(
         let buffers = buffers.map_or_else(RustBuffers::new, |b| b.rust());
         let options = options.map_or_else(|| Ok(RustOptions::new()), |o| o.rust())?;
         let at = s.free_udp()?;
-        let u = s.net.bind_udp(local, buffers, options)?;
+        let u = s.net().bind_udp(local, buffers, options)?;
         out.put(s.fill_udp(at, UdpSlot::Socket(u)));
         Ok(())
     })
@@ -106,11 +106,11 @@ pub unsafe extern "C" fn fnet_udp_send_to(
     to: *const Endpoint,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (data, to) = unsafe { (slice(data, len), value(to)) };
-    // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
+        // SAFETY: the caller's contract, with no reservation out.
+        let (data, to) = unsafe { (slice(data, len), value(to)) };
         let (data, to) = (data?, to?.remote()?);
         let (net, u) = s.udp_socket(socket)?;
         net.udp_send_to(u, data, to)
@@ -471,11 +471,11 @@ pub unsafe extern "C" fn fnet_bootstrap_send_broadcast(
     len: usize,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let data = unsafe { slice(data, len) };
-    // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
+        // SAFETY: the caller's contract, with no reservation out.
+        let data = unsafe { slice(data, len) };
         let data = data?;
         let (net, b) = s.bootstrap(bootstrap)?;
         net.bootstrap_send_broadcast(b, port, data)
@@ -496,11 +496,11 @@ pub unsafe extern "C" fn fnet_bootstrap_send_to(
     to: *const Endpoint,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (data, to) = unsafe { (slice(data, len), value(to)) };
-    // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
+        // SAFETY: the caller's contract, with no reservation out.
+        let (data, to) = unsafe { (slice(data, len), value(to)) };
         let (data, to) = (data?, to?.remote()?);
         let (net, b) = s.bootstrap(bootstrap)?;
         net.bootstrap_send_to(b, data, to)

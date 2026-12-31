@@ -146,9 +146,12 @@ impl Wanted<'_> {
         self.own()
             .zip(self.sockets())
             .and_then(|(own, sockets)| own.checked_add(sockets))
+            .filter(|&size| crate::args::fits::<u8>(size))
             .ok_or(Code::Layout)
     }
 }
+
+type Memory = &'static mut [MaybeUninit<u8>];
 
 /// The `size` octets at `memory` in two parts: for the network's place and
 /// all that comes with it, and the rest for its sockets. The first is whole when
@@ -162,14 +165,14 @@ pub unsafe fn split(
     memory: *mut u8,
     size: usize,
     limits: &Wanted<'_>,
-) -> (
-    &'static mut [MaybeUninit<u8>],
-    &'static mut [MaybeUninit<u8>],
-) {
+) -> Result<(Memory, Memory), Code> {
+    if !crate::args::fits::<u8>(size) {
+        return Err(Code::InvalidCount);
+    }
     // SAFETY: the caller's contract. `MaybeUninit` asks nothing of what the
     // octets hold.
     let octets = unsafe { core::slice::from_raw_parts_mut(memory.cast(), size) };
-    octets.split_at_mut(limits.own().map_or(size, |own| own.min(size)))
+    Ok(octets.split_at_mut(limits.own().map_or(size, |own| own.min(size))))
 }
 
 /// What a network takes of the octets that are not the sockets'.

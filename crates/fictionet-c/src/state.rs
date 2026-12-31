@@ -14,6 +14,7 @@
 
 use core::alloc::Layout;
 use core::ops::{Deref, DerefMut};
+use core::ptr::NonNull;
 
 use fictionet_block::{Block, Borrowed, Filling, Region, Table};
 use fictionet_net::{BootstrapSocket, TcpListener, TcpStream, UdpSocket};
@@ -91,13 +92,14 @@ impl<S: Slot> Records<S> {
 
     /// The place of a free record, a new one when all are in use. `Full` when
     /// there is no memory for it.
-    fn free(&mut self) -> Result<usize, Code> {
+    fn free(&mut self) -> Result<u32, Code> {
         if let Some(at) = self.iter().position(|r| r.slot.is_free()) {
-            return Ok(at);
+            return u32::try_from(at).map_err(|_| Code::Full);
         }
         let Self::Heap(records) = self else {
             return Err(Code::Full);
         };
+        let at = u32::try_from(records.len()).map_err(|_| Code::Full)?;
         if records.is_full() {
             let one_more = records.len().saturating_add(1);
             records
@@ -106,7 +108,7 @@ impl<S: Slot> Records<S> {
                 .map_err(|_| Code::Full)?;
         }
         records.push(Record::FREE).map_err(|_| Code::Full)?;
-        Ok(records.len() - 1)
+        Ok(at)
     }
 }
 
@@ -173,7 +175,7 @@ pub enum Out {
 /// The network and its records: what a call works on.
 pub struct State {
     /// The Rust network, after the [`Net`] in the same memory ([`Placed`]).
-    pub(crate) net: &'static mut dyn Network,
+    net: NonNull<dyn Network>,
     /// The serial the next record filled takes; never zero.
     pub(crate) next: u64,
     pub(crate) tcp: Records<TcpSlot>,
@@ -182,13 +184,24 @@ pub struct State {
     pub(crate) out: Out,
 }
 
+impl Drop for State {
+    fn drop(&mut self) {
+        // SAFETY: Placed::put initialized the network beside this state.
+        // The state owns it, and no call borrows it during destruction.
+        unsafe { self.net.drop_in_place() }
+    }
+}
+
 impl State {
+    /// The Rust network for this call.
+    pub fn net(&mut self) -> &mut dyn Network {
+        // SAFETY: the network lives until this state is dropped, and is
+        // borrowed only through the state.
+        unsafe { self.net.as_mut() }
+    }
+
     /// A new network: no record is in use, and no buffer is out.
-    const fn new(
-        net: &'static mut dyn Network,
-        tcp: Records<TcpSlot>,
-        udp: Records<UdpSlot>,
-    ) -> Self {
+    const fn new(net: NonNull<dyn Network>, tcp: Records<TcpSlot>, udp: Records<UdpSlot>) -> Self {
         Self {
             net,
             next: 1,
@@ -237,13 +250,13 @@ impl<N: Network + 'static> Placed<N> {
         allocator: Option<CAllocator>,
     ) -> *mut Net {
         // SAFETY: the caller's contract. The Rust network is written before
-        // it is borrowed, and only `State` has that borrow.
+        // its address is given to `State`, which owns it until destruction.
         unsafe {
             (&raw mut (*place).rust).write(rust);
             (&raw mut (*place).net).write(Net {
                 magic: MAGIC,
                 polling: false,
-                state: State::new(&mut (*place).rust, tcp, udp),
+                state: State::new(NonNull::new_unchecked(&raw mut (*place).rust), tcp, udp),
                 block: allocator.map(|a| (a, Layout::new::<Self>())),
             });
         }
@@ -270,34 +283,34 @@ fn find<S: Slot, H: Handle>(records: &mut [Record<S>], h: H) -> Result<&mut Reco
 
 /// Puts `slot` in the free record `at` with a fresh serial: the handle
 /// that names it.
-fn fill<S, H: Handle>(next: &mut u64, records: &mut [Record<S>], at: usize, slot: S) -> H {
+fn fill<S, H: Handle>(next: &mut u64, records: &mut [Record<S>], at: u32, slot: S) -> H {
     let serial = *next;
     *next = next.checked_add(1).unwrap_or(1);
-    if let Some(r) = records.get_mut(at) {
+    if let Some(r) = records.get_mut(at as usize) {
         r.serial = serial;
         r.slot = slot;
     }
-    H::new(at as u32, serial)
+    H::new(at, serial)
 }
 
 impl State {
     /// The place of a free TCP record.
-    pub fn free_tcp(&mut self) -> Result<usize, Code> {
+    pub fn free_tcp(&mut self) -> Result<u32, Code> {
         self.tcp.free()
     }
 
     /// The place of a free UDP record.
-    pub fn free_udp(&mut self) -> Result<usize, Code> {
+    pub fn free_udp(&mut self) -> Result<u32, Code> {
         self.udp.free()
     }
 
     /// Puts `slot` in the free TCP record `at`: its handle.
-    pub fn fill_tcp<H: Handle>(&mut self, at: usize, slot: TcpSlot) -> H {
+    pub fn fill_tcp<H: Handle>(&mut self, at: u32, slot: TcpSlot) -> H {
         fill(&mut self.next, &mut self.tcp, at, slot)
     }
 
     /// Puts `slot` in the free UDP record `at`: its handle.
-    pub fn fill_udp<H: Handle>(&mut self, at: usize, slot: UdpSlot) -> H {
+    pub fn fill_udp<H: Handle>(&mut self, at: u32, slot: UdpSlot) -> H {
         fill(&mut self.next, &mut self.udp, at, slot)
     }
 
@@ -307,7 +320,8 @@ impl State {
         h: H,
     ) -> Result<(&mut dyn Network, &mut Record<TcpSlot>), Code> {
         let r = find(&mut self.tcp, h)?;
-        Ok((&mut *self.net, r))
+        // SAFETY: as in net(), with only the separate record borrowed.
+        Ok((unsafe { self.net.as_mut() }, r))
     }
 
     /// The live UDP record `h` names, with the network.
@@ -316,7 +330,8 @@ impl State {
         h: H,
     ) -> Result<(&mut dyn Network, &mut Record<UdpSlot>), Code> {
         let r = find(&mut self.udp, h)?;
-        Ok((&mut *self.net, r))
+        // SAFETY: as in net(), with only the separate record borrowed.
+        Ok((unsafe { self.net.as_mut() }, r))
     }
 
     /// The listener `h` names, with the network.
@@ -406,6 +421,9 @@ impl State {
 pub unsafe fn enter<'a>(net: *mut Net) -> Result<&'a mut State, Code> {
     if net.is_null() {
         return Err(Code::Null);
+    }
+    if !net.is_aligned() {
+        return Err(Code::Argument);
     }
     // SAFETY: `net` is not null, and by the contract points at memory which
     // holds at least a `Net` (live, or cleared by `fnet_destroy`). Only these two fields are read, never a

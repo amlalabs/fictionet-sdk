@@ -79,7 +79,7 @@ pub unsafe extern "C" fn fnet_listen(
         let (local, out) = (local?.listen()?, out?);
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let l = s.net.listen(local, backlog, sizes(buffers), options)?;
+        let l = s.net().listen(local, backlog, sizes(buffers), options)?;
         out.put(s.fill_tcp(at, TcpSlot::Listener(l)));
         Ok(())
     })
@@ -108,6 +108,9 @@ pub unsafe extern "C" fn fnet_accept(
     run(state, |s| {
         s.nothing_out()?;
         let out = out?;
+        // Check the listener before asking for room. Growth can move it,
+        // so borrow it again afterwards.
+        s.listener(listener)?;
         let at = s.free_tcp()?;
         let (net, l) = s.listener(listener)?;
         let taken = net.accept(l)?.ok_or(Code::WouldBlock)?;
@@ -212,7 +215,7 @@ pub unsafe extern "C" fn fnet_connect(
         };
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let c = s.net.connect(remote, local, sizes(buffers), options)?;
+        let c = s.net().connect(remote, local, sizes(buffers), options)?;
         out.put(s.fill_tcp(at, TcpSlot::Stream(c)));
         Ok(())
     })
@@ -237,11 +240,11 @@ pub unsafe extern "C" fn fnet_tcp_send(
     sent: *mut usize,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (data, out) = unsafe { (slice(data, len), Put::new(sent)) };
-    // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
+        // SAFETY: the caller's contract, with no reservation out.
+        let (data, out) = unsafe { (slice(data, len), Put::new(sent)) };
         let (data, out) = (data?, out?);
         let (net, st) = s.stream(stream)?;
         out.put(net.tcp_send(st, data)?);

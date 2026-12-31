@@ -85,10 +85,12 @@ network! {
     fn tcp_recv(net, stream: &TcpStream, buf: Buffer) -> Result<usize, Code> {{
         // Refused as a look is, before the buffer is written.
         net.tcp(stream).peek(0)?;
+        let mut buf = buf;
         Ok(net.tcp_mut(stream).recv(buf.open())?)
     }}
     fn tcp_peek_slice(net, stream: &TcpStream, buf: Buffer) -> Result<usize, Code> {{
         net.tcp(stream).peek(0)?;
+        let mut buf = buf;
         Ok(net.tcp_mut(stream).peek_slice(buf.open())?)
     }}
     fn tcp_status(net, stream: &TcpStream) -> Result<TcpStatus, Code> {
@@ -216,6 +218,7 @@ fn recv_from<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     if net.udp(socket).peek()?.0.len() > buf.len() {
         return Err(Code::Truncated);
     }
+    let mut buf = buf;
     let (n, meta) = net.udp_mut(socket).recv_from(buf.open())?;
     Ok((n, meta.endpoint()))
 }

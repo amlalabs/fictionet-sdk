@@ -482,7 +482,7 @@ fn impossible_arrays_are_refused_before_the_first_element() {
             usize::MAX,
             &config(1),
             &Limits::default(),
-            &dev,
+            &raw const dev,
             0,
             &raw mut other,
         );

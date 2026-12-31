@@ -53,8 +53,9 @@
 //!   boundary's own (`FNET_ERR_NULL`, `FNET_ERR_ARGUMENT`,
 //!   `FNET_ERR_MEMORY`, `FNET_ERR_BUSY`). Results come back through
 //!   pointers. `fnet_error_message` gives the sentence. A refused call
-//!   changes nothing, except where `fictionet.h` says otherwise (the calls
-//!   that copy into a buffer zero it first).
+//!   changes nothing, except where `fictionet.h` says otherwise. A successful
+//!   receive or peek into a caller's buffer zeroes the rest of that buffer.
+//!   A refusal leaves it untouched.
 //! - **In-place buffers.** `fnet_tcp_reserve` / `fnet_tcp_commit`,
 //!   `fnet_tcp_peek` / `fnet_tcp_consume`, `fnet_udp_reserve` /
 //!   `fnet_udp_commit` and `fnet_udp_peek` / `fnet_udp_consume` give a
