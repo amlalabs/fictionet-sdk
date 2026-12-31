@@ -89,6 +89,7 @@ enum Give {
 
 /// One direction of the stream: its bounded queue of ranges and its
 /// completion/failure flags.
+#[derive(Clone)]
 struct Way<B, const N: usize> {
     buffers: Buffers<B, N>,
     sealed: bool,
@@ -115,6 +116,7 @@ impl<B: AsRef<[u8]>, const N: usize> Way<B, N> {
 }
 
 /// Lifecycle notices shared across both directions of the stream.
+#[derive(Clone, Copy)]
 struct Notices {
     failure: Option<Failure>,
     write_reported: bool,
@@ -136,6 +138,7 @@ impl Notices {
 /// Core state machine of one socket-backed byte stream.
 ///
 /// Every rule of the stream lives here.
+#[derive(Clone)]
 struct State<B, const N: usize> {
     send: Way<B, N>,
     recv: Way<B, N>,
@@ -534,6 +537,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const N: usize> State<B, N> {
 /// [`Self::take`] and [`Self::control`] and take its events with
 /// [`Self::give`]. The host drives socket I/O by calling [`Self::drive`]
 /// with its TCP socket and buffer allocator.
+///
+/// Cloning copies both queues, the position in a partial write and any
+/// pending notices. Clone the network and the user at the same point to
+/// continue the connection independently.
+#[derive(Clone)]
 pub struct SocketStream<B, const N: usize> {
     state: State<B, N>,
 }

@@ -39,6 +39,24 @@ struct Pipe {
     frame: Vec<u8>,
 }
 
+impl Pipe {
+    fn pair(a_to_b: Shared, b_to_a: Shared, sent: Rc<RefCell<usize>>) -> (Self, Self) {
+        let client_dev = Pipe {
+            frame: Vec::new(),
+            rx: b_to_a.clone(),
+            tx: a_to_b.clone(),
+            sent: sent.clone(),
+        };
+        let server_dev = Pipe {
+            frame: Vec::new(),
+            rx: a_to_b,
+            tx: b_to_a,
+            sent,
+        };
+        (client_dev, server_dev)
+    }
+}
+
 impl Device for Pipe {
     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
@@ -91,18 +109,7 @@ impl NetPair {
         let a_to_b = Rc::new(RefCell::new(VecDeque::new()));
         let b_to_a = Rc::new(RefCell::new(VecDeque::new()));
         let sent = Rc::new(RefCell::new(0));
-        let mut client_dev = Pipe {
-            frame: Vec::new(),
-            rx: b_to_a.clone(),
-            tx: a_to_b.clone(),
-            sent: sent.clone(),
-        };
-        let mut server_dev = Pipe {
-            frame: Vec::new(),
-            rx: a_to_b,
-            tx: b_to_a,
-            sent,
-        };
+        let (mut client_dev, mut server_dev) = Pipe::pair(a_to_b, b_to_a, sent);
         let client = make_net(&mut client_dev, 1, 2);
         let server = make_net(&mut server_dev, 2, 1);
         Self {
@@ -112,6 +119,22 @@ impl NetPair {
             server_dev,
             now_ms: 0,
             tcp: super::memory::tcp_of(buffer),
+        }
+    }
+
+    // The two devices in each copy share their own pair of frame queues.
+    fn fork(&self) -> Self {
+        let a_to_b = Rc::new(self.client_dev.tx.as_ref().clone());
+        let b_to_a = Rc::new(self.server_dev.tx.as_ref().clone());
+        let sent = Rc::new(self.client_dev.sent.as_ref().clone());
+        let (client_dev, server_dev) = Pipe::pair(a_to_b, b_to_a, sent);
+        Self {
+            client: self.client.clone(),
+            server: self.server.clone(),
+            client_dev,
+            server_dev,
+            now_ms: self.now_ms,
+            tcp: self.tcp,
         }
     }
 
@@ -153,6 +176,7 @@ impl MakeBuffer<Buf> for BufAlloc {
     }
 }
 
+#[derive(Clone)]
 struct Parts {
     octets: Vec<u8>,
     fields: Vec<Field>,
@@ -206,6 +230,7 @@ impl Head for Parts {
     }
 }
 
+#[derive(Clone)]
 struct Knowledge;
 
 impl proto::Knowledge for Knowledge {
@@ -270,7 +295,7 @@ fn http_config(segment: usize) -> HttpConfig {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Seen {
     requests: Vec<(Vec<u8>, Vec<u8>)>,
     statuses: Vec<u16>,
@@ -301,6 +326,16 @@ impl Endpoint {
             .expect("valid stream config"),
             pending: VecDeque::new(),
             seen: Seen::default(),
+        }
+    }
+
+    fn fork_after_commands(&self) -> Self {
+        assert!(self.pending.is_empty());
+        Self {
+            engine: self.engine.clone(),
+            stream: self.stream.clone(),
+            pending: VecDeque::new(),
+            seen: self.seen.clone(),
         }
     }
 
@@ -846,4 +881,68 @@ fn large_body_backpressure_over_small_tcp_buffers_preserves_every_byte() {
     assert_eq!(client.seen.statuses, vec![200]);
     assert_eq!(client.seen.bodies[0].len(), payload.len());
     assert_eq!(client.seen.bodies[0], payload);
+}
+
+#[test]
+fn both_copies_finish_a_half_sent_reply_and_serve_different_requests() {
+    let head = b"HTTP/1.1 200 OK\r\nContent-Length: 1024\r\n\r\n";
+    let body: Vec<u8> = (0..1024).map(|i| (i % 251) as u8).collect();
+    let half = body.len() / 2;
+    let mut net = NetPair::new(head.len() + half);
+    let (c, s) = connect_pair(&mut net, 40031);
+    let mut client = Endpoint::new(net.time(), false, SEGMENT);
+    let mut server = Endpoint::new(net.time(), true, SEGMENT);
+    client.pending.push_back(get_request(b"/first", false));
+    drive_both_until(&mut net, &c, &s, &mut client, &mut server, |_, server| {
+        server.seen.ends == 1
+    });
+
+    // TCP has room for the head and half of one write. Advance the
+    // network and the client while the server still holds the other half.
+    let now = net.time();
+    for command in ok_response(&body, body.len(), false) {
+        server.pending.push_back(command);
+        server.step(&mut net.server.tcp_mut(&s), now);
+    }
+    let status = net.server.tcp(&s).status().unwrap();
+    assert_eq!(status.send_queue, status.send_capacity);
+    net.poll_network();
+    net.poll_network();
+    let now = net.time();
+    client.step(&mut net.client.tcp_mut(&c), now);
+    assert_eq!(client.seen.current_body, body[..half]);
+    assert_eq!(server.stream.charged_send(), body.len());
+
+    let mut other_net = net.fork();
+    let mut other_client = client.fork_after_commands();
+    let mut other_server = server.fork_after_commands();
+    let finish = |net: &mut NetPair, client: &mut Endpoint, server: &mut Endpoint, path: &[u8]| {
+        drive_both_until(net, &c, &s, client, server, |client, _| {
+            client.seen.ends == 1
+        });
+        assert_eq!(client.seen.bodies[0], body);
+        assert_eq!(server.stream.charged_send(), 0);
+
+        client.pending.push_back(get_request(path, true));
+        drive_both_until(net, &c, &s, client, server, |_, server| {
+            server.seen.ends == 2
+        });
+        assert_eq!(server.seen.requests[1].1, path);
+        server.pending.extend(ok_response(path, 256, true));
+        drive_both_until(net, &c, &s, client, server, |client, server| {
+            client.seen.closed && server.seen.closed
+        });
+        assert_eq!(client.seen.statuses, [200, 200]);
+        assert_eq!(client.seen.bodies[1], path);
+    };
+    finish(&mut net, &mut client, &mut server, b"/one");
+    assert_eq!(other_client.seen.current_body, body[..half]);
+    assert_eq!(other_server.stream.charged_send(), body.len());
+    finish(
+        &mut other_net,
+        &mut other_client,
+        &mut other_server,
+        b"/two",
+    );
+    assert_eq!(client.seen.bodies[1], b"/one");
 }

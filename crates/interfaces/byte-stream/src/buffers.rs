@@ -12,6 +12,7 @@ use fictionet_core::byte_stream::octets::Octets;
 /// with `SLOTS` this bounds both queued bytes and pinned backing storage.
 /// The world's buffer contract accounts for allocation overhead and storage
 /// not exposed by `AsRef`, as described by `Octets::backing_len`.
+#[derive(Clone)]
 pub struct Buffers<B, const SLOTS: usize> {
     queue: Queue<Octets<B>, SLOTS>,
     capacity: usize,
