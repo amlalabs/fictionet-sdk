@@ -21,7 +21,7 @@ A query that does not decode gets neither RCODE (`Dns.Run.UndecodedReply`).
 
 `serve` answers with SERVFAIL for these reasons too, and besides only when its buffer is too short for the reply (`ServesWhatItAnswers`).
 
-Not said, and so open: that a query for a name outside the zones does get REFUSED. -/
+That a query for what the server does not give is told so is said in `RefusesWhatItDoesNotGive`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun

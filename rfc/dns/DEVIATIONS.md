@@ -48,7 +48,12 @@ Kinds:
 - **Does:** a query for a name at or below one that the program blocked, and in
   no zone that the server has, gets NXDOMAIN with AA clear, and with the
   Extended DNS Error 15, "Blocked" (RFC 8914), when the query has an OPT
-  record. Every other name outside the zones gets REFUSED. A blocked name in a
+  record. Every other name outside the zones gets REFUSED. So does a blocked
+  one when the query asks for a zone transfer (AXFR or IXFR), or for a class
+  that no data has: 0 and 65535 (reserved), NONE (254) or ANY (255). NSD and
+  Knot refuse 0, 254 and 65535 too; no RFC names an RCODE for them. The
+  statement about these answers is about a reply that the server gives; it
+  does not say that there is one. A blocked name in a
   served zone is answered as the zone answers it: a wildcard, a DNAME or a cut
   above it wins over the block.
 - **RFC 1035 section 4.1.1:** "Name Error - Meaningful only for responses from

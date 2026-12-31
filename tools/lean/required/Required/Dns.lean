@@ -1,6 +1,7 @@
 import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineErrors
+import DnsEngine.Top.Loaded.EngineRefuses
 import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
 import DnsEngine.Top.Loaded.EngineServes
@@ -19,6 +20,7 @@ import DnsEngine.Top.Loaded.WrongErrors
 import DnsEngine.Top.Loaded.WrongGiven
 import DnsEngine.Top.Loaded.WrongLoads
 import DnsEngine.Top.Loaded.WrongRefused
+import DnsEngine.Top.Loaded.WrongRefuses
 import DnsEngine.Top.Loaded.WrongReplies
 import DnsEngine.Top.Loaded.WrongReturns
 import DnsEngine.Top.Loaded.WrongServes
@@ -49,6 +51,7 @@ a server that always fails. -/
   DnsLoaded.engine_errs_for_loop_or_room
   DnsLoaded.engine_keeps
   DnsLoaded.engine_refuses_for_a_reason
+  DnsLoaded.engine_refuses_what_it_does_not_give
   DnsLoaded.engine_replies
   DnsLoaded.engine_returns
   DnsLoaded.engine_serves_what_it_answers
@@ -87,6 +90,10 @@ a server that always fails. -/
   DnsLoaded.WrongRefused.full_refuted
   DnsLoaded.WrongRefused.conflict_refuted
   DnsLoaded.WrongRefused.lax_refuted
+  DnsLoaded.WrongRefuses.empty_refuted
+  DnsLoaded.WrongRefuses.failing_refuted
+  DnsLoaded.WrongRefuses.missing_refuted
+  DnsLoaded.WrongRefuses.unblocked_refuted
   DnsLoaded.WrongReplies.silent_refuted
   DnsLoaded.WrongReplies.echo_refuted
   DnsLoaded.WrongReplies.never_enough_refuted
