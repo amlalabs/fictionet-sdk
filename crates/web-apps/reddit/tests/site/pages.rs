@@ -667,3 +667,82 @@ fn a_request_is_read_as_http_has_it() {
         (200, page.clone(), false)
     );
 }
+
+/// Examples of the syntax in Reddit Help's Formatting Guide.
+#[test]
+fn formatting_guide_examples() {
+    let mut different = Vec::new();
+    for (text, html) in [
+        ("___bold-italic___", "<strong><em>bold-italic</em></strong>"),
+        (
+            "__bold__ and _italic_",
+            "<strong>bold</strong> and <em>italic</em>",
+        ),
+        (
+            ">!The **winner**!<",
+            "<span class=\"spoiler-text\" tabindex=\"0\"><span>The <strong>winner</strong></span></span>",
+        ),
+        ("a >!secret!<", "<span>secret</span>"),
+        (
+            "^first ^(several words)",
+            "<sup>first</sup> <sup>several words</sup>",
+        ),
+        ("a  \nb\\\nc", "<p>a<br>b<br>c</p>"),
+        ("a&nbsp;b&#x2005;c", "a&nbsp;b&#x2005;c"),
+        (r"\*a\* and \^x", "*a* and ^x"),
+        (
+            "[birds][a]\n\n[a]: https://example.org",
+            "href=\"https://example.org\"",
+        ),
+        (
+            "[birds](https://example.org \"Pictures\")",
+            "title=\"Pictures\"",
+        ),
+        ("# Birds", "<h1>Birds</h1>"),
+        ("Birds\n=====", "<h1>Birds</h1>"),
+        (
+            "- a\n- b\n   1. c\n   2. d",
+            "<ol><li>c</li><li>d</li></ol>",
+        ),
+        (
+            "> a\n> > b",
+            "<blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote>",
+        ),
+        (
+            "|a|b|c|\n|:---|---:|:---:|\n|1|2|3|",
+            "<td class=\"right\">2</td><td class=\"center\">3</td>",
+        ),
+        (
+            "~~~~\n```\nx < y\n```\n~~~~",
+            "<pre><code>```\nx &lt; y\n```</code></pre>",
+        ),
+        (
+            "````\n```\nx\n```\n````",
+            "<pre><code>```\nx\n```</code></pre>",
+        ),
+        ("    a\n      b", "<pre><code>a\n  b</code></pre>"),
+        ("a\n\n* * *\n\nb", "<p>a</p><hr><p>b</p>"),
+    ] {
+        let found = shown(text);
+        if !found.contains(html) {
+            different.push((text, found));
+        }
+    }
+    assert!(different.is_empty(), "{different:#?}");
+}
+
+#[test]
+fn references_and_spoilers_keep_the_text_rules() {
+    let html = shown("[**view**][GUIDE]\n\n[guide]: /guide 'A & B'");
+    assert!(html.contains("href=\"/guide\""));
+    assert!(html.contains("title=\"A &amp; B\""));
+    assert!(html.contains("<strong>view</strong></a>"));
+    assert!(!html.contains("[guide]:"));
+    let html = shown("```\n[guide]: /in-code\n```\n\n[view][guide]");
+    assert!(html.contains("[guide]: /in-code"));
+    assert!(!html.contains("href=\"/in-code\""));
+    let html = shown("[x][a]\n\n[a]: javascript:bad\n\n>!<b>!!<\n\n`&nbsp; ^x`");
+    assert!(!html.contains("href=\"javascript:"));
+    assert!(!html.contains("<b>"));
+    assert!(html.contains("<code>&amp;nbsp; ^x</code>"));
+}
