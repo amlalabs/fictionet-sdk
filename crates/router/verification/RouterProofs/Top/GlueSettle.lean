@@ -386,7 +386,7 @@ theorem places_link_want_settled (l l' : PLink) (ms : U64) (f)
     | V4 _ =>
       rw [hnh] at h; dsimp only at h
       simp only [lift, Std.bind_ok] at h
-      obtain ⟨hup, hnd, harp', hn'⟩ := places_resolve4_settled ht1.arp_quiet h
+      obtain ⟨hup, hnd, harp', hn'⟩ := places_resolve4_settled hs1now ht1.arp_quiet h
       exact {
         inv := hi'
         extra := hx'

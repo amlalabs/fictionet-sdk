@@ -478,30 +478,154 @@ theorem places_forget_neighbour_hint_extra_inv {s s' : PLink} {at_ : Usize}
   · rw [ite_eq_left heq]; exact { hextra with hint_at_lt := hextra.hint_at_lt }
   · rw [ite_eq_right heq]; exact { hextra with enabled_yes := hextra.enabled_yes }
 
+/-- After `fail_due_arp`, if room remained in `owed_up` (`s'.owed_up_len.val < 32`),
+no pending ARP slot in `s'` is due to fail at `now`. -/
+theorem places_fail_due_arp_no_expired {s s' : PLink} {now : U64}
+    (hinv : PlacesLinkInv s)
+    (h : Link.fail_due_arp Effect.Places.placesMem s now = ok s')
+    (hroom : s'.owed_up_len.val < 32) :
+    ∀ n ∈ s'.neighbours.val, LinkEffect.isPending n.kept → n.sent = ARP_ATTEMPTS →
+      LinkEffect.spacedNow n.asked now = true → now.val < n.failed.until.val := by
+  have hloop : ∀ (k : Nat) (a b : PLink) (at_ : Usize), 8 - at_.val = k → at_.val ≤ 8 →
+      PlacesLinkInv a → Link.fail_due_arp_loop Effect.Places.placesMem a now at_ = ok b →
+      a.owed_up_len.val ≤ b.owed_up_len.val ∧
+      (∀ j < at_.val, b.neighbours.val[j]? = a.neighbours.val[j]?) ∧
+      (b.owed_up_len.val < 32 →
+        ∀ j, at_.val ≤ j → j < 8 → ∀ n, b.neighbours.val[j]? = some n →
+          LinkEffect.isPending n.kept → n.sent = ARP_ATTEMPTS →
+          LinkEffect.spacedNow n.asked now = true → now.val < n.failed.until.val) := by
+    intro k; induction k with
+    | zero =>
+      intro a b at_ _ _ _ hr
+      rw [Link.fail_due_arp_loop.eq_1, Effect.Interface.places_neighbours_len_eq, Std.bind_ok,
+        ite_eq_right (by scalar_tac)] at hr
+      obtain rfl := Library.ok_inj hr
+      exact ⟨le_refl _, fun _ _ => rfl, fun _ j hj1 hj2 => by omega⟩
+    | succ k ih =>
+      intro a b at_ hk hle ha hr
+      rw [Link.fail_due_arp_loop.eq_1, Effect.Interface.places_neighbours_len_eq, Std.bind_ok,
+        ite_eq_left (by scalar_tac)] at hr
+      obtain ⟨rows, hrows, hr⟩ := Library.bind_ok_inv hr
+      change Array.Insts.CoreConvertAsRefSlice.as_ref a.neighbours = ok rows at hrows
+      rw [LinkLayerState.array_as_ref_eq] at hrows; obtain rfl := Library.ok_inj hrows
+      obtain ⟨n, hn, hr⟩ := Library.bind_ok_inv hr
+      have hlen8 : at_.val < a.neighbours.to_slice.length := by
+        simp [Slice.length, Array.val_to_slice, a.neighbours.property]; scalar_tac
+      obtain ⟨n', hn', hn'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec a.neighbours.to_slice at_ hlen8)
+      obtain rfl := Library.ok_inj (hn.symm.trans hn')
+      have hnget : a.neighbours.val[at_.val]? = some n := by
+        have hl : at_.val < a.neighbours.val.length := by rw [a.neighbours.property]; scalar_tac
+        rw [List.getElem?_eq_getElem hl]; simpa [Array.val_to_slice] using congrArg some hn'v.symm
+      obtain ⟨waits, hwaits, hr⟩ := Library.bind_ok_inv hr
+      rw [LinkEffect.pending_eq] at hwaits; obtain rfl := Library.ok_inj hwaits
+      obtain ⟨nxt, hstep, hr⟩ := Library.bind_ok_inv hr
+      obtain ⟨at1, hat1, hr⟩ := Library.bind_ok_inv hr
+      have hat1v := Library.add_val hat1; have h1v : (1#usize).val = 1 := rfl
+      have hnxt : PlacesLinkInv nxt ∧ a.owed_up_len.val ≤ nxt.owed_up_len.val ∧
+          (∀ j < at_.val, nxt.neighbours.val[j]? = a.neighbours.val[j]?) ∧
+          (nxt.owed_up_len.val < 32 → ∀ r, nxt.neighbours.val[at_.val]? = some r →
+            LinkEffect.isPending r.kept → r.sent = ARP_ATTEMPTS →
+            LinkEffect.spacedNow r.asked now = true → now.val < r.failed.until.val) := by
+        by_cases hpend : LinkEffect.isPending n.kept
+        · rw [ite_eq_left hpend] at hstep
+          by_cases h3 : n.sent = ARP_ATTEMPTS
+          · rw [ite_eq_left h3] at hstep
+            obtain ⟨due, hdue, hstep⟩ := Library.bind_ok_inv hstep
+            rw [LinkEffect.spaced_eq] at hdue; obtain rfl := Library.ok_inj hdue
+            by_cases hsp : LinkEffect.spacedNow n.asked now = true
+            · rw [ite_eq_left hsp] at hstep
+              by_cases hover : now ≥ n.failed.until
+              · rw [ite_eq_left hover] at hstep
+                obtain ⟨cap, hcap, hstep⟩ := Library.bind_ok_inv hstep
+                rw [Effect.Interface.places_up_capacity_eq] at hcap; obtain rfl := Library.ok_inj hcap
+                obtain ⟨⟨went, queued⟩, hqu, hstep⟩ := Library.bind_ok_inv hstep
+                simp only [Std.uncurry_apply_pair] at hstep
+                have hqi := Effect.Interface.places_queue_up_inv ha (by decide) hqu
+                cases (LinkEffect.queue_up_effect Effect.Places.placesMem a _ 32#usize went queued).mp hqu with
+                | full hfull =>
+                  simp only [Bool.false_eq_true, ↓reduceIte] at hstep; obtain rfl := Library.ok_inj hstep
+                  have h32 : 32 ≤ a.owed_up_len.val := hfull
+                  exact ⟨ha, le_refl _, fun _ _ => rfl, fun hlt => by omega⟩
+                | queued _ _ _ _ _ hcnt =>
+                  simp only [↓reduceIte] at hstep
+                  obtain ⟨⟨s1, back⟩, hmut, hstep⟩ := Library.bind_ok_inv hstep
+                  change Array.Insts.CoreConvertAsMutSlice.as_mut a.neighbours = ok (s1, back) at hmut
+                  rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut
+                  simp only [Std.uncurry_apply_pair] at hstep
+                  obtain ⟨⟨row, put⟩, himut, hstep⟩ := Library.bind_ok_inv hstep
+                  simp only [Std.uncurry_apply_pair] at hstep
+                  obtain ⟨hold, _, hstep⟩ := Library.bind_ok_inv hstep
+                  obtain ⟨emp, hemp, hstep⟩ := Library.bind_ok_inv hstep
+                  rw [LinkEffect.emptied_eq] at hemp; obtain rfl := Library.ok_inj hemp
+                  obtain rfl := Library.ok_inj hstep
+                  obtain ⟨⟨_, put'⟩, himut', _, hputv⟩ :=
+                    LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec a.neighbours.to_slice at_ hlen8)
+                  have hpeq : put = put' := (Library.ok_pair_inj (himut.symm.trans himut')).2
+                  have hputval : (put (LinkEffect.emptiedRow { row with failed := { address := row.address, «until» := hold } })).val =
+                      a.neighbours.val.set at_.val (LinkEffect.emptiedRow { row with failed := { address := row.address, «until» := hold } }) := by
+                    rw [hpeq, hputv]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
+                  have hbackval : (LinkLayerState.arrayMutBack a.neighbours
+                      (put (LinkEffect.emptiedRow { row with failed := { address := row.address, «until» := hold } }))).val =
+                      a.neighbours.val.set at_.val (LinkEffect.emptiedRow { row with failed := { address := row.address, «until» := hold } }) := by
+                    rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact a.neighbours.property), hputval]
+                  refine ⟨{ hqi with device_mtu_min := hqi.device_mtu_min }, by dsimp only; omega,
+                    fun j hj => by dsimp only; rw [hbackval, List.getElem?_set_ne (by omega)],
+                    fun _ r hget hp => by
+                      dsimp only at hget; rw [hbackval, List.getElem?_set_self (by rw [a.neighbours.property]; scalar_tac)] at hget
+                      obtain rfl := Option.some.inj hget; simp [LinkEffect.emptiedRow, LinkEffect.isPending] at hp⟩
+              · rw [ite_eq_right hover] at hstep; obtain rfl := Library.ok_inj hstep
+                have hltf : now.val < n.failed.until.val := by scalar_tac
+                exact ⟨ha, le_refl _, fun _ _ => rfl, fun _ r hget _ _ _ => by rw [hnget] at hget; obtain rfl := Option.some.inj hget; exact hltf⟩
+            · rw [ite_eq_right hsp] at hstep; obtain rfl := Library.ok_inj hstep
+              exact ⟨ha, le_refl _, fun _ _ => rfl, fun _ r hget _ _ hc => by rw [hnget] at hget; obtain rfl := Option.some.inj hget; exact absurd hc hsp⟩
+          · rw [ite_eq_right h3] at hstep; obtain rfl := Library.ok_inj hstep
+            exact ⟨ha, le_refl _, fun _ _ => rfl, fun _ r hget _ hc _ => by rw [hnget] at hget; obtain rfl := Option.some.inj hget; exact absurd hc h3⟩
+        · rw [ite_eq_right hpend] at hstep; obtain rfl := Library.ok_inj hstep
+          exact ⟨ha, le_refl _, fun _ _ => rfl, fun _ r hget hc _ _ => by rw [hnget] at hget; obtain rfl := Option.some.inj hget; exact absurd hc hpend⟩
+      obtain ⟨hge, hpref, hrest⟩ := ih nxt b at1 (by scalar_tac) (by scalar_tac) hnxt.1 hr
+      refine ⟨hnxt.2.1.trans hge, fun j hj => (hpref j (by omega)).trans (hnxt.2.2.1 j hj), fun hb j hj1 hj2 r hget => ?_⟩
+      by_cases hja : j = at_.val
+      · subst hja
+        rw [hpref at_.val (by omega)] at hget
+        exact hnxt.2.2.2 (by omega) r hget
+      · exact hrest hb j (by omega) hj2 r hget
+  obtain ⟨_, _, hall⟩ := hloop 8 s s' 0#usize rfl (by decide) hinv h
+  intro n hn
+  obtain ⟨j, hj, hgj⟩ := List.mem_iff_getElem.mp hn
+  exact hall hroom j (Nat.zero_le _) (by rw [s'.neighbours.property] at hj; exact hj) n
+    (by rw [List.getElem?_eq_getElem hj, hgj])
+
 /-- `Link::resolve4` preserves `ExtraSettleInv`. -/
 theorem places_resolve4_extra_inv {s s' : PLink} {now : U64} {address : U32}
-    (hextra : ExtraSettleInv s)
+    (hinv : PlacesLinkInv s) (hextra : ExtraSettleInv s)
     (h : Link.resolve4 Effect.Places.placesMem s now address = ok s') :
     ExtraSettleInv s' := by
+  have hdue : ∀ {s0 : PLink}, LinkEffect.Resolve4Due Effect.Places.placesMem s now s0 → ExtraSettleInv s0 := fun due => by
+    cases due with
+    | skip _ => exact hextra
+    | fail _ r => exact (places_fail_due_arp_extra_inv hinv hextra r).1
   cases (LinkEffect.resolve4_effect Effect.Places.placesMem s now address s').mp h with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact hextra
-  | @full _ _ _ next _ _ _ _ _ _ _ _ _ hnext hask =>
+  | group _ => exact hextra
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | @full s0 _ _ _ _ next _ _ _ _ _ _ _ _ hnext hask due =>
+    have hx0 := hdue due
     have hk := LinkEffect.ask_at_keeps_parts Effect.Places.placesMem hask
     have had := places_ask_at_due_le hask
-    have hmid : ExtraSettleInv { s with arp_due := next } :=
-      { hextra with
+    have hmid : ExtraSettleInv { s0 with arp_due := next } :=
+      { hx0 with
         arp_due_le_pending := fun haddr j hj n hget hp hw =>
-          Nat.le_trans (places_next_arp_le_pending (s := s) haddr hnext j hj n hget hp hw) (Nat.le_max_right _ _) }
+          Nat.le_trans (places_next_arp_le_pending (s := s0) haddr hnext j hj n hget hp hw) (Nat.le_max_right _ _) }
     exact extraSettleInv_copy hmid
       hk.nd_enabled hk.nd_solicit_at hk.nd_dad_transmits hk.neighbours hk.neighbour_hint
       hk.nd_cache hk.nd_own hk.nd_own_len hk.nd_retrans_ms hk.nd_reachable_ms hk.medium
-      (by rw [hk.now]) (by rw [hk.due]) (by rw [hk.now]; exact hextra.now_lt_max) hk.addresses_len had.1
-  | @taken count at_ p _ _ _ _ _ _ _ htail =>
+      (by rw [hk.now]) (by rw [hk.due]) (by rw [hk.now]; exact hx0.now_lt_max) hk.addresses_len had.1
+  | @taken s0 _ count at_ p _ _ _ _ _ _ htail due =>
+    have hx0_due := hdue due
     cases htail with
-    | noCredit _ _ _ _ => exact hextra
+    | noCredit _ _ _ _ => exact hx0_due
     | @write rows rowsMut before n back put used1 ready s1 _ hasRef hread _ _ hforg hasMut hwrite hready hask =>
-      have hx0 : ExtraSettleInv { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used used1 } :=
-        { hextra with enabled_yes := hextra.enabled_yes }
+      have hx0 : ExtraSettleInv { s0 with neighbours_used := LinkEffect.grownUsed s0.neighbours_used used1 } :=
+        { hx0_due with enabled_yes := hx0_due.enabled_yes }
       have hx1 : ExtraSettleInv s1 :=
         places_forget_neighbour_hint_extra_inv hx0 hforg
       change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok (rowsMut, back) at hasMut

@@ -4,6 +4,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.StationSend
 import RfcFormLinkReading
 import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Emptied
 import LinkLayer.Effect.OweUp
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
@@ -199,6 +200,35 @@ theorem ArpFailureScan.places {now : U64} {i : Nat} {s final : lm.State} {failed
   | done s => rfl
   | skip _ _ _ ih => exact ih
   | expire step _ ih => exact ih.trans step.places
+
+/-- The scan appends one `Unreachable4` notice per failed address to the upper ring. -/
+theorem ArpFailureScan.ring_eq {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
+    (scan : ArpFailureScan now i s final failed) :
+    ringElems final.owed_up.val final.owed_up_start.val final.owed_up_len.val final.owed_up.val.length =
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++
+        failed.map OwedUp.Unreachable4 := by
+  induction scan with
+  | done _ => simp
+  | skip _ _ _ ih => exact ih
+  | expire step _ ih => rw [ih, step.queue, List.append_assoc]; rfl
+
+/-- The scan grows `owed_up_len` by the number of failed addresses. -/
+theorem ArpFailureScan.len_eq {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
+    (scan : ArpFailureScan now i s final failed) :
+    final.owed_up_len.val = s.owed_up_len.val + failed.length := by
+  induction scan with
+  | done _ => simp
+  | skip _ _ _ ih => exact ih
+  | expire step _ ih => rw [ih, step.length]; simp; omega
+
+/-- A scan that failed no row leaves the state unchanged. -/
+theorem ArpFailureScan.nil_eq {now : U64} {i : Nat} {s final : lm.State}
+    (scan : ArpFailureScan now i s final []) : final = s := by
+  generalize h : ([] : List U32) = fs at scan
+  induction scan with
+  | done _ => rfl
+  | skip _ _ _ ih => exact ih h
+  | expire _ _ _ => cases h
 
 /-- A live IPv4 resolution needs an upward slot until it completes. -/
 def isPendingArp (row : Neighbour) : Bool :=

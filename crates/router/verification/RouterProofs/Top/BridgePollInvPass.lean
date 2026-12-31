@@ -86,25 +86,26 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
           { sl with held } := by
         have h1 := Queue.at_hand_spec hSlots (qback { sl with held }) hv1.at_hand_lt
         exact Library.ok_inj (h1.symm.trans hathand0)
-      obtain ⟨res, s1, hsf, hs1, hl1, _⟩ := send_from_poll_ok driver portRoom routeRoom slotRoom
-        portsIn slotsIn slots rule hPorts hSlots hWork hPlaces (qback { sl with held }).at_hand held hs0
+      obtain ⟨res, s1, hsf, hs1, hl1, _, _, _⟩ := send_from_poll_ok driver portRoom routeRoom slotRoom
+        portsIn slotsIn slots rule hPorts hSlots hWork hPlaces (qback { sl with held }).at_hand held false hs0
         hv1.at_hand_lt (by rw [hget0]; exact hlen_sl) (by rw [hget0]; exact hwv_sl)
       rw [hsf, Std.bind_ok]
       simp only [Std.uncurry_apply_pair]
-      have hs1_ah : ∀ sl', queue.Queue.impl.at_hand slotRoom s1.queue = ok sl' →
-          sl'.len.val ≤ MTU.val ∧ WaitingSlotValid sl' := by
-        -- `send_from` on `at_hand` only modifies `held.sent` / `held.is_asked`, preserving `len`, `octets`, `v4_valid`!
-        intro sl' hsl'
-        have hlen_same : sl'.len = sl.len ∧ sl'.octets = sl.octets ∧
-            sl'.held.hop = held.hop ∧
+      have hsf_ah : ∀ (sA sB : router.Router Ports Routes Slots R) (allowF : Bool) (resA : router.Sent),
+          (∀ slL, queue.Queue.impl.at_hand slotRoom sA.queue = ok slL →
+            slL.len = sl.len ∧ slL.octets = sl.octets ∧ slL.held.hop = held.hop ∧
+            (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL.held.sent.val ≤ sl.len.val) ∧
+            (sl.octets.val[0]!.val / 16 ≠ 4 → slL.held.sent.val = 0)) →
+          router.Router.send_from portRoom routeRoom slotRoom rule (recording driver) sA sA.queue.at_hand held allowF = ok (resA, sB) →
+          ∀ sl', queue.Queue.impl.at_hand slotRoom sB.queue = ok sl' →
+            sl'.len = sl.len ∧ sl'.octets = sl.octets ∧ sl'.held.hop = held.hop ∧
             (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + sl'.held.sent.val ≤ sl.len.val) ∧
             (sl.octets.val[0]!.val / 16 ≠ 4 → sl'.held.sent.val = 0) := by
-          -- Directly from `send_from_loop` only calling `Queue.has_sent` and `Queue.is_asked` on `at_hand`
-          -- with `sent1` bounded by `octets.length` and `sent = 0` for non-IPv4.
-          have hloop_ah : ∀ (tL : table.Table Ports Routes) (qL : queue.Queue Slots) (sentL : Usize)
+        intro sA sB allowF resA hcurA hsfA sl' hsl'
+        have hloop_ah : ∀ (tL : table.Table Ports Routes) (qL : queue.Queue Slots) (sentL : Usize)
               (resL : router.Sent) (tL' : table.Table Ports Routes) (qL' : queue.Queue Slots)
               (nh : fictionet_core.addresses.Address) (ms : U64),
-              qL.at_hand = (qback { sl with held }).at_hand →
+              qL.at_hand = sA.queue.at_hand →
               (∀ slL, queue.Queue.impl.at_hand slotRoom qL = ok slL →
                 slL.len = sl.len ∧ slL.octets = sl.octets ∧ slL.held.hop = held.hop ∧
                 (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL.held.sent.val ≤ sl.len.val) ∧
@@ -112,7 +113,7 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
               (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + sentL.val ≤ sl.len.val) →
               (sl.octets.val[0]!.val / 16 ≠ 4 → sentL.val = 0) →
               router.Router.send_from_loop portRoom routeRoom slotRoom (recording driver)
-                tL qL (qback { sl with held }).at_hand held.is_asked s.table.now ms port nh sentL =
+                tL qL sA.queue.at_hand held.is_asked allowF sA.table.now ms port nh sentL =
                 ok (resL, tL', qL') →
               ∀ slL', queue.Queue.impl.at_hand slotRoom qL' = ok slL' →
                 slL'.len = sl.len ∧ slL'.octets = sl.octets ∧ slL'.held.hop = held.hop ∧
@@ -121,9 +122,9 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
             intro tL qL sentL resL tL' qL' nh ms
             have hmain : ∀ (tA : table.Table Ports Routes) (qA : queue.Queue Slots) (sentA : Usize),
                 Counted.OkThen (router.Router.send_from_loop portRoom routeRoom slotRoom (recording driver)
-                  tA qA (qback { sl with held }).at_hand held.is_asked s.table.now ms port nh sentA)
+                  tA qA sA.queue.at_hand held.is_asked allowF sA.table.now ms port nh sentA)
                   (fun res =>
-                    qA.at_hand = (qback { sl with held }).at_hand →
+                    qA.at_hand = sA.queue.at_hand →
                     (∀ slL, queue.Queue.impl.at_hand slotRoom qA = ok slL →
                       slL.len = sl.len ∧ slL.octets = sl.octets ∧ slL.held.hop = held.hop ∧
                       (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL.held.sent.val ≤ sl.len.val) ∧
@@ -137,7 +138,7 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
               apply router.Router.send_from_loop.fixpoint_induct
                 (motive := fun f => ∀ (tA : table.Table Ports Routes) (qA : queue.Queue Slots) (sentA : Usize),
                   Counted.OkThen (f tA qA sentA) (fun res =>
-                    qA.at_hand = (qback { sl with held }).at_hand →
+                    qA.at_hand = sA.queue.at_hand →
                     (∀ slL, queue.Queue.impl.at_hand slotRoom qA = ok slL →
                       slL.len = sl.len ∧ slL.octets = sl.octets ∧ slL.held.hop = held.hop ∧
                       (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL.held.sent.val ≤ sl.len.val) ∧
@@ -155,7 +156,7 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
                 intro res hrun hahA hcur hv4A hnon4A slL' hslL'
                 obtain ⟨slA, hslA, h1⟩ := Library.bind_ok_inv hrun
                 obtain ⟨octA, hoctA, h2⟩ := Library.bind_ok_inv h1
-                obtain ⟨⟨oP, _⟩, _, h3⟩ := Library.bind_ok_inv h2
+                obtain ⟨⟨oP, backA⟩, _, h3⟩ := Library.bind_ok_inv h2
                 simp only [Std.uncurry_apply_pair] at h3
                 cases oP with
                 | none => obtain rfl := Library.ok_inj h3; exact hcur slL' hslL'
@@ -207,7 +208,7 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
                             exact pass_slice_index_lt slq _ slA hidx
                           have hslA_at : queue.Queue.impl.at_hand slotRoom qA = ok slA := by
                             rw [Queue.at_hand_spec hSlots qA hltA]
-                            have h1' := Queue.slot_spec hSlots qA (qback { sl with held }).at_hand (hahA ▸ hltA)
+                            have h1' := Queue.slot_spec hSlots qA sA.queue.at_hand (hahA ▸ hltA)
                             have h2' := Library.ok_inj (hslA.symm.trans h1')
                             rw [h2']; congr 1; simp [hahA]
                           obtain ⟨hlA, hoA, hhA, _, _⟩ := hcur slA hslA_at
@@ -225,14 +226,14 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
                           obtain rfl := Library.ok_inj (hpA.symm.trans hpA')
                           have hv4A' : sl.octets.val[0]!.val / 16 = 4 := hb0A ▸ hpPostA.v4_more hmA
                           have hsent1v := Library.add_val hsent1A
-                          obtain ⟨q1S, hhs1S, hslots1S, _, _, _, hah1S⟩ := Queue.has_sent_spec hSlots qA (qback { sl with held }).at_hand sent1A (hahA ▸ hltA)
+                          obtain ⟨q1S, hhs1S, hslots1S, _, _, _, hah1S⟩ := Queue.has_sent_spec hSlots qA sA.queue.at_hand sent1A (hahA ▸ hltA)
                           obtain rfl := Library.ok_inj (hhs1S.symm.trans hhs1A)
                           have hlt1A : q1S.at_hand.val < (slotsIn q1S.slots).length := by
                             rw [hah1S, hslots1S, List.length_set]; exact hltA
                           have hget1A : queue.Queue.impl.at_hand slotRoom q1S = ok { slA with held := { slA.held with sent := sent1A } } := by
                             rw [Queue.at_hand_spec hSlots q1S hlt1A]
                             congr 1; simp only [hah1S, hslots1S, hahA]
-                            have h1' := Queue.slot_spec hSlots qA (qback { sl with held }).at_hand (hahA ▸ hltA)
+                            have h1' := Queue.slot_spec hSlots qA sA.queue.at_hand (hahA ▸ hltA)
                             have h2' := Library.ok_inj (hslA.symm.trans h1')
                             rw [List.getElem_set_self (by rw [List.length_set, ← hahA]; exact hltA), ← h2']
                           have hs1b : (sl.octets.val[0]!.val % 16) * 4 + sent1A.val ≤ sl.len.val := by
@@ -248,61 +249,108 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
                         obtain ⟨_, _, h15⟩ := Library.bind_ok_inv h14
                         obtain rfl := Library.ok_inj h15; exact hcur slL' hslL'
                   | Later =>
-                    obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9
-                    obtain ⟨b1A, _, h11⟩ := Library.bind_ok_inv h10
-                    cases b1A with
-                    | false => simp only [Bool.false_eq_true, ↓reduceIte] at h11; obtain rfl := Library.ok_inj h11; exact hcur slL' hslL'
-                    | true =>
-                      simp only [↓reduceIte] at h11
-                      obtain ⟨q1A, hia1A, h12⟩ := Library.bind_ok_inv h11
-                      obtain rfl := Library.ok_inj h12
-                      have hltA : qA.at_hand.val < (slotsIn qA.slots).length := by
-                        unfold queue.Queue.slot at hslA
-                        obtain ⟨slq, hsq, hidx⟩ := Library.bind_ok_inv hslA
-                        obtain ⟨slq', hsq', hslq'v, _, _⟩ := Room.all_spec hSlots qA.slots
-                        obtain rfl := Library.ok_inj (hsq.symm.trans hsq')
-                        rw [hahA, ← hslq'v]
-                        exact pass_slice_index_lt slq _ slA hidx
-                      obtain ⟨q1S, hia1S, hslots1S, _, _, _, hah1S⟩ := Queue.is_asked_spec hSlots qA (qback { sl with held }).at_hand (hahA ▸ hltA)
-                      obtain rfl := Library.ok_inj (hia1S.symm.trans hia1A)
-                      have hlt1A : q1S.at_hand.val < (slotsIn q1S.slots).length := by
-                        rw [hah1S, hslots1S, List.length_set]; exact hltA
-                      have hslA_at : queue.Queue.impl.at_hand slotRoom qA = ok slA := by
-                        rw [Queue.at_hand_spec hSlots qA hltA]
-                        have h1' := Queue.slot_spec hSlots qA (qback { sl with held }).at_hand (hahA ▸ hltA)
-                        have h2' := Library.ok_inj (hslA.symm.trans h1')
-                        rw [h2']; congr 1; simp [hahA]
-                      have hget1A : queue.Queue.impl.at_hand slotRoom q1S = ok { slA with held := { slA.held with is_asked := true } } := by
-                        rw [Queue.at_hand_spec hSlots q1S hlt1A]
-                        congr 1; simp only [hah1S, hslots1S, hahA]
-                        have h1' := Queue.slot_spec hSlots qA (qback { sl with held }).at_hand (hahA ▸ hltA)
-                        have h2' := Library.ok_inj (hslA.symm.trans h1')
-                        rw [List.getElem_set_self (by rw [List.length_set, ← hahA]; exact hltA), ← h2']
-                      obtain rfl := Library.ok_inj (hget1A.symm.trans hslL')
-                      exact hcur slA hslA_at
+                    have htailA : ∀ l2,
+                        (do
+                          let b1 ← fictionet_layer_link.Link.resolving Effect.Places.placesMem l2 nh
+                          if b1 then
+                            let q1 ← queue.Queue.is_asked slotRoom qA sA.queue.at_hand
+                            let t1 := backA (some { usedA with link := l2 })
+                            ok (router.Sent.Waits, t1, q1)
+                          else
+                            let t1 := backA (some { usedA with link := l2 })
+                            ok (router.Sent.Ended table.End.Full, t1, qA)) = ok res →
+                        slL'.len = sl.len ∧ slL'.octets = sl.octets ∧ slL'.held.hop = held.hop ∧
+                        (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL'.held.sent.val ≤ sl.len.val) ∧
+                        (sl.octets.val[0]!.val / 16 ≠ 4 → slL'.held.sent.val = 0) := fun l2 h10 => by
+                      obtain ⟨b1A, _, h11⟩ := Library.bind_ok_inv h10
+                      cases b1A with
+                      | false => simp only [Bool.false_eq_true, ↓reduceIte] at h11; obtain rfl := Library.ok_inj h11; exact hcur slL' hslL'
+                      | true =>
+                        simp only [↓reduceIte] at h11
+                        obtain ⟨q1A, hia1A, h12⟩ := Library.bind_ok_inv h11
+                        obtain rfl := Library.ok_inj h12
+                        have hltA : qA.at_hand.val < (slotsIn qA.slots).length := by
+                          unfold queue.Queue.slot at hslA
+                          obtain ⟨slq, hsq, hidx⟩ := Library.bind_ok_inv hslA
+                          obtain ⟨slq', hsq', hslq'v, _, _⟩ := Room.all_spec hSlots qA.slots
+                          obtain rfl := Library.ok_inj (hsq.symm.trans hsq')
+                          rw [hahA, ← hslq'v]
+                          exact pass_slice_index_lt slq _ slA hidx
+                        obtain ⟨q1S, hia1S, hslots1S, _, _, _, hah1S⟩ := Queue.is_asked_spec hSlots qA sA.queue.at_hand (hahA ▸ hltA)
+                        obtain rfl := Library.ok_inj (hia1S.symm.trans hia1A)
+                        have hlt1A : q1S.at_hand.val < (slotsIn q1S.slots).length := by
+                          rw [hah1S, hslots1S, List.length_set]; exact hltA
+                        have hslA_at : queue.Queue.impl.at_hand slotRoom qA = ok slA := by
+                          rw [Queue.at_hand_spec hSlots qA hltA]
+                          have h1' := Queue.slot_spec hSlots qA sA.queue.at_hand (hahA ▸ hltA)
+                          have h2' := Library.ok_inj (hslA.symm.trans h1')
+                          rw [h2']; congr 1; simp [hahA]
+                        have hget1A : queue.Queue.impl.at_hand slotRoom q1S = ok { slA with held := { slA.held with is_asked := true } } := by
+                          rw [Queue.at_hand_spec hSlots q1S hlt1A]
+                          congr 1; simp only [hah1S, hslots1S, hahA]
+                          have h1' := Queue.slot_spec hSlots qA sA.queue.at_hand (hahA ▸ hltA)
+                          have h2' := Library.ok_inj (hslA.symm.trans h1')
+                          rw [List.getElem_set_self (by rw [List.length_set, ← hahA]; exact hltA), ← h2']
+                        obtain rfl := Library.ok_inj (hget1A.symm.trans hslL')
+                        exact hcur slA hslA_at
+                    cases ha : held.is_asked with
+                    | true => simp only [ha, ↓reduceIte] at h9; exact htailA _ h9
+                    | false =>
+                      simp only [ha, Bool.false_eq_true, ↓reduceIte] at h9
+                      cases allowF with
+                      | true =>
+                        simp only [↓reduceIte] at h9
+                        obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9; exact htailA _ h10
+                      | false =>
+                        simp only [Bool.false_eq_true, ↓reduceIte] at h9
+                        by_cases hsent0 : sentA = 0#usize
+                        · simp only [ite_eq_left hsent0] at h9
+                          obtain ⟨b0A, _, h10⟩ := Library.bind_ok_inv h9
+                          cases b0A with
+                          | false => simp only [Bool.false_eq_true, ↓reduceIte] at h10; obtain rfl := Library.ok_inj h10; exact hcur slL' hslL'
+                          | true =>
+                            simp only [↓reduceIte] at h10
+                            obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10; exact htailA _ h11
+                        · simp only [ite_eq_right hsent0] at h9
+                          obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9; exact htailA _ h10
                   | Never _ =>
-                    obtain ⟨b1A, _, h10⟩ := Library.bind_ok_inv h9
-                    cases b1A with
-                    | false => simp only [Bool.false_eq_true, ↓reduceIte] at h10; obtain rfl := Library.ok_inj h10; exact hcur slL' hslL'
+                    cases ha : held.is_asked with
                     | true =>
-                      simp only [↓reduceIte] at h10
-                      obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10
-                      obtain rfl := Library.ok_inj h11; exact hcur slL' hslL'
+                      simp only [ha, ↓reduceIte] at h9
+                      obtain rfl := Library.ok_inj h9; exact hcur slL' hslL'
+                    | false =>
+                      simp only [ha, Bool.false_eq_true, ↓reduceIte] at h9
+                      obtain ⟨_, _, h9a⟩ := Library.bind_ok_inv h9
+                      obtain ⟨_, _, h9b⟩ := Library.bind_ok_inv h9a
+                      obtain ⟨i5, _, h9c⟩ := Library.bind_ok_inv h9b
+                      by_cases hlt : ms < i5
+                      · rw [ite_eq_left hlt] at h9c
+                        obtain ⟨b1A, _, h10⟩ := Library.bind_ok_inv h9c
+                        cases b1A with
+                        | false => simp only [Bool.false_eq_true, ↓reduceIte] at h10; obtain rfl := Library.ok_inj h10; exact hcur slL' hslL'
+                        | true =>
+                          simp only [↓reduceIte] at h10
+                          obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10
+                          obtain rfl := Library.ok_inj h11; exact hcur slL' hslL'
+                      · rw [ite_eq_right hlt] at h9c
+                        obtain rfl := Library.ok_inj h9c; exact hcur slL' hslL'
             intro hahL hcurL hv4L hnon4L hrunL
             exact (Counted.okThen_iff _ _).mp (hmain tL qL sentL) (resL, tL', qL') hrunL hahL hcurL hv4L hnon4L
-          unfold router.Router.send_from at hsf
-          obtain ⟨ms0, _, hsf1⟩ := Library.bind_ok_inv hsf
-          rw [hhop] at hsf1
-          dsimp only at hsf1
-          obtain ⟨⟨_, t', q'⟩, hsfLoop, hsf3⟩ := Library.bind_ok_inv hsf1
-          simp only [Std.uncurry_apply_pair] at hsf3
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hsf3)
-          exact hloop_ah _ _ held.sent _ t' q' addr ms0 rfl
-            (fun slL hslL => by
-              obtain rfl := Library.ok_inj (hathand0.symm.trans hslL)
-              exact ⟨rfl, rfl, rfl, fun h4 => (hwv_sl.v4_valid h4).2, fun h4 => hwv_sl.non4_sent h4⟩)
-            (fun h4 => (hwv_sl.v4_valid h4).2) (fun h4 => hwv_sl.non4_sent h4) hsfLoop sl' hsl'
-        obtain ⟨hlEq, hoEq, hhEq, hv4', hnon4'⟩ := hlen_same
+        unfold router.Router.send_from at hsfA
+        obtain ⟨ms0, _, hsf1⟩ := Library.bind_ok_inv hsfA
+        rw [hhop] at hsf1
+        dsimp only at hsf1
+        obtain ⟨⟨_, t', q'⟩, hsfLoop, hsf3⟩ := Library.bind_ok_inv hsf1
+        simp only [Std.uncurry_apply_pair] at hsf3
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hsf3)
+        exact hloop_ah _ _ held.sent _ t' q' addr ms0 rfl hcurA
+          (fun h4 => (hwv_sl.v4_valid h4).2) (fun h4 => hwv_sl.non4_sent h4) hsfLoop sl' hsl'
+      have mkValid : ∀ sl',
+          sl'.len = sl.len ∧ sl'.octets = sl.octets ∧ sl'.held.hop = held.hop ∧
+          (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + sl'.held.sent.val ≤ sl.len.val) ∧
+          (sl.octets.val[0]!.val / 16 ≠ 4 → sl'.held.sent.val = 0) →
+          sl'.len.val ≤ MTU.val ∧ WaitingSlotValid sl' := by
+        intro sl' ⟨hlEq, hoEq, hhEq, hv4', hnon4'⟩
         exact ⟨hlEq ▸ hlen_sl,
           { len_pos := hlEq ▸ hwv_sl.len_pos
             len_le_max := hlEq ▸ hwv_sl.len_le_max
@@ -310,6 +358,16 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
               ⟨by rw [hoEq]; exact (hwv_sl.v4_valid (hoEq ▸ h4)).1, by rw [hlEq, hoEq]; exact hv4' (hoEq ▸ h4)⟩
             v4_hop_v4 := fun h4 p' a' hhp => hwv_sl.v4_hop_v4 (hoEq ▸ h4) p' a' (hhEq ▸ hhp)
             non4_sent := fun h4 => hnon4' (hoEq ▸ h4) }⟩
+      have hcur0 : ∀ slL, queue.Queue.impl.at_hand slotRoom { s with queue := qback { sl with held } }.queue = ok slL →
+          slL.len = sl.len ∧ slL.octets = sl.octets ∧ slL.held.hop = held.hop ∧
+          (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL.held.sent.val ≤ sl.len.val) ∧
+          (sl.octets.val[0]!.val / 16 ≠ 4 → slL.held.sent.val = 0) := fun slL hslL => by
+        obtain rfl := Library.ok_inj (hathand0.symm.trans hslL)
+        exact ⟨rfl, rfl, rfl, fun h4 => (hwv_sl.v4_valid h4).2, fun h4 => hwv_sl.non4_sent h4⟩
+      have hs1_cur := hsf_ah { s with queue := qback { sl with held } } s1 false res hcur0 hsf
+      have hs1_ah : ∀ sl', queue.Queue.impl.at_hand slotRoom s1.queue = ok sl' →
+          sl'.len.val ≤ MTU.val ∧ WaitingSlotValid sl' :=
+        fun sl' hsl' => mkValid sl' (hs1_cur sl' hsl')
       cases res with
       | Ended end_ =>
         dsimp only
@@ -325,6 +383,72 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
       | Waits =>
         exact enter_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule hPorts hSlots hs1
           (hl1.trans hlent) hs1_ah
+      | Ask =>
+        dsimp only
+        obtain ⟨bSw, s2, hswf, hs2, hl2, hah2, hget2⟩ :=
+          send_waiting_for_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule
+            hPorts hSlots hWork hPlaces port true hs1
+        rw [hswf, Std.bind_ok]; simp only [Std.uncurry_apply_pair]
+        have hs2_ah_eq : ∀ sl', queue.Queue.impl.at_hand slotRoom s2.queue = ok sl' →
+            queue.Queue.impl.at_hand slotRoom s1.queue = ok sl' := by
+          intro sl' hsl'
+          obtain ⟨_, _, hv1', _⟩ := hs1.reach.base.queue_valid
+          obtain ⟨_, _, hv2', _⟩ := hs2.reach.base.queue_valid
+          have h1' := Queue.at_hand_spec hSlots s1.queue hv1'.at_hand_lt
+          have h2' := Queue.at_hand_spec hSlots s2.queue hv2'.at_hand_lt
+          obtain rfl := Library.ok_inj (hsl'.symm.trans h2')
+          rw [h1']; congr 1
+          have hg := hget2
+          rw [List.getElem?_eq_getElem (hah2 ▸ hv2'.at_hand_lt), List.getElem?_eq_getElem hv1'.at_hand_lt] at hg
+          have := Option.some.inj hg
+          simpa only [hah2] using this.symm
+        have hs2_cur : ∀ slL, queue.Queue.impl.at_hand slotRoom s2.queue = ok slL →
+            slL.len = sl.len ∧ slL.octets = sl.octets ∧ slL.held.hop = held.hop ∧
+            (sl.octets.val[0]!.val / 16 = 4 → (sl.octets.val[0]!.val % 16) * 4 + slL.held.sent.val ≤ sl.len.val) ∧
+            (sl.octets.val[0]!.val / 16 ≠ 4 → slL.held.sent.val = 0) :=
+          fun slL hslL => hs1_cur slL (hs2_ah_eq slL hslL)
+        have hs2_ah : ∀ sl', queue.Queue.impl.at_hand slotRoom s2.queue = ok sl' →
+            sl'.len.val ≤ MTU.val ∧ WaitingSlotValid sl' :=
+          fun sl' hsl' => mkValid sl' (hs2_cur sl' hsl')
+        cases bSw with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          exact enter_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule hPorts hSlots hs2
+            (hl2.trans (hl1.trans hlent)) hs2_ah
+        | true =>
+          simp only [↓reduceIte]
+          obtain ⟨_, _, hv2', _⟩ := hs2.reach.base.queue_valid
+          have hhand2 := Queue.at_hand_spec hSlots s2.queue hv2'.at_hand_lt
+          obtain ⟨hlen2, hwv2⟩ := hs2_ah _ hhand2
+          obtain ⟨res2, s3, hsf2, hs3, hl3, _, _, _⟩ := send_from_poll_ok driver portRoom routeRoom slotRoom
+            portsIn slotsIn slots rule hPorts hSlots hWork hPlaces s2.queue.at_hand held true hs2
+            hv2'.at_hand_lt hlen2
+            { len_pos := hwv2.len_pos
+              len_le_max := hwv2.len_le_max
+              v4_valid := fun h4 => ⟨(hwv2.v4_valid h4).1, by
+                have := (hs2_cur _ hhand2).2.1; rw [this] at h4 ⊢
+                rw [(hs2_cur _ hhand2).1]; exact (hwv_sl.v4_valid h4).2⟩
+              v4_hop_v4 := fun h4 p' a' hhp => hwv_sl.v4_hop_v4 ((hs2_cur _ hhand2).2.1 ▸ h4) p' a' hhp
+              non4_sent := fun h4 => hwv_sl.non4_sent ((hs2_cur _ hhand2).2.1 ▸ h4) }
+          rw [hsf2, Std.bind_ok]; simp only [Std.uncurry_apply_pair]
+          have hs3_ah : ∀ sl', queue.Queue.impl.at_hand slotRoom s3.queue = ok sl' →
+              sl'.len.val ≤ MTU.val ∧ WaitingSlotValid sl' :=
+            fun sl' hsl' => mkValid sl' (hsf_ah s2 s3 true res2 hs2_cur hsf2 sl' hsl')
+          cases res2 with
+          | Ended end_ =>
+            dsimp only
+            cases _him : held.is_made with
+            | true => exact ⟨s3, by simp only [↓reduceIte], hs3, hl3.trans (hl2.trans (hl1.trans hlent))⟩
+            | false =>
+              obtain ⟨_, _, hv3', _⟩ := hs3.reach.base.queue_valid
+              have hhand3 := Queue.at_hand_spec hSlots s3.queue hv3'.at_hand_lt
+              obtain ⟨t1, hcnt, hs4⟩ := table_count_poll_ok portRoom routeRoom portsIn slotsIn slots hPorts
+                ((slotsIn s3.queue.slots)[s3.queue.at_hand.val]'hv3'.at_hand_lt).origin end_ hs3
+              exact ⟨{ s3 with table := t1 }, by simp only [Bool.false_eq_true, ↓reduceIte, hhand3, hcnt, Std.bind_ok],
+                hs4, hl3.trans (hl2.trans (hl1.trans hlent))⟩
+          | Waits | Ask | Blocked =>
+            exact enter_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule hPorts hSlots hs3
+              (hl3.trans (hl2.trans (hl1.trans hlent))) hs3_ah
       | Blocked =>
         exact enter_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule hPorts hSlots hs1
           (hl1.trans hlent) hs1_ah

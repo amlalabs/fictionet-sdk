@@ -37,47 +37,54 @@ private theorem NoPlace.resolve4 {other : U32} (none_ : NoPlace a address)
     (table : LinkCoherent a ∧ Distinct a) (cleared : EmptyCleared a.neighbours) (le : now.val ≤ t.val) (early : t.val < a.arp_due.val)
     (ran : Link.resolve4 lm.mem a now other = ok b) : t.val < b.arp_due.val ∧ NoPlace b address := by
   obtain ⟨timed, others, rests, ready, wanted⟩ := none_
-  cases lookup_wrote table cleared le ran with
-  | same same => exact same ▸ ⟨early, timed, others, rests, ready, wanted⟩
-  | full addressed freedAt nextArp rows due =>
-    obtain ⟨freed, freedRun, least, free⟩ := freed_at_spec a
-    obtain rfl := Library.ok_inj (freedRun.symm.trans freedAt)
-    obtain ⟨_, nextRun, -, next⟩ := next_arp_spec a
-    obtain rfl := Library.ok_inj (nextRun.symm.trans nextArp)
-    have ⟨below, reached⟩ := next addressed
-    have free : a.arp_due.val ≤ freed.val := by
-      rcases free with ⟨-, never⟩ | ⟨n, member, first⟩
-      · omega
-      · exact first ▸ (rests n member).trans (rests_until_free n)
-    have top : t.val < U64.max - 1 := by omega
-    unfold activeAt at due below reached
-    have open_rests {n : Neighbour} (open_ : isPending n.kept) : restsUntil n = arpRetryAt n := ite_eq_left open_
-    refine ⟨due ▸ lt_min (lt_min (early.trans_le free) top) ?_, by omega, rows ▸ others, fun n member => ?_,
-      rows ▸ ready, rows ▸ wanted⟩
-    · rcases reached with never | ⟨n, member, open_, -, value⟩
-      · omega
-      · exact value ▸ lt_min (early.trans_le (open_rests open_ ▸ rests n member)) top
-    · rw [rows] at member
-      by_cases open_ : isPending n.kept
-      · rw [due, open_rests open_]
-        exact (min_le_right _ _).trans ((below n member open_ (wanted n member open_)).trans (min_le_left _ _))
-      · have least := least n member
-        rw [arpFreeAt, ite_eq_right open_] at least
-        rw [due, restsUntil, ite_eq_right open_]
-        exact ((min_le_left _ _).trans (min_le_left _ _)).trans least
-  | @row _ old row here wrote same asks due =>
-    have member := List.mem_of_getElem? here
-    obtain ⟨used, -, named, as_long⟩ := same (early.trans_le (rests old member))
-    have asked := asks.2 (early.trans_le (rests old member))
-    have after := (rests old member).trans (ready old member)
-    rw [asked] at due
-    unfold activeAt at due
-    have each {P : Neighbour → Prop} (kept : ∀ n ∈ a.neighbours.val, P n) (one : P row) : ∀ n ∈ b.neighbours.val, P n := by
-      rw [wrote]
-      exact fun n member => (List.mem_or_eq_of_mem_set member).elim (kept n) (· ▸ one)
-    exact ⟨by omega, by omega, each others fun _ => named ▸ others old member used,
-      each (fun n member => by have := rests n member; omega) (by have := rests old member; omega),
-      each ready (as_long ▸ asked ▸ ready old member), each wanted fun _ => asks.1⟩
+  rcases lookup_wrote table cleared le ran with rfl | ⟨s1, due, wrote⟩
+  · exact ⟨early, timed, others, rests, ready, wanted⟩
+  · have hs1 : s1 = a := by
+      cases due with
+      | skip => rfl
+      | fail hge _ => exact absurd hge (by scalar_tac)
+    obtain rfl := hs1.symm
+    cases wrote with
+    | same same => exact same ▸ ⟨early, timed, others, rests, ready, wanted⟩
+    | full addressed freedAt nextArp rows due =>
+      obtain ⟨freed, freedRun, least, free⟩ := freed_at_spec a
+      obtain rfl := Library.ok_inj (freedRun.symm.trans freedAt)
+      obtain ⟨_, nextRun, -, next⟩ := next_arp_spec a
+      obtain rfl := Library.ok_inj (nextRun.symm.trans nextArp)
+      have ⟨below, reached⟩ := next addressed
+      have free : a.arp_due.val ≤ freed.val := by
+        rcases free with ⟨-, never⟩ | ⟨n, member, first⟩
+        · omega
+        · exact first ▸ (rests n member).trans (rests_until_free n)
+      have top : t.val < U64.max - 1 := by omega
+      unfold activeAt at due below reached
+      have open_rests {n : Neighbour} (open_ : isPending n.kept) : restsUntil n = arpRetryAt n := ite_eq_left open_
+      refine ⟨due ▸ lt_min (lt_min (early.trans_le free) top) ?_, by omega, rows ▸ others, fun n member => ?_,
+        rows ▸ ready, rows ▸ wanted⟩
+      · rcases reached with never | ⟨n, member, open_, -, value⟩
+        · omega
+        · exact value ▸ lt_min (early.trans_le (open_rests open_ ▸ rests n member)) top
+      · rw [rows] at member
+        by_cases open_ : isPending n.kept
+        · rw [due, open_rests open_]
+          exact (min_le_right _ _).trans ((below n member open_ (wanted n member open_)).trans (min_le_left _ _))
+        · have least := least n member
+          rw [arpFreeAt, ite_eq_right open_] at least
+          rw [due, restsUntil, ite_eq_right open_]
+          exact ((min_le_left _ _).trans (min_le_left _ _)).trans least
+    | @row _ old row here wrote same asks due =>
+      have member := List.mem_of_getElem? here
+      obtain ⟨used, -, named, as_long⟩ := same (early.trans_le (rests old member))
+      have asked := asks.2 (early.trans_le (rests old member))
+      have after := (rests old member).trans (ready old member)
+      rw [asked] at due
+      unfold activeAt at due
+      have each {P : Neighbour → Prop} (kept : ∀ n ∈ a.neighbours.val, P n) (one : P row) : ∀ n ∈ b.neighbours.val, P n := by
+        rw [wrote]
+        exact fun n member => (List.mem_or_eq_of_mem_set member).elim (kept n) (· ▸ one)
+      exact ⟨by omega, by omega, each others fun _ => named ▸ others old member used,
+        each (fun n member => by have := rests n member; omega) (by have := rests old member; omega),
+        each ready (as_long ▸ asked ▸ ready old member), each wanted fun _ => asks.1⟩
 
 /-- What it is kept with: the table in order, and the timer past `t` while the clock is not. -/
 structure NoPlaceUntil (link : lm.State) (address : U32) (t : U64) : Prop where

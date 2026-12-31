@@ -1,7 +1,6 @@
 import LinkLayer.Effect.Pending
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Spaced
-import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.Advance
 import LinkLayer.Lemmas.Nd.HostRfc
@@ -353,21 +352,6 @@ theorem failed4_read_at (s : lm.State) (now : U64) (target : U32) :
     rw [mem_nb_ref, Std.bind_ok]
     exact read
   · simpa only [nb_slice_val, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead
-
-/-- A next hop in cooldown does not open a new ARP resolution round. -/
-theorem resolve4_during_cooldown (s : lm.State) (now : U64) (target : U32)
-    (cooling : ∃ row ∈ s.neighbours.val,
-      row.failed.address = target ∧ now.val < row.failed.until.val) :
-    fictionet_layer_link.Link.resolve4 lm.mem s now target = ok s := by
-  obtain ⟨group, groupRead, _⟩ :=
-    LinkStationSend.ok_of_spec
-      (LinkStationSend.arp_group4_spec lm.mem s s.ipv4_broadcasts.to_slice rfl target)
-  obtain ⟨failed, read, reflects⟩ := failed4_read_at s now target
-  have failedTrue : failed = true := reflects.mpr cooling
-  subst failedTrue
-  cases group with
-  | true => exact (LinkEffect.resolve4_effect lm.mem s now target s).mpr (.group groupRead)
-  | false => exact (LinkEffect.resolve4_effect lm.mem s now target s).mpr (.failed groupRead (.cooling read))
 
 /-- The native IPv4 query reads exactly the unexpired failure records. -/
 theorem resolution_failed4_read (s : lm.State) (address : Std.Array U8 4#usize) :

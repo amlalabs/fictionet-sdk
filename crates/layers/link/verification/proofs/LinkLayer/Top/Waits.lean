@@ -134,45 +134,55 @@ inductive LookupWrote (a b : lm.State) (t : U64) : Prop
       (due : b.arp_due.val = min (activeAt (whenReady row.asked 1000)) a.arp_due.val)
 
 theorem lookup_wrote {other : U32} (table : LinkCoherent a ∧ Distinct a) (cleared : EmptyCleared a.neighbours)
-    (le : now.val ≤ t.val) (ran : Link.resolve4 lm.mem a now other = ok b) : LookupWrote a b t := by
+    (le : now.val ≤ t.val) (ran : Link.resolve4 lm.mem a now other = ok b) :
+    b = a ∨ ∃ s1, Resolve4Due lm.mem a now s1 ∧ LookupWrote s1 b t := by
+  have htab : ∀ {s1}, Resolve4Due lm.mem a now s1 → LinkCoherent s1 ∧ Distinct s1 := fun due => by
+    cases due with
+    | skip => exact table
+    | fail _ r => exact ⟨fail_due_arp_preserves_coherent table.1 r, fail_due_arp_distinct table.2 r⟩
+  have hclr : ∀ {s1}, Resolve4Due lm.mem a now s1 → EmptyCleared s1.neighbours := fun due => by
+    cases due with
+    | skip => exact cleared
+    | fail _ r => exact EmptyCleared.failDueArp cleared r
   cases (resolve4_effect lm.mem a now other b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact .same rfl
-  | @full _ _ freed next _ _ _ addressed _ _ _ _ freedAt nextArp ask =>
-    obtain ⟨_, asked⟩ := ask_at_spec { a with arp_due := next } freed
+  | group _ => exact .inl rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact .inr ⟨_, due, .same rfl⟩
+  | @full s1 _ _ _ freed next _ _ addressed _ _ _ _ freedAt nextArp ask due =>
+    obtain ⟨_, asked⟩ := ask_at_spec { s1 with arp_due := next } freed
     obtain rfl := Library.ok_inj (ask.symm.trans asked.run)
-    exact .full (Nat.pos_of_ne_zero fun none => addressed (UScalar.eq_of_val_eq none)) freedAt nextArp
-      (ask_at_keeps_parts lm.mem ask).neighbours asked.due_eq
-  | @taken count at_ p _ _ _ _ len place spot tail =>
-    obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
+    exact .inr ⟨s1, due, .full (Nat.pos_of_ne_zero fun none => addressed (UScalar.eq_of_val_eq none)) freedAt nextArp
+      (ask_at_keeps_parts lm.mem ask).neighbours asked.due_eq⟩
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
+    obtain rfl := Library.ok_inj ((neighbours_len_eq s1).symm.trans len)
     cases tail with
-    | noCredit _ _ _ _ => exact .same rfl
+    | noCredit _ _ _ _ => exact .inr ⟨_, due, .same rfl⟩
     | @write _ rowsMut before n back put _ ready _ _ asRef read _ _ forget asMut write readyAt ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = ok (rowsMut, back) at asMut
       rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
       rw [mem_nb_ref, ok.injEq] at asRef
       subst asRef
-      obtain ⟨inside, here, wrote⟩ := nb_index_mut_bounds a.neighbours p n put write
-      obtain rfl := Option.some.inj ((nb_index_bounds a.neighbours p before read).2.symm.trans here)
+      obtain ⟨inside, here, wrote⟩ := nb_index_mut_bounds s1.neighbours p n put write
+      obtain rfl := Option.some.inj ((nb_index_bounds s1.neighbours p before read).2.symm.trans here)
       obtain ⟨_, asked⟩ := ask_at_spec _ ready
       obtain rfl := Library.ok_inj (ask.symm.trans asked.run)
       obtain ⟨_, readyRun, value⟩ := ready_at_spec _ p
         (inside.trans_eq (tablePlaces_eq.mp (row_written_places write _)).1.symm)
       obtain rfl := Library.ok_inj (readyAt.symm.trans readyRun)
       have value := value _ ((congrArg (·[p.val]?) (wrote _)).trans (List.getElem?_set_self inside))
-      refine .row here (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _) ?_ ⟨rfl, ?_⟩ (value ▸ asked.due_eq) <;>
+      refine .inr ⟨s1, due, .row here (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _) ?_ ⟨rfl, ?_⟩ (value ▸ asked.due_eq)⟩ <;>
         intro young
       all_goals
         cases spot with
-        | fresh _ offered _ => exact absurd young (place_not_resting cleared le offered inside here)
+        | fresh _ offered _ => exact absurd young (place_not_resting (hclr due) le offered inside here)
         | own has _ =>
-          obtain ⟨idx, post⟩ := neighbour_place table other
+          obtain ⟨idx, post⟩ := neighbour_place (htab due) other
           obtain rfl := Library.ok_inj (post.run.symm.trans place)
           obtain ⟨m, there, used, -⟩ := post.found inside
           obtain rfl := Option.some.inj (there.symm.trans here)
-          have started : startRow idx a.neighbours.to_slice.len other m = m := ite_eq_right has
+          have started : startRow idx s1.neighbours.to_slice.len other m = m := ite_eq_right has
           first
           | exact (roundRow_asked _ _).trans (congrArg (·.asked) started)
           | refine ⟨used, lookupRow_pending .., (roundRow_address _ _).trans (congrArg (·.address) started), ?_⟩
@@ -182,10 +192,16 @@ theorem lookup_wrote {other : U32} (table : LinkCoherent a ∧ Distinct a) (clea
 private theorem Waits4.resolve4 {other : U32} (waits : Waits4 a address t)
     (table : LinkCoherent a ∧ Distinct a) (cleared : EmptyCleared a.neighbours) (le : now.val ≤ t.val)
     (ran : Link.resolve4 lm.mem a now other = ok b) : Waits4 b address t := by
-  cases lookup_wrote table cleared le ran with
-  | same same => exact same ▸ waits
-  | full _ _ _ rows _ => exact waits.of_rows rows
-  | row here wrote same _ _ => exact waits.written here wrote same
+  rcases lookup_wrote table cleared le ran with rfl | ⟨s1, due, wrote⟩
+  · exact waits
+  · have waits1 : Waits4 s1 address t := by
+      cases due with
+      | skip => exact waits
+      | fail _ r => exact waits.failDueArp le r
+    cases wrote with
+    | same same => exact same ▸ waits1
+    | full _ _ _ rows _ => exact waits1.of_rows rows
+    | row here wrote same _ _ => exact waits1.written here wrote same
 
 /-- What the wait is kept with: the table in order, and the wait itself while the clock has not passed `t`. -/
 structure WaitsUntil (link : lm.State) (address : U32) (t : U64) : Prop where

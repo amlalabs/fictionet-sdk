@@ -4,7 +4,8 @@ import FictionetRouterCounted.router_Router_take
 import FictionetRouterCounted.router_Router_may_go
 import FictionetRouterCounted.router_Router_receive_frame
 import FictionetRouterCounted.router_Router_serve
-import FictionetRouterCounted.router_Router_send_waiting_loop
+import FictionetRouterCounted.router_Router_send_waiting
+import FictionetRouterCounted.router_Router_send_waiting_for_loop
 import FictionetRouterCounted.router_Router_enter
 import FictionetRouterCounted.router_Router_judge
 import FictionetRouterCounted.router_Router_pass
@@ -194,23 +195,23 @@ noncomputable abbrev sendWaitingExtraCost : Nat :=
   1 + queue.Queue.len.cost + queue.Queue.slot.cost + router.leaves_by.cost +
     router.Router.drop_for.cost + queue.Queue.after.cost
 
-theorem router.Router.send_waiting_loop.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
+theorem router.Router.send_waiting_for_loop.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port D))
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
     (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-    (port steps : Usize) {S Kfrom : Nat}
+    (port : Usize) (asked : Bool) (steps : Usize) {S Kfrom : Nat}
     (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
       (queue.Queue.len slotRoom s.queue).run = ok (i, c) → i.val ≤ S)
-    (hfrom : ∀ s at_ held, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s at_ held) Kfrom) :
-    Bounded (router.Router.send_waiting_loop portRoom routeRoom slotRoom rule dev next self port steps)
+    (hfrom : ∀ s at_ held, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s at_ held (!asked)) Kfrom) :
+    Bounded (router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule dev next self port asked steps)
       ((S - steps.val) * (Kfrom + sendWaitingExtraCost) + (1 + queue.Queue.len.cost)) := by
   generalize hk : S - steps.val = k
   induction k using Nat.strong_induction_on generalizing next self steps with
   | _ k ih =>
     subst hk
-    rw [router.Router.send_waiting_loop.eq_def]
+    rw [router.Router.send_waiting_for_loop.eq_def]
     cases next with
     | none => dsimp only; exact Bounded.pure_le _ _
     | some place =>
@@ -223,48 +224,75 @@ theorem router.Router.send_waiting_loop.work_le {Ports Routes Slots R D : Type} 
         obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next steps i (by scalar_tac)
         have hltS : steps.val < S := by scalar_tac
         have hstep : S - steps.val = (S - nxt.val) + 1 := by omega
-        have IH : ∀ n1 s1, Bounded (router.Router.send_waiting_loop portRoom routeRoom slotRoom rule dev
-            n1 s1 port nxt)
+        have IH : ∀ n1 s1, Bounded (router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule dev
+            n1 s1 port asked nxt)
             ((S - nxt.val) * (Kfrom + sendWaitingExtraCost) + (1 + queue.Queue.len.cost)) :=
           fun n1 s1 => ih _ (by omega) n1 s1 nxt rfl
         refine Bounded.lift_known hnxt ?_
         refine Bounded.bind_sub (queue.Queue.slot.bounded slotRoom self.queue place.at)
           (fun sl _ _ => ?_) (by
             rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-        refine Bounded.bind_sub (router.leaves_by.bounded sl.held.hop port)
-          (fun b _ _ => ?_) (by
-            rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
+        by_cases hneq : (sl.held.is_asked != asked) = true
+        · rw [ite_eq_left hneq]
           refine Bounded.bind_sub (queue.Queue.after.bounded slotRoom self.queue place)
             (fun next1 _ _ => ?_) (by
               rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
           exact (IH next1 self).mono (by
             rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-        | true =>
-          simp only [↓reduceIte]
-          refine Bounded.bind_sub (hfrom self place.at sl.held)
-            (fun pair _ _ => ?_) (by
+        · rw [ite_eq_right hneq]
+          refine Bounded.bind_sub (router.leaves_by.bounded sl.held.hop port)
+            (fun b _ _ => ?_) (by
               rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-          obtain ⟨s1, self1⟩ := pair
-          cases s1 with
-          | Ended «end» =>
-            refine Bounded.bind_sub (router.Router.drop_for.bounded portRoom routeRoom slotRoom rule dev
-              self1 place «end») (fun pair2 _ _ => ?_) (by
-                rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-            obtain ⟨next1, self2⟩ := pair2
-            exact (IH next1 self2).mono (by
-              rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-          | Waits =>
-            refine Bounded.bind_sub (queue.Queue.after.bounded slotRoom self1.queue place)
+          cases b with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            refine Bounded.bind_sub (queue.Queue.after.bounded slotRoom self.queue place)
               (fun next1 _ _ => ?_) (by
                 rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-            exact (IH next1 self1).mono (by
+            exact (IH next1 self).mono (by
               rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
-          | Blocked =>
-            exact Bounded.pure_le _ _
+          | true =>
+            simp only [↓reduceIte]
+            refine Bounded.bind_sub (hfrom self place.at sl.held)
+              (fun pair _ _ => ?_) (by
+                rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
+            obtain ⟨s1, self1⟩ := pair
+            cases s1 with
+            | Ended «end» =>
+              refine Bounded.bind_sub (router.Router.drop_for.bounded portRoom routeRoom slotRoom rule dev
+                self1 place «end») (fun pair2 _ _ => ?_) (by
+                  rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
+              obtain ⟨next1, self2⟩ := pair2
+              exact (IH next1 self2).mono (by
+                rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
+            | Waits | Ask =>
+              refine Bounded.bind_sub (queue.Queue.after.bounded slotRoom self1.queue place)
+                (fun next1 _ _ => ?_) (by
+                  rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
+              exact (IH next1 self1).mono (by
+                rw [hstep, Nat.add_mul, Nat.one_mul]; unfold sendWaitingExtraCost; omega)
+            | Blocked =>
+              exact Bounded.pure_le _ _
       · exact Bounded.pure_le _ _
+
+theorem router.Router.send_waiting_for.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
+    (portRoom : room.Room Ports (interface.Port D))
+    (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
+    (slotRoom : room.Room Slots (memory.Slot MTU))
+    (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
+    (self : router.Router Ports Routes Slots R) (port : Usize) (asked : Bool) {S Kfrom : Nat}
+    (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
+      (queue.Queue.len slotRoom s.queue).run = ok (i, c) → i.val ≤ S)
+    (hfrom : ∀ s at_ held, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s at_ held (!asked)) Kfrom) :
+    Bounded (router.Router.send_waiting_for portRoom routeRoom slotRoom rule dev self port asked)
+      (1 + queue.Queue.impl.first.cost + S * (Kfrom + sendWaitingExtraCost) + (1 + queue.Queue.len.cost)) := by
+  unfold router.Router.send_waiting_for
+  refine Bounded.bind_tick_sub ?_ (by omega)
+  refine Bounded.bind_sub (queue.Queue.impl.first.bounded slotRoom self.queue) (fun next _ _ => ?_) (by omega)
+  exact (router.Router.send_waiting_for_loop.work_le portRoom routeRoom slotRoom rule dev next
+    self port asked 0#usize hlen hfrom).mono (by
+    have h0 : (0#usize : Usize).val = 0 := rfl
+    rw [h0, Nat.sub_zero]; omega)
 
 theorem router.Router.send_waiting.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port D))
@@ -274,21 +302,24 @@ theorem router.Router.send_waiting.work_le {Ports Routes Slots R D : Type} {MTU 
     (self : router.Router Ports Routes Slots R) (port : Usize) {S Kfrom : Nat}
     (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
       (queue.Queue.len slotRoom s.queue).run = ok (i, c) → i.val ≤ S)
-    (hfrom : ∀ s at_ held, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s at_ held) Kfrom) :
+    (hfrom : ∀ allowFresh s at_ held, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s at_ held allowFresh) Kfrom) :
     Bounded (router.Router.send_waiting portRoom routeRoom slotRoom rule dev self port)
-      (1 + table.Table.port_mut.cost + queue.Queue.impl.first.cost +
-        S * (Kfrom + sendWaitingExtraCost) + (1 + queue.Queue.len.cost)) := by
+      (1 + table.Table.port_mut.cost +
+        2 * (1 + queue.Queue.impl.first.cost + S * (Kfrom + sendWaitingExtraCost) + (1 + queue.Queue.len.cost))) := by
   unfold router.Router.send_waiting
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (table.Table.port_mut.bounded portRoom routeRoom self.table port) (fun pair _ _ => ?_) (by omega)
   obtain ⟨o, back⟩ := pair
   refine Bounded.bind_sub (K₁ := 0) ?_ (fun t _ _ => ?_) (by omega)
   · cases o <;> exact Bounded.pure _
-  · refine Bounded.bind_sub (queue.Queue.impl.first.bounded slotRoom self.queue) (fun next _ _ => ?_) (by omega)
-    exact (router.Router.send_waiting_loop.work_le portRoom routeRoom slotRoom rule dev next
-      { self with table := t } port 0#usize hlen hfrom).mono (by
-      have h0 : (0#usize : Usize).val = 0 := rfl
-      rw [h0, Nat.sub_zero]; omega)
+  · refine Bounded.bind_sub (router.Router.send_waiting_for.work_le portRoom routeRoom slotRoom rule dev
+        { self with table := t } port true hlen (hfrom false)) (fun pair1 _ _ => ?_) (by omega)
+    obtain ⟨b, s1⟩ := pair1
+    cases b with
+    | false => exact Bounded.pure_le _ _
+    | true =>
+      refine Bounded.bind_sub (router.Router.send_waiting_for.work_le portRoom routeRoom slotRoom rule dev
+          s1 port false hlen (hfrom true)) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
 
 theorem router.Router.serve.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port D))

@@ -436,6 +436,17 @@ private theorem resolve4Open_withMtu (mtu : U32) {s : lm.State} {now : U64} {add
     (h : LinkEffect.Resolve4Open lm.mem s now addr) : LinkEffect.Resolve4Open lm.mem (withMtu mtu s) now addr :=
   ⟨h.cooled, h.told⟩
 
+private theorem resolve4Due_withMtu (mtu : U32) {s s1 : lm.State} {now : U64}
+    (h : LinkEffect.Resolve4Due lm.mem s now s1) :
+    LinkEffect.Resolve4Due lm.mem (withMtu mtu s) now (withMtu mtu s1) ∧
+      s1.device_mtu = s.device_mtu ∧ s1.nd = s.nd ∧ s1.due = s.due ∧
+      s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len := by
+  cases h with
+  | skip early => exact ⟨.skip early, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | fail hge ran =>
+    obtain ⟨ran', hd, hnd, hdue, ho, hos, hol⟩ := fail_due_arp_withMtu mtu ran
+    exact ⟨.fail hge ran', hd, hnd, hdue, ho, hos, hol⟩
+
 theorem resolve4_withMtu (mtu : U32) (s : lm.State) (now : U64) (addr : U32) :
     ∀ s', Link.resolve4 lm.mem s now addr = ok s' →
       Link.resolve4 lm.mem (withMtu mtu s) now addr = ok (withMtu mtu s') ∧
@@ -447,28 +458,33 @@ theorem resolve4_withMtu (mtu : U32) (s : lm.State) (now : U64) (addr : U32) :
     exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr _).mpr
         (.group (by rw [arp_group4_withMtu]; exact hg)),
       rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | failed hg hf =>
+  | failed hg hf hdue =>
+    obtain ⟨hdue', hd0, hnd0, hdue0, ho0, hos0, hol0⟩ := resolve4Due_withMtu mtu hdue
     exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr _).mpr
-        (.failed (by rw [arp_group4_withMtu]; exact hg) (resolve4Refused_withMtu mtu hf)),
-      rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | unaddressed hg hf h0 =>
+        (.failed (by rw [arp_group4_withMtu]; exact hg) (resolve4Refused_withMtu mtu hf) hdue'),
+      hd0, hnd0, hdue0, ho0, hos0, hol0⟩
+  | unaddressed hg hf h0 hdue =>
+    obtain ⟨hdue', hd0, hnd0, hdue0, ho0, hos0, hol0⟩ := resolve4Due_withMtu mtu hdue
     exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr _).mpr
-        (.unaddressed (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) h0),
-      rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | held hg hf hpos hlen hpl hne hheld =>
+        (.unaddressed (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) h0 hdue'),
+      hd0, hnd0, hdue0, ho0, hos0, hol0⟩
+  | held hg hf hpos hlen hpl hne hheld hdue =>
+    obtain ⟨hdue', hd0, hnd0, hdue0, ho0, hos0, hol0⟩ := resolve4Due_withMtu mtu hdue
     exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr _).mpr
-        (.held (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) hpos hlen hpl hne hheld),
-      rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | full hg hf hpos hlen hpl heq hnone hfr hna hask =>
+        (.held (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) hpos hlen hpl hne hheld hdue'),
+      hd0, hnd0, hdue0, ho0, hos0, hol0⟩
+  | full hg hf hpos hlen hpl heq hnone hfr hna hask hdue =>
+    obtain ⟨hrd', hd0, hnd0, hdue0, ho0, hos0, hol0⟩ := resolve4Due_withMtu mtu hdue
     obtain ⟨hask', hd', hnd', hdue', ho', hos', hol'⟩ := ask_at_withMtu mtu _ _ _ hask
     exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr _).mpr
         (.full (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) hpos hlen hpl heq
           (by rw [place_for_withMtu]; exact hnone)
           (by rw [freed_at_withMtu]; exact hfr)
-          (by rw [next_arp_withMtu]; exact hna) hask'),
-      hd', hnd', hdue', ho', hos', hol'⟩
-  | @taken count at_ p _ hg hf hpos hlen hpl hspot htail =>
-    have hspot' : LinkEffect.Resolve4Spot lm.mem (withMtu mtu s) now at_ count p := by
+          (by rw [next_arp_withMtu]; exact hna) hask' hrd'),
+      hd'.trans hd0, hnd'.trans hnd0, hdue'.trans hdue0, ho'.trans ho0, hos'.trans hos0, hol'.trans hol0⟩
+  | @taken s1 _ count at_ p hg hf hpos hlen hpl hspot htail hdue =>
+    obtain ⟨hrd', hd0, hnd0, hdue0, ho0, hos0, hol0⟩ := resolve4Due_withMtu mtu hdue
+    have hspot' : LinkEffect.Resolve4Spot lm.mem (withMtu mtu s1) now at_ count p := by
       cases hspot with
       | fresh hl hoff hroom => exact .fresh hl (by rw [place_for_withMtu]; exact hoff) hroom
       | own hhas hnh => exact .own hhas hnh
@@ -479,13 +495,14 @@ theorem resolve4_withMtu (mtu : U32) (s : lm.State) (now : U64) (addr : U32) :
       obtain ⟨hask', hd2, hnd2, hdue2, ho2, hos2, hol2⟩ := ask_at_withMtu mtu _ _ _ hask
       exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr (withMtu mtu _)).mpr
           (.taken (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) hpos hlen hpl hspot'
-            (.write href hread (resolve4Credit_withMtu mtu hcred) hnext hforg' hmut hwr hready hask')),
-        hd2.trans hd1, hnd2.trans hnd1, hdue2.trans hdue1, ho2.trans ho1, hos2.trans hos1, hol2.trans hol1⟩
+            (.write href hread (resolve4Credit_withMtu mtu hcred) hnext hforg' hmut hwr hready hask') hrd'),
+        (hd2.trans hd1).trans hd0, (hnd2.trans hnd1).trans hnd0, (hdue2.trans hdue1).trans hdue0,
+        (ho2.trans ho1).trans ho0, (hos2.trans hos1).trans hos0, (hol2.trans hol1).trans hol0⟩
     | noCredit href hread hset hnc =>
       exact ⟨(LinkEffect.resolve4_effect lm.mem (withMtu mtu s) now addr _).mpr
           (.taken (by rw [arp_group4_withMtu]; exact hg) (resolve4Open_withMtu mtu hf) hpos hlen hpl hspot'
-            (.noCredit href hread hset hnc)),
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+            (.noCredit href hread hset hnc) hrd'),
+        hd0, hnd0, hdue0, ho0, hos0, hol0⟩
 
 theorem address4_withMtu (mtu : U32) (s : lm.State) (rq : fictionet_interface_packets.Address4Request) :
     ∀ s', Link.address4 lm.mem s rq = ok s' →

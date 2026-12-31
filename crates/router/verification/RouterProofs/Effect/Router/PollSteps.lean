@@ -1,11 +1,14 @@
 import FictionetRouter.Groups.router_Router_take
-import FictionetRouter.Groups.router_Router_send_waiting_loop
+import FictionetRouter.Groups.router_Router_send_waiting
+import FictionetRouter.Groups.router_Router_send_waiting_for_loop
 import FictionetRouter.Groups.router_Router_serve
 import FictionetRouter.Groups.router_Router_run_timers_loop
 import FictionetRouter.Groups.router_Router_send_from_loop
 import FictionetRouter.Groups.router_Router_send_own_loop
 import RouterProofs.Effect.Router.Basic
 import RouterProofs.Effect.Router.QueueLoops
+import CoreProofs.Clock
+import StackProofs.Effect.Time.TotalMicros
 import CoreProofs.Lemmas.Loop.For
 import Library
 
@@ -91,23 +94,24 @@ theorem take_ok {Inv : router.Router Ports Routes Slots R → Prop}
         obtain ⟨t, hcnt, hinv2⟩ := hcount s1 (rules.Origin.Port port) table.End.Unrouted hinv1
         exact ⟨true, { s1 with table := t }, by simp [hrecv1, hb, hcnt], hinv2⟩
 
-theorem send_waiting_loop_ok {Inv Valid n}
+theorem send_waiting_for_loop_ok {Inv Valid n}
     (hc : QueueStepContract portRoom routeRoom slotRoom rule dev Inv Valid n)
+    (asked : Bool)
     (hsend : ∀ s place (sl : memory.Slot MTU), Inv s → Valid s place →
-      ∃ res s1, router.Router.send_from portRoom routeRoom slotRoom rule dev s place.at sl.held =
+      ∃ res s1, router.Router.send_from portRoom routeRoom slotRoom rule dev s place.at sl.held (!asked) =
         ok (res, s1) ∧ Inv s1 ∧ Valid s1 place)
     (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
     (port steps : Usize)
     (hinv : Inv self) (hnext : ∀ p, next = some p → Valid self p) :
-    ∃ after, router.Router.send_waiting_loop portRoom routeRoom slotRoom rule dev
-        next self port steps = ok after ∧ Inv after := by
+    ∃ b after, router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule dev
+        next self port asked steps = ok (b, after) ∧ Inv after := by
   generalize hk : n.val - steps.val = k
   induction k using Nat.strong_induction_on generalizing next self steps with
   | _ k ih =>
     subst hk
-    rw [router.Router.send_waiting_loop.eq_def]
+    rw [router.Router.send_waiting_for_loop.eq_def]
     cases next with
-    | none => exact ⟨self, rfl, hinv⟩
+    | none => exact ⟨true, self, rfl, hinv⟩
     | some place =>
       dsimp only
       rw [hc.len self hinv, Std.bind_ok]
@@ -116,31 +120,57 @@ theorem send_waiting_loop_ok {Inv Valid n}
         have hv : Valid self place := hnext place rfl
         obtain ⟨steps1, hsteps1, hsteps1v⟩ := Loop.loopIndex_next steps n hlt
         obtain ⟨sl, hsl⟩ := hc.slot self place hinv hv
-        obtain ⟨b, hb⟩ : ∃ b, router.leaves_by sl.held.hop port = ok b := ⟨_, leaves_by_ok _ _⟩
-        rw [hsteps1, Std.bind_ok, hsl, Std.bind_ok, hb, Std.bind_ok]
-        cases b with
-        | false =>
+        rw [hsteps1, Std.bind_ok, hsl, Std.bind_ok]
+        by_cases hneq : (sl.held.is_asked != asked) = true
+        · rw [ite_eq_left hneq]
           obtain ⟨next1, hafter, hnext1⟩ := hc.after self place hinv hv
-          obtain ⟨after, hih, hinvA⟩ :=
+          obtain ⟨resB, after, hih, hinvA⟩ :=
             ih (n.val - steps1.val) (by scalar_tac) next1 self steps1 hinv hnext1 rfl
-          exact ⟨after, by simp [hafter, hih], hinvA⟩
-        | true =>
-          obtain ⟨s1, self1, hsf, hinv1, hval1⟩ := hsend self place sl hinv hv
-          cases s1 with
-          | Ended «end» =>
-            obtain ⟨next1, self2, hdf, hinv2, hnext2⟩ := hc.drop_for self1 place «end» hinv1 hval1
-            obtain ⟨after, hih, hinvA⟩ :=
-              ih (n.val - steps1.val) (by scalar_tac) next1 self2 steps1 hinv2 hnext2 rfl
-            exact ⟨after, by simp [hsf, hdf, hih], hinvA⟩
-          | Waits =>
-            obtain ⟨next1, hafter, hnext1⟩ := hc.after self1 place hinv1 hval1
-            obtain ⟨after, hih, hinvA⟩ :=
-              ih (n.val - steps1.val) (by scalar_tac) next1 self1 steps1 hinv1 hnext1 rfl
-            exact ⟨after, by simp [hsf, hafter, hih], hinvA⟩
-          | Blocked =>
-            exact ⟨self1, by simp [hsf], hinv1⟩
+          exact ⟨resB, after, by simp [hafter, hih], hinvA⟩
+        · rw [ite_eq_right hneq]
+          obtain ⟨b, hb⟩ : ∃ b, router.leaves_by sl.held.hop port = ok b := ⟨_, leaves_by_ok _ _⟩
+          rw [hb, Std.bind_ok]
+          cases b with
+          | false =>
+            obtain ⟨next1, hafter, hnext1⟩ := hc.after self place hinv hv
+            obtain ⟨resB, after, hih, hinvA⟩ :=
+              ih (n.val - steps1.val) (by scalar_tac) next1 self steps1 hinv hnext1 rfl
+            exact ⟨resB, after, by simp [hafter, hih], hinvA⟩
+          | true =>
+            obtain ⟨s1, self1, hsf, hinv1, hval1⟩ := hsend self place sl hinv hv
+            cases s1 with
+            | Ended «end» =>
+              obtain ⟨next1, self2, hdf, hinv2, hnext2⟩ := hc.drop_for self1 place «end» hinv1 hval1
+              obtain ⟨resB, after, hih, hinvA⟩ :=
+                ih (n.val - steps1.val) (by scalar_tac) next1 self2 steps1 hinv2 hnext2 rfl
+              exact ⟨resB, after, by simp [hsf, hdf, hih], hinvA⟩
+            | Waits | Ask =>
+              obtain ⟨next1, hafter, hnext1⟩ := hc.after self1 place hinv1 hval1
+              obtain ⟨resB, after, hih, hinvA⟩ :=
+                ih (n.val - steps1.val) (by scalar_tac) next1 self1 steps1 hinv1 hnext1 rfl
+              exact ⟨resB, after, by simp [hsf, hafter, hih], hinvA⟩
+            | Blocked =>
+              exact ⟨false, self1, by simp [hsf], hinv1⟩
       · rw [ite_eq_right hlt]
-        exact ⟨self, rfl, hinv⟩
+        exact ⟨true, self, rfl, hinv⟩
+
+theorem send_waiting_for_ok {Inv Valid n}
+    (hc : QueueStepContract portRoom routeRoom slotRoom rule dev Inv Valid n)
+    (self : router.Router Ports Routes Slots R) (port : Usize) (asked : Bool)
+    (hinv : Inv self)
+    (hfirst : ∃ next, queue.Queue.impl.first slotRoom self.queue = ok next ∧
+      ∀ p, next = some p → Valid self p)
+    (hsend : ∀ s place (sl : memory.Slot MTU), Inv s → Valid s place →
+      ∃ res s1, router.Router.send_from portRoom routeRoom slotRoom rule dev s place.at sl.held (!asked) =
+        ok (res, s1) ∧ Inv s1 ∧ Valid s1 place) :
+    ∃ b after, router.Router.send_waiting_for portRoom routeRoom slotRoom rule dev self port asked =
+      ok (b, after) ∧ Inv after := by
+  unfold router.Router.send_waiting_for
+  obtain ⟨next, hfirst1, hfv⟩ := hfirst
+  obtain ⟨b, after, hloop, hinvA⟩ :=
+    send_waiting_for_loop_ok portRoom routeRoom slotRoom rule dev hc asked hsend
+      next self port 0#usize hinv hfv
+  exact ⟨b, after, by simp only [hfirst1, Std.bind_ok, hloop], hinvA⟩
 
 theorem send_waiting_ok {Inv Valid n}
     (hc : QueueStepContract portRoom routeRoom slotRoom rule dev Inv Valid n)
@@ -148,31 +178,41 @@ theorem send_waiting_ok {Inv Valid n}
     (hpmut0 : ∃ o back, table.Table.port_mut portRoom routeRoom self.table port = ok (o, back) ∧
       (o = none → Inv { self with table := back none }) ∧
       (∀ used, o = some used → Inv { self with table := back (some { used with wake := core.num.U64.MAX, is_blocked := false }) }))
-    (hfirst : ∀ t, Inv { self with table := t } →
-      ∃ next, queue.Queue.impl.first slotRoom self.queue = ok next ∧
-        ∀ p, next = some p → Valid { self with table := t } p)
-    (hsend : ∀ s place (sl : memory.Slot MTU), Inv s → Valid s place →
-      ∃ res s1, router.Router.send_from portRoom routeRoom slotRoom rule dev s place.at sl.held =
+    (hfirst : ∀ s, Inv s →
+      ∃ next, queue.Queue.impl.first slotRoom s.queue = ok next ∧
+        ∀ p, next = some p → Valid s p)
+    (hsend : ∀ (allowFresh : Bool) s place (sl : memory.Slot MTU), Inv s → Valid s place →
+      ∃ res s1, router.Router.send_from portRoom routeRoom slotRoom rule dev s place.at sl.held allowFresh =
         ok (res, s1) ∧ Inv s1 ∧ Valid s1 place) :
     ∃ after, router.Router.send_waiting portRoom routeRoom slotRoom rule dev self port = ok after ∧
       Inv after := by
   unfold router.Router.send_waiting
   obtain ⟨o, back, hpm, hnone, hsome⟩ := hpmut0
   simp only [hpm, Std.bind_ok, Std.uncurry_apply_pair]
+  have htwo : ∀ s0, Inv s0 →
+      ∃ after, (do
+        let (b, self1) ← router.Router.send_waiting_for portRoom routeRoom slotRoom rule dev s0 port true
+        if b then
+          let (_, self2) ← router.Router.send_waiting_for portRoom routeRoom slotRoom rule dev self1 port false
+          ok self2
+        else ok self1) = ok after ∧ Inv after := fun s0 h0 => by
+    obtain ⟨b, s1, h1, hinv1⟩ :=
+      send_waiting_for_ok portRoom routeRoom slotRoom rule dev hc s0 port true h0 (hfirst s0 h0) (hsend false)
+    rw [h1, Std.bind_ok]
+    cases b with
+    | false => exact ⟨s1, rfl, hinv1⟩
+    | true =>
+      obtain ⟨_, s2, h2, hinv2⟩ :=
+        send_waiting_for_ok portRoom routeRoom slotRoom rule dev hc s1 port false hinv1 (hfirst s1 hinv1) (hsend true)
+      exact ⟨s2, by simp only [↓reduceIte, h2, Std.bind_ok, Std.uncurry_apply_pair], hinv2⟩
   cases o with
   | none =>
-    obtain ⟨next, hfirst1, hfv⟩ := hfirst (back none) (hnone rfl)
-    obtain ⟨after, hloop, hinvA⟩ :=
-      send_waiting_loop_ok portRoom routeRoom slotRoom rule dev hc hsend
-        next { self with table := back none } port 0#usize (hnone rfl) hfv
-    exact ⟨after, by simp only [Std.bind_ok, hfirst1, hloop], hinvA⟩
+    obtain ⟨after, hrun, hinvA⟩ := htwo { self with table := back none } (hnone rfl)
+    exact ⟨after, by simp only [Std.bind_ok]; exact hrun, hinvA⟩
   | some used =>
     let t := back (some { used with wake := core.num.U64.MAX, is_blocked := false })
-    obtain ⟨next, hfirst1, hfv⟩ := hfirst t (hsome used rfl)
-    obtain ⟨after, hloop, hinvA⟩ :=
-      send_waiting_loop_ok portRoom routeRoom slotRoom rule dev hc hsend
-        next { self with table := t } port 0#usize (hsome used rfl) hfv
-    exact ⟨after, by simp only [Std.bind_ok, hfirst1]; exact hloop, hinvA⟩
+    obtain ⟨after, hrun, hinvA⟩ := htwo { self with table := t } (hsome used rfl)
+    exact ⟨after, by simp only [Std.bind_ok]; exact hrun, hinvA⟩
 
 theorem serve_ok {Inv : router.Router Ports Routes Slots R → Prop}
     (self : router.Router Ports Routes Slots R) (port : Usize) (_hinv : Inv self)
@@ -382,7 +422,7 @@ theorem run_timers_ok {Inv : router.Router Ports Routes Slots R → Prop}
         exact ⟨after, by simp only [Bool.false_eq_true, ↓reduceIte, how, hu_eq, Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
 
 theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slots → Prop}
-    («at» : Usize) (b : Bool) (now : fictionet_stack.time.Instant) (ms : U64)
+    («at» : Usize) (b allowFresh : Bool) (now : fictionet_stack.time.Instant) (ms : U64)
     (port : Usize) (nextHop : fictionet_core.addresses.Address)
     (hstep : ∀ t q sent, InvTQ t q →
       ∃ sl octs,
@@ -440,27 +480,39 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
                               (∀ sl' octs', queue.Queue.slot slotRoom q1 «at» = ok sl' →
                                 memory.Slot.impl.octets sl' = ok octs' → octs'.length = octs.length)))))) ∧
               (s1 = .Later →
-                ∃ l2 b1,
-                  (if b then ok l1 else
-                    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-                      l1 ms { next_hop := nextHop, bytes := UScalar.cast .U32 i1, tos := 0#u8 }) = ok l2 ∧
+                (b = true → ∃ b1,
                   fictionet_layer_link.Link.resolving
-                    fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-                    l2 nextHop = ok b1 ∧
-                  (b1 = false → InvTQ (back (some { used with link := l2 })) q) ∧
-                  (b1 = true → ∃ q1, queue.Queue.is_asked slotRoom q «at» = ok q1 ∧
-                    InvTQ (back (some { used with link := l2 })) q1)) ∧
-              (∀ err, s1 = .Never err →
-                ∃ b1,
-                  fictionet_layer_link.Link.resolution_failed
                     fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                     l1 nextHop = ok b1 ∧
                   (b1 = false → InvTQ (back (some { used with link := l1 })) q) ∧
-                  (b1 = true → InvTQ (back (some { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 })) q))))
+                  (b1 = true → ∃ q1, queue.Queue.is_asked slotRoom q «at» = ok q1 ∧
+                    InvTQ (back (some { used with link := l1 })) q1)) ∧
+                (b = false →
+                  (allowFresh = false → ∃ b0,
+                    fictionet_layer_link.Link.resolving
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      l1 nextHop = ok b0 ∧
+                    (b0 = false → InvTQ (back (some { used with link := l1 })) q)) ∧
+                  ∃ l2 b1,
+                    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      l1 ms { next_hop := nextHop, bytes := UScalar.cast .U32 i1, tos := 0#u8 } = ok l2 ∧
+                    fictionet_layer_link.Link.resolving
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      l2 nextHop = ok b1 ∧
+                    (b1 = false → InvTQ (back (some { used with link := l2 })) q) ∧
+                    (b1 = true → ∃ q1, queue.Queue.is_asked slotRoom q «at» = ok q1 ∧
+                      InvTQ (back (some { used with link := l2 })) q1))) ∧
+              (∀ err, s1 = .Never err →
+                InvTQ (back (some { used with link := l1 })) q ∧
+                (b = false → ∃ b1,
+                  fictionet_layer_link.Link.resolution_failed
+                    fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                    l1 nextHop = ok b1 ∧
+                  (b1 = true → InvTQ (back (some { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 })) q)))))
     (t : table.Table Ports Routes) (q : queue.Queue Slots) (sent : Usize) (hinv : InvTQ t q) :
     ∃ res t' q', router.Router.send_from_loop portRoom routeRoom slotRoom dev
-        t q «at» b now ms port nextHop sent = ok (res, t', q') ∧ InvTQ t' q' := by
+        t q «at» b allowFresh now ms port nextHop sent = ok (res, t', q') ∧ InvTQ t' q' := by
   obtain ⟨sl0, octs0, hsl0, hocts0, -⟩ := hstep t q sent hinv
   generalize hk : octs0.length - sent.val = k
   induction k using Nat.strong_induction_on generalizing t q sent sl0 octs0 with
@@ -522,31 +574,78 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
               by simp only [Std.bind_ok, hdef], hinv2⟩
       | Later =>
         try dsimp only
-        obtain ⟨l2, b1, hl2, hres, hbf, hbt⟩ := hlater rfl
-        rw [hl2, Std.bind_ok, hres, Std.bind_ok]
-        cases hb1 : b1 with
-        | false => exact ⟨.Ended .Full, back (some { used with link := l2 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hbf hb1⟩
+        obtain ⟨hlT, hlF⟩ := hlater rfl
+        cases b with
         | true =>
-          obtain ⟨q1, hq1, hinv1⟩ := hbt hb1
-          exact ⟨.Waits, back (some { used with link := l2 }), q1, by simp only [↓reduceIte, hq1, Std.bind_ok], hinv1⟩
+          obtain ⟨b1, hres, hbf, hbt⟩ := hlT rfl
+          simp only [↓reduceIte, hres, Std.bind_ok]
+          cases hb1 : b1 with
+          | false => exact ⟨.Ended .Full, back (some { used with link := l1 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hbf hb1⟩
+          | true =>
+            obtain ⟨q1, hq1, hinv1⟩ := hbt hb1
+            exact ⟨.Waits, back (some { used with link := l1 }), q1, by simp only [↓reduceIte, hq1, Std.bind_ok], hinv1⟩
+        | false =>
+          obtain ⟨hpre, l2, b1, hwant, hres, hbf, hbt⟩ := hlF rfl
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          cases allowFresh with
+          | true =>
+            simp only [↓reduceIte, hwant, hres, Std.bind_ok]
+            cases hb1 : b1 with
+            | false => exact ⟨.Ended .Full, back (some { used with link := l2 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hbf hb1⟩
+            | true =>
+              obtain ⟨q1, hq1, hinv1⟩ := hbt hb1
+              exact ⟨.Waits, back (some { used with link := l2 }), q1, by simp only [↓reduceIte, hq1, Std.bind_ok], hinv1⟩
+          | false =>
+            by_cases hsent0 : sent = 0#usize
+            · obtain ⟨b0, hres0, hb0f⟩ := hpre rfl
+              simp only [Bool.false_eq_true, ↓reduceIte, ite_eq_left hsent0, hres0, Std.bind_ok]
+              cases hb0 : b0 with
+              | false => exact ⟨.Ask, back (some { used with link := l1 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hb0f hb0⟩
+              | true =>
+                simp only [↓reduceIte, hwant, hres, Std.bind_ok]
+                cases hb1 : b1 with
+                | false => exact ⟨.Ended .Full, back (some { used with link := l2 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hbf hb1⟩
+                | true =>
+                  obtain ⟨q1, hq1, hinv1⟩ := hbt hb1
+                  exact ⟨.Waits, back (some { used with link := l2 }), q1, by simp only [↓reduceIte, hq1, Std.bind_ok], hinv1⟩
+            · simp only [Bool.false_eq_true, ↓reduceIte, ite_eq_right hsent0, hwant, hres, Std.bind_ok]
+              cases hb1 : b1 with
+              | false => exact ⟨.Ended .Full, back (some { used with link := l2 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hbf hb1⟩
+              | true =>
+                obtain ⟨q1, hq1, hinv1⟩ := hbt hb1
+                exact ⟨.Waits, back (some { used with link := l2 }), q1, by simp only [↓reduceIte, hq1, Std.bind_ok], hinv1⟩
       | Never err =>
         try dsimp only
-        obtain ⟨b1, hrf, hbf, hbt⟩ := hnever err rfl
-        rw [hrf, Std.bind_ok]
-        cases hb1 : b1 with
-        | false => exact ⟨.Ended .NoAnswer, back (some { used with link := l1 }), q, by simp only [Bool.false_eq_true, ↓reduceIte], hbf hb1⟩
+        obtain ⟨hinvNo, hrf_fn⟩ := hnever err rfl
+        cases b with
         | true =>
-          exact ⟨.Waits, back (some { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 }), q,
-            by simp only [↓reduceIte], hbt hb1⟩
+          exact ⟨.Ended .NoAnswer, back (some { used with link := l1 }), q,
+            by simp only [↓reduceIte], hinvNo⟩
+        | false =>
+          obtain ⟨i4, hi4, -⟩ := CoreClock.micros_to_ms_spec sl0.time.micros
+          simp only [Bool.false_eq_true, ↓reduceIte, StackTime.total_micros_eq, hi4, Std.bind_ok]
+          by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
+          · rw [ite_eq_left hlt]
+            obtain ⟨b1, hrf, hbt⟩ := hrf_fn rfl
+            rw [hrf, Std.bind_ok]
+            cases hb1 : b1 with
+            | false =>
+              exact ⟨.Ended .NoAnswer, back (some { used with link := l1 }), q,
+                by simp only [Bool.false_eq_true, ↓reduceIte], hinvNo⟩
+            | true =>
+              exact ⟨.Waits, back (some { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 }), q,
+                by simp only [↓reduceIte], hbt hb1⟩
+          · rw [ite_eq_right hlt]
+            exact ⟨.Ended .NoAnswer, back (some { used with link := l1 }), q, rfl, hinvNo⟩
 
 theorem send_from_ok {Inv : router.Router Ports Routes Slots R → Prop}
-    (self : router.Router Ports Routes Slots R) («at» : Usize) (held : memory.Held) (hinv : Inv self)
+    (self : router.Router Ports Routes Slots R) («at» : Usize) (held : memory.Held) (allowFresh : Bool) (hinv : Inv self)
     (hnow : ∃ ms, table.Table.now_ms portRoom routeRoom self.table = ok ms)
     (hloop : ∀ ms port addr, held.hop = .Port port addr →
       ∃ res t' q', router.Router.send_from_loop portRoom routeRoom slotRoom dev
-        self.table self.queue «at» held.is_asked self.table.now ms port addr held.sent = ok (res, t', q') ∧
+        self.table self.queue «at» held.is_asked allowFresh self.table.now ms port addr held.sent = ok (res, t', q') ∧
       Inv { self with table := t', queue := q' }) :
-    ∃ res after, router.Router.send_from portRoom routeRoom slotRoom rule dev self «at» held =
+    ∃ res after, router.Router.send_from portRoom routeRoom slotRoom rule dev self «at» held allowFresh =
       ok (res, after) ∧ Inv after := by
   unfold router.Router.send_from
   obtain ⟨ms, hms⟩ := hnow

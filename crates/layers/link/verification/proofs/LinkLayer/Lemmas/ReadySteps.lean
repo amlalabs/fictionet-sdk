@@ -40,25 +40,29 @@ theorem destination_for_send_ready {a b : lm.State} {hop : fictionet_core.addres
   | kept => exact ready
   | remembered _ _ remember => exact remember_ready ready remember
 
-theorem resolve4_ready {a b : lm.State} {now : U64} {address : U32} (ready : LinkReady a)
-    (run : Link.resolve4 lm.mem a now address = ok b) : LinkReady b := by
-  cases (resolve4_effect lm.mem _ _ _ _).mp run with
-  | group | failed | unaddressed | held => exact ready
-  | full _ _ _ _ _ _ _ _ _ ask => exact (ask_at_step_kept ask).ready ready.unread
-  | taken _ _ _ _ _ _ tail =>
-    cases tail with
-    | noCredit => exact ready.unread
-    | write _ _ _ _ forget asMut write _ ask =>
-      obtain rfl := Library.ok_inj ((forget_neighbour_hint_eq _ _ _).symm.trans forget)
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
-      exact (ask_at_step_kept ask).ready (ready.table (row_written_places write _))
-
 theorem fail_due_arp_ready {a b : lm.State} {now : U64} (ready : LinkReady a)
     (run : Link.fail_due_arp lm.mem a now = ok b) : LinkReady b :=
   fail_due_arp_preserves (P := LinkReady)
     (fun {_ _ _ _ _ places} old queued =>
       (queue_up_step_kept queued fun _ => up_capacity_places places).ready old)
     (fun old _ _ write => old.table (row_written_places write _)) ready run
+
+theorem resolve4_ready {a b : lm.State} {now : U64} {address : U32} (ready : LinkReady a)
+    (run : Link.resolve4 lm.mem a now address = ok b) : LinkReady b := by
+  have hdue : ∀ {s1}, Resolve4Due lm.mem a now s1 → LinkReady s1 := fun due =>
+    due.preserves lm.mem ready (fun r => fail_due_arp_ready ready r)
+  cases (resolve4_effect lm.mem _ _ _ _).mp run with
+  | group => exact ready
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due => exact (ask_at_step_kept ask).ready (hdue due).unread
+  | taken _ _ _ _ _ _ tail due =>
+    have ready1 := hdue due
+    cases tail with
+    | noCredit => exact ready1.unread
+    | write _ _ _ _ forget asMut write _ ask =>
+      obtain rfl := Library.ok_inj ((forget_neighbour_hint_eq _ _ _).symm.trans forget)
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
+      exact (ask_at_step_kept ask).ready (ready1.table (row_written_places write _))
 
 theorem request_header_ready {a b : lm.State}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} (ready : LinkReady a)

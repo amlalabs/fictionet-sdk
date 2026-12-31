@@ -267,11 +267,13 @@ theorem go_ok {Inv : router.Router Ports Routes Slots R → Prop}
       Inv { self with queue := back { s with held } })
     (henter : ∀ s1, Inv s1 → ∃ s2, router.Router.enter portRoom routeRoom slotRoom rule dev s1 = ok s2 ∧ Inv s2)
     (hturn : ∀ s1 port, Inv s1 → ∃ t, router.Router.turn portRoom routeRoom slotRoom rule dev s1 port atOnce = ok t)
-    (hsendFrom : ∀ (s1 : router.Router Ports Routes Slots R), Inv s1 →
-      ∃ res s2, router.Router.send_from portRoom routeRoom slotRoom rule dev s1 s1.queue.at_hand held = ok (res, s2) ∧ Inv s2)
+    (hsendFrom : ∀ (allowFresh : Bool) (s1 : router.Router Ports Routes Slots R), Inv s1 →
+      ∃ res s2, router.Router.send_from portRoom routeRoom slotRoom rule dev s1 s1.queue.at_hand held allowFresh = ok (res, s2) ∧ Inv s2)
     (hhand : ∀ (s1 : router.Router Ports Routes Slots R), Inv s1 → ∃ sl, queue.Queue.impl.at_hand slotRoom s1.queue = ok sl)
     (hcount : ∀ (s1 : router.Router Ports Routes Slots R) orig e, Inv s1 →
       ∃ t, table.Table.count portRoom routeRoom s1.table orig e = ok t ∧ Inv { s1 with table := t })
+    (hsendWaitFor : ∀ s1 port asked, Inv s1 →
+      ∃ b s2, router.Router.send_waiting_for portRoom routeRoom slotRoom rule dev s1 port asked = ok (b, s2) ∧ Inv s2)
     (hsendWait : ∀ s1 port, Inv s1 →
       ∃ s2, router.Router.send_waiting portRoom routeRoom slotRoom rule dev s1 port = ok s2 ∧ Inv s2)
     (hmayGo : ∀ s1 port, Inv s1 →
@@ -292,7 +294,7 @@ theorem go_ok {Inv : router.Router Ports Routes Slots R → Prop}
     cases t with
     | Now =>
       try dsimp only
-      obtain ⟨res, s1, hsf, hinv1⟩ := hsendFrom { self with queue := back { s with held } } hinv0
+      obtain ⟨res, s1, hsf, hinv1⟩ := hsendFrom false { self with queue := back { s with held } } hinv0
       simp only [hsf, Std.bind_ok, Std.uncurry_apply_pair]
       cases res with
       | Ended «end» =>
@@ -308,6 +310,32 @@ theorem go_ok {Inv : router.Router Ports Routes Slots R → Prop}
           rw [hs2, Std.bind_ok, ht1, Std.bind_ok]
           exact ⟨{ s1 with table := t1 }, rfl, hinv2⟩
       | Waits => try dsimp only; exact henter s1 hinv1
+      | Ask =>
+        try dsimp only
+        obtain ⟨b, s2, hswf, hinv2⟩ := hsendWaitFor s1 port true hinv1
+        simp only [hswf, Std.bind_ok, Std.uncurry_apply_pair]
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          exact henter s2 hinv2
+        | true =>
+          simp only [↓reduceIte]
+          obtain ⟨res2, s3, hsf2, hinv3⟩ := hsendFrom true s2 hinv2
+          simp only [hsf2, Std.bind_ok, Std.uncurry_apply_pair]
+          cases res2 with
+          | Ended «end» =>
+            try dsimp only
+            cases held.is_made with
+            | true =>
+              simp only [↓reduceIte]
+              exact ⟨s3, rfl, hinv3⟩
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              obtain ⟨s4, hs4⟩ := hhand s3 hinv3
+              obtain ⟨t1, ht1, hinv4⟩ := hcount s3 s4.origin «end» hinv3
+              rw [hs4, Std.bind_ok, ht1, Std.bind_ok]
+              exact ⟨{ s3 with table := t1 }, rfl, hinv4⟩
+          | Waits | Ask | Blocked => try dsimp only; exact henter s3 hinv3
       | Blocked => try dsimp only; exact henter s1 hinv1
     | AfterOthers =>
       try dsimp only

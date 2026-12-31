@@ -197,7 +197,7 @@ theorem places_want_extra_inv {s s' : PLink} {now : U64}
     cases hnh : request.next_hop with
     | V4 _ =>
       rw [hnh] at h; dsimp only at h
-      simp only [lift, Std.bind_ok] at h; exact places_resolve4_extra_inv hx1 h
+      simp only [lift, Std.bind_ok] at h; exact places_resolve4_extra_inv hi1 hx1 h
     | V6 _ =>
       rw [hnh] at h; dsimp only at h
       simp only [lift, Std.bind_ok] at h; exact places_resolve6_extra_inv hi1 hx1 hmed1 h

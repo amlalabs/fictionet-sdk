@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Effect.WhenReadyAt
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.DrawFrom
 import LinkLayer.Effect.DeferredBefore

@@ -1,4 +1,6 @@
 import RouterProofs.Top.BridgePollInvSteps
+import CoreProofs.Clock
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # `PollInv` totality for `send_from`, `send_waiting`, and `go`
 
@@ -48,28 +50,32 @@ variable {D R Ports Routes Slots : Type} {MTU : Usize}
 theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
     (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom slotsIn)
     (hWork : Working driver) (hPlaces : PollPlacesContract)
-    {s : router.Router Ports Routes Slots R} (at_ : Usize) (held : memory.Held)
+    {s : router.Router Ports Routes Slots R} (at_ : Usize) (held : memory.Held) (allowFresh : Bool)
     (hs : PollInv portsIn slotsIn slots numPorts routes s)
     (hat_lt : at_.val < (slotsIn s.queue.slots).length)
     (hat_len : ((slotsIn s.queue.slots)[at_.val]'hat_lt).len.val ≤ MTU.val)
     (hat_valid : WaitingSlotValid { (slotsIn s.queue.slots)[at_.val]'hat_lt with held }) :
     ∃ res after,
-      router.Router.send_from portRoom routeRoom slotRoom rule (recording driver) s at_ held = ok (res, after) ∧
+      router.Router.send_from portRoom routeRoom slotRoom rule (recording driver) s at_ held allowFresh = ok (res, after) ∧
       PollInv portsIn slotsIn slots numPorts routes after ∧
       after.is_lent = s.is_lent ∧
-      (∀ place, ValidPlace slotsIn s place → ValidPlace slotsIn after place) := by
+      (∀ place, ValidPlace slotsIn s place → ValidPlace slotsIn after place) ∧
+      after.queue.at_hand = s.queue.at_hand ∧
+      (∀ j, j ≠ at_.val → (slotsIn after.queue.slots)[j]? = (slotsIn s.queue.slots)[j]?) := by
   have hWr := Recording.working_recording hWork
   obtain ⟨ms, hms, hmsVal⟩ := Table.now_ms_spec portRoom routeRoom s.table
   let InvTQ (t : table.Table Ports Routes) (q : queue.Queue Slots) : Prop :=
     PollInv portsIn slotsIn slots numPorts routes { s with table := t, queue := q } ∧
     t.now = s.table.now ∧
     (∀ place, ValidPlace slotsIn s place → ValidPlace slotsIn { s with table := t, queue := q } place) ∧
+    q.at_hand = s.queue.at_hand ∧
+    (∀ j, j ≠ at_.val → (slotsIn q.slots)[j]? = (slotsIn s.queue.slots)[j]?) ∧
     ∃ hlt : at_.val < (slotsIn q.slots).length,
       ((slotsIn q.slots)[at_.val]'hlt).len.val ≤ MTU.val ∧
       ((slotsIn q.slots)[at_.val]'hlt).len = ((slotsIn s.queue.slots)[at_.val]'hat_lt).len ∧
       ((slotsIn q.slots)[at_.val]'hlt).octets = ((slotsIn s.queue.slots)[at_.val]'hat_lt).octets
   have hbaseInv : InvTQ s.table s.queue :=
-    ⟨hs, rfl, fun _ h => h, hat_lt, hat_len, rfl, rfl⟩
+    ⟨hs, rfl, fun _ h => h, rfl, fun _ _ => rfl, hat_lt, hat_len, rfl, rfl⟩
   have hsent_valid : ∀ (t : table.Table Ports Routes) (q : queue.Queue Slots) (sent : Usize)
       (port : Usize) (nh : fictionet_core.addresses.Address),
       held.hop = .Port port nh →
@@ -78,7 +84,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
        (sl0.octets.val[0]!.val / 16 = 4 → (sl0.octets.val[0]!.val % 16) * 4 + sent.val ≤ sl0.len.val) ∧
        (sl0.octets.val[0]!.val / 16 ≠ 4 → sent.val = 0)) →
       ∃ res t' q', router.Router.send_from_loop portRoom routeRoom slotRoom (recording driver)
-        t q at_ held.is_asked s.table.now ms port nh sent = ok (res, t', q') ∧ InvTQ t' q' := by
+        t q at_ held.is_asked allowFresh s.table.now ms port nh sent = ok (res, t', q') ∧ InvTQ t' q' := by
     intro t0 q0 sent0 port nh hhop hinv0 hsent0
     let InvSent (t : table.Table Ports Routes) (q : queue.Queue Slots) (sent : Usize) : Prop :=
       InvTQ t q ∧
@@ -89,11 +95,11 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
         ((slotsIn s.queue.slots)[at_.val]'hat_lt).len.val - sent.val = k →
         InvSent t q sent →
         ∃ res t' q', router.Router.send_from_loop portRoom routeRoom slotRoom (recording driver)
-          t q at_ held.is_asked s.table.now ms port nh sent = ok (res, t', q') ∧ InvTQ t' q' := by
+          t q at_ held.is_asked allowFresh s.table.now ms port nh sent = ok (res, t', q') ∧ InvTQ t' q' := by
       intro k
       induction k using Nat.strong_induction_on with
       | _ k ih =>
-        intro t q sent hk ⟨⟨hsTQ, htnow, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩, hv4s, hnon4s⟩
+        intro t q sent hk ⟨⟨hsTQ, htnow, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩, hv4s, hnon4s⟩
         subst hk
         rw [router.Router.send_from_loop.eq_def]
         have hsl_ok := Queue.slot_spec hSlots q at_ hltq
@@ -110,7 +116,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
               Table.port_mut_frame hPorts routeRoom t port (fun sl' => poll_at_mut_frame_ok sl' port)
             obtain ⟨_, hbeq⟩ := Library.ok_pair_inj (hpm.symm.trans hpm2)
             rw [hbeq]; exact htnow
-          exact ⟨.Ended .NoAnswer, back none, q, rfl, hnone rfl, hnowBack, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+          exact ⟨.Ended .NoAnswer, back none, q, rfl, hnone rfl, hnowBack, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
         | some used =>
           obtain ⟨hmtuU, hlinkU, hextraU, hnowU, hlimU, hupd⟩ := hsome used rfl
           have hnowBack : ∀ u', (back (some u')).now = s.table.now := by
@@ -189,7 +195,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
                 rw [hlnow2] at h1; omega
               let u1 := { used with device := d', link := l2, wake := core.num.U64.saturating_add ms 1#u64, is_blocked := true }
               exact ⟨.Blocked, back (some u1), q, by simp only [hdef, Std.bind_ok, u1],
-                hupd u1 hmtuU hlinv3 hextra3 hlnow3 hlimU, hnowBack u1, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+                hupd u1 hmtuU hlinv3 hextra3 hlnow3 hlimU, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
             cases o1 with
             | none => exact hdef_step (tback none)
             | some out =>
@@ -244,7 +250,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
                 cases hm : piece.more with
                 | false =>
                   exact ⟨.Ended .Forwarded, back (some u1), q, by simp only [Bool.false_eq_true, ↓reduceIte, u1],
-                    hsNext, hnowBack u1, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+                    hsNext, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
                 | true =>
                   have hv4 := hpPost.v4_more hm
                   have hv4_0 : ((slotsIn s.queue.slots)[at_.val]'hat_lt).octets.val[0]!.val / 16 = 4 := hb0eq ▸ hv4
@@ -331,7 +337,9 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
                       ports_len := hsNext.ports_len
                       routes_eq := hsNext.routes_eq }
                   have hinv1 : InvSent (back (some u1)) q1 sent1 :=
-                    ⟨⟨hsNext1, hnowBack u1, hvp1, hltq1, by rw [hget_at1]; exact hlenq,
+                    ⟨⟨hsNext1, hnowBack u1, hvp1, by rw [hq1_eq, hah1S]; exact hahKeep,
+                      fun j hne => by rw [hq1_eq, hslots1S, List.getElem?_set_ne hne.symm]; exact hothKeep j hne,
+                      hltq1, by rw [hget_at1]; exact hlenq,
                       by rw [hget_at1]; exact hlenEq, by rw [hget_at1]; exact hoctsEq⟩,
                       fun _ => by
                         have hstart := hpPost.start_eq
@@ -347,130 +355,227 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
                   exact ⟨res, t', q', by simp only [↓reduceIte, hsent1, hhs1, Std.bind_ok]; exact hih, hinv'⟩
               · rw [ite_eq_right hge]; exact hdef_step (tback (some out))
           | Later =>
-            obtain ⟨l2, hl2, hlinv3, hextra3, hlnow3⟩ : ∃ l2,
-                (if held.is_asked then ok l1 else
-                  fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-                    placesMem l1 ms { next_hop := nh, bytes := UScalar.cast .U32 i1, tos := 0#u8 }) = ok l2 ∧
-                  PlacesLinkInv l2 ∧ ExtraSettleInv l2 ∧
-                  l2.now.val ≤ t.now.micros.val.toNat / 1000 := by
-              cases _hia : held.is_asked with
-              | true => exact ⟨l1, by simp only [↓reduceIte], hlinv2, hextra2, by rw [hlnow2]; exact hlnow1⟩
+            have htail : ∀ (l2 : Effect.Interface.PlacesLink), PlacesLinkInv l2 → ExtraSettleInv l2 →
+                l2.now.val ≤ t.now.micros.val.toNat / 1000 →
+                ∃ res t' q',
+                  (do
+                    let b1 ← fictionet_layer_link.Link.resolving placesMem l2 nh
+                    if b1 then
+                      let q1 ← queue.Queue.is_asked slotRoom q at_
+                      let t1 := back (some { used with link := l2 })
+                      ok (router.Sent.Waits, t1, q1)
+                    else
+                      let t1 := back (some { used with link := l2 })
+                      ok (router.Sent.Ended table.End.Full, t1, q)) = ok (res, t', q') ∧ InvTQ t' q' := by
+              intro l2 hlinv3 hextra3 hlnow3
+              obtain ⟨b1, hres⟩ := hPlaces.resolving_ok l2 nh hlinv3
+              let u1 := { used with link := l2 }
+              have hsNext := hupd u1 hmtuU hlinv3 hextra3 hlnow3 hlimU
+              cases b1 with
               | false =>
+                exact ⟨.Ended .Full, back (some u1), q, by simp only [hres, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, u1],
+                  hsNext, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+              | true =>
+                obtain ⟨wQ, fQ, hvQ, hfitQ⟩ := hsNext.reach.base.queue_valid
+                obtain ⟨q1, hia1, hlen1Q, hv1Q⟩ := Queue.valid_is_asked hSlots q s.read_by_net hvQ at_ hltq
+                obtain ⟨q1S, hia1S, hslots1S, _, _, _, hah1S⟩ := Queue.is_asked_spec hSlots q at_ hltq
+                have hq1_eq : q1 = q1S := Library.ok_inj (hia1.symm.trans hia1S)
+                have hltq1 : at_.val < (slotsIn q1.slots).length := by omega
+                have hget_at1 : (slotsIn q1.slots)[at_.val]'hltq1 = { sl with held := { sl.held with is_asked := true } } := by
+                  simp only [hq1_eq, hslots1S]; exact List.getElem_set_self (by rw [List.length_set]; exact hltq)
+                have hfit1Q : LiveSlotsFit slotsIn q1 s.is_lent s.read_by_net wQ :=
+                  RouterInv.liveSlotsFit_set_same_len (q' := q1) (v := { sl with held := { sl.held with is_asked := true } })
+                    hltq hfitQ (by rw [hq1_eq]; exact hslots1S) (by rw [hq1_eq]; exact hah1S) rfl (fun _ h => h)
+                have hwval1Q : ∀ w2 f2, Queue.Valid slotsIn q1 s.read_by_net w2 f2 →
+                    ∀ i ∈ w2, ∀ (hi : i < (slotsIn q1.slots).length), WaitingSlotValid ((slotsIn q1.slots)[i]'hi) := by
+                  intro w2 f2 hv2 i hi hlti
+                  have hw2eq : w2 = wQ := poll_chain_det hv2.wait_chain hv1Q.wait_chain
+                  subst w2
+                  have horig := hsNext.reach.waiting_valid wQ fQ hvQ i hi (by dsimp only; omega)
+                  by_cases heq : at_.val = i
+                  · subst i; rw [hget_at1]
+                    exact
+                      { len_pos := horig.len_pos
+                        len_le_max := horig.len_le_max
+                        v4_valid := horig.v4_valid
+                        v4_hop_v4 := horig.v4_hop_v4
+                        non4_sent := horig.non4_sent }
+                  · have hget : (slotsIn q1.slots)[i]'hlti = (slotsIn q.slots)[i]'(by omega) := by
+                      simp only [hq1_eq, hslots1S]
+                      exact List.getElem_set_ne heq (by rw [List.length_set]; omega)
+                    rw [hget]; exact horig
+                have hvp1 : ∀ place, ValidPlace slotsIn s place →
+                    ValidPlace slotsIn { s with table := back (some u1), queue := q1 } place := by
+                  intro place hvp
+                  obtain ⟨wP, fP, wP', hvP, hpinP⟩ := hvpKeep place hvp
+                  have hsameW : wP = wQ := poll_chain_det hvP.wait_chain hvQ.wait_chain
+                  subst wP
+                  refine ⟨wQ, fQ, wP', hv1Q, ?_⟩
+                  cases hpinP with
+                  | head hbef =>
+                    dsimp only at hbef
+                    exact Queue.PlaceIn.head (by dsimp only; omega)
+                  | after hbef hlink =>
+                    dsimp only at hbef hlink
+                    refine Queue.PlaceIn.after (by dsimp only; omega) ?_
+                    by_cases heq : at_.val = place.before.val
+                    · have hget : (slotsIn q1.slots)[place.before.val]'(by omega) =
+                          { sl with held := { sl.held with is_asked := true } } := by
+                        simpa only [heq] using hget_at1
+                      rw [hget]; dsimp only
+                      simp only [sl, heq]; exact hlink
+                    · have hget : (slotsIn q1.slots)[place.before.val]'(by omega) = (slotsIn q.slots)[place.before.val]'hbef := by
+                        simp only [hq1_eq, hslots1S]
+                        exact List.getElem_set_ne heq (by rw [List.length_set]; exact hbef)
+                      rw [hget]; exact hlink
+                exact ⟨.Waits, back (some u1), q1, by simp only [hres, Std.bind_ok, ↓reduceIte, hia1, u1],
+                  { reach :=
+                    { base :=
+                      { slots_len := hlen1Q.trans hsNext.reach.base.slots_len
+                        ports_inv := hsNext.reach.base.ports_inv
+                        queue_valid := ⟨wQ, fQ, hv1Q, hfit1Q⟩ }
+                      waiting_valid := hwval1Q
+                      link_now_le := hsNext.reach.link_now_le
+                      host_limit_le := hsNext.reach.host_limit_le
+                      port_limit_le := hsNext.reach.port_limit_le
+                      extra_link := hsNext.reach.extra_link }
+                    ports_len := hsNext.ports_len
+                    routes_eq := hsNext.routes_eq },
+                  hnowBack u1, hvp1, by rw [hq1_eq, hah1S]; exact hahKeep,
+                  fun j hne => by rw [hq1_eq, hslots1S, List.getElem?_set_ne hne.symm]; exact hothKeep j hne,
+                  hltq1, by rw [hget_at1]; exact hlenq,
+                  by rw [hget_at1]; exact hlenEq, by rw [hget_at1]; exact hoctsEq⟩
+            cases held.is_asked with
+            | true =>
+              simp only [↓reduceIte]
+              exact htail l1 hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1)
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              cases allowFresh with
+              | true =>
+                simp only [↓reduceIte]
                 obtain ⟨l2, hw, hli, hex, hln⟩ := hPlaces.want_ok l1 ms frame hlinv2 hextra2
                 dsimp only [frame] at hw
-                exact ⟨l2, by simp only [Bool.false_eq_true, ↓reduceIte, hw], hli, hex, by rw [hlnow2] at hln; omega⟩
-            obtain ⟨b1, hres⟩ := hPlaces.resolving_ok l2 nh hlinv3
-            let u1 := { used with link := l2 }
-            have hsNext := hupd u1 hmtuU hlinv3 hextra3 hlnow3 hlimU
-            simp only [hl2, hres, Std.bind_ok]
-            cases b1 with
-            | false =>
-              exact ⟨.Ended .Full, back (some u1), q, by simp only [Bool.false_eq_true, ↓reduceIte, u1],
-                hsNext, hnowBack u1, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩
-            | true =>
-              obtain ⟨wQ, fQ, hvQ, hfitQ⟩ := hsNext.reach.base.queue_valid
-              obtain ⟨q1, hia1, hlen1Q, hv1Q⟩ := Queue.valid_is_asked hSlots q s.read_by_net hvQ at_ hltq
-              obtain ⟨q1S, hia1S, hslots1S, _, _, _, hah1S⟩ := Queue.is_asked_spec hSlots q at_ hltq
-              have hq1_eq : q1 = q1S := Library.ok_inj (hia1.symm.trans hia1S)
-              have hltq1 : at_.val < (slotsIn q1.slots).length := by omega
-              have hget_at1 : (slotsIn q1.slots)[at_.val]'hltq1 = { sl with held := { sl.held with is_asked := true } } := by
-                simp only [hq1_eq, hslots1S]; exact List.getElem_set_self (by rw [List.length_set]; exact hltq)
-              have hfit1Q : LiveSlotsFit slotsIn q1 s.is_lent s.read_by_net wQ :=
-                RouterInv.liveSlotsFit_set_same_len (q' := q1) (v := { sl with held := { sl.held with is_asked := true } })
-                  hltq hfitQ (by rw [hq1_eq]; exact hslots1S) (by rw [hq1_eq]; exact hah1S) rfl (fun _ h => h)
-              have hwval1Q : ∀ w2 f2, Queue.Valid slotsIn q1 s.read_by_net w2 f2 →
-                  ∀ i ∈ w2, ∀ (hi : i < (slotsIn q1.slots).length), WaitingSlotValid ((slotsIn q1.slots)[i]'hi) := by
-                intro w2 f2 hv2 i hi hlti
-                have hw2eq : w2 = wQ := poll_chain_det hv2.wait_chain hv1Q.wait_chain
-                subst w2
-                have horig := hsNext.reach.waiting_valid wQ fQ hvQ i hi (by dsimp only; omega)
-                by_cases heq : at_.val = i
-                · subst i; rw [hget_at1]
-                  exact
-                    { len_pos := horig.len_pos
-                      len_le_max := horig.len_le_max
-                      v4_valid := horig.v4_valid
-                      v4_hop_v4 := horig.v4_hop_v4
-                      non4_sent := horig.non4_sent }
-                · have hget : (slotsIn q1.slots)[i]'hlti = (slotsIn q.slots)[i]'(by omega) := by
-                    simp only [hq1_eq, hslots1S]
-                    exact List.getElem_set_ne heq (by rw [List.length_set]; omega)
-                  rw [hget]; exact horig
-              have hvp1 : ∀ place, ValidPlace slotsIn s place →
-                  ValidPlace slotsIn { s with table := back (some u1), queue := q1 } place := by
-                intro place hvp
-                obtain ⟨wP, fP, wP', hvP, hpinP⟩ := hvpKeep place hvp
-                have hsameW : wP = wQ := poll_chain_det hvP.wait_chain hvQ.wait_chain
-                subst wP
-                refine ⟨wQ, fQ, wP', hv1Q, ?_⟩
-                cases hpinP with
-                | head hbef =>
-                  dsimp only at hbef
-                  exact Queue.PlaceIn.head (by dsimp only; omega)
-                | after hbef hlink =>
-                  dsimp only at hbef hlink
-                  refine Queue.PlaceIn.after (by dsimp only; omega) ?_
-                  by_cases heq : at_.val = place.before.val
-                  · have hget : (slotsIn q1.slots)[place.before.val]'(by omega) =
-                        { sl with held := { sl.held with is_asked := true } } := by
-                      simpa only [heq] using hget_at1
-                    rw [hget]; dsimp only
-                    simp only [sl, heq]; exact hlink
-                  · have hget : (slotsIn q1.slots)[place.before.val]'(by omega) = (slotsIn q.slots)[place.before.val]'hbef := by
-                      simp only [hq1_eq, hslots1S]
-                      exact List.getElem_set_ne heq (by rw [List.length_set]; exact hbef)
-                    rw [hget]; exact hlink
-              exact ⟨.Waits, back (some u1), q1, by simp only [↓reduceIte, hia1, Std.bind_ok, u1],
-                { reach :=
-                  { base :=
-                    { slots_len := hlen1Q.trans hsNext.reach.base.slots_len
-                      ports_inv := hsNext.reach.base.ports_inv
-                      queue_valid := ⟨wQ, fQ, hv1Q, hfit1Q⟩ }
-                    waiting_valid := hwval1Q
-                    link_now_le := hsNext.reach.link_now_le
-                    host_limit_le := hsNext.reach.host_limit_le
-                    port_limit_le := hsNext.reach.port_limit_le
-                    extra_link := hsNext.reach.extra_link }
-                  ports_len := hsNext.ports_len
-                  routes_eq := hsNext.routes_eq },
-                hnowBack u1, hvp1, hltq1, by rw [hget_at1]; exact hlenq,
-                by rw [hget_at1]; exact hlenEq, by rw [hget_at1]; exact hoctsEq⟩
+                obtain ⟨res, t', q', htailEq, hinvT⟩ := htail l2 hli hex (by rw [hlnow2] at hln; omega)
+                exact ⟨res, t', q', by simp only [hw, Std.bind_ok]; exact htailEq, hinvT⟩
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte]
+                by_cases hsent0 : sent = 0#usize
+                · rw [ite_eq_left hsent0]
+                  obtain ⟨b0, hres0⟩ := hPlaces.resolving_ok l1 nh hlinv2
+                  rw [hres0, Std.bind_ok]
+                  cases b0 with
+                  | false =>
+                    let u1 := { used with link := l1 }
+                    exact ⟨.Ask, back (some u1), q, by simp only [Bool.false_eq_true, ↓reduceIte, u1],
+                      hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU,
+                      hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+                  | true =>
+                    simp only [↓reduceIte]
+                    obtain ⟨l2, hw, hli, hex, hln⟩ := hPlaces.want_ok l1 ms frame hlinv2 hextra2
+                    dsimp only [frame] at hw
+                    obtain ⟨res, t', q', htailEq, hinvT⟩ := htail l2 hli hex (by rw [hlnow2] at hln; omega)
+                    exact ⟨res, t', q', by simp only [hw, Std.bind_ok]; exact htailEq, hinvT⟩
+                · rw [ite_eq_right hsent0]
+                  obtain ⟨l2, hw, hli, hex, hln⟩ := hPlaces.want_ok l1 ms frame hlinv2 hextra2
+                  dsimp only [frame] at hw
+                  obtain ⟨res, t', q', htailEq, hinvT⟩ := htail l2 hli hex (by rw [hlnow2] at hln; omega)
+                  exact ⟨res, t', q', by simp only [hw, Std.bind_ok]; exact htailEq, hinvT⟩
           | Never _ =>
-            obtain ⟨b1, hrf⟩ := hPlaces.resolution_failed_ok l1 nh hlinv2
-            simp only [hrf, Std.bind_ok]
-            cases b1 with
-            | false =>
-              let u1 := { used with link := l1 }
-              exact ⟨.Ended .NoAnswer, back (some u1), q, by simp only [Bool.false_eq_true, ↓reduceIte, u1],
-                hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+            cases held.is_asked with
             | true =>
-              let u1 := { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 }
-              exact ⟨.Waits, back (some u1), q, by simp only [↓reduceIte, u1],
-                hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+              let u1 := { used with link := l1 }
+              exact ⟨.Ended .NoAnswer, back (some u1), q, by simp only [↓reduceIte, u1],
+                hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+            | false =>
+              obtain ⟨i4, hi4, -⟩ := CoreClock.micros_to_ms_spec sl.time.micros
+              simp only [Bool.false_eq_true, ↓reduceIte, StackTime.total_micros_eq, hi4, Std.bind_ok]
+              by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
+              · rw [ite_eq_left hlt]
+                obtain ⟨b1, hrf⟩ := hPlaces.resolution_failed_ok l1 nh hlinv2
+                simp only [hrf, Std.bind_ok]
+                cases b1 with
+                | false =>
+                  let u1 := { used with link := l1 }
+                  exact ⟨.Ended .NoAnswer, back (some u1), q, by simp only [Bool.false_eq_true, ↓reduceIte, u1],
+                    hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+                | true =>
+                  let u1 := { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 }
+                  exact ⟨.Waits, back (some u1), q, by simp only [↓reduceIte, u1],
+                    hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
+              · rw [ite_eq_right hlt]
+                let u1 := { used with link := l1 }
+                exact ⟨.Ended .NoAnswer, back (some u1), q, rfl,
+                  hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
     exact hloop_ind _ t0 q0 sent0 rfl ⟨hinv0, hsent0⟩
   unfold router.Router.send_from
   rw [hms, Std.bind_ok]
   cases hhop : held.hop with
-  | Host => exact ⟨.Ended .NoAnswer, s, rfl, hs, rfl, fun _ h => h⟩
+  | Host => exact ⟨.Ended .NoAnswer, s, rfl, hs, rfl, fun _ h => h, rfl, fun _ _ => rfl⟩
   | Port port nh =>
-    obtain ⟨res, t', q', hloop, hs', _, hvp', _⟩ :=
+    obtain ⟨res, t', q', hloop, hs', _, hvp', hah', hoth', _⟩ :=
       hsent_valid s.table s.queue held.sent port nh hhop hbaseInv
         ⟨fun h4 => (hat_valid.v4_valid h4).2, fun hne4 => hat_valid.non4_sent hne4⟩
     exact ⟨res, { s with table := t', queue := q' },
-      by simp only [hloop, Std.bind_ok, Std.uncurry_apply_pair], hs', rfl, hvp'⟩
+      by simp only [hloop, Std.bind_ok, Std.uncurry_apply_pair], hs', rfl, hvp', hah', hoth'⟩
 
-theorem send_waiting_poll_ok {numPorts : Nat} {routes : Routes}
+private theorem drop_for_preserves_at_hand
+    (hSlots : Keeps slotRoom slotsIn)
+    {x x' : router.Router Ports Routes Slots R} {place : queue.Place} {e : table.End}
+    {nxt : Option queue.Place}
+    {w f : List Nat} (hv : Queue.Valid slotsIn x.queue x.read_by_net w f)
+    (hpin : ∃ w', Queue.PlaceIn (slotsIn x.queue.slots) w place w')
+    (hdf : router.Router.drop_for portRoom routeRoom slotRoom rule (recording driver) x place e = ok (nxt, x')) :
+    x'.queue.at_hand = x.queue.at_hand ∧
+    (slotsIn x'.queue.slots)[x.queue.at_hand.val]? = (slotsIn x.queue.slots)[x.queue.at_hand.val]? := by
+  obtain ⟨w', hpi⟩ := hpin
+  have hmem : place.at.val ∈ w := poll_placeIn_at_mem hpi
+  have hat_lt : place.at.val < (slotsIn x.queue.slots).length := Queue.chain_lt hv.wait_chain _ hmem
+  have hne_at : place.at.val ≠ x.queue.at_hand.val := fun heq => hv.at_hand_not_wait (heq ▸ hmem)
+  unfold router.Router.drop_for router.Router.drop_packet at hdf
+  obtain ⟨_, _, h1⟩ := Library.bind_ok_inv hdf
+  obtain ⟨_, _, h2⟩ := Library.bind_ok_inv h1
+  obtain ⟨_, _, h3⟩ := Library.bind_ok_inv h2
+  obtain ⟨_, _, h4⟩ := Library.bind_ok_inv h3
+  obtain ⟨⟨_, q1⟩, hrem, h5⟩ := Library.bind_ok_inv h4
+  simp only [Std.uncurry_apply_pair] at h5
+  obtain ⟨q2, hgb, h6⟩ := Library.bind_ok_inv h5
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj h6)
+  obtain ⟨_, q1', hrem', _, _, hah1, _, hbefLt, hbefGe⟩ := Queue.remove_spec hSlots x.queue place hat_lt
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (hrem.symm.trans hrem'))
+  have hlen1 : (slotsIn q1.slots).length = (slotsIn x.queue.slots).length := by
+    by_cases hb : place.before.val < (slotsIn x.queue.slots).length
+    · rw [(hbefLt hb).2, List.length_set]
+    · rw [(hbefGe (by omega)).2]
+  obtain ⟨q2', hgb', hslots2, _, _, _, hah2⟩ := Queue.give_back_spec hSlots q1 place.at (by omega)
+  obtain rfl := Library.ok_inj (hgb.symm.trans hgb')
+  refine ⟨hah2.trans hah1, ?_⟩
+  rw [hslots2, List.getElem?_set_ne hne_at]
+  cases hpi with
+  | head hge => rw [(hbefGe hge).2]
+  | after hlt _ =>
+    have hne_bef : place.before.val ≠ x.queue.at_hand.val := fun heq =>
+      hv.at_hand_not_wait (by rw [← heq]; simp)
+    rw [(hbefLt hlt).2, List.getElem?_set_ne hne_bef]
+
+theorem send_waiting_for_poll_ok {numPorts : Nat} {routes : Routes}
     (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom slotsIn)
     (hWork : Working driver) (hPlaces : PollPlacesContract)
-    {s : router.Router Ports Routes Slots R} (port : Usize)
+    {s : router.Router Ports Routes Slots R} (port : Usize) (asked : Bool)
     (hs : PollInv portsIn slotsIn slots numPorts routes s) :
-    ∃ after, router.Router.send_waiting portRoom routeRoom slotRoom rule (recording driver) s port = ok after ∧
-      PollInv portsIn slotsIn slots numPorts routes after ∧ after.is_lent = s.is_lent := by
+    ∃ b after,
+      router.Router.send_waiting_for portRoom routeRoom slotRoom rule (recording driver) s port asked = ok (b, after) ∧
+      PollInv portsIn slotsIn slots numPorts routes after ∧ after.is_lent = s.is_lent ∧
+      after.queue.at_hand = s.queue.at_hand ∧
+      (slotsIn after.queue.slots)[s.queue.at_hand.val]? = (slotsIn s.queue.slots)[s.queue.at_hand.val]? := by
   obtain ⟨sl0, _, _, _, hlen0⟩ := Room.all_spec hSlots slots
   let hc := pollQueueStepContract driver portRoom routeRoom slotRoom portsIn slotsIn slots rule
     hPorts hSlots (numPorts := numPorts) (routes := routes) hlen0
   let InvL (x : router.Router Ports Routes Slots R) : Prop :=
-    PollInv portsIn slotsIn slots numPorts routes x ∧ x.is_lent = s.is_lent
+    PollInv portsIn slotsIn slots numPorts routes x ∧ x.is_lent = s.is_lent ∧
+    x.queue.at_hand = s.queue.at_hand ∧
+    (slotsIn x.queue.slots)[s.queue.at_hand.val]? = (slotsIn s.queue.slots)[s.queue.at_hand.val]?
+  have hinv0 : InvL s := ⟨hs, rfl, rfl, rfl⟩
   have hcL : Effect.Router.QueueStepContract portRoom routeRoom slotRoom rule (recording driver)
       InvL (ValidPlace slotsIn) (Slice.len sl0) :=
     { len := fun x hx => hc.len x hx.1
@@ -489,35 +594,24 @@ theorem send_waiting_poll_ok {numPorts : Nat} {routes : Routes}
           simp only [Std.uncurry_apply_pair] at h5
           obtain ⟨_, _, h6⟩ := Library.bind_ok_inv h5
           obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj h6); rfl
-        exact ⟨nxt, x', hdf, ⟨hx', hl.trans hx.2⟩, hvn⟩ }
-  obtain ⟨o, back, hpm, hnone, hsome⟩ :=
-    pollInv_port_mut_update portRoom routeRoom portsIn slotsIn slots hPorts port hs
-  have ht : ∃ t,
-      (match o with
-        | none => ok (back none)
-        | some used => ok (back (some { used with wake := core.num.U64.MAX, is_blocked := false }))) = ok t ∧
-      InvL { s with table := t } := by
-    cases o with
-    | none => exact ⟨back none, rfl, hnone rfl, rfl⟩
-    | some used =>
-      obtain ⟨hm, hl, hex, hn, hli, hupd⟩ := hsome used rfl
-      exact ⟨back (some { used with wake := core.num.U64.MAX, is_blocked := false }), rfl,
-        hupd { used with wake := core.num.U64.MAX, is_blocked := false } hm hl hex hn hli, rfl⟩
-  obtain ⟨t, htEq, hinv1⟩ := ht
-  obtain ⟨first, hfirst, hfv⟩ := hcL.first { s with table := t } hinv1
-  dsimp only at hfirst
+        obtain ⟨w, f, w', hvQ, hpi⟩ := hv
+        obtain ⟨hah', hget'⟩ := drop_for_preserves_at_hand driver portRoom routeRoom slotRoom slotsIn rule
+          hSlots hvQ ⟨w', hpi⟩ hdf
+        exact ⟨nxt, x', hdf, ⟨hx', hl.trans hx.2.1, hah'.trans hx.2.2.1,
+          (hx.2.2.1 ▸ hget').trans hx.2.2.2⟩, hvn⟩ }
+  obtain ⟨first, hfirst, hfv⟩ := hcL.first s hinv0
   have hloop : ∀ (k : Nat) (next : Option queue.Place) (x : router.Router Ports Routes Slots R) (steps : Usize),
       (Slice.len sl0).val - steps.val = k → InvL x → (∀ p, next = some p → ValidPlace slotsIn x p) →
-      ∃ after, router.Router.send_waiting_loop portRoom routeRoom slotRoom rule (recording driver)
-        next x port steps = ok after ∧ InvL after := by
+      ∃ b after, router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule (recording driver)
+        next x port asked steps = ok (b, after) ∧ InvL after := by
     intro k
     induction k using Nat.strong_induction_on with
     | _ k ih =>
       intro next x steps hk hx hnext
       subst hk
-      rw [router.Router.send_waiting_loop.eq_def]
+      rw [router.Router.send_waiting_for_loop.eq_def]
       cases next with
-      | none => exact ⟨x, rfl, hx⟩
+      | none => exact ⟨true, x, rfl, hx⟩
       | some place =>
         dsimp only
         rw [hcL.len x hx, Std.bind_ok]
@@ -530,49 +624,94 @@ theorem send_waiting_poll_ok {numPorts : Nat} {routes : Routes}
           obtain ⟨w, f, _, hv, hpin⟩ := hnext place rfl
           have hmem := poll_placeIn_at_mem hpin
           have hat_lt := Queue.chain_lt hv.wait_chain _ hmem
+          have hne_ah : x.queue.at_hand.val ≠ place.at.val := fun heq => hv.at_hand_not_wait (heq ▸ hmem)
           have hsl := Queue.slot_spec hSlots x.queue place.at hat_lt
           set slx := (slotsIn x.queue.slots)[place.at.val]'hat_lt
-          obtain ⟨b, hb⟩ : ∃ b, router.leaves_by slx.held.hop port = ok b := ⟨_, Effect.Router.leaves_by_ok _ _⟩
-          rw [hsteps1, Std.bind_ok, hsl, Std.bind_ok, hb, Std.bind_ok]
-          cases b with
-          | false =>
+          rw [hsteps1, Std.bind_ok, hsl, Std.bind_ok]
+          by_cases hneq : (slx.held.is_asked != asked) = true
+          · rw [ite_eq_left hneq]
             obtain ⟨next1, hafter, hnext1⟩ := hcL.after x place hx hvp
-            obtain ⟨after, hih, hafterInv⟩ :=
+            obtain ⟨resB, after, hih, hafterInv⟩ :=
               ih ((Slice.len sl0).val - steps1.val) hdec next1 x steps1 rfl hx hnext1
-            exact ⟨after, by simp only [Bool.false_eq_true, ↓reduceIte, hafter, Std.bind_ok, hih], hafterInv⟩
-          | true =>
-            obtain ⟨w0, f0, hv0, hfit0⟩ := hx.1.reach.base.queue_valid
-            have hweq : w = w0 := poll_chain_det hv.wait_chain hv0.wait_chain
-            have hlen_at : slx.len.val ≤ MTU.val := hfit0.waiting_fit place.at.val (hweq ▸ hmem) hat_lt
-            have hwv_at : WaitingSlotValid slx := hx.1.reach.waiting_valid w f hv place.at.val hmem hat_lt
-            obtain ⟨res, x1, hsf, hx1, hl1, hvp1⟩ := send_from_poll_ok driver portRoom routeRoom slotRoom
-              portsIn slotsIn slots rule hPorts hSlots hWork hPlaces place.at slx.held hx.1 hat_lt hlen_at hwv_at
-            have hx1L : InvL x1 := ⟨hx1, hl1.trans hx.2⟩
-            cases res with
-            | Ended end_ =>
-              obtain ⟨next1, x2, hdf, hx2, hnext2⟩ := hcL.drop_for x1 place end_ hx1L (hvp1 place hvp)
-              obtain ⟨after, hih, hafterInv⟩ :=
-                ih ((Slice.len sl0).val - steps1.val) hdec next1 x2 steps1 rfl hx2 hnext2
-              exact ⟨after, by simp only [↓reduceIte, hsf, hdf, Std.bind_ok, Std.uncurry_apply_pair, hih], hafterInv⟩
-            | Waits =>
-              obtain ⟨next1, hafter, hnext1⟩ := hcL.after x1 place hx1L (hvp1 place hvp)
-              obtain ⟨after, hih, hafterInv⟩ :=
-                ih ((Slice.len sl0).val - steps1.val) hdec next1 x1 steps1 rfl hx1L hnext1
-              exact ⟨after, by simp only [↓reduceIte, hsf, hafter, Std.bind_ok, Std.uncurry_apply_pair, hih], hafterInv⟩
-            | Blocked => exact ⟨x1, by simp only [↓reduceIte, hsf, Std.bind_ok, Std.uncurry_apply_pair], hx1L⟩
-        · rw [ite_eq_right hlt]; exact ⟨x, rfl, hx⟩
-  obtain ⟨after, hloopEq, hafter, hlent⟩ := hloop _ first { s with table := t } 0#usize rfl hinv1 hfv
-  refine ⟨after, ?_, hafter, hlent⟩
+            exact ⟨resB, after, by simp only [hafter, Std.bind_ok, hih], hafterInv⟩
+          · rw [ite_eq_right hneq]
+            obtain ⟨b, hb⟩ : ∃ b, router.leaves_by slx.held.hop port = ok b := ⟨_, Effect.Router.leaves_by_ok _ _⟩
+            rw [hb, Std.bind_ok]
+            cases b with
+            | false =>
+              obtain ⟨next1, hafter, hnext1⟩ := hcL.after x place hx hvp
+              obtain ⟨resB, after, hih, hafterInv⟩ :=
+                ih ((Slice.len sl0).val - steps1.val) hdec next1 x steps1 rfl hx hnext1
+              exact ⟨resB, after, by simp only [Bool.false_eq_true, ↓reduceIte, hafter, Std.bind_ok, hih], hafterInv⟩
+            | true =>
+              obtain ⟨w0, f0, hv0, hfit0⟩ := hx.1.reach.base.queue_valid
+              have hweq : w = w0 := poll_chain_det hv.wait_chain hv0.wait_chain
+              have hlen_at : slx.len.val ≤ MTU.val := hfit0.waiting_fit place.at.val (hweq ▸ hmem) hat_lt
+              have hwv_at : WaitingSlotValid slx := hx.1.reach.waiting_valid w f hv place.at.val hmem hat_lt
+              obtain ⟨res, x1, hsf, hx1, hl1, hvp1, hah1, hoth1⟩ := send_from_poll_ok driver portRoom routeRoom slotRoom
+                portsIn slotsIn slots rule hPorts hSlots hWork hPlaces place.at slx.held (!asked) hx.1 hat_lt hlen_at hwv_at
+              have hx1L : InvL x1 := ⟨hx1, hl1.trans hx.2.1, hah1.trans hx.2.2.1,
+                (hoth1 s.queue.at_hand.val (hx.2.2.1 ▸ hne_ah)).trans hx.2.2.2⟩
+              have hnotEq : decide (¬ asked = true) = !asked := by cases asked <;> rfl
+              cases res with
+              | Ended end_ =>
+                obtain ⟨next1, x2, hdf, hx2, hnext2⟩ := hcL.drop_for x1 place end_ hx1L (hvp1 place hvp)
+                obtain ⟨resB, after, hih, hafterInv⟩ :=
+                  ih ((Slice.len sl0).val - steps1.val) hdec next1 x2 steps1 rfl hx2 hnext2
+                exact ⟨resB, after, by simp only [↓reduceIte, hnotEq, hsf, hdf, Std.bind_ok, Std.uncurry_apply_pair, hih], hafterInv⟩
+              | Waits | Ask =>
+                obtain ⟨next1, hafter, hnext1⟩ := hcL.after x1 place hx1L (hvp1 place hvp)
+                obtain ⟨resB, after, hih, hafterInv⟩ :=
+                  ih ((Slice.len sl0).val - steps1.val) hdec next1 x1 steps1 rfl hx1L hnext1
+                exact ⟨resB, after, by simp only [↓reduceIte, hnotEq, hsf, hafter, Std.bind_ok, Std.uncurry_apply_pair, hih], hafterInv⟩
+              | Blocked => exact ⟨false, x1, by simp only [↓reduceIte, hnotEq, hsf, Std.bind_ok, Std.uncurry_apply_pair], hx1L⟩
+        · rw [ite_eq_right hlt]; exact ⟨true, x, rfl, hx⟩
+  obtain ⟨b, after, hloopEq, hafter, hlent, hah, hget⟩ := hloop _ first s 0#usize rfl hinv0 hfv
+  exact ⟨b, after, by unfold router.Router.send_waiting_for; simp only [hfirst, Std.bind_ok, hloopEq],
+    hafter, hlent, hah, hget⟩
+
+theorem send_waiting_poll_ok {numPorts : Nat} {routes : Routes}
+    (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom slotsIn)
+    (hWork : Working driver) (hPlaces : PollPlacesContract)
+    {s : router.Router Ports Routes Slots R} (port : Usize)
+    (hs : PollInv portsIn slotsIn slots numPorts routes s) :
+    ∃ after, router.Router.send_waiting portRoom routeRoom slotRoom rule (recording driver) s port = ok after ∧
+      PollInv portsIn slotsIn slots numPorts routes after ∧ after.is_lent = s.is_lent := by
+  obtain ⟨o, back, hpm, hnone, hsome⟩ :=
+    pollInv_port_mut_update portRoom routeRoom portsIn slotsIn slots hPorts port hs
+  have htwo : ∀ t, PollInv portsIn slotsIn slots numPorts routes { s with table := t } →
+      ∃ after, (do
+        let (b1, s1) ← router.Router.send_waiting_for portRoom routeRoom slotRoom rule (recording driver)
+          { s with table := t } port true
+        if b1 then
+          let (_, s2) ← router.Router.send_waiting_for portRoom routeRoom slotRoom rule (recording driver)
+            s1 port false
+          ok s2
+        else ok s1) = ok after ∧
+      PollInv portsIn slotsIn slots numPorts routes after ∧ after.is_lent = s.is_lent := fun t hinv1 => by
+    obtain ⟨b1, s1, hswf1, hs1, hl1, _, _⟩ :=
+      send_waiting_for_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule
+        hPorts hSlots hWork hPlaces port true hinv1
+    simp only [hswf1, Std.bind_ok, Std.uncurry_apply_pair]
+    cases b1 with
+    | false => exact ⟨s1, by simp only [Bool.false_eq_true, ↓reduceIte], hs1, hl1⟩
+    | true =>
+      obtain ⟨_, s2, hswf2, hs2, hl2, _, _⟩ :=
+        send_waiting_for_poll_ok driver portRoom routeRoom slotRoom portsIn slotsIn slots rule
+          hPorts hSlots hWork hPlaces port false hs1
+      exact ⟨s2, by simp only [↓reduceIte, hswf2, Std.bind_ok, Std.uncurry_apply_pair], hs2, hl2.trans hl1⟩
   unfold router.Router.send_waiting
-  rw [hpm, Std.bind_ok]
-  simp only [Std.uncurry_apply_pair]
+  rw [hpm, Std.bind_ok]; simp only [Std.uncurry_apply_pair]
   cases o with
   | none =>
-    obtain rfl := Library.ok_inj htEq
-    simp only [Std.bind_ok, hfirst, hloopEq]
+    obtain ⟨after, hrun, hinvA, hlA⟩ := htwo (back none) (hnone rfl)
+    exact ⟨after, by simp only [Std.bind_ok]; exact hrun, hinvA, hlA⟩
   | some used =>
-    obtain rfl := Library.ok_inj htEq
-    simp only [Std.bind_ok, hfirst, hloopEq]
+    obtain ⟨hm, hl, hex, hn, hli, hupd⟩ := hsome used rfl
+    obtain ⟨after, hrun, hinvA, hlA⟩ := htwo
+      (back (some { used with wake := core.num.U64.MAX, is_blocked := false }))
+      (hupd { used with wake := core.num.U64.MAX, is_blocked := false } hm hl hex hn hli)
+    exact ⟨after, by simp only [Std.bind_ok]; exact hrun, hinvA, hlA⟩
 
 end PollSend
 

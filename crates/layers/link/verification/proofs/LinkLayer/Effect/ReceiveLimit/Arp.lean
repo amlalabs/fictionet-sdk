@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.ReceiveLimit.Receive
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.ReceiveLimit.Merge

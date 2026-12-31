@@ -4,7 +4,8 @@ import FictionetRouter.Groups.router_Router_take_all_loop
 import FictionetRouter.Groups.router_Router_take
 import FictionetRouter.Groups.router_Router_receive_frame
 import FictionetRouter.Groups.router_Router_serve
-import FictionetRouter.Groups.router_Router_send_waiting_loop
+import FictionetRouter.Groups.router_Router_send_waiting
+import FictionetRouter.Groups.router_Router_send_waiting_for_loop
 import FictionetRouter.Groups.router_Router_send_from_loop
 import FictionetRouter.Groups.router_Router_send_own_loop
 import RouterAcceptance.Native

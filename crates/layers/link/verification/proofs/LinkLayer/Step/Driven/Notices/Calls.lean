@@ -40,7 +40,7 @@ theorem send_count_kept {a b : lm.State} (step : SendStep a b) : CountKept a b :
     | writeNd run => exact write_nd_ready_kept run
     | popOwed run => exact pop_owed_kept run
     | dadRefused run => exact dad_refused_kept run
-  | resolve4 run => exact resolve4_kept run
+  | resolve4 run => exact resolve4_kept (Nat.le_refl _) run
   | requestHeader run => exact request_header_kept run
   | writeRequest run => exact write_request_kept run
   | failDueArp clock _ run => exact fail_due_arp_kept clock run

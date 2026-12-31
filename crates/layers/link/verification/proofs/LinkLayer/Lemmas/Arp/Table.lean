@@ -153,43 +153,58 @@ theorem merge_table {l out : lm.State} {address mac now insert announced merged}
     (ran : Link.merge lm.mem l address mac now insert announced = ok (merged, out)) : LinkCoherent out ∧ Distinct out :=
   ⟨merge_preserves_coherent ready.1 ran, merge_distinct ready ran⟩
 
+theorem fail_due_arp_distinct {l out : lm.State} {now : U64} (apart : Distinct l)
+    (ran : Link.fail_due_arp lm.mem l now = ok out) : Distinct out :=
+  fail_due_arp_preserves (P := Distinct) (fun old queue => old.same (queue_up_arp_unchanged queue).1)
+    (fun {a at_ n put _ _} old _ _ write =>
+      have ⟨inside, _, rows⟩ := nb_index_mut_bounds a.neighbours at_ n put write
+      old.written inside (rows _) (by simp [failedRow, emptiedRow]))
+    apart ran
+
 private theorem resolve4_distinct {l out : lm.State} {now : U64} {address : U32} (ready : LinkCoherent l ∧ Distinct l)
     (ran : Link.resolve4 lm.mem l now address = ok out) : Distinct out := by
-  have apart : Distinct l := ready.2
+  have hdue : ∀ {s1}, Resolve4Due lm.mem l now s1 → LinkCoherent s1 ∧ Distinct s1 := fun due => by
+    cases due with
+    | skip => exact ready
+    | fail _ r => exact ⟨fail_due_arp_preserves_coherent ready.1 r, fail_due_arp_distinct ready.2 r⟩
   cases (resolve4_effect lm.mem l now address out).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact apart
-  | full _ _ _ _ _ _ _ _ _ ask => exact apart.same (ask_at_step_kept ask).unchanged.1
-  | @taken count at_ p _ _ _ _ len place spot tail =>
-    obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq l))
+  | group _ => exact ready.2
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact (hdue due).2
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have h1 := (hdue due).2
+    exact h1.same (ask_at_step_kept ask).unchanged.1
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
+    have ready1 := hdue due
+    obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq s1))
     cases tail with
-    | noCredit _ _ _ _ => exact apart
-    | @write rows rowsMut before n back put used1 due s1 _ _ _ _ _ forget asMut write _ ask =>
+    | noCredit _ _ _ _ => exact ready1.2
+    | @write rows rowsMut before n back put used1 due' s2 _ _ _ _ _ forget asMut write _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut l.neighbours = ok (rowsMut, back) at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = ok (rowsMut, back) at asMut
       rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
-      obtain ⟨inside, here, written⟩ := nb_index_mut_bounds l.neighbours p n put write
-      refine apart.written inside (by rw [(ask_at_step_kept ask).unchanged.1]; exact written _) fun _ => ?_
-      have own : at_ ≠ l.neighbours.to_slice.len → p = at_ := fun has => by
+      obtain ⟨inside, here, written⟩ := nb_index_mut_bounds s1.neighbours p n put write
+      refine ready1.2.written inside (by rw [(ask_at_step_kept ask).unchanged.1]; exact written _) fun _ => ?_
+      have own : at_ ≠ s1.neighbours.to_slice.len → p = at_ := fun has => by
         cases spot with
         | fresh lacks _ _ => exact absurd lacks has
         | own _ _ => rfl
-      have named : (lookupRow at_ l.neighbours.to_slice.len (pendingAt at_ l.neighbours.to_slice.len before) address n).address = address := by
+      have named : (lookupRow at_ s1.neighbours.to_slice.len (pendingAt at_ s1.neighbours.to_slice.len before) address n).address = address := by
         change (roundRow _ (startRow _ _ _ _)).address = address
         rw [roundRow_address]
         unfold startRow
-        by_cases none_ : at_ = l.neighbours.to_slice.len
+        by_cases none_ : at_ = s1.neighbours.to_slice.len
         · rw [ite_eq_left none_]
         · rw [ite_eq_right none_]
-          obtain ⟨found, post⟩ := neighbour_place ready address
+          obtain ⟨found, post⟩ := neighbour_place ready1 address
           obtain rfl := Library.ok_inj (post.run.symm.trans place)
           obtain rfl := own none_
           obtain ⟨m, atP, _, is⟩ := post.found inside
           obtain rfl := Option.some.inj (here.symm.trans atP)
           exact is
       rw [named]
-      exact others_differ ready place own
+      exact others_differ ready1 place own
 
 private theorem arp_distinct {l out : lm.State} {now : U64} {p : Slice U8} (ready : LinkCoherent l ∧ Distinct l)
     (ran : Link.arp lm.mem l now p = ok out) : Distinct out := by
@@ -206,16 +221,6 @@ private theorem arp_distinct {l out : lm.State} {now : U64} {p : Slice U8} (read
     cases answer with
     | other _ _ => exact second.2
     | request _ owe => exact second.2 |> fun d => Distinct.same d (owe_step_kept owe).unchanged.1
-
-/-- A failed lookup leaves its row empty. -/
-private theorem fail_due_arp_distinct {l out : lm.State} {now : U64} (apart : Distinct l)
-    (ran : Link.fail_due_arp lm.mem l now = ok out) : Distinct out :=
-  fail_due_arp_preserves (P := Distinct) (fun old queue => old.same (queue_up_arp_unchanged queue).1)
-    (fun {a at_ n put _ _} old here _ write =>
-      have low := (List.getElem?_eq_some_iff.mp here).1
-      old.written low
-        ((nb_index_mut_bounds a.neighbours at_ n put write).2.2 _) fun some_ => absurd rfl some_)
-    apart ran
 
 /-- Every step a call is made of keeps the ARP table ready. -/
 theorem neighbourReadyKeeper : Keeper (lm := lm) fun l => LinkCoherent l ∧ Distinct l where
@@ -295,36 +300,40 @@ theorem UnresolvedRequestsSent.learn {l out : lm.State} {address mac now insert 
     obtain ⟨_, _, written⟩ := nb_index_mut_bounds s₁.neighbours at1 n put write
     exact (sent.forgotten (.of_run forget)).written (by rw [remember_rows remember]; exact written _) (fun h => by cases h)
 
-private theorem UnresolvedRequestsSent.resolve4 {l out : lm.State} {now : U64} {address : U32}
-    (sent : UnresolvedRequestsSent l) (ran : Link.resolve4 lm.mem l now address = ok out) :
-    UnresolvedRequestsSent out := by
-  cases (resolve4_effect lm.mem l now address out).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact sent
-  | full _ _ _ _ _ _ _ _ _ ask => exact sent.same (ask_at_step_kept ask).unchanged.1
-  | @taken count at_ p _ _ _ _ len place spot tail =>
-    cases tail with
-    | noCredit _ _ _ _ => exact sent
-    | @write rows rowsMut before n back put used1 due s1 _ _ _ _ _ forget asMut write _ ask =>
-      rw [forget_neighbour_hint_eq, ok.injEq] at forget
-      subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut l.neighbours = ok (rowsMut, back) at asMut
-      rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
-      obtain ⟨rfl, rfl⟩ := asMut
-      obtain ⟨_, here, rows⟩ := nb_index_mut_bounds l.neighbours p n put write
-      refine sent.written (by rw [(ask_at_step_kept ask).unchanged.1]; exact rows _) ?_
-      by_cases own : at_ = count
-      · simp [lookupRow, pendingAt, startRow, roundRow, own]
-      · simp only [lookupRow, startRow, own, ↓reduceIte, roundRow]
-        split
-        · exact sent n (List.mem_of_getElem? here)
-        · nofun
-
 private theorem UnresolvedRequestsSent.failDue {l out : lm.State} {now : U64} (sent : UnresolvedRequestsSent l)
     (ran : Link.fail_due_arp lm.mem l now = ok out) : UnresolvedRequestsSent out :=
   fail_due_arp_preserves (P := UnresolvedRequestsSent) (fun old queue => old.same (queue_up_arp_unchanged queue).1)
     (fun {a at_ n put _ _} old _ _ write =>
       old.written ((nb_index_mut_bounds a.neighbours at_ n put write).2.2 _) (fun h => by cases h))
     sent ran
+
+private theorem UnresolvedRequestsSent.resolve4 {l out : lm.State} {now : U64} {address : U32}
+    (sent : UnresolvedRequestsSent l) (ran : Link.resolve4 lm.mem l now address = ok out) :
+    UnresolvedRequestsSent out := by
+  have hdue : ∀ {s1}, Resolve4Due lm.mem l now s1 → UnresolvedRequestsSent s1 := fun due =>
+    due.preserves lm.mem sent (fun r => sent.failDue r)
+  cases (resolve4_effect lm.mem l now address out).mp ran with
+  | group _ => exact sent
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due => exact (hdue due).same (ask_at_step_kept ask).unchanged.1
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
+    have sent1 := hdue due
+    cases tail with
+    | noCredit _ _ _ _ => exact sent1
+    | @write rows rowsMut before n back put used1 due' s2 _ _ _ _ _ forget asMut write _ ask =>
+      rw [forget_neighbour_hint_eq, ok.injEq] at forget
+      subst forget
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = ok (rowsMut, back) at asMut
+      rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
+      obtain ⟨rfl, rfl⟩ := asMut
+      obtain ⟨_, here, rows⟩ := nb_index_mut_bounds s1.neighbours p n put write
+      refine sent1.written (by rw [(ask_at_step_kept ask).unchanged.1]; exact rows _) ?_
+      by_cases own : at_ = count
+      · simp [lookupRow, pendingAt, startRow, roundRow, own]
+      · simp only [lookupRow, startRow, own, ↓reduceIte, roundRow]
+        split
+        · exact sent1 n (List.mem_of_getElem? here)
+        · nofun
 
 private theorem UnresolvedRequestsSent.arp {l out : lm.State} {now : U64} {p : Slice U8}
     (sent : UnresolvedRequestsSent l) (ran : Link.arp lm.mem l now p = ok out) : UnresolvedRequestsSent out := by

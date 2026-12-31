@@ -55,7 +55,7 @@ structure LookedUp (a b : lm.State) : Prop where
 
 private theorem lookedUp (inv : StateInv c a q) {address : U32} (ran : Link.resolve4 lm.mem a a.now address = ok b) :
     LookedUp a b := by
-  obtain ⟨_, post⟩ := resolve4_spec inv address
+  obtain ⟨_, _, _, post⟩ := resolve4_spec inv address
   obtain rfl := Library.ok_inj (ran.symm.trans post.run)
   exact ⟨rowsDue post.inv, congrArg (·.addresses_len) post.frame, congrArg (·.now) post.frame,
     congrArg (·.owed_len) post.frame, congrArg (·.due) post.frame, post.inv.nb_arp_unresolved_wanted,

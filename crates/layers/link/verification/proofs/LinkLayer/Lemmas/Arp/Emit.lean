@@ -283,6 +283,8 @@ structure ArpFailureScanRunsPost (c : _root_.Link.Calls.Config) (now : U64) (bef
       owed_up_len := after.owed_up_len }
   nd_stable : ArpPreservesNdAt c now q q'
   keeps : ∀ e ∈ es, KeepsPlaces e
+  table_sublist : q'.arp.table.Sublist q.arp.table
+  asked_eq : q'.arp.asked = q.arp.asked
 
 /-- The failure scan can clear pending rows, retaining their request time, but cannot
 clear a live pair. Queueing the failure notice writes neither. -/
@@ -341,7 +343,9 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
                     inv := inv,
                     frame := rfl,
                     nd_stable := fun _ _ => rfl
-                    keeps := by simp }⟩
+                    keeps := by simp,
+                    table_sublist := .refl _,
+                    asked_eq := rfl }⟩
   | skip _ _ _ ih =>
     intro q inv clock
     exact ih inv clock
@@ -350,7 +354,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     have member := List.mem_of_getElem? update.entry
     have three : row.sent.val = 3 := by rw [update.due.2.1]; simp [LinkEffect.arp_attempts_eq]
     have attempted : 0 < row.sent.val := by omega
-    obtain ⟨flush, q0, flushRun, quietFlush, _, _, inv0, _, fresh, ndFlush, flushes⟩ := inv.flush_expired_with_nd
+    obtain ⟨flush, q0, flushRun, quietFlush, _, asked0, inv0, sub0, fresh, ndFlush, flushes⟩ := inv.flush_expired_with_nd
     have absent : ¬ ∃ ea ∈ q0.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address := by
       rintro ⟨entry, found, _, same⟩
       have stale := inv0.nb_arp_waiting row member update.due.1 attempted entry found same
@@ -366,7 +370,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
           q0.failed4.filter (fun entry => entry.1 != bytes4 row.address)
         nd := { q0.nd with owedUp := q0.nd.owedUp ++ [.unreachable (bytes4 row.address) true] } }
     have failedInv : StateInv c updated failedState := inv1
-    obtain ⟨rest, q', restRun, quietRest, inv', frame, ndRest, keepRest⟩ := ih failedInv clock'
+    obtain ⟨rest, q', restRun, quietRest, inv', frame, ndRest, keepRest, subRest, askedRest⟩ := ih failedInv clock'
     let ev : _root_.Link.Calls.Ev := .arpResolutionFailed (bytes4 row.address)
     have prefixRun : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (flush ++ [ev]) _ :=
       .snoc flushRun step
@@ -375,7 +379,9 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
                                            inv := inv',
                                            frame := ?_,
                                            nd_stable := ?_
-                                           keeps := ?_ }⟩
+                                           keeps := ?_,
+                                           table_sublist := subRest.trans sub0,
+                                           asked_eq := askedRest.trans asked0 }⟩
     · intro event found
       rcases List.mem_append.mp found with first | suffix
       · rcases List.mem_append.mp first with earlier | current

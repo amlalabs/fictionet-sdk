@@ -208,7 +208,15 @@ theorem keeper : SendKeeper (lm := lm) now (LinkSettled now a) where
         kept.arp.same (neighbourReadyKeeper.step kept.arp.table step.kept) step.kept.unchanged.1 same.clock
           fun _ _ => step.kept.table.2.2.2.2.resolve_left id,
         noneLearnedKeeper.step reached kept.learns (.quiet step), kept.start⟩
-    | resolve4 run => exact kept.table (kept.arp.resolve4 run) (resolve4_keeps_parts run) (resolve4_places run)
+    | resolve4 run =>
+      rcases resolve4_due_split run with rfl | ⟨s1, due, keeps⟩
+      · exact kept
+      · have hs1 : s1 = b := by
+          cases due with
+          | skip => rfl
+          | fail hge r => exact kept.arp.fail_due_arp le_rfl hge r
+        subst hs1
+        exact kept.table (kept.arp.resolve4 run) keeps (resolve4_places run)
     | writeRequest run =>
       have arp := kept.arp.write_request run
       obtain ⟨at_, count, -, -, none, some⟩ := write_request_effect lm.mem run

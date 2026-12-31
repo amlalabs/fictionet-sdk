@@ -96,9 +96,16 @@ theorem unresolved4Keeper : Keeper (lm := lm) (Unresolved4 · address) fun _ => 
           exact fun _ member _ => member)
     resolve4 := fun {a _ _ _} h at_ ran => h.of_rows (neighbourReadyKeeper.resolve4 h.table at_ ran)
       ((clock a.now).resolve4 (Nat.le_refl _) at_ ran) (held.resolve4 rfl at_ ran) (by
-        obtain ⟨-, same | ⟨_, _, _, -, wrote, open_, -⟩⟩ := resolve4_rows h.table ran
-        · exact fun _ member _ => same ▸ member
-        · exact rows_set wrote fun known => by simp [known] at open_)
+        rcases resolve4_rows h.table at_ ran with rfl | ⟨s, due, -, -, rows⟩
+        · exact fun _ member _ => member
+        have ended : ∀ row ∈ s.neighbours.val, row.kept = .Resolved → row ∈ a.neighbours.val := by
+          cases due with
+          | skip => exact fun _ member _ => member
+          | fail _ ran => exact fail_due_arp_rows ran
+        rcases rows with same | ⟨_, _, _, -, wrote, open_, -⟩
+        · exact fun row member => ended row (same ▸ member)
+        · exact fun row member known =>
+            ended row (rows_set wrote (fun known => by simp [known] at open_) row member known) known)
     requestHeader := fun {a b o} h ran => h.of_rows (neighbourReadyKeeper.requestHeader h.table ran)
       ((clock a.now).requestHeader (Nat.le_refl _) ran) (held.requestHeader rfl ran) (by
         cases (request_header_effect lm.mem a o b).mp ran with

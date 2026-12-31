@@ -1,4 +1,6 @@
 import LinkLayer.Step.Driven.Notices.Timers
+import LinkLayer.Effect.ArpKept
+import LinkLayer.Lemmas.PlacesKeeper
 import LinkLayer.Lemmas.ReadySteps
 
 /-! # Looking up an IPv4 next hop and asking for it leave no more notices
@@ -48,16 +50,31 @@ theorem lookupRow_spent {at_ count : Usize} {address : U32} {row : Neighbour} {n
     rw [pendingAt, ite_eq_right other] at pending
     cases kept : row.kept <;> simp [kept] at pending ⊢
 
-theorem resolve4_kept {s s' : lm.State} {now : U64} {address : U32}
+theorem fail_due_arp_kept {s s' : lm.State} {now : U64} (clock : now.val ≤ s.now.val)
+    (run : Link.fail_due_arp lm.mem s now = ok s') : CountKept s s' := by
+  refine .of fun counted => ?_
+  obtain ⟨_, _, ran, scan⟩ := fail_due_arp_read s now counted.ready.owed_up_start counted.ready.owed_up_len
+  obtain rfl := Library.ok_inj (run.symm.trans ran)
+  exact arp_scan_kept scan clock
+
+theorem resolve4_kept {s s' : lm.State} {now : U64} {address : U32} (clock : now.val ≤ s.now.val)
     (run : Link.resolve4 lm.mem s now address = ok s') : CountKept s s' := by
   have ready := (resolve4_ready · run)
+  have hdue : ∀ {s1}, Resolve4Due lm.mem s now s1 → CountKept s s1 := fun due => by
+    cases due with
+    | skip => exact .refl s
+    | fail _ r => exact fail_due_arp_kept clock r
   cases (resolve4_effect lm.mem _ _ _ _).mp run with
-  | group | failed | unaddressed | held => exact .refl s
-  | full _ _ _ _ _ _ _ _ _ ask =>
-    refine .unread (LinkRecord.Keeps.trans (cs₁ := [.arpDue]) (by frame_same) (ask_at_keeps_parts lm.mem ask)).mono ready
-  | taken _ _ _ _ _ _ tail =>
+  | group => exact .refl s
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have kept1 := hdue due
+    exact kept1.trans (.unread (LinkRecord.Keeps.trans (cs₁ := [.arpDue]) (by frame_same) (ask_at_keeps_parts lm.mem ask)).mono
+      fun r => (LinkLayerArp.ask_at_step_kept ask).ready r.unread)
+  | taken _ _ _ _ _ _ tail due =>
+    have kept1 := hdue due
     cases tail with
-    | noCredit => exact .refl s
+    | noCredit => exact kept1
     | write asRef read _ _ forget asMut index _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
@@ -67,16 +84,9 @@ theorem resolve4_kept {s s' : lm.State} {now : U64} {address : U32}
       obtain ⟨_, here', write⟩ := nb_index_mut_bounds _ _ _ _ index
       obtain rfl := Option.some.inj (here.symm.trans here')
       have asked := ask_at_keeps_parts lm.mem ask
-      exact arp_row_kept here (by rw [asked.neighbours]; exact write _)
+      exact kept1.trans (arp_row_kept here (by rw [asked.neighbours]; exact write _)
         (LinkRecord.Keeps.trans (cs₁ := [.neighbours, .neighboursUsed, .neighbourHint]) (by frame_same) asked).mono
-        ready lookupRow_spent
-
-theorem fail_due_arp_kept {s s' : lm.State} {now : U64} (clock : now.val ≤ s.now.val)
-    (run : Link.fail_due_arp lm.mem s now = ok s') : CountKept s s' := by
-  refine .of fun counted => ?_
-  obtain ⟨_, _, ran, scan⟩ := fail_due_arp_read s now counted.ready.owed_up_start counted.ready.owed_up_len
-  obtain rfl := Library.ok_inj (run.symm.trans ran)
-  exact arp_scan_kept scan clock
+        (fun r => (LinkLayerArp.ask_at_step_kept ask).ready (r.table (LinkLayerArp.row_written_places index _))) lookupRow_spent)
 
 theorem request_header_kept {s s' : lm.State}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}

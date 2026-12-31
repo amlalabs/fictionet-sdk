@@ -177,17 +177,18 @@ private theorem witness_port_new_ok :
     { nd := ⟨secrets.neighbor_times⟩, dad := ⟨secrets.duplicate_address_nonces⟩ }
   have hsrcs : interface.LinkSecrets.into_sources secrets = ok srcs :=
     Effect.Interface.link_secrets_into_sources_eq secrets
-  have hmtu_cast : (UScalar.cast .U32 1500#usize).val = 1500 := by
-    simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-    have h1500 : (1500#usize : Usize).val = 1500 := rfl; rw [h1500]; decide
+  obtain ⟨r, hr, hok, _⟩ := Library.ok_of_spec
+    (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from.step_spec 1500#usize)
+  obtain ⟨mtu1500, rfl, hmtu_val⟩ := hok (by scalar_tac)
+  have hmtu_cast : mtu1500.val = 1500 := hmtu_val
   obtain ⟨made, hmade, hisSome⟩ :=
-    Effect.Interface.link_new_places_ok arenas .Ip (Array.repeat 6#usize 0#u8) srcs (UScalar.cast .U32 1500#usize)
+    Effect.Interface.link_new_places_ok arenas .Ip (Array.repeat 6#usize 0#u8) srcs mtu1500
   have hsome : made.isSome = true := hisSome.mpr ⟨by omega, by omega, rfl⟩
   cases made with
   | none => cases hsome
   | some link1 =>
     have hlinv := (Effect.Interface.places_link_new_inv arenas .Ip (Array.repeat 6#usize 0#u8) srcs
-      (UScalar.cast .U32 1500#usize) hmade).1
+      mtu1500 hmade).1
     have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
     obtain ⟨used, hset, hmtu⟩ := witness_used_set_ip_addrs_true
       ⟨Recorded.new (none : Option (Slice U8)), link1, 1500#usize, fictionet_layer_ip.given.GivenAddrs.NONE,
@@ -195,7 +196,7 @@ private theorem witness_port_new_ok :
     have hport_ok : interface.Port.new (recording (wire facts)) (.new none) .Ip secrets witnessAddrs =
         ok (.Ok { used := some used }) := by
       unfold interface.Port.new; rw [hcap, Std.bind_ok]; dsimp only [facts]
-      simp only [hst, ↓reduceIte, him, Std.lift, Effect.Places.places_config_ok,
+      simp only [hst, ↓reduceIte, him, hr, Effect.Places.places_config_ok,
         harenas, hsrcs, hmade, hlim, hset, Std.bind_ok, Std.uncurry_apply_pair]
     obtain ⟨steps, hsteps⟩ := (Counted.interface.Port.new.erase (recording (wire facts))
       (.new none) .Ip secrets witnessAddrs (.Ok { used := some used })).mp hport_ok

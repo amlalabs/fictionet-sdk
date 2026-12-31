@@ -243,19 +243,30 @@ theorem places_sending6_settled {s s' : PLink} {now : U64} {ms : Nat} {address d
 
 /-- `Link::resolve4` preserves `owed_up_len`, `nd`, `ArpQuietAt`, and `now`. -/
 theorem places_resolve4_settled {s s' : PLink} {now : U64} {ms : Nat} {address : U32}
-    (harp : ArpQuietAt ms s)
+    (hnow : now.val = ms) (harp : ArpQuietAt ms s)
     (h : Link.resolve4 Effect.Places.placesMem s now address = ok s') :
     s'.owed_up_len = s.owed_up_len ∧ s'.nd = s.nd ∧ ArpQuietAt ms s' ∧ s'.now = s.now := by
+  have hdue : ∀ {s0 : PLink}, LinkEffect.Resolve4Due Effect.Places.placesMem s now s0 → s0 = s := fun due => by
+    cases due with
+    | skip _ => rfl
+    | fail hge r =>
+      rcases harp with ⟨_, hlt⟩ | hfq
+      · exact absurd hge (by scalar_tac)
+      · exact places_fail_due_arp_noop_of_quiet hnow hfq r
   cases (LinkEffect.resolve4_effect Effect.Places.placesMem s now address s').mp h with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact ⟨rfl, rfl, harp, rfl⟩
-  | @full _ _ _ _ _ _ _ haddr _ _ _ _ _ _ hask =>
+  | group _ => exact ⟨rfl, rfl, harp, rfl⟩
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due =>
+    obtain rfl := (hdue due).symm; exact ⟨rfl, rfl, harp, rfl⟩
+  | @full _ _ _ _ _ _ _ _ haddr _ _ _ _ _ _ hask due =>
+    obtain rfl := (hdue due).symm
     have hk := LinkEffect.ask_at_keeps_parts Effect.Places.placesMem hask
     have hfq : ArpFailQuiet ms s := by
       rcases harp with ⟨h0, _⟩ | hf
       · exact absurd h0 haddr
       · exact hf
     exact ⟨hk.owed_up_len, hk.nd, Or.inr (fun t ht j hj n hget => hfq t ht j hj n (hk.neighbours ▸ hget)), hk.now⟩
-  | @taken count at_ p _ _ _ haddr _ _ _ htail =>
+  | @taken _ _ count at_ p _ _ haddr _ _ _ htail due =>
+    obtain rfl := (hdue due).symm
     have hfq : ArpFailQuiet ms s := by
       rcases harp with ⟨h0, _⟩ | hf
       · exact absurd h0 haddr

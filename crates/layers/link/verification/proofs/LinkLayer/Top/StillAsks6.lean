@@ -574,7 +574,14 @@ theorem waitsUntil6Keeper : SendKeeper (lm := lm) now (WaitsUntil6 · address t)
     have held := held.at_
     cases step with
     | quiet step => exact (held.quiet_step step).until
-    | resolve4 run => exact (held.of_arp_keeps (resolve4_keeps_parts run) (resolve4_keeps_parts run).nd (resolve4_places run)).until
+    | resolve4 run =>
+      rcases resolve4_due_split run with rfl | ⟨s1, due, keeps⟩
+      · exact held.until
+      · cases due with
+        | skip => exact (held.of_arp_keeps keeps keeps.nd (resolve4_places run)).until
+        | fail _ r =>
+          exact ((held.fail_due_arp r).of_arp_keeps keeps keeps.nd
+            ((resolve4_places run).trans (fail_due_arp_places r).symm)).until
     | requestHeader run =>
       cases (request_header_effect lm.mem _ _ _).mp run with
       | early _ => exact held.until
@@ -603,7 +610,7 @@ theorem noticeKeeper : SendKeeper (lm := lm) now fun s => 0 < s.owed_up_len.val 
         (fun owed _ _ _ => owed) owed
     cases step with
     | quiet step => exact owed.trans_le step.kept.notices
-    | resolve4 run => exact (resolve4_keeps_parts run).owed_up_len ▸ owed
+    | resolve4 run => exact owed.trans_le (resolve4_owed_up_len_le run)
     | requestHeader run =>
       cases (request_header_effect lm.mem _ _ _).mp run with
       | early => exact owed

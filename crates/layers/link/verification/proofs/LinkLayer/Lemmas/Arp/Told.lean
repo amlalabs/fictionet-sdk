@@ -100,29 +100,6 @@ theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} 
     exact (h.forgotten forgotten).written (row := mergedRow n address mac (mergeUntil now a.keep_ms) now before.1 before.2)
       base (by rw [remember_rows remember]; exact wrote _) fun _ => ⟨mt (group_same lists _).mp (not_group ordinary), named⟩
 
-theorem ToldRows.resolve4 {now : U64} {address : U32} (h : ToldRows told a)
-    (ran : Link.resolve4 lm.mem a now address = ok b) : ToldRows told b := by
-  have parts := resolve4_clockParts ran
-  cases (resolve4_effect lm.mem a now address b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact h
-  | full _ _ _ _ _ _ _ _ _ ask => exact h.same parts (ask_at_step_kept ask).unchanged.1
-  | @taken count at_ p _ _ _ _ len place spot tail =>
-    cases tail with
-    | noCredit _ _ _ _ => exact h
-    | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
-      rw [forget_neighbour_hint_eq, ok.injEq] at forget
-      subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
-      rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
-      obtain ⟨rfl, rfl⟩ := asMut
-      rw [mem_nb_ref, ok.injEq] at asRef
-      subst asRef
-      obtain ⟨_, here, wrote⟩ := nb_index_mut_bounds a.neighbours p n put write
-      obtain rfl := Option.some.inj ((nb_index_bounds a.neighbours p before read).2.symm.trans here)
-      exact h.written (row := lookupRow at_ count (pendingAt at_ count before) address before) parts
-        (by rw [(ask_at_step_kept ask).unchanged.1]; exact wrote _) fun live => absurd live.1
-          (isPending_ne_resolved (lookupRow_pending _ _ _ _))
-
 theorem ToldRows.failDueArp {now : U64} (h : ToldRows told a) (ran : Link.fail_due_arp lm.mem a now = ok b) :
     ToldRows told b :=
   fail_due_arp_preserves (P := ToldRows told)
@@ -134,6 +111,39 @@ theorem ToldRows.failDueArp {now : U64} (h : ToldRows told a) (ran : Link.fail_d
       old.written rfl ((nb_index_mut_bounds a.neighbours at_ n put write).2.2 _)
         fun live => by cases live.1)
     h ran
+
+theorem ToldRows.resolve4 {now : U64} {address : U32} (h : ToldRows told a)
+    (ran : Link.resolve4 lm.mem a now address = ok b) : ToldRows told b := by
+  have hdue : ∀ {s1}, Resolve4Due lm.mem a now s1 → ToldRows told s1 ∧ clockParts s1 = clockParts a := fun due => by
+    cases due with
+    | skip => exact ⟨h, rfl⟩
+    | fail _ r =>
+      have hfr := fail_due_arp_frame lm.mem r
+      exact ⟨h.failDueArp r, by unfold clockParts; rw [hfr]; rfl⟩
+  have parts := resolve4_clockParts ran
+  cases (resolve4_effect lm.mem a now address b).mp ran with
+  | group _ => exact h
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact (hdue due).1
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have ⟨h1, p1⟩ := hdue due
+    exact h1.same (parts.trans p1.symm) (ask_at_step_kept ask).unchanged.1
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
+    have ⟨h1, p1⟩ := hdue due
+    cases tail with
+    | noCredit _ _ _ _ => exact h1
+    | @write rows rowsMut before n back put used1 due' s2 _ asRef read _ _ forget asMut write _ ask =>
+      rw [forget_neighbour_hint_eq, ok.injEq] at forget
+      subst forget
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = ok (rowsMut, back) at asMut
+      rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
+      obtain ⟨rfl, rfl⟩ := asMut
+      rw [mem_nb_ref, ok.injEq] at asRef
+      subst asRef
+      obtain ⟨_, here, wrote⟩ := nb_index_mut_bounds s1.neighbours p n put write
+      obtain rfl := Option.some.inj ((nb_index_bounds s1.neighbours p before read).2.symm.trans here)
+      exact h1.written (row := lookupRow at_ count (pendingAt at_ count before) address before) (parts.trans p1.symm)
+        (by rw [(ask_at_step_kept ask).unchanged.1]; exact wrote _) fun live => absurd live.1
+          (isPending_ne_resolved (lookupRow_pending _ _ _ _))
 
 theorem ToldRows.requestHeader {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : ToldRows told a) (ran : Link.request_header lm.mem a = ok (o, b)) : ToldRows told b := by

@@ -263,20 +263,25 @@ private theorem fail_due_arp_frames (clock : now.val ≤ t.val) (run : Link.fail
 
 /-- The row of a lookup may ask no sooner than the row it is written over. -/
 private theorem resolve4_frames {address : U32} (run : Link.resolve4 lm.mem s t address = ok s') : FramesLe t s s' := by
-  obtain ⟨frame, table⟩ := resolve4_table run
-  refine frames_requests (by rw [frame]; frame_same) ?_
-  unfold requestsLeft
-  rcases table with same | ⟨i, row, new, read, write, waits, asked⟩
-  · rw [same]
-  · rw [write]
-    refine countP_set_le read fun may => arpMayAsk_iff.mpr ?_
-    rcases arpMayAsk_iff.mp may with empty | spaced
-    · simp [LinkLearn.Waiting, empty] at waits
-    rcases asked with kept | (unused | late) | late
-    · exact .inr (by unfold LinkLearn.Spaced at spaced ⊢; rwa [kept] at spaced)
-    · exact .inl unused
-    · exact .inr late.1
-    · exact .inr late
+  rcases resolve4_table run with rfl | ⟨s1, due, frame, table⟩
+  · exact .refl t _
+  · have h1 : FramesLe t s s1 := by
+      cases due with
+      | skip => exact .refl t s
+      | fail _ r => exact fail_due_arp_frames (Nat.le_refl _) r
+    refine h1.trans (frames_requests (by rw [frame]; frame_same) ?_)
+    unfold requestsLeft
+    rcases table with same | ⟨i, row, new, read, write, waits, asked⟩
+    · rw [same]
+    · rw [write]
+      refine countP_set_le read fun may => arpMayAsk_iff.mpr ?_
+      rcases arpMayAsk_iff.mp may with empty | spaced
+      · simp [LinkLearn.Waiting, empty] at waits
+      rcases asked with kept | (unused | late) | late
+      · exact .inr (by unfold LinkLearn.Spaced at spaced ⊢; rwa [kept] at spaced)
+      · exact .inl unused
+      · exact .inr late.1
+      · exact .inr late
 
 /-- `request_header` ends the lookups that failed, and sets when it looks again. -/
 private theorem request_header_frames {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}

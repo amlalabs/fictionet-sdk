@@ -1,3 +1,4 @@
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Inv.State.Invariant
@@ -43,26 +44,47 @@ theorem resolve4_full_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     (single : Link.arp_group4 lm.mem a address = ok false) (warm : Link.failed4 lm.mem a a.now address = ok false)
     (addressed : 0 < a.addresses_len.val) (lacks : Link.place_of lm.mem a address = ok a.neighbours.to_slice.len)
     (full : Link.place_for lm.mem a a.now .Ours = ok a.neighbours.to_slice.len)
+    (noDue : ∀ m ∈ a.neighbours.val, ¬ ArpFailureDue m a.now)
     {n : Neighbour} (row : n ∈ a.neighbours.val) {last : U64} (asked : n.asked = .At last) :
     Link.owes_failure lm.mem a (.V4 (core.num.U32.to_be_bytes address)) = ok true ∨
       b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
   have ready : whenReady n.asked 1000 = min U64.max (last.val + 1000) := by rw [asked]; rfl
+  have hsame : ∀ {s1}, Resolve4Due lm.mem a a.now s1 → s1 = a := fun due => by
+    cases due with
+    | skip => rfl
+    | fail _ r =>
+      obtain ⟨_, failed, run, scan⟩ := fail_due_arp_read a a.now inv.owed_up_start_lt inv.owed_up_len_le
+      obtain rfl := Library.ok_inj (run.symm.trans r)
+      cases failed with
+      | nil => exact scan.nil_eq
+      | cons _ _ =>
+        have hnil : ∀ i (s1 s2 : lm.State) fs, ArpFailureScan a.now i s1 s2 fs → (∀ m ∈ s1.neighbours.val, ¬ ArpFailureDue m a.now) → fs = [] := by
+          intro i s1 s2 fs hsc hno
+          induction hsc with
+          | done => rfl
+          | skip _ _ _ ih => exact ih hno
+          | expire upd _ _ => exact absurd upd.due (hno _ (List.mem_of_getElem? upd.entry))
+        cases hnil _ _ _ _ scan noDue
   cases (resolve4_effect lm.mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed =>
+  | failed _ failed due =>
+    obtain rfl := (hsame due).symm
     cases failed with
     | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
     | owed _ owes => exact .inl owes
-  | unaddressed _ _ none_ => rw [none_] at addressed; exact absurd addressed (by simp)
-  | held _ _ _ len place has _ =>
+  | unaddressed _ _ none_ due => obtain rfl := (hsame due).symm; rw [none_] at addressed; exact absurd addressed (by simp)
+  | held _ _ _ len place has _ due =>
+    obtain rfl := (hsame due).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     exact absurd (Library.ok_inj (place.symm.trans lacks)) has
-  | taken _ _ _ len place spot _ =>
+  | taken _ _ _ len place spot _ due =>
+    obtain rfl := (hsame due).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     cases spot with
     | fresh _ offered room => exact absurd (Library.ok_inj (offered.symm.trans full)) room
     | own has _ => exact absurd (Library.ok_inj (place.symm.trans lacks)) has
-  | @full count at_ freed next s' _ _ _ _ _ _ _ freedAt nextArp ask =>
+  | @full _ _ count at_ freed next _ _ _ _ _ _ _ freedAt nextArp ask due =>
+    obtain rfl := (hsame due).symm
     right
     obtain ⟨_, post⟩ := ask_at_spec { a with arp_due := next } freed
     obtain rfl := Library.ok_inj (post.run.symm.trans ask)
@@ -161,10 +183,19 @@ theorem resolve4_crowded_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link
   · exact .inl owed
   · right
     obtain ⟨lacks, full, rows⟩ := crowded_full inv distinct crowd other asked
+    have noDue : ∀ m ∈ a.neighbours.val, ¬ ArpFailureDue m a.now := by
+      intro m row due
+      obtain ⟨-, last, own, recent⟩ := rows m row
+      have hsp := due.2.2.1
+      rw [spaced_eq, ok.injEq] at hsp
+      have := (spacedNow_iff m.asked a.now).mp hsp
+      rw [own] at this
+      simp only at this
+      omega
     intro n row
     obtain ⟨-, last, own, recent⟩ := rows n row
     exact ⟨last, own, recent,
-      (resolve4_full_in_time inv ran single warm addressed lacks full row own).resolve_left owed⟩
+      (resolve4_full_in_time inv ran single warm addressed lacks full noDue row own).resolve_left owed⟩
 
 /-- When the row of a place is ready to ask again. -/
 private theorem ready_at_reads {s : lm.State} {place : Usize} {ready : U64} (run : Link.ready_at lm.mem s place = ok ready)
@@ -206,49 +237,85 @@ theorem resolve4_again_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.C
     rw [List.getElem?_eq_getElem bound, there] at here
     exact (Option.some.inj here).symm
   have has : idx ≠ a.neighbours.to_slice.len := fun same => by rw [same, nb_slice_len] at inside; exact lt_irrefl _ inside
+  have hdueCases : ∀ {s1}, Resolve4Due lm.mem a a.now s1 → 0 < s1.owed_up_len.val ∨ s1 = a := fun due => by
+    cases due with
+    | skip => exact .inr rfl
+    | fail _ r =>
+      obtain ⟨_, failed, run, scan⟩ := fail_due_arp_read a a.now inv.owed_up_start_lt inv.owed_up_len_le
+      obtain rfl := Library.ok_inj (run.symm.trans r)
+      have queued := scan.len_eq
+      cases failed with
+      | nil => exact .inr scan.nil_eq
+      | cons _ _ => exact .inl (by simp only [List.length_cons] at queued; omega)
   cases (resolve4_effect lm.mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed =>
-    cases failed with
-    | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
-    | owed _ owes => exact .inl (LinkLayerOwesFailure.owes_failure_waits owes)
-  | unaddressed _ _ none_ => rw [none_] at addressed; exact absurd addressed (by simp)
-  | held _ _ _ len place _ held =>
-    obtain rfl := Library.ok_inj (found.run.symm.trans place)
-    rw [held_eq_spec, here] at held
-    exact absurd (by simpa using Library.ok_inj held) (unheld n row alike)
-  | full _ _ _ len place lacks _ _ _ _ =>
-    obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
-    exact absurd ((Library.ok_inj (found.run.symm.trans place)).trans lacks) has
-  | @taken count at' p _ _ _ _ len place spot tail =>
-    obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
-    obtain rfl := Library.ok_inj (found.run.symm.trans place)
-    cases spot with
-    | fresh lacks _ _ => exact absurd lacks has
-    | own _ _ =>
+  | failed _ failed due =>
+    rcases hdueCases due with hpos | hEq
+    · exact .inl hpos
+    · obtain rfl := hEq.symm
+      cases failed with
+      | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+      | owed _ owes => exact .inl (LinkLayerOwesFailure.owes_failure_waits owes)
+  | unaddressed _ _ none_ due =>
+    rcases hdueCases due with hpos | hEq
+    · exact .inl hpos
+    · obtain rfl := hEq.symm; rw [none_] at addressed; exact absurd addressed (by simp)
+  | held _ _ _ len place _ held due =>
+    rcases hdueCases due with hpos | hEq
+    · exact .inl hpos
+    · obtain rfl := hEq.symm
+      obtain rfl := Library.ok_inj (found.run.symm.trans place)
+      rw [held_eq_spec, here] at held
+      exact absurd (by simpa using Library.ok_inj held) (unheld n row alike)
+  | full _ _ _ len place lacks _ _ _ ask due =>
+    rcases hdueCases due with hpos | hEq
+    · obtain ⟨_, post⟩ := ask_at_spec _ _
+      obtain rfl := Library.ok_inj (post.run.symm.trans ask)
+      exact .inl (by rw [post.frame]; exact hpos)
+    · obtain rfl := hEq.symm
+      obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq a))
+      exact absurd ((Library.ok_inj (found.run.symm.trans place)).trans lacks) has
+  | @taken s1 _ count at' p _ _ _ len place spot tail due =>
+    rcases hdueCases due with hpos | hEq
+    · refine .inl ?_
       cases tail with
-      | noCredit asRef read settled denied =>
-        exact .inl (refused_lookup_owes inv.owed_up_len_le inv.notice_places.room (.own ‹_› ‹_›) asRef read settled denied)
-      | @write rows rowsMut before n' back put used1 ready s1 _ asRef read _ _ forget asMut write readyAt ask =>
-        right
-        refine ⟨n, row, alike, last, own, le, ?_⟩
+      | noCredit => exact hpos
+      | write _ _ _ _ forget _ _ _ ask =>
         rw [forget_neighbour_hint_eq, ok.injEq] at forget
         subst forget
-        change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
-        rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
-        obtain ⟨rfl, rfl⟩ := asMut
-        obtain ⟨bound, there, wrote⟩ := nb_index_mut_bounds a.neighbours idx n' put write
-        obtain rfl : n' = n := Option.some.inj (there.symm.trans here)
-        have value := ready_at_reads readyAt (lookupRow idx a.neighbours.to_slice.len (pendingAt idx a.neighbours.to_slice.len before) address n')
-          (by change (a.neighbours.back _).val[idx.val]? = _
-              rw [wrote, List.getElem?_set_self bound])
-        have kept : (lookupRow idx a.neighbours.to_slice.len (pendingAt idx a.neighbours.to_slice.len before) address n').asked = n'.asked := by
-          change (roundRow _ (startRow _ _ _ _)).asked = _
-          rw [roundRow_asked, startRow, ite_eq_right has]
-        rw [kept, own] at value
-        obtain ⟨_, post⟩ := ask_at_spec _ ready
+        obtain ⟨_, post⟩ := ask_at_spec _ _
         obtain rfl := Library.ok_inj (post.run.symm.trans ask)
-        rw [post.due_eq, value]
-        exact Nat.min_le_left _ _
+        rw [post.frame]
+        exact hpos
+    · obtain rfl := hEq.symm
+      obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq a))
+      obtain rfl := Library.ok_inj (found.run.symm.trans place)
+      cases spot with
+      | fresh lacks _ _ => exact absurd lacks has
+      | own _ _ =>
+        cases tail with
+        | noCredit asRef read settled denied =>
+          exact .inl (refused_lookup_owes inv.owed_up_len_le inv.notice_places.room (.own ‹_› ‹_›) asRef read settled denied)
+        | @write rows rowsMut before n' back put used1 ready s1' _ asRef read _ _ forget asMut write readyAt ask =>
+          right
+          refine ⟨n, row, alike, last, own, le, ?_⟩
+          rw [forget_neighbour_hint_eq, ok.injEq] at forget
+          subst forget
+          change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
+          rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
+          obtain ⟨rfl, rfl⟩ := asMut
+          obtain ⟨bound, there, wrote⟩ := nb_index_mut_bounds a.neighbours idx n' put write
+          obtain rfl : n' = n := Option.some.inj (there.symm.trans here)
+          have value := ready_at_reads readyAt (lookupRow idx a.neighbours.to_slice.len (pendingAt idx a.neighbours.to_slice.len before) address n')
+            (by change (a.neighbours.back _).val[idx.val]? = _
+                rw [wrote, List.getElem?_set_self bound])
+          have kept : (lookupRow idx a.neighbours.to_slice.len (pendingAt idx a.neighbours.to_slice.len before) address n').asked = n'.asked := by
+            change (roundRow _ (startRow _ _ _ _)).asked = _
+            rw [roundRow_asked, startRow, ite_eq_right has]
+          rw [kept, own] at value
+          obtain ⟨_, post⟩ := ask_at_spec _ ready
+          obtain rfl := Library.ok_inj (post.run.symm.trans ask)
+          rw [post.due_eq, value]
+          exact Nat.min_le_left _ _
 
 end LinkLayerTop

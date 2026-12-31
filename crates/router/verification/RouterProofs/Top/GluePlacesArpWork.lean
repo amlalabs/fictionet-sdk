@@ -205,7 +205,9 @@ private theorem places_ours_work (self : PLink) (addr : U32) (ha : self.addresse
     have h0 : (0#usize : Usize).val = 0 := rfl; omega)
 
 private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hinv : PlacesLinkInv self) :
-    Bounded (fictionet_layer_link.Counted.Link.resolve4 Effect.Places.placesMem self now addr) 397 := by
+    Bounded (fictionet_layer_link.Counted.Link.resolve4 Effect.Places.placesMem self now addr) 590 := by
+  have hfailCost : Work.Interface.placesFailDueArpCost ≤ 160 := by
+    unfold Work.Interface.placesFailDueArpCost; cost_norm; omega
   have hnlen : fictionet_layer_link.Counted.Link.neighbours_len.cost ≤ 2 := by cost_norm; omega
   have hheld : fictionet_layer_link.Counted.Link.held.cost ≤ 2 := by cost_norm; omega
   have hpend : fictionet_layer_link.Counted.pending.cost ≤ 1 := by cost_norm; omega
@@ -257,25 +259,25 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
     refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.ready_at.bounded
       Effect.Places.placesMem _ at1) (fun ready _ _ => ?_) (by omega)
     refine (fictionet_layer_link.Counted.Link.ask_at.bounded Effect.Places.placesMem _ ready).mono ?_; omega
-  have hbranch : ∀ (at_ count : Usize),
+  have hbranch : ∀ (s0 : PLink) (at_ count : Usize),
       Bounded (if at_ = count then
           counted_do
-          let at1 ← fictionet_layer_link.Counted.Link.place_for Effect.Places.placesMem self now Origin.Ours
+          let at1 ← fictionet_layer_link.Counted.Link.place_for Effect.Places.placesMem s0 now Origin.Ours
           if at1 = count then
             counted_do
-            let freed ← fictionet_layer_link.Counted.Link.freed_at Effect.Places.placesMem self
-            let i ← fictionet_layer_link.Counted.Link.next_arp Effect.Places.placesMem self
-            fictionet_layer_link.Counted.Link.ask_at Effect.Places.placesMem { self with arp_due := i } freed
+            let freed ← fictionet_layer_link.Counted.Link.freed_at Effect.Places.placesMem s0
+            let i ← fictionet_layer_link.Counted.Link.next_arp Effect.Places.placesMem s0
+            fictionet_layer_link.Counted.Link.ask_at Effect.Places.placesMem { s0 with arp_due := i } freed
           else
             counted_do
-            let s ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref self.neighbours)
+            let s ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s0.neighbours)
             let before ← _root_.Counted.lift (Slice.index_usize s at1)
             let asks ← if at_ = count then C.pure false else fictionet_layer_link.Counted.pending before.kept
             if asks = true then
               counted_do
               let i ← _root_.Counted.lift (at1 + 1#usize)
-              let i1 ← if i > self.neighbours_used then C.pure i else C.pure self.neighbours_used
-              let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { self with neighbours_used := i1 } at1
+              let i1 ← if i > s0.neighbours_used then C.pure i else C.pure s0.neighbours_used
+              let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { s0 with neighbours_used := i1 } at1
               let (s1, as_mut_back) ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours)
               let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
               let n1 ← if at_ = count then counted_do let n2 ← fictionet_layer_link.Counted.emptied n; C.pure { n2 with address := addr } else C.pure n
@@ -286,12 +288,12 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
               fictionet_layer_link.Counted.Link.ask_at Effect.Places.placesMem { self1 with neighbours := t } ready
             else
               counted_do
-              let b3 ← fictionet_layer_link.Counted.Link.has_resolution_credit Effect.Places.placesMem self false
+              let b3 ← fictionet_layer_link.Counted.Link.has_resolution_credit Effect.Places.placesMem s0 false
               if b3 = true then
                 counted_do
                 let i ← _root_.Counted.lift (at1 + 1#usize)
-                let i1 ← if i > self.neighbours_used then C.pure i else C.pure self.neighbours_used
-                let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { self with neighbours_used := i1 } at1
+                let i1 ← if i > s0.neighbours_used then C.pure i else C.pure s0.neighbours_used
+                let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { s0 with neighbours_used := i1 } at1
                 let (s1, as_mut_back) ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours)
                 let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
                 let n1 ← if at_ = count then counted_do let n2 ← fictionet_layer_link.Counted.emptied n; C.pure { n2 with address := addr } else C.pure n
@@ -300,17 +302,17 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
                 let t := as_mut_back s2
                 let ready ← fictionet_layer_link.Counted.Link.ready_at Effect.Places.placesMem { self1 with neighbours := t } at1
                 fictionet_layer_link.Counted.Link.ask_at Effect.Places.placesMem { self1 with neighbours := t } ready
-              else C.pure self
+              else C.pure s0
         else
           counted_do
-          let s ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref self.neighbours)
+          let s ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s0.neighbours)
           let before ← _root_.Counted.lift (Slice.index_usize s at_)
           let asks ← if at_ = count then C.pure false else fictionet_layer_link.Counted.pending before.kept
           if asks = true then
             counted_do
             let i ← _root_.Counted.lift (at_ + 1#usize)
-            let i1 ← if i > self.neighbours_used then C.pure i else C.pure self.neighbours_used
-            let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { self with neighbours_used := i1 } at_
+            let i1 ← if i > s0.neighbours_used then C.pure i else C.pure s0.neighbours_used
+            let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { s0 with neighbours_used := i1 } at_
             let (s1, as_mut_back) ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours)
             let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at_)
             let n1 ← if at_ = count then counted_do let n2 ← fictionet_layer_link.Counted.emptied n; C.pure { n2 with address := addr } else C.pure n
@@ -321,12 +323,12 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
             fictionet_layer_link.Counted.Link.ask_at Effect.Places.placesMem { self1 with neighbours := t } ready
           else
             counted_do
-            let b3 ← fictionet_layer_link.Counted.Link.has_resolution_credit Effect.Places.placesMem self false
+            let b3 ← fictionet_layer_link.Counted.Link.has_resolution_credit Effect.Places.placesMem s0 false
             if b3 = true then
               counted_do
               let i ← _root_.Counted.lift (at_ + 1#usize)
-              let i1 ← if i > self.neighbours_used then C.pure i else C.pure self.neighbours_used
-              let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { self with neighbours_used := i1 } at_
+              let i1 ← if i > s0.neighbours_used then C.pure i else C.pure s0.neighbours_used
+              let self1 ← fictionet_layer_link.Counted.Link.forget_neighbour_hint Effect.Places.placesMem { s0 with neighbours_used := i1 } at_
               let (s1, as_mut_back) ← _root_.Counted.storage (Effect.Places.placesMem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours)
               let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at_)
               let n1 ← if at_ = count then counted_do let n2 ← fictionet_layer_link.Counted.emptied n; C.pure { n2 with address := addr } else C.pure n
@@ -335,16 +337,16 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
               let t := as_mut_back s2
               let ready ← fictionet_layer_link.Counted.Link.ready_at Effect.Places.placesMem { self1 with neighbours := t } at_
               fictionet_layer_link.Counted.Link.ask_at Effect.Places.placesMem { self1 with neighbours := t } ready
-            else C.pure self) (if at_ = count then 293 else 65) := by
-    intro at_ count
+            else C.pure s0) (if at_ = count then 293 else 65) := by
+    intro s0 at_ count
     bound_ite
     · rename_i hEq; rw [ite_eq_left hEq]
-      refine Bounded.bind_sub (places_place_for_work self now Origin.Ours) (fun at1 _ _ => ?_) (by omega)
+      refine Bounded.bind_sub (places_place_for_work s0 now Origin.Ours) (fun at1 _ _ => ?_) (by omega)
       bound_ite
       · refine Bounded.bind_sub
-          ((fictionet_layer_link.Counted.Link.freed_at.work (N := 8) Effect.Places.placesMem self
-            (places_neighbours_slice_len_le self)).mono (K' := 66) hfreed) (fun freed _ _ => ?_) (by omega)
-        refine Bounded.bind_sub ((Work.Interface.places_next_arp_work self).mono (K' := 59) hna)
+          ((fictionet_layer_link.Counted.Link.freed_at.work (N := 8) Effect.Places.placesMem s0
+            (places_neighbours_slice_len_le s0)).mono (K' := 66) hfreed) (fun freed _ _ => ?_) (by omega)
+        refine Bounded.bind_sub ((Work.Interface.places_next_arp_work s0).mono (K' := 59) hna)
           (fun _ _ _ => ?_) (by omega)
         refine (fictionet_layer_link.Counted.Link.ask_at.bounded Effect.Places.placesMem _ freed).mono ?_; omega
       · refine Bounded.bind_storage_sub (fun _ _ => ?_) (by omega)
@@ -353,10 +355,10 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
           (fun _ => Bounded.pure_le _ _)
           (fun _ => fictionet_layer_link.Counted.pending.bounded before.kept)) (fun asks _ _ => ?_) (by omega)
         bound_ite
-        · refine (hwrite_slot self at1 (at_ = count) asks).mono ?_; omega
-        · refine Bounded.bind_sub (places_has_resolution_credit_work self false) (fun _ _ _ => ?_) (by omega)
+        · refine (hwrite_slot s0 at1 (at_ = count) asks).mono ?_; omega
+        · refine Bounded.bind_sub (places_has_resolution_credit_work s0 false) (fun _ _ _ => ?_) (by omega)
           bound_ite
-          · refine (hwrite_slot self at1 (at_ = count) asks).mono ?_; omega
+          · refine (hwrite_slot s0 at1 (at_ = count) asks).mono ?_; omega
           · exact Bounded.pure_le _ _
     · rename_i hNe; rw [ite_eq_right hNe]
       refine Bounded.bind_storage_sub (fun _ _ => ?_) (by omega)
@@ -365,41 +367,54 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
         (fun _ => Bounded.pure_le _ _)
         (fun _ => fictionet_layer_link.Counted.pending.bounded before.kept)) (fun asks _ _ => ?_) (by omega)
       bound_ite
-      · refine (hwrite_slot self at_ (at_ = count) asks).mono ?_; omega
-      · refine Bounded.bind_sub (places_has_resolution_credit_work self false) (fun _ _ _ => ?_) (by omega)
+      · refine (hwrite_slot s0 at_ (at_ = count) asks).mono ?_; omega
+      · refine Bounded.bind_sub (places_has_resolution_credit_work s0 false) (fun _ _ _ => ?_) (by omega)
         bound_ite
-        · refine (hwrite_slot self at_ (at_ = count) asks).mono ?_; omega
+        · refine (hwrite_slot s0 at_ (at_ = count) asks).mono ?_; omega
         · exact Bounded.pure_le _ _
   unfold fictionet_layer_link.Counted.Link.resolve4
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (places_arp_group4_work self addr hinv.broadcasts_len_le) (fun _ _ _ => ?_) (by omega)
   bound_ite; · exact Bounded.pure_le _ _
+  refine Bounded.bind_sub (K₁ := 160)
+    (Bounded.ite_same (fun _ => (Work.Interface.places_fail_due_arp_work self now).mono hfailCost)
+      (fun _ => Bounded.pure_le _ _))
+    (fun s0 c0 h0 => ?_) (by omega)
+  have hs0inv : PlacesLinkInv s0 := by
+    by_cases hge : now ≥ self.arp_due
+    · rw [ite_eq_left hge] at h0
+      exact Effect.Interface.places_fail_due_arp_inv hinv
+        ((fictionet_layer_link.Counted.Link.fail_due_arp.erase Effect.Places.placesMem self now s0).mpr ⟨c0, h0⟩)
+    · rw [ite_eq_right hge] at h0
+      simp only [_root_.Counted.C.run, _root_.Counted.C.pure, ok.injEq, Prod.mk.injEq] at h0
+      obtain ⟨rfl, _⟩ := h0
+      exact hinv
   refine Bounded.bind_sub
-    (fictionet_layer_link.Counted.Link.failed4.work (N := 8) Effect.Places.placesMem self now addr
-      (places_neighbours_slice_len_le self)) (fun _ _ _ => ?_) (by omega)
+    (fictionet_layer_link.Counted.Link.failed4.work (N := 8) Effect.Places.placesMem s0 now addr
+      (places_neighbours_slice_len_le s0)) (fun _ _ _ => ?_) (by omega)
   bound_ite; · exact Bounded.pure_le _ _
   apply Bounded.bind_lift; intro a _
-  refine Bounded.bind_sub (places_owes_failure_tight self (.V4 a) hinv.owed_up_len_le) (fun _ _ _ => ?_) (by omega)
+  refine Bounded.bind_sub (places_owes_failure_tight s0 (.V4 a) hs0inv.owed_up_len_le) (fun _ _ _ => ?_) (by omega)
   bound_ite; · exact Bounded.pure_le _ _
   bound_ite; · exact Bounded.pure_le _ _
-  refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.neighbours_len.bounded Effect.Places.placesMem self)
+  refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.neighbours_len.bounded Effect.Places.placesMem s0)
     (fun count _ _ => ?_) (by omega)
-  refine Bounded.bind_sub (Work.Interface.places_place_of_work self addr hinv.neighbours_used_le)
+  refine Bounded.bind_sub (Work.Interface.places_place_of_work s0 addr hs0inv.neighbours_used_le)
     (fun at_ _ _ => ?_) (by omega)
   bound_ite
-  · rename_i hEq; refine (hbranch at_ count).mono ?_; rw [ite_eq_left hEq]; omega
+  · rename_i hEq; refine (hbranch s0 at_ count).mono ?_; rw [ite_eq_left hEq]; omega
   · rename_i hNe
-    refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.held.bounded Effect.Places.placesMem self at_ now)
+    refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.held.bounded Effect.Places.placesMem s0 at_ now)
       (fun _ _ _ => ?_) (by omega)
     bound_ite
     · exact Bounded.pure_le _ _
-    · refine (hbranch at_ count).mono ?_; rw [ite_eq_right hNe]; omega
+    · refine (hbranch s0 at_ count).mono ?_; rw [ite_eq_right hNe]; omega
 
-/-- Tight IPv4 `Link::want` step bound on `RouterLink` (`≤ 400`). -/
+/-- Tight IPv4 `Link::want` step bound on `RouterLink` (`≤ 600`). -/
 theorem places_want_v4_work (self : PLink) (now : U64)
     (nh : Array U8 4#usize) (bytes : U32) (hinv : PlacesLinkInv self) :
     Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-      Effect.Places.placesMem self now { next_hop := .V4 nh, bytes, tos := 0#u8 }) 400 := by
+      Effect.Places.placesMem self now { next_hop := .V4 nh, bytes, tos := 0#u8 }) 600 := by
   have hadv : fictionet_layer_link.Counted.Link.advance.cost ≤ 2 := by cost_norm; omega
   unfold fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
   refine Bounded.bind_tick_sub ?_ (by omega)

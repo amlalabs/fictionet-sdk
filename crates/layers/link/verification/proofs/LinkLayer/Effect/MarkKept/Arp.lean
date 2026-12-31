@@ -48,13 +48,22 @@ theorem forget_neighbour_hint_mark {«at»} {r}
 
 theorem resolve4_mark {now} {address} {r}
     (run : Link.resolve4 mem s now address = ok r) : r.deferred = s.deferred := by
+  have hdue : ∀ {s1}, LinkEffect.Resolve4Due mem s now s1 → s1.deferred = s.deferred := fun due => by
+    cases due with
+    | skip => rfl
+    | fail _ h => exact LinkEffect.fail_due_arp_keeps_parts mem h .deferred (by decide)
   cases (LinkEffect.resolve4_effect mem ..).mp run with
-  | group | failed | unaddressed | held => rfl
-  | full _ _ _ _ _ _ _ _ _ ask => exact (ask_at_mark mem ask :)
-  | taken _ _ _ _ _ _ tail =>
+  | group => rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have h1 := hdue due
+    exact (ask_at_mark mem ask :).trans h1
+  | taken _ _ _ _ _ _ tail due =>
+    have h1 := hdue due
     cases tail with
-    | write _ _ _ _ forget _ _ _ ask => exact (ask_at_mark mem ask :).trans (forget_neighbour_hint_mark mem forget :)
-    | noCredit => rfl
+    | write _ _ _ _ forget _ _ _ ask =>
+      exact ((ask_at_mark mem ask :).trans (forget_neighbour_hint_mark mem forget :)).trans h1
+    | noCredit => exact h1
 
 theorem pop_owed_mark {offset} {r}
     (run : Link.pop_owed mem s offset = ok r) : r.2.deferred = s.deferred :=

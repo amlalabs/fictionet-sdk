@@ -280,7 +280,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
         have hnot1 : ∀ n ∈ (shadowLink s1).neighbours.val, n.address = target →
             ¬ (n.kept = .Resolved ∧ (shadowLink s1).now.val < n.until.val) := fun n hn ha ⟨hr, hlt⟩ =>
           hnot n hn ha ⟨hr, Nat.lt_of_le_of_lt hle hlt⟩
-        obtain ⟨s'_sh, post_r4⟩ := resolve4_spec inv1_sh target
+        obtain ⟨s'_sh, _, _, post_r4⟩ := resolve4_spec inv1_sh target
         obtain ⟨hr4_sh, -, -, hdue', ho', hos', hol'⟩ := resolve4_withMtu 1500#u32 s1 s1.now target s' hres4
         have hs'_sh_eq : s'_sh = shadowLink s' := ok.injEq.mp (post_r4.run.symm.trans hr4_sh)
         subst hs'_sh_eq

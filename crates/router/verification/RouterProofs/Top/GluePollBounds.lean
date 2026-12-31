@@ -591,12 +591,12 @@ noncomputable def pollSendStateContract_pollReachInv
       have hinv1 := hupd { used with wake := core.num.U64.MAX, is_blocked := false } hmtu hlink hextra hnowL hlim
       exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
         Nat.le_refl _⟩
-  send_from_waits_blocked_step := fun s place sl res s1 c hs hlent hsz hvp hget hres hrun =>
+  send_from_waits_blocked_step := fun s place sl allowFresh res s1 c hs hlent hsz hvp hget hcond hres hrun =>
     glue_send_from_waits_blocked driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hSlots hWork hPlaces hFrame hs hlent hsz hvp hget hres hrun
-  send_from_ended_step := fun s place sl e s1 next1 s2 c1 c2 hs hlent hsz hvp hget h1 h2 =>
+      hPorts hSlots hWork hPlaces hFrame hs hlent hsz hvp hget hcond hres hrun
+  send_from_ended_step := fun s place sl allowFresh e s1 next1 s2 c1 c2 hs hlent hsz hvp hget hcond h1 h2 =>
     glue_send_from_ended driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hSlots hWork hPlaces hFrame hs hlent hsz hvp hget h1 h2
+      hPorts hSlots hWork hPlaces hFrame hs hlent hsz hvp hget hcond h1 h2
   serve_unblocked_step := fun s port t hs _ hsz h => by
     obtain ⟨used, bk, l, hpm, hunb, rfl⟩ := h
     obtain ⟨o0, bk0, hpm0, _, hsome0⟩ :=

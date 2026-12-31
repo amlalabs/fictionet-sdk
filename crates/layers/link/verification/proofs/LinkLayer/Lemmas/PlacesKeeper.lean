@@ -51,23 +51,31 @@ theorem learn_places {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {i
     tablePlaces b = tablePlaces a :=
   merge_places (merge_of_learn run)
 
-theorem resolve4_places {now : U64} {address : U32} (run : Link.resolve4 lm.mem a now address = ok b) :
-    tablePlaces b = tablePlaces a := by
-  cases (resolve4_effect lm.mem _ _ _ _).mp run with
-  | group | failed | unaddressed | held => rfl
-  | full _ _ _ _ _ _ _ _ _ ask => exact (ask_at_step_kept ask).places
-  | taken _ _ _ _ _ _ tail =>
-    cases tail with
-    | noCredit => rfl
-    | write _ _ _ _ forget asMut write _ ask =>
-      obtain rfl := Library.ok_inj ((forget_neighbour_hint_eq _ _ _).symm.trans forget)
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
-      exact (ask_at_step_kept ask).places.trans (row_written_places write _)
-
 theorem fail_due_arp_places {now : U64} (run : Link.fail_due_arp lm.mem a now = ok b) :
     tablePlaces b = tablePlaces a :=
   fail_due_arp_preserves (P := fun s => tablePlaces s = tablePlaces a) (fun old queued => (queue_up_places queued).trans old)
     (fun old _ _ write => (row_written_places write _).trans old) rfl run
+
+theorem resolve4_places {now : U64} {address : U32} (run : Link.resolve4 lm.mem a now address = ok b) :
+    tablePlaces b = tablePlaces a := by
+  have hdue : ∀ {s1}, Resolve4Due lm.mem a now s1 → tablePlaces s1 = tablePlaces a := fun due => by
+    cases due with
+    | skip => rfl
+    | fail _ r => exact fail_due_arp_places r
+  cases (resolve4_effect lm.mem _ _ _ _).mp run with
+  | group => rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have h1 := hdue due
+    exact (ask_at_step_kept ask).places.trans h1
+  | taken _ _ _ _ _ _ tail due =>
+    have h1 := hdue due
+    cases tail with
+    | noCredit => exact h1
+    | write _ _ _ _ forget asMut write _ ask =>
+      obtain rfl := Library.ok_inj ((forget_neighbour_hint_eq _ _ _).symm.trans forget)
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
+      exact ((ask_at_step_kept ask).places.trans (row_written_places write _)).trans h1
 
 theorem write_request_places {out out' : Slice U8} (run : Link.write_request lm.mem a out = ok (b, out')) :
     tablePlaces b = tablePlaces a := by

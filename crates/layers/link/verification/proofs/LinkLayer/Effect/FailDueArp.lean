@@ -260,14 +260,17 @@ theorem fail_due_arp_keeps_parts {s s' : Link M A N O N6 R6 D6 Ow OU} {now : U64
 
 end Any
 
-/-- **`fail_due_arp` keeps what each of its steps keeps.** -/
-theorem fail_due_arp_preserves {P : lm.State → Prop} {s s' : lm.State} {now : U64}
-    (queued : ∀ {a b : lm.State} {item : OwedUp} {limit : Usize} {flag : Bool}
-      {_places : Link.up_capacity lm.mem a = ok limit}, P a → Link.queue_up lm.mem a item limit = ok (flag, b) → P b)
-    (cleared : ∀ {a : lm.State} {at' : Usize} {n : Neighbour} {put : Neighbour → Slice Neighbour}
-      {hold : U64} {_late : spacedNow n.asked now = true ∧ n.failed.until.val ≤ now.val}, P a → a.neighbours.val[at'.val]? = some n →
-      isPending n.kept → Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
-      P { a with neighbours := a.neighbours.back (put (failedRow n hold)) })
+/-- **`fail_due_arp` keeps what each combined notice-queue and row-clear step keeps.** -/
+theorem fail_due_arp_preserves_pair {P : lm.State → Prop} {s s' : lm.State} {now : U64}
+    (expired : ∀ {a b : lm.State} {at' : Usize} {n : Neighbour} {limit : Usize}
+      {put : Neighbour → Slice Neighbour} {hold : U64},
+      Link.up_capacity lm.mem a = ok limit →
+      Link.queue_up lm.mem a (OwedUp.Unreachable4 n.address) limit = ok (true, b) →
+      b.neighbours.val[at'.val]? = some n →
+      isPending n.kept →
+      spacedNow n.asked now = true ∧ n.failed.until.val ≤ now.val →
+      Slice.index_mut_usize b.neighbours.to_slice at' = ok (n, put) →
+      P a → P { b with neighbours := b.neighbours.back (put (failedRow n hold)) })
     (start : P s) (h : Link.fail_due_arp lm.mem s now = ok s') : P s' := by
   have hloop : ∀ (fuel : Nat) (st st' : lm.State) (at_ : Usize),
       st.neighbours.val.length - at_.val ≤ fuel → P st →
@@ -323,12 +326,13 @@ theorem fail_due_arp_preserves {P : lm.State → Prop} {s s' : lm.State} {now : 
                 obtain ⟨i1, places, hst1⟩ := Library.bind_ok_inv hst1
                 obtain ⟨⟨b2, st2⟩, hqu, hst1⟩ := Library.bind_ok_inv hst1
                 simp only [Std.uncurry_apply_pair] at hst1
-                have p2 : P st2 := queued (_places := places) p hqu
                 have keep := queue_up_keeps_parts lm.mem hqu
                 cases b2 with
                 | false =>
                   rw [ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
-                  subst hst1; exact ⟨p2, by rw [keep.neighbours]⟩
+                  subst hst1
+                  cases (queue_up_effect lm.mem _ _ _ _ _).mp hqu
+                  exact ⟨p, rfl⟩
                 | true =>
                   rw [ite_eq_left rfl] at hst1
                   obtain ⟨⟨s1, back⟩, hmut0, hst1⟩ := Library.bind_ok_inv hst1
@@ -345,7 +349,7 @@ theorem fail_due_arp_preserves {P : lm.State → Prop} {s s' : lm.State} {now : 
                   obtain rfl : n = n1 := by
                     rw [keep.neighbours, hn_get] at hn1_get
                     exact Option.some.inj hn1_get
-                  exact ⟨cleared (_late := ⟨hlate, over⟩) p2 hn1_get hunres hmut,
+                  exact ⟨expired places hqu hn1_get hunres ⟨hlate, over⟩ hmut p,
                     (congrArg List.length (wrote _)).trans (by rw [List.length_set, keep.neighbours])⟩
             · rw [ite_eq_right hsent, ok.injEq] at hst1
               subst hst1; exact ⟨p, rfl⟩
@@ -353,6 +357,19 @@ theorem fail_due_arp_preserves {P : lm.State → Prop} {s s' : lm.State} {now : 
       · rw [ite_eq_right hlt, ok.injEq] at hl
         subst hl; exact p
   exact hloop s.neighbours.val.length s s' 0#usize (by simp) start h
+
+/-- **`fail_due_arp` keeps what each of its steps keeps.** -/
+theorem fail_due_arp_preserves {P : lm.State → Prop} {s s' : lm.State} {now : U64}
+    (queued : ∀ {a b : lm.State} {item : OwedUp} {limit : Usize} {flag : Bool}
+      {_places : Link.up_capacity lm.mem a = ok limit}, P a → Link.queue_up lm.mem a item limit = ok (flag, b) → P b)
+    (cleared : ∀ {a : lm.State} {at' : Usize} {n : Neighbour} {put : Neighbour → Slice Neighbour}
+      {hold : U64} {_late : spacedNow n.asked now = true ∧ n.failed.until.val ≤ now.val}, P a → a.neighbours.val[at'.val]? = some n →
+      isPending n.kept → Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
+      P { a with neighbours := a.neighbours.back (put (failedRow n hold)) })
+    (start : P s) (h : Link.fail_due_arp lm.mem s now = ok s') : P s' :=
+  fail_due_arp_preserves_pair
+    (fun places hqu here waits late hmut p => cleared (_late := late) (queued (_places := places) p hqu) here waits hmut)
+    start h
 
 end LinkEffect
 

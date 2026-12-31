@@ -140,22 +140,25 @@ theorem portMade_now_limit (hPlaces : PollPlacesContract)
           (hrun : (do
             let b ← fictionet_layer_link.station_allowed med addr
             if b then do
-              let i ← fictionet_stack.device.DeviceCapabilities.ip_mtu caps
-              let i1 ← lift (UScalar.cast .U32 i)
-              let c ← places.CONFIG
-              let a1 ← fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
-              let s ← interface.LinkSecrets.into_sources set.random
-              let o ← fictionet_layer_link.Link.new placesMem c a1 med addr s i1
-              match o with
-              | none => ok (core.result.Result.Err fictionet_router.Error.Device)
-              | some link =>
-                let l ← fictionet_layer_ip.icmp.Limit.new
-                let (ok_, used) ← interface.Used.set_ip_addrs
-                  { device := Recorded.new device, link, device_mtu := i, own := fictionet_layer_ip.given.GivenAddrs.NONE,
-                    limit := l, counts := Counts.NONE, waiting := 0#usize, wake := core.num.U64.MAX,
-                    is_blocked := false, has_more := false } 0#u64 addrs
-                if ok_ then ok (core.result.Result.Ok ({ used := some used } : interface.Port (Recorded D)))
-                else ok (core.result.Result.Err fictionet_router.Error.Address)
+              let device_mtu ← fictionet_stack.device.DeviceCapabilities.ip_mtu caps
+              let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from device_mtu
+              match r with
+              | core.result.Result.Ok mtu =>
+                let c ← places.CONFIG
+                let a1 ← fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
+                let s ← interface.LinkSecrets.into_sources set.random
+                let o ← fictionet_layer_link.Link.new placesMem c a1 med addr s mtu
+                match o with
+                | none => ok (core.result.Result.Err fictionet_router.Error.Device)
+                | some link =>
+                  let l ← fictionet_layer_ip.icmp.Limit.new
+                  let (ok_, used) ← interface.Used.set_ip_addrs
+                    { device := Recorded.new device, link, device_mtu, own := fictionet_layer_ip.given.GivenAddrs.NONE,
+                      limit := l, counts := Counts.NONE, waiting := 0#usize, wake := core.num.U64.MAX,
+                      is_blocked := false, has_more := false } 0#u64 addrs
+                  if ok_ then ok (core.result.Result.Ok ({ used := some used } : interface.Port (Recorded D)))
+                  else ok (core.result.Result.Err fictionet_router.Error.Address)
+              | core.result.Result.Err _ => ok (core.result.Result.Err fictionet_router.Error.Device)
             else ok (core.result.Result.Err fictionet_router.Error.HardwareAddress)) = ok (.Ok port)),
           u.link.now.val = 0 ∧ u.limit.tokens.val ≤ 10 ∧ ExtraSettleInv u.link := by
         intro med addr hrun
@@ -165,35 +168,38 @@ theorem portMade_now_limit (hPlaces : PollPlacesContract)
         | true =>
           simp only [↓reduceIte] at r1
           obtain ⟨i, _, r2⟩ := Library.bind_ok_inv r1
-          obtain ⟨i1, _, r3⟩ := Library.bind_ok_inv r2
-          obtain ⟨c, hc, r4⟩ := Library.bind_ok_inv r3
-          obtain ⟨a1, _, r5⟩ := Library.bind_ok_inv r4
-          obtain ⟨s, _, r5b⟩ := Library.bind_ok_inv r5
-          obtain ⟨o, ho, r6⟩ := Library.bind_ok_inv r5b
-          cases o with
-          | none => dsimp only at r6; cases Library.ok_inj r6
-          | some link =>
-            dsimp only at r6
-            obtain ⟨l, hl, r7⟩ := Library.bind_ok_inv r6
-            obtain ⟨⟨ok_, used⟩, hset, r8⟩ := Library.bind_ok_inv r7
-            simp only [Std.uncurry_apply_pair] at r8
-            cases ok_ with
-            | false => simp only [Bool.false_eq_true, ↓reduceIte] at r8; cases Library.ok_inj r8
-            | true =>
-              simp only [↓reduceIte] at r8
-              have hpeq := core.result.Result.Ok.inj (Library.ok_inj r8)
-              rw [← hpeq] at hu
-              obtain rfl := Option.some.inj hu
-              have hcEq : c = Effect.Places.routerConfig := Library.ok_inj (hc.symm.trans Effect.Places.places_config_ok)
-              subst hcEq
-              obtain ⟨_, _, _, hnow0, _, _⟩ := Effect.Interface.places_link_new_inv a1 med addr s i1 ho
-              have hlim0 : l.tokens.val ≤ 10 := by
-                have : l = { tokens := fictionet_layer_ip.icmp.BURST, last := 0#u64 } :=
-                  (Library.ok_inj hl).symm
-                rw [this]; unfold fictionet_layer_ip.icmp.BURST; decide
-              obtain ⟨hnow1, hlim1⟩ := hPlaces.set_ip_addrs_now_limit _ used 0#u64 addrs true
-                (by rw [hnow0]) hset
-              exact ⟨by change used.link.now.val ≤ 0 at hnow1; omega, by rw [hlim1]; exact hlim0, hexU⟩
+          obtain ⟨res, _, r3⟩ := Library.bind_ok_inv r2
+          cases res with
+          | Err _ => cases Library.ok_inj r3
+          | Ok i1 =>
+            obtain ⟨c, hc, r4⟩ := Library.bind_ok_inv r3
+            obtain ⟨a1, _, r5⟩ := Library.bind_ok_inv r4
+            obtain ⟨s, _, r5b⟩ := Library.bind_ok_inv r5
+            obtain ⟨o, ho, r6⟩ := Library.bind_ok_inv r5b
+            cases o with
+            | none => dsimp only at r6; cases Library.ok_inj r6
+            | some link =>
+              dsimp only at r6
+              obtain ⟨l, hl, r7⟩ := Library.bind_ok_inv r6
+              obtain ⟨⟨ok_, used⟩, hset, r8⟩ := Library.bind_ok_inv r7
+              simp only [Std.uncurry_apply_pair] at r8
+              cases ok_ with
+              | false => simp only [Bool.false_eq_true, ↓reduceIte] at r8; cases Library.ok_inj r8
+              | true =>
+                simp only [↓reduceIte] at r8
+                have hpeq := core.result.Result.Ok.inj (Library.ok_inj r8)
+                rw [← hpeq] at hu
+                obtain rfl := Option.some.inj hu
+                have hcEq : c = Effect.Places.routerConfig := Library.ok_inj (hc.symm.trans Effect.Places.places_config_ok)
+                subst hcEq
+                obtain ⟨_, _, _, hnow0, _, _⟩ := Effect.Interface.places_link_new_inv a1 med addr s i1 ho
+                have hlim0 : l.tokens.val ≤ 10 := by
+                  have : l = { tokens := fictionet_layer_ip.icmp.BURST, last := 0#u64 } :=
+                    (Library.ok_inj hl).symm
+                  rw [this]; unfold fictionet_layer_ip.icmp.BURST; decide
+                obtain ⟨hnow1, hlim1⟩ := hPlaces.set_ip_addrs_now_limit _ used 0#u64 addrs true
+                  (by rw [hnow0]) hset
+                exact ⟨by change used.link.now.val ≤ 0 at hnow1; omega, by rw [hlim1]; exact hlim0, hexU⟩
       cases hcm : caps.medium with
       | Ethernet =>
         rw [hcm] at h1; dsimp only at h1

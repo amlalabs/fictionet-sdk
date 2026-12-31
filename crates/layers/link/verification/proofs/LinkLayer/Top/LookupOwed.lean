@@ -61,24 +61,52 @@ private theorem LookupOwed.failDueArp (held : LookupOwed a address) (ran : Link.
     0 < b.owed_up_len.val ∨ RowOpen b address := by
   obtain ⟨_, failed, run, scan⟩ := fail_due_arp_read a now held.ready.owed_up_start held.ready.owed_up_len
   obtain rfl := Library.ok_inj (run.symm.trans ran)
-  have queued := arp_scan_queue_length scan
+  have queued := scan.len_eq
   cases failed with
-  | nil => rw [arp_scan_unchanged scan]; exact held.owed
+  | nil => rw [scan.nil_eq]; exact held.owed
   | cons _ _ => exact .inl (by simp only [List.length_cons] at queued; omega)
 
-/-- A lookup writes the ARP table and its timer alone. -/
-theorem resolve4_keeps_parts {other : U32} (ran : Link.resolve4 lm.mem a now other = ok b) :
-    LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] a b := by
+/-- A lookup first runs any due ARP failures, then writes the ARP table and its timer alone. -/
+theorem resolve4_due_split {other : U32} (ran : Link.resolve4 lm.mem a now other = ok b) :
+    b = a ∨ ∃ s1, Resolve4Due lm.mem a now s1 ∧
+      LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] s1 b := by
   cases (resolve4_effect lm.mem a now other b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact .refl _ _
-  | full _ _ _ _ _ _ _ _ _ ask => frame_same using ask_at_keeps_parts lm.mem ask
-  | taken _ _ _ _ _ _ tail =>
+  | group _ => exact .inl rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact .inr ⟨_, due, .refl _ _⟩
+  | full _ _ _ _ _ _ _ _ _ ask due => exact .inr ⟨_, due, by frame_same using ask_at_keeps_parts lm.mem ask⟩
+  | taken _ _ _ _ _ _ tail due =>
     cases tail with
-    | noCredit _ _ _ _ => exact .refl _ _
+    | noCredit _ _ _ _ => exact .inr ⟨_, due, .refl _ _⟩
     | write _ _ _ _ forget _ _ _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      frame_same using ask_at_keeps_parts lm.mem ask
+      exact .inr ⟨_, due, by frame_same using ask_at_keeps_parts lm.mem ask⟩
+
+/-- A lookup writes the ARP table, its timer, and notices owed up alone. -/
+theorem resolve4_keeps_parts {other : U32} (ran : Link.resolve4 lm.mem a now other = ok b) :
+    LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .owedUp, .owedUpLen, .arpDue] a b := by
+  rcases resolve4_due_split ran with rfl | ⟨s1, due, keeps⟩
+  · exact .refl _ _
+  · have k1 : LinkRecord.Keeps [.neighbours, .owedUp, .owedUpLen] a s1 := by
+      cases due with
+      | skip => exact .refl _ _
+      | fail _ r => exact fail_due_arp_keeps_parts lm.mem r
+    exact (k1.trans keeps).mono (by decide)
+
+/-- A lookup never shrinks the queue of notices owed up. -/
+theorem resolve4_owed_up_len_le {other : U32} (ran : Link.resolve4 lm.mem a now other = ok b) :
+    a.owed_up_len.val ≤ b.owed_up_len.val := by
+  rcases resolve4_due_split ran with rfl | ⟨s1, due, keeps⟩
+  · exact le_rfl
+  · have h1 : a.owed_up_len.val ≤ s1.owed_up_len.val := by
+      cases due with
+      | skip => exact le_rfl
+      | fail _ r =>
+        exact fail_due_arp_preserves (P := fun s => a.owed_up_len.val ≤ s.owed_up_len.val)
+          (fun {_ _ _ _ _ places} h queue => h.trans (queue_up_step_kept queue fun _ => up_capacity_places places).notices)
+          (fun h _ _ _ => h) le_rfl r
+    rw [keeps.owed_up_len]
+    exact h1
 
 private theorem LookupOwed.writeRequest {out out' : Slice U8} (held : LookupOwed a address)
     (ran : Link.write_request lm.mem a out = ok (b, out')) : 0 < b.owed_up_len.val ∨ RowOpen b address := by
@@ -110,10 +138,19 @@ theorem lookupOwedKeeper : Keeper (lm := lm) (LookupOwed · address) (fun _ => F
     | remembered _ _ remember => cases (remember_neighbour_effect lm.mem _ _ _).mp remember; exact held.owed⟩
   resolve4 held clock ran := ⟨linkReadyKeeper.resolve4 held.ready clock ran, neighbourReadyKeeper.resolve4 held.table clock ran,
     addressedKeeper.resolve4 held.addressed clock ran, by
-    refine held.owed_of (congrArg (·.val) (resolve4_keeps_parts ran).owed_up_len).ge ?_
-    obtain ⟨-, rows | ⟨_, _, _, here, wrote, open_, named, own⟩⟩ := resolve4_rows held.table ran
-    · exact rowOpen_of_rows rows
-    · exact (·.written here wrote fun was => ⟨open_, named.trans (own was).1.symm⟩)⟩
+    rcases resolve4_rows held.table clock ran with rfl | ⟨s1, due, -, hlen, rows | ⟨_, _, _, here, wrote, open_, named, own⟩⟩
+    · exact held.owed
+    · have h1 : 0 < s1.owed_up_len.val ∨ RowOpen s1 address := by
+        cases due with
+        | skip => exact held.owed
+        | fail _ r => exact held.failDueArp r
+      exact h1.imp (by rw [hlen]; exact id) (rowOpen_of_rows rows)
+    · have h1 : 0 < s1.owed_up_len.val ∨ RowOpen s1 address := by
+        cases due with
+        | skip => exact held.owed
+        | fail _ r => exact held.failDueArp r
+      exact h1.imp (by rw [hlen]; exact id)
+        (·.written here wrote fun was => ⟨open_, named.trans (own was).1.symm⟩)⟩
   requestHeader {a b o} held ran := ⟨linkReadyKeeper.requestHeader held.ready ran, neighbourReadyKeeper.requestHeader held.table ran,
     addressedKeeper.requestHeader held.addressed ran, by
     cases (request_header_effect lm.mem a o b).mp ran with

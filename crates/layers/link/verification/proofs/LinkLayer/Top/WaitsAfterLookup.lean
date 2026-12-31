@@ -62,20 +62,27 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
   have young : ∀ t : U64, t.val < b.arp_due.val → ∀ n ∈ b.neighbours.val, isPending n.kept →
       t.val < restsUntil n := fun _ soon _ row open_ => after.rows_due.rests able row open_ soon
   obtain ⟨_, found⟩ := neighbour_place table address
+  have hskip : ∀ {s1}, Resolve4Due lm.mem a a.now s1 → s1 = a := fun due => by
+    cases due with
+    | skip => rfl
+    | fail hge _ => exact absurd hge (by scalar_tac)
   cases (resolve4_effect lm.mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed =>
+  | failed _ failed due =>
+    obtain rfl := (hskip due).symm
     cases failed with
     | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
     | owed _ owes => exact absurd none_ (LinkLayerOwesFailure.owes_failure_waits owes).ne'
-  | unaddressed _ _ unaddressed => exact absurd unaddressed addressed
-  | held _ _ _ len place has held =>
+  | unaddressed _ _ unaddressed due => obtain rfl := (hskip due).symm; exact absurd unaddressed addressed
+  | held _ _ _ len place has held due =>
+    obtain rfl := (hskip due).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     obtain rfl := Library.ok_inj (found.run.symm.trans place)
     obtain ⟨n, here, -, named⟩ := found.found (by have := found.idx_le; scalar_tac)
     rw [held_eq_spec, here] at held
     exact absurd (by simpa using Library.ok_inj held) (unheld n (List.mem_of_getElem? here) named)
-  | @full count at_ freed next s' _ _ _ len place lacks full freedAt nextArp ask =>
+  | @full _ _ count at_ freed next _ _ _ len place lacks full freedAt nextArp ask hdue =>
+    obtain rfl := (hskip hdue).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     obtain rfl := Library.ok_inj (found.run.symm.trans place)
     subst lacks
@@ -118,7 +125,8 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
         · omega
         · unfold activeAt at value
           exact ⟨n, row, open_, by omega⟩
-  | taken _ _ _ len place spot tail =>
+  | taken _ _ _ len place spot tail due =>
+    obtain rfl := (hskip due).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     cases tail with
     | noCredit asRef read settled denied =>
@@ -191,7 +199,7 @@ theorem want_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoher
   · have lost : ¬ (0 < b.owed_up_len.val ∨ RowOpen b address) := fun owed =>
       lost ⟨want_preserves linkReadyKeeper.sending ready ran, want_preserves neighbourReadyKeeper.sending table ran, addressed, owed⟩
     have none_ : b.owed_up_len.val = 0 := by omega
-    obtain ⟨early, due⟩ := idle.timers ((resolve4_keeps_parts looked).owed_up_len ▸ none_)
+    obtain ⟨early, due⟩ := idle.timers (Nat.eq_zero_of_le_zero ((resolve4_owed_up_len_le looked).trans_eq none_))
     have waits := resolve4_waits ready table eth.rows_due early (by omega) looked after ask none_
     refine ⟨waits, ⟨after.owed.trans idle.frames, fun _ => ⟨(waits.timer.resolve_left (lost ∘ .inr)).1, ?_⟩⟩, none_⟩
     rw [after.now, after.due]

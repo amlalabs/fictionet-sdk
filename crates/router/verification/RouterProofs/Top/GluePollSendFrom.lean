@@ -164,14 +164,14 @@ private theorem loop_step_ended_arith {potNext pot0 drop cstep cs43 ns : Nat}
 private theorem loop_step_wait_arith {pot1 potNext pot0 cstep cs43 ns : Nat}
     (hstep : potNext + cstep ≤ pot0) (h1 : pot1 ≤ potNext) (h2 : cs43 + pot1 ≤ potNext + ns) :
     pot1 ≤ pot0 ∧ (cstep + cs43) + pot1 ≤ pot0 + ns := by omega
-private theorem outer_ended_arith {c0 c2 c6 c7 k2 drop pot ns : Nat}
+private theorem outer_ended_arith {c0 c2 c6 c7 k2 drop pot ns cap : Nat}
     (h0 : c0 = 1) (h2 : c2 ≤ k2) (h7 : c7 = 0)
-    (hns : 1 + k2 + ns ≤ 384) (hcost : c6 + drop ≤ pot + ns) :
-    (c0 + (c2 + (c6 + c7))) + drop ≤ pot + 384 := by omega
-private theorem outer_wait_arith {c0 c2 c6 c7 k2 pot1 pot0 ns : Nat}
+    (hns : 1 + k2 + ns ≤ cap) (hcost : c6 + drop ≤ pot + ns) :
+    (c0 + (c2 + (c6 + c7))) + drop ≤ pot + cap := by omega
+private theorem outer_wait_arith {c0 c2 c6 c7 k2 pot1 pot0 ns cap : Nat}
     (h0 : c0 = 1) (h2 : c2 ≤ k2) (h7 : c7 = 0)
-    (hns : 1 + k2 + ns ≤ 384) (h1 : pot1 ≤ pot0) (h2c : c6 + pot1 ≤ pot0 + ns) :
-    pot1 ≤ pot0 ∧ (c0 + (c2 + (c6 + c7))) + pot1 ≤ pot0 + 384 := by omega
+    (hns : 1 + k2 + ns ≤ cap) (h1 : pot1 ≤ pot0) (h2c : c6 + pot1 ≤ pot0 + ns) :
+    pot1 ≤ pot0 ∧ (c0 + (c2 + (c6 + c7))) + pot1 ≤ pot0 + cap := by omega
 private theorem final_v4_arith {c21 P rem kw D ns costF : Nat}
     (h1F : costF ≤ P) (hbound : c21 ≤ costF + rem) : c21 + D ≤ (P + rem * 1 + kw + D) + ns := by omega
 private theorem final_non4_arith {c21 kw6 len kw D ns : Nat}
@@ -225,12 +225,20 @@ private theorem nosend_later_true_tail {lhs c20 c22 ca cb k0 k2 k4 k8 k10 k16 k1
     (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (c20 + (c22 + (ca + cb))))
     (h22 : c22 ≤ kres) (ha : ca ≤ kask) (hb : cb = 0) :
     lhs ≤ (2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf) + c20 := by omega
-private theorem nosend_never_false_tail {lhs c20 c21 k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
-    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (c20 + c21)) (h20 : c20 ≤ krf) (h21 : c21 = 0) :
+private theorem nosend_never_b_tail {lhs c19 k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + c19) (h19 : c19 = 0) :
     lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
-private theorem nosend_never_true_tail {lhs c20 ca cb k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
-    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (c20 + (ca + cb)))
-    (h20 : c20 ≤ krf) (ha : ca = 0) (hb : cb = 0) :
+private theorem nosend_never_old_tail {lhs ct cm cs ce k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (ct + (cm + (cs + ce))))
+    (htm : ct + cm ≤ kask) (hs : cs = 0) (he : ce = 0) :
+    lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
+private theorem nosend_never_false_tail {lhs ct cm cs c20 c21 k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (ct + (cm + (cs + (c20 + c21)))))
+    (htm : ct + cm ≤ kask) (hs : cs = 0) (h20 : c20 ≤ krf) (h21 : c21 = 0) :
+    lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
+private theorem nosend_never_true_tail {lhs ct cm cs c20 ca cb k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (ct + (cm + (cs + (c20 + (ca + cb))))))
+    (htm : ct + cm ≤ kask) (hs : cs = 0) (h20 : c20 ≤ krf) (ha : ca = 0) (hb : cb = 0) :
     lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
 
 private theorem send_from_ports_inv {Ports Routes D : Type} {MTU : Usize}
@@ -306,8 +314,9 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
     (hsl0_held : sl0.held = held)
     (hsl0_len : sl0.len.val ≤ MTU.val)
     (hvalid : WaitingSlotValid sl0)
+    {allowFresh : Bool}
     (hrun : (Counted.router.Router.send_from portRoom routeRoom slotRoom rule (recording driver)
-      s at_ held).run = ok ((res, s1), c)) :
+      s at_ held allowFresh).run = ok ((res, s1), c)) :
     (∃ sl1, (slotsIn s1.queue.slots)[at_.val]? = some sl1 ∧
       s1.queue.first = s.queue.first ∧ s1.queue.last = s.queue.last ∧
       s1.queue.free = s.queue.free ∧ s1.queue.at_hand = s.queue.at_hand ∧
@@ -315,19 +324,30 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
       sl1.next = sl0.next ∧
       (∀ j : Nat, j ≠ at_.val → (slotsIn s1.queue.slots)[j]? = (slotsIn s.queue.slots)[j]?) ∧
       match res with
-      | .Ended _ => c + Counted.sendWaitingDropCost ≤ slotPot K_wrap6 K_want4 K_want6 sl0 + 384
+      | .Ended _ => c + Counted.sendWaitingDropCost ≤ slotPot K_wrap6 K_want4 K_want6 sl0 +
+          (if held.is_asked = false ∧ allowFresh = false then 240 else 186)
       | .Waits | .Blocked =>
         slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl0 ∧
-        c + slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl0 + 384) := by
+        c + slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl0 +
+          (if held.is_asked = false ∧ allowFresh = false then 240 else 186)
+      | .Ask =>
+        sl1 = sl0 ∧
+        slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl0 ∧
+        c + slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl0 + 186) := by
   have hF_v4 := sendFromFragFixedCost_v4_le
   have hF_plain := sendFromFragFixedCost_plain_le
   have hNS0 : 1 + Counted.table.Table.now_ms.cost +
       Counted.sendFromNoSendCost Counted.cuts.piece.cost
         fictionet_layer_link.Counted.Link.advance.cost Work.Interface.placesHeaderCost
-        0 Work.Interface.placesResolvingCost 12 ≤ 384 := by
+        0 Work.Interface.placesResolvingCost 12 ≤ 186 := by
     have hh := placesHeaderCost_le
     have hr := placesResolvingCost_le
     unfold Counted.sendFromNoSendCost; cost_norm; omega
+  have hNS0_ask : 1 + Counted.table.Table.now_ms.cost +
+      (Counted.sendFromNoSendCost Counted.cuts.piece.cost
+        fictionet_layer_link.Counted.Link.advance.cost Work.Interface.placesHeaderCost
+        0 Work.Interface.placesResolvingCost 12 + Work.Interface.placesResolvingCost) ≤ 240 := by
+    have hr := placesResolvingCost_le; omega
   unfold Counted.router.Router.send_from at hrun
   obtain ⟨_, c0, c1, h0, h1, rfl⟩ := _root_.Counted.run_bind_inv_explicit hrun
   have hc0 := pollRunTickInv h0
@@ -339,12 +359,17 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
     obtain ⟨heq, hc3⟩ := pollRunPureInv h3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
     refine ⟨sl0, hsl0, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
+    have h186 : 186 ≤ (if held.is_asked = false ∧ allowFresh = false then 240 else 186) := by split <;> omega
     unfold slotPot; omega
   | Port port nh =>
     rw [hhop] at h3
     obtain ⟨⟨res1, t1, q1⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h3
     obtain ⟨heq, hc7⟩ := pollRunPureInv h7
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+    let nsBase := Counted.sendFromNoSendCost Counted.cuts.piece.cost
+      fictionet_layer_link.Counted.Link.advance.cost Work.Interface.placesHeaderCost
+      0 Work.Interface.placesResolvingCost 12
+    let nsCap := nsBase + if held.is_asked = false ∧ allowFresh = false then Work.Interface.placesResolvingCost else 0
     have hloop : ∀ (t : table.Table Ports Routes) (q : queue.Queue Slots) (sent : Usize)
         (sl : memory.Slot MTU) (rL : router.Sent) (t' : table.Table Ports Routes)
         (q' : queue.Queue Slots) (cL : Nat),
@@ -357,25 +382,21 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
         (sl0.octets.val[0]!.val / 16 = 4 → (sl0.octets.val[0]!.val % 16) * 4 + sent.val ≤ sl0.len.val) →
         (sl0.octets.val[0]!.val / 16 ≠ 4 → sent.val = 0) →
         (Counted.router.Router.send_from_loop portRoom routeRoom slotRoom (recording driver)
-          t q at_ held.is_asked s.table.now ms port nh sent).run = ok ((rL, t', q'), cL) →
+          t q at_ held.is_asked allowFresh s.table.now ms port nh sent).run = ok ((rL, t', q'), cL) →
         ∃ sl1, (slotsIn q'.slots)[at_.val]? = some sl1 ∧
           q'.first = q.first ∧ q'.last = q.last ∧ q'.free = q.free ∧ q'.at_hand = q.at_hand ∧
           (slotsIn q'.slots).length = (slotsIn q.slots).length ∧ sl1.next = sl.next ∧
           (∀ j : Nat, j ≠ at_.val → (slotsIn q'.slots)[j]? = (slotsIn q.slots)[j]?) ∧
           match rL with
           | .Ended _ =>
-            cL + Counted.sendWaitingDropCost ≤
-              slotPot K_wrap6 K_want4 K_want6 sl +
-              Counted.sendFromNoSendCost Counted.cuts.piece.cost
-                fictionet_layer_link.Counted.Link.advance.cost Work.Interface.placesHeaderCost
-                0 Work.Interface.placesResolvingCost 12
+            cL + Counted.sendWaitingDropCost ≤ slotPot K_wrap6 K_want4 K_want6 sl + nsCap
           | .Waits | .Blocked =>
             slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl ∧
-            cL + slotPot K_wrap6 K_want4 K_want6 sl1 ≤
-              slotPot K_wrap6 K_want4 K_want6 sl +
-              Counted.sendFromNoSendCost Counted.cuts.piece.cost
-                fictionet_layer_link.Counted.Link.advance.cost Work.Interface.placesHeaderCost
-                0 Work.Interface.placesResolvingCost 12 := by
+            cL + slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl + nsCap
+          | .Ask =>
+            sent = 0#usize ∧ sl1 = sl ∧
+            slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl ∧
+            cL + slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl + nsBase := by
       intro t q sent
       generalize hk : sl0.len.val - sent.val = k
       induction k using Nat.strong_induction_on generalizing t q sent with
@@ -408,7 +429,7 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
           obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
           refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
           unfold slotPot
-          exact nosend_ended_arith (nosend_none_le hcs0 hcs2 hcs4 hcs5)
+          exact nosend_ended_arith (Nat.le_trans (nosend_none_le hcs0 hcs2 hcs4 hcs5) (Nat.le_add_right _ _))
         | some used =>
           obtain ⟨hlinkU, hextraU⟩ : PlacesLinkInv used.link ∧ ExtraSettleInv used.link := by
             obtain ⟨slP, _, cur, _, _, hslVal, hatOk, hpm2, _⟩ :=
@@ -482,7 +503,7 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
               obtain ⟨heq, hcd⟩ := pollRunPureInv hd
               obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
               refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
-              exact nosend_wait_arith (nosend_def_tail (hpre _) hcs20 hcs22 hcs24 hcs26 hca hcc hcd)
+              exact nosend_wait_arith (Nat.le_trans (nosend_def_tail (hpre _) hcs20 hcs22 hcs24 hcs26 hca hcc hcd) (Nat.le_add_right _ _))
             | some out =>
               dsimp only at hs27
               split at hs27
@@ -685,6 +706,9 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
                     dsimp only at hcostIh ⊢
                     rw [add23_assoc]
                     exact loop_step_wait_arith hstepCost hcostIh.1 hcostIh.2
+                  | Ask =>
+                    have h0v : (0#usize : Usize).val = 0 := rfl
+                    exact absurd (congrArg UScalar.val hcostIh.1) (by omega)
               · obtain ⟨_, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs27
                 have hca := (pollRunLiftInv ha).2
                 obtain ⟨l2, cc, cd, hc, hd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
@@ -693,100 +717,216 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
                 obtain ⟨heq, hcd⟩ := pollRunPureInv hd
                 obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
                 refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
-                exact nosend_wait_arith (nosend_def_tail (hpre _) hcs20 hcs22 hcs24 hcs26 hca hcc hcd)
+                exact nosend_wait_arith (Nat.le_trans (nosend_def_tail (hpre _) hcs20 hcs22 hcs24 hcs26 hca hcc hcd) (Nat.le_add_right _ _))
           | Later =>
-            obtain ⟨l2, cs20, cs21, hs20, hs21, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
-            have hwantC : cs20 ≤ (if held.is_asked then 0 else if isV4Slot sl then K_want4 else max K_want4 K_want6) := by
-              cases hb : held.is_asked with
-              | true =>
-                rw [hb] at hs20; simp only [↓reduceIte] at hs20
-                have := (pollRunPureInv hs20).2; omega
-              | false =>
-                rw [hb] at hs20; simp only [Bool.false_eq_true, ↓reduceIte] at hs20
-                cases hnhC : nh with
-                | V4 a4 =>
-                  rw [hnhC] at hs20
-                  have hle := (hFrame.want_v4_work l1 ms a4 i2 hlinkL1).run_le hs20
-                  simp only [Bool.false_eq_true, ↓reduceIte]; split <;> omega
-                | V6 a6 =>
-                  rw [hnhC] at hs20
-                  have hle := (hFrame.want_v6_work l1 ms a6 i2 hlinkL1).run_le hs20
-                  have hnot4 : isV4Slot sl = false := by
-                    unfold isV4Slot; simp only [decide_eq_false_iff_not]
-                    intro hv4s
-                    have hv40 : sl0.octets.val[0]!.val / 16 = 4 := by rw [← hso]; exact hv4s
-                    obtain ⟨a4, ha4⟩ := hvalid.v4_hop_v4 hv40 port nh
-                      ((congrArg memory.Held.hop hsl0_held).trans hhop)
-                    rw [ha4] at hnhC; cases hnhC
-                  rw [hnot4]; simp only [Bool.false_eq_true, ↓reduceIte]; omega
-            have hlinkL2 : PlacesLinkInv l2 := by
-              cases hb : held.is_asked with
-              | true =>
-                rw [hb] at hs20; simp only [↓reduceIte] at hs20
-                obtain ⟨rfl, _⟩ := pollRunPureInv hs20; exact hlinkL1
-              | false =>
-                rw [hb] at hs20; simp only [Bool.false_eq_true, ↓reduceIte] at hs20
+            have hwant_of : ∀ (l2 : PlacesLink) (cs20 : Nat),
+                held.is_asked = false →
+                (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+                  placesMem l1 ms { next_hop := nh, bytes := i2, tos := 0#u8 }).run = ok (l2, cs20) →
+                PlacesLinkInv l2 ∧ cs20 ≤ (if isV4Slot sl then K_want4 else max K_want4 K_want6) := by
+              intro l2 cs20 _ hwRun
+              have hlinv2 : PlacesLinkInv l2 := by
                 have hwNat := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want.erase
-                  placesMem l1 ms { next_hop := nh, bytes := i2, tos := 0#u8 } l2).mpr ⟨cs20, hs20⟩
+                  placesMem l1 ms { next_hop := nh, bytes := i2, tos := 0#u8 } l2).mpr ⟨cs20, hwRun⟩
                 obtain ⟨l20, hw0, hlinv20, _, _⟩ :=
                   hPlaces.want_ok l1 ms { next_hop := nh, bytes := i2, tos := 0#u8 } hlinkL1 hextraL1
                 obtain rfl := Library.ok_inj (hwNat.symm.trans hw0); exact hlinv20
-            obtain ⟨b1, cs22, cs23, hs22, hs23, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs21
-            have hcs22 := (Work.Interface.places_resolving_work l2 nh hlinkL2.neighbours_used_le).run_le hs22
-            cases b1 with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hs23
-              obtain ⟨heq, hcs23⟩ := pollRunPureInv hs23
-              obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
-              refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
-              unfold slotPot; rw [hisa_eq]
-              exact later_ended_arith (nosend_later_false_tail (hpre _) hcs22 hcs23) hwantC
+              refine ⟨hlinv2, ?_⟩
+              cases hnhC : nh with
+              | V4 a4 =>
+                rw [hnhC] at hwRun
+                have hle := (hFrame.want_v4_work l1 ms a4 i2 hlinkL1).run_le hwRun
+                split <;> omega
+              | V6 a6 =>
+                rw [hnhC] at hwRun
+                have hle := (hFrame.want_v6_work l1 ms a6 i2 hlinkL1).run_le hwRun
+                have hnot4 : isV4Slot sl = false := by
+                  unfold isV4Slot; simp only [decide_eq_false_iff_not]
+                  intro hv4s
+                  have hv40 : sl0.octets.val[0]!.val / 16 = 4 := by rw [← hso]; exact hv4s
+                  obtain ⟨a4, ha4⟩ := hvalid.v4_hop_v4 hv40 port nh
+                    ((congrArg memory.Held.hop hsl0_held).trans hhop)
+                  rw [ha4] at hnhC; cases hnhC
+                rw [hnot4]; simp only [Bool.false_eq_true, ↓reduceIte]; omega
+            have htail : ∀ (l2 : PlacesLink) (csW csEx cs21 : Nat),
+                PlacesLinkInv l2 →
+                csW ≤ (if held.is_asked then 0 else if isV4Slot sl then K_want4 else max K_want4 K_want6) →
+                csEx ≤ (if held.is_asked = false ∧ allowFresh = false then Work.Interface.placesResolvingCost else 0) →
+                (counted_do
+                  let b1 ← fictionet_layer_link.Counted.Link.resolving placesMem l2 nh
+                  if b1 then
+                    let q1 ← Counted.queue.Queue.is_asked slotRoom q at_
+                    let t1 := back (some { used with link := l2 })
+                    _root_.Counted.C.pure (router.Sent.Waits, t1, q1)
+                  else
+                    let t1 := back (some { used with link := l2 })
+                    _root_.Counted.C.pure (router.Sent.Ended table.End.Full, t1, q)).run = ok ((rL, t', q'), cs21) →
+                ∃ sl1, (slotsIn q'.slots)[at_.val]? = some sl1 ∧
+                  q'.first = q.first ∧ q'.last = q.last ∧ q'.free = q.free ∧ q'.at_hand = q.at_hand ∧
+                  (slotsIn q'.slots).length = (slotsIn q.slots).length ∧ sl1.next = sl.next ∧
+                  (∀ j : Nat, j ≠ at_.val → (slotsIn q'.slots)[j]? = (slotsIn q.slots)[j]?) ∧
+                  ((rL = .Ended .Full ∧
+                    (cs0 + (cs2 + (cs4 + (cs6 + (cs8 + (cs10 + (cs12 + (cs14 + (cs16 + (cs18 + (csEx + (csW + cs21)))))))))))) +
+                      Counted.sendWaitingDropCost ≤ slotPot K_wrap6 K_want4 K_want6 sl + nsCap) ∨
+                   (rL = .Waits ∧
+                    slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl ∧
+                    (cs0 + (cs2 + (cs4 + (cs6 + (cs8 + (cs10 + (cs12 + (cs14 + (cs16 + (cs18 + (csEx + (csW + cs21)))))))))))) +
+                      slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl + nsCap)) := by
+              intro l2 csW csEx cs21 hlinkL2 hwantC hExC htailRun
+              obtain ⟨b1, cs22, cs23, hs22, hs23, rfl⟩ := _root_.Counted.run_bind_inv_explicit htailRun
+              have hcs22 := (Work.Interface.places_resolving_work l2 nh hlinkL2.neighbours_used_le).run_le hs22
+              cases b1 with
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at hs23
+                obtain ⟨heq, hcs23⟩ := pollRunPureInv hs23
+                obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
+                refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, Or.inl ⟨rfl, ?_⟩⟩
+                unfold slotPot; rw [hisa_eq]
+                have hbase : cs0 + (cs2 + (cs4 + (cs6 + (cs8 + (cs10 + (cs12 + (cs14 + (cs16 + (cs18 + (csW + (cs22 + cs23))))))))))) ≤ nsBase + csW :=
+                  nosend_later_false_tail (hpre (csW + (cs22 + cs23))) hcs22 hcs23
+                exact later_ended_arith (by dsimp only [nsCap, nsBase] at hbase ⊢; omega) hwantC
+              | true =>
+                simp only [↓reduceIte] at hs23
+                obtain ⟨q1, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs23
+                have hca := (Counted.queue.Queue.is_asked.bounded slotRoom q at_).run_le ha
+                have hiaNat := (Counted.queue.Queue.is_asked.erase slotRoom q at_ q1).mpr ⟨ca, ha⟩
+                obtain ⟨q1', hia', hslots1, hfst1, hlst1, hfr1, hah1⟩ := Queue.is_asked_spec hSlots q at_ (by omega)
+                obtain rfl := Library.ok_inj (hiaNat.symm.trans hia')
+                obtain ⟨heq, hcb⟩ := pollRunPureInv hb
+                obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
+                let sl1 : memory.Slot MTU := { sl with held := { sl.held with is_asked := true } }
+                have hget1 : (slotsIn q'.slots)[at_.val]? = some sl1 := by
+                  rw [hslots1, List.getElem?_set_self (by omega)]
+                  have hge := Option.some.inj ((List.getElem?_eq_getElem (by omega)).symm.trans hget)
+                  simp [sl1, hge]
+                refine ⟨sl1, hget1, hfst1, hlst1, hfr1, hah1, by rw [hslots1, List.length_set], rfl,
+                  fun j hne => by rw [hslots1, List.getElem?_set_ne hne.symm], Or.inr ⟨rfl, ?_⟩⟩
+                have hfragEq : slotFragPot K_wrap6 sl1 = slotFragPot K_wrap6 sl := rfl
+                unfold slotPot; rw [hfragEq]; simp only [sl1, ↓reduceIte, hisa_eq]
+                have hbase : cs0 + (cs2 + (cs4 + (cs6 + (cs8 + (cs10 + (cs12 + (cs14 + (cs16 + (cs18 + (csW + (cs22 + (ca + cb)))))))))))) ≤ nsBase + csW :=
+                  nosend_later_true_tail (hpre (csW + (cs22 + (ca + cb)))) hcs22 hca hcb
+                exact later_wait_arith (by dsimp only [nsCap, nsBase] at hbase ⊢; omega) hwantC
+            cases hb : held.is_asked with
             | true =>
-              simp only [↓reduceIte] at hs23
-              obtain ⟨q1, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs23
-              have hca := (Counted.queue.Queue.is_asked.bounded slotRoom q at_).run_le ha
-              have hiaNat := (Counted.queue.Queue.is_asked.erase slotRoom q at_ q1).mpr ⟨ca, ha⟩
-              obtain ⟨q1', hia', hslots1, hfst1, hlst1, hfr1, hah1⟩ := Queue.is_asked_spec hSlots q at_ (by omega)
-              obtain rfl := Library.ok_inj (hiaNat.symm.trans hia')
-              obtain ⟨heq, hcb⟩ := pollRunPureInv hb
-              obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
-              let sl1 : memory.Slot MTU := { sl with held := { sl.held with is_asked := true } }
-              have hget1 : (slotsIn q'.slots)[at_.val]? = some sl1 := by
-                rw [hslots1, List.getElem?_set_self (by omega)]
-                have hge := Option.some.inj ((List.getElem?_eq_getElem (by omega)).symm.trans hget)
-                simp [sl1, hge]
-              refine ⟨sl1, hget1, hfst1, hlst1, hfr1, hah1, by rw [hslots1, List.length_set], rfl,
-                fun j hne => by rw [hslots1, List.getElem?_set_ne hne.symm], ?_⟩
-              have hfragEq : slotFragPot K_wrap6 sl1 = slotFragPot K_wrap6 sl := rfl
-              unfold slotPot; rw [hfragEq]; simp only [sl1, ↓reduceIte, hisa_eq]
-              exact later_wait_arith (nosend_later_true_tail (hpre _) hcs22 hca hcb) hwantC
-          | Never _ =>
-            obtain ⟨b1, cs20, cs21, hs20, hs21, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
-            have hcs20 := (Work.Interface.places_resolution_failed_work l1 nh).run_le hs20
-            cases b1 with
+              rw [hb] at hs19; simp only [↓reduceIte] at hs19
+              obtain ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, hres⟩ :=
+                htail l1 0 0 cs19 hlinkL1 (Nat.zero_le _) (Nat.zero_le _) hs19
+              refine ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, ?_⟩
+              rcases hres with ⟨rfl, h⟩ | ⟨rfl, ha, h⟩
+              · rw [Nat.zero_add, Nat.zero_add] at h; exact h
+              · rw [Nat.zero_add, Nat.zero_add] at h; exact ⟨ha, h⟩
             | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hs21
-              obtain ⟨heq, hcs21⟩ := pollRunPureInv hs21
+              rw [hb] at hs19; simp only [Bool.false_eq_true, ↓reduceIte] at hs19
+              cases haf : allowFresh with
+              | true =>
+                rw [haf] at hs19; simp only [↓reduceIte] at hs19
+                obtain ⟨l2, cs20, cs21, hs20, hs21, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
+                obtain ⟨hlinkL2, hwc⟩ := hwant_of l2 cs20 hb hs20
+                obtain ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, hres⟩ :=
+                  htail l2 cs20 0 cs21 hlinkL2 (by simp [hb, hwc]) (Nat.zero_le _) hs21
+                refine ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, ?_⟩
+                rcases hres with ⟨rfl, h⟩ | ⟨rfl, ha, h⟩
+                · rw [Nat.zero_add] at h; exact h
+                · rw [Nat.zero_add] at h; exact ⟨ha, h⟩
+              | false =>
+                rw [haf] at hs19; simp only [Bool.false_eq_true, ↓reduceIte] at hs19
+                by_cases hsent0 : sent = 0#usize
+                · rw [ite_eq_left hsent0] at hs19
+                  obtain ⟨b0, cs20a, cs20b, hs20a, hs20b, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
+                  have hcs20a := (Work.Interface.places_resolving_work l1 nh hlinkL1.neighbours_used_le).run_le hs20a
+                  cases b0 with
+                  | false =>
+                    simp only [Bool.false_eq_true, ↓reduceIte] at hs20b
+                    obtain ⟨heq, hcs20b⟩ := pollRunPureInv hs20b
+                    obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
+                    refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, hsent0, rfl, ?_⟩
+                    have hbase : cs0 + (cs2 + (cs4 + (cs6 + (cs8 + (cs10 + (cs12 + (cs14 + (cs16 + (cs18 + (0 + (cs20a + cs20b))))))))))) ≤ nsBase + 0 :=
+                      nosend_later_false_tail (hpre (0 + (cs20a + cs20b))) hcs20a hcs20b
+                    exact nosend_wait_arith (by omega)
+                  | true =>
+                    simp only [↓reduceIte] at hs20b
+                    obtain ⟨l2, cs20, cs21, hs20, hs21, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs20b
+                    obtain ⟨hlinkL2, hwc⟩ := hwant_of l2 cs20 hb hs20
+                    obtain ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, hres⟩ :=
+                      htail l2 cs20 cs20a cs21 hlinkL2 (by simp [hb, hwc]) (by simp [hb, haf, hcs20a]) hs21
+                    refine ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, ?_⟩
+                    rcases hres with ⟨rfl, h⟩ | ⟨rfl, ha, h⟩
+                    · exact h
+                    · exact ⟨ha, h⟩
+                · rw [ite_eq_right hsent0] at hs19
+                  obtain ⟨l2, cs20, cs21, hs20, hs21, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
+                  obtain ⟨hlinkL2, hwc⟩ := hwant_of l2 cs20 hb hs20
+                  obtain ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, hres⟩ :=
+                    htail l2 cs20 0 cs21 hlinkL2 (by simp [hb, hwc]) (Nat.zero_le _) hs21
+                  refine ⟨sl1, h1, h2, h3, h4, h5, h6, h7, h8, ?_⟩
+                  rcases hres with ⟨rfl, h⟩ | ⟨rfl, ha, h⟩
+                  · rw [Nat.zero_add] at h; exact h
+                  · rw [Nat.zero_add] at h; exact ⟨ha, h⟩
+          | Never _ =>
+            cases ha : held.is_asked with
+            | true =>
+              simp only [ha, ↓reduceIte] at hs19
+              obtain ⟨heq, hcs19⟩ := pollRunPureInv hs19
               obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
               refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
               unfold slotPot
-              exact nosend_ended_arith (nosend_never_false_tail (hpre _) hcs20 hcs21)
-            | true =>
-              simp only [↓reduceIte] at hs21
-              obtain ⟨_, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs21
-              have hca := (pollRunLiftInv ha).2
-              obtain ⟨heq, hcb⟩ := pollRunPureInv hb
-              obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
-              refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
-              exact nosend_wait_arith (nosend_never_true_tail (hpre _) hcs20 hca hcb)
+              exact nosend_ended_arith (Nat.le_trans (nosend_never_b_tail (hpre _) hcs19) (Nat.le_add_right _ _))
+            | false =>
+              simp only [ha, Bool.false_eq_true, ↓reduceIte] at hs19
+              obtain ⟨i3, ct, c19a, ht, h19a, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
+              have hct := (fictionet_stack.Counted.time.Instant.total_micros.bounded sl.time).run_le ht
+              obtain ⟨i4, cm, c19b, hm, h19b, rfl⟩ := _root_.Counted.run_bind_inv_explicit h19a
+              have hcm := (fictionet_core.Counted.clock.micros_to_ms.bounded i3).run_le hm
+              obtain ⟨i5, cs, c19c, hs, h19c, rfl⟩ := _root_.Counted.run_bind_inv_explicit h19b
+              have hcs := (pollRunLiftInv hs).2
+              have htm_le : ct + cm ≤ Counted.queue.Queue.is_asked.cost := by
+                have h1 : fictionet_stack.Counted.time.Instant.total_micros.cost = 1 := rfl
+                have h2 : fictionet_core.Counted.clock.micros_to_ms.cost = 1 := rfl
+                have h3 : Counted.queue.Queue.is_asked.cost = 2 := rfl
+                omega
+              by_cases hlt : ms < i5
+              · rw [ite_eq_left hlt] at h19c
+                obtain ⟨b1, cs20, cs21, hs20, hs21, rfl⟩ := _root_.Counted.run_bind_inv_explicit h19c
+                have hcs20 := (Work.Interface.places_resolution_failed_work l1 nh).run_le hs20
+                cases b1 with
+                | false =>
+                  simp only [Bool.false_eq_true, ↓reduceIte] at hs21
+                  obtain ⟨heq, hcs21⟩ := pollRunPureInv hs21
+                  obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
+                  refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
+                  unfold slotPot
+                  exact nosend_ended_arith (Nat.le_trans (nosend_never_false_tail (hpre _) htm_le hcs hcs20 hcs21) (Nat.le_add_right _ _))
+                | true =>
+                  simp only [↓reduceIte] at hs21
+                  obtain ⟨_, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs21
+                  have hca := (pollRunLiftInv ha).2
+                  obtain ⟨heq, hcb⟩ := pollRunPureInv hb
+                  obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
+                  refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
+                  exact nosend_wait_arith (Nat.le_trans (nosend_never_true_tail (hpre _) htm_le hcs hcs20 hca hcb) (Nat.le_add_right _ _))
+              · rw [ite_eq_right hlt] at h19c
+                obtain ⟨heq, hce⟩ := pollRunPureInv h19c
+                obtain ⟨rfl, heq2⟩ := Prod.mk.inj heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq2
+                refine ⟨sl, hget, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
+                unfold slotPot
+                exact nosend_ended_arith (Nat.le_trans (nosend_never_old_tail (hpre _) htm_le hcs hce) (Nat.le_add_right _ _))
     obtain ⟨sl1, hget1, hfe, hle, hfre, hahe, hlene, hnexte, hothere, hcost⟩ :=
       hloop s.table s.queue held.sent sl0 res t1 q1 c6 hs.base.ports_inv hs.extra_link rfl hsl0 rfl rfl rfl
         (congrArg memory.Held.sent hsl0_held) (congrArg memory.Held.is_asked hsl0_held)
         (fun hv4 => by rw [← hsl0_held]; exact (hvalid.v4_valid hv4).2)
         (fun hne4 => by rw [← hsl0_held]; exact hvalid.non4_sent hne4) h6
     refine ⟨sl1, hget1, hfe, hle, hfre, hahe, hlene, hnexte, hothere, ?_⟩
+    have hNS_cap : 1 + Counted.table.Table.now_ms.cost + nsCap ≤
+        (if held.is_asked = false ∧ allowFresh = false then 240 else 186) := by
+      dsimp only [nsCap, nsBase]
+      split
+      · exact hNS0_ask
+      · simpa only [Nat.add_zero] using hNS0
     cases res with
-    | Ended _ => dsimp only at hcost ⊢; exact outer_ended_arith hc0 hc2 hc7 hNS0 hcost
-    | Waits | Blocked => dsimp only at hcost ⊢; exact outer_wait_arith hc0 hc2 hc7 hNS0 hcost.1 hcost.2
+    | Ended _ => dsimp only at hcost ⊢; exact outer_ended_arith hc0 hc2 hc7 hNS_cap hcost
+    | Waits | Blocked => dsimp only at hcost ⊢; exact outer_wait_arith hc0 hc2 hc7 hNS_cap hcost.1 hcost.2
+    | Ask =>
+      dsimp only at hcost ⊢
+      exact ⟨hcost.2.1, outer_wait_arith hc0 hc2 hc7 hNS0 hcost.2.2.1 hcost.2.2.2⟩
 
 end RouterProofs.Top

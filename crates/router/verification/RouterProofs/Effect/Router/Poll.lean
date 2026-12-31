@@ -3,7 +3,8 @@ import FictionetRouter.Groups.router_Router_take_all_loop
 import FictionetRouter.Groups.router_Router_take
 import FictionetRouter.Groups.router_Router_receive_frame
 import FictionetRouter.Groups.router_Router_serve
-import FictionetRouter.Groups.router_Router_send_waiting_loop
+import FictionetRouter.Groups.router_Router_send_waiting
+import FictionetRouter.Groups.router_Router_send_waiting_for_loop
 import RouterProofs.Effect.Router.Basic
 import RouterProofs.Effect.Router.QueueLoops
 import CoreProofs.Lemmas.Loop.For

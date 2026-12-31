@@ -372,43 +372,105 @@ theorem places_header_inv_frame {s s' : PLink}
   rw [hfr]
   exact ⟨{ hinv with own_len_le := hinv.own_len_le }, rfl⟩
 
-/-- `Link::resolve4` preserves `PlacesLinkInv`, `owed_up_len`, and `now` on `RouterLink`. -/
+/-- `Link::resolve4` preserves `PlacesLinkInv`, never decreases `owed_up_len`, and keeps `now` on `RouterLink`. -/
 theorem places_resolve4_inv_owed_up {s s' : PLink} {now : U64} {addr : U32}
     (hinv : PlacesLinkInv s)
     (h : Link.resolve4 Effect.Places.placesMem s now addr = ok s') :
-    PlacesLinkInv s' ∧ s'.owed_up_len = s.owed_up_len ∧ s'.now = s.now := by
+    PlacesLinkInv s' ∧ s.owed_up_len.val ≤ s'.owed_up_len.val ∧ s'.now = s.now := by
+  have hdue : ∀ {sMid : PLink}, LinkEffect.Resolve4Due Effect.Places.placesMem s now sMid →
+      PlacesLinkInv sMid ∧ s.owed_up_len.val ≤ sMid.owed_up_len.val ∧ sMid.now = s.now := by
+    intro sMid due
+    cases due with
+    | skip _ => exact ⟨hinv, le_refl _, rfl⟩
+    | @fail sMid _ r =>
+      have hinv1 := Effect.Interface.places_fail_due_arp_inv hinv r
+      have hfr := LinkEffect.fail_due_arp_frame Effect.Places.placesMem r
+      have hge : s.owed_up_len.val ≤ sMid.owed_up_len.val := by
+        have hloop : ∀ (k : Nat) (a b : PLink) (at_ : Usize), 8 - at_.val = k → at_.val ≤ 8 →
+            Link.fail_due_arp_loop Effect.Places.placesMem a now at_ = ok b →
+            a.owed_up_len.val ≤ b.owed_up_len.val := by
+          intro k; induction k with
+          | zero =>
+            intro a b at_ hk hle hr
+            have hge8 : ¬ at_ < 8#usize := by intro h; have : at_.val < 8 := h; omega
+            rw [Link.fail_due_arp_loop.eq_1, Effect.Interface.places_neighbours_len_eq, Std.bind_ok,
+              ite_eq_right hge8] at hr
+            obtain rfl := Library.ok_inj hr; exact le_refl _
+          | succ k ih =>
+            intro a b at_ hk hle hr
+            have hlt8 : at_ < 8#usize := by change at_.val < 8; omega
+            rw [Link.fail_due_arp_loop.eq_1, Effect.Interface.places_neighbours_len_eq, Std.bind_ok,
+              ite_eq_left hlt8] at hr
+            obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
+            obtain ⟨n, _, hr⟩ := Library.bind_ok_inv hr
+            obtain ⟨waits, hwaits, hr⟩ := Library.bind_ok_inv hr
+            obtain ⟨nxt, hstep, hr⟩ := Library.bind_ok_inv hr
+            obtain ⟨at1, hat1, hr⟩ := Library.bind_ok_inv hr
+            have hat1v := Library.add_val hat1; have h1v : (1#usize).val = 1 := rfl
+            have hnxt : a.owed_up_len.val ≤ nxt.owed_up_len.val := by
+              by_cases hw : waits = true
+              · rw [ite_eq_left hw] at hstep
+                by_cases h3 : n.sent = ARP_ATTEMPTS
+                · rw [ite_eq_left h3] at hstep
+                  obtain ⟨b1, _, hstep⟩ := Library.bind_ok_inv hstep
+                  by_cases hb1 : b1 = true
+                  · rw [ite_eq_left hb1] at hstep
+                    by_cases hover : now ≥ n.failed.until
+                    · rw [ite_eq_left hover] at hstep
+                      obtain ⟨cap, _, hstep⟩ := Library.bind_ok_inv hstep
+                      obtain ⟨⟨went, queued⟩, hqu, hstep⟩ := Library.bind_ok_inv hstep
+                      simp only [Std.uncurry_apply_pair] at hstep
+                      cases (LinkEffect.queue_up_effect Effect.Places.placesMem a _ cap went queued).mp hqu with
+                      | full _ =>
+                        simp only [Bool.false_eq_true, ↓reduceIte] at hstep; obtain rfl := Library.ok_inj hstep
+                        exact le_refl _
+                      | queued _ _ _ _ _ hcnt =>
+                        simp only [↓reduceIte] at hstep
+                        obtain ⟨⟨_, _⟩, _, hstep⟩ := Library.bind_ok_inv hstep; simp only [Std.uncurry_apply_pair] at hstep
+                        obtain ⟨⟨_, _⟩, _, hstep⟩ := Library.bind_ok_inv hstep; simp only [Std.uncurry_apply_pair] at hstep
+                        obtain ⟨_, _, hstep⟩ := Library.bind_ok_inv hstep
+                        obtain ⟨_, _, hstep⟩ := Library.bind_ok_inv hstep
+                        obtain rfl := Library.ok_inj hstep
+                        dsimp only; omega
+                    · rw [ite_eq_right hover] at hstep; obtain rfl := Library.ok_inj hstep; exact le_refl _
+                  · rw [ite_eq_right hb1] at hstep; obtain rfl := Library.ok_inj hstep; exact le_refl _
+                · rw [ite_eq_right h3] at hstep; obtain rfl := Library.ok_inj hstep; exact le_refl _
+              · rw [ite_eq_right hw] at hstep; obtain rfl := Library.ok_inj hstep; exact le_refl _
+            exact hnxt.trans (ih nxt b at1 (by omega) (by omega) hr)
+        exact hloop 8 s sMid 0#usize rfl (by decide) r
+      exact ⟨hinv1, hge, by rw [hfr]⟩
   cases (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s').mp h with
-  | group _ => exact ⟨hinv, rfl, rfl⟩
-  | failed _ _ => exact ⟨hinv, rfl, rfl⟩
-  | unaddressed _ _ _ => exact ⟨hinv, rfl, rfl⟩
-  | held _ _ _ _ _ _ _ => exact ⟨hinv, rfl, rfl⟩
-  | full _ _ _ _ _ _ _ _ _ ask =>
+  | group _ => exact ⟨hinv, le_refl _, rfl⟩
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    obtain ⟨hinv1, hge1, hnow1⟩ := hdue due
     rw [places_ask_at_frame ask]
-    exact ⟨{ hinv with own_len_le := hinv.own_len_le }, rfl, rfl⟩
-  | @taken _ _ p _ _ _ _ _ _ _ tail =>
+    exact ⟨{ hinv1 with own_len_le := hinv1.own_len_le }, hge1, hnow1⟩
+  | @taken sMid _ _ _ p _ _ _ _ _ _ tail due =>
+    obtain ⟨hinv1, hge1, hnow1⟩ := hdue due
     cases tail with
-    | noCredit _ _ _ _ => exact ⟨hinv, rfl, rfl⟩
+    | noCredit _ _ _ _ => exact ⟨hinv1, hge1, hnow1⟩
     | @write rows _ _ _ _ _ used1 _ _ _ asRef read _ nextUsed forget _ _ _ ask =>
-      obtain rfl := Library.ok_inj ((LinkLayerState.array_as_ref_eq s.neighbours).symm.trans asRef)
+      obtain rfl := Library.ok_inj ((LinkLayerState.array_as_ref_eq sMid.neighbours).symm.trans asRef)
       have hplt : p.val < 8 := by
         by_contra hge
-        have hnone : s.neighbours.val[p.val]? = none :=
-          List.getElem?_eq_none (by rw [s.neighbours.property]; scalar_tac)
+        have hnone : sMid.neighbours.val[p.val]? = none :=
+          List.getElem?_eq_none (by rw [sMid.neighbours.property]; scalar_tac)
         simp [Slice.index_usize, Slice.getElem?_Usize_eq, hnone] at read
       obtain ⟨u', hu', hu'v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := p) (y := 1#usize) (by scalar_tac))
       have hu_eq : used1 = u' := Library.ok_inj (nextUsed.symm.trans hu')
-      have hgrown : (LinkEffect.grownUsed s.neighbours_used used1).val ≤ 8 := by
+      have hgrown : (LinkEffect.grownUsed sMid.neighbours_used used1).val ≤ 8 := by
         unfold LinkEffect.grownUsed
         split
         · rw [hu_eq]; scalar_tac
-        · exact hinv.neighbours_used_le
+        · exact hinv1.neighbours_used_le
       rw [LinkEffect.forget_neighbour_hint_eq] at forget
       obtain rfl := Library.ok_inj forget
       rw [places_ask_at_frame ask]
-      exact ⟨{ hinv with neighbours_used_le := hgrown }, rfl, rfl⟩
+      exact ⟨{ hinv1 with neighbours_used_le := hgrown }, hge1, hnow1⟩
 
-/-- `Link::want` preserves `PlacesLinkInv`, `owed_up_len`, and `now ≤ s'.now` given `resolve6`
+/-- `Link::want` preserves `PlacesLinkInv`, never decreases `owed_up_len`, and keeps `now ≤ s'.now` given `resolve6`
 preservation. -/
 theorem places_want_inv_owed_up {s s' : PLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32}
@@ -418,13 +480,13 @@ theorem places_want_inv_owed_up {s s' : PLink} {now : U64}
       PlacesLinkInv l' ∧ l'.owed_up_len = l.owed_up_len ∧ l'.now = l.now)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
       Effect.Places.placesMem s now req = ok s') :
-    PlacesLinkInv s' ∧ s'.owed_up_len = s.owed_up_len ∧ s.now.val ≤ s'.now.val := by
+    PlacesLinkInv s' ∧ s.owed_up_len.val ≤ s'.owed_up_len.val ∧ s.now.val ≤ s'.now.val := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at h
   cases hm : s.medium with
   | Ip =>
     simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at h
     obtain rfl := Library.ok_inj h
-    exact ⟨{ hinv with own_len_le := hinv.own_len_le }, rfl, le_refl _⟩
+    exact ⟨{ hinv with own_len_le := hinv.own_len_le }, le_refl _, le_refl _⟩
   | Ethernet =>
     simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨s1, hadv, h⟩ := Library.bind_ok_inv h
@@ -442,12 +504,12 @@ theorem places_want_inv_owed_up {s s' : PLink} {now : U64}
       rw [hnh] at h; dsimp only at h
       simp only [lift, Std.bind_ok] at h
       obtain ⟨hinv', hup', hnow'⟩ := places_resolve4_inv_owed_up hs1inv h
-      exact ⟨hinv', hup'.trans hs1up, by rw [hnow']; exact hs1now⟩
+      exact ⟨hinv', by rw [← hs1up]; exact hup', by rw [hnow']; exact hs1now⟩
     | V6 a =>
       rw [hnh] at h; dsimp only at h
       simp only [lift, Std.bind_ok] at h
       obtain ⟨hinv', hup', hnow'⟩ := hres6 s1 s1.now (core.num.U128.from_be_bytes a) s' hs1inv h
-      exact ⟨hinv', hup'.trans hs1up, by rw [hnow']; exact hs1now⟩
+      exact ⟨hinv', by rw [hup', hs1up], by rw [hnow']; exact hs1now⟩
 
 /-- `Link::wrap` preserves `PlacesLinkInv`, `owed_up_len`, and `now ≤ s'.now` given `sending6`
 preservation. -/

@@ -148,25 +148,30 @@ theorem port_new_ok {D : Type _} (driver : fictionet_stack.device.Device D)
           unfold fictionet_stack.device.DeviceCapabilities.ip_mtu
           rw [hmed]; exact ⟨_, rfl⟩
         obtain ⟨i, hi⟩ := him
-        obtain ⟨arenas, harenas⟩ := Places.places_empty_ok
-        obtain ⟨made, hmade, _⟩ := link_new_places_ok arenas .Ethernet a
-          { nd := { seed := secrets.neighbor_times },
-            dad := { seed := secrets.duplicate_address_nonces } }
-          (UScalar.cast .U32 i)
-        simp only [↓reduceIte, hi, lift, Places.places_config_ok, harenas,
-          link_secrets_into_sources_eq, hmade, Std.bind_ok]
-        cases made with
-        | none => exact ⟨.Err .Device, rfl⟩
-        | some link1 =>
-          have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
-          obtain ⟨ok_, used, hused⟩ := hset
-            ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
-              ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
-              false, false⟩
-          simp only [hlim, hused, Std.bind_ok, Std.uncurry_apply_pair]
-          cases ok_ with
-          | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
-          | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
+        obtain ⟨r, hr, _⟩ := Library.ok_of_spec
+          (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from.step_spec i)
+        simp only [↓reduceIte, hi, hr, Std.bind_ok]
+        cases r with
+        | Err _ => exact ⟨.Err .Device, rfl⟩
+        | Ok mtu =>
+          obtain ⟨arenas, harenas⟩ := Places.places_empty_ok
+          obtain ⟨made, hmade, _⟩ := link_new_places_ok arenas .Ethernet a
+            { nd := { seed := secrets.neighbor_times },
+              dad := { seed := secrets.duplicate_address_nonces } } mtu
+          simp only [Places.places_config_ok, harenas,
+            link_secrets_into_sources_eq, hmade, Std.bind_ok]
+          cases made with
+          | none => exact ⟨.Err .Device, rfl⟩
+          | some link1 =>
+            have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
+            obtain ⟨ok_, used, hused⟩ := hset
+              ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
+                ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
+                false, false⟩
+            simp only [hlim, hused, Std.bind_ok, Std.uncurry_apply_pair]
+            cases ok_ with
+            | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
+            | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
   | Ip =>
     cases hw with
     | Ethernet _ => exact ⟨.Err .HardwareAddress, rfl⟩
@@ -180,24 +185,156 @@ theorem port_new_ok {D : Type _} (driver : fictionet_stack.device.Device D)
           unfold fictionet_stack.device.DeviceCapabilities.ip_mtu
           rw [hmed]; exact ⟨_, rfl⟩
         obtain ⟨i, hi⟩ := him
-        obtain ⟨arenas, harenas⟩ := Places.places_empty_ok
-        obtain ⟨made, hmade, _⟩ := link_new_places_ok arenas .Ip (Array.repeat 6#usize 0#u8)
+        obtain ⟨r, hr, _⟩ := Library.ok_of_spec
+          (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from.step_spec i)
+        simp only [↓reduceIte, hi, hr, Std.bind_ok]
+        cases r with
+        | Err _ => exact ⟨.Err .Device, rfl⟩
+        | Ok mtu =>
+          obtain ⟨arenas, harenas⟩ := Places.places_empty_ok
+          obtain ⟨made, hmade, _⟩ := link_new_places_ok arenas .Ip (Array.repeat 6#usize 0#u8)
+            { nd := { seed := secrets.neighbor_times },
+              dad := { seed := secrets.duplicate_address_nonces } } mtu
+          simp only [Places.places_config_ok, harenas,
+            link_secrets_into_sources_eq, hmade, Std.bind_ok]
+          cases made with
+          | none => exact ⟨.Err .Device, rfl⟩
+          | some link1 =>
+            have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
+            obtain ⟨ok_, used, hused⟩ := hset
+              ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
+                ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
+                false, false⟩
+            simp only [hlim, hused, Std.bind_ok, Std.uncurry_apply_pair]
+            cases ok_ with
+            | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
+            | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
+
+/-- Exact postcondition of a successful `Port::new`: unpacks capabilities, matched
+medium/station, validated `u32` MTU, router arenas/sources, constructed `Link`, and
+`Used::set_ip_addrs` call so no other proof file needs to unfold `interface.Port.new`. -/
+theorem port_new_ok_inv {D : Type _} {driver : fictionet_stack.device.Device D}
+    {device : D} {hw : fictionet_net.address.HardwareAddress} {secrets : interface.LinkSecrets}
+    {ip_addrs : Slice fictionet_core.addresses.Cidr} {port : interface.Port D}
+    (h : interface.Port.new driver device hw secrets ip_addrs = ok (.Ok port)) :
+    ∃ (caps : fictionet_stack.device.DeviceCapabilities)
+      (med : fictionet_layer_link.Medium) (station : Std.Array U8 6#usize)
+      (device_mtu : Usize) (mtu : U32) (arenas : PlacesArenas)
+      (link1 : PlacesLink) (used : interface.Used D),
+      driver.capabilities device = ok caps ∧
+      ((caps.medium = .Ethernet ∧ hw = .Ethernet station ∧ med = .Ethernet) ∨
+       (caps.medium = .Ip ∧ hw = .Ip ∧ med = .Ip ∧ station = Array.repeat 6#usize 0#u8)) ∧
+      fictionet_layer_link.station_allowed med station = ok true ∧
+      fictionet_stack.device.DeviceCapabilities.ip_mtu caps = ok device_mtu ∧
+      device_mtu.val = mtu.val ∧
+      fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router = ok arenas ∧
+      fictionet_layer_link.Link.new Places.placesMem Places.routerConfig arenas med station
+        { nd := { seed := secrets.neighbor_times },
+          dad := { seed := secrets.duplicate_address_nonces } } mtu = ok (some link1) ∧
+      interface.Used.set_ip_addrs
+        ⟨device, link1, device_mtu, fictionet_layer_ip.given.GivenAddrs.NONE,
+          ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
+          false, false⟩ 0#u64 ip_addrs = ok (true, used) ∧
+      port = { used := some used } := by
+  have hbody : ∀ (caps : fictionet_stack.device.DeviceCapabilities)
+      (med : fictionet_layer_link.Medium) (station : Std.Array U8 6#usize)
+      (hcap : driver.capabilities device = ok caps)
+      (hmatch : (caps.medium = .Ethernet ∧ hw = .Ethernet station ∧ med = .Ethernet) ∨
+        (caps.medium = .Ip ∧ hw = .Ip ∧ med = .Ip ∧ station = Array.repeat 6#usize 0#u8)),
+      (do
+        let b ← fictionet_layer_link.station_allowed med station
+        if b then do
+          let device_mtu ← fictionet_stack.device.DeviceCapabilities.ip_mtu caps
+          let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from device_mtu
+          match r with
+          | core.result.Result.Ok mtu =>
+            let c ← places.CONFIG
+            let arenas ← fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
+            let s ← interface.LinkSecrets.into_sources secrets
+            let o ← fictionet_layer_link.Link.new Places.placesMem c arenas med station s mtu
+            match o with
+            | none => ok (core.result.Result.Err fictionet_router.Error.Device)
+            | some link1 =>
+              let lim ← fictionet_layer_ip.icmp.Limit.new
+              let (ok_, used) ← interface.Used.set_ip_addrs
+                ⟨device, link1, device_mtu, fictionet_layer_ip.given.GivenAddrs.NONE,
+                  lim, Counts.NONE, 0#usize, core.num.U64.MAX, false, false⟩ 0#u64 ip_addrs
+              if ok_ then ok (core.result.Result.Ok ({ used := some used } : interface.Port D))
+              else ok (core.result.Result.Err fictionet_router.Error.Address)
+          | core.result.Result.Err _ => ok (core.result.Result.Err fictionet_router.Error.Device)
+        else ok (core.result.Result.Err fictionet_router.Error.HardwareAddress)) = ok (.Ok port) →
+      ∃ (caps : fictionet_stack.device.DeviceCapabilities)
+        (med : fictionet_layer_link.Medium) (station : Std.Array U8 6#usize)
+        (device_mtu : Usize) (mtu : U32) (arenas : PlacesArenas)
+        (link1 : PlacesLink) (used : interface.Used D),
+        driver.capabilities device = ok caps ∧
+        ((caps.medium = .Ethernet ∧ hw = .Ethernet station ∧ med = .Ethernet) ∨
+         (caps.medium = .Ip ∧ hw = .Ip ∧ med = .Ip ∧ station = Array.repeat 6#usize 0#u8)) ∧
+        fictionet_layer_link.station_allowed med station = ok true ∧
+        fictionet_stack.device.DeviceCapabilities.ip_mtu caps = ok device_mtu ∧
+        device_mtu.val = mtu.val ∧
+        fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router = ok arenas ∧
+        fictionet_layer_link.Link.new Places.placesMem Places.routerConfig arenas med station
           { nd := { seed := secrets.neighbor_times },
-            dad := { seed := secrets.duplicate_address_nonces } }
-          (UScalar.cast .U32 i)
-        simp only [↓reduceIte, hi, lift, Places.places_config_ok, harenas,
-          link_secrets_into_sources_eq, hmade, Std.bind_ok]
+            dad := { seed := secrets.duplicate_address_nonces } } mtu = ok (some link1) ∧
+        interface.Used.set_ip_addrs
+          ⟨device, link1, device_mtu, fictionet_layer_ip.given.GivenAddrs.NONE,
+            ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
+            false, false⟩ 0#u64 ip_addrs = ok (true, used) ∧
+        port = { used := some used } := by
+    intro caps med station hcap hmatch hb
+    obtain ⟨b, hst, hb⟩ := Library.bind_ok_inv hb
+    cases b with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte] at hb; cases Library.ok_inj hb
+    | true =>
+      simp only [↓reduceIte] at hb
+      obtain ⟨device_mtu, hdm, hb⟩ := Library.bind_ok_inv hb
+      obtain ⟨r, hr, hb⟩ := Library.bind_ok_inv hb
+      cases r with
+      | Err _ => cases Library.ok_inj hb
+      | Ok mtu =>
+        have hdm_eq : device_mtu.val = mtu.val := by
+          obtain ⟨r', hr', hok0, herr0⟩ := Library.ok_of_spec
+            (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from.step_spec device_mtu)
+          obtain rfl := Library.ok_inj (hr.symm.trans hr')
+          have hle : device_mtu.val ≤ U32.max := by
+            by_contra hgt; have he := herr0 (by omega); cases he
+          obtain ⟨x, hx, hxv⟩ := hok0 hle
+          obtain rfl := core.result.Result.Ok.inj hx
+          exact hxv.symm
+        obtain ⟨cfg, hcfg, hb⟩ := Library.bind_ok_inv hb
+        rw [Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
+        obtain ⟨arenas, harenas, hb⟩ := Library.bind_ok_inv hb
+        obtain ⟨src, hsrc, hb⟩ := Library.bind_ok_inv hb
+        rw [link_secrets_into_sources_eq] at hsrc; obtain rfl := Library.ok_inj hsrc
+        obtain ⟨made, hmade, hb⟩ := Library.bind_ok_inv hb
         cases made with
-        | none => exact ⟨.Err .Device, rfl⟩
+        | none => cases Library.ok_inj hb
         | some link1 =>
-          have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
-          obtain ⟨ok_, used, hused⟩ := hset
-            ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
-              ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
-              false, false⟩
-          simp only [hlim, hused, Std.bind_ok, Std.uncurry_apply_pair]
+          obtain ⟨lim, hlim, hb⟩ := Library.bind_ok_inv hb
+          have hlim_eq : lim = ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := by
+            unfold fictionet_layer_ip.icmp.Limit.new at hlim; exact (Library.ok_inj hlim).symm
+          subst hlim_eq
+          obtain ⟨⟨ok_, used⟩, hset, hb⟩ := Library.bind_ok_inv hb
+          simp only [Std.uncurry_apply_pair] at hb
           cases ok_ with
-          | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
-          | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
+          | false => simp only [Bool.false_eq_true, ↓reduceIte] at hb; cases Library.ok_inj hb
+          | true =>
+            simp only [↓reduceIte] at hb; obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hb)
+            exact ⟨caps, med, station, device_mtu, mtu, arenas, link1, used,
+              hcap, hmatch, hst, hdm, hdm_eq, harenas, hmade, hset, rfl⟩
+  unfold interface.Port.new at h
+  obtain ⟨caps, hcap, h⟩ := Library.bind_ok_inv h
+  cases hmed : caps.medium with
+  | Ethernet =>
+    rw [hmed] at h; dsimp only at h
+    cases hw with
+    | Ip => cases Library.ok_inj h
+    | Ethernet a => exact hbody caps .Ethernet a hcap (Or.inl ⟨hmed, rfl, rfl⟩) h
+  | Ip =>
+    rw [hmed] at h; dsimp only at h
+    cases hw with
+    | Ethernet _ => cases Library.ok_inj h
+    | Ip => exact hbody caps .Ip (Array.repeat 6#usize 0#u8) hcap (Or.inr ⟨hmed, rfl, rfl, rfl⟩) h
 
 end RouterProofs.Effect.Interface

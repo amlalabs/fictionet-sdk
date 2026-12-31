@@ -69,14 +69,36 @@ private theorem lookupRow_failed (at_ count : Usize) (pending : Bool) (address :
   unfold lookupRow startRow
   exact (roundRow_failed _ _).trans (by split <;> rfl)
 
+/-- No lookup is over, so none is ended. -/
+theorem fail_due_arp {now : U64} (rests : ArpRests a b) (clock : now.val ≤ b.now.val) (due : b.arp_due.val ≤ now.val)
+    (run : Link.fail_due_arp lm.mem b now = ok c) :
+    c = b := by
+  have rest := rests.spent.resolve_right (by omega)
+  refine Library.ok_inj (run.symm.trans (fail_rest fun row member due => rest row member ⟨due.1, due.2.1, ?_, ?_⟩))
+  · have late := due.2.2.1
+    rw [LinkLayerArp.spaced_spec, ok.injEq] at late ⊢
+    cases asked : row.asked with
+    | Never => rfl
+    | At t =>
+      simp only [asked, decide_eq_true_eq] at late ⊢
+      omega
+  · exact due.2.2.2.trans clock
+
 theorem resolve4 {address : U32} (rests : ArpRests a b) (run : Link.resolve4 lm.mem b b.now address = ok c) : ArpRests a c := by
   have table := neighbourReadyKeeper.resolve4 rests.table le_rfl run
+  have hdue : ∀ {s1}, Resolve4Due lm.mem b b.now s1 → s1 = b := fun due => by
+    cases due with
+    | skip => rfl
+    | fail hge ran => exact rests.fail_due_arp le_rfl hge ran
   cases (resolve4_effect lm.mem _ _ _ _).mp run with
-  | group | failed | unaddressed | held => exact rests
-  | full _ _ addressed _ _ _ _ _ _ ask =>
+  | group => exact rests
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => rw [hdue due]; exact rests
+  | full _ _ addressed _ _ _ _ _ _ ask due =>
+    obtain rfl := hdue due
     have asked := ask_at_keeps_parts lm.mem ask
     exact rests.same table asked.neighbours asked.now fun none_ => absurd none_ addressed
-  | @taken count at_ _ _ _ _ addressed _ _ _ tail =>
+  | @taken s1 _ count at_ _ _ _ addressed _ _ _ tail due =>
+    obtain rfl := hdue due
     cases tail with
     | noCredit => exact rests
     | @write _ _ before _ _ _ _ _ _ _ asRef read _ _ forget asMut index _ ask =>
@@ -110,21 +132,6 @@ theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.w
     have late := due.2.2.1
     rw [LinkLayerArp.spaced_spec, ok.injEq, decide_eq_true_eq] at late
     exact absurd late (by simp)
-
-/-- No lookup is over, so none is ended. -/
-theorem fail_due_arp {now : U64} (rests : ArpRests a b) (clock : now.val ≤ b.now.val) (due : b.arp_due.val ≤ now.val)
-    (run : Link.fail_due_arp lm.mem b now = ok c) :
-    c = b := by
-  have rest := rests.spent.resolve_right (by omega)
-  refine Library.ok_inj (run.symm.trans (fail_rest fun row member due => rest row member ⟨due.1, due.2.1, ?_, ?_⟩))
-  · have late := due.2.2.1
-    rw [LinkLayerArp.spaced_spec, ok.injEq] at late ⊢
-    cases asked : row.asked with
-    | Never => rfl
-    | At t =>
-      simp only [asked, decide_eq_true_eq] at late ⊢
-      omega
-  · exact due.2.2.2.trans clock
 
 /-- **What had no link address and did not fail still has none and did not.** -/
 theorem unanswered (rests : ArpRests a b) (table : LinkCoherent a ∧ Distinct a) (clock : b.now = a.now)

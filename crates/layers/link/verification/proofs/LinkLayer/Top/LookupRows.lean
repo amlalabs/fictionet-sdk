@@ -26,43 +26,45 @@ variable {s s_ : lm.State} {t : U64}
 request there, or the row it replaces was free or its last request a second old. Beside the table only the time
 of the next ARP work moves. -/
 theorem resolve4_table {address : U32} (ran : Link.resolve4 lm.mem s t address = ok s_) :
-    s_ = { s with
-      neighbours := s_.neighbours, neighbours_used := s_.neighbours_used
-      neighbour_hint := s_.neighbour_hint, arp_due := s_.arp_due } ∧
-    (rows s_ = rows s ∨ ∃ i n new, (rows s)[i]? = some n ∧ rows s_ = (rows s).set i new ∧ Waiting new ∧
-      (new.asked = n.asked ∨ Free n t ∨ Spaced n t)) := by
+    s_ = s ∨ ∃ s1, Resolve4Due lm.mem s t s1 ∧
+      s_ = { s1 with
+        neighbours := s_.neighbours, neighbours_used := s_.neighbours_used
+        neighbour_hint := s_.neighbour_hint, arp_due := s_.arp_due } ∧
+      (rows s_ = rows s1 ∨ ∃ i n new, (rows s1)[i]? = some n ∧ rows s_ = (rows s1).set i new ∧ Waiting new ∧
+        (new.asked = n.asked ∨ Free n t ∨ Spaced n t)) := by
   cases (resolve4_effect lm.mem s t address s_).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact ⟨rfl, .inl rfl⟩
-  | full _ _ _ _ _ _ _ _ _ ask =>
+  | group _ => exact .inl rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact .inr ⟨_, due, rfl, .inl rfl⟩
+  | full _ _ _ _ _ _ _ _ _ ask due =>
     obtain ⟨_, asked⟩ := ask_at_spec _ _
     obtain rfl := Library.ok_inj (asked.run.symm.trans ask)
     rw [asked.frame]
-    exact ⟨rfl, .inl rfl⟩
-  | @taken _ at_ p _ _ _ _ len _ spot tail =>
-    obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq s))
+    exact .inr ⟨_, due, rfl, .inl rfl⟩
+  | @taken s1 _ _ at_ p _ _ _ len _ spot tail due =>
+    obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq s1))
     cases tail with
-    | noCredit _ _ _ _ => exact ⟨rfl, .inl rfl⟩
+    | noCredit _ _ _ _ => exact .inr ⟨_, due, rfl, .inl rfl⟩
     | @write _ _ before n _ put _ _ _ _ asRef read _ _ forget asMut write _ ask =>
       rw [mem_nb_ref, ok.injEq] at asRef
       subst asRef
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours = _ at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = _ at asMut
       rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
-      obtain ⟨_, here, written⟩ := nb_index_mut_bounds s.neighbours p n put write
+      obtain ⟨_, here, written⟩ := nb_index_mut_bounds s1.neighbours p n put write
       obtain rfl : before = n :=
-        Option.some.inj ((nb_index_bounds s.neighbours p before read).2.symm.trans here)
+        Option.some.inj ((nb_index_bounds s1.neighbours p before read).2.symm.trans here)
       obtain ⟨_, asked⟩ := ask_at_spec _ _
       obtain rfl := Library.ok_inj (asked.run.symm.trans ask)
       rw [asked.frame]
-      refine ⟨rfl, .inr ⟨p.val, before, _, here, written _, waiting_iff.mp (lookupRow_pending ..), ?_⟩⟩
+      refine .inr ⟨s1, due, rfl, .inr ⟨p.val, before, _, here, written _, waiting_iff.mp (lookupRow_pending ..), ?_⟩⟩
       change (roundRow _ (startRow _ _ _ _)).asked = _ ∨ _
       rw [roundRow_asked]
       cases spot with
       | own has _ => exact .inl (by rw [startRow, ite_eq_right has])
       | fresh _ offered _ =>
-        obtain ⟨_, place⟩ := place_for_spec s t .Ours
+        obtain ⟨_, place⟩ := place_for_spec s1 t .Ours
         obtain rfl := Library.ok_inj (place.run.symm.trans offered)
         obtain ⟨m, there, gives⟩ := place.found (by simpa using (List.getElem?_eq_some_iff.mp here).1)
         obtain rfl := Option.some.inj (here.symm.trans there)

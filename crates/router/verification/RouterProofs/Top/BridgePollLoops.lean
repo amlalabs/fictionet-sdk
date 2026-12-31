@@ -215,27 +215,29 @@ structure PollSendStateContract (Inv : router.Router Ports Routes Slots R → Pr
     Inv { s with table := t } ∧
     RouterSizedInv portsIn routesIn n { s with table := t } ∧
     pot { s with table := t } ≤ pot s
-  send_from_waits_blocked_step : ∀ s place sl res s1 c,
+  send_from_waits_blocked_step : ∀ s place sl allowFresh res s1 c,
     Inv s → s.is_lent = false → RouterSizedInv portsIn routesIn n s →
     ValidPlace slotsIn s place →
     (slotsIn s.queue.slots)[place.at.val]? = some sl →
-    (res = router.Sent.Waits ∨ res = router.Sent.Blocked) →
+    (sl.held.is_asked = true ∨ allowFresh = true) →
+    (res = router.Sent.Waits ∨ res = router.Sent.Ask ∨ res = router.Sent.Blocked) →
     (Counted.router.Router.send_from portRoom routeRoom slotRoom rule (recording driver)
-      s place.at sl.held).run = ok ((res, s1), c) →
+      s place.at sl.held allowFresh).run = ok ((res, s1), c) →
     Inv s1 ∧ s1.is_lent = false ∧ RouterSizedInv portsIn routesIn n s1 ∧
     ValidPlace slotsIn s1 place ∧
-    pot s1 ≤ pot s ∧ c + pot s1 ≤ pot s + 384
-  send_from_ended_step : ∀ s place sl e s1 next1 s2 c1 c2,
+    pot s1 ≤ pot s ∧ c + pot s1 ≤ pot s + 186
+  send_from_ended_step : ∀ s place sl allowFresh e s1 next1 s2 c1 c2,
     Inv s → s.is_lent = false → RouterSizedInv portsIn routesIn n s →
     ValidPlace slotsIn s place →
     (slotsIn s.queue.slots)[place.at.val]? = some sl →
+    (sl.held.is_asked = true ∨ allowFresh = true) →
     (Counted.router.Router.send_from portRoom routeRoom slotRoom rule (recording driver)
-      s place.at sl.held).run = ok ((.Ended e, s1), c1) →
+      s place.at sl.held allowFresh).run = ok ((.Ended e, s1), c1) →
     (Counted.router.Router.drop_for portRoom routeRoom slotRoom rule (recording driver)
       s1 place e).run = ok ((next1, s2), c2) →
     Inv s2 ∧ s2.is_lent = false ∧ RouterSizedInv portsIn routesIn n s2 ∧
     (∀ p, next1 = some p → ValidPlace slotsIn s2 p) ∧
-    pot s2 ≤ pot s ∧ c1 + c2 + pot s2 ≤ pot s + 384
+    pot s2 ≤ pot s ∧ c1 + c2 + pot s2 ≤ pot s + 186
   serve_unblocked_step : ∀ s port t,
     Inv s → s.is_lent = false → RouterSizedInv portsIn routesIn n s →
     (∃ used back l, table.Table.port_mut portRoom routeRoom s.table port = ok (some used, back) ∧
@@ -759,33 +761,35 @@ theorem run_timers_amortized_inv
   refine ⟨hs', hl', hsz', Nat.le_trans hask' htStep.2.2.2.2.1, ?_⟩
   omega
 
-theorem send_waiting_loop_amortized_inv
+theorem send_waiting_for_loop_amortized_inv
     {Inv : router.Router Ports Routes Slots R → Prop}
     (hInvBase : ∀ s, Inv s → RouterBaseInv portsIn slotsIn slots s)
     (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom slotsIn)
     {K_pot_c : Nat} {n : Sizes}
     (hState : PollSendStateContract driver portRoom routeRoom slotRoom
       portsIn routesIn slotsIn slots rule Inv K_pot_c n)
-    (port : Usize) (next : Option queue.Place) (self after : router.Router Ports Routes Slots R)
+    (port : Usize) (asked : Bool) (next : Option queue.Place)
+    (self after : router.Router Ports Routes Slots R) (bOut : Bool)
     (steps : Usize) (c : Nat)
     (hs : Inv self) (hlent : self.is_lent = false) (hsz : RouterSizedInv portsIn routesIn n self)
     (hnext : ∀ p, next = some p → ValidPlace slotsIn self p)
-    (hrun : (Counted.router.Router.send_waiting_loop portRoom routeRoom slotRoom rule
-      (recording driver) next self port steps).run = ok (after, c)) :
+    (hrun : (Counted.router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule
+      (recording driver) next self port asked steps).run = ok ((bOut, after), c)) :
     Inv after ∧ after.is_lent = false ∧ RouterSizedInv portsIn routesIn n after ∧
     hState.pot after ≤ hState.pot self ∧
     c + hState.pot after ≤
-      hState.pot self + ((slotsIn slots).length - steps.val) * Counted.sendWaitingAmortizedStepCost 384 +
+      hState.pot self + ((slotsIn slots).length - steps.val) * Counted.sendWaitingAmortizedStepCost 186 +
         (1 + Counted.queue.Queue.len.cost) := by
   generalize hk : (slotsIn slots).length - steps.val = k
-  induction k using Nat.strong_induction_on generalizing next self steps after c with
+  induction k using Nat.strong_induction_on generalizing next self steps bOut after c with
   | _ k ih =>
     subst hk
-    rw [Counted.router.Router.send_waiting_loop.eq_def] at hrun
+    rw [Counted.router.Router.send_waiting_for_loop.eq_def] at hrun
     cases next with
     | none =>
       dsimp only at hrun
-      obtain ⟨rfl, rfl⟩ := pollRunPureInv hrun
+      obtain ⟨heq, rfl⟩ := pollRunPureInv hrun
+      obtain ⟨_, rfl⟩ := Prod.mk.inj heq
       exact ⟨hs, hlent, hsz, Nat.le_refl _, by omega⟩
     | some place =>
       dsimp only at hrun
@@ -806,57 +810,86 @@ theorem send_waiting_loop_amortized_inv
         obtain ⟨sl, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
         have hc6 := (Counted.queue.Queue.slot.bounded slotRoom self.queue place.at).run_le h6
         have hslGet := validPlace_slot_of_run slotRoom slotsIn hSlots hvp h6
-        obtain ⟨b, c8, c9, h8, h9, rfl⟩ := _root_.Counted.run_bind_inv_explicit h7
-        have hc8 := (Counted.router.leaves_by.bounded sl.held.hop port).run_le h8
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h9
-          obtain ⟨next1, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit h9
+        by_cases hneq : (sl.held.is_asked != asked) = true
+        · rw [ite_eq_left hneq] at h7
+          obtain ⟨next1, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit h7
           have hca := (Counted.queue.Queue.after.bounded slotRoom self.queue place).run_le ha
           have hvp1 := validPlace_after_of_run driver portRoom routeRoom slotRoom portsIn routesIn
             slotsIn slots rule hPorts hSlots (hInvBase self hs) hvp ha
           obtain ⟨ha1, hla1, hszA, hpotIh, hcostIh⟩ :=
-            ih ((slotsIn slots).length - nxt.val) (by omega) next1 self after nxt cb
+            ih ((slotsIn slots).length - nxt.val) (by omega) next1 self after bOut nxt cb
               hs hlent hsz hvp1 hb rfl
           refine ⟨ha1, hla1, hszA, hpotIh, ?_⟩
           rw [hstep, Nat.add_mul, Nat.one_mul]; unfold Counted.sendWaitingAmortizedStepCost at hcostIh ⊢; omega
-        | true =>
-          simp only [↓reduceIte] at h9
-          obtain ⟨⟨s1, self1⟩, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit h9
-          cases s1 with
-          | Ended «end» =>
-            obtain ⟨⟨next1, self2⟩, cc, cd, hc, hd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
-            obtain ⟨hs2, hl2, hsz2, hvp2, hpot2, hcost2⟩ :=
-              hState.send_from_ended_step self place sl «end» self1 next1 self2 ca cc
-                hs hlent hsz hvp hslGet ha hc
+        · rw [ite_eq_right hneq] at h7
+          have hcond : sl.held.is_asked = true ∨ (!asked) = true := by
+            cases ha : sl.held.is_asked <;> cases hb : asked <;> simp [ha, hb] at hneq ⊢
+          obtain ⟨b, c8, c9, h8, h9, rfl⟩ := _root_.Counted.run_bind_inv_explicit h7
+          have hc8 := (Counted.router.leaves_by.bounded sl.held.hop port).run_le h8
+          cases b with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h9
+            obtain ⟨next1, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit h9
+            have hca := (Counted.queue.Queue.after.bounded slotRoom self.queue place).run_le ha
+            have hvp1 := validPlace_after_of_run driver portRoom routeRoom slotRoom portsIn routesIn
+              slotsIn slots rule hPorts hSlots (hInvBase self hs) hvp ha
             obtain ⟨ha1, hla1, hszA, hpotIh, hcostIh⟩ :=
-              ih ((slotsIn slots).length - nxt.val) (by omega) next1 self2 after nxt cd
-                hs2 hl2 hsz2 hvp2 hd rfl
-            refine ⟨ha1, hla1, hszA, Nat.le_trans hpotIh hpot2, ?_⟩
-            rw [hstep, Nat.add_mul, Nat.one_mul]
-            unfold Counted.sendWaitingAmortizedStepCost at hcostIh ⊢; omega
-          | Waits =>
-            obtain ⟨hs1, hl1, hsz1, hvp1, hpot1, hcost1⟩ :=
-              hState.send_from_waits_blocked_step self place sl .Waits self1 ca
-                hs hlent hsz hvp hslGet (Or.inl rfl) ha
-            obtain ⟨next1, cc, cd, hc, hd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
-            have hcc := (Counted.queue.Queue.after.bounded slotRoom self1.queue place).run_le hc
-            have hvp2 := validPlace_after_of_run driver portRoom routeRoom slotRoom portsIn routesIn
-              slotsIn slots rule hPorts hSlots (hInvBase self1 hs1) hvp1 hc
-            obtain ⟨ha1, hla1, hszA, hpotIh, hcostIh⟩ :=
-              ih ((slotsIn slots).length - nxt.val) (by omega) next1 self1 after nxt cd
-                hs1 hl1 hsz1 hvp2 hd rfl
-            refine ⟨ha1, hla1, hszA, Nat.le_trans hpotIh hpot1, ?_⟩
+              ih ((slotsIn slots).length - nxt.val) (by omega) next1 self after bOut nxt cb
+                hs hlent hsz hvp1 hb rfl
+            refine ⟨ha1, hla1, hszA, hpotIh, ?_⟩
             rw [hstep, Nat.add_mul, Nat.one_mul]; unfold Counted.sendWaitingAmortizedStepCost at hcostIh ⊢; omega
-          | Blocked =>
-            obtain ⟨hs1, hl1, hsz1, _, hpot1, hcost1⟩ :=
-              hState.send_from_waits_blocked_step self place sl .Blocked self1 ca
-                hs hlent hsz hvp hslGet (Or.inr rfl) ha
-            obtain ⟨rfl, hcb⟩ := pollRunPureInv hb
-            refine ⟨hs1, hl1, hsz1, hpot1, ?_⟩
-            rw [hstep, Nat.add_mul, Nat.one_mul]; unfold Counted.sendWaitingAmortizedStepCost; omega
+          | true =>
+            simp only [↓reduceIte] at h9
+            obtain ⟨⟨s1, self1⟩, ca, cb, ha, hb, rfl⟩ := _root_.Counted.run_bind_inv_explicit h9
+            cases s1 with
+            | Ended «end» =>
+              obtain ⟨⟨next1, self2⟩, cc, cd, hc, hd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
+              obtain ⟨hs2, hl2, hsz2, hvp2, hpot2, hcost2⟩ :=
+                hState.send_from_ended_step self place sl (!asked) «end» self1 next1 self2 ca cc
+                  hs hlent hsz hvp hslGet hcond ha hc
+              obtain ⟨ha1, hla1, hszA, hpotIh, hcostIh⟩ :=
+                ih ((slotsIn slots).length - nxt.val) (by omega) next1 self2 after bOut nxt cd
+                  hs2 hl2 hsz2 hvp2 hd rfl
+              refine ⟨ha1, hla1, hszA, Nat.le_trans hpotIh hpot2, ?_⟩
+              rw [hstep, Nat.add_mul, Nat.one_mul]
+              unfold Counted.sendWaitingAmortizedStepCost at hcostIh ⊢; omega
+            | Waits =>
+              obtain ⟨hs1, hl1, hsz1, hvp1, hpot1, hcost1⟩ :=
+                hState.send_from_waits_blocked_step self place sl (!asked) .Waits self1 ca
+                  hs hlent hsz hvp hslGet hcond (Or.inl rfl) ha
+              obtain ⟨next1, cc, cd, hc, hd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
+              have hcc := (Counted.queue.Queue.after.bounded slotRoom self1.queue place).run_le hc
+              have hvp2 := validPlace_after_of_run driver portRoom routeRoom slotRoom portsIn routesIn
+                slotsIn slots rule hPorts hSlots (hInvBase self1 hs1) hvp1 hc
+              obtain ⟨ha1, hla1, hszA, hpotIh, hcostIh⟩ :=
+                ih ((slotsIn slots).length - nxt.val) (by omega) next1 self1 after bOut nxt cd
+                  hs1 hl1 hsz1 hvp2 hd rfl
+              refine ⟨ha1, hla1, hszA, Nat.le_trans hpotIh hpot1, ?_⟩
+              rw [hstep, Nat.add_mul, Nat.one_mul]; unfold Counted.sendWaitingAmortizedStepCost at hcostIh ⊢; omega
+            | Ask =>
+              obtain ⟨hs1, hl1, hsz1, hvp1, hpot1, hcost1⟩ :=
+                hState.send_from_waits_blocked_step self place sl (!asked) .Ask self1 ca
+                  hs hlent hsz hvp hslGet hcond (Or.inr (Or.inl rfl)) ha
+              obtain ⟨next1, cc, cd, hc, hd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
+              have hcc := (Counted.queue.Queue.after.bounded slotRoom self1.queue place).run_le hc
+              have hvp2 := validPlace_after_of_run driver portRoom routeRoom slotRoom portsIn routesIn
+                slotsIn slots rule hPorts hSlots (hInvBase self1 hs1) hvp1 hc
+              obtain ⟨ha1, hla1, hszA, hpotIh, hcostIh⟩ :=
+                ih ((slotsIn slots).length - nxt.val) (by omega) next1 self1 after bOut nxt cd
+                  hs1 hl1 hsz1 hvp2 hd rfl
+              refine ⟨ha1, hla1, hszA, Nat.le_trans hpotIh hpot1, ?_⟩
+              rw [hstep, Nat.add_mul, Nat.one_mul]; unfold Counted.sendWaitingAmortizedStepCost at hcostIh ⊢; omega
+            | Blocked =>
+              obtain ⟨hs1, hl1, hsz1, _, hpot1, hcost1⟩ :=
+                hState.send_from_waits_blocked_step self place sl (!asked) .Blocked self1 ca
+                  hs hlent hsz hvp hslGet hcond (Or.inr (Or.inr rfl)) ha
+              obtain ⟨heq, hcb⟩ := pollRunPureInv hb
+              obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+              refine ⟨hs1, hl1, hsz1, hpot1, ?_⟩
+              rw [hstep, Nat.add_mul, Nat.one_mul]; unfold Counted.sendWaitingAmortizedStepCost; omega
       · rw [ite_eq_right hlt] at h3
-        obtain ⟨rfl, rfl⟩ := pollRunPureInv h3
+        obtain ⟨heq, rfl⟩ := pollRunPureInv h3
+        obtain ⟨_, rfl⟩ := Prod.mk.inj heq
         exact ⟨hs, hlent, hsz, Nat.le_refl _, by omega⟩
 
 end PollLoops

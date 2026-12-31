@@ -119,13 +119,13 @@ theorem poll_loop1_quiet (ports : Usize) (ms : Nat) :
   intro after h hquiet
   exact ((Counted.okThen_iff _ _).mp (hloop self port) after h).2 hplen hpos htimers hprev hquiet
 
-private theorem send_from_loop_settled («at» : Usize) (b : Bool) (now : RouterAccept.Instant)
+private theorem send_from_loop_settled («at» : Usize) (b allowFresh : Bool) (now : RouterAccept.Instant)
     (ms : U64) (port : Usize) (nextHop : fictionet_core.addresses.Address)
     (hms : ms.val < U64.max - 1) :
     ∀ (t : table.Table Ports Routes) (q : queue.Queue Slots) (sent : Usize),
       ActiveAt (portsIn t.ports) port.val (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link) →
       Counted.OkThen (router.Router.send_from_loop portRoom routeRoom slotRoom
-          (RouterAccept.recording driver) t q «at» b now ms port nextHop sent)
+          (RouterAccept.recording driver) t q «at» b allowFresh now ms port nextHop sent)
         (fun res =>
           res.2.1.now = t.now ∧
           (portsIn res.2.1.ports).length = (portsIn t.ports).length ∧
@@ -224,86 +224,142 @@ private theorem send_from_loop_settled («at» : Usize) (b : Bool) (now : Router
               activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm
                 (u' := used1) ⟨hnm, by dsimp only [used1]; rw [hi5eq]; exact u64_saturating_add_one_gt ms hms, hls⟩⟩
       | Later =>
-        obtain ⟨l2, hl2, h10⟩ := Library.bind_ok_inv h9
-        have hts3 : TimersSettled ms.val l2 := by
-          cases b with
+        have htail : ∀ (l2 : Effect.Interface.PlacesLink), TimersSettled ms.val l2 →
+            (do
+              let b1 ← fictionet_layer_link.Link.resolving
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                l2 nextHop
+              if b1 then
+                let q1 ← queue.Queue.is_asked slotRoom q «at»
+                let t1 := back (some { used with link := l2 })
+                ok (router.Sent.Waits, t1, q1)
+              else
+                let t1 := back (some { used with link := l2 })
+                ok (router.Sent.Ended table.End.Full, t1, q)) = ok res →
+            res.2.1.now = t.now ∧
+            (portsIn res.2.1.ports).length = (portsIn t.ports).length ∧
+            (∀ j, j ≠ port.val → (portsIn res.2.1.ports)[j]? = (portsIn t.ports)[j]?) ∧
+            ActiveAt (portsIn res.2.1.ports) port.val
+              (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link) := fun l2 hts3 h10 => by
+          obtain ⟨b1, _, h11⟩ := Library.bind_ok_inv h10
+          have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l2 }
+          have hact1 := activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm
+            (P := fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link)
+            (u' := { used with link := l2 }) ⟨hnm, hwake, hts3⟩
+          cases b1 with
           | true =>
-            simp only [↓reduceIte] at hl2
-            obtain rfl := Library.ok_inj hl2
-            exact hts2
+            simp only [↓reduceIte] at h11
+            obtain ⟨_, _, h12⟩ := Library.bind_ok_inv h11
+            obtain rfl := Library.ok_inj h12
+            exact ⟨hms1.1, hms1.2.1, hms1.2.2.2, hact1⟩
           | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hl2
-            exact hc.link_want l1 l2 ms _ hts2 hl2
-        obtain ⟨b1, _, h11⟩ := Library.bind_ok_inv h10
-        have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l2 }
-        have hact1 := activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm
-          (P := fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link)
-          (u' := { used with link := l2 }) ⟨hnm, hwake, hts3⟩
-        cases b1 with
+            simp only [Bool.false_eq_true, ↓reduceIte] at h11
+            obtain rfl := Library.ok_inj h11
+            exact ⟨hms1.1, hms1.2.1, hms1.2.2.2, hact1⟩
+        cases b with
         | true =>
-          simp only [↓reduceIte] at h11
-          obtain ⟨_, _, h12⟩ := Library.bind_ok_inv h11
-          obtain rfl := Library.ok_inj h12
-          exact ⟨hms1.1, hms1.2.1, hms1.2.2.2, hact1⟩
+          simp only [↓reduceIte] at h9
+          exact htail l1 hts2 h9
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h11
-          obtain rfl := Library.ok_inj h11
-          exact ⟨hms1.1, hms1.2.1, hms1.2.2.2, hact1⟩
+          simp only [Bool.false_eq_true, ↓reduceIte] at h9
+          cases allowFresh with
+          | true =>
+            simp only [↓reduceIte] at h9
+            obtain ⟨l2, hl2, h10⟩ := Library.bind_ok_inv h9
+            exact htail l2 (hc.link_want l1 l2 ms _ hts2 hl2) h10
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h9
+            by_cases hsent0 : sent = 0#usize
+            · simp only [ite_eq_left hsent0] at h9
+              obtain ⟨b0, _, h10⟩ := Library.bind_ok_inv h9
+              cases b0 with
+              | true =>
+                simp only [↓reduceIte] at h10
+                obtain ⟨l2, hl2, h11⟩ := Library.bind_ok_inv h10
+                exact htail l2 (hc.link_want l1 l2 ms _ hts2 hl2) h11
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at h10
+                obtain rfl := Library.ok_inj h10
+                have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l1 }
+                exact ⟨hms1.1, hms1.2.1, hms1.2.2.2,
+                  activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm ⟨hnm, hwake, hts2⟩⟩
+            · simp only [ite_eq_right hsent0] at h9
+              obtain ⟨l2, hl2, h10⟩ := Library.bind_ok_inv h9
+              exact htail l2 (hc.link_want l1 l2 ms _ hts2 hl2) h10
       | Never _ =>
-        obtain ⟨b1, _, h10⟩ := Library.bind_ok_inv h9
-        cases b1 with
+        cases b with
         | true =>
-          simp only [↓reduceIte] at h10
-          obtain ⟨i3, hi3, h11⟩ := Library.bind_ok_inv h10
-          have hi3eq : i3 = core.num.U64.saturating_add ms 1#u64 := (Library.ok_inj hi3).symm
-          obtain rfl := Library.ok_inj h11
-          have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l1, wake := i3 }
-          exact ⟨hms1.1, hms1.2.1, hms1.2.2.2,
-            activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm
-              ⟨hnm, by rw [hi3eq]; exact u64_saturating_add_one_gt ms hms, hts2⟩⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h10
-          obtain rfl := Library.ok_inj h10
+          simp only [↓reduceIte] at h9
+          obtain rfl := Library.ok_inj h9
           have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l1 }
           exact ⟨hms1.1, hms1.2.1, hms1.2.2.2,
             activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm ⟨hnm, hwake, hts2⟩⟩
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h9
+          obtain ⟨i3, _, h10a⟩ := Library.bind_ok_inv h9
+          obtain ⟨i4, _, h10b⟩ := Library.bind_ok_inv h10a
+          obtain ⟨i5, _, h10c⟩ := Library.bind_ok_inv h10b
+          by_cases hlt : ms < i5
+          · rw [ite_eq_left hlt] at h10c
+            obtain ⟨b1, _, h10⟩ := Library.bind_ok_inv h10c
+            cases b1 with
+            | true =>
+              simp only [↓reduceIte] at h10
+              obtain ⟨i6, hi6, h11⟩ := Library.bind_ok_inv h10
+              have hi6eq : i6 = core.num.U64.saturating_add ms 1#u64 := (Library.ok_inj hi6).symm
+              obtain rfl := Library.ok_inj h11
+              have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l1, wake := i6 }
+              exact ⟨hms1.1, hms1.2.1, hms1.2.2.2,
+                activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm
+                  ⟨hnm, by rw [hi6eq]; exact u64_saturating_add_one_gt ms hms, hts2⟩⟩
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at h10
+              obtain rfl := Library.ok_inj h10
+              have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l1 }
+              exact ⟨hms1.1, hms1.2.1, hms1.2.2.2,
+                activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm ⟨hnm, hwake, hts2⟩⟩
+          · rw [ite_eq_right hlt] at h10c
+            obtain rfl := Library.ok_inj h10c
+            have hms1 := (hc.port_mut_some t port used back hpm).2 { used with link := l1 }
+            exact ⟨hms1.1, hms1.2.1, hms1.2.2.2,
+              activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm ⟨hnm, hwake, hts2⟩⟩
 
-private theorem send_waiting_loop_settled (port : Usize) (ms : U64) (hms : ms.val < U64.max - 1) :
+private theorem send_waiting_for_loop_settled (port : Usize) (asked : Bool) (ms : U64) (hms : ms.val < U64.max - 1) :
     ∀ (next : Option queue.Place) (self : router.Router Ports Routes Slots R) (steps : Usize),
       table.Table.now_ms portRoom routeRoom self.table = ok ms →
       ActiveAt (portsIn self.table.ports) port.val
         (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link) →
-      Counted.OkThen (router.Router.send_waiting_loop portRoom routeRoom slotRoom rule
-          (RouterAccept.recording driver) next self port steps)
-        (fun after =>
-          after.table.now = self.table.now ∧
-          (portsIn after.table.ports).length = (portsIn self.table.ports).length ∧
+      Counted.OkThen (router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule
+          (RouterAccept.recording driver) next self port asked steps)
+        (fun res =>
+          res.2.table.now = self.table.now ∧
+          (portsIn res.2.table.ports).length = (portsIn self.table.ports).length ∧
           (∀ j (P : interface.Used (RouterAccept.Recorded D) → Prop), j ≠ port.val →
             (∀ (u1 u2 : interface.Used (RouterAccept.Recorded D)),
               u2.has_more = u1.has_more → u2.wake = u1.wake → u2.link = u1.link → P u1 → P u2) →
-            ActiveAt (portsIn self.table.ports) j P → ActiveAt (portsIn after.table.ports) j P) ∧
-          ActiveAt (portsIn after.table.ports) port.val
+            ActiveAt (portsIn self.table.ports) j P → ActiveAt (portsIn res.2.table.ports) j P) ∧
+          ActiveAt (portsIn res.2.table.ports) port.val
             (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link)) := by
-  apply router.Router.send_waiting_loop.fixpoint_induct
+  apply router.Router.send_waiting_for_loop.fixpoint_induct
     (motive := fun f => ∀ (next : Option queue.Place) (self : router.Router Ports Routes Slots R) (steps : Usize),
       table.Table.now_ms portRoom routeRoom self.table = ok ms →
       ActiveAt (portsIn self.table.ports) port.val
         (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link) →
       Counted.OkThen (f next self steps)
-        (fun after =>
-          after.table.now = self.table.now ∧
-          (portsIn after.table.ports).length = (portsIn self.table.ports).length ∧
+        (fun res =>
+          res.2.table.now = self.table.now ∧
+          (portsIn res.2.table.ports).length = (portsIn self.table.ports).length ∧
           (∀ j (P : interface.Used (RouterAccept.Recorded D) → Prop), j ≠ port.val →
             (∀ (u1 u2 : interface.Used (RouterAccept.Recorded D)),
               u2.has_more = u1.has_more → u2.wake = u1.wake → u2.link = u1.link → P u1 → P u2) →
-            ActiveAt (portsIn self.table.ports) j P → ActiveAt (portsIn after.table.ports) j P) ∧
-          ActiveAt (portsIn after.table.ports) port.val
+            ActiveAt (portsIn self.table.ports) j P → ActiveAt (portsIn res.2.table.ports) j P) ∧
+          ActiveAt (portsIn res.2.table.ports) port.val
             (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link)))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply Counted.okThen_func_admissible
   · intro rec ih next self steps hmsEq hact
     rw [Counted.okThen_iff]
-    intro after h
+    intro res h
     cases next with
     | none =>
       try dsimp only at h
@@ -316,62 +372,67 @@ private theorem send_waiting_loop_settled (port : Usize) (ms : U64) (hms : ms.va
       · rw [ite_eq_left hlt] at h1
         obtain ⟨steps1, _, h2⟩ := Library.bind_ok_inv h1
         obtain ⟨sl, _, h3⟩ := Library.bind_ok_inv h2
-        obtain ⟨b, hb, h4⟩ := Library.bind_ok_inv h3
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h4
-          obtain ⟨next1, _, h5⟩ := Library.bind_ok_inv h4
-          exact (Counted.okThen_iff _ _).mp (ih next1 self steps1 hmsEq hact) after h5
-        | true =>
-          simp only [↓reduceIte] at h4
-          obtain ⟨⟨s1, self1⟩, hsf, h5⟩ := Library.bind_ok_inv h4
-          have hhopPort : ∃ addr, sl.held.hop = rules.Hop.Port port addr := by
-            unfold router.leaves_by at hb
-            cases hhp : sl.held.hop with
-            | Host => rw [hhp] at hb; cases Library.ok_inj hb
-            | Port by_ addr =>
-              rw [hhp] at hb
-              have hby : by_ = port := of_decide_eq_true (Library.ok_inj hb)
-              exact ⟨addr, by rw [hby]⟩
-          obtain ⟨addr, hhopEq⟩ := hhopPort
-          unfold router.Router.send_from at hsf
-          obtain ⟨ms0, hms0, hsf1⟩ := Library.bind_ok_inv hsf
-          obtain rfl := hc.now_ms_det self.table ms ms0 hmsEq hms0
-          rw [hhopEq] at hsf1
-          obtain ⟨⟨s1', t', q'⟩, hsfLoop, hsf3⟩ := Library.bind_ok_inv hsf1
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hsf3)
-          obtain ⟨hnow1, hlen1, hother1, hact1⟩ := (Counted.okThen_iff _ _).mp
-            (send_from_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc
-              place.at sl.held.is_asked self.table.now ms port addr hms self.table self.queue sl.held.sent hact)
-            (s1', t', q') hsfLoop
-          have hms1 : table.Table.now_ms portRoom routeRoom { self with table := t', queue := q' }.table = ok ms :=
-            hc.now_ms_of_now_eq self.table t' ms hnow1.symm hmsEq
-          have hPresP : ∀ u1 u2 : interface.Used (RouterAccept.Recorded D),
-              u2.has_more = u1.has_more → u2.wake = u1.wake → u2.link = u1.link →
-              (u1.has_more = false ∧ ms.val < u1.wake.val ∧ TimersSettled ms.val u1.link) →
-              (u2.has_more = false ∧ ms.val < u2.wake.val ∧ TimersSettled ms.val u2.link) :=
-            fun _ _ hm hw hl ⟨a, b, c⟩ => ⟨hm.trans a, hw ▸ b, hl ▸ c⟩
-          cases s1' with
-          | Ended «end» =>
-            obtain ⟨⟨next1, self2⟩, hdf, h6⟩ := Library.bind_ok_inv h5
-            obtain ⟨hnow2, hlen2, hdfAct⟩ := drop_for_preserves_state portRoom routeRoom slotRoom rule driver portsIn hc hPresP hdf
-            have hms2 : table.Table.now_ms portRoom routeRoom self2.table = ok ms :=
-              hc.now_ms_of_now_eq t' self2.table ms hnow2.symm hms1
-            obtain ⟨hnowIh, hlenIh, hotherIh, hactIh⟩ :=
-              (Counted.okThen_iff _ _).mp (ih next1 self2 steps1 hms2 (hdfAct port.val hact1)) after h6
-            refine ⟨hnowIh.trans (hnow2.trans hnow1), hlenIh.trans (hlen2.trans hlen1), ?_, hactIh⟩
-            intro j P hne hP hj
-            obtain ⟨_, _, hdfP⟩ := drop_for_preserves_state portRoom routeRoom slotRoom rule driver portsIn hc hP hdf
-            exact hotherIh j P hne hP (hdfP j (fun p u hp hu => hj p u (hother1 j hne ▸ hp) hu))
-          | Waits =>
-            obtain ⟨next1, _, h6⟩ := Library.bind_ok_inv h5
-            obtain ⟨hnowIh, hlenIh, hotherIh, hactIh⟩ := (Counted.okThen_iff _ _).mp (ih next1 _ steps1 hms1 hact1) after h6
-            exact ⟨hnowIh.trans hnow1, hlenIh.trans hlen1,
-              fun j P hne hP hj => hotherIh j P hne hP (fun p u hp hu => hj p u (hother1 j hne ▸ hp) hu), hactIh⟩
-          | Blocked =>
-            obtain rfl := Library.ok_inj h5
-            exact ⟨hnow1, hlen1,
-              fun j P hne _ hj => fun p u hp hu => hj p u (hother1 j hne ▸ hp) hu, hact1⟩
+        by_cases hneq : (sl.held.is_asked != asked) = true
+        · rw [ite_eq_left hneq] at h3
+          obtain ⟨next1, _, h4⟩ := Library.bind_ok_inv h3
+          exact (Counted.okThen_iff _ _).mp (ih next1 self steps1 hmsEq hact) res h4
+        · rw [ite_eq_right hneq] at h3
+          obtain ⟨b, hb, h4⟩ := Library.bind_ok_inv h3
+          cases b with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h4
+            obtain ⟨next1, _, h5⟩ := Library.bind_ok_inv h4
+            exact (Counted.okThen_iff _ _).mp (ih next1 self steps1 hmsEq hact) res h5
+          | true =>
+            simp only [↓reduceIte] at h4
+            obtain ⟨⟨s1, self1⟩, hsf, h5⟩ := Library.bind_ok_inv h4
+            have hhopPort : ∃ addr, sl.held.hop = rules.Hop.Port port addr := by
+              unfold router.leaves_by at hb
+              cases hhp : sl.held.hop with
+              | Host => rw [hhp] at hb; cases Library.ok_inj hb
+              | Port by_ addr =>
+                rw [hhp] at hb
+                have hby : by_ = port := of_decide_eq_true (Library.ok_inj hb)
+                exact ⟨addr, by rw [hby]⟩
+            obtain ⟨addr, hhopEq⟩ := hhopPort
+            unfold router.Router.send_from at hsf
+            obtain ⟨ms0, hms0, hsf1⟩ := Library.bind_ok_inv hsf
+            obtain rfl := hc.now_ms_det self.table ms ms0 hmsEq hms0
+            rw [hhopEq] at hsf1
+            obtain ⟨⟨s1', t', q'⟩, hsfLoop, hsf3⟩ := Library.bind_ok_inv hsf1
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hsf3)
+            obtain ⟨hnow1, hlen1, hother1, hact1⟩ := (Counted.okThen_iff _ _).mp
+              (send_from_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc
+                place.at sl.held.is_asked (!asked) self.table.now ms port addr hms self.table self.queue sl.held.sent hact)
+              (s1', t', q') hsfLoop
+            have hms1 : table.Table.now_ms portRoom routeRoom { self with table := t', queue := q' }.table = ok ms :=
+              hc.now_ms_of_now_eq self.table t' ms hnow1.symm hmsEq
+            have hPresP : ∀ u1 u2 : interface.Used (RouterAccept.Recorded D),
+                u2.has_more = u1.has_more → u2.wake = u1.wake → u2.link = u1.link →
+                (u1.has_more = false ∧ ms.val < u1.wake.val ∧ TimersSettled ms.val u1.link) →
+                (u2.has_more = false ∧ ms.val < u2.wake.val ∧ TimersSettled ms.val u2.link) :=
+              fun _ _ hm hw hl ⟨a, b, c⟩ => ⟨hm.trans a, hw ▸ b, hl ▸ c⟩
+            cases s1' with
+            | Ended «end» =>
+              obtain ⟨⟨next1, self2⟩, hdf, h6⟩ := Library.bind_ok_inv h5
+              obtain ⟨hnow2, hlen2, hdfAct⟩ := drop_for_preserves_state portRoom routeRoom slotRoom rule driver portsIn hc hPresP hdf
+              have hms2 : table.Table.now_ms portRoom routeRoom self2.table = ok ms :=
+                hc.now_ms_of_now_eq t' self2.table ms hnow2.symm hms1
+              obtain ⟨hnowIh, hlenIh, hotherIh, hactIh⟩ :=
+                (Counted.okThen_iff _ _).mp (ih next1 self2 steps1 hms2 (hdfAct port.val hact1)) res h6
+              refine ⟨hnowIh.trans (hnow2.trans hnow1), hlenIh.trans (hlen2.trans hlen1), ?_, hactIh⟩
+              intro j P hne hP hj
+              obtain ⟨_, _, hdfP⟩ := drop_for_preserves_state portRoom routeRoom slotRoom rule driver portsIn hc hP hdf
+              exact hotherIh j P hne hP (hdfP j (fun p u hp hu => hj p u (hother1 j hne ▸ hp) hu))
+            | Waits | Ask =>
+              obtain ⟨next1, _, h6⟩ := Library.bind_ok_inv h5
+              obtain ⟨hnowIh, hlenIh, hotherIh, hactIh⟩ := (Counted.okThen_iff _ _).mp (ih next1 _ steps1 hms1 hact1) res h6
+              exact ⟨hnowIh.trans hnow1, hlenIh.trans hlen1,
+                fun j P hne hP hj => hotherIh j P hne hP (fun p u hp hu => hj p u (hother1 j hne ▸ hp) hu), hactIh⟩
+            | Blocked =>
+              obtain rfl := Library.ok_inj h5
+              exact ⟨hnow1, hlen1,
+                fun j P hne _ hj => fun p u hp hu => hj p u (hother1 j hne ▸ hp) hu, hact1⟩
       · rw [ite_eq_right hlt] at h1
         obtain rfl := Library.ok_inj h1
         exact ⟨rfl, rfl, fun _ _ _ _ hj => hj, hact⟩
@@ -456,7 +517,6 @@ private theorem serve_settled {self after : router.Router Ports Routes Slots R}
     unfold router.Router.send_waiting at hsw
     obtain ⟨⟨o2, back2⟩, hpm2, hsw2⟩ := Library.bind_ok_inv hsw
     obtain ⟨t2, ht2, hsw3⟩ := Library.bind_ok_inv hsw2
-    obtain ⟨next0, _, hsw4⟩ := Library.bind_ok_inv hsw3
     have ht2Step : t2.now = self.table.now ∧ (portsIn t2.ports).length = (portsIn self.table.ports).length ∧
         (∀ j P, j ≠ port.val → ActiveAt (portsIn self.table.ports) j P → ActiveAt (portsIn t2.ports) j P) ∧
         ActiveAt (portsIn t2.ports) port.val
@@ -485,9 +545,40 @@ private theorem serve_settled {self after : router.Router Ports Routes Slots R}
             (u' := usedMax) ⟨hnm0, u64_max_gt ms.val hmsLt, hts1⟩⟩
     have hmsEq2 : table.Table.now_ms portRoom routeRoom t2 = ok ms :=
       hc.now_ms_of_now_eq self.table t2 ms ht2Step.1.symm hmsEq
-    obtain ⟨hnowSw, hlenSw, hotherSw, hportSw⟩ := (Counted.okThen_iff _ _).mp
-      (send_waiting_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc port ms hmsLt
-        next0 { self with table := t2 } 0#usize hmsEq2 ht2Step.2.2.2) self1 hsw4
+    obtain ⟨⟨bSw, selfMid⟩, hswf1, hsw4⟩ := Library.bind_ok_inv hsw3
+    simp only [Std.uncurry_apply_pair] at hsw4
+    unfold router.Router.send_waiting_for at hswf1
+    obtain ⟨next0, _, hswl1⟩ := Library.bind_ok_inv hswf1
+    obtain ⟨hnowSw1, hlenSw1, hotherSw1, hportSw1⟩ := (Counted.okThen_iff _ _).mp
+      (send_waiting_for_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc port true ms hmsLt
+        next0 { self with table := t2 } 0#usize hmsEq2 ht2Step.2.2.2) (bSw, selfMid) hswl1
+    have hswAll : self1.table.now = t2.now ∧ (portsIn self1.table.ports).length = (portsIn t2.ports).length ∧
+        (∀ j (P : interface.Used (RouterAccept.Recorded D) → Prop), j ≠ port.val →
+          (∀ (u1 u2 : interface.Used (RouterAccept.Recorded D)),
+            u2.has_more = u1.has_more → u2.wake = u1.wake → u2.link = u1.link → P u1 → P u2) →
+          ActiveAt (portsIn t2.ports) j P → ActiveAt (portsIn self1.table.ports) j P) ∧
+        ActiveAt (portsIn self1.table.ports) port.val
+          (fun u => u.has_more = false ∧ ms.val < u.wake.val ∧ TimersSettled ms.val u.link) := by
+      cases bSw with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hsw4
+        obtain rfl := Library.ok_inj hsw4
+        exact ⟨hnowSw1, hlenSw1, hotherSw1, hportSw1⟩
+      | true =>
+        simp only [↓reduceIte] at hsw4
+        obtain ⟨⟨bSw2, self2⟩, hswf2, hsw5⟩ := Library.bind_ok_inv hsw4
+        simp only [Std.uncurry_apply_pair] at hsw5
+        obtain rfl := Library.ok_inj hsw5
+        unfold router.Router.send_waiting_for at hswf2
+        obtain ⟨next1, _, hswl2⟩ := Library.bind_ok_inv hswf2
+        have hmsMid : table.Table.now_ms portRoom routeRoom selfMid.table = ok ms :=
+          hc.now_ms_of_now_eq t2 selfMid.table ms hnowSw1.symm hmsEq2
+        obtain ⟨hnowSw2, hlenSw2, hotherSw2, hportSw2⟩ := (Counted.okThen_iff _ _).mp
+          (send_waiting_for_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc port false ms hmsLt
+            next1 selfMid 0#usize hmsMid hportSw1) (bSw2, self2) hswl2
+        exact ⟨hnowSw2.trans hnowSw1, hlenSw2.trans hlenSw1,
+          fun j P hne hP hj => hotherSw2 j P hne hP (hotherSw1 j P hne hP hj), hportSw2⟩
+    obtain ⟨hnowSw, hlenSw, hotherSw, hportSw⟩ := hswAll
     unfold router.Router.send_own at h3
     obtain ⟨ms3, hms3, h3a⟩ := Library.bind_ok_inv h3
     have hmsEqS1 : table.Table.now_ms portRoom routeRoom self1.table = ok ms :=

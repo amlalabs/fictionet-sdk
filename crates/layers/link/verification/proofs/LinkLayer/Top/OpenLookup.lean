@@ -150,72 +150,97 @@ theorem resolve4_written (table : LinkCoherent a ∧ Distinct a)
       refine ⟨placed has here, ?_⟩
       simp [lookupRow, roundRow, startRow, pendingAt, has, waits]
 
-/-- What `resolve4` leaves of the ARP rows: the same ones, or one row written, the lookup's own; the row it
-replaces waited for no address, or was the lookup's own already. -/
-theorem resolve4_rows (table : LinkCoherent a ∧ Distinct a)
+/-- What `resolve4` leaves of the ARP rows after ending any due lookups: the same ones, or one row written, the lookup's
+own; the row it replaces waited for no address, or was the lookup's own already. -/
+theorem resolve4_rows (table : LinkCoherent a ∧ Distinct a) (clock : now.val ≤ a.now.val)
     (ran : Link.resolve4 lm.mem a now address = ok b) :
-    b.nd = a.nd ∧ (b.neighbours = a.neighbours ∨ ∃ (i : Nat) (old row : Neighbour), a.neighbours.val[i]? = some old ∧
-      b.neighbours.val = a.neighbours.val.set i row ∧ isPending row.kept ∧ row.address = address ∧
-      (isPending old.kept → old.address = address ∧ row.sent = old.sent)) := by
+    (b = a) ∨ ∃ s1, Resolve4Due lm.mem a now s1 ∧
+      b.nd = s1.nd ∧ b.owed_up_len = s1.owed_up_len ∧
+      (b.neighbours = s1.neighbours ∨ ∃ (i : Nat) (old row : Neighbour), s1.neighbours.val[i]? = some old ∧
+        b.neighbours.val = s1.neighbours.val.set i row ∧ isPending row.kept ∧ row.address = address ∧
+        (isPending old.kept → old.address = address ∧ row.sent = old.sent)) := by
+  have htab : ∀ {s1}, Resolve4Due lm.mem a now s1 → LinkCoherent s1 ∧ Distinct s1 := fun due => by
+    cases due with
+    | skip => exact table
+    | fail _ r => exact neighbourReadyKeeper.failDueArp table clock r
   cases (resolve4_effect lm.mem a now address b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact ⟨rfl, .inl rfl⟩
-  | full _ _ _ _ _ _ _ _ _ ask =>
+  | group _ => exact .inl rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact .inr ⟨_, due, rfl, rfl, .inl rfl⟩
+  | full _ _ _ _ _ _ _ _ _ ask due =>
     have keep := ask_at_keeps_parts lm.mem ask
-    exact ⟨keep.nd, .inl keep.neighbours⟩
-  | @taken count at_ p _ _ _ _ len place spot tail =>
+    exact .inr ⟨_, due, keep.nd, keep.owed_up_len, .inl keep.neighbours⟩
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
     cases tail with
-    | noCredit _ _ _ _ => exact ⟨rfl, .inl rfl⟩
-    | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
-      obtain ⟨cache, row⟩ := resolve4_written table len place spot forget asMut write asRef read ask
-      exact ⟨cache, .inr row⟩
+    | noCredit _ _ _ _ => exact .inr ⟨_, due, rfl, rfl, .inl rfl⟩
+    | @write rows rowsMut before n back put used1 due' s1' _ asRef read _ _ forget asMut write _ ask =>
+      obtain ⟨cache, row⟩ := resolve4_written (htab due) len place spot forget asMut write asRef read ask
+      have hlen : b.owed_up_len = s1.owed_up_len := by
+        rw [forget_neighbour_hint_eq, ok.injEq] at forget
+        subst forget
+        exact (ask_at_keeps_parts lm.mem ask).owed_up_len
+      exact .inr ⟨s1, due, cache, hlen, .inr row⟩
 
-/-- Every lookup in progress before `resolve4` is in progress after it. -/
-theorem resolve4_asks (table : LinkCoherent a ∧ Distinct a)
+/-- Every lookup in progress before an early `resolve4` is in progress after it. -/
+theorem resolve4_asks (table : LinkCoherent a ∧ Distinct a) (clock : now.val ≤ a.now.val) (early : ¬ now ≥ a.arp_due)
     (ran : Link.resolve4 lm.mem a now address = ok b) {hop : List UInt8} (asks : LinkAsks a hop) : LinkAsks b hop := by
-  obtain ⟨cache, same | ⟨i, old, row, here, wrote, open', named', kept⟩⟩ := resolve4_rows table ran
-  · exact asks.frame same cache
-  · cases asks with
-    | nd row some_ live open_ named => exact .nd (cache ▸ row) some_ live open_ named
-    | @arp n member open_ sent named =>
-      obtain ⟨j, inside, at_⟩ := List.getElem_of_mem member
-      by_cases this : i = j
-      · subst this
-        obtain rfl : old = n := by
-          rw [List.getElem?_eq_getElem inside, at_] at here
-          exact (Option.some.inj here).symm
-        obtain ⟨sameAddress, sameSent⟩ := kept (LinkLearn.waiting_iff.mpr open_)
-        refine .arp (n := row) ?_ (LinkLearn.waiting_iff.mp open') (sameSent ▸ sent) ((named'.trans sameAddress.symm) ▸ named)
-        rw [wrote]
-        exact List.mem_set inside row
-      · refine .arp (n := n) ?_ open_ sent named
-        rw [wrote]
-        refine List.mem_of_getElem? (i := j) ?_
-        rw [List.getElem?_set_ne this, List.getElem?_eq_getElem inside, at_]
+  rcases resolve4_rows table clock ran with rfl | ⟨s1, due, cache, -, same | ⟨i, old, row, here, wrote, open', named', kept⟩⟩
+  · exact asks
+  · cases due with
+    | fail hge _ => exact absurd hge early
+    | skip _ => exact asks.frame same cache
+  · cases due with
+    | fail hge _ => exact absurd hge early
+    | skip _ =>
+      cases asks with
+      | nd row some_ live open_ named => exact .nd (cache ▸ row) some_ live open_ named
+      | @arp n member open_ sent named =>
+        obtain ⟨j, inside, at_⟩ := List.getElem_of_mem member
+        by_cases this : i = j
+        · subst this
+          obtain rfl : old = n := by
+            rw [List.getElem?_eq_getElem inside, at_] at here
+            exact (Option.some.inj here).symm
+          obtain ⟨sameAddress, sameSent⟩ := kept (LinkLearn.waiting_iff.mpr open_)
+          refine .arp (n := row) ?_ (LinkLearn.waiting_iff.mp open') (sameSent ▸ sent) ((named'.trans sameAddress.symm) ▸ named)
+          rw [wrote]
+          exact List.mem_set inside row
+        · refine .arp (n := n) ?_ open_ sent named
+          rw [wrote]
+          refine List.mem_of_getElem? (i := j) ?_
+          rw [List.getElem?_set_ne this, List.getElem?_eq_getElem inside, at_]
 
-/-- A lookup of an address that is no group, not cooling down and not held, on a link with an IPv4 address,
-opens a row for it. Else IP is still owed that address's failure, Link has no credit for a new round, or none of its
-places gives way. -/
-theorem resolve4_opens (table : LinkCoherent a ∧ Distinct a)
+/-- A lookup before the ARP timer of an address that is no group, not cooling down and not held, on a link with an IPv4
+address, opens a row for it. Else IP is still owed that address's failure, Link has no credit for a new round, or none
+of its places gives way. -/
+theorem resolve4_opens (table : LinkCoherent a ∧ Distinct a) (early : ¬ now ≥ a.arp_due)
     (ran : Link.resolve4 lm.mem a now address = ok b) (single : Link.arp_group4 lm.mem a address = ok false)
     (warm : Link.failed4 lm.mem a now address = ok false) (addressed : a.addresses_len ≠ 0#usize)
     (unheld : ∀ at_, Link.place_of lm.mem a address = ok at_ → at_ ≠ a.neighbours.to_slice.len → Link.held lm.mem a at_ now = ok false) :
     (∃ row ∈ b.neighbours.val, isPending row.kept ∧ row.address = address) ∨
       Link.owes_failure lm.mem a (.V4 (core.num.U32.to_be_bytes address)) = ok true ∨
       Link.has_resolution_credit lm.mem a false = ok false ∨ Link.place_for lm.mem a now .Ours = ok a.neighbours.to_slice.len := by
+  have hskip : ∀ {s1}, Resolve4Due lm.mem a now s1 → s1 = a := fun due => by
+    cases due with
+    | skip _ => rfl
+    | fail hge _ => exact absurd hge early
   cases (resolve4_effect lm.mem a now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed =>
+  | failed _ failed due =>
+    obtain rfl := (hskip due).symm
     cases failed with
     | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
     | owed _ owes => exact .inr (.inl owes)
-  | unaddressed _ _ none_ => exact absurd none_ addressed
-  | held _ _ _ len place has held =>
+  | unaddressed _ _ none_ due => obtain rfl := (hskip due).symm; exact absurd none_ addressed
+  | held _ _ _ len place has held due =>
+    obtain rfl := (hskip due).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     exact absurd (Library.ok_inj ((unheld _ place has).symm.trans held)) Bool.false_ne_true
-  | full _ _ _ len _ _ none_ _ _ _ =>
+  | full _ _ _ len _ _ none_ _ _ _ due =>
+    obtain rfl := (hskip due).symm
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     exact .inr (.inr (.inr none_))
-  | @taken count at_ p _ _ _ _ len place spot tail =>
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
+    obtain rfl := (hskip due).symm
     cases tail with
     | noCredit _ _ _ credit => exact .inr (.inr (.inl credit))
     | write asRef read credit nextUsed forget asMut write readyAt ask =>

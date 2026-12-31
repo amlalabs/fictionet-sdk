@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Arp.Hint.Coherent
 import LinkLayer.Effect.Arp
+import LinkLayer.Lemmas.Arp.Hint.Request
 import LinkLayer.Effect.Merge
 import LinkLayer.Effect.RememberNeighbour
 import LinkLayer.Effect.Resolve4
@@ -172,72 +173,73 @@ theorem resolve4_preserves_coherent {s s' : lm.State} {now : U64} {address : U32
     (coh : LinkCoherent s)
     (h : Link.resolve4 lm.mem s now address = ok s') :
     LinkCoherent s' := by
-  have hused_le : s.neighbours_used.val ≤ s.neighbours.val.length := by have := coh.used_le; rwa [table_len] at this
-  have htail : ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length →
-      ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
-    fun j hge hlt n hn => coh.tail_empty j hge (by rw [table_len]; exact hlt) n
-      (by rw [slice_getElem_eq_array]; exact hn)
+  have hdue : ∀ {s1}, Resolve4Due lm.mem s now s1 → LinkCoherent s1 := fun due =>
+    due.preserves lm.mem coh (fun r => fail_due_arp_preserves_coherent coh r)
   cases (resolve4_effect lm.mem s now address s').mp h with
   | group _ => exact coh
-  | failed _ _ => exact coh
-  | unaddressed _ _ _ => exact coh
-  | held _ _ _ _ _ _ _ => exact coh
-  | @full _ _ _ next _ _ _ _ _ _ _ _ _ _ ask =>
-    have coh0 : LinkCoherent { s with arp_due := next } := coh.of_unchanged ⟨rfl, rfl, rfl⟩
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | @full s1 _ _ _ _ next _ _ _ _ _ _ _ _ _ ask due =>
+    have coh0 : LinkCoherent { s1 with arp_due := next } := (hdue due).of_unchanged ⟨rfl, rfl, rfl⟩
     exact ask_at_preserves_coherent coh0 ask
-  | @taken count at_ p _ _ _ _ _ _ _ tail =>
+  | @taken s1 _ count at_ p _ _ _ _ _ _ tail due =>
+    have coh1 := hdue due
+    have hused_le : s1.neighbours_used.val ≤ s1.neighbours.val.length := by have := coh1.used_le; rwa [table_len] at this
+    have htail : ∀ j, s1.neighbours_used.val ≤ j → j < s1.neighbours.val.length →
+        ∀ n, s1.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
+      fun j hge hlt n hn => coh1.tail_empty j hge (by rw [table_len]; exact hlt) n
+        (by rw [slice_getElem_eq_array]; exact hn)
     cases tail with
-    | noCredit _ _ _ _ => exact coh
-    | @write rows rowsMut before n back put used1 ready s1 _ _ _ _ nextUsed forget asMut write _ ask =>
+    | noCredit _ _ _ _ => exact coh1
+    | @write rows rowsMut before n back put used1 ready s2 _ _ _ _ nextUsed forget asMut write _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours = ok (rowsMut, back) at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = ok (rowsMut, back) at asMut
       rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
       obtain ⟨hp_lt8, _, hback⟩ :=
-        nb_index_mut_bounds s.neighbours p n put write
+        nb_index_mut_bounds s1.neighbours p n put write
       obtain ⟨u1, hu1, hu1_val⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := p) (y := 1#usize) (by scalar_tac))
       rw [hu1, ok.injEq] at nextUsed
       subst nextUsed
       have h1v : (1#usize : Usize).val = 1 := rfl
       have hu1_eq : u1.val = p.val + 1 := by omega
-      have hgu_le : (grownUsed s.neighbours_used u1).val ≤ s.neighbours.val.length := by
+      have hgu_le : (grownUsed s1.neighbours_used u1).val ≤ s1.neighbours.val.length := by
         unfold grownUsed; split <;> omega
-      have hgu_ge : s.neighbours_used.val ≤ (grownUsed s.neighbours_used u1).val := by
+      have hgu_ge : s1.neighbours_used.val ≤ (grownUsed s1.neighbours_used u1).val := by
         unfold grownUsed; split
-        · rename_i hgt; have : s.neighbours_used.val < u1.val := hgt; omega
+        · rename_i hgt; have : s1.neighbours_used.val < u1.val := hgt; omega
         · exact le_refl _
-      have hgu_gt : p.val < (grownUsed s.neighbours_used u1).val := by
+      have hgu_gt : p.val < (grownUsed s1.neighbours_used u1).val := by
         unfold grownUsed; split
         · omega
-        · rename_i hle; have : ¬ (s.neighbours_used.val < u1.val) := hle; omega
+        · rename_i hle; have : ¬ (s1.neighbours_used.val < u1.val) := hle; omega
       apply ask_at_preserves_coherent _ ask
       dsimp only [forgottenHintLink]
       refine ⟨by
         rw [table_len]
-        change _ ≤ (s.neighbours.back (put _)).val.length
+        change _ ≤ (s1.neighbours.back (put _)).val.length
         rw [hback, List.length_set]; exact hgu_le, ?_, ?_⟩
       · intro j hge hj8 m hm
         dsimp only at hge
         rw [table_len] at hj8
-        change j < (s.neighbours.back (put _)).val.length at hj8
+        change j < (s1.neighbours.back (put _)).val.length at hj8
         rw [hback, List.length_set] at hj8
         rw [slice_getElem_eq_array] at hm
-        change (s.neighbours.back (put _)).val[j]? = some m at hm
+        change (s1.neighbours.back (put _)).val[j]? = some m at hm
         rw [hback, List.getElem?_set_ne (by omega)] at hm
         exact htail j (by omega) hj8 m hm
       · intro hnz
-        change (forgottenHint s.neighbour_hint p).until ≠ 0#u64 at hnz
+        change (forgottenHint s1.neighbour_hint p).until ≠ 0#u64 at hnz
         unfold forgottenHint at hnz
-        by_cases hsame : s.neighbour_hint.at = p
+        by_cases hsame : s1.neighbour_hint.at = p
         · rw [ite_eq_left hsame] at hnz
           exact absurd rfl hnz
         · rw [ite_eq_right hsame] at hnz
-          obtain ⟨hlt_u, m, hget, row⟩ := coh.hint_valid hnz
-          have hfg : forgottenHint s.neighbour_hint p = s.neighbour_hint := by
+          obtain ⟨hlt_u, m, hget, row⟩ := coh1.hint_valid hnz
+          have hfg : forgottenHint s1.neighbour_hint p = s1.neighbour_hint := by
             unfold forgottenHint; rw [ite_eq_right hsame]
-          have hne : p.val ≠ s.neighbour_hint.at.val := fun heq =>
+          have hne : p.val ≠ s1.neighbour_hint.at.val := fun heq =>
             hsame (UScalar.eq_of_val_eq heq.symm)
           dsimp only
           rw [hfg]

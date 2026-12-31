@@ -316,13 +316,14 @@ theorem router.Router.go.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
     (self : router.Router Ports Routes Slots R) (held : memory.Held) (at_once : Bool)
-    {Kent Kfrom Kwait : Nat}
+    {Kent Kfrom KwaitFor Kwait : Nat}
     (hent : ∀ s1, Bounded (router.Router.enter portRoom routeRoom slotRoom rule dev s1) Kent)
-    (hfrom : ∀ s1 at_, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s1 at_ held) Kfrom)
+    (hfrom : ∀ allowFresh s1 at_, Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev s1 at_ held allowFresh) Kfrom)
+    (hwaitFor : ∀ s1 port asked, Bounded (router.Router.send_waiting_for portRoom routeRoom slotRoom rule dev s1 port asked) KwaitFor)
     (hwait : ∀ s1 port, Bounded (router.Router.send_waiting portRoom routeRoom slotRoom rule dev s1 port) Kwait) :
     Bounded (router.Router.go portRoom routeRoom slotRoom rule dev self held at_once)
       (1 + queue.Queue.at_hand_mut.cost + router.Router.turn.cost +
-        Kfrom + queue.Queue.impl.at_hand.cost + table.Table.count.cost +
+        2 * Kfrom + KwaitFor + queue.Queue.impl.at_hand.cost + table.Table.count.cost +
         Kent + Kwait + router.Router.may_go.cost) := by
   unfold router.Router.go
   refine Bounded.bind_tick_sub ?_ (by omega)
@@ -336,7 +337,7 @@ theorem router.Router.go.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
       { self with queue := q } port at_once) (fun t _ _ => ?_) (by omega)
     cases t with
     | Now =>
-      refine Bounded.bind_sub (hfrom { self with queue := q } q.at_hand) (fun pair1 _ _ => ?_) (by omega)
+      refine Bounded.bind_sub (hfrom false { self with queue := q } q.at_hand) (fun pair1 _ _ => ?_) (by omega)
       obtain ⟨s1, self1⟩ := pair1
       cases s1 with
       | Ended «end» =>
@@ -351,6 +352,28 @@ theorem router.Router.go.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
           exact Bounded.bind_sub (table.Table.count.bounded portRoom routeRoom self1.table s2.origin «end»)
             (fun _ _ _ => Bounded.pure_le _ _) (by omega)
       | Waits => exact (hent self1).mono (by omega)
+      | Ask =>
+        refine Bounded.bind_sub (hwaitFor self1 port true) (fun pair2 _ _ => ?_) (by omega)
+        obtain ⟨b, self2⟩ := pair2
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          exact (hent self2).mono (by omega)
+        | true =>
+          simp only [↓reduceIte]
+          refine Bounded.bind_sub (hfrom true self2 self2.queue.at_hand) (fun pair3 _ _ => ?_) (by omega)
+          obtain ⟨s2, self3⟩ := pair3
+          cases s2 with
+          | Ended «end» =>
+            cases held.is_made with
+            | true => simp only [↓reduceIte]; exact Bounded.pure_le _ _
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              refine Bounded.bind_sub (queue.Queue.impl.at_hand.bounded slotRoom self3.queue)
+                (fun s3 _ _ => ?_) (by omega)
+              exact Bounded.bind_sub (table.Table.count.bounded portRoom routeRoom self3.table s3.origin «end»)
+                (fun _ _ _ => Bounded.pure_le _ _) (by omega)
+          | Waits | Ask | Blocked => exact (hent self3).mono (by omega)
       | Blocked => exact (hent self1).mono (by omega)
     | AfterOthers =>
       refine Bounded.bind_sub (hent { self with queue := q }) (fun self1 _ _ => ?_) (by omega)

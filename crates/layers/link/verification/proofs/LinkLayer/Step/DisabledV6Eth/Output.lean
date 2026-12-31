@@ -803,7 +803,7 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now :
     exact ⟨s1, es_t, hwant, ⟨q1, hrun1, hkept1, inv1⟩, hat1, disabled_onTime hrun1 inv1 _ _⟩
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
-    obtain ⟨s2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
+    obtain ⟨s2_sh, es_r4, q2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
     let s2 : lm.State := withMtu s.device_mtu s2_sh
     obtain ⟨hr4_real, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
       resolve4_withMtu s.device_mtu (shadowLink s1) s1.now addr s2_sh post_r4.run
@@ -828,18 +828,74 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now :
       dsimp only [s1]
       generalize s.nd = nd0 at hlm ⊢
       cases nd0; simp only at hlm ⊢; subst hlm; rfl
-    have inv2 : DisabledV6EthInv c s2 q1 :=
+    obtain ⟨es_a, hrun_a, hba, haa, hua, hda, hta⟩ :=
+      project_arp_runs (c := c) inv1.shadow.bareIp_false inv1.q_ipv6_disabled inv1.q_missed_false
+        (List.flatMap_eq_nil_iff.mpr fun e he => (post_r4.silent e he).above_nil)
+        (List.flatMap_eq_nil_iff.mpr fun e he => (post_r4.silent e he).up_nil)
+        (fun e he => Or.inl (post_r4.silent e he).below_nil)
+        (fun e he => Or.inl (post_r4.silent e he).down_nil)
+        post_r4.owed_up_v4 post_r4.runs
+    let q2 : _root_.Link.Calls.State := { q2_sh with nd := { q1.nd with owedUp := q2_sh.nd.owedUp } }
+    have hsh2 : StateInv (shadowCfg c) (shadowLink s2) (shadowState q2) := by
+      rw [hsh_s2]
+      have hsh_eq : shadowState q2 = { q2_sh with nd := { (shadowState q1).nd with owedUp := q2_sh.nd.owedUp } } := rfl
+      rw [hsh_eq]
+      exact stateInv_replace_nd inv1.shadow post_r4.inv
+        hnd2 hnow2
+        (by rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
+        inv1.nd_empty.q_owedNa_nil
+        (LinkLayerProgress.runs_keeps_deferrals post_r4.runs
+          (LinkLayerProgress.no_deferred_of_below_nil fun e he => (post_r4.silent e he).below_nil))
+    have hdups2 : q2.dups = [] := by
+      cases hd : q2_sh.dups with
+      | nil => rfl
+      | cons x _ =>
+        exfalso
+        obtain ⟨o, ho, -⟩ := (post_r4.inv.dups_mem x.1).mp ⟨x.2, by rw [hd]; exact List.mem_cons_self⟩
+        have htake : s2_sh.nd.own.val.take s2_sh.nd.own_len.val = [] := by
+          rw [hnd2]; change s1.nd.own.val.take s1.nd.own_len.val = []
+          rw [inv1.nd_empty.own_len_zero]; rfl
+        rw [htake] at ho; cases ho
+    have hclk2 : q2.arp.clock = q1.arp.clock := by
+      have h1 := hsh2.clock_eq
+      have h2 := inv1.shadow.clock_eq
+      change q2.arp.clock = s2.now.val at h1
+      change q1.arp.clock = s1.now.val at h2
+      rw [h1, h2, hnow2]
+    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + c.station.timeout := fun ea hea => by
+      rw [hclk2]
+      exact inv1.fresh ea (post_r4.table_sublist.subset hea)
+    have inv2 : DisabledV6EthInv c s2 q2 :=
       mk_disabled_inv inv1 rfl hs2_nd
         hdue2 (by rw [hnow2]; exact hlt_max)
         (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
         inv1.q_link_mtu inv1.q_ipv6_disabled inv1.q_missed_false
-        inv1.nd_empty.q_own_nil inv1.nd_empty.q_dups_nil inv1.nd_empty.q_cache_none
+        inv1.nd_empty.q_own_nil hdups2 inv1.nd_empty.q_cache_none
         inv1.nd_empty.q_routers_none inv1.nd_empty.q_owedNa_nil inv1.nd_empty.q_owedNs_nil
         inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil
-        (by rw [hsh_s2]; exact post_r4.inv)
+        hsh2
         (by rw [hsh_s2]; exact LinkLayerResCap.resolve4_preserves_resolution_capacity inv1.cap inv1.shadow.notice_places.room post_r4.run)
-        inv1.fresh
-    exact ⟨s2, es_t, hwant, ⟨q1, hrun1, hkept1, inv2⟩, hat1, disabled_onTime hrun1 inv2 _ _⟩
+        hfresh2
+    have hba_nil : es_a.flatMap (_root_.Link.Calls.rfc c).below = [] :=
+      hba.trans (List.flatMap_eq_nil_iff.mpr fun e he => (post_r4.silent e he).below_nil)
+    have hda_nil : es_a.flatMap (_root_.Link.Calls.rfc c).down = [] :=
+      hda.trans (List.flatMap_eq_nil_iff.mpr fun e he => (post_r4.silent e he).down_nil)
+    have hrun2 : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
+        (_root_.Link.Calls.Step c) (l ++ (es_t ++ es_a)) q2 := by
+      rw [← List.append_assoc]; exact runs_append hrun1 hrun_a
+    have hkept2 : Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading (l ++ (es_t ++ es_a)) h := by
+      rw [← List.append_assoc]
+      simpa using disabled_kept_extend hrun1 hrun_a hkept1 (xs := [])
+        (by rw [hba_nil]; rfl) (by rw [haa]; rfl) (by rw [hua]; exact List.Forall₂.nil) (by rw [hda_nil]; exact List.Forall₂.nil)
+    have hat2 : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) (es_t ++ es_a) := fun e he t' ht' => by
+      rcases List.mem_append.mp he with h1 | h2
+      · exact hat1 e h1 t' ht'
+      · obtain ⟨e0, he0, hte0, -⟩ := hta e h2
+        rw [hclk_eq, ← hnow1_val]
+        rcases (post_r4.silent e0 he0).time_eq with hnone | hsome
+        · rw [hte0, hnone] at ht'; cases ht'
+        · rw [hte0, hsome] at ht'; exact Option.some.inj ht'.symm
+    exact ⟨s2, es_t ++ es_a, hwant, ⟨q2, hrun2, hkept2, inv2⟩, hat2, disabled_onTime hrun2 inv2 _ _⟩
 
 
 end LinkLayerDisabledV6Eth

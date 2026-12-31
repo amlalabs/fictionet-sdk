@@ -193,29 +193,40 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
   cases hhop : rq.next_hop with
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
-    obtain ⟨s2, post⟩ := resolve4_spec start.inv addr
+    obtain ⟨s2, es_r4, q2, post⟩ := resolve4_spec start.inv addr
     have hwant : lm.layer.want s now rq = ok s2 := want_v4 body.inv.medium rfl hhop post.run
     have hsol2 : SolicitAtInv s2 := by rw [post.frame]; exact hsol1
     obtain ⟨forgot, record, forgetRun, silent, recordInv, recordFrame, recordedSublist, kept, _, _, _⟩ :=
       post.inv.forget_entries (fun entry => ArpEntryHasRow s1 entry ∧ ¬ ArpEntryHasRow s2 entry)
         (fun _ _ displaced => displaced.2)
-    have silentBelow : forgot.flatMap (_root_.Link.Calls.rfc c).below = [] :=
-      List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).below_nil
-    have silentAbove : forgot.flatMap (_root_.Link.Calls.rfc c).above = [] :=
-      List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).above_nil
-    have silentUp : forgot.flatMap (_root_.Link.Calls.rfc c).up = [] :=
-      List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).up_nil
-    have silentDown : forgot.flatMap (_root_.Link.Calls.rfc c).down = [] :=
-      List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).down_nil
+    have hruns2 := runs_append post.runs forgetRun
+    have silentBelow : (es_r4 ++ forgot).flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below = [] :=
+      List.flatMap_eq_nil_iff.mpr fun e he => (List.mem_append.mp he).elim
+        (fun h => (post.silent e h).below_nil) (fun h => (silent e h).below_nil)
+    have silentAbove : (es_r4 ++ forgot).flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).above = [] :=
+      List.flatMap_eq_nil_iff.mpr fun e he => (List.mem_append.mp he).elim
+        (fun h => (post.silent e h).above_nil) (fun h => (silent e h).above_nil)
+    have silentUp : (es_r4 ++ forgot).flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).up = [] :=
+      List.flatMap_eq_nil_iff.mpr fun e he => (List.mem_append.mp he).elim
+        (fun h => (post.silent e h).up_nil) (fun h => (silent e h).up_nil)
+    have silentDown : (es_r4 ++ forgot).flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).down = [] :=
+      List.flatMap_eq_nil_iff.mpr fun e he => (List.mem_append.mp he).elim
+        (fun h => (post.silent e h).down_nil) (fun h => (silent e h).down_nil)
+    have hclean2 : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s1 q1 now1.val →
+        LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s2 record now1.val := fun hcl => by
+      have hnd := post.nd_stable hcl.1 hcl.settled.2.1
+      exact cleanAt_of_not_overdue recordInv (by rw [post.frame]) (by rw [recordFrame, hnd]; exact hcl.1)
+        (by rw [recordFrame, hnd]; exact hcl.2.1)
     obtain ⟨es_all, _, fpost⟩ :=
-      finish_linkConfigCall (now := now) body start hnow1_val forgetRun (xs := [])
+      finish_linkConfigCall (now := now) body start hnow1_val hruns2 (xs := [])
         (by simpa [Machines.Calls.tookBelow] using silentBelow)
         (by simpa [Machines.Calls.tookAbove] using silentAbove)
         (by rw [silentUp]; exact .nil)
         (by rw [silentDown]; exact .nil)
-        (fun e he => .inl (silent e he).time_eq)
+        (fun e he => (List.mem_append.mp he).elim
+          (fun h => (post.silent e h).time_eq) (fun h => .inl (silent e h).time_eq))
         recordInv hsol2 (LinkLayerResCap.resolve4_preserves_resolution_capacity hcap1 start.inv.notice_places.room post.run)
-        (fun hcl => by rw [recordFrame, post.frame]; exact hcl)
+        hclean2
     refine ⟨s2, es_all.map LinkConfigEv.normal, hwant, by simpa using fpost.rel, fpost.at_time, fpost.on_time,
       linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), ?_⟩
     constructor
@@ -228,7 +239,7 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
       have keepEq : s2.keep_ms = s.keep_ms := congrArg (·.keep_ms) post.frame
       refine ⟨_, fpost.body.runs, fun entry there => ?_⟩
       have surviving := fpost.table_sublist.subset there
-      have prior := recordedSublist.subset surviving
+      have prior := post.table_sublist.subset (recordedSublist.subset surviving)
       have prior0 : entry ∈ cs.state.arp.table := by rw [start.arp] at prior; exact prior
       have fresh := fpost.table_fresh entry there
       rw [fpost.inv.clock_eq, nowEq, fpost.inv.station_timeout, keepEq] at fresh
@@ -240,7 +251,7 @@ theorem linkConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
       refine ⟨_, fpost.body.runs, fun row member at_ asked => ?_⟩
       have before : ArpRequestsRecorded s1 q1 := by
         simpa [ArpRequestsRecorded, s1, start.arp] using prior.read body.runs
-      have same : record.arp.asked = q1.arp.asked := by rw [recordFrame]
+      have same : record.arp.asked = q2.arp.asked := by rw [recordFrame]
       rw [fpost.asked_eq, same]
       exact post.requests_recorded before row member at_ asked
   | V6 a =>

@@ -66,16 +66,24 @@ theorem merge_clockParts {address : U32} {mac : Std.Array U8 6#usize} {now : U64
 
 theorem resolve4_clockParts {now : U64} {address : U32} (ran : Link.resolve4 lm.mem a now address = ok b) :
     clockParts b = clockParts a := by
+  have hdue : ∀ {s1}, Resolve4Due lm.mem a now s1 → clockParts s1 = clockParts a := fun due => by
+    cases due with
+    | skip => rfl
+    | fail _ h => exact clockParts_kept (fail_due_arp_keeps_parts lm.mem h)
   cases (resolve4_effect lm.mem a now address b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => rfl
-  | full _ _ _ _ _ _ _ _ _ ask => exact (clockParts_kept (ask_at_keeps_parts lm.mem ask) :)
-  | taken _ _ _ _ _ _ tail =>
+  | group _ => rfl
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have h1 := hdue due
+    exact (clockParts_kept (ask_at_keeps_parts lm.mem ask)).trans h1
+  | taken _ _ _ _ _ _ tail due =>
+    have h1 := hdue due
     cases tail with
-    | noCredit _ _ _ _ => rfl
+    | noCredit _ _ _ _ => exact h1
     | @write _ _ _ _ _ _ _ _ _ _ _ _ _ _ forget _ _ _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      exact (clockParts_kept (ask_at_keeps_parts lm.mem ask) :)
+      exact (clockParts_kept (ask_at_keeps_parts lm.mem ask)).trans h1
 
 theorem arp_clockParts {now : U64} {p : Slice U8} (ran : Link.arp lm.mem a now p = ok b) : clockParts b = clockParts a := by
   cases (arp_effect lm.mem a now p b).mp ran with

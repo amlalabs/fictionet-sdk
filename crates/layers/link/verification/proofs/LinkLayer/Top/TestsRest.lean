@@ -217,7 +217,14 @@ theorem testsRestKeeper : SendKeeper (lm := lm) now (TestsRest now owed) where
   step reached rests step := by
     cases step with
     | quiet step => exact rests.quiet_step reached step
-    | resolve4 run => exact rests.unread_keeps (resolve4_keeps_parts run) (resolve4_places run)
+    | resolve4 run =>
+      rcases resolve4_due_split run with rfl | ⟨s1, due, keeps⟩
+      · exact rests
+      · cases due with
+        | skip => exact rests.unread_keeps keeps (resolve4_places run)
+        | fail _ r =>
+          exact (rests.fail_due_arp r).unread_keeps keeps
+            ((resolve4_places run).trans (fail_due_arp_places r).symm)
     | requestHeader run =>
       cases (request_header_effect lm.mem _ _ _).mp run with
       | early => exact rests

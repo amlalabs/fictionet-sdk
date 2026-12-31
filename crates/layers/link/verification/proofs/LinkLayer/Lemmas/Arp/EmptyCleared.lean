@@ -74,27 +74,43 @@ theorem learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert :
     exact (h.forgotten (.of_run forget)).written (rows := s₁.neighbours) (by rw [remember_same remember]; exact wrote _)
       fun empty => by cases empty
 
+theorem failDueArp {now : U64} (h : EmptyCleared a.neighbours) (ran : Link.fail_due_arp lm.mem a now = ok b) :
+    EmptyCleared b.neighbours :=
+  fail_due_arp_preserves (P := fun s => EmptyCleared s.neighbours)
+    (fun old queue => by rw [(queue_up_keeps_parts lm.mem queue).neighbours]; exact old)
+    (fun {a at_ n put _ _} old _ _ write =>
+      old.written (rows := a.neighbours) ((nb_index_mut_bounds a.neighbours at_ n put write).2.2 _)
+        fun _ => by simp [failedRow, emptiedRow])
+    h ran
+
 theorem resolve4 {now : U64} {address : U32} (h : EmptyCleared a.neighbours)
     (ran : Link.resolve4 lm.mem a now address = ok b) : EmptyCleared b.neighbours := by
+  have hdue : ∀ {s1}, Resolve4Due lm.mem a now s1 → EmptyCleared s1.neighbours := fun due => by
+    cases due with
+    | skip => exact h
+    | fail _ r => exact h.failDueArp r
   cases (resolve4_effect lm.mem a now address b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact h
-  | full _ _ _ _ _ _ _ _ _ ask =>
+  | group _ => exact h
+  | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact hdue due
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    have h1 := hdue due
     rw [(ask_at_keeps_parts lm.mem ask).neighbours]
-    exact h
-  | @taken count at_ p _ _ _ _ len place spot tail =>
+    exact h1
+  | @taken s1 _ count at_ p _ _ _ len place spot tail due =>
+    have h1 := hdue due
     cases tail with
-    | noCredit _ _ _ _ => exact h
-    | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
+    | noCredit _ _ _ _ => exact h1
+    | @write rows rowsMut before n back put used1 due' s2 _ asRef read _ _ forget asMut write _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
+      change lm.mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s1.neighbours = ok (rowsMut, back) at asMut
       rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
       rw [mem_nb_ref, ok.injEq] at asRef
       subst asRef
-      obtain ⟨_, here, wrote⟩ := nb_index_mut_bounds a.neighbours p n put write
-      obtain rfl := Option.some.inj ((nb_index_bounds a.neighbours p before read).2.symm.trans here)
-      refine h.written (rows := a.neighbours) (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _) fun empty => ?_
+      obtain ⟨_, here, wrote⟩ := nb_index_mut_bounds s1.neighbours p n put write
+      obtain rfl := Option.some.inj ((nb_index_bounds s1.neighbours p before read).2.symm.trans here)
+      refine h1.written (rows := s1.neighbours) (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _) fun empty => ?_
       exact (isPending_ne_empty (lookupRow_pending _ _ _ _) empty).elim
 
 theorem arp {now : U64} {p : Slice U8} (h : EmptyCleared a.neighbours) (ran : Link.arp lm.mem a now p = ok b) :
@@ -113,15 +129,6 @@ theorem arp {now : U64} {p : Slice U8} (h : EmptyCleared a.neighbours) (ran : Li
     | request _ owe =>
       rw [(owe_keeps_parts lm.mem owe).neighbours]
       exact second
-
-/-- The step that empties rows. -/
-theorem failDueArp {now : U64} (h : EmptyCleared a.neighbours) (ran : Link.fail_due_arp lm.mem a now = ok b) :
-    EmptyCleared b.neighbours :=
-  fail_due_arp_preserves (P := fun s => EmptyCleared s.neighbours)
-    (fun old queue => by rw [(queue_up_keeps_parts lm.mem queue).neighbours]; exact old)
-    (fun {a at_ n put hold late} old here _ write => by
-      obtain ⟨_, _, wrote⟩ := nb_index_mut_bounds a.neighbours at_ n put write
-      exact old.written (rows := a.neighbours) (wrote _) fun _ => ⟨rfl, rfl⟩) h ran
 
 theorem requestHeader {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : EmptyCleared a.neighbours) (ran : Link.request_header lm.mem a = ok (o, b)) : EmptyCleared b.neighbours := by

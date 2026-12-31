@@ -3,6 +3,7 @@ import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Merge
 import LinkLayer.Effect.WriteRequest
@@ -15,6 +16,7 @@ import LinkLayer.Lemmas.Arp.Request
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.ResCap.Nd
+import LinkLayer.Lemmas.PlacesKeeper
 import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.RouterAdvertised
@@ -277,24 +279,51 @@ theorem arp_frame_preserves_resCapInv {s s' : lm.State} {p : Slice U8}
 
 /-! ## Section 5: Exported Preservation Theorems (`resolve4`, `resolve6`, `wrap`, `emit`, `unsent`, `arrive`) -/
 
+/-- Ending due ARP lookups preserves `ResolutionCapacity` (each failed row transfers its slot to the notice). -/
+theorem fail_due_arp_preserves_resolution_capacity {s s' : lm.State} {now : U64}
+    (cap : ResolutionCapacity s) (h : Link.fail_due_arp lm.mem s now = ok s') :
+    ResolutionCapacity s' := by
+  refine LinkEffect.fail_due_arp_preserves_pair (P := ResolutionCapacity) ?_ cap h
+  intro a b at' n limit put hold _ hqu here waits _ hmut capa
+  have hkeep := LinkEffect.queue_up_keeps_parts lm.mem hqu
+  have hplaces := (tablePlaces_eq.mp (queue_up_places hqu)).2.2
+  have hlen : b.owed_up_len.val = a.owed_up_len.val + 1 := by
+    cases (LinkEffect.queue_up_effect lm.mem _ _ _ _ _).mp hqu with
+    | queued _ _ _ _ _ count => exact count
+  have hread : a.neighbours.val[at'.val]? = some n := by rwa [← hkeep.neighbours]
+  have hwrote : (b.neighbours.back (put (LinkEffect.failedRow n hold))).val =
+      a.neighbours.val.set at'.val (LinkEffect.failedRow n hold) := by
+    rw [(nb_index_mut_bounds b.neighbours at' n put hmut).2.2, hkeep.neighbours]
+  refine capa.replace_arp hread hwrote (congrArg nd.Nd.cache hkeep.nd) ?_ hplaces
+  simp [isPendingArp, LinkEffect.failedRow, LinkEffect.emptiedRow, waits, hlen]
+
 /-- IPv4 `resolve4` preserves `ResolutionCapacity`. -/
 theorem resolve4_preserves_resolution_capacity {s s' : lm.State} {now : U64} {addr : U32}
     (cap : ResolutionCapacity s) (room : EnoughPlaces s) (h : Link.resolve4 lm.mem s now addr = ok s') :
     ResolutionCapacity s' := by
-  have hwidth : s.owed_up_len.val ≤ s.owed_up.val.length := by unfold ResolutionCapacity at cap; omega
+  have hdue : ∀ {s1}, LinkEffect.Resolve4Due lm.mem s now s1 → ResolutionCapacity s1 ∧ EnoughPlaces s1 := fun due => by
+    cases due with
+    | skip => exact ⟨cap, room⟩
+    | fail _ r =>
+      exact ⟨fail_due_arp_preserves_resolution_capacity cap r,
+        room.same (LinkLayerArp.fail_due_arp_places r)
+          (LinkEffect.fail_due_arp_keeps_parts lm.mem r .upwardNotices (by decide))⟩
   cases (LinkEffect.resolve4_effect lm.mem s now addr s').mp h with
   | group _ => exact cap
-  | failed _ _ => exact cap
-  | unaddressed _ _ _ => exact cap
-  | held _ _ _ _ _ _ _ => exact cap
-  | full _ _ _ _ _ _ _ _ _ ask =>
+  | failed _ _ due => exact (hdue due).1
+  | unaddressed _ _ _ due => exact (hdue due).1
+  | held _ _ _ _ _ _ _ due => exact (hdue due).1
+  | full _ _ _ _ _ _ _ _ _ ask due =>
+    obtain ⟨cap1, _⟩ := hdue due
     obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
-    exact cap.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
+    exact cap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
       (tablePlaces_eq.mp (ask_at_step_kept ask).places).2.2
-  | @taken count at_ p s2 _ _ _ _ _ _ tail =>
+  | @taken s1 _ count at_ p _ _ _ _ _ _ tail due =>
+    obtain ⟨cap1, room1⟩ := hdue due
+    have hwidth : s1.owed_up_len.val ≤ s1.owed_up.val.length := by unfold ResolutionCapacity at cap1; omega
     cases tail with
-    | noCredit _ _ _ _ => exact cap
-    | @write rows rowsMut before n back put used1 ready s1 s3 asRef read credit nextUsed forget
+    | noCredit _ _ _ _ => exact cap1
+    | @write rows rowsMut before n back put used1 ready s1' s3 asRef read credit nextUsed forget
         asMut write readyAt ask =>
       rw [LinkEffect.forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
@@ -302,8 +331,8 @@ theorem resolve4_preserves_resolution_capacity {s s' : lm.State} {now : U64} {ad
       cases Result.ok_injective asRef
       rw [mem_nb_mut] at asMut
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-      obtain ⟨hidx8, hread_b⟩ := nb_index_bounds s.neighbours p before read
-      obtain ⟨_, _, hback⟩ := nb_index_mut_bounds s.neighbours p n put write
+      obtain ⟨hidx8, hread_b⟩ := nb_index_bounds s1.neighbours p before read
+      obtain ⟨_, _, hback⟩ := nb_index_mut_bounds s1.neighbours p n put write
       obtain ⟨keptNeighbours, keptNd, keptOwed⟩ := ask_at_fields ask
       have keptUps := (tablePlaces_eq.mp (ask_at_step_kept ask).places).2.2
       generalize hp : LinkEffect.pendingAt at_ count before = pend at credit keptNeighbours
@@ -316,10 +345,10 @@ theorem resolve4_preserves_resolution_capacity {s s' : lm.State} {now : U64} {ad
           · rw [ite_eq_right e] at hp
             cases hk : before.kept <;> simp_all
         have hcap1 : ResolutionCapacity { LinkEffect.forgottenHintLink
-            { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used used1 } p with
-            neighbours := (s.neighbours.back
+            { s1 with neighbours_used := LinkEffect.grownUsed s1.neighbours_used used1 } p with
+            neighbours := (s1.neighbours.back
               (put (LinkEffect.lookupRow at_ count true addr n))) } :=
-          cap.replace_arp hread_b (hback _) (by simp [LinkEffect.forgottenHintLink])
+          cap1.replace_arp hread_b (hback _) (by simp [LinkEffect.forgottenHintLink])
             (by
               have waited : isPendingArp before = true := hbk
               rw [ite_eq_left waited]
@@ -327,14 +356,14 @@ theorem resolve4_preserves_resolution_capacity {s s' : lm.State} {now : U64} {ad
               split <;> omega)
         exact hcap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed]) keptUps
       | credit granted =>
-        refine .admitted hwidth room granted keptOwed ?_ keptUps
+        refine .admitted hwidth room1 granted keptOwed ?_ keptUps
         unfold pendingArpCount pendingNdCount
         rw [keptNeighbours, congrArg nd.Nd.cache keptNd]
-        change (s.neighbours.back (put (LinkEffect.lookupRow at_ count false addr n))).val.countP
-            isPendingArp + s.nd.cache.val.countP isPendingNd ≤
-          s.neighbours.val.countP isPendingArp + s.nd.cache.val.countP isPendingNd + 1
+        change (s1.neighbours.back (put (LinkEffect.lookupRow at_ count false addr n))).val.countP
+            isPendingArp + s1.nd.cache.val.countP isPendingNd ≤
+          s1.neighbours.val.countP isPendingArp + s1.nd.cache.val.countP isPendingNd + 1
         rw [hback]
-        have := countP_set_le_add_one isPendingArp s.neighbours.val p.val
+        have := countP_set_le_add_one isPendingArp s1.neighbours.val p.val
           (LinkEffect.lookupRow at_ count false addr n) hidx8
         omega
 

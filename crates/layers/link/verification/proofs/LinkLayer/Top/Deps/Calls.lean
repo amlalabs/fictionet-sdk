@@ -254,10 +254,20 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm)
     rfl rfl (le_refl _)
   cases hop : rq.next_hop with
   | V4 a =>
-    obtain ⟨s', did⟩ := resolve4_spec start.inv (core.num.U32.from_be_bytes a)
-    obtain ⟨es, _, post⟩ := finish_call (xs := []) rel start clock (.nil rfl) rfl rfl .nil .nil (by simp) did.inv
+    obtain ⟨s', es_r4, q_r4, did⟩ := resolve4_spec start.inv (core.num.U32.from_be_bytes a)
+    have hclean : CleanAt c { s with now := if callNow now > s.now then callNow now else s.now } q1
+        (if callNow now > s.now then callNow now else s.now).val →
+        CleanAt c s' q_r4 (if callNow now > s.now then callNow now else s.now).val := fun hcl => by
+      have hnd := did.nd_stable hcl.1 hcl.settled.2.1
+      exact cleanAt_of_not_overdue did.inv (by rw [did.frame]) (by rw [hnd]; exact hcl.1) (by rw [hnd]; exact hcl.2.1)
+    obtain ⟨es, _, post⟩ := finish_call (xs := []) rel start clock did.runs
+      (List.flatMap_eq_nil_iff.mpr fun e he => (did.silent e he).below_nil)
+      (List.flatMap_eq_nil_iff.mpr fun e he => (did.silent e he).above_nil)
+      (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (did.silent e he).up_nil]; exact .nil)
+      (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (did.silent e he).down_nil]; exact .nil)
+      (fun e he => (did.silent e he).time_eq) did.inv
       (by rw [did.frame]; exact solicit) (LinkLayerResCap.resolve4_preserves_resolution_capacity capacity start.inv.notice_places.room did.run)
-      (by rw [did.frame]; exact id)
+      hclean
     exact ⟨s', es, want_v4 rel.inv.medium rfl hop did.run, by simpa using post.rel, post.at_time, post.on_time⟩
   | V6 a =>
     obtain ⟨s', _, _, did⟩ := deps.resolve6_spec start.inv (core.num.U128.from_be_bytes a)

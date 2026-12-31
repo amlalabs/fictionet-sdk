@@ -70,7 +70,7 @@ theorem linkConfig_header_v4_later {c : _root_.Link.Calls.Config} (deps : TopDep
   · have hnot1 : ∀ n ∈ s1.neighbours.val, n.address = core.num.U32.from_be_bytes a →
         ¬ (n.kept = .Resolved ∧ s1.now.val < n.until.val) := fun n hn ha ⟨hr, hlt⟩ =>
       hnot n hn ha ⟨hr, Nat.lt_of_le_of_lt hle hlt⟩
-    obtain ⟨s'_ok, resolve4_post⟩ := resolve4_spec inv1 target
+    obtain ⟨s'_ok, _, _, resolve4_post⟩ := resolve4_spec inv1 target
     have hres4' := resolve4_post.run
     have hs'_f := resolve4_post.frame
     have inv' := resolve4_post.inv
@@ -117,7 +117,7 @@ theorem linkConfig_header_v4_later {c : _root_.Link.Calls.Config} (deps : TopDep
       · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, h1, h2, h3, h5, h6, up, -⟩ :=
           deps.timers_spec inv' hge
         exact ⟨s2, q2, .due hge htm, inv2, ⟨h1, h2, h3, h5, h6⟩, up⟩
-      · exact ⟨s', q.at now1.val, .early hge, inv', ⟨rfl, rfl, rfl, rfl, rfl⟩, Nat.le_refl _⟩
+      · exact ⟨s', _, .early hge, inv', ⟨rfl, rfl, rfl, rfl, rfl⟩, Nat.le_refl _⟩
     obtain ⟨s3, q3, hpr, inv3, h3_arp, h3_up⟩ : ∃ s3 q3,
         LinkEffect.PreparePrune lm.mem s2 s'.now s3 ∧ StateInv c s3 q3 ∧
         (s3.now = s'.now ∧ s3.addresses_len = s'.addresses_len ∧
@@ -202,7 +202,7 @@ theorem linkConfig_header_v4_later {c : _root_.Link.Calls.Config} (deps : TopDep
   · exfalso
     rcases hguard with ⟨_, _⟩ | hhd'
     · exact hcond1 hcond
-    · obtain ⟨s'_ok, resolve4_post⟩ := resolve4_spec inv1 (core.num.U32.from_be_bytes a)
+    · obtain ⟨s'_ok, _, _, resolve4_post⟩ := resolve4_spec inv1 (core.num.U32.from_be_bytes a)
       have hres4' := resolve4_post.run
       rw [hres4, ok.injEq] at hres4'; subst hres4'
       obtain ⟨o', header_v4_post⟩ := header_v4_spec resolve4_post.inv rq a hhop

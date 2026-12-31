@@ -623,13 +623,13 @@ theorem places_want_inv_owed_up_when_not_due {s s' : PLink} {now : U64}
     (hdue : (LinkEffect.advancedNow s.now now).val < s.due.val)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
       Effect.Places.placesMem s now req = ok s') :
-    PlacesLinkInv s' ∧ s'.owed_up_len = s.owed_up_len ∧ s.now.val ≤ s'.now.val := by
+    PlacesLinkInv s' ∧ s.owed_up_len.val ≤ s'.owed_up_len.val ∧ s.now.val ≤ s'.now.val := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at h
   cases hm : s.medium with
   | Ip =>
     simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at h
     obtain rfl := Library.ok_inj h
-    exact ⟨placesLinkInv_copy hinv, rfl, le_refl _⟩
+    exact ⟨placesLinkInv_copy hinv, le_refl _, le_refl _⟩
   | Ethernet =>
     simp only [hm, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨s1, hadv, h⟩ := Library.bind_ok_inv h
@@ -644,13 +644,13 @@ theorem places_want_inv_owed_up_when_not_due {s s' : PLink} {now : U64}
       rw [hnh] at h; dsimp only at h
       simp only [lift, Std.bind_ok] at h
       obtain ⟨hinv', hup', hnow'⟩ := places_resolve4_inv_owed_up hs1inv h
-      exact ⟨hinv', hup'.trans hs1up, by rw [hnow']; exact hs1now⟩
+      exact ⟨hinv', by rw [← hs1up]; exact hup', by rw [hnow']; exact hs1now⟩
     | V6 _ =>
       rw [hnh] at h; dsimp only at h
       simp only [lift, Std.bind_ok] at h
       have hs1due : s1.now.val < s1.due.val := by rw [hadv_eq]; exact hdue
       obtain ⟨hinv', hup', hnow'⟩ := places_resolve6_inv_owed_up_when_not_due hs1inv hs1due h
-      exact ⟨hinv', hup'.trans hs1up, by rw [hnow']; exact hs1now⟩
+      exact ⟨hinv', by rw [hup', hs1up], by rw [hnow']; exact hs1now⟩
 
 /-- `Link::want` unconditionally preserves `PlacesLinkInv` and `now ≤ s'.now` on `RouterLink`. -/
 theorem places_want_inv_full {s s' : PLink} {now : U64}

@@ -132,49 +132,126 @@ structure Resolve4Open (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : 
   cooled : Link.failed4 mem s now address = ok false
   told : Link.owes_failure mem s (.V4 (core.num.U32.to_be_bytes address)) = ok false
 
+/-- Whether `Link::resolve4` ended due ARP lookups before resolving. -/
+inductive Resolve4Due (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) :
+    Link M A N O N6 R6 D6 Ow OU → Prop
+  | skip (early : ¬ now ≥ s.arp_due) : Resolve4Due s now s
+  | fail {s1 : Link M A N O N6 R6 D6 Ow OU} (due : now ≥ s.arp_due)
+      (ran : Link.fail_due_arp mem s now = ok s1) : Resolve4Due s now s1
+
+/-- When no ARP slot is pending, `fail_due_arp` returns the link unchanged. -/
+theorem fail_due_arp_of_none_pending {s : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    {rows : Slice Neighbour}
+    (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
+    (nonePending : ∀ n ∈ rows.val, isPending n.kept = false) :
+    Link.fail_due_arp mem s now = ok s := by
+  have hloop : ∀ (fuel : Nat) (k : Usize), rows.length - k.val = fuel → k.val ≤ rows.length →
+      Link.fail_due_arp_loop mem s now k = ok s := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro k hfuel hk
+      rw [Link.fail_due_arp_loop.eq_1]
+      unfold Link.neighbours_len
+      rw [asRef, Std.bind_ok, Std.bind_ok]
+      have hge : ¬ k < Slice.len rows := by scalar_tac
+      rw [ite_eq_right hge]
+    | succ fuel ih =>
+      intro k hfuel hk
+      rw [Link.fail_due_arp_loop.eq_1]
+      unfold Link.neighbours_len
+      rw [asRef, Std.bind_ok, Std.bind_ok]
+      have hlt : k < Slice.len rows := by scalar_tac
+      rw [ite_eq_left hlt, Std.bind_ok]
+      have hlt_val : k.val < rows.length := by scalar_tac
+      have okOf : ∀ {α : Type} {m : Result α} {P : α → Prop}, m ⦃ P ⦄ → ∃ v, m = ok v ∧ P v := by
+        intro α m P h; cases m <;> simp_all
+      obtain ⟨n, hidx, hnv⟩ := okOf (Slice.index_usize_spec rows k hlt_val)
+      have hget : rows.val[k.val]? = some n := by
+        rw [List.getElem?_eq_getElem hlt_val]; exact congrArg some hnv.symm
+      rw [hidx, Std.bind_ok, pending_eq, nonePending n (List.mem_of_getElem? hget), Std.bind_ok,
+        ite_eq_right Bool.false_ne_true, Std.bind_ok]
+      obtain ⟨k1, hadd, hk1⟩ := okOf (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
+      rw [hadd, Std.bind_ok]
+      exact ih k1 (by scalar_tac) (by scalar_tac)
+  unfold Link.fail_due_arp
+  exact hloop rows.length 0#usize (by simp) (Nat.zero_le _)
+
+/-- A `Resolve4Due` pass preserves any predicate kept by `Link.fail_due_arp`. -/
+theorem Resolve4Due.preserves {P : Link M A N O N6 R6 D6 Ow OU → Prop}
+    {s s1 : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    (due : Resolve4Due mem s now s1) (h : P s)
+    (hfail : Link.fail_due_arp mem s now = ok s1 → P s1) : P s1 := by
+  cases due with
+  | skip => exact h
+  | fail _ ran => exact hfail ran
+
+/-- A `Resolve4Due` pass is a no-op when the table has no pending ARP slots. -/
+theorem resolve4Due_of_none_pending {s : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    {rows : Slice Neighbour}
+    (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
+    (nonePending : ∀ n ∈ rows.val, isPending n.kept = false) :
+    Resolve4Due mem s now s := by
+  by_cases hdue : now ≥ s.arp_due
+  · exact .fail hdue (fail_due_arp_of_none_pending mem asRef nonePending)
+  · exact .skip hdue
+
 /-- The effect relation of `Link::resolve4`, one constructor per outcome. -/
 inductive Resolve4Run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) :
     Link M A N O N6 R6 D6 Ow OU → Prop
   /-- An IPv4 group address: nothing. -/
   | group (group : Link.arp_group4 mem s address = ok true) : Resolve4Run s now address s
-  /-- Its resolution failed and cools down, or IP is still owed that failure: nothing. -/
-  | failed (group : Link.arp_group4 mem s address = ok false)
-      (failed : Resolve4Refused mem s now address) : Resolve4Run s now address s
-  /-- No IPv4 address to ask from: nothing. -/
-  | unaddressed (group : Link.arp_group4 mem s address = ok false)
-      (failed : Resolve4Open mem s now address)
-      (unaddressed : s.addresses_len = 0#usize) : Resolve4Run s now address s
-  /-- The address is held: nothing. -/
-  | held {count at_ : Usize}
+  /-- Its resolution failed and cools down, or IP is still owed that failure: nothing after due failures. -/
+  | failed {s1 : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
-      (failed : Resolve4Open mem s now address)
-      (addressed : s.addresses_len ≠ 0#usize)
-      (len : Link.neighbours_len mem s = ok count)
-      (place : Link.place_of mem s address = ok at_)
+      (failed : Resolve4Refused mem s1 now address)
+      (due : Resolve4Due mem s now s1 := by assumption) : Resolve4Run s now address s1
+  /-- No IPv4 address to ask from: nothing after due failures. -/
+  | unaddressed {s1 : Link M A N O N6 R6 D6 Ow OU}
+      (group : Link.arp_group4 mem s address = ok false)
+      (failed : Resolve4Open mem s1 now address)
+      (unaddressed : s1.addresses_len = 0#usize)
+      (due : Resolve4Due mem s now s1 := by assumption) : Resolve4Run s now address s1
+  /-- The address is held: nothing after due failures. -/
+  | held {s1 : Link M A N O N6 R6 D6 Ow OU} {count at_ : Usize}
+      (group : Link.arp_group4 mem s address = ok false)
+      (failed : Resolve4Open mem s1 now address)
+      (addressed : s1.addresses_len ≠ 0#usize)
+      (len : Link.neighbours_len mem s1 = ok count)
+      (place : Link.place_of mem s1 address = ok at_)
       (has : at_ ≠ count)
-      (held : Link.held mem s at_ now = ok true) : Resolve4Run s now address s
+      (held : Link.held mem s1 at_ now = ok true)
+      (due : Resolve4Due mem s now s1 := by assumption) : Resolve4Run s now address s1
   /-- No place: the link wakes when one frees. -/
-  | full {count at_ : Usize} {freed next : U64} {s' : Link M A N O N6 R6 D6 Ow OU}
+  | full {s1 s' : Link M A N O N6 R6 D6 Ow OU} {count at_ : Usize} {freed next : U64}
       (group : Link.arp_group4 mem s address = ok false)
-      (failed : Resolve4Open mem s now address)
-      (addressed : s.addresses_len ≠ 0#usize)
-      (len : Link.neighbours_len mem s = ok count)
-      (place : Link.place_of mem s address = ok at_)
+      (failed : Resolve4Open mem s1 now address)
+      (addressed : s1.addresses_len ≠ 0#usize)
+      (len : Link.neighbours_len mem s1 = ok count)
+      (place : Link.place_of mem s1 address = ok at_)
       (lacks : at_ = count)
-      (none : Link.place_for mem s now .Ours = ok count)
-      (freedAt : Link.freed_at mem s = ok freed)
-      (nextArp : Link.next_arp mem s = ok next)
-      (ask : Link.ask_at mem { s with arp_due := next } freed = ok s') :
+      (none : Link.place_for mem s1 now .Ours = ok count)
+      (freedAt : Link.freed_at mem s1 = ok freed)
+      (nextArp : Link.next_arp mem s1 = ok next)
+      (ask : Link.ask_at mem { s1 with arp_due := next } freed = ok s')
+      (due : Resolve4Due mem s now s1 := by assumption) :
       Resolve4Run s now address s'
   /-- A place taken: its tail. -/
-  | taken {count at_ p : Usize} {s' : Link M A N O N6 R6 D6 Ow OU}
+  | taken {s1 s' : Link M A N O N6 R6 D6 Ow OU} {count at_ p : Usize}
       (group : Link.arp_group4 mem s address = ok false)
-      (failed : Resolve4Open mem s now address)
-      (addressed : s.addresses_len ≠ 0#usize)
-      (len : Link.neighbours_len mem s = ok count)
-      (place : Link.place_of mem s address = ok at_)
-      (spot : Resolve4Spot mem s now at_ count p)
-      (tail : Resolve4Tail mem s address at_ count p s') :
+      (failed : Resolve4Open mem s1 now address)
+      (addressed : s1.addresses_len ≠ 0#usize)
+      (len : Link.neighbours_len mem s1 = ok count)
+      (place : Link.place_of mem s1 address = ok at_)
+      (spot : Resolve4Spot mem s1 now at_ count p)
+      (tail : Resolve4Tail mem s1 address at_ count p s')
+      (due : Resolve4Due mem s now s1 := by
+        first
+        | assumption
+        | exact Resolve4Due.skip (by assumption)
+        | (refine LinkEffect.resolve4Due_of_none_pending _ (by first | rfl | simp) fun n hn => ?_
+           have h0 : n = fictionet_layer_link.NO_NEIGHBOUR := by solve_by_elim
+           rw [h0]; simp [LinkEffect.isPending, LinkEffect.no_neighbour_eq])) :
       Resolve4Run s now address s'
 
 /-- The translation's own test of `pendingAt`. -/
@@ -408,12 +485,20 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
     exact .group group
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
+  obtain ⟨s1, hdueStep, h⟩ := Library.bind_ok_inv h
+  have hdue : Resolve4Due mem s now s1 := by
+    by_cases hge : now ≥ s.arp_due
+    · rw [ite_eq_left hge] at hdueStep
+      exact .fail hge hdueStep
+    · rw [ite_eq_right hge] at hdueStep
+      cases Result.ok_injective hdueStep
+      exact .skip hge
   obtain ⟨isFailed, failed, h⟩ := Library.bind_ok_inv h
   cases isFailed with
   | true =>
     rw [ite_eq_left rfl] at h
     cases Result.ok_injective h
-    exact .failed group (.cooling failed)
+    exact .failed group (.cooling failed) hdue
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
   rw [lift, Std.bind_ok] at h
@@ -422,14 +507,14 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
   | true =>
     rw [ite_eq_left rfl] at h
     cases Result.ok_injective h
-    exact .failed group (.owed failed owes)
+    exact .failed group (.owed failed owes) hdue
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
-  replace failed : Resolve4Open mem s now address := ⟨failed, owes⟩
-  by_cases unaddressed : s.addresses_len = 0#usize
+  replace failed : Resolve4Open mem s1 now address := ⟨failed, owes⟩
+  by_cases unaddressed : s1.addresses_len = 0#usize
   · rw [ite_eq_left unaddressed] at h
     cases Result.ok_injective h
-    exact .unaddressed group failed unaddressed
+    exact .unaddressed group failed unaddressed hdue
   rw [ite_eq_right unaddressed] at h
   obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
   obtain ⟨at_, place, h⟩ := Library.bind_ok_inv h
@@ -441,22 +526,29 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
       obtain ⟨freed, freedAt, h⟩ := Library.bind_ok_inv h
       obtain ⟨next, nextArp, h⟩ := Library.bind_ok_inv h
       rw [none] at offered
-      exact .full group failed unaddressed len place lacks offered freedAt nextArp h
+      exact .full group failed unaddressed len place lacks offered freedAt nextArp h hdue
     · rw [ite_eq_right none] at h
       exact .taken group failed unaddressed len place (.fresh lacks offered none)
-        (tail_of mem _ (fun before => by unfold pendingAt; rw [ite_eq_left lacks, ite_eq_left lacks]) h)
+        (tail_of mem _ (fun before => by unfold pendingAt; rw [ite_eq_left lacks, ite_eq_left lacks]) h) hdue
   · rw [ite_eq_right lacks] at h
     obtain ⟨isHeld, held, h⟩ := Library.bind_ok_inv h
     cases isHeld with
     | true =>
       rw [ite_eq_left rfl] at h
       cases Result.ok_injective h
-      exact .held group failed unaddressed len place lacks held
+      exact .held group failed unaddressed len place lacks held hdue
     | false =>
       rw [ite_eq_right Bool.false_ne_true, ite_eq_right lacks] at h
       exact .taken group failed unaddressed len place (.own lacks held)
         (tail_of mem _ (fun before => by
-          unfold pendingAt; rw [ite_eq_right lacks, ite_eq_right lacks]; exact pending_eq _) h)
+          unfold pendingAt; rw [ite_eq_right lacks, ite_eq_right lacks]; exact pending_eq _) h) hdue
+
+private theorem resolve4Due_eq {s s1 : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    (due : Resolve4Due mem s now s1) :
+    (if now ≥ s.arp_due then Link.fail_due_arp mem s now else ok s) = ok s1 := by
+  cases due with
+  | skip early => rw [ite_eq_right early]
+  | fail hge ran => rw [ite_eq_left hge, ran]
 
 private theorem resolve4_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32)
     (s' : Link M A N O N6 R6 D6 Ow OU) (run : Resolve4Run mem s now address s') :
@@ -464,27 +556,31 @@ private theorem resolve4_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
   unfold Link.resolve4
   cases run with
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
-  | failed group failed =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+  | failed group failed due =>
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, resolve4Due_eq mem due, Std.bind_ok]
     cases failed with
     | cooling failed => rw [failed, Std.bind_ok, ite_eq_left rfl]
     | owed cooled owes =>
       rw [cooled, Std.bind_ok, ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, owes, Std.bind_ok, ite_eq_left rfl]
-  | unaddressed group failed unaddressed =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+  | unaddressed group failed unaddressed due =>
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, resolve4Due_eq mem due, Std.bind_ok,
+      failed.cooled, Std.bind_ok,
       ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_left unaddressed]
-  | held group failed addressed len place has held =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+  | held group failed addressed len place has held due =>
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, resolve4Due_eq mem due, Std.bind_ok,
+      failed.cooled, Std.bind_ok,
       ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_right has, held, Std.bind_ok, ite_eq_left rfl]
-  | full group failed addressed len place lacks none freedAt nextArp ask =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+  | full group failed addressed len place lacks none freedAt nextArp ask due =>
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, resolve4Due_eq mem due, Std.bind_ok,
+      failed.cooled, Std.bind_ok,
       ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_left lacks, ite_eq_left lacks, none,
       Std.bind_ok, ite_eq_left rfl, freedAt, Std.bind_ok, nextArp, Std.bind_ok, ask]
-  | taken group failed addressed len place spot tail =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+  | taken group failed addressed len place spot tail due =>
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, resolve4Due_eq mem due, Std.bind_ok,
+      failed.cooled, Std.bind_ok,
       ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok]
     cases spot with

@@ -277,25 +277,28 @@ theorem port_new_inv {D : Type _} (driver : fictionet_stack.device.Device D) (de
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       split at h
       · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨mtu, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h
-        rw [Places.places_config_ok] at hcfg
-        obtain rfl := Library.ok_inj hcfg
-        obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨sources, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
-        cases made with
-        | none => obtain hbad := Library.ok_inj h; cases hbad
-        | some link1 =>
-          have hlinv := (places_link_new_inv arenas .Ethernet a sources mtu hmade).1
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h
-          split at h
-          · obtain hok := Library.ok_inj h
-            cases hok
-            exact ⟨used, rfl, used_set_ip_addrs_inv hlinv hcall hset⟩
-          · obtain hbad := Library.ok_inj h; cases hbad
+        obtain ⟨r, _, h⟩ := Library.bind_ok_inv h
+        cases r with
+        | Err _ => cases Library.ok_inj h
+        | Ok mtu =>
+          obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h
+          rw [Places.places_config_ok] at hcfg
+          obtain rfl := Library.ok_inj hcfg
+          obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨sources, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
+          cases made with
+          | none => obtain hbad := Library.ok_inj h; cases hbad
+          | some link1 =>
+            have hlinv := (places_link_new_inv arenas .Ethernet a sources mtu hmade).1
+            obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+            obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
+            simp only [Std.uncurry_apply_pair] at h
+            split at h
+            · obtain hok := Library.ok_inj h
+              cases hok
+              exact ⟨used, rfl, used_set_ip_addrs_inv hlinv hcall hset⟩
+            · obtain hbad := Library.ok_inj h; cases hbad
       · obtain hbad := Library.ok_inj h; cases hbad
   | Ip =>
     rw [hmed] at h; dsimp only at h
@@ -306,25 +309,28 @@ theorem port_new_inv {D : Type _} (driver : fictionet_stack.device.Device D) (de
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       split at h
       · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨mtu, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h
-        rw [Places.places_config_ok] at hcfg
-        obtain rfl := Library.ok_inj hcfg
-        obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨sources, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
-        cases made with
-        | none => obtain hbad := Library.ok_inj h; cases hbad
-        | some link1 =>
-          have hlinv := (places_link_new_inv arenas .Ip (Array.repeat 6#usize 0#u8) sources mtu hmade).1
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h
-          split at h
-          · obtain hok := Library.ok_inj h
-            cases hok
-            exact ⟨used, rfl, used_set_ip_addrs_inv hlinv hcall hset⟩
-          · obtain hbad := Library.ok_inj h; cases hbad
+        obtain ⟨r, _, h⟩ := Library.bind_ok_inv h
+        cases r with
+        | Err _ => cases Library.ok_inj h
+        | Ok mtu =>
+          obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h
+          rw [Places.places_config_ok] at hcfg
+          obtain rfl := Library.ok_inj hcfg
+          obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨sources, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
+          cases made with
+          | none => obtain hbad := Library.ok_inj h; cases hbad
+          | some link1 =>
+            have hlinv := (places_link_new_inv arenas .Ip (Array.repeat 6#usize 0#u8) sources mtu hmade).1
+            obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+            obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
+            simp only [Std.uncurry_apply_pair] at h
+            split at h
+            · obtain hok := Library.ok_inj h
+              cases hok
+              exact ⟨used, rfl, used_set_ip_addrs_inv hlinv hcall hset⟩
+            · obtain hbad := Library.ok_inj h; cases hbad
       · obtain hbad := Library.ok_inj h; cases hbad
 
 /-- A settled `RouterLink` link asks to wake strictly after `ms`. -/

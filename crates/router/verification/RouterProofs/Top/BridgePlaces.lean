@@ -272,15 +272,50 @@ theorem places_port_new_ok {D : Type} (driver : fictionet_stack.device.Device D)
       | true =>
         obtain ⟨i, hi⟩ : ∃ i, fictionet_stack.device.DeviceCapabilities.ip_mtu caps = ok i := by
           unfold fictionet_stack.device.DeviceCapabilities.ip_mtu; rw [hmed]; exact ⟨_, rfl⟩
+        obtain ⟨r, hr, _⟩ := Library.ok_of_spec
+          (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from.step_spec i)
+        simp only [↓reduceIte, hi, hr, Std.bind_ok]
+        cases r with
+        | Err _ => exact ⟨.Err .Device, rfl⟩
+        | Ok mtu =>
+          obtain ⟨arenas, harenas⟩ := Effect.Places.places_empty_ok
+          obtain ⟨made, hmade, _⟩ :=
+            Effect.Interface.link_new_places_ok arenas .Ethernet a srcs mtu
+          simp only [Effect.Places.places_config_ok, harenas, hsrcs, hmade, Std.bind_ok]
+          cases made with
+          | none => exact ⟨.Err .Device, rfl⟩
+          | some link1 =>
+            have hlinv := (Effect.Interface.places_link_new_inv arenas .Ethernet a srcs _ hmade).1
+            have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
+            obtain ⟨ok_, used, hset, _⟩ := places_used_set_ip_addrs_ok_inv
+              ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
+                ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
+                false, false⟩ 0#u64 ip_addrs hlinv
+            simp only [hlim, hset, Std.bind_ok, Std.uncurry_apply_pair]
+            cases ok_ with
+            | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
+            | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
+  | Ip =>
+    cases hw with
+    | Ethernet _ => exact ⟨.Err .HardwareAddress, rfl⟩
+    | Ip =>
+      have hb : station_allowed .Ip (Array.repeat 6#usize 0#u8) = ok true := rfl
+      obtain ⟨i, hi⟩ : ∃ i, fictionet_stack.device.DeviceCapabilities.ip_mtu caps = ok i := by
+        unfold fictionet_stack.device.DeviceCapabilities.ip_mtu; rw [hmed]; exact ⟨_, rfl⟩
+      obtain ⟨r, hr, _⟩ := Library.ok_of_spec
+        (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from.step_spec i)
+      simp only [hb, ↓reduceIte, hi, hr, Std.bind_ok]
+      cases r with
+      | Err _ => exact ⟨.Err .Device, rfl⟩
+      | Ok mtu =>
         obtain ⟨arenas, harenas⟩ := Effect.Places.places_empty_ok
         obtain ⟨made, hmade, _⟩ :=
-          Effect.Interface.link_new_places_ok arenas .Ethernet a srcs (UScalar.cast .U32 i)
-        simp only [↓reduceIte, hi, Std.lift, Effect.Places.places_config_ok, harenas, hsrcs, hmade,
-          Std.bind_ok]
+          Effect.Interface.link_new_places_ok arenas .Ip (Array.repeat 6#usize 0#u8) srcs mtu
+        simp only [Effect.Places.places_config_ok, harenas, hsrcs, hmade, Std.bind_ok]
         cases made with
         | none => exact ⟨.Err .Device, rfl⟩
         | some link1 =>
-          have hlinv := (Effect.Interface.places_link_new_inv arenas .Ethernet a srcs _ hmade).1
+          have hlinv := (Effect.Interface.places_link_new_inv arenas .Ip _ srcs _ hmade).1
           have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
           obtain ⟨ok_, used, hset, _⟩ := places_used_set_ip_addrs_ok_inv
             ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
@@ -290,32 +325,6 @@ theorem places_port_new_ok {D : Type} (driver : fictionet_stack.device.Device D)
           cases ok_ with
           | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
           | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
-  | Ip =>
-    cases hw with
-    | Ethernet _ => exact ⟨.Err .HardwareAddress, rfl⟩
-    | Ip =>
-      have hb : station_allowed .Ip (Array.repeat 6#usize 0#u8) = ok true := rfl
-      obtain ⟨i, hi⟩ : ∃ i, fictionet_stack.device.DeviceCapabilities.ip_mtu caps = ok i := by
-        unfold fictionet_stack.device.DeviceCapabilities.ip_mtu; rw [hmed]; exact ⟨_, rfl⟩
-      obtain ⟨arenas, harenas⟩ := Effect.Places.places_empty_ok
-      obtain ⟨made, hmade, _⟩ :=
-        Effect.Interface.link_new_places_ok arenas .Ip (Array.repeat 6#usize 0#u8) srcs
-          (UScalar.cast .U32 i)
-      simp only [hb, ↓reduceIte, hi, Std.lift, Effect.Places.places_config_ok, harenas, hsrcs, hmade,
-        Std.bind_ok]
-      cases made with
-      | none => exact ⟨.Err .Device, rfl⟩
-      | some link1 =>
-        have hlinv := (Effect.Interface.places_link_new_inv arenas .Ip _ srcs _ hmade).1
-        have hlim : fictionet_layer_ip.icmp.Limit.new = ok ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩ := rfl
-        obtain ⟨ok_, used, hset, _⟩ := places_used_set_ip_addrs_ok_inv
-          ⟨device, link1, i, fictionet_layer_ip.given.GivenAddrs.NONE,
-            ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, Counts.NONE, 0#usize, core.num.U64.MAX,
-            false, false⟩ 0#u64 ip_addrs hlinv
-        simp only [hlim, hset, Std.bind_ok, Std.uncurry_apply_pair]
-        cases ok_ with
-        | false => exact ⟨.Err .Address, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
-        | true => exact ⟨.Ok { used := some used }, by simp only [↓reduceIte]⟩
 
 /-- `Port::new` establishes `PlacesLinkInv` on every constructed port. -/
 theorem places_port_new_inv {D : Type} (driver : fictionet_stack.device.Device D) (device : D)
@@ -331,38 +340,44 @@ theorem places_port_new_inv {D : Type} (driver : fictionet_stack.device.Device D
     | Ip => cases Library.ok_inj h
     | Ethernet a =>
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; split at h
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨mtu, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h; rw [Effect.Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
-        obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨srcs, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
-        cases made with
-        | none => cases Library.ok_inj h
-        | some link1 =>
-          have hlinv := (Effect.Interface.places_link_new_inv arenas .Ethernet a srcs mtu hmade).1
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h; split at h
-          · cases Library.ok_inj h; exact ⟨used, rfl, places_used_set_ip_addrs_inv hlinv hset⟩
-          · cases Library.ok_inj h
+      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨r, _, h⟩ := Library.bind_ok_inv h
+        cases r with
+        | Err _ => cases Library.ok_inj h
+        | Ok mtu =>
+          obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h; rw [Effect.Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
+          obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨srcs, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
+          cases made with
+          | none => cases Library.ok_inj h
+          | some link1 =>
+            have hlinv := (Effect.Interface.places_link_new_inv arenas .Ethernet a srcs mtu hmade).1
+            obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
+            simp only [Std.uncurry_apply_pair] at h; split at h
+            · cases Library.ok_inj h; exact ⟨used, rfl, places_used_set_ip_addrs_inv hlinv hset⟩
+            · cases Library.ok_inj h
       · cases Library.ok_inj h
   | Ip =>
     rw [hmed] at h; dsimp only at h; cases hw with
     | Ethernet _ => cases Library.ok_inj h
     | Ip =>
       dsimp only at h; obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; split at h
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨mtu, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h; rw [Effect.Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
-        obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨srcs, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
-        cases made with
-        | none => cases Library.ok_inj h
-        | some link1 =>
-          have hlinv := (Effect.Interface.places_link_new_inv arenas .Ip (Array.repeat 6#usize 0#u8) srcs mtu hmade).1
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h; split at h
-          · cases Library.ok_inj h; exact ⟨used, rfl, places_used_set_ip_addrs_inv hlinv hset⟩
-          · cases Library.ok_inj h
+      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨r, _, h⟩ := Library.bind_ok_inv h
+        cases r with
+        | Err _ => cases Library.ok_inj h
+        | Ok mtu =>
+          obtain ⟨_, hcfg, h⟩ := Library.bind_ok_inv h; rw [Effect.Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
+          obtain ⟨arenas, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨srcs, _, h⟩ := Library.bind_ok_inv h
+          obtain ⟨made, hmade, h⟩ := Library.bind_ok_inv h
+          cases made with
+          | none => cases Library.ok_inj h
+          | some link1 =>
+            have hlinv := (Effect.Interface.places_link_new_inv arenas .Ip (Array.repeat 6#usize 0#u8) srcs mtu hmade).1
+            obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨⟨_, used⟩, hset, h⟩ := Library.bind_ok_inv h
+            simp only [Std.uncurry_apply_pair] at h; split at h
+            · cases Library.ok_inj h; exact ⟨used, rfl, places_used_set_ip_addrs_inv hlinv hset⟩
+            · cases Library.ok_inj h
       · cases Library.ok_inj h
 
 /-! ## 2. Counted work bounds for `Used::set_ip_addrs`, `Port::new`, and `SimplePlacesContract` -/
@@ -707,30 +722,33 @@ theorem places_port_new_work {D : Type} (driver : fictionet_stack.device.Device 
     bound_ite
     · refine Bounded.bind_sub (fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu.bounded caps)
         (fun _ _ _ => ?_) (by omega)
-      apply Bounded.bind_lift; intro mtu _
-      refine Bounded.bind_sub Counted.places.CONFIG.bounded (fun cfg ccfg hcfg => ?_) (by omega)
-      have hcfgNat := (Counted.places.CONFIG.erase cfg).mpr ⟨ccfg, hcfg⟩
-      rw [Effect.Places.places_config_ok] at hcfgNat
-      obtain rfl := Library.ok_inj hcfgNat
-      refine Bounded.bind_sub fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.bounded (fun arenas _ _ => ?_) (by omega)
-      refine Bounded.bind_sub (Counted.interface.LinkSecrets.into_sources.bounded secrets)
-        (fun srcs _ _ => ?_) (by omega)
-      refine Bounded.bind_sub (places_link_new_work Effect.Places.routerConfig arenas _ _ srcs mtu)
-        (fun made cm hm => ?_) (by omega)
-      cases made with
-      | none => exact Bounded.pure_le _ _
-      | some link1 =>
-        have hmadeNat := (fictionet_layer_link.Counted.Link.new.erase Effect.Places.placesMem
-          Effect.Places.routerConfig arenas _ _ srcs mtu (some link1)).mpr ⟨cm, hm⟩
-        have hlinv := (Effect.Interface.places_link_new_inv arenas _ _ srcs mtu hmadeNat).1
-        refine Bounded.bind_sub fictionet_layer_ip.Counted.icmp.Limit.new.bounded
-          (fun _ _ _ => ?_) (by omega)
-        exact (Bounded.bind (K₂ := 0) (places_used_set_ip_addrs_work _ 0#u64 ip_addrs hlinv)
-          (fun p => by
-            rcases p with ⟨b1, _⟩
-            cases b1 with
-            | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact Bounded.pure _
-            | true => simp only [↓reduceIte]; exact Bounded.pure _)).mono (by omega)
+      apply Bounded.bind_lift; intro r _
+      cases r with
+      | Err _ => exact Bounded.pure_le _ _
+      | Ok mtu =>
+        refine Bounded.bind_sub Counted.places.CONFIG.bounded (fun cfg ccfg hcfg => ?_) (by omega)
+        have hcfgNat := (Counted.places.CONFIG.erase cfg).mpr ⟨ccfg, hcfg⟩
+        rw [Effect.Places.places_config_ok] at hcfgNat
+        obtain rfl := Library.ok_inj hcfgNat
+        refine Bounded.bind_sub fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.bounded (fun arenas _ _ => ?_) (by omega)
+        refine Bounded.bind_sub (Counted.interface.LinkSecrets.into_sources.bounded secrets)
+          (fun srcs _ _ => ?_) (by omega)
+        refine Bounded.bind_sub (places_link_new_work Effect.Places.routerConfig arenas _ _ srcs mtu)
+          (fun made cm hm => ?_) (by omega)
+        cases made with
+        | none => exact Bounded.pure_le _ _
+        | some link1 =>
+          have hmadeNat := (fictionet_layer_link.Counted.Link.new.erase Effect.Places.placesMem
+            Effect.Places.routerConfig arenas _ _ srcs mtu (some link1)).mpr ⟨cm, hm⟩
+          have hlinv := (Effect.Interface.places_link_new_inv arenas _ _ srcs mtu hmadeNat).1
+          refine Bounded.bind_sub fictionet_layer_ip.Counted.icmp.Limit.new.bounded
+            (fun _ _ _ => ?_) (by omega)
+          exact (Bounded.bind (K₂ := 0) (places_used_set_ip_addrs_work _ 0#u64 ip_addrs hlinv)
+            (fun p => by
+              rcases p with ⟨b1, _⟩
+              cases b1 with
+              | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact Bounded.pure _
+              | true => simp only [↓reduceIte]; exact Bounded.pure _)).mono (by omega)
     · exact Bounded.pure_le _ _
 
 private theorem placesSetIpAddrsCost_tight : placesSetIpAddrsCost ≤ 126848 := by

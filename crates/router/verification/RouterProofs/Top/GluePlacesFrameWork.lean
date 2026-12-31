@@ -677,16 +677,16 @@ theorem places_arrive_frame_work (l : PLink) (ms : U64) (bytes : Slice U8)
 /-! ## 3. Discharge of `Top.PlacesFrameWorkContract` and headroom verification -/
 
 /-- Discharges `Top.PlacesFrameWorkContract` for `RouterLink` at concrete bounds
-`(K_wrap6, K_want4, K_want6, K_arrive_up, K_arrive_done, K_arrive_b) = (2000, 400, 10000, 150, 24000, 48)`. -/
-theorem placesFrameWorkContract : PlacesFrameWorkContract 2000 400 10000 150 24000 48 :=
+`(K_wrap6, K_want4, K_want6, K_arrive_up, K_arrive_done, K_arrive_b) = (2000, 600, 10000, 150, 24000, 48)`. -/
+theorem placesFrameWorkContract : PlacesFrameWorkContract 2000 600 10000 150 24000 48 :=
   { wrap_v6_work := places_wrap_v6_work
     want_v4_work := places_want_v4_work
     want_v6_work := places_want_v6_work
     arrive_work := places_arrive_frame_work }
 
-theorem placesFrameWorkContract_wrap_want_le : 800 + 2000 + max 400 10000 ≤ 60000 := by decide
-theorem placesFrameWorkContract_arrive_v4_le : 150 + 2 * 400 ≤ 1600 := by decide
-theorem placesFrameWorkContract_arrive_v6_le : 150 + 2 * 2000 + 2 * max 400 10000 ≤ 53000 := by decide
+theorem placesFrameWorkContract_wrap_want_le : 800 + 2000 + max 600 10000 ≤ 60000 := by decide
+theorem placesFrameWorkContract_arrive_v4_le : 150 + 2 * 600 ≤ 1600 := by decide
+theorem placesFrameWorkContract_arrive_v6_le : 150 + 2 * 2000 + 2 * max 600 10000 ≤ 53000 := by decide
 theorem placesFrameWorkContract_arrive_done_le : 24000 ≤ 77000 := by decide
 theorem placesFrameWorkContract_arrive_b_le : 48 ≤ 128 := by decide
 

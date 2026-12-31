@@ -241,11 +241,11 @@ theorem may_go_extends {self after : router.Router Ports Routes Slots R} {port :
     obtain rfl := Library.ok_inj h1
     exact hc.port_mut_some self.table port used back hpm _ (RecExtends.refl used.device)
 
-private theorem send_from_loop_extends («at» : Usize) (b : Bool) (now : RouterAccept.Instant)
+private theorem send_from_loop_extends («at» : Usize) (b allowFresh : Bool) (now : RouterAccept.Instant)
     (ms : U64) (port : Usize) (nextHop : fictionet_core.addresses.Address) :
     ∀ t q sent,
       Counted.OkThen (router.Router.send_from_loop portRoom routeRoom slotRoom
-          (RouterAccept.recording driver) t q «at» b now ms port nextHop sent)
+          (RouterAccept.recording driver) t q «at» b allowFresh now ms port nextHop sent)
         (fun res => PortsExtends (portsIn t.ports) (portsIn res.2.1.ports)) := by
   apply router.Router.send_from_loop.fixpoint_induct
     (motive := fun f => ∀ t q sent,
@@ -311,34 +311,84 @@ private theorem send_from_loop_extends («at» : Usize) (b : Bool) (now : Router
             obtain rfl := Library.ok_inj h15
             exact hc.port_mut_some t port used back hpm _ (htrExt (some out))
       | Later =>
-        obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9
-        obtain ⟨b1, _, h11⟩ := Library.bind_ok_inv h10
-        cases b1 with
-        | true =>
-          simp only [↓reduceIte] at h11
-          obtain ⟨_, _, h12⟩ := Library.bind_ok_inv h11
-          obtain rfl := Library.ok_inj h12
-          exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+        have htail : ∀ l2,
+            (do
+              let b1 ← fictionet_layer_link.Link.resolving
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                l2 nextHop
+              if b1 then
+                let q1 ← queue.Queue.is_asked slotRoom q «at»
+                let t1 := back (some { used with link := l2 })
+                ok (router.Sent.Waits, t1, q1)
+              else
+                let t1 := back (some { used with link := l2 })
+                ok (router.Sent.Ended table.End.Full, t1, q)) = ok res →
+            PortsExtends (portsIn t.ports) (portsIn res.2.1.ports) := fun l2 h10 => by
+          obtain ⟨b1, _, h11⟩ := Library.bind_ok_inv h10
+          cases b1 with
+          | true =>
+            simp only [↓reduceIte] at h11
+            obtain ⟨_, _, h12⟩ := Library.bind_ok_inv h11
+            obtain rfl := Library.ok_inj h12
+            exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h11
+            obtain rfl := Library.ok_inj h11
+            exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+        cases b with
+        | true => simp only [↓reduceIte] at h9; exact htail _ h9
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h11
-          obtain rfl := Library.ok_inj h11
-          exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+          simp only [Bool.false_eq_true, ↓reduceIte] at h9
+          cases allowFresh with
+          | true =>
+            simp only [↓reduceIte] at h9
+            obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9; exact htail _ h10
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h9
+            by_cases hsent0 : sent = 0#usize
+            · simp only [ite_eq_left hsent0] at h9
+              obtain ⟨b0, _, h10⟩ := Library.bind_ok_inv h9
+              cases b0 with
+              | true =>
+                simp only [↓reduceIte] at h10
+                obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10; exact htail _ h11
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at h10
+                obtain rfl := Library.ok_inj h10
+                exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+            · simp only [ite_eq_right hsent0] at h9
+              obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9; exact htail _ h10
       | Never _ =>
-        obtain ⟨b1, _, h10⟩ := Library.bind_ok_inv h9
-        cases b1 with
+        cases b with
         | true =>
-          simp only [↓reduceIte] at h10
-          obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10
-          obtain rfl := Library.ok_inj h11
+          simp only [↓reduceIte] at h9
+          obtain rfl := Library.ok_inj h9
           exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h10
-          obtain rfl := Library.ok_inj h10
-          exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+          simp only [Bool.false_eq_true, ↓reduceIte] at h9
+          obtain ⟨_, _, h9a⟩ := Library.bind_ok_inv h9
+          obtain ⟨_, _, h9b⟩ := Library.bind_ok_inv h9a
+          obtain ⟨i5, _, h9c⟩ := Library.bind_ok_inv h9b
+          by_cases hlt : ms < i5
+          · rw [ite_eq_left hlt] at h9c
+            obtain ⟨b1, _, h10⟩ := Library.bind_ok_inv h9c
+            cases b1 with
+            | true =>
+              simp only [↓reduceIte] at h10
+              obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10
+              obtain rfl := Library.ok_inj h11
+              exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at h10
+              obtain rfl := Library.ok_inj h10
+              exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
+          · rw [ite_eq_right hlt] at h9c
+            obtain rfl := Library.ok_inj h9c
+            exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
 
 private theorem send_from_extends {self after : router.Router Ports Routes Slots R}
-    {«at» : Usize} {held : memory.Held} {s : router.Sent}
-    (h : router.Router.send_from portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self «at» held =
+    {«at» : Usize} {held : memory.Held} {allowFresh : Bool} {s : router.Sent}
+    (h : router.Router.send_from portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self «at» held allowFresh =
       ok (s, after)) :
     PortsExtends (portsIn self.table.ports) (portsIn after.table.ports) := by
   unfold router.Router.send_from at h
@@ -353,23 +403,23 @@ private theorem send_from_extends {self after : router.Router Ports Routes Slots
     obtain ⟨loopRes, hloop, h3⟩ := Library.bind_ok_inv h1
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj h3)
     exact (Counted.okThen_iff _ _).mp
-      (send_from_loop_extends portRoom routeRoom slotRoom driver portsIn hc «at» held.is_asked
+      (send_from_loop_extends portRoom routeRoom slotRoom driver portsIn hc «at» held.is_asked allowFresh
         self.table.now ms port nh self.table self.queue held.sent) loopRes hloop
 
-private theorem send_waiting_loop_extends (port : Usize) :
+private theorem send_waiting_for_loop_extends (port : Usize) (asked : Bool) :
     ∀ next self steps,
-      Counted.OkThen (router.Router.send_waiting_loop portRoom routeRoom slotRoom rule
-          (RouterAccept.recording driver) next self port steps)
-        (fun after => PortsExtends (portsIn self.table.ports) (portsIn after.table.ports)) := by
-  apply router.Router.send_waiting_loop.fixpoint_induct
+      Counted.OkThen (router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule
+          (RouterAccept.recording driver) next self port asked steps)
+        (fun res => PortsExtends (portsIn self.table.ports) (portsIn res.2.table.ports)) := by
+  apply router.Router.send_waiting_for_loop.fixpoint_induct
     (motive := fun f => ∀ next self steps,
       Counted.OkThen (f next self steps)
-        (fun after => PortsExtends (portsIn self.table.ports) (portsIn after.table.ports)))
+        (fun res => PortsExtends (portsIn self.table.ports) (portsIn res.2.table.ports)))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply Counted.okThen_func_admissible
   · intro rec ih next self steps
     rw [Counted.okThen_iff]
-    intro after h
+    intro res h
     cases next with
     | none =>
       try dsimp only at h
@@ -382,30 +432,46 @@ private theorem send_waiting_loop_extends (port : Usize) :
       · rw [ite_eq_left hlt] at h1
         obtain ⟨steps1, _, h2⟩ := Library.bind_ok_inv h1
         obtain ⟨sl, _, h3⟩ := Library.bind_ok_inv h2
-        obtain ⟨b, _, h4⟩ := Library.bind_ok_inv h3
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h4
-          obtain ⟨next1, _, h5⟩ := Library.bind_ok_inv h4
-          exact (Counted.okThen_iff _ _).mp (ih next1 self steps1) after h5
-        | true =>
-          simp only [↓reduceIte] at h4
-          obtain ⟨⟨s1, self1⟩, hsf, h5⟩ := Library.bind_ok_inv h4
-          have he1 := send_from_extends portRoom routeRoom slotRoom rule driver portsIn hc hsf
-          cases s1 with
-          | Ended _ =>
-            obtain ⟨⟨next1, self2⟩, hdf, h6⟩ := Library.bind_ok_inv h5
-            exact (he1.trans (drop_for_extends portRoom routeRoom slotRoom rule driver portsIn hc hdf)).trans
-              ((Counted.okThen_iff _ _).mp (ih next1 self2 steps1) after h6)
-          | Waits =>
-            obtain ⟨next1, _, h6⟩ := Library.bind_ok_inv h5
-            exact he1.trans ((Counted.okThen_iff _ _).mp (ih next1 self1 steps1) after h6)
-          | Blocked =>
-            obtain rfl := Library.ok_inj h5
-            exact he1
+        by_cases hneq : (sl.held.is_asked != asked) = true
+        · rw [ite_eq_left hneq] at h3
+          obtain ⟨next1, _, h4⟩ := Library.bind_ok_inv h3
+          exact (Counted.okThen_iff _ _).mp (ih next1 self steps1) res h4
+        · rw [ite_eq_right hneq] at h3
+          obtain ⟨b, _, h4⟩ := Library.bind_ok_inv h3
+          cases b with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h4
+            obtain ⟨next1, _, h5⟩ := Library.bind_ok_inv h4
+            exact (Counted.okThen_iff _ _).mp (ih next1 self steps1) res h5
+          | true =>
+            simp only [↓reduceIte] at h4
+            obtain ⟨⟨s1, self1⟩, hsf, h5⟩ := Library.bind_ok_inv h4
+            have he1 := send_from_extends portRoom routeRoom slotRoom rule driver portsIn hc hsf
+            cases s1 with
+            | Ended _ =>
+              obtain ⟨⟨next1, self2⟩, hdf, h6⟩ := Library.bind_ok_inv h5
+              exact (he1.trans (drop_for_extends portRoom routeRoom slotRoom rule driver portsIn hc hdf)).trans
+                ((Counted.okThen_iff _ _).mp (ih next1 self2 steps1) res h6)
+            | Waits | Ask =>
+              obtain ⟨next1, _, h6⟩ := Library.bind_ok_inv h5
+              exact he1.trans ((Counted.okThen_iff _ _).mp (ih next1 self1 steps1) res h6)
+            | Blocked =>
+              obtain rfl := Library.ok_inj h5
+              exact he1
       · rw [ite_eq_right hlt] at h1
         obtain rfl := Library.ok_inj h1
         exact PortsExtends.refl _
+
+private theorem send_waiting_for_extends {self after : router.Router Ports Routes Slots R}
+    {port : Usize} {asked b : Bool}
+    (h : router.Router.send_waiting_for portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self port asked =
+      ok (b, after)) :
+    PortsExtends (portsIn self.table.ports) (portsIn after.table.ports) := by
+  unfold router.Router.send_waiting_for at h
+  obtain ⟨next, _, h1⟩ := Library.bind_ok_inv h
+  exact (Counted.okThen_iff _ _).mp
+    (send_waiting_for_loop_extends portRoom routeRoom slotRoom rule driver portsIn hc port asked next self 0#usize)
+    (b, after) h1
 
 theorem send_waiting_extends {self after : router.Router Ports Routes Slots R} {port : Usize}
     (h : router.Router.send_waiting portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self port =
@@ -422,10 +488,20 @@ theorem send_waiting_extends {self after : router.Router Ports Routes Slots R} {
     | some used =>
       obtain rfl := Library.ok_inj ht
       exact hc.port_mut_some self.table port used back hpm _ (RecExtends.refl used.device)
-  obtain ⟨next, _, h3⟩ := Library.bind_ok_inv h2
-  exact he1.trans ((Counted.okThen_iff _ _).mp
-    (send_waiting_loop_extends portRoom routeRoom slotRoom rule driver portsIn hc port next
-      { self with table := t } 0#usize) after h3)
+  obtain ⟨⟨b, s1⟩, hswf1, h3⟩ := Library.bind_ok_inv h2
+  simp only [Std.uncurry_apply_pair] at h3
+  have he2 := send_waiting_for_extends portRoom routeRoom slotRoom rule driver portsIn hc hswf1
+  cases b with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h3
+    obtain rfl := Library.ok_inj h3
+    exact he1.trans he2
+  | true =>
+    simp only [↓reduceIte] at h3
+    obtain ⟨⟨_, s2⟩, hswf2, h4⟩ := Library.bind_ok_inv h3
+    simp only [Std.uncurry_apply_pair] at h4
+    obtain rfl := Library.ok_inj h4
+    exact (he1.trans he2).trans (send_waiting_for_extends portRoom routeRoom slotRoom rule driver portsIn hc hswf2)
 
 private theorem go_extends {self after : router.Router Ports Routes Slots R}
     {held : memory.Held} {at_once : Bool}
@@ -460,6 +536,33 @@ private theorem go_extends {self after : router.Router Ports Routes Slots R}
       | Waits =>
         simp only [Std.uncurry_apply_pair] at h3
         exact he1.trans (enter_extends portRoom routeRoom slotRoom rule driver portsIn hc h3)
+      | Ask =>
+        simp only [Std.uncurry_apply_pair] at h3
+        obtain ⟨⟨b, self2⟩, hswf, h4⟩ := Library.bind_ok_inv h3
+        simp only [Std.uncurry_apply_pair] at h4
+        have he2 := he1.trans (send_waiting_for_extends portRoom routeRoom slotRoom rule driver portsIn hc hswf)
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h4
+          exact he2.trans (enter_extends portRoom routeRoom slotRoom rule driver portsIn hc h4)
+        | true =>
+          simp only [↓reduceIte] at h4
+          obtain ⟨⟨s2, self3⟩, hsf2, h5⟩ := Library.bind_ok_inv h4
+          have he3 := he2.trans (send_from_extends portRoom routeRoom slotRoom rule driver portsIn hc hsf2)
+          cases s2 with
+          | Ended «end» =>
+            simp only [Std.uncurry_apply_pair] at h5
+            cases hm : held.is_made with
+            | true => rw [hm] at h5; simp only [↓reduceIte] at h5; obtain rfl := Library.ok_inj h5; exact he3
+            | false =>
+              rw [hm] at h5; simp only [Bool.false_eq_true, ↓reduceIte] at h5
+              obtain ⟨s3, _, h6⟩ := Library.bind_ok_inv h5
+              obtain ⟨t1, hcnt, h7⟩ := Library.bind_ok_inv h6
+              obtain rfl := Library.ok_inj h7
+              exact he3.trans (hc.count self3.table s3.origin «end» t1 hcnt)
+          | Waits | Ask | Blocked =>
+            simp only [Std.uncurry_apply_pair] at h5
+            exact he3.trans (enter_extends portRoom routeRoom slotRoom rule driver portsIn hc h5)
       | Blocked =>
         simp only [Std.uncurry_apply_pair] at h3
         exact he1.trans (enter_extends portRoom routeRoom slotRoom rule driver portsIn hc h3)

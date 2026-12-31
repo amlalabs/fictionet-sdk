@@ -238,7 +238,14 @@ theorem places_resolve4_ok_inv_now (s : PLink) (now : U64) (addr : U32)
     cases grp with
     | true => exact ⟨s, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s).mpr (.group hgrp)⟩
     | false =>
-      have hf4 : ∃ b, Link.failed4 Effect.Places.placesMem s now addr = ok b := by
+      obtain ⟨s0, hdue0, hinv0, hhint0⟩ : ∃ s0, LinkEffect.Resolve4Due Effect.Places.placesMem s now s0 ∧
+          PlacesLinkInv s0 ∧ s0.neighbour_hint.at.val < 8 := by
+        by_cases hge : now ≥ s.arp_due
+        · obtain ⟨s0, hf0, hinv0, _⟩ := places_fail_due_arp_ok_inv_now s now hinv
+          have hfr0 := LinkEffect.fail_due_arp_frame Effect.Places.placesMem hf0
+          exact ⟨s0, .fail hge hf0, hinv0, by rw [hfr0]; exact hhint⟩
+        · exact ⟨s, .skip hge, hinv, hhint⟩
+      have hf4 : ∃ b, Link.failed4 Effect.Places.placesMem s0 now addr = ok b := by
         unfold Link.failed4
         have hloop : ∀ (nbs : Slice Neighbour) (m : Nat) (j : Usize), nbs.length - j.val = m → j.val ≤ nbs.length →
             ∃ b, Link.failed4_loop now addr nbs j = ok b := by
@@ -255,35 +262,35 @@ theorem places_resolve4_ok_inv_now (s : PLink) (now : U64) (addr : U32)
               · exact ⟨true, by simp [he, hnow]⟩
               · simp only [he, ↓reduceIte, hnow, hj1, Std.bind_ok]; exact ih j1 (by scalar_tac) (by scalar_tac)
             · simp only [he, ↓reduceIte, hj1, Std.bind_ok]; exact ih j1 (by scalar_tac) (by scalar_tac)
-        change ∃ b, (do let nbs ← Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours; Link.failed4_loop now addr nbs 0#usize) = ok b
+        change ∃ b, (do let nbs ← Array.Insts.CoreConvertAsRefSlice.as_ref s0.neighbours; Link.failed4_loop now addr nbs 0#usize) = ok b
         rw [LinkLayerState.array_as_ref_eq, Std.bind_ok]
-        exact hloop s.neighbours.to_slice s.neighbours.to_slice.length 0#usize (by scalar_tac) (by scalar_tac)
+        exact hloop s0.neighbours.to_slice s0.neighbours.to_slice.length 0#usize (by scalar_tac) (by scalar_tac)
       obtain ⟨bf, hbf⟩ := hf4
       cases bf with
-      | true => exact ⟨s, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s).mpr (.failed hgrp (.cooling hbf))⟩
+      | true => exact ⟨s0, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s0).mpr (.failed hgrp (.cooling hbf) hdue0)⟩
       | false =>
-        obtain ⟨ow, how⟩ := places_owes_failure_ok s (.V4 (core.num.U32.to_be_bytes addr)) hinv
+        obtain ⟨ow, how⟩ := places_owes_failure_ok s0 (.V4 (core.num.U32.to_be_bytes addr)) hinv0
         cases ow with
-        | true => exact ⟨s, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s).mpr (.failed hgrp (.owed hbf how))⟩
+        | true => exact ⟨s0, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s0).mpr (.failed hgrp (.owed hbf how) hdue0)⟩
         | false =>
-          have hopen : LinkEffect.Resolve4Open Effect.Places.placesMem s now addr := ⟨hbf, how⟩
-          by_cases haddr0 : s.addresses_len = 0#usize
-          · exact ⟨s, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s).mpr (.unaddressed hgrp hopen haddr0)⟩
-          · obtain ⟨at_, hat, hatle⟩ := places_place_of_ok_le s addr hinv.neighbours_used_le hhint
+          have hopen : LinkEffect.Resolve4Open Effect.Places.placesMem s0 now addr := ⟨hbf, how⟩
+          by_cases haddr0 : s0.addresses_len = 0#usize
+          · exact ⟨s0, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s0).mpr (.unaddressed hgrp hopen haddr0 hdue0)⟩
+          · obtain ⟨at_, hat, hatle⟩ := places_place_of_ok_le s0 addr hinv0.neighbours_used_le hhint0
             have htail : ∀ (p : Usize), p.val < 8 →
-                LinkEffect.Resolve4Spot Effect.Places.placesMem s now at_ 8#usize p →
-                ∃ s', LinkEffect.Resolve4Tail Effect.Places.placesMem s addr at_ 8#usize p s' := by
+                LinkEffect.Resolve4Spot Effect.Places.placesMem s0 now at_ 8#usize p →
+                ∃ s', LinkEffect.Resolve4Tail Effect.Places.placesMem s0 addr at_ 8#usize p s' := by
               intro p hplt _
-              have h8 : s.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.neighbours.property]
-              obtain ⟨bef, hbef, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice p (by omega))
-              have hwr : LinkEffect.Resolve4Credit Effect.Places.placesMem s (LinkEffect.pendingAt at_ 8#usize bef) →
-                  ∃ s', LinkEffect.Resolve4Tail Effect.Places.placesMem s addr at_ 8#usize p s' := by
+              have h8 : s0.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s0.neighbours.property]
+              obtain ⟨bef, hbef, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s0.neighbours.to_slice p (by omega))
+              have hwr : LinkEffect.Resolve4Credit Effect.Places.placesMem s0 (LinkEffect.pendingAt at_ 8#usize bef) →
+                  ∃ s', LinkEffect.Resolve4Tail Effect.Places.placesMem s0 addr at_ 8#usize p s' := by
                 intro hcr
                 obtain ⟨u1, hu1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := p) (y := 1#usize) (by scalar_tac))
-                let s0 : PLink := { s with neighbours_used := LinkEffect.grownUsed s.neighbours_used u1 }
-                let s1 : PLink := LinkEffect.forgottenHintLink s0 p
-                have hfg : Link.forget_neighbour_hint Effect.Places.placesMem s0 p = ok s1 :=
-                  LinkEffect.forget_neighbour_hint_eq Effect.Places.placesMem s0 p
+                let s0a : PLink := { s0 with neighbours_used := LinkEffect.grownUsed s0.neighbours_used u1 }
+                let s1 : PLink := LinkEffect.forgottenHintLink s0a p
+                have hfg : Link.forget_neighbour_hint Effect.Places.placesMem s0a p = ok s1 :=
+                  LinkEffect.forget_neighbour_hint_eq Effect.Places.placesMem s0a p
                 have h81 : s1.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s1.neighbours.property]
                 obtain ⟨⟨n, put⟩, hmut, _, _⟩ := LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s1.neighbours.to_slice p (by omega))
                 let s2 : PLink :=
@@ -296,44 +303,44 @@ theorem places_resolve4_ok_inv_now (s : PLink) (now : U64) (addr : U32)
                   (LinkEffect.ready_at_effect Effect.Places.placesMem s2 p _).mpr
                     (.ready (LinkLayerState.array_as_ref_eq s2.neighbours) hn2)
                 obtain ⟨s', hs'⟩ := places_ask_at_ok s2 (LinkEffect.readyTime n2)
-                exact ⟨s', .write (LinkLayerState.array_as_ref_eq s.neighbours) hbef hcr hu1 hfg
+                exact ⟨s', .write (LinkLayerState.array_as_ref_eq s0.neighbours) hbef hcr hu1 hfg
                   (LinkLayerState.array_as_mut_eq s1.neighbours) hmut hrdy hs'⟩
               cases hp : LinkEffect.pendingAt at_ 8#usize bef with
               | true => exact hwr (by rw [hp]; exact .pending)
               | false =>
-                obtain ⟨cr, hcr⟩ := places_has_resolution_credit_ok s false hinv
+                obtain ⟨cr, hcr⟩ := places_has_resolution_credit_ok s0 false hinv0
                 cases cr with
                 | true => exact hwr (by rw [hp]; exact .credit hcr)
-                | false => exact ⟨s, .noCredit (LinkLayerState.array_as_ref_eq s.neighbours) hbef hp hcr⟩
+                | false => exact ⟨s0, .noCredit (LinkLayerState.array_as_ref_eq s0.neighbours) hbef hp hcr⟩
             by_cases hlacks : at_ = 8#usize
-            · obtain ⟨p, hp, hple⟩ := places_place_for_ok s now .Ours
+            · obtain ⟨p, hp, hple⟩ := places_place_for_ok s0 now .Ours
               by_cases hfull : p = 8#usize
-              · obtain ⟨fr, hfr⟩ := places_freed_at_ok s
-                obtain ⟨nx, hnx⟩ := Effect.Interface.places_next_arp_ok s
-                obtain ⟨s', hs'⟩ := places_ask_at_ok { s with arp_due := nx } fr
+              · obtain ⟨fr, hfr⟩ := places_freed_at_ok s0
+                obtain ⟨nx, hnx⟩ := Effect.Interface.places_next_arp_ok s0
+                obtain ⟨s', hs'⟩ := places_ask_at_ok { s0 with arp_due := nx } fr
                 exact ⟨s', (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s').mpr
-                  (.full hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s) hat hlacks
-                    (hfull ▸ hp) hfr hnx hs')⟩
+                  (.full hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s0) hat hlacks
+                    (hfull ▸ hp) hfr hnx hs' hdue0)⟩
               · have hplt : p.val < 8 := by
                   have hne : p.val ≠ 8 := fun h => hfull (UScalar.eq_of_val_eq h); omega
-                have hspot : LinkEffect.Resolve4Spot Effect.Places.placesMem s now at_ 8#usize p :=
+                have hspot : LinkEffect.Resolve4Spot Effect.Places.placesMem s0 now at_ 8#usize p :=
                   .fresh hlacks hp hfull
                 obtain ⟨s', ht⟩ := htail p hplt hspot
                 exact ⟨s', (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s').mpr
-                  (.taken hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s) hat hspot ht)⟩
-            · obtain ⟨bh, hbh, _⟩ := places_held_ok s at_ now
+                  (.taken hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s0) hat hspot ht hdue0)⟩
+            · obtain ⟨bh, hbh, _⟩ := places_held_ok s0 at_ now
               cases bh with
               | true =>
-                exact ⟨s, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s).mpr
-                  (.held hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s) hat hlacks hbh)⟩
+                exact ⟨s0, (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s0).mpr
+                  (.held hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s0) hat hlacks hbh hdue0)⟩
               | false =>
                 have hatlt : at_.val < 8 := by
                   have hne : at_.val ≠ 8 := fun h => hlacks (UScalar.eq_of_val_eq h); omega
-                have hspot : LinkEffect.Resolve4Spot Effect.Places.placesMem s now at_ 8#usize at_ :=
+                have hspot : LinkEffect.Resolve4Spot Effect.Places.placesMem s0 now at_ 8#usize at_ :=
                   .own hlacks hbh
                 obtain ⟨s', ht⟩ := htail at_ hatlt hspot
                 exact ⟨s', (LinkEffect.resolve4_effect Effect.Places.placesMem s now addr s').mpr
-                  (.taken hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s) hat hspot ht)⟩
+                  (.taken hgrp hopen haddr0 (Effect.Interface.places_neighbours_len_eq s0) hat hspot ht hdue0)⟩
   obtain ⟨s', hs'⟩ := hok
   obtain ⟨hinv', _, hnow'⟩ := places_resolve4_inv_owed_up hinv hs'
   exact ⟨s', hs', hinv', hnow'⟩

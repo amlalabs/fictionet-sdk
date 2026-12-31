@@ -496,7 +496,7 @@ theorem disabledV6EthConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Co
       exact requests.read body.runs row member at_ asked
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
-    obtain ⟨s2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
+    obtain ⟨s2_sh, es_r4, q2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
     let s2 : lm.State := withMtu s.device_mtu s2_sh
     obtain ⟨hr4_real, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
       resolve4_withMtu s.device_mtu (shadowLink s1) s1.now addr s2_sh post_r4.run
@@ -517,43 +517,70 @@ theorem disabledV6EthConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Co
       have h2 : (shadowLink s1).nd = { s.nd with link_mtu := 1500#u32 } := rfl
       rw [h1, hnd2, h2]; have hlm := inv.s_link_mtu; dsimp only [s1]
       generalize s.nd = nd0 at hlm ⊢; cases nd0; simp only at hlm ⊢; subst hlm; rfl
-    have inv2 : DisabledV6EthInv c s2 q1 :=
-      mk_disabled_inv inv1 rfl hs2_nd hdue2 (by rw [hnow2]; exact hlt_max)
-        (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
-        inv1.q_link_mtu inv1.q_ipv6_disabled inv1.q_missed_false
-        inv1.nd_empty.q_own_nil inv1.nd_empty.q_dups_nil inv1.nd_empty.q_cache_none
-        inv1.nd_empty.q_routers_none inv1.nd_empty.q_owedNa_nil inv1.nd_empty.q_owedNs_nil
-        inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil
-        (by rw [hsh_s2]; exact post_r4.inv)
-        (by rw [hsh_s2]; exact LinkLayerResCap.resolve4_preserves_resolution_capacity inv1.cap inv1.shadow.notice_places.room post_r4.run)
-        inv1.fresh
     obtain ⟨forgot, recordSh, forgetRun, silent, recordInv, recordFrame, sub, kept, _, _, _⟩ :=
       post_r4.inv.forget_entries (fun entry => ArpEntryHasRow (shadowLink s1) entry ∧ ¬ ArpEntryHasRow s2_sh entry)
         (fun _ _ displaced => displaced.2)
-    have sameOwed : recordSh.nd.owedUp = q1.nd.owedUp := by rw [recordFrame]; rfl
+    have sameOwed : recordSh.nd.owedUp = q2_sh.nd.owedUp := by rw [recordFrame]
+    have hcombRun := runs_append post_r4.runs forgetRun
+    have hcombAbove : (es_r4 ++ forgot).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).above = [] :=
+      List.flatMap_eq_nil_iff.mpr fun e he => (List.mem_append.mp he).elim
+        (fun h => (post_r4.silent e h).above_nil) (fun h => (silent e h).above_nil)
+    have hcombUp : (es_r4 ++ forgot).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).up = [] :=
+      List.flatMap_eq_nil_iff.mpr fun e he => (List.mem_append.mp he).elim
+        (fun h => (post_r4.silent e h).up_nil) (fun h => (silent e h).up_nil)
     obtain ⟨projected, projectedRun, below, above, up, down, untimed⟩ :=
       project_arp_runs (c := c) inv1.shadow.bareIp_false inv1.q_ipv6_disabled inv1.q_missed_false
-        (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).above_nil)
-        (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).up_nil)
-        (fun e he => Or.inl (silent e he).below_nil)
-        (fun e he => Or.inl (silent e he).down_nil)
-        (by rw [sameOwed, List.drop_length]; simp) forgetRun
-    let record : _root_.Link.Calls.State := { q1 with arp := { q1.arp with table := recordSh.arp.table } }
-    have sameRecord : { recordSh with nd := { q1.nd with owedUp := recordSh.nd.owedUp } } = record := by
-      rw [sameOwed, recordFrame]
-      cases q1
-      rfl
-    rw [sameRecord] at projectedRun
-    have inv3 : DisabledV6EthInv c s2 record := by
-      have shadow : shadowState record = recordSh := by rw [recordFrame]; rfl
-      refine { inv2 with nd_empty := { inv2.nd_empty with }, shadow := ?_, fresh := ?_ }
-      · rw [shadow, hsh_s2]
-        exact recordInv
-      · exact fun ea member => inv1.fresh ea (sub.subset member)
+        hcombAbove hcombUp
+        (fun e he => (List.mem_append.mp he).elim (fun h => Or.inl (post_r4.silent e h).below_nil) (fun h => Or.inl (silent e h).below_nil))
+        (fun e he => (List.mem_append.mp he).elim (fun h => Or.inl (post_r4.silent e h).down_nil) (fun h => Or.inl (silent e h).down_nil))
+        (by rw [sameOwed]; exact post_r4.owed_up_v4) hcombRun
+    let record : _root_.Link.Calls.State := { recordSh with nd := { q1.nd with owedUp := recordSh.nd.owedUp } }
+    have hsh3 : StateInv (shadowCfg c) (shadowLink s2) (shadowState record) := by
+      rw [hsh_s2]
+      have hsh_eq : shadowState record = { recordSh with nd := { (shadowState q1).nd with owedUp := recordSh.nd.owedUp } } := rfl
+      rw [hsh_eq]
+      exact stateInv_replace_nd inv1.shadow recordInv
+        hnd2 hnow2
+        (by rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
+        inv1.nd_empty.q_owedNa_nil
+        (LinkLayerProgress.runs_keeps_deferrals hcombRun
+          (LinkLayerProgress.no_deferred_of_below_nil fun e he =>
+            (List.mem_append.mp he).elim (fun h => (post_r4.silent e h).below_nil) (fun h => (silent e h).below_nil)))
+    have hdups3 : record.dups = [] := by
+      cases hd : recordSh.dups with
+      | nil => rfl
+      | cons x _ =>
+        exfalso
+        obtain ⟨o, ho, -⟩ := (recordInv.dups_mem x.1).mp ⟨x.2, by rw [hd]; exact List.mem_cons_self⟩
+        have htake : s2_sh.nd.own.val.take s2_sh.nd.own_len.val = [] := by
+          rw [hnd2]; change s1.nd.own.val.take s1.nd.own_len.val = []
+          rw [inv1.nd_empty.own_len_zero]; rfl
+        rw [htake] at ho; cases ho
+    have hclk3 : record.arp.clock = q1.arp.clock := by
+      have h1 := hsh3.clock_eq
+      have h2 := inv1.shadow.clock_eq
+      change record.arp.clock = s2.now.val at h1
+      change q1.arp.clock = s1.now.val at h2
+      rw [h1, h2, hnow2]
+    have hfresh3 : ∀ ea ∈ record.arp.table, record.arp.clock < ea.2 + c.station.timeout := fun ea hea => by
+      rw [hclk3]
+      exact inv1.fresh ea (post_r4.table_sublist.subset (sub.subset hea))
+    have inv3 : DisabledV6EthInv c s2 record :=
+      mk_disabled_inv inv1 rfl hs2_nd hdue2 (by rw [hnow2]; exact hlt_max)
+        (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
+        inv1.q_link_mtu inv1.q_ipv6_disabled inv1.q_missed_false
+        inv1.nd_empty.q_own_nil hdups3 inv1.nd_empty.q_cache_none
+        inv1.nd_empty.q_routers_none inv1.nd_empty.q_owedNa_nil inv1.nd_empty.q_owedNs_nil
+        inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil
+        hsh3
+        (by rw [hsh_s2]; exact LinkLayerResCap.resolve4_preserves_resolution_capacity inv1.cap inv1.shadow.notice_places.room post_r4.run)
+        hfresh3
     have belowEmpty : projected.flatMap (_root_.Link.Calls.rfc c).below = [] :=
-      below.trans (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).below_nil)
+      below.trans (List.flatMap_eq_nil_iff.mpr fun e he =>
+        (List.mem_append.mp he).elim (fun h => (post_r4.silent e h).below_nil) (fun h => (silent e h).below_nil))
     have downEmpty : projected.flatMap (_root_.Link.Calls.rfc c).down = [] :=
-      down.trans (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).down_nil)
+      down.trans (List.flatMap_eq_nil_iff.mpr fun e he =>
+        (List.mem_append.mp he).elim (fun h => (post_r4.silent e h).down_nil) (fun h => (silent e h).down_nil))
     have body2 : DisabledV6EthConfigRelBody c₀ s2
         (l ++ (es_t ++ projected).map LinkConfigEv.normal) h { cs with state := record } := by
       simpa only [List.append_nil] using
@@ -567,8 +594,15 @@ theorem disabledV6EthConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Co
       disabledV6EthConfig_at_map_normal fun ev member tick stamp => by
         change (_root_.Link.Calls.rfc c).time ev = some tick at stamp
         obtain ⟨original, originalMember, stampEq, _⟩ := untimed ev member
-        rw [stampEq, (silent original originalMember).time_eq] at stamp
-        cases stamp
+        rcases List.mem_append.mp originalMember with h1 | h2
+        · rcases (post_r4.silent original h1).time_eq with hnone | hsome
+          · rw [stampEq, hnone] at stamp; cases stamp
+          · rw [stampEq, hsome] at stamp
+            have hclk_cfg := disabledV6EthConfig_clock_eq_max body.runs body.inv now
+            rw [hclk_cfg, ← hnow1_val]
+            exact Option.some.inj stamp.symm
+        · rw [stampEq, (silent original h2).time_eq] at stamp
+          cases stamp
     have atAll : (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now)
         ((es_t ++ projected).map LinkConfigEv.normal) := by
       rw [List.map_append]
@@ -590,15 +624,19 @@ theorem disabledV6EthConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Co
       change entry ∈ recordSh.arp.table at member
       change ArpEntryHasRow s2_sh entry
       by_contra missing
-      exact kept entry member ⟨retained entry (sub.subset member), missing⟩
+      exact kept entry member ⟨retained entry (post_r4.table_sublist.subset (sub.subset member)), missing⟩
     · intro requests
       refine ⟨_, body2.runs, fun row member at_ asked => ?_⟩
-      change (bytes4 row.address, at_.val) ∈ q1.arp.asked
       have before : ArpRequestsRecorded (shadowLink s1) (shadowState q1) := by
         intro old inside time stamp
         change (bytes4 old.address, time.val) ∈ q1.arp.asked
         rw [asked1]
         exact requests.read body.runs old inside time stamp
+      have hsame_asked : record.arp.asked = q2_sh.arp.asked := by
+        change recordSh.arp.asked = q2_sh.arp.asked
+        rw [recordFrame]
+      change (bytes4 row.address, at_.val) ∈ record.arp.asked
+      rw [hsame_asked]
       exact post_r4.requests_recorded before row member at_ asked
 
 /-- `MeetsRfc.want` for `DisabledV6EthConfigRel c₀`. -/

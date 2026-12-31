@@ -726,46 +726,52 @@ theorem places_port_new_extra_inv {D : Type _} (driver : fictionet_stack.device.
       (do
         let b ← station_allowed m a
         if b = true then do
-          let i ← caps.ip_mtu
-          let mtu ← lift (UScalar.cast UScalarTy.U32 i)
-          let c ← places.CONFIG
-          let a1 ← memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
-          let s ← interface.LinkSecrets.into_sources secrets
-          let link ← Link.new Effect.Places.placesMem c a1 m a s mtu
-          match link with
-          | none => ok (core.result.Result.Err Error.Device)
-          | some link1 => do
-            let l ← fictionet_layer_ip.icmp.Limit.new
-            let (b1, used) ← interface.Used.set_ip_addrs
-              { device := device, link := link1, device_mtu := i, own := fictionet_layer_ip.given.GivenAddrs.NONE,
-                limit := l, counts := Counts.NONE, waiting := 0#usize, wake := core.num.U64.MAX,
-                is_blocked := false, has_more := false } 0#u64 ip_addrs
-            if b1 = true then ok (core.result.Result.Ok ({ used := some used } : interface.Port D))
-            else ok (core.result.Result.Err Error.Address)
+          let device_mtu ← caps.ip_mtu
+          let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from device_mtu
+          match r with
+          | core.result.Result.Ok mtu =>
+            let c ← places.CONFIG
+            let a1 ← memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
+            let s ← interface.LinkSecrets.into_sources secrets
+            let link ← Link.new Effect.Places.placesMem c a1 m a s mtu
+            match link with
+            | none => ok (core.result.Result.Err Error.Device)
+            | some link1 => do
+              let l ← fictionet_layer_ip.icmp.Limit.new
+              let (b1, used) ← interface.Used.set_ip_addrs
+                { device := device, link := link1, device_mtu, own := fictionet_layer_ip.given.GivenAddrs.NONE,
+                  limit := l, counts := Counts.NONE, waiting := 0#usize, wake := core.num.U64.MAX,
+                  is_blocked := false, has_more := false } 0#u64 ip_addrs
+              if b1 = true then ok (core.result.Result.Ok ({ used := some used } : interface.Port D))
+              else ok (core.result.Result.Err Error.Address)
+          | core.result.Result.Err _ => ok (core.result.Result.Err Error.Device)
         else ok (core.result.Result.Err Error.HardwareAddress)) = ok (.Ok port) →
       ∃ used, port.used = some used ∧ ExtraSettleInv used.link := by
     intro caps m a hb
     obtain ⟨_, _, hb⟩ := Library.bind_ok_inv hb
     split at hb
     · obtain ⟨_, _, hb⟩ := Library.bind_ok_inv hb
-      obtain ⟨mtu, _, hb⟩ := Library.bind_ok_inv hb
-      obtain ⟨_, hcfg, hb⟩ := Library.bind_ok_inv hb
-      rw [Effect.Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
-      obtain ⟨arenas, _, hb⟩ := Library.bind_ok_inv hb
-      obtain ⟨s, _, hb⟩ := Library.bind_ok_inv hb
-      obtain ⟨made, hmade, hb⟩ := Library.bind_ok_inv hb
-      cases made with
-      | none => dsimp only at hb; cases Library.ok_inj hb
-      | some link1 =>
-        dsimp only at hb
-        have hi1 := (Effect.Interface.places_link_new_inv arenas _ _ s mtu hmade).1
-        have hx1 := places_link_new_extra_inv arenas _ _ s mtu hmade
-        obtain ⟨_, _, hb⟩ := Library.bind_ok_inv hb
-        obtain ⟨⟨_, used⟩, hset, hb⟩ := Library.bind_ok_inv hb; simp only [Std.uncurry_apply_pair] at hb
-        split at hb
-        · cases Library.ok_inj hb
-          exact ⟨used, rfl, places_used_set_ip_addrs_extra_inv hi1 hx1 hset⟩
-        · cases Library.ok_inj hb
+      obtain ⟨r, _, hb⟩ := Library.bind_ok_inv hb
+      cases r with
+      | Err _ => cases Library.ok_inj hb
+      | Ok mtu =>
+        obtain ⟨_, hcfg, hb⟩ := Library.bind_ok_inv hb
+        rw [Effect.Places.places_config_ok] at hcfg; obtain rfl := Library.ok_inj hcfg
+        obtain ⟨arenas, _, hb⟩ := Library.bind_ok_inv hb
+        obtain ⟨s, _, hb⟩ := Library.bind_ok_inv hb
+        obtain ⟨made, hmade, hb⟩ := Library.bind_ok_inv hb
+        cases made with
+        | none => dsimp only at hb; cases Library.ok_inj hb
+        | some link1 =>
+          dsimp only at hb
+          have hi1 := (Effect.Interface.places_link_new_inv arenas _ _ s mtu hmade).1
+          have hx1 := places_link_new_extra_inv arenas _ _ s mtu hmade
+          obtain ⟨_, _, hb⟩ := Library.bind_ok_inv hb
+          obtain ⟨⟨_, used⟩, hset, hb⟩ := Library.bind_ok_inv hb; simp only [Std.uncurry_apply_pair] at hb
+          split at hb
+          · cases Library.ok_inj hb
+            exact ⟨used, rfl, places_used_set_ip_addrs_extra_inv hi1 hx1 hset⟩
+          · cases Library.ok_inj hb
     · cases Library.ok_inj hb
   unfold interface.Port.new at h
   obtain ⟨caps, _, h⟩ := Library.bind_ok_inv h

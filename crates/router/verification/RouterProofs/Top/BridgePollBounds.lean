@@ -89,7 +89,7 @@ theorem send_work_le_stepsOfWith
 
 /-! ## 2. Amortized `serve`, `take_all`, and `poll` loop bounds -/
 
-private theorem sendWaitingAmortizedStepCost_le : Counted.sendWaitingAmortizedStepCost 384 ≤ 400 := by
+private theorem sendWaitingAmortizedStepCost_le : Counted.sendWaitingAmortizedStepCost 186 ≤ 200 := by
   unfold Counted.sendWaitingAmortizedStepCost; cost_norm; omega
 
 private theorem send_own_work_inv (hPorts : Keeps portRoom portsIn)
@@ -160,12 +160,12 @@ theorem serve_amortized_inv
     have hsw : Inv s1 ∧ s1.is_lent = false ∧ RouterSizedInv portsIn routesIn n s1 ∧
         hState.pot s1 ≤ hState.pot { s with table := back (some { used with link := l }) } ∧
         c6 + hState.pot s1 ≤ hState.pot { s with table := back (some { used with link := l }) } +
-          (400 * (slotsIn slots).length + 22) := by
+          (400 * (slotsIn slots).length + 30) := by
       unfold Counted.router.Router.send_waiting at h6
       obtain ⟨_, w0, w1, hw0, hw1, rfl⟩ := _root_.Counted.run_bind_inv_explicit h6
       have htw0 := pollRunTickInv hw0
       obtain ⟨⟨o1, b1⟩, w2, w3, hw2, hw3, rfl⟩ := _root_.Counted.run_bind_inv_explicit hw1
-      have htw2 : w2 ≤ 8 := Nat.le_trans
+      have htw2 : w2 ≤ 4 := Nat.le_trans
         ((Counted.table.Table.port_mut.bounded portRoom routeRoom _ port).run_le hw2) (by cost_norm; omega)
       have hpm1 := (Counted.table.Table.port_mut.erase portRoom routeRoom _ port (o1, b1)).mpr ⟨w2, hw2⟩
       obtain ⟨t1, w4, w5, hw4, hw5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hw3
@@ -184,20 +184,44 @@ theorem serve_amortized_inv
           have h := hState.send_waiting_port_mut_step { s with table := back (some { used with link := l }) }
             port _ hst0.1 hlent hst0.2.1 ⟨some u1, b1, hpm1, Or.inr ⟨u1, rfl, rfl⟩⟩
           exact ⟨h.1, h.2.1, h.2.2, hw4'⟩
-      obtain ⟨next, w6, w7, hw6, hw7, rfl⟩ := _root_.Counted.run_bind_inv_explicit hw5
-      have htw6 : w6 ≤ 8 := Nat.le_trans
-        ((Counted.queue.Queue.impl.first.bounded slotRoom s.queue).run_le hw6) (by cost_norm; omega)
-      have hfirst := validPlace_first_of_run driver portRoom routeRoom slotRoom portsIn routesIn
-        slotsIn slots rule hPorts hSlots (hInvBase _ ht1.1) hw6
-      obtain ⟨hs1, hl1, hsz1, hp1, hcw7⟩ := send_waiting_loop_amortized_inv driver portRoom routeRoom slotRoom
-        portsIn routesIn slotsIn slots rule hInvBase hPorts hSlots hState port next
-        { s with table := t1 } s1 0#usize w7 ht1.1 hlent ht1.2.1 hfirst hw7
-      have h0v : (0#usize : Usize).val = 0 := rfl; rw [h0v, Nat.sub_zero] at hcw7
-      have hcw7' : w7 + hState.pot s1 ≤ hState.pot { s with table := t1 } + (slotsIn slots).length * 400 + 5 :=
-        Nat.le_trans hcw7 (Nat.add_le_add (Nat.add_le_add_left
-          (Nat.mul_le_mul_left _ sendWaitingAmortizedStepCost_le) _) (by cost_norm; omega))
-      have hcm : (slotsIn slots).length * 400 = 400 * (slotsIn slots).length := Nat.mul_comm _ _
-      clear hcw7; exact ⟨hs1, hl1, hsz1, Nat.le_trans hp1 ht1.2.2.1, by omega⟩
+      have hfor : ∀ s0 asked bOut sOut cf,
+          Inv s0 → s0.is_lent = false → RouterSizedInv portsIn routesIn n s0 →
+          (Counted.router.Router.send_waiting_for portRoom routeRoom slotRoom rule (recording driver)
+            s0 port asked).run = ok ((bOut, sOut), cf) →
+          Inv sOut ∧ sOut.is_lent = false ∧ RouterSizedInv portsIn routesIn n sOut ∧
+          hState.pot sOut ≤ hState.pot s0 ∧
+          cf + hState.pot sOut ≤ hState.pot s0 + (200 * (slotsIn slots).length + 12) := by
+        intro s0 asked bOut sOut cf hs0 hl0 hsz0 hforRun
+        unfold Counted.router.Router.send_waiting_for at hforRun
+        obtain ⟨_, fa, fb, hfa, hfb, rfl⟩ := _root_.Counted.run_bind_inv_explicit hforRun
+        have hfa1 := pollRunTickInv hfa
+        obtain ⟨next, fc, fd, hfc, hfd, rfl⟩ := _root_.Counted.run_bind_inv_explicit hfb
+        have hfc1 : fc ≤ 4 := Nat.le_trans
+          ((Counted.queue.Queue.impl.first.bounded slotRoom s0.queue).run_le hfc) (by cost_norm; omega)
+        have hfirst := validPlace_first_of_run driver portRoom routeRoom slotRoom portsIn routesIn
+          slotsIn slots rule hPorts hSlots (hInvBase _ hs0) hfc
+        obtain ⟨hsO, hlO, hszO, hpO, hcL⟩ := send_waiting_for_loop_amortized_inv driver portRoom routeRoom slotRoom
+          portsIn routesIn slotsIn slots rule hInvBase hPorts hSlots hState port asked next
+          s0 sOut bOut 0#usize fd hs0 hl0 hsz0 hfirst hfd
+        have h0v : (0#usize : Usize).val = 0 := rfl; rw [h0v, Nat.sub_zero] at hcL
+        have hcL' : fd + hState.pot sOut ≤ hState.pot s0 + (slotsIn slots).length * 200 + 5 :=
+          Nat.le_trans hcL (Nat.add_le_add (Nat.add_le_add_left
+            (Nat.mul_le_mul_left _ sendWaitingAmortizedStepCost_le) _) (by cost_norm; omega))
+        have hcm : (slotsIn slots).length * 200 = 200 * (slotsIn slots).length := Nat.mul_comm _ _
+        clear hcL; exact ⟨hsO, hlO, hszO, hpO, by omega⟩
+      obtain ⟨⟨bSw, sMid⟩, w6, w7, hw6, hw7, rfl⟩ := _root_.Counted.run_bind_inv_explicit hw5
+      obtain ⟨hsM, hlM, hszM, hpM, hcw6⟩ := hfor { s with table := t1 } true bSw sMid w6 ht1.1 hlent ht1.2.1 hw6
+      cases bSw with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hw7
+        obtain ⟨rfl, hw7'⟩ := pollRunPureInv hw7
+        exact ⟨hsM, hlM, hszM, Nat.le_trans hpM ht1.2.2.1, by omega⟩
+      | true =>
+        simp only [↓reduceIte] at hw7
+        obtain ⟨⟨bSw2, s2⟩, w8, w9, hw8, hw9, rfl⟩ := _root_.Counted.run_bind_inv_explicit hw7
+        obtain ⟨hs2, hl2, hsz2, hp2, hcw8⟩ := hfor sMid false bSw2 s2 w8 hsM hlM hszM hw8
+        obtain ⟨rfl, hw9'⟩ := pollRunPureInv hw9
+        exact ⟨hs2, hl2, hsz2, Nat.le_trans hp2 (Nat.le_trans hpM ht1.2.2.1), by omega⟩
     have hc7 : c7 ≤ 17 + K_own := Nat.le_trans
       ((send_own_work_inv driver portRoom routeRoom slotRoom portsIn slotsIn slots rule
         hPorts hPlaces (hInvBase s1 hsw.1) (hInvExtra s1 hsw.1) port).run_le h7)
