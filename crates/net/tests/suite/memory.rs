@@ -1,4 +1,4 @@
-//! Memory to lend a network; the limits the tests use; and a pair of
+//! Memory to lend a network; the sizes of sockets the tests use; and a pair of
 //! networks joined in memory.
 
 use std::cell::RefCell;
@@ -10,10 +10,12 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::Limits;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::TcpBuffers;
+use fictionet_net::socket::udp::UdpBuffers;
 use fictionet_net::time::Instant;
 
 /// As many octets as a network with `limits` needs, with something in them.
-pub fn octets_for(limits: &Limits) -> Vec<MaybeUninit<u8>> {
+pub fn octets_for(limits: &Limits<'_>) -> Vec<MaybeUninit<u8>> {
     vec![MaybeUninit::new(0xa5); limits.memory_bytes()]
 }
 
@@ -85,74 +87,25 @@ pub fn links() -> (Link, Link) {
     (a, b)
 }
 
-/// Limits of `connections` TCP connections of 4096-octet buffers and
-/// `sockets` UDP sockets of 8 datagrams and 4096 octets a queue, with the
-/// eight early runs and four resets.
-pub const fn net_limits(connections: usize, sockets: usize) -> Limits {
-    net_sized(connections, 4096, sockets, 8, 4096)
+/// Buffers of `bytes` octets each way, with room for eight early runs.
+pub const fn tcp_of(bytes: usize) -> TcpBuffers {
+    TcpBuffers::new()
+        .receive_bytes(bytes)
+        .send_bytes(bytes)
+        .early_runs(8)
 }
 
-/// The limits with the numbers of `t` and `u`.
-pub const fn limits_of(t: &fictionet_layer_tcp::Config, u: &fictionet_layer_udp::Config) -> Limits {
-    Limits::new()
-        .tcp_sockets(t.connections)
-        .tcp_receive_bytes(t.receive_bytes)
-        .tcp_send_bytes(t.send_bytes)
-        .tcp_early_runs(t.early_runs)
-        .tcp_resets(t.resets)
-        .udp_sockets(u.sockets)
-        .udp_datagrams(u.entries)
-        .udp_queue_bytes(u.payload_bytes)
+/// Queues of `datagrams` datagrams and `bytes` octets.
+pub const fn udp_of(datagrams: usize, bytes: usize) -> UdpBuffers {
+    UdpBuffers::new().datagrams(datagrams).bytes(bytes)
 }
 
-/// Limits of `connections` TCP connections of `buffer`-octet buffers each
-/// way, and `sockets` UDP sockets of `entries` datagrams and `payload`
-/// octets a queue.
-pub const fn net_sized(
-    connections: usize,
-    buffer: usize,
-    sockets: usize,
-    entries: usize,
-    payload: usize,
-) -> Limits {
-    Limits::new()
-        .tcp_sockets(connections)
-        .tcp_receive_bytes(buffer)
-        .tcp_send_bytes(buffer)
-        .udp_sockets(sockets)
-        .udp_datagrams(entries)
-        .udp_queue_bytes(payload)
-        .tcp_early_runs(8)
-}
-
-/// Limits of `connections` TCP connections of `buffer`-octet buffers each
-/// way and no UDP socket.
-pub const fn net_tcp_only(connections: usize, buffer: usize) -> Limits {
-    net_sized(
-        connections,
-        buffer,
-        0,
-        1,
-        fictionet_layer_udp::MIN_RECEIVE_BUFFER,
-    )
-}
-
-/// `limits` with TCP receive buffers of `receive` octets and send buffers
-/// of `send`.
-pub const fn net_tcp_buffers(limits: Limits, receive: usize, send: usize) -> Limits {
-    limits.tcp_receive_bytes(receive).tcp_send_bytes(send)
-}
-
-/// A network at 10.0.0.`host` on `device` holding `limits`, its UDP ports
-/// drawn from `[udp; 32]`.
-pub fn net_at(device: &mut Link, host: u8, udp: u8, limits: Limits) -> fictionet_net::OwnedNet {
-    let mut net = fictionet_net::Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(u64::from(host), udp),
-        limits,
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+/// A network at 10.0.0.`host` on `device`, its UDP ports drawn from `[udp; 32]`.
+pub fn net_at(device: &mut Link, host: u8, udp: u8) -> fictionet_net::OwnedNet {
+    let mut net =
+        fictionet_net::Net::builder(HardwareAddress::Ip, super::secrets_of(u64::from(host), udp))
+            .build(device, Instant::from_millis(0))
+            .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();
     net

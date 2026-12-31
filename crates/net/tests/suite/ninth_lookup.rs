@@ -9,8 +9,13 @@ use std::collections::{BTreeSet, VecDeque};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpSocket};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(1024);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 /// The last octet of the first host looked up.
@@ -168,20 +173,12 @@ struct World {
 fn world(n: u8) -> World {
     let mut port = new_port();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1351, 1),
-        Limits::new()
-            .neighbors(8)
-            .tcp_sockets(1)
-            .tcp_receive_bytes(1024)
-            .tcp_send_bytes(1024)
-            .udp_sockets(44)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1351, 1))
+        .neighbors(8)
+        .tcp_capacity(1)
+        .udp_capacity(44)
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
@@ -189,7 +186,10 @@ fn world(n: u8) -> World {
     }
     port.sent.clear();
     let sockets = (0..n)
-        .map(|k| net.bind_udp(41_000 + u16::from(k)).unwrap())
+        .map(|k| {
+            net.bind_udp(41_000 + u16::from(k), UDP, UdpOptions::new())
+                .unwrap()
+        })
         .collect();
     World {
         port,
@@ -440,7 +440,10 @@ fn a_lookup_put_off_asks_for_a_poll_when_the_refused_segment_is_gone() {
     });
     (FIRST..FIRST + 8).for_each(|h| w.send(h));
     w.run(5000, 5100);
-    let stream = w.net.connect((on_link(FIRST), 80), 42_000).unwrap();
+    let stream = w
+        .net
+        .connect((on_link(FIRST), 80), 42_000, TCP, TcpOptions::new())
+        .unwrap();
     w.port.rx.push_back(echo_request());
     w.port.room = 0;
     w.net.poll(t(7000), &mut w.port);
@@ -457,7 +460,7 @@ fn a_lookup_put_off_asks_for_a_poll_when_the_refused_segment_is_gone() {
 fn a_full_device_takes_no_request_from_a_lookup() {
     for n in [9, 10, 12] {
         let mut w = world(n);
-        let other = w.net.bind_udp(43_000).unwrap();
+        let other = w.net.bind_udp(43_000, UDP, UdpOptions::new()).unwrap();
         w.send_all();
         w.poll(5000);
         let everyone = Endpoint::new(Address::V4([255, 255, 255, 255]), 9);

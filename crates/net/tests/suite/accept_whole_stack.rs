@@ -13,8 +13,13 @@ use fictionet_net::PollResult;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{SendError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(ROOM).send_bytes(ROOM);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 const ROOM: usize = 2048;
 const ROWS: usize = 6;
@@ -176,23 +181,15 @@ fn host(medium: Medium, last: u8) -> Host {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        Limits::new()
-            .tcp_sockets(ROWS)
-            .tcp_receive_bytes(ROOM)
-            .tcp_send_bytes(ROOM)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(&mut link, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .tcp_capacity(ROWS)
+        .udp_capacity(1)
+        .build(&mut link, Instant::from_millis(0))
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(ip(last), 24).unwrap()])
         .unwrap();
-    let listener = (last == 2).then(|| net.listen(80).unwrap());
-    let udp = net.bind_udp(53).unwrap();
+    let listener = (last == 2).then(|| net.listen(80, 1, TCP, TcpOptions::new()).unwrap());
+    let udp = net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     Host {
         link,
         net,
@@ -451,7 +448,10 @@ fn life(medium: Medium, seed: u64, seen: &mut Seen) {
                 match program.below(8) {
                     0 | 1 if who == 0 => {
                         let port = 1024 + ms as u16;
-                        match h.net.connect(Endpoint::new(ip(2), 80), port) {
+                        match h
+                            .net
+                            .connect(Endpoint::new(ip(2), 80), port, TCP, TcpOptions::new())
+                        {
                             Ok(s) => {
                                 h.wires.entry((port, 80)).or_default().dialled = true;
                                 h.streams.push((s, (port, 80)));

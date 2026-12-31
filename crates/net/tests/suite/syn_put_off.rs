@@ -6,15 +6,18 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::udp::{DfMode, UdpOptions};
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
-    Limits, Net,
+    Net,
     phy::{Device, DeviceCapabilities, Medium},
 };
 
 use super::pair::unreachable;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(16).bytes(8192);
 
 /// A link of bare IP that keeps what the host sends.
 #[derive(Default)]
@@ -50,24 +53,16 @@ impl Device for Wire {
 fn a_syn_without_df_goes_at_once_and_again_in_time() {
     let mut wire = Wire::default();
     let mut now = Instant::ZERO;
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(2)
-            .udp_datagrams(16)
-            .udp_queue_bytes(8192),
-    )
-    .build(&mut wire, now)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(2)
+        .build(&mut wire, now)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     // A router reports a narrow path to 10.0.0.2, so IPv4 sends there without DF.
     let peer = Address::V4([10, 0, 0, 2]);
-    let udp = net.bind_udp(8).unwrap();
+    let udp = net.bind_udp(8, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&udp)
         .send_to(&[7; 1000], Endpoint::new(peer, 9000))
         .unwrap();
@@ -77,7 +72,7 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
     net.poll(now, &mut wire);
     // Datagrams without DF to 64 other destinations.
     let udp = net
-        .bind_udp_with(9, UdpOptions::new().df_mode(DfMode::Dont))
+        .bind_udp(9, UDP, UdpOptions::new().df_mode(DfMode::Dont))
         .unwrap();
     for group in 1..=64 {
         let to = Endpoint::new(Address::V4([239, 0, 0, group]), 9000);
@@ -87,7 +82,12 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
     wire.sent.clear();
 
     let client = net
-        .connect(Endpoint::new(peer, 80), LocalPort::Any)
+        .connect(
+            Endpoint::new(peer, 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
     let dialed = now.total_millis();
     let mut times = Vec::new();

@@ -4,13 +4,18 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
+use super::allocator::{FullNet, build_full};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::tcp::{State, TcpOptions};
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata};
+use fictionet_net::{Net, TcpStream, UdpMetadata};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 
 const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -52,7 +57,7 @@ enum Sending {
 }
 
 struct Host {
-    net: OwnedNet,
+    net: FullNet,
     wire: Wire,
 }
 
@@ -114,19 +119,12 @@ impl Host {
             Medium::Ip => HardwareAddress::Ip,
             _ => HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
         };
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(4)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(2)
-                .udp_datagrams(8)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+        let mut net = build_full(
+            Net::builder(hardware, super::secrets_of(1, 1))
+                .tcp_capacity(4)
+                .udp_capacity(2),
+            &mut wire,
+        );
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         if matches!(medium, Medium::Ethernet) {
@@ -186,7 +184,12 @@ impl Host {
     fn open(&mut self, port: u16) -> (TcpStream, u32) {
         let stream = self
             .net
-            .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), port)
+            .connect(
+                Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
+                port,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         self.poll(1);
         let (_, iss, _) = self.segments()[0];
@@ -217,7 +220,7 @@ fn life(
         _ => Medium::Ip,
     };
     let mut host = Host::new(medium);
-    let udp = host.net.bind_udp(5000).unwrap();
+    let udp = host.net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
     // The two connections stand in either order.
     let ((ends, next), (other, _)) = if first {
         let ends = host.open(40_000);
@@ -492,7 +495,10 @@ fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
         let mut host = Host::new(Medium::Ethernet);
         host.wire.room = 0;
         let to = Address::V4([SILENT[0], SILENT[1], SILENT[2], SILENT[3]]);
-        let stream = host.net.connect(Endpoint::new(to, 80), 40_000).unwrap();
+        let stream = host
+            .net
+            .connect(Endpoint::new(to, 80), 40_000, TCP, TcpOptions::new())
+            .unwrap();
         let options = host.net.tcp(&stream).options().unwrap().timeout(timeout);
         host.net.tcp_mut(&stream).set_options(options).unwrap();
         let end = (100..5_000_000).step_by(100).find(|&ms| {
@@ -510,19 +516,15 @@ fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
 #[test]
 fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     let mut wire = Wire::new(Medium::Ethernet);
-    let mut net = Net::builder(
-        HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(1)
-            .udp_datagrams(8)
-            .udp_queue_bytes(8192),
-    )
-    .build(&mut wire, Instant::ZERO)
-    .unwrap();
+    let mut net = build_full(
+        Net::builder(
+            HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
+            super::secrets_of(1, 1),
+        )
+        .tcp_capacity(1)
+        .udp_capacity(1),
+        &mut wire,
+    );
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     net.learn_neighbor(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
@@ -542,8 +544,12 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     host.poll(12);
     // The single TCP place is still held by the removed TIME-WAIT row.
     assert!(matches!(
-        host.net
-            .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 40_001),
+        host.net.connect(
+            Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
+            40_001,
+            TCP,
+            TcpOptions::new()
+        ),
         Err(ConnectError::Full)
     ));
     // Queue an ARP request before two MSL end so the sending poll refuses the
@@ -565,7 +571,12 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     // swept the leaving row and freed its place.
     let reopened = host
         .net
-        .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 40_001)
+        .connect(
+            Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
+            40_001,
+            TCP,
+            TcpOptions::new(),
+        )
         .expect("removed TIME-WAIT socket should have freed its place");
     host.net.close(reopened).unwrap();
 }
@@ -578,7 +589,10 @@ fn first_syn_can_go_after_its_timer_backs_off() {
     let gateway = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
     host.net.set_routes(&[gateway]).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 1, 9]), 80);
-    let stream = host.net.connect(remote, 40_000).unwrap();
+    let stream = host
+        .net
+        .connect(remote, 40_000, TCP, TcpOptions::new())
+        .unwrap();
     host.net.set_routes(&[]).unwrap();
 
     let wake = |host: &mut Host, ms| {
@@ -638,12 +652,12 @@ fn unanswered(first: First, medium: Medium, timeout: Option<Duration>, room: boo
             };
             Some(
                 host.net
-                    .connect_with(Endpoint::new(peer, 80), 40_000, options)
+                    .connect(Endpoint::new(peer, 80), 40_000, TCP, options)
                     .unwrap(),
             )
         }
         First::SynAck => {
-            let _listener = host.net.listen_with(40_000, options).unwrap();
+            let _listener = host.net.listen(40_000, 1, TCP, options).unwrap();
             full(&mut host);
             host.arrives(&segment(40_000, ISS, 0, SYN));
             None
@@ -704,7 +718,10 @@ fn a_syn_that_found_no_room_goes_as_soon_as_there_is_some() {
         let mut host = Host::new(Medium::Ip);
         host.wire.room = 0;
         let to = Endpoint::new(Address::V4(PEER), 80);
-        let stream = host.net.connect(to, 40_000).unwrap();
+        let stream = host
+            .net
+            .connect(to, 40_000, TCP, TcpOptions::new())
+            .unwrap();
         for ms in (1..=full).step_by(100).chain([full]) {
             host.poll(ms);
         }

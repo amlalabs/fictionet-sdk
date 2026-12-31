@@ -7,21 +7,21 @@
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use std::collections::VecDeque;
 
+use super::allocator::build_full;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{CloseError, ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::{State, TcpOptions};
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
+pub(super) const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(BUFFER).send_bytes(BUFFER);
+
 pub(super) const BUFFER: usize = 4096;
-pub(super) const LIMITS: Limits = Limits::new()
-    .tcp_sockets(2)
-    .tcp_receive_bytes(BUFFER)
-    .tcp_send_bytes(BUFFER);
+pub(super) const LIMITS: Limits<'_> = Limits::new().tcp(&[(2, TCP)]);
 
 /// One end of the link.
 #[derive(Default)]
@@ -78,7 +78,7 @@ pub(super) struct World<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemo
 impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, LM, IM> {
     pub(super) fn new(mut net: Net<TM, UM, LM, IM>, port: Port) -> Self {
         let mut peer_port = Port::default();
-        let mut peer = Net::builder(HardwareAddress::Ip, secrets(2), LIMITS)
+        let mut peer = Net::builder(HardwareAddress::Ip, secrets(2))
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
         let address = |last| Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap();
@@ -127,9 +127,12 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
 
     /// A connection the peer accepted: ours, and the peer's.
     fn connected(&mut self) -> (TcpStream, TcpStream) {
-        let mut listener = self.peer.listen(80).unwrap();
+        let mut listener = self.peer.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-        let ours = self.net.connect(to, LocalPort::Any).unwrap();
+        let ours = self
+            .net
+            .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
         self.settle();
         let theirs = self.peer.accept(&mut listener).unwrap().expect("accepted");
         self.peer.close(listener).unwrap();
@@ -138,9 +141,12 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
 
     /// A connection of the peer's to our listener, not yet accepted.
     fn waiting(&mut self) -> (TcpListener, TcpStream) {
-        let listener = self.net.listen(80).unwrap();
+        let listener = self.net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-        let theirs = self.peer.connect(to, LocalPort::Any).unwrap();
+        let theirs = self
+            .peer
+            .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
         self.settle();
         (listener, theirs)
     }
@@ -230,12 +236,12 @@ macro_rules! on_each_memory {
         #[test]
         fn $rule() {
             let mut port = Port::default();
-            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build(&mut port, Instant::ZERO).unwrap();
+            let net = build_full(Net::builder(HardwareAddress::Ip, secrets(1)).tcp_capacity(2), &mut port);
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
             let mut memory = super::memory::octets_for(&LIMITS);
-            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO)
+            let net = Net::builder_in(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO)
             .unwrap();
             rules::$rule(World::new(net, port));
         }
@@ -490,7 +496,10 @@ mod rules {
         mut w: World<TM, UM, LM, IM>,
     ) {
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
-        let ours = w.net.connect(to, LocalPort::Any).unwrap();
+        let ours = w
+            .net
+            .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
         // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
         // entering ESTABLISHED state."
         assert_eq!(
@@ -522,7 +531,10 @@ mod rules {
         w.net.close(ours).unwrap();
 
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
-        let ours = w.net.connect(to, LocalPort::Any).unwrap();
+        let ours = w
+            .net
+            .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
         w.settle();
         assert_eq!(
             w.net.tcp_mut(&ours).shutdown(),
@@ -584,14 +596,20 @@ mod rules {
                 w.net.tcp_mut(&ours).status().unwrap().recv_queue,
                 DATA.len()
             );
-            let spare = w.net.listen(90).unwrap();
-            assert_eq!(w.net.listen(91).err(), Some(ListenError::Full));
+            let spare = w.net.listen(90, 1, TCP, TcpOptions::new()).unwrap();
+            assert_eq!(
+                w.net.listen(91, 1, TCP, TcpOptions::new()).err(),
+                Some(ListenError::Full)
+            );
             if close {
                 w.net.close(ours).unwrap();
             } else {
                 w.net.abort(ours).unwrap();
             }
-            let next = w.net.listen(91).expect("the row is free");
+            let next = w
+                .net
+                .listen(91, 1, TCP, TcpOptions::new())
+                .expect("the row is free");
             w.net.close(next).unwrap();
             w.net.close(spare).unwrap();
         }
@@ -637,7 +655,10 @@ mod rules {
 
         // With nothing unread, the reset alone.
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-        let theirs = w.peer.connect(to, LocalPort::Any).unwrap();
+        let theirs = w
+            .peer
+            .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
         w.settle();
         w.peer.abort(theirs).unwrap();
         w.settle();
@@ -655,13 +676,18 @@ mod rules {
     ) {
         let mut listener = w
             .net
-            .listen_with(
+            .listen(
                 80,
+                1,
+                TCP,
                 TcpOptions::new().keep_alive(Some(Duration::from_millis(1000))),
             )
             .unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-        let theirs = w.peer.connect(to, LocalPort::Any).unwrap();
+        let theirs = w
+            .peer
+            .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
         w.settle();
         w.deliver(&theirs, DATA);
         w.up = false;

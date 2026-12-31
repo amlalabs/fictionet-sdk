@@ -15,12 +15,13 @@ use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpError};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
-use super::memory::net_sized;
+const TCP: TcpBuffers = super::memory::tcp_of(4096);
+const UDP: UdpBuffers = super::memory::udp_of(4, 8192);
 
 pub type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -88,15 +89,11 @@ impl Host {
         };
         // Two TCP connections of 4096-octet buffers; one UDP socket of
         // queues of 4 datagrams and 8192 octets.
-        let mut net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, id as u8),
-            net_sized(2, 4096, 1, 4, 8192),
-        )
-        .build(&mut wire, Instant::from_millis(0))
-        .unwrap();
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, id as u8))
+            .build(&mut wire, Instant::from_millis(0))
+            .unwrap();
         net.set_ip_addrs(&[address]).unwrap();
-        let socket = net.bind_udp(PORT).unwrap();
+        let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
         let mut host = Self {
             net,
             wire,
@@ -145,7 +142,7 @@ impl Host {
     /// A TCP socket with immediate ACKs listening on `port`.
     fn listen(&mut self, port: u16) -> fictionet_net::TcpListener {
         self.net
-            .listen_with(port, TcpOptions::new().ack_delay(None))
+            .listen(port, 1, TCP, TcpOptions::new().ack_delay(None))
             .unwrap()
     }
 
@@ -166,7 +163,7 @@ impl Host {
     /// `port`.
     fn connect(&mut self, remote: Endpoint, port: u16) -> TcpStream {
         self.net
-            .connect_with(remote, port, TcpOptions::new().ack_delay(None))
+            .connect(remote, port, TCP, TcpOptions::new().ack_delay(None))
             .unwrap()
     }
 

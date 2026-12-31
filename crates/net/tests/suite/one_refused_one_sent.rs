@@ -10,10 +10,13 @@ use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(16384).send_bytes(16384);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(8192);
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -119,14 +122,9 @@ fn host(v6: bool, last: u8, link: &mut Link) -> OwnedNet {
     let mut net = Net::builder(
         HardwareAddress::Ip,
         super::secrets_of(u64::from(last), last),
-        Limits::new()
-            .tcp_sockets(3)
-            .tcp_receive_bytes(16384)
-            .tcp_send_bytes(16384)
-            .udp_sockets(3)
-            .udp_datagrams(4)
-            .udp_queue_bytes(8192),
     )
+    .tcp_capacity(3)
+    .udp_capacity(3)
     .build(link, Instant::ZERO)
     .unwrap();
     let prefix = if v6 { 64 } else { 24 };
@@ -154,9 +152,14 @@ const FAR_PORT: u16 = 81;
 
 fn queue(net: &mut OwnedNet, tcp: bool, to: Endpoint) -> Queued {
     if tcp {
-        return Queued::Tcp(net.connect(to, LocalPort::Any).unwrap());
+        return Queued::Tcp(
+            net.connect(to, LocalPort::Any, TCP, TcpOptions::new())
+                .unwrap(),
+        );
     }
-    let socket = net.bind_udp(to.port + 1000).unwrap();
+    let socket = net
+        .bind_udp(to.port + 1000, UDP, UdpOptions::new())
+        .unwrap();
     net.udp_mut(&socket).send_to(b"unit", to).unwrap();
     Queued::Udp(socket)
 }
@@ -313,13 +316,15 @@ fn a_segment_too_long_for_its_path_is_cut_and_the_other_unit_goes() {
             (host(v6, last, &mut link), link)
         });
         let mut now = 0;
-        let mut listener = b.0.listen(NEAR_PORT).unwrap();
+        let mut listener = b.0.listen(NEAR_PORT, 1, TCP, TcpOptions::new()).unwrap();
         let peer = Endpoint::new(on_link(v6, 2), NEAR_PORT);
-        let stream = a.0.connect(peer, LocalPort::Any).unwrap();
+        let stream =
+            a.0.connect(peer, LocalPort::Any, TCP, TcpOptions::new())
+                .unwrap();
         exchange(&mut a, &mut b, &mut now);
         let server = b.0.accept(&mut listener).unwrap().expect("the connection");
 
-        let probe = a.0.bind_udp(2000).unwrap();
+        let probe = a.0.bind_udp(2000, UDP, UdpOptions::new()).unwrap();
         let to = Endpoint::new(on_link(v6, 2), 2001);
         a.0.udp_mut(&probe).send_to(&[7; 1400], to).unwrap();
         a.0.poll(Instant::from_millis(now), &mut a.1);

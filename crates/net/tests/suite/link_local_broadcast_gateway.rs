@@ -13,8 +13,13 @@ use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpSocket};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const HOST_STATION: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const ROUTER_STATION: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -73,23 +78,15 @@ impl Host {
     fn new(routes: &[Route]) -> Self {
         let mut wire = Wire::new(Medium::Ethernet);
         let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST_STATION));
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(2)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(1)
-                .udp_datagrams(4)
-                .udp_queue_bytes(2048),
-        )
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .tcp_capacity(2)
+            .udp_capacity(1)
+            .build(&mut wire, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[cidr(HOST, 8)]).unwrap();
         net.set_routes(routes).unwrap();
         net.learn_neighbor(Ipv4Address::from(ROUTER), EthernetAddress(ROUTER_STATION));
-        let socket = net.bind_udp(1000).unwrap();
+        let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
         Self {
             net,
             wire,
@@ -126,7 +123,7 @@ impl Host {
     fn reaches_nobody(&mut self, by: [u8; 4]) {
         assert_eq!(self.datagram(), [[0; 0]; 0], "a datagram by {by:?}");
         let to = Endpoint::new(Ipv4Address::from(FAR).into(), 80);
-        let _stream = self.net.connect(to, LocalPort::Any);
+        let _stream = self.net.connect(to, LocalPort::Any, TCP, TcpOptions::new());
         assert_eq!(self.poll(), [[0; 0]; 0], "a SYN by {by:?}");
         self.wire.rx.push(icmp(FAR, [8, 0], &[0, 1, 0, 1]));
         assert_eq!(self.poll(), [[0; 0]; 0], "an Echo Reply by {by:?}");

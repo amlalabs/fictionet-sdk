@@ -8,10 +8,13 @@ use std::process::Command;
 use fictionet_core::Cidr;
 use fictionet_net::error::BindError;
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 use super::allocator::{Ledger, builder};
+
+const UDP: UdpBuffers = UdpBuffers::new();
 
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
 
@@ -31,12 +34,17 @@ fn sockets_past_the_first_room_open_and_carry_data() {
     let mut device = Loopback::new(Medium::Ip);
     let mut net = network(&ledger, &mut device);
     // A datagram waits in the first socket while the table moves.
-    let first = net.bind_udp(7000).expect("a socket");
+    let first = net
+        .bind_udp(7000, UDP, UdpOptions::new())
+        .expect("a socket");
     net.udp_mut(&first)
         .send_to(b"early", (ADDRESS, 7019))
         .expect("room to send");
     let rest: Vec<_> = (7001..7020)
-        .map(|port| net.bind_udp(port).expect("a socket"))
+        .map(|port| {
+            net.bind_udp(port, UDP, UdpOptions::new())
+                .expect("a socket")
+        })
         .collect();
     for _ in 0..4 {
         net.poll(Instant::ZERO, &mut device);
@@ -61,15 +69,25 @@ fn a_refused_request_leaves_the_sockets_as_they_were() {
         let ledger = Ledger::new(usize::MAX);
         let mut device = Loopback::new(Medium::Ip);
         let mut net = network(&ledger, &mut device);
-        let one = net.bind_udp(7000).expect("a socket");
-        let _two = net.bind_udp(7001).expect("a socket");
+        let one = net
+            .bind_udp(7000, UDP, UdpOptions::new())
+            .expect("a socket");
+        let _two = net
+            .bind_udp(7001, UDP, UdpOptions::new())
+            .expect("a socket");
         ledger.grant(granted);
-        assert_eq!(net.bind_udp(7002).err(), Some(BindError::Full), "{granted}");
+        assert_eq!(
+            net.bind_udp(7002, UDP, UdpOptions::new()).err(),
+            Some(BindError::Full),
+            "{granted}"
+        );
         net.udp_mut(&one)
             .send_to(b"still", (ADDRESS, 7001))
             .expect("the open sockets work");
         ledger.grant(usize::MAX);
-        let _three = net.bind_udp(7002).expect("a later request is granted");
+        let _three = net
+            .bind_udp(7002, UDP, UdpOptions::new())
+            .expect("a later request is granted");
         drop(net);
         assert_eq!(ledger.live(), 0);
     }
@@ -83,10 +101,17 @@ fn a_table_that_can_not_double_grows_by_one() {
         let ledger = Ledger::new(usize::MAX);
         let mut device = Loopback::new(Medium::Ip);
         let mut net = network(&ledger, &mut device);
-        let _one = net.bind_udp(7000).expect("a socket");
-        let _two = net.bind_udp(7001).expect("a socket");
+        let _one = net
+            .bind_udp(7000, UDP, UdpOptions::new())
+            .expect("a socket");
+        let _two = net
+            .bind_udp(7001, UDP, UdpOptions::new())
+            .expect("a socket");
         ledger.refuse_one_after(granted);
-        assert!(net.bind_udp(7002).is_ok(), "{granted}");
+        assert!(
+            net.bind_udp(7002, UDP, UdpOptions::new()).is_ok(),
+            "{granted}"
+        );
     }
 }
 
@@ -96,10 +121,14 @@ fn a_copy_and_its_original_grow_apart() {
     let mut device = Loopback::new(Medium::Ip);
     let mut net = network(&ledger, &mut device);
     // Three sockets in a table that grew to four places.
-    let first = net.bind_udp(7000).expect("a socket");
+    let first = net
+        .bind_udp(7000, UDP, UdpOptions::new())
+        .expect("a socket");
     let mut last = first.clone();
     for port in 7001..7003 {
-        last = net.bind_udp(port).expect("a socket");
+        last = net
+            .bind_udp(port, UDP, UdpOptions::new())
+            .expect("a socket");
     }
     let before = ledger.live();
     let mut copy = net.clone();
@@ -107,16 +136,24 @@ fn a_copy_and_its_original_grow_apart() {
 
     // The copy has the fourth place too: a socket takes its four queues only.
     ledger.grant(4);
-    let own = copy.bind_udp(7003).expect("the place was copied");
+    let own = copy
+        .bind_udp(7003, UDP, UdpOptions::new())
+        .expect("the place was copied");
     ledger.grant(usize::MAX);
     // The original does not see that port. Both go on past their places.
     for port in 7003..7010 {
-        let _more = net.bind_udp(port).expect("a socket of the original");
+        let _more = net
+            .bind_udp(port, UDP, UdpOptions::new())
+            .expect("a socket of the original");
     }
     for port in 7010..7020 {
-        let _more = copy.bind_udp(port).expect("a socket of the copy");
+        let _more = copy
+            .bind_udp(port, UDP, UdpOptions::new())
+            .expect("a socket of the copy");
     }
-    let _same = net.bind_udp(7010).expect("only the copy has this port");
+    let _same = net
+        .bind_udp(7010, UDP, UdpOptions::new())
+        .expect("only the copy has this port");
 
     // Octets sent in the original arrive there, and not in the copy.
     net.udp_mut(&first)
@@ -174,11 +211,24 @@ fn a_port_in_use_leaves_the_new_place_free() {
     let ledger = Ledger::new(usize::MAX);
     let mut device = Loopback::new(Medium::Ip);
     let mut net = network(&ledger, &mut device);
-    let _one = net.bind_udp(7000).expect("a socket");
-    let _two = net.bind_udp(7001).expect("a socket");
+    let _one = net
+        .bind_udp(7000, UDP, UdpOptions::new())
+        .expect("a socket");
+    let _two = net
+        .bind_udp(7001, UDP, UdpOptions::new())
+        .expect("a socket");
     // The table grows for this socket before its port is refused.
-    assert_eq!(net.bind_udp(7000).err(), Some(BindError::InUse));
-    ledger.grant(0);
-    let _three = net.bind_udp(7002).expect("the place is there");
-    assert_eq!(net.bind_udp(7003).err(), Some(BindError::Full));
+    assert_eq!(
+        net.bind_udp(7000, UDP, UdpOptions::new()).err(),
+        Some(BindError::InUse)
+    );
+    // The buffers of one socket are all that is asked for now.
+    ledger.grant(4);
+    let _three = net
+        .bind_udp(7002, UDP, UdpOptions::new())
+        .expect("the place is there");
+    assert_eq!(
+        net.bind_udp(7003, UDP, UdpOptions::new()).err(),
+        Some(BindError::Full)
+    );
 }

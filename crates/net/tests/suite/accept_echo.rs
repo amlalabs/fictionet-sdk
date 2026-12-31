@@ -7,25 +7,17 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 const OURS: [[u8; 4]; 2] = [[10, 0, 0, 1], [172, 16, 5, 9]];
 
 fn network() -> (OwnedNet, Wire) {
     let mut device = Wire::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(2)
-            .udp_datagrams(8)
-            .udp_queue_bytes(8192),
-    )
-    .build(&mut device, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(4)
+        .udp_capacity(2)
+        .build(&mut device, Instant::ZERO)
+        .unwrap();
     let held = OURS.map(|[a, b, c, d]| Cidr::new(Address::V4([a, b, c, d]), 24).unwrap());
     net.set_ip_addrs(&held).unwrap();
     (net, device)

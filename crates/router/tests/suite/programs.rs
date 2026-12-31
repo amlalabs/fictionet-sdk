@@ -7,9 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use fictionet_core::Endpoint;
+use fictionet_net::Net;
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Duration;
-use fictionet_net::{Limits, Net};
 use fictionet_router_examples::gateway::gateway;
 use fictionet_router_examples::guests::guests;
 use fictionet_router_examples::limit::limit;
@@ -22,6 +24,9 @@ use fictionet_router_examples::two_rules::two_rules;
 
 use super::host::secrets;
 use super::*;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const LAN: usize = 0;
 const GUESTS: usize = 1;
@@ -290,22 +295,18 @@ fn machines_start_and_stop() {
 /// What a machine behind `port` of `run` hears from the server at `to`.
 fn hears(run: &mut Run, port: usize, own: [u8; 4], to: [u8; 4]) -> Vec<u8> {
     let mut cable = Wire::new(Medium::Ip, 1500);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        secrets(2),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096),
-    )
-    .build(&mut cable, run.now)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(2))
+        .tcp_capacity(1)
+        .build(&mut cable, run.now)
+        .unwrap();
     net.set_ip_addrs(&[cidr(v4(own), 24)]).unwrap();
     let mut gateway = own;
     gateway[3] = 1;
     net.set_routes(&[Route::new_ipv4_gateway(gateway.into())])
         .unwrap();
-    let stream = net.connect((v4(to), 80), LocalPort::Any).unwrap();
+    let stream = net
+        .connect((v4(to), 80), LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
     let mut heard = [0; 9];
     for _ in 0..1000 {
         net.poll(run.now, &mut cable);
@@ -485,18 +486,12 @@ fn the_routers_own_socket_and_a_machine_inside_share_a_port() {
     let outside = [10, 0, 1, 1];
     let rule = Translate::<256>::new(1, v4(outside));
     let mut r = rig_with(&[IP, IP], vec![], rule);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        secrets(1),
-        Limits::new()
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut r.router, at_ms(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(1))
+        .udp_capacity(1)
+        .build(&mut r.router, at_ms(0))
+        .unwrap();
     r.router.attach(&mut net).unwrap();
-    let own = net.bind_udp(PORT).unwrap();
+    let own = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     let server = (B, 53);
 
     // Four machines inside take the first places, and one has the same port.

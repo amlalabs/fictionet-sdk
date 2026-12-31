@@ -23,12 +23,12 @@ use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::{self, TcpOptions, TcpStatus};
+use fictionet_net::socket::tcp::{self, TcpBuffers, TcpOptions, TcpStatus};
 use fictionet_net::socket::{LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
-use super::memory::net_tcp_only;
+const TCP: TcpBuffers = super::memory::tcp_of(4096);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -65,7 +65,7 @@ impl Device for Pipe {
 /// UDP ports drawn from `[last; 32]`.
 fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
     let secrets = super::secrets_of(0x5eed + u64::from(last), last);
-    let mut builder = Net::builder(HardwareAddress::Ip, secrets, net_tcp_only(3, 4096));
+    let mut builder = Net::builder(HardwareAddress::Ip, secrets);
     if let Some(key) = cookie_key {
         builder = builder.syn_cookies(key);
     }
@@ -189,14 +189,14 @@ impl World {
     fn client(&mut self, port: impl Into<LocalEndpoint>) -> TcpStream {
         let remote = Endpoint::new(SERVER, 80);
         self.a
-            .connect_with(remote, port, TcpOptions::new().ack_delay(None))
+            .connect(remote, port, TCP, TcpOptions::new().ack_delay(None))
             .unwrap()
     }
 
     /// smoltcp's `add` then `listen`: the server listening on `port`.
     fn listener(&mut self, port: u16) -> TcpListener {
         self.b
-            .listen_with(port, TcpOptions::new().ack_delay(None))
+            .listen(port, 1, TCP, TcpOptions::new().ack_delay(None))
             .unwrap()
     }
 
@@ -545,19 +545,23 @@ fn a_dial_draws_past_a_port_with_a_cookie_to_that_socket() {
     let peer = Endpoint::new(Address::V4([10, 0, 0, 1]), 10002);
     // The first port this server draws.
     let mut w = World::with_server_cookie_key(key());
-    let dialed = w.b.connect(peer, LocalPort::Any).unwrap();
+    let dialed =
+        w.b.connect(peer, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
     let port = w.sb_(&dialed).local.unwrap().port;
 
     let mut w = World::with_server_cookie_key(key());
     let _listener = w.listener(port);
     let server = Endpoint::new(SERVER, port);
-    let _taken = w.a.connect(server, 10001).unwrap();
+    let _taken = w.a.connect(server, 10001, TCP, TcpOptions::new()).unwrap();
     w.settle();
-    let _answered = w.a.connect(server, 10002).unwrap();
+    let _answered = w.a.connect(server, 10002, TCP, TcpOptions::new()).unwrap();
     let now = Instant::from_millis(w.now);
     w.a.poll(now, &mut w.da);
     w.b.poll_ingress_single(now, &mut w.db);
-    let dialed = w.b.connect(peer, LocalPort::Any).unwrap();
+    let dialed =
+        w.b.connect(peer, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
     assert_ne!(w.sb_(&dialed).local.unwrap().port, port);
 }
 

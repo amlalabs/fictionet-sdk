@@ -7,11 +7,12 @@ use fictionet_net::Route;
 use fictionet_net::UdpMetadata;
 use fictionet_net::UdpSocket;
 use fictionet_net::memory::{IpMemory, LinkMemory};
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
-    Host, ICMP, OWN, PEER, R1, R2, Sent, UDP, V4, both_on_each_link, cidr, datagram, default_route,
-    echo, far, frame, near, octets,
+    Host, ICMP, OWN, PEER, R1, R2, Sent, UDP, UDP_SIZES, V4, both_on_each_link, cidr, datagram,
+    default_route, echo, far, frame, near, octets,
 };
 
 /// An address of the network the host takes in.
@@ -34,7 +35,7 @@ fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     h.addresses(&[cidr(V4, OWN)]);
     h.routes(routes);
     h.run(20);
-    h.net.bind_udp(4000).unwrap()
+    h.net.bind_udp(4000, UDP_SIZES, UdpOptions::new()).unwrap()
 }
 
 /// The host's station that a packet went to; bare IP has none.
@@ -237,7 +238,7 @@ fn a_later_change_reaches_the_sockets<
     h.addresses(&[cidr(V4, OWN)]);
     h.routes(&[ours(SITE, 24)]);
     h.run(20);
-    let u = h.net.bind_udp(4000).unwrap();
+    let u = h.net.bind_udp(4000, UDP_SIZES, UdpOptions::new()).unwrap();
     let peer = near(V4, PEER);
     assert!(send(&mut h, &u, near(V4, OWN), peer).is_some());
     let mut seen = vec![send(&mut h, &u, SITE, peer).is_some()];
@@ -271,7 +272,7 @@ fn the_last_of_four_addresses_changes<
     let (old, new, peer) = (v4(0, 100), v4(3, 228), v4(0, PEER));
     h.addresses(&table(old));
     h.run(20);
-    let u = h.net.bind_udp(4000).unwrap();
+    let u = h.net.bind_udp(4000, UDP_SIZES, UdpOptions::new()).unwrap();
     let mut seen = Vec::new();
     // Whatever count of address changes the host is at, the next one reaches UDP.
     for _ in 0..8 {

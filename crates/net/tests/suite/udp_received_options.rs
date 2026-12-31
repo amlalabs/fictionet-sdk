@@ -6,10 +6,13 @@ use fictionet_core::Cidr;
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpRecvError;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 use super::accept_wire::{Wire, sum};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 const PORT: u16 = 4000;
 const HOST4: [u8; 4] = [10, 0, 0, 1];
@@ -66,16 +69,10 @@ fn packet6(data: &[u8]) -> Vec<u8> {
 
 fn host() -> (Wire, OwnedNet) {
     let mut wire = Wire::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(&mut wire, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .udp_capacity(1)
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Ipv4Address::from(HOST4).into(), 24).unwrap(),
         Cidr::new(Ipv6Address::from(HOST6).into(), 64).unwrap(),
@@ -88,7 +85,7 @@ fn host() -> (Wire, OwnedNet) {
 #[test]
 fn the_options_of_the_oldest_datagram_reach_the_program() {
     let (mut wire, mut net) = host();
-    let socket = net.bind_udp(PORT).unwrap();
+    let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     assert_eq!(
         net.udp(&socket).peek_options(),
         Err(UdpRecvError::WouldBlock)
@@ -122,7 +119,7 @@ fn the_options_of_the_oldest_datagram_reach_the_program() {
 #[test]
 fn an_ipv6_datagram_with_an_extension_header_has_no_options() {
     let (mut wire, mut net) = host();
-    let socket = net.bind_udp(PORT).unwrap();
+    let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     wire.rx.push(packet6(b"six"));
     net.poll(Instant::ZERO, &mut wire);
     assert_eq!(net.udp(&socket).peek().unwrap().0, b"six");

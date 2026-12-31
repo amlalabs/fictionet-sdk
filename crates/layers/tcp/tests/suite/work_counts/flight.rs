@@ -13,7 +13,7 @@ use crate::Run;
 use crate::common::Opens;
 use crate::flight::{Flight, SMALLEST_MSS};
 use crate::{ACK, Arenas, Config, Conn, Ends, FIN, Memory, NO_RESET, Owed, RESETS, SYN, Syns};
-use crate::{State, Tcp, layout, wire};
+use crate::{State, Tcp, wire};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// The run-table and the buffer callbacks counted so far.
@@ -245,30 +245,25 @@ fn established(runs: usize, tally: &Tally) -> Tcp<Counting> {
     let bytes = 1 << 16;
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs,
-        early_runs: runs,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
                 CountBytes {
-                    bytes: vec![0; need.receive_bytes],
+                    bytes: vec![0; bytes],
                     counts: Some(tally.clone()),
                 },
                 CountBytes {
-                    bytes: vec![0; need.send_bytes],
+                    bytes: vec![0; bytes],
                     counts: None,
                 },
                 CountRuns {
-                    runs: vec![Run::EMPTY; need.early],
+                    runs: vec![Run::EMPTY; runs],
                     counts: Some(tally.clone()),
                 },
                 CountRuns {
-                    runs: vec![Run::EMPTY; need.runs],
+                    runs: vec![Run::EMPTY; runs],
                     counts: None,
                 },
             )
@@ -278,7 +273,7 @@ fn established(runs: usize, tally: &Tally) -> Tcp<Counting> {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         [3u8; 32],
     )

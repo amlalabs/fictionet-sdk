@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use super::allocator::{FullNet, build_full};
 use fictionet_codec::parse::Span;
 use fictionet_core::{Address, Cidr};
 use fictionet_core::{Time, byte_stream::octets::Octets};
@@ -20,11 +21,10 @@ use fictionet_interface_byte_stream::{Event as ByteEvent, Segment};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, TcpStream};
 
-use super::memory::net_tcp_only;
 use fictionet_proto_http1::{
     http1 as proto,
     http1::{BodyKind, Field, Limits, Version},
@@ -64,26 +64,25 @@ impl Device for Pipe {
     }
 }
 
-fn make_net(device: &mut Pipe, last: u8, connections: usize, buffer: usize) -> OwnedNet {
+fn make_net(device: &mut Pipe, last: u8, connections: usize) -> FullNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        net_tcp_only(connections, buffer),
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = build_full(
+        Net::builder(hardware, super::secrets_of(u64::from(last), last)).tcp_capacity(connections),
+        device,
+    );
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
 
 struct NetPair {
-    client: OwnedNet,
-    server: OwnedNet,
+    client: FullNet,
+    server: FullNet,
     client_dev: Pipe,
     server_dev: Pipe,
     now_ms: i64,
+    /// The buffers of its connections.
+    tcp: TcpBuffers,
 }
 
 impl NetPair {
@@ -104,14 +103,15 @@ impl NetPair {
             tx: b_to_a,
             sent,
         };
-        let client = make_net(&mut client_dev, 1, 2, buffer);
-        let server = make_net(&mut server_dev, 2, 1, buffer);
+        let client = make_net(&mut client_dev, 1, 2);
+        let server = make_net(&mut server_dev, 2, 1);
         Self {
             client,
             server,
             client_dev,
             server_dev,
             now_ms: 0,
+            tcp: super::memory::tcp_of(buffer),
         }
     }
 
@@ -467,10 +467,18 @@ fn ok_response(body: &[u8], chunk_size: usize, close: bool) -> Vec<Cmd> {
 /// server's port 80: the client's stream and the server's, both
 /// ESTABLISHED. The server's listener takes this one connection only.
 fn connect_pair(net: &mut NetPair, client_port: u16) -> (TcpStream, TcpStream) {
-    let mut listener = net.server.listen(80).expect("server listen");
+    let mut listener = net
+        .server
+        .listen(80, 1, net.tcp, TcpOptions::new())
+        .expect("server listen");
     let client = net
         .client
-        .connect((Address::V4([10, 0, 0, 2]), 80), client_port)
+        .connect(
+            (Address::V4([10, 0, 0, 2]), 80),
+            client_port,
+            net.tcp,
+            TcpOptions::new(),
+        )
         .expect("client connect");
     let mut server = None;
     for _ in 0..64 {
@@ -740,7 +748,10 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
 fn byte_stream_abort_survives_immediate_close_and_releases_the_slot() {
     let mut net = NetPair::new(2048);
     let (client, server) = connect_pair(&mut net, 40021);
-    assert!(matches!(net.server.listen(81), Err(ListenError::Full)));
+    assert!(matches!(
+        net.server.listen(81, 1, net.tcp, TcpOptions::new()),
+        Err(ListenError::Full)
+    ));
 
     let mut transport = Stream::builder(Segment {
         bytes: 1024,
@@ -758,7 +769,10 @@ fn byte_stream_abort_survives_immediate_close_and_releases_the_slot() {
     net.server.close(server).unwrap();
 
     // The listener takes the only server row, before any poll sends the reset.
-    let replacement = net.server.listen(81).expect("the closed row is free");
+    let replacement = net
+        .server
+        .listen(81, 1, net.tcp, TcpOptions::new())
+        .expect("the closed row is free");
     net.poll_network(); // The server sends the reset.
     net.poll_network(); // The client reads it.
     assert_eq!(

@@ -7,10 +7,13 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Device;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 /// How many hosts can be looked up at once. Were it more, the control that
 /// nothing is sent for the error's host would fail.
@@ -30,17 +33,11 @@ pub fn on_link(v6: bool, host: u8) -> Address {
 /// The host `host` on `port` at 0 ms.
 fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, host]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(host), host),
-        Limits::new()
-            .neighbors(8)
-            .udp_sockets(1 + usize::from(PLACES))
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(host), host))
+        .neighbors(8)
+        .udp_capacity(1 + usize::from(PLACES))
+        .build(port, Instant::ZERO)
+        .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, host), prefix).unwrap()])
         .unwrap();
@@ -68,7 +65,7 @@ fn holds(frame: &[u8], payload: &[u8]) -> bool {
 fn to_closed_port(v6: bool) -> Vec<u8> {
     let ((mut port1, mut wire1), (mut port2, mut wire2)) = (FixedPipe::pair(), FixedPipe::pair());
     let (mut one, mut two) = (host_on(v6, 1, &mut port1), host_on(v6, 2, &mut port2));
-    let socket = two.bind_udp(9).unwrap();
+    let socket = two.bind_udp(9, UDP, UdpOptions::new()).unwrap();
     for ms in (0..10_000).step_by(10) {
         let now = Instant::from_millis(ms);
         if ms == 5000 {
@@ -94,7 +91,7 @@ fn to_closed_port(v6: bool) -> Vec<u8> {
 fn rests(v6: bool) {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host_on(v6, 1, &mut port);
-    let socket = net.bind_udp(40_000).unwrap();
+    let socket = net.bind_udp(40_000, UDP, UdpOptions::new()).unwrap();
     // An IPv6 address is the host's once its uniqueness test has ended.
     for ms in (0..5000).step_by(10) {
         net.poll(Instant::from_millis(ms), &mut port);
@@ -104,7 +101,9 @@ fn rests(v6: bool) {
     // Sends to as many silent hosts as there are neighbour places.
     let now = Instant::from_millis(5000);
     for host in 0..PLACES {
-        let socket = net.bind_udp(41_000 + u16::from(host)).unwrap();
+        let socket = net
+            .bind_udp(41_000 + u16::from(host), UDP, UdpOptions::new())
+            .unwrap();
         let silent = Endpoint::new(on_link(v6, 100 + host), 9000);
         net.udp_mut(&socket).send_to(b"anyone", silent).unwrap();
     }

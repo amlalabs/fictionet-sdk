@@ -9,10 +9,14 @@ use std::collections::VecDeque;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, Route};
+use fictionet_net::{Net, Route};
 
 use super::own_address::{HOST_MAC, Link, OWN4, frame_v4, own, udp_packet_v4};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(128).bytes(8192);
+const UDP_4_4096: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// An IP link that takes no packet and brings the one it is given.
 struct FullLink(Option<Vec<u8>>);
@@ -49,19 +53,11 @@ fn an_owed_error_goes_to_the_host_once_it_holds_the_destination() {
         0x13, 0x88, 0x27, 0x0f, 0, 8, 0, 0,
     ];
     let mut link = FullLink(None);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(2)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(&mut link, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(2)
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[held]).unwrap();
     net.set_routes(&[Route {
         cidr: Cidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
@@ -70,7 +66,7 @@ fn an_owed_error_goes_to_the_host_once_it_holds_the_destination() {
         expires_at: None,
     }])
     .unwrap();
-    let socket = net.bind_udp(5000).unwrap();
+    let socket = net.bind_udp(5000, UDP_4_4096, UdpOptions::new()).unwrap();
     net.poll(Instant::from_millis(1), &mut link);
     link.0 = Some(datagram);
     net.poll(Instant::from_millis(2), &mut link);
@@ -101,11 +97,8 @@ fn an_error_for_the_host_behind_one_that_waits_is_due_until_it_is_delivered() {
         let mut net = Net::builder(
             HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
             super::secrets_of(1, 1),
-            Limits::new()
-                .udp_sockets(3)
-                .udp_datagrams(128)
-                .udp_queue_bytes(8192),
         )
+        .udp_capacity(3)
         .build(&mut link, Instant::ZERO)
         .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
@@ -124,9 +117,9 @@ fn an_error_for_the_host_behind_one_that_waits_is_due_until_it_is_delivered() {
         ])
         .unwrap();
         net.set_any_ip(true);
-        let hears = net.bind_udp(5000).unwrap();
-        let sender = net.bind_udp(4000).unwrap();
-        let receiver = net.bind_udp(4001).unwrap();
+        let hears = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let sender = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
+        let receiver = net.bind_udp(4001, UDP, UdpOptions::new()).unwrap();
         let to_no_socket = |source| {
             let packet = udp_packet_v4(source, OWN4, 5000, 9999);
             frame_v4(Medium::Ethernet, packet)

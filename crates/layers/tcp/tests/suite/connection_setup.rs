@@ -270,10 +270,6 @@ fn cookie_confirmation_opens_previously_unadvertised_room() {
     let mut host = made(2, 2048, 9);
     let config = fictionet_layer_tcp::Config {
         connections: 0,
-        receive_bytes: 2048,
-        send_bytes: 2048,
-        runs: 0,
-        early_runs: 0,
         resets: RESETS,
     };
     let arenas = fictionet_layer_tcp::Arenas {
@@ -317,10 +313,6 @@ fn cookie_then_listen() -> (Host, u32) {
     let mut host = made(2, 2048, 9);
     let config = fictionet_layer_tcp::Config {
         connections: 0,
-        receive_bytes: 2048,
-        send_bytes: 2048,
-        runs: 0,
-        early_runs: 0,
         resets: RESETS,
     };
     let arenas = fictionet_layer_tcp::Arenas {

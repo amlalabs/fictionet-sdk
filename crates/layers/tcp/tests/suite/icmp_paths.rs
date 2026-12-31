@@ -15,7 +15,7 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Effect, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -37,31 +37,26 @@ fn made(bytes: usize, seed: u32) -> Host {
 fn made_with_flight(bytes: usize, seed: u32, flight_runs: usize) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed_with_flight(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; bytes],
+                vec![0; bytes],
+                vec![Run::EMPTY; runs_for(bytes)],
+                vec![Run::EMPTY; runs_for(bytes)],
                 vec![Run::EMPTY; flight_runs],
             )
         })
         .collect();
     let arenas = Arenas {
         rows,
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, key).expect("the arenas fit")
 }
 
 const A4: u32 = 0x0a00_0001;

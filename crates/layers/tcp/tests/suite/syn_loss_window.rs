@@ -8,7 +8,7 @@
 
 use crate::common::Opens;
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
@@ -29,30 +29,25 @@ const BYTES: usize = 65_536;
 fn made(seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: BYTES,
-        send_bytes: BYTES,
-        runs: runs_for(BYTES),
-        early_runs: runs_for(BYTES),
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; BYTES],
+                vec![0; BYTES],
+                vec![Run::EMPTY; runs_for(BYTES)],
+                vec![Run::EMPTY; runs_for(BYTES)],
             )
         })
         .collect();
     let arenas = Arenas {
         rows,
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, key).expect("the arenas fit")
 }
 
 const A: u32 = 0x0a00_0001;

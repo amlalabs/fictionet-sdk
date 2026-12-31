@@ -161,10 +161,6 @@ fn tcp(key_byte: u8) -> Tcp<Streams> {
     );
     let config = TcpConfig {
         connections: 1,
-        receive_bytes: TCP_BUF,
-        send_bytes: TCP_BUF,
-        runs: runs_for(TCP_BUF),
-        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let mut key = [0u8; 32];
@@ -194,11 +190,7 @@ fn udp(address: [u8; 4], port: u16, size_max: usize) -> Udp<Datagrams> {
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
     };
-    let config = UdpConfig {
-        sockets: 1,
-        entries: UDP_META,
-        payload_bytes: UDP_BYTES,
-    };
+    let config = UdpConfig { sockets: 1 };
     let host = UdpHostConfig {
         source4: u32::from_be_bytes(address),
         size4_max: size_max,

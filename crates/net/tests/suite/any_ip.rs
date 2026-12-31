@@ -13,12 +13,14 @@ use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
-use super::memory::net_sized;
+const TCP: TcpBuffers = super::memory::tcp_of(4096);
+const UDP: UdpBuffers = super::memory::udp_of(4, 2048);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -67,13 +69,9 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     };
     // TCP buffers of 4096 octets; UDP queues of 4 datagrams of 2048
     // octets; one row of each.
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        net_sized(1, 4096, 1, 4, 2048),
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .build(device, Instant::from_millis(0))
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -134,17 +132,18 @@ fn serve_as_site(medium: Medium) {
         .unwrap();
 
     let mut listener = server
-        .listen_with(80, TcpOptions::new().ack_delay(None))
+        .listen(80, 1, TCP, TcpOptions::new().ack_delay(None))
         .unwrap();
     let client = guest
-        .connect_with(
+        .connect(
             Endpoint::new(SITE, 80),
             10000,
+            TCP,
             TcpOptions::new().ack_delay(None),
         )
         .unwrap();
-    let resolver = server.bind_udp(53).unwrap();
-    let asker = guest.bind_udp(5000).unwrap();
+    let resolver = server.bind_udp(53, UDP, UdpOptions::new()).unwrap();
+    let asker = guest.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
 
     let mut now = 0;
     for _ in 0..4 {
@@ -231,8 +230,8 @@ fn serve_as_ipv6_site(medium: Medium) {
     let now = Instant::from_millis(if medium == Medium::Ethernet { 1000 } else { 0 });
     settle(now, &mut peers);
 
-    let mut listener = server.listen(80).unwrap();
-    let client = guest.connect(site, 10000).unwrap();
+    let mut listener = server.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+    let client = guest.connect(site, 10000, TCP, TcpOptions::new()).unwrap();
     settle(now, &mut [(&mut guest, &mut dg), (&mut server, &mut ds)]);
     let accepted = server.accept(&mut listener).unwrap().expect("a connection");
     let status = server.tcp(&accepted).status().unwrap();
@@ -277,8 +276,10 @@ fn any_ip_on_again_lets_a_refused_segment_go_now() {
     let mut server = net(&mut ds, 2);
     server.set_any_ip(true);
     server.set_routes(&by(2)).unwrap();
-    let mut listener = server.listen(80).unwrap();
-    let _client = guest.connect(Endpoint::new(SITE, 80), 10000).unwrap();
+    let mut listener = server.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+    let _client = guest
+        .connect(Endpoint::new(SITE, 80), 10000, TCP, TcpOptions::new())
+        .unwrap();
     for ms in 0..4 {
         settle(
             Instant::from_millis(ms),
@@ -319,7 +320,7 @@ fn any_ip_off_refuses_a_waiting_datagram_now() {
         .unwrap();
     let now = Instant::from_millis(50);
     server.poll(now, &mut ds);
-    let socket = server.bind_udp(53).unwrap();
+    let socket = server.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     let to = UdpMetadata::new(Endpoint::new(Address::V4([10, 0, 0, 9]), 9), Some(SITE));
     server.udp_mut(&socket).send_to(b"data", to).unwrap();
     server.poll(now, &mut ds);

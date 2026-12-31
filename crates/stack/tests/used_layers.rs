@@ -43,8 +43,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, ConnectError, Full, ListenEndpoint, ListenError, NewError, RecvError, SocketSet,
-    State, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
+    ConnectError, Full, ListenEndpoint, ListenError, NewError, RecvError, SocketSet, State,
+    TcpBuffers, TcpEntry, TcpHandle, TcpMemory, UdpBuffers, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
 use flow::{Flow, open_active, open_passive, state};
@@ -92,17 +92,9 @@ trait Made: TcpMemory + UdpMemory {
 
 const TCP_CONFIG: TcpConfig = TcpConfig {
     connections: ROWS,
-    receive_bytes: BUF,
-    send_bytes: BUF,
-    runs: RUNS,
-    early_runs: RUNS,
     resets: 1,
 };
-const UDP_CONFIG: UdpConfig = UdpConfig {
-    sockets: PORTS,
-    entries: QUEUED,
-    payload_bytes: MIN_RECEIVE_BUFFER,
-};
+const UDP_CONFIG: UdpConfig = UdpConfig { sockets: PORTS };
 const UDP_HOST: HostConfig = HostConfig {
     source4: u32::from_be_bytes(HERE),
     source6: 0,
@@ -240,28 +232,16 @@ impl Made for Fixed {
     }
 }
 
-const CAPACITIES: Capacities = Capacities {
-    tcp_receive: BUF,
-    tcp_send: BUF,
-    udp_entries: QUEUED,
-    udp_payload: MIN_RECEIVE_BUFFER,
-};
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(BUF)
+    .send_bytes(BUF)
+    .early_runs(RUNS);
+const UDP: UdpBuffers = UdpBuffers::new()
+    .datagrams(QUEUED)
+    .bytes(MIN_RECEIVE_BUFFER);
 
 fn set<M: Made>(tcp: Tcp<M>, udp: Udp<M>) -> Result<SocketSet<M, M>, NewError> {
-    set_with(tcp, udp, CAPACITIES)
-}
-
-fn set_with<M: Made>(
-    tcp: Tcp<M>,
-    udp: Udp<M>,
-    capacities: Capacities,
-) -> Result<SocketSet<M, M>, NewError> {
-    SocketSet::new(
-        1,
-        (tcp, M::tcp_entries()),
-        (udp, M::udp_entries()),
-        capacities,
-    )
+    SocketSet::new(1, (tcp, M::tcp_entries()), (udp, M::udp_entries()))
 }
 
 /// A device on a bare IP link that takes what it is given and brings the
@@ -490,7 +470,7 @@ fn report_waiting<M: Made>() {
     assert_eq!(state(&here, ours), None);
     assert_eq!(sent(&mut here, 0), Vec::<Vec<u8>>::new());
     let mut set = set(here, M::udp()).expect("nothing the layer holds is left");
-    let h = set.add_tcp().expect("a free row");
+    let h = set.add_tcp(&TCP).expect("a free row");
     assert_eq!(
         set.tcp_mut().recv_slice(h, &mut [0; 4]),
         Err(RecvError::InvalidState)
@@ -510,7 +490,7 @@ fn listening<M: Made>() {
     match set(tcp, M::udp()) {
         Err(e) => assert_eq!(e, NewError::TcpInUse),
         Ok(mut set) => {
-            let h = set.add_tcp().expect("a free row");
+            let h = set.add_tcp(&TCP).expect("a free row");
             let local = ListenEndpoint {
                 address: None,
                 port: 81,
@@ -608,26 +588,6 @@ fn set_up<M: Made>() {
     assert!(set(tcp, udp).is_ok());
 }
 
-/// Capacities that are not the layers', each alone: none, one less and one
-/// more.
-fn other_capacities<M: Made>() {
-    let fields: [fn(&mut Capacities) -> &mut usize; 4] = [
-        |c| &mut c.tcp_receive,
-        |c| &mut c.tcp_send,
-        |c| &mut c.udp_entries,
-        |c| &mut c.udp_payload,
-    ];
-    for field in fields {
-        let mut told = CAPACITIES;
-        let made = *field(&mut told);
-        for other in [0, made - 1, made + 1] {
-            *field(&mut told) = other;
-            let set = set_with(<M as Made>::tcp(), <M as Made>::udp(), told);
-            assert_eq!(set.err(), Some(NewError::Capacities), "{told:?}");
-        }
-    }
-}
-
 /// Layers used and wholly settled again are taken, and their first
 /// connection works from the time they reached.
 fn used_and_settled<M: Made>() {
@@ -658,7 +618,7 @@ fn first_connection<M: Made>(mut set: SocketSet<M, M>) {
     let at = |ms| Instant::from_millis(ms);
     let _ = iface.poll(at(9_000), &mut wire, &mut set);
     assert_eq!(iface.poll_at(at(9_000), &set), None);
-    let h = set.add_tcp().expect("a free row");
+    let h = set.add_tcp(&TCP).expect("a free row");
     assert_eq!(
         set.tcp_mut().recv_slice(h, &mut [0; 4]),
         Err(RecvError::InvalidState)
@@ -680,7 +640,7 @@ fn first_connection<M: Made>(mut set: SocketSet<M, M>) {
     assert_eq!(again, at(10_000));
     let _ = iface.poll(again, &mut wire, &mut set);
     assert_eq!(wire.sent, 2, "the SYN again");
-    let u = set.add_udp().expect("a free row");
+    let u = set.add_udp(&UDP).expect("a free row");
     let local = ListenEndpoint {
         address: None,
         port: 5000,
@@ -736,6 +696,26 @@ fn a_listener_is_refused() {
     listening::<Fixed>();
 }
 
+/// Queues that hold no datagram, or not the least one a host must take, are no
+/// socket's, whatever the free places have.
+fn no_such_queues<M: Made>() {
+    let mut set = set(M::tcp(), M::udp()).expect("nothing uses the layers");
+    for buffers in [
+        UdpBuffers::new().datagrams(0).bytes(0),
+        UDP.datagrams(0),
+        UDP.bytes(MIN_RECEIVE_BUFFER - 1),
+    ] {
+        assert_eq!(set.add_udp(&buffers), Err(Full));
+    }
+    set.add_udp(&UDP).expect("a free row");
+}
+
+#[test]
+fn queues_of_a_size_no_socket_has_are_refused() {
+    no_such_queues::<Heap>();
+    no_such_queues::<Fixed>();
+}
+
 #[test]
 fn a_queued_datagram_is_refused() {
     datagram_queued::<Heap>();
@@ -766,13 +746,13 @@ fn refused_open<M: Made>(open: impl Fn(&mut SocketSet<M, M>, &mut Iface, TcpHand
     let mut wire = Wire::new();
     let mut iface = iface(&mut wire);
     let mut set = set(<M as Made>::tcp(), <M as Made>::udp()).expect("nothing uses the layers");
-    let all = [(); ROWS].map(|()| set.add_tcp().expect("a free row"));
-    assert_eq!(set.add_tcp(), Err(Full), "every row is taken");
+    let all = [(); ROWS].map(|()| set.add_tcp(&TCP).expect("a free row"));
+    assert_eq!(set.add_tcp(&TCP), Err(Full), "every row is taken");
     for h in all {
         open(&mut set, &mut iface, h);
         assert_eq!(set.remove_tcp(h), Ok(()));
-        let again = set.add_tcp().expect("the row of the refused socket");
-        assert_eq!(set.add_tcp(), Err(Full), "one row was given back");
+        let again = set.add_tcp(&TCP).expect("the row of the refused socket");
+        assert_eq!(set.add_tcp(&TCP), Err(Full), "one row was given back");
         assert_eq!(set.tcp().status(again).map(|s| s.state), Ok(State::Closed));
     }
 }
@@ -783,7 +763,7 @@ fn refused_by_tcp<M: Made>() {
     let mut wire = Wire::new();
     let mut iface = iface(&mut wire);
     let mut set = set(<M as Made>::tcp(), <M as Made>::udp()).expect("nothing uses the layers");
-    let all = [(); ROWS].map(|()| set.add_tcp().expect("a free row"));
+    let all = [(); ROWS].map(|()| set.add_tcp(&TCP).expect("a free row"));
     let mut connect = |set: &mut SocketSet<M, M>, h| {
         let remote = Endpoint {
             address: Address::V4(PEER),
@@ -798,8 +778,8 @@ fn refused_by_tcp<M: Made>() {
     assert_eq!(connect(&mut set, all[0]), Ok(()));
     assert_eq!(connect(&mut set, all[1]), Err(ConnectError::InvalidState));
     assert_eq!(set.remove_tcp(all[1]), Ok(()));
-    let again = set.add_tcp().expect("the row of the refused socket");
-    assert_eq!(set.add_tcp(), Err(Full), "one row was given back");
+    let again = set.add_tcp(&TCP).expect("the row of the refused socket");
+    assert_eq!(set.add_tcp(&TCP), Err(Full), "one row was given back");
     assert_eq!(connect(&mut set, again), Err(ConnectError::InvalidState));
 }
 
@@ -845,7 +825,7 @@ fn the_bound_listener_takes_the_syn<M: Made>() {
         let mut iface = iface(&mut wire);
         let mut set = set(<M as Made>::tcp(), <M as Made>::udp()).expect("nothing uses the layers");
         let sockets = [first, second].map(|local| {
-            let h = set.add_tcp().expect("a free row");
+            let h = set.add_tcp(&TCP).expect("a free row");
             assert_eq!(set.tcp_mut().listen(h, local), Ok(()));
             (h, local)
         });
@@ -909,12 +889,6 @@ fn a_refused_connect_leaves_its_row_free() {
 fn a_layer_with_an_aborted_listener_is_taken() {
     aborted_listener::<Heap>();
     aborted_listener::<Fixed>();
-}
-
-#[test]
-fn capacities_that_are_not_the_layers_are_refused() {
-    other_capacities::<Heap>();
-    other_capacities::<Fixed>();
 }
 
 #[test]

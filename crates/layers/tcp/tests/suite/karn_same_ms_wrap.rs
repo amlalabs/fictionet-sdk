@@ -3,8 +3,7 @@
 
 use crate::common::Opens;
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
-    runs_for,
+    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -21,15 +20,14 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, its
-/// run tables as large as its buffers can need, its arenas made as `layout`
-/// says.
+/// run tables as large as its buffers can need.
 fn made(connections: usize, receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
     let runs = runs_for(receive_bytes.max(send_bytes));
     made_with_runs(connections, receive_bytes, send_bytes, runs, seed)
 }
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, each
-/// run table of `runs` places, its arenas made as `layout` says.
+/// run table of `runs` places.
 fn made_with_runs(
     connections: usize,
     receive_bytes: usize,
@@ -39,28 +37,23 @@ fn made_with_runs(
 ) -> Host {
     let config = Config {
         connections,
-        receive_bytes,
-        send_bytes,
-        runs,
-        early_runs: runs,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; receive_bytes],
+                vec![0; send_bytes],
+                vec![Run::EMPTY; runs],
+                vec![Run::EMPTY; runs],
             )
         })
         .collect();
     let arenas = Arenas {
         rows,
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
-    Tcp::new(&config, arenas, key_of(seed)).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, key_of(seed)).expect("the arenas fit")
 }
 
 /// The ISN key of a host seeded with `seed`.

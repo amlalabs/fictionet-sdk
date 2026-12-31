@@ -8,13 +8,15 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::UdpSocket;
 use fictionet_net::memory::{IpMemory, LinkMemory};
+use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::held::{CHANGES, Change, apply, start};
 use super::{
-    Family, Host, ICMP, ICMP6, OWN, PEER, R1, R2, TCP, UDP, V4, V6, both, cidr, default_route, far,
-    frame, near, octets, read, route,
+    Family, Host, ICMP, ICMP6, OWN, PEER, R1, R2, TCP, TCP_SIZES, UDP, UDP_SIZES, V4, V6, both,
+    cidr, default_route, far, frame, near, octets, read, route,
 };
 
 /// Sends a datagram of `len` octets past the routers; the station the one
@@ -70,7 +72,7 @@ fn path_mtu_stays<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     change: Change,
 ) {
     start(&mut h);
-    let u = h.net.bind_udp(4000).unwrap();
+    let u = h.net.bind_udp(4000, UDP_SIZES, UdpOptions::new()).unwrap();
     let whole = send(&mut h, &u, family, 1400).expect("fits the link").1;
     let mtu = if family == V4 { 700 } else { 1300 };
     h.arrives(too_big(family, &whole, mtu));
@@ -97,7 +99,7 @@ fn redirected<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     h: &mut Host<TM, UM, LM, IM>,
     gateway: Address,
 ) -> UdpSocket {
-    let u = h.net.bind_udp(4000).unwrap();
+    let u = h.net.bind_udp(4000, UDP_SIZES, UdpOptions::new()).unwrap();
     let (first, packet) = send(h, &u, V4, 100).expect("sent");
     assert_eq!(first, R1);
     h.arrives(redirect(gateway, &packet));
@@ -238,7 +240,7 @@ fn redirect_ends_with_a_silent_router<
     assert_eq!(send(&mut h, &u, V4, 100), None, "waits for the router");
     if elsewhere {
         let other = Endpoint::new(Address::V4([192, 0, 2, 200]), 5000);
-        let v = h.net.bind_udp(4001).unwrap();
+        let v = h.net.bind_udp(4001, UDP_SIZES, UdpOptions::new()).unwrap();
         h.net.udp_mut(&v).send_to(&[9; 100], other).unwrap();
         h.run(20);
         let sent = h.sent.iter().find(|s| s.protocol == UDP).expect("sent");
@@ -292,7 +294,7 @@ fn redirect_stays_when_another_station_is_silent<
 ) {
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
-    let v = h.net.bind_udp(4001).unwrap();
+    let v = h.net.bind_udp(4001, UDP_SIZES, UdpOptions::new()).unwrap();
     let silent = Endpoint::new(near(V4, SILENT), 5000);
     h.net.udp_mut(&v).send_to(&[9; 100], silent).unwrap();
     h.run(LOOKUP);
@@ -313,7 +315,15 @@ fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM:
     start(&mut h);
     let _ = redirected(&mut h, near(V4, SILENT));
     h.sent.clear();
-    let c = h.net.connect(Endpoint::new(far(V4), 80), 49152).unwrap();
+    let c = h
+        .net
+        .connect(
+            Endpoint::new(far(V4), 80),
+            49152,
+            TCP_SIZES,
+            TcpOptions::new(),
+        )
+        .unwrap();
     h.run(2);
     assert!(h.sent.iter().all(|s| s.protocol != TCP), "the SYN waits");
     let options = h.net.tcp(&c).options().unwrap().tos(0x20);
@@ -358,7 +368,12 @@ fn redirect_ends_with_its_route<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM
     let station = send(&mut h, &u, V4, 100).map(|sent| sent.0);
     assert_eq!(station, next, "a datagram, routes set again: {set_again}");
     h.sent.clear();
-    let dialed = h.net.connect(Endpoint::new(far(V4), 80), 49152);
+    let dialed = h.net.connect(
+        Endpoint::new(far(V4), 80),
+        49152,
+        TCP_SIZES,
+        TcpOptions::new(),
+    );
     assert_eq!(dialed.is_ok(), next.is_some(), "a connect");
     h.run(20);
     let syn = h.sent.iter().find(|s| s.protocol == TCP);

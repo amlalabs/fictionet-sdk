@@ -10,7 +10,7 @@ use fictionet_core::layer::{Holds, Layer, Takes};
 
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted, host};
 use crate::common::Opens;
-use crate::{Arenas, Bound, Conn, DEFERRED_ROWS, FAR, NO_RESET, Run, Tcp, layout};
+use crate::{Arenas, Bound, Conn, DEFERRED_ROWS, FAR, NO_RESET, Run, Tcp};
 
 /// `unblockedBound`.
 fn unblocked_bound(n: usize) -> usize {
@@ -45,23 +45,22 @@ const ANSWER_BOUND: usize = 1;
 /// its storage counting into `tally`.
 fn host_with_flight(sizes: Sizes, flight: usize, tally: &Tally) -> Host {
     let config = sizes.config();
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..sizes.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes], tally.clone()),
-                Bytes(vec![0; need.send_bytes], tally.clone()),
-                Runs(vec![Run::EMPTY; need.early], tally.clone()),
-                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Bytes(vec![0; sizes.bytes], tally.clone()),
+                Bytes(vec![0; sizes.bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; sizes.early], tally.clone()),
+                Runs(vec![Run::EMPTY; sizes.runs], tally.clone()),
                 Runs(vec![Run::EMPTY; flight], tally.clone()),
             ))
         })
         .collect();
     let arenas = Arenas {
         rows: CountRows(rows, tally.clone()),
-        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
+        owed: OwedRing(vec![NO_RESET; sizes.owed], tally.clone()),
     };
-    Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit")
 }
 
 /// Every row listening, on its own port, and marked as owing a segment: a
@@ -78,8 +77,7 @@ fn listening_owing(h: &mut Host) {
 /// The sizes the bounds name, for `sizes` and `flight` places: `n` rows, `R`
 /// scoreboard places, `F` flight places, `S` send octets.
 fn named(sizes: Sizes, flight: usize) -> (usize, usize, usize, usize) {
-    let need = layout(&sizes.config());
-    (need.rows, need.runs, flight, need.send_bytes)
+    (sizes.rows, sizes.runs, flight, sizes.bytes)
 }
 
 fn small() -> (Sizes, usize) {
@@ -100,7 +98,7 @@ fn unblocked_walks_the_rows_once() {
         let mut h = host(sizes, 1, &tally);
         h.deferred_mask = DEFERRED_ROWS;
         let (c, ()) = counted(&tally, || Layer::unblocked(&mut h));
-        (c, unblocked_bound(layout(&sizes.config()).rows))
+        (c, unblocked_bound(sizes.rows))
     };
     check("unblocked", one(small().0), one(large().0));
 }
@@ -114,7 +112,7 @@ fn pull_walks_the_rows_once() {
         let (fc, ()) = counted(&tally, || h.assert_flights());
         let (c, _) = counted(&tally, || Takes::pull(&mut h, 1));
         let c = c - fc;
-        (c, pull_bound(layout(&sizes.config()).rows))
+        (c, pull_bound(sizes.rows))
     };
     check("pull", one(small().0), one(large().0));
 }
@@ -140,7 +138,7 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
     let tally = Tally::default();
     let one = |sizes: Sizes| {
         let mut h = host(sizes, 1, &tally);
-        let deferred = deferred_bound(layout(&sizes.config()).owed);
+        let deferred = deferred_bound(sizes.owed);
         let (fc, ()) = counted(&tally, || h.assert_flights());
         let (c, ()) = counted(&tally, || Layer::deferred(&mut h, 1));
         std::println!("deferred: {c} callbacks, {fc} of them the flights' check");

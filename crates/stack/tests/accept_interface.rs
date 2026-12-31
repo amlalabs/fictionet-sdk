@@ -16,11 +16,19 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, ListenEndpoint, Listening, SocketSet, State, TcpEntry, TcpHandle, TcpMemory,
-    UdpEntry, UdpMemory, UdpTo,
+    ListenEndpoint, Listening, SocketSet, State, TcpBuffers, TcpEntry, TcpHandle, TcpMemory,
+    TcpOptions, UdpBuffers, UdpEntry, UdpMemory, UdpTo,
 };
 use fictionet_stack::time::{Duration, Instant};
 use std::alloc::Global;
+
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(TCP_BUF)
+    .send_bytes(TCP_BUF)
+    .early_runs(TCP_RUNS);
+const UDP: UdpBuffers = UdpBuffers::new()
+    .datagrams(UDP_QUEUED)
+    .bytes(MIN_RECEIVE_BUFFER);
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -110,7 +118,7 @@ const fn held(iface: &Iface) -> (usize, bool, i64) {
 
 /// An active OPEN that draws its local port.
 fn connect(iface: &mut Iface, sockets: &mut SocketSet<FixedMem, FixedMem>) {
-    let h = sockets.add_tcp().expect("a free row");
+    let h = sockets.add_tcp(&TCP).expect("a free row");
     let to = Endpoint {
         address: Address::V4([10, 0, 0, 2]),
         port: 80,
@@ -443,10 +451,6 @@ const fn udp_row() -> Socket<[Meta; UDP_QUEUED], [u8; MIN_RECEIVE_BUFFER]> {
 fn fresh_sockets() -> SocketSet<FixedMem, FixedMem> {
     let tcp_cfg = TcpConfig {
         connections: SOCKET_ROWS,
-        receive_bytes: TCP_BUF,
-        send_bytes: TCP_BUF,
-        runs: TCP_RUNS,
-        early_runs: TCP_RUNS,
         resets: 1,
     };
     let row = || {
@@ -469,8 +473,6 @@ fn fresh_sockets() -> SocketSet<FixedMem, FixedMem> {
     .expect("TCP arenas fit");
     let udp_cfg = UdpConfig {
         sockets: SOCKET_ROWS,
-        entries: UDP_QUEUED,
-        payload_bytes: MIN_RECEIVE_BUFFER,
     };
     let udp_host = HostConfig {
         source4: 0,
@@ -492,12 +494,6 @@ fn fresh_sockets() -> SocketSet<FixedMem, FixedMem> {
         1,
         (tcp, [TcpEntry::EMPTY; SOCKET_ROWS]),
         (udp, [UdpEntry::EMPTY; SOCKET_ROWS]),
-        Capacities {
-            tcp_receive: TCP_BUF,
-            tcp_send: TCP_BUF,
-            udp_entries: UDP_QUEUED,
-            udp_payload: MIN_RECEIVE_BUFFER,
-        },
     )
     .expect("fresh socket set builds")
 }
@@ -515,8 +511,8 @@ fn learn_neighbour4_and_the_same_addresses_keep_interface_and_sockets() {
         let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
         assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
         assert!(iface.join_group4(0xE000_00FB));
-        let h_tcp = sockets.add_tcp().expect("tcp slot free");
-        let h_udp = sockets.add_udp().expect("udp slot free");
+        let h_tcp = sockets.add_tcp(&TCP).expect("tcp slot free");
+        let h_udp = sockets.add_udp(&UDP).expect("udp slot free");
         iface
             .bind_udp(
                 &mut sockets,
@@ -570,7 +566,7 @@ fn an_ipv6_address_on_a_bare_ip_link_is_held_from_the_call() {
     let mut sockets = fresh_sockets();
     let address = Address::v6(0xfd00 << 112 | 1);
     assert!(iface.set_ip_addrs(&[Cidr::new(address, 64).unwrap()], &mut sockets));
-    let socket = sockets.add_udp().expect("a free row");
+    let socket = sockets.add_udp(&UDP).expect("a free row");
     let local = ListenEndpoint {
         address: Some(address),
         port: 53,
@@ -600,7 +596,7 @@ fn poll_at_says_now_after_new_addresses() {
     let now = Instant::from_millis(7);
     iface.poll(now, &mut wire, &mut sockets);
     iface.learn_neighbour4(&mut sockets, 0x0A00_0003, [2, 0, 0, 0, 0, 3]);
-    let stream = sockets.add_tcp().expect("a free row");
+    let stream = sockets.add_tcp(&TCP).expect("a free row");
     let to = Endpoint {
         address: four(200),
         port: 80,
@@ -635,7 +631,7 @@ fn new_addresses_leave_a_timer_at_its_time() {
     };
     let own = |host| Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap();
     assert!(iface.set_ip_addrs(&[own(1)], &mut sockets));
-    let stream = sockets.add_tcp().expect("a free row");
+    let stream = sockets.add_tcp(&TCP).expect("a free row");
     let to = Endpoint {
         address: Address::V4([10, 0, 0, 200]),
         port: 80,
@@ -770,19 +766,11 @@ fn half_open() -> (
         frame: Vec::new(),
         held: Vec::new(),
     };
-    let spare = sockets.add_tcp().unwrap();
-    let options = sockets.tcp().options(spare).unwrap();
-    sockets.remove_tcp(spare).unwrap();
-    let mut listener = Listening {
-        row: None,
-        local: ListenEndpoint {
-            address: None,
-            port: 4000,
-        },
-        options,
-    };
+    let mut listener = sockets
+        .listen(4000.into(), 1, &TCP, &TcpOptions::new())
+        .unwrap();
     assert_eq!(sockets.accept(&mut listener), Ok(None));
-    let h = listener.row.unwrap();
+    let h = sockets.tcp_at(0).unwrap();
     line.rx.push(bare(2, 80, 1, 4000, 1000, 0, 2));
     iface.poll(Instant::from_millis(9), &mut line, &mut sockets);
     let [(18, number, 1001)] = line.sent()[..] else {
@@ -790,6 +778,16 @@ fn half_open() -> (
     };
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::SynReceived);
     (iface, sockets, line, listener, h, number)
+}
+
+/// The state of the row `listener` takes a client on.
+fn state(sockets: &SocketSet<FixedMem, FixedMem>, listener: &Listening) -> State {
+    sockets
+        .tcp()
+        .listener_status(listener)
+        .unwrap()
+        .expect("a row")
+        .state
 }
 
 /// `accept` gives a connection whose handshake is done, in ESTABLISHED.
@@ -802,7 +800,7 @@ fn accept_gives_a_row_whose_handshake_is_done() {
     iface.poll(Instant::from_millis(10), &mut line, &mut sockets);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::Established);
     assert_eq!(sockets.accept(&mut listener), Ok(Some(h)));
-    assert_ne!(listener.row, Some(h));
+    assert_eq!(state(&sockets, &listener), State::Listen);
 }
 
 /// The program gives CLOSE on a listening row in SYN-RECEIVED (RFC 9293 3.10.4: the FIN goes and the row enters
@@ -818,7 +816,7 @@ fn accept_gives_no_row_closed_in_syn_received_before_its_syn_is_acknowledged() {
     assert_eq!(line.sent(), [(17, number.wrapping_add(1), 1001)]);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait1);
     assert_eq!(sockets.accept(&mut listener), Ok(None), "after the FIN");
-    assert_eq!(listener.row, Some(h));
+    assert_eq!(state(&sockets, &listener), State::FinWait1);
     iface.poll(Instant::from_millis(1500), &mut line, &mut sockets);
     assert!(
         line.sent().contains(&(18, number, 1001)),
@@ -835,7 +833,7 @@ fn accept_gives_no_row_closed_in_syn_received_before_its_syn_is_acknowledged() {
     iface.poll(Instant::from_millis(1600), &mut line, &mut sockets);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait1);
     assert_eq!(sockets.accept(&mut listener), Ok(Some(h)));
-    assert_ne!(listener.row, Some(h));
+    assert_eq!(state(&sockets, &listener), State::Listen);
     for ms in [4000, 9000] {
         iface.poll(Instant::from_millis(ms), &mut line, &mut sockets);
         assert!(

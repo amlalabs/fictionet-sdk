@@ -4,19 +4,22 @@
 use std::alloc::{AllocError, Allocator, Global, Layout};
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
+use std::rc::Rc;
 
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::BuildError;
-use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::phy::{Device, Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::{Builder, Limits, Net, Secrets};
+use fictionet_net::{Builder, Net, OwnedNet, Secrets};
 
 /// Grants `room` requests, then refuses, and holds every block to the
 /// layout it was made with.
 pub struct Ledger {
     room: Cell<usize>,
     pub granted: Cell<usize>,
+    asked: Cell<usize>,
     before_refusal: Cell<Option<usize>>,
+    tables_stay: Cell<bool>,
     live: RefCell<Vec<(NonNull<u8>, Layout)>>,
 }
 
@@ -25,7 +28,9 @@ impl Ledger {
         Self {
             room: Cell::new(room),
             granted: Cell::new(0),
+            asked: Cell::new(0),
             before_refusal: Cell::new(None),
+            tables_stay: Cell::new(false),
             live: RefCell::new(Vec::new()),
         }
     }
@@ -34,9 +39,20 @@ impl Ledger {
         self.live.borrow().len()
     }
 
+    /// How many requests there were, the refused ones too.
+    pub const fn asked(&self) -> usize {
+        self.asked.get()
+    }
+
     /// Grants `more` requests from now on, then refuses.
     pub fn grant(&self, more: usize) {
         self.room.set(self.granted.get().saturating_add(more));
+    }
+
+    /// Refuses to make a block larger from now on: a table with sockets has no
+    /// more places.
+    pub fn keep_tables(&self) {
+        self.tables_stay.set(true);
     }
 
     /// Grants `more` requests from now on, refuses one, then grants again.
@@ -50,6 +66,7 @@ impl Ledger {
 unsafe impl Allocator for Ledger {
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         assert_ne!(layout.size(), 0, "nothing is asked for no octets");
+        self.asked.set(self.asked.get() + 1);
         let before = self.before_refusal.take();
         if self.granted.get() == self.room.get() || before == Some(0) {
             return Err(AllocError);
@@ -58,6 +75,27 @@ unsafe impl Allocator for Ledger {
         self.granted.set(self.granted.get() + 1);
         let block = Global.allocate(layout)?;
         self.live.borrow_mut().push((block.cast(), layout));
+        Ok(block)
+    }
+
+    unsafe fn grow(
+        &self,
+        first: NonNull<u8>,
+        old: Layout,
+        new: Layout,
+    ) -> Result<NonNull<[u8]>, AllocError> {
+        if self.tables_stay.get() {
+            return Err(AllocError);
+        }
+        let block = self.allocate(new)?;
+        // SAFETY: both blocks are live and apart, and `new` is no smaller. The
+        // old one came from this allocator with the layout `old`.
+        unsafe {
+            block
+                .cast::<u8>()
+                .copy_from_nonoverlapping(first, old.size());
+            self.deallocate(first, old);
+        }
         Ok(block)
     }
 
@@ -74,14 +112,13 @@ unsafe impl Allocator for Ledger {
     }
 }
 
-/// How many blocks the network of [`builder`] is made of: three TCP rows of
-/// five, two UDP rows of four, the tables of the rows, the entries and the
-/// resets owed, the link's two tables of neighbours and its notices, and IP's
-/// reassembly, its places for messages and their octets.
-const BLOCKS: usize = 3 * 5 + 2 * 4 + 5 + 3 + 3;
+/// How many blocks the network of [`builder`] is made of: the tables of the
+/// rows, the entries and the resets owed, the link's two tables of neighbors
+/// and its notices, and IP's reassembly, its places for messages and their
+/// octets. A row has none yet.
+const BLOCKS: usize = 5 + 3 + 3;
 
 pub const fn builder() -> Builder {
-    let limits = Limits::new().tcp_sockets(3).udp_sockets(2);
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],
@@ -90,7 +127,24 @@ pub const fn builder() -> Builder {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    Net::builder(HardwareAddress::Ip, secrets, limits)
+    Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(3)
+        .udp_capacity(2)
+}
+
+/// A network whose tables have no more places: it has the sockets of its
+/// capacities, and no more.
+pub type FullNet = OwnedNet<Rc<Ledger>>;
+
+/// The network of `builder`, whose tables stay as they are after this.
+pub fn build_full<D: Device>(builder: Builder, device: &mut D) -> FullNet {
+    let ledger = Rc::new(Ledger::new(usize::MAX));
+    let net = builder
+        .allocator(Rc::clone(&ledger))
+        .build(device, Instant::ZERO)
+        .expect("a network");
+    ledger.keep_tables();
+    net
 }
 
 #[test]

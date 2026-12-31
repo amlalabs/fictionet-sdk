@@ -13,6 +13,8 @@ use super::{HeapOf, owned_on};
 use crate::address::HardwareAddress;
 use crate::error::BuildError;
 use crate::phy::{Loopback, Medium};
+use crate::socket::tcp::TcpBuffers;
+use crate::socket::udp::UdpBuffers;
 use crate::time::Instant;
 use crate::{Limits, Net, Secrets};
 
@@ -20,10 +22,11 @@ use crate::{Limits, Net, Secrets};
 #[test]
 fn memory_of_the_link_and_the_sockets_goes_back() {
     let allocator = Rc::new(Global);
-    let fewer = Limits::new().tcp_sockets(1).udp_sockets(1);
+    let (tcp, udp) = ([(1, TcpBuffers::new())], [(1, UdpBuffers::new())]);
+    let fewer = Limits::new().tcp(&tcp).udp(&udp);
     let need = fewer.layout().expect("a layout");
     let mut heap = HeapOf(allocator.clone());
-    let later = HeapOf(allocator.clone());
+    let later = (HeapOf(allocator.clone()), HeapOf(allocator.clone()));
     let ((link, ip), sockets) =
         owned_on::<false, _, _, _>(&mut heap, later, &fewer.config(), &need).expect("memory");
     drop(heap);
@@ -37,9 +40,18 @@ fn memory_of_the_link_and_the_sockets_goes_back() {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let builder = Net::builder(HardwareAddress::Ip, secrets, fewer.udp_sockets(2));
+    let builder = Net::builder(HardwareAddress::Ip, secrets);
     let mut device = Loopback::new(Medium::Ip);
-    let made = builder.on(link, ip, sockets, &mut device, Instant::ZERO);
+    let more = [(2, UdpBuffers::new())];
+    let asked = fewer.udp(&more);
+    let need = asked.layout().expect("a layout");
+    let made = builder.on(
+        (&asked, &need),
+        (link, ip),
+        sockets,
+        &mut device,
+        Instant::ZERO,
+    );
     assert!(matches!(made, Err(BuildError::ArenasRefused)));
     assert_eq!(Rc::strong_count(&allocator), 1);
 }

@@ -7,12 +7,14 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::Ipv6Address;
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
-    Family, Host, LIMITS, OWN, PEER, R1, R2, TCP, UDP, V4, V6, Wire, both, cidr, datagram,
-    default_route, echo, frame, near, route, secrets, station,
+    Family, Host, OWN, PEER, R1, R2, TCP, TCP_SIZES, UDP, UDP_SIZES, V4, V6, Wire, both, cidr,
+    datagram, default_route, echo, frame, near, route, secrets, station,
 };
 
 const SECOND: u8 = 0x77;
@@ -148,7 +150,7 @@ fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMe
     start(&mut h);
     let peer = Endpoint::new(near(V6, PEER), 5000);
     let local = Endpoint::new(near(V6, OWN), 4000);
-    let u = h.net.bind_udp(local).unwrap();
+    let u = h.net.bind_udp(local, UDP_SIZES, UdpOptions::new()).unwrap();
     h.net.udp_mut(&u).send_to(&[0xff, 0xff], peer).unwrap();
     h.run(10);
     h.sent.clear();
@@ -184,20 +186,20 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM:
     change: Change,
 ) {
     let mut wire = Wire::default();
-    let mut peer: OwnedNet = Net::builder(station(PEER), secrets(PEER), LIMITS)
+    let mut peer: OwnedNet = Net::builder(station(PEER), secrets(PEER))
         .build(&mut wire, fictionet_net::time::Instant::ZERO)
         .unwrap();
     peer.set_ip_addrs(&[cidr(V6, PEER)]).unwrap();
     h.peer = Some((peer, wire));
     start(&mut h);
-    let mut listener = h.net.listen(80).unwrap();
+    let mut listener = h.net.listen(80, 1, TCP_SIZES, TcpOptions::new()).unwrap();
     let to = Endpoint::new(near(V6, OWN), 80);
     let client = h
         .peer
         .as_mut()
         .unwrap()
         .0
-        .connect(to, LocalPort::Any)
+        .connect(to, LocalPort::Any, TCP_SIZES, TcpOptions::new())
         .unwrap();
     h.run(50);
     let server = h.net.accept(&mut listener).unwrap().expect("accepted");

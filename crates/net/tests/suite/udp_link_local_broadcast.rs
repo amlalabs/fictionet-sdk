@@ -5,11 +5,14 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const HOST: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -19,16 +22,10 @@ const TO_ALL: [u8; 4] = [169, 254, 255, 255];
 fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
     let (mut port, wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1263, 1),
-        Limits::new()
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1263, 1))
+        .udp_capacity(1)
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
     (net, port, wire)
@@ -36,7 +33,7 @@ fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
 
 /// The frames of a poll that sends one datagram to 169.254.255.255.
 fn sent(net: &mut OwnedNet, port: &mut FixedPipe, wire: &mut FixedPipe) -> Vec<Vec<u8>> {
-    let socket = net.bind_udp(1000).unwrap();
+    let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(Address::from(Ipv4Address::from(TO_ALL)), 53);
     net.udp_mut(&socket).send_to(b"four", to).unwrap();
     net.poll(Instant::from_millis(1), port);

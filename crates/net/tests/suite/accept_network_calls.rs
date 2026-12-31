@@ -8,19 +8,27 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6
 use fictionet_net::error::{
     AddressRefused, BindError, HardwareAddrRefused, RouteTableFull, UdpSendError,
 };
+use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
 use super::accept_socket_calls::{Wire, World, host, v4};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const fn ms(t: i64) -> Instant {
     Instant::from_millis(t)
 }
 
 /// All a program reads of the interface, but for what the call under test sets.
-fn shown(net: &OwnedNet) -> Vec<String> {
+fn shown<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &Net<TM, UM, LM, IM>,
+) -> Vec<String> {
     vec![
         format!("{:?}", net.ip_addrs()),
         format!("{:?}", &net.routes()[..]),
@@ -33,7 +41,11 @@ fn shown(net: &OwnedNet) -> Vec<String> {
 }
 
 /// Runs `call`, and checks that of what `shown` reads only the places `may` may differ.
-fn sets<T>(net: &mut OwnedNet, may: &[usize], call: impl FnOnce(&mut OwnedNet) -> T) -> T {
+fn sets<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory, T>(
+    net: &mut Net<TM, UM, LM, IM>,
+    may: &[usize],
+    call: impl FnOnce(&mut Net<TM, UM, LM, IM>) -> T,
+) -> T {
     let before = shown(net);
     let answer = call(net);
     for (at, (old, new)) in before.iter().zip(shown(net)).enumerate() {
@@ -259,7 +271,7 @@ fn accept_network_calls_reads() {
     let (receive, send) = net.udp_max_sizes(v4(1), v4(9), 0);
     assert_eq!((receive, send), (1480, 1480), "a device of 1500 octets");
     // The longest datagram goes; one octet more is refused.
-    let socket = net.bind_udp(9).unwrap();
+    let socket = net.bind_udp(9, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(v4(9), 9);
     let mut sizes = Vec::new();
     for len in [send - 8, send - 7] {
@@ -295,19 +307,11 @@ impl Device for Link {
 #[test]
 fn accept_network_calls_hardware() {
     let mut wire = Link::default();
-    let mut net = Net::builder(
-        station(1),
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut wire, ms(0))
-    .unwrap();
+    let mut net = Net::builder(station(1), super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(1)
+        .build(&mut wire, ms(0))
+        .unwrap();
     net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
     sets(&mut net, &[2], |net| net.set_hardware_addr(station(5))).unwrap();
     assert_eq!(net.hardware_addr(), station(5));
@@ -328,7 +332,7 @@ fn accept_network_calls_hardware() {
             EthernetAddress([2, 0, 0, 0, 0, 9]),
         );
     });
-    let socket = net.bind_udp(9).unwrap();
+    let socket = net.bind_udp(9, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&socket)
         .send_to(b"x", Endpoint::new(v4(9), 9))
         .unwrap();
@@ -354,19 +358,11 @@ const fn station(last: u8) -> HardwareAddress {
 /// A network on `medium` with no address, made at `now`, and its device.
 fn blank<D: Device + Default>(medium: HardwareAddress, now: Instant) -> (OwnedNet, D) {
     let mut wire = D::default();
-    let net = Net::builder(
-        medium,
-        super::secrets_of(7, 7),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(4)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut wire, now)
-    .unwrap();
+    let net = Net::builder(medium, super::secrets_of(7, 7))
+        .tcp_capacity(1)
+        .udp_capacity(4)
+        .build(&mut wire, now)
+        .unwrap();
     (net, wire)
 }
 
@@ -380,12 +376,12 @@ fn below(draw: &mut u64, n: u64) -> u64 {
 /// Whether a bind to `own` is taken and whether a send that names it is, on a copy of `net`.
 fn uses(net: &OwnedNet, own: Address, peer: Address) -> (bool, bool) {
     let mut copy = net.clone();
-    let bound = match copy.bind_udp((own, 600)) {
+    let bound = match copy.bind_udp((own, 600), UDP, UdpOptions::new()) {
         Ok(_) => true,
         Err(BindError::NotLocal) => false,
         Err(e) => panic!("bind to {own:?}: {e:?}"),
     };
-    let socket = copy.bind_udp(601).unwrap();
+    let socket = copy.bind_udp(601, UDP, UdpOptions::new()).unwrap();
     let to = UdpMetadata::new(Endpoint::new(peer, 9), Some(own));
     let sent = match copy.udp_mut(&socket).send_to(b"x", to) {
         Ok(()) => true,
@@ -478,7 +474,10 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
         let (mut net, mut wire) = blank::<Link>(station(1), ms(0));
         net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
         let sockets: Vec<_> = (0..waits)
-            .map(|n| net.bind_udp(700 + u16::from(n)).unwrap())
+            .map(|n| {
+                net.bind_udp(700 + u16::from(n), UDP, UdpOptions::new())
+                    .unwrap()
+            })
             .collect();
         for (n, socket) in (0..).zip(&sockets) {
             let to = Endpoint::new(v4(9 + n), 9);
@@ -510,7 +509,9 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
 fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
     let (mut net, mut wire) = blank::<Link>(station(1), ms(0));
     net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
-    let stream = net.connect(Endpoint::new(v4(9), 80), 4000).unwrap();
+    let stream = net
+        .connect(Endpoint::new(v4(9), 80), 4000, TCP, TcpOptions::new())
+        .unwrap();
     net.poll(ms(5), &mut wire);
     assert!(
         wire.0.tx.iter().all(|f| f[12..14] == [8, 6]),
@@ -542,9 +543,11 @@ fn accept_network_calls_a_taught_neighbour_below_zero() {
                 let asked = Instant::from_micros(made.total_micros() + later);
                 let (mut net, mut wire) = blank::<Link>(station(1), made);
                 net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
-                let socket = net.bind_udp(700).unwrap();
+                let socket = net.bind_udp(700, UDP, UdpOptions::new()).unwrap();
                 if syn {
-                    let _ = net.connect(Endpoint::new(v4(9), 80), 4000).unwrap();
+                    let _ = net
+                        .connect(Endpoint::new(v4(9), 80), 4000, TCP, TcpOptions::new())
+                        .unwrap();
                 } else {
                     let to = Endpoint::new(v4(9), 9);
                     net.udp_mut(&socket).send_to(b"x", to).unwrap();

@@ -12,14 +12,17 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net};
 
 use super::own_address::{HOST_MAC, Link, fold, frame_v4, sum, v4_packet};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
 
 const HERE: [u8; 4] = [10, 0, 0, 1];
 const THERE: [u8; 4] = [10, 0, 0, 2];
@@ -93,28 +96,29 @@ fn dial(guess: u32, answers: bool, abort: bool) -> Dial {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048),
     )
+    .tcp_capacity(4)
     .build(&mut link, Instant::ZERO)
     .unwrap();
     let cidr = |address| Cidr::new(Address::V4(address), 24).unwrap();
     let there = |port| Endpoint::new(Address::V4(THERE), port);
     net.set_ip_addrs(&[cidr(THERE)]).unwrap();
-    let mut listener = net.listen(80).unwrap();
+    let mut listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     for now in 0..DIAL {
         if now == 100 {
             net.set_ip_addrs(&[cidr(HERE)]).unwrap();
-            let _asks = net.connect(there(81), LocalPort::Any).unwrap();
+            let _asks = net
+                .connect(there(81), LocalPort::Any, TCP, TcpOptions::new())
+                .unwrap();
         }
         net.poll(Instant::from_millis(now), &mut link);
     }
     assert!(link.rx.is_empty(), "the host read the peer's SYN before");
     link.sent.clear();
 
-    let client = net.connect(there(80), PORT).unwrap();
+    let client = net
+        .connect(there(80), PORT, TCP, TcpOptions::new())
+        .unwrap();
     let mut states = Vec::new();
     for now in DIAL..DIAL + 10_000 {
         if now == BECOMES_OWN && !answers {
@@ -184,21 +188,15 @@ fn late_answer(peer: impl Fn(u32) -> Vec<Vec<u8>>) -> (State, bool, Vec<u8>) {
         frame: Vec::new(),
         sent: Vec::new(),
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048),
-    )
-    .build(&mut link, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(4)
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
     let cidr = |address| Cidr::new(Address::V4(address), 24).unwrap();
     net.set_ip_addrs(&[cidr(HERE)]).unwrap();
-    let _listener = net.listen(80).unwrap();
+    let _listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     let there = Endpoint::new(Address::V4(THERE), 80);
-    let client = net.connect(there, PORT).unwrap();
+    let client = net.connect(there, PORT, TCP, TcpOptions::new()).unwrap();
     for now in 0..5000 {
         if now == 500 {
             let sent = &link.sent;

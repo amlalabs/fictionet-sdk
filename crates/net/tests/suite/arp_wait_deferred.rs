@@ -12,29 +12,23 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::udp::UdpOptions;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{PollResult, Route};
 
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::{Net, OwnedNet};
 
-use super::memory::net_sized;
-
-/// One TCP connection of 128-octet buffers and one UDP socket of queues of
-/// 4 datagrams and the least octets a UDP queue may hold.
-const LIMITS: fictionet_net::Limits =
-    net_sized(1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER).neighbors(8);
+const TCP: TcpBuffers = super::memory::tcp_of(128);
+const UDP: UdpBuffers = super::memory::udp_of(4, fictionet_layer_udp::MIN_RECEIVE_BUFFER);
 
 /// A network at 10.0.0.`last` with hardware address `mac` on `device`, its
 /// sources seeded from `seed` and its UDP ports from `[udp; 32]`.
 fn host(device: &mut Pipe, mac: EthernetAddress, seed: u64, last: u8, udp: u8) -> OwnedNet {
-    let mut net = Net::builder(
-        HardwareAddress::Ethernet(mac),
-        super::secrets_of(seed, udp),
-        LIMITS,
-    )
-    .build(device, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ethernet(mac), super::secrets_of(seed, udp))
+        .neighbors(8)
+        .build(device, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -108,7 +102,12 @@ fn poll_at_while_arp_pending() {
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mut a = host(&mut da, mac, 1, 1, 1);
     let _hc = a
-        .connect(Endpoint::from((Address::V4([10, 0, 0, 2]), 80)), 49152)
+        .connect(
+            Endpoint::from((Address::V4([10, 0, 0, 2]), 80)),
+            49152,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
     let t = Instant::from_millis(5);
     let r0 = a.poll(t, &mut da);
@@ -141,9 +140,14 @@ fn arp_reply_unblocks_deferred_syn() {
     let mut a = host(&mut da, mac_a, 2, 1, 1);
     let mut b = host(&mut db, mac_b, 3, 2, 2);
     let _hc = a
-        .connect(Endpoint::from((Address::V4([10, 0, 0, 2]), 80)), 49152)
+        .connect(
+            Endpoint::from((Address::V4([10, 0, 0, 2]), 80)),
+            49152,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
-    let hs = b.listen(80).unwrap();
+    let hs = b.listen(80, 1, TCP, TcpOptions::new()).unwrap();
 
     let t = Instant::from_millis(5);
     let _ = a.poll(t, &mut da);
@@ -177,7 +181,7 @@ fn udp_poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mut a = host(&mut da, mac, 4, 1, 1);
-    let hu = a.bind_udp(40000).unwrap();
+    let hu = a.bind_udp(40000, UDP, UdpOptions::new()).unwrap();
     a.udp_mut(&hu)
         .send_to(b"hello", Endpoint::from((Address::V4([10, 0, 0, 2]), 9000)))
         .unwrap();
@@ -211,14 +215,14 @@ fn arp_reply_unblocks_deferred_udp() {
     let mac_b = EthernetAddress([0x02, 0, 0, 0, 0, 0x0b]);
     let mut a = host(&mut da, mac_a, 5, 1, 1);
     let mut b = host(&mut db, mac_b, 6, 2, 2);
-    let ha = a.bind_udp(40000).unwrap();
+    let ha = a.bind_udp(40000, UDP, UdpOptions::new()).unwrap();
     a.udp_mut(&ha)
         .send_to(
             b"deferred-udp",
             Endpoint::from((Address::V4([10, 0, 0, 2]), 9000)),
         )
         .unwrap();
-    let hb = b.bind_udp(9000).unwrap();
+    let hb = b.bind_udp(9000, UDP, UdpOptions::new()).unwrap();
 
     let t = Instant::from_millis(5);
     let _ = a.poll(t, &mut da);
@@ -259,7 +263,7 @@ fn a_datagram_waits_for_no_other_neighbour() {
         let (mut da, mut db) = pair_pipes(Medium::Ethernet);
         let mut a = host_a(&mut da);
         let mut b = host(&mut db, EthernetAddress(MAC_B), 6, 2, 2);
-        let h = a.bind_udp(40000).unwrap();
+        let h = a.bind_udp(40000, UDP, UdpOptions::new()).unwrap();
         for last in (0..silent).map(|i| 100 + i).chain([2]) {
             let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
             a.udp_mut(&h).send_to(&[last], to).unwrap();
@@ -281,7 +285,7 @@ fn a_datagram_waits_for_no_other_neighbour() {
 fn datagrams_to_one_neighbour_keep_their_order() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let h = a.bind_udp(40000).unwrap();
+    let h = a.bind_udp(40000, UDP, UdpOptions::new()).unwrap();
     for (last, data) in [(2, 1), (100, 2), (2, 3)] {
         let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
         a.udp_mut(&h).send_to(&[data], to).unwrap();
@@ -448,7 +452,7 @@ fn checksum(octets: &[u8]) -> u16 {
 fn icmp_error_waiting_for_arp_lets_udp_send() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let hu = a.bind_udp(40000).unwrap();
+    let hu = a.bind_udp(40000, UDP, UdpOptions::new()).unwrap();
     let t = Instant::from_millis(5);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
     let _ = a.poll(t, &mut da);
@@ -552,7 +556,7 @@ fn a_prefix_changed_and_changed_back_keeps_the_arp_request_spacing() {
     let mut a = host_a(&mut da);
     let own = |prefix| [Cidr::new(Address::V4([10, 0, 0, 1]), prefix).unwrap()];
     a.set_ip_addrs(&own(8)).unwrap();
-    let hu = a.bind_udp(40000).unwrap();
+    let hu = a.bind_udp(40000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::from((Address::V4([10, 0, 0, 255]), 9000));
     a.udp_mut(&hu).send_to(b"hello", to).unwrap();
     let _ = a.poll(Instant::from_millis(5), &mut da);
@@ -587,7 +591,7 @@ fn arp_request_names_the_first_address_given() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mut net = host(&mut da, mac, 3, 1, 1);
-    let socket = net.bind_udp(9000).unwrap();
+    let socket = net.bind_udp(9000, UDP, UdpOptions::new()).unwrap();
     let lists: [&[u8]; 9] = [
         &[1, 2, 3],
         &[2, 1, 3],
@@ -659,7 +663,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
     for (which, set_again) in settings.into_iter().enumerate() {
         let (mut da, db) = pair_pipes(Medium::Ethernet);
         let mut net = host_a(&mut da);
-        let socket = net.bind_udp(9000).unwrap();
+        let socket = net.bind_udp(9000, UDP, UdpOptions::new()).unwrap();
         let send = |net: &mut OwnedNet, last| {
             let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
             net.udp_mut(&socket).send_to(b"x", to).unwrap();
@@ -699,7 +703,7 @@ fn changing_addresses_keeps_the_wake_of_a_lookup() {
         let (mut device, peer) = pair_pipes(Medium::Ethernet);
         let mut net = host_a(&mut device);
         net.set_ip_addrs(&before).unwrap();
-        let socket = net.bind_udp(9000).unwrap();
+        let socket = net.bind_udp(9000, UDP, UdpOptions::new()).unwrap();
         let send = |net: &mut OwnedNet, last| {
             let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
             net.udp_mut(&socket).send_to(b"x", to).unwrap();
@@ -752,7 +756,7 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     net.learn_neighbor(by, EthernetAddress(router));
     net.set_routes(&[Route::new_ipv4_gateway(by)]).unwrap();
     let far = Address::V4([172, 16, 0, 1]);
-    let udp = net.bind_udp(700).unwrap();
+    let udp = net.bind_udp(700, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&udp)
         .send_to(b"first", Endpoint::new(far, 9))
         .unwrap();
@@ -772,7 +776,9 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     device.rx.borrow_mut().push_back(redirect);
     net.poll(Instant::from_millis(2), &mut device);
 
-    let _syn = net.connect(Endpoint::new(far, 80), 49152).unwrap();
+    let _syn = net
+        .connect(Endpoint::new(far, 80), 49152, TCP, TcpOptions::new())
+        .unwrap();
     let other = Endpoint::new(Address::V4([172, 16, 0, 9]), 9);
     net.udp_mut(&udp).send_to(b"other", other).unwrap();
     net.poll(Instant::from_millis(5), &mut device);
@@ -883,8 +889,10 @@ fn goes_after(routes: &[Route], remote: Address, change: impl FnOnce(&mut OwnedN
     let known = Ipv4Address::new(10, 0, 0, 3);
     net.learn_neighbor(known, EthernetAddress([2, 0, 0, 0, 0, 3]));
     net.set_routes(routes).unwrap();
-    let _stream = net.connect(Endpoint::new(remote, 80), 49152).unwrap();
-    let socket = net.bind_udp(700).unwrap();
+    let _stream = net
+        .connect(Endpoint::new(remote, 80), 49152, TCP, TcpOptions::new())
+        .unwrap();
+    let socket = net.bind_udp(700, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&socket)
         .send_to(b"waits", Endpoint::new(remote, 9))
         .unwrap();
@@ -931,8 +939,9 @@ fn ipv4_identifications_reach_the_wire_without_gaps_across_refusals() {
     let mut a = host_a(&mut da);
     let mut b = host(&mut db, EthernetAddress(MAC_B), 8, 2, 2);
     let hu = a
-        .bind_udp_with(
+        .bind_udp(
             40000,
+            UDP,
             UdpOptions::new().df_mode(fictionet_net::socket::udp::DfMode::Dont),
         )
         .unwrap();

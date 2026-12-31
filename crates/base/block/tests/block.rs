@@ -91,6 +91,24 @@ fn repeat_fills_every_place_or_leaves_nothing() {
 }
 
 #[test]
+fn repeat_keeps_what_was_pushed_and_fills_the_rest() {
+    for places in 0..=4 {
+        for pushed in 0..=places {
+            let ledger = Ledger::default();
+            let value = Rc::new(7);
+            let mut rows = Filling::new(places, &ledger).unwrap();
+            for at in 0..pushed {
+                rows.push(Rc::new(at)).unwrap();
+            }
+            let block = rows.repeat(Rc::clone(&value));
+            let rest = std::iter::repeat_n(7, places - pushed);
+            assert!(block.iter().map(|row| **row).eq((0..pushed).chain(rest)));
+            assert_eq!(Rc::strong_count(&value), places - pushed + 1);
+        }
+    }
+}
+
+#[test]
 fn no_octets_ask_the_allocator_nothing() {
     let ledger = Ledger::default();
     assert!(Block::repeat(0u8, 0, &ledger).unwrap().is_empty());

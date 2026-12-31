@@ -15,10 +15,6 @@ mod wire;
 const BYTES: usize = 256;
 const CONFIG: Config = Config {
     connections: 1,
-    receive_bytes: BYTES,
-    send_bytes: BYTES,
-    runs: runs_for(BYTES),
-    early_runs: EARLY_RUNS,
     resets: RESETS,
 };
 
@@ -45,8 +41,8 @@ fn on_the_heap(seed: u8) -> Tcp<Heap> {
     let row = Conn::closed(
         vec![0; BYTES],
         vec![0; BYTES],
-        vec![Run::EMPTY; CONFIG.early_runs],
-        vec![Run::EMPTY; CONFIG.runs],
+        vec![Run::EMPTY; EARLY_RUNS],
+        vec![Run::EMPTY; runs_for(BYTES)],
     );
     let arenas = Arenas {
         rows: vec![row],
@@ -58,8 +54,8 @@ fn on_the_heap(seed: u8) -> Tcp<Heap> {
 /// `run` on a host whose every arena is an array of this call.
 fn in_the_callers_memory(run: impl FnOnce(&mut Tcp<Borrowed<'_>>)) {
     let (mut received, mut sent) = ([0; BYTES], [0; BYTES]);
-    let mut early = [Run::EMPTY; CONFIG.early_runs];
-    let mut runs = [Run::EMPTY; CONFIG.runs];
+    let mut early = [Run::EMPTY; EARLY_RUNS];
+    let mut runs = [Run::EMPTY; runs_for(BYTES)];
     let mut rows = [Conn::closed(
         &mut received[..],
         &mut sent[..],

@@ -10,13 +10,17 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
 use super::v6::eth_icmpv6;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 /// One neighbour place is a router's alone, so this many other lookups fill
 /// the rest.
@@ -56,20 +60,12 @@ pub fn advertisement(router: u16) -> Vec<u8> {
 /// address, and a route through each.
 pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .neighbors(8)
-            .tcp_sockets(8)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(20)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+        .neighbors(8)
+        .tcp_capacity(8)
+        .udp_capacity(20)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(link_local(1), 64).unwrap(),
         Cidr::new(
@@ -100,7 +96,9 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
 }
 
 pub fn send(net: &mut OwnedNet, to: Address) -> UdpSocket {
-    let socket = net.bind_udp(LocalPort::Any).unwrap();
+    let socket = net
+        .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
+        .unwrap();
     net.udp_mut(&socket)
         .send_to(b"anyone", Endpoint::new(to, 9000))
         .unwrap();
@@ -173,7 +171,12 @@ fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
         let (mut port, mut wire) = FixedPipe::pair();
         let mut net = host(&mut port, &mut wire);
         let stream = net
-            .connect(Endpoint::new(silent(0), 80), LocalPort::Any)
+            .connect(
+                Endpoint::new(silent(0), 80),
+                LocalPort::Any,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         for host in 1..SILENT {
             let _ = send(&mut net, silent(host));

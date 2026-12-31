@@ -10,9 +10,14 @@ use fictionet_net::error::{
 };
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, Route};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 9];
@@ -35,20 +40,12 @@ fn host(medium: Medium, own: &[(Address, u8)]) -> (OwnedNet, Wire) {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(OUR_MAC)),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .neighbors(8)
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(2)
-            .udp_datagrams(8)
-            .udp_queue_bytes(8192),
-    )
-    .build(&mut wire, ms(0))
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+        .neighbors(8)
+        .tcp_capacity(4)
+        .udp_capacity(2)
+        .build(&mut wire, ms(0))
+        .unwrap();
     net.set_ip_addrs(&cidrs(own)).unwrap();
     (net, wire)
 }
@@ -98,7 +95,9 @@ fn ipv4s(frames: &[Vec<u8>]) -> Vec<([u8; 6], u8)> {
 }
 
 fn send(net: &mut OwnedNet, to: Address) -> Result<(), UdpSendError> {
-    let socket = net.bind_udp(LocalPort::Any).unwrap();
+    let socket = net
+        .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
+        .unwrap();
     let sent = net.udp_mut(&socket).send_to(b"four", Endpoint::new(to, 53));
     net.close(socket).unwrap();
     sent
@@ -260,7 +259,7 @@ fn accept_settings_routes() {
 #[test]
 fn accept_settings_half_polls() {
     let (mut net, mut wire) = host(Medium::Ethernet, &[(v4(1), 24)]);
-    let _socket = net.bind_udp(53).unwrap();
+    let _socket = net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     let mut datagram = vec![
         0x45, 0, 0, 32, 0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 9, 10, 0, 0, 1,
     ];
@@ -313,7 +312,9 @@ fn accept_settings_ipv6_address() {
     let own = [0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     for medium in [Medium::Ethernet, Medium::Ip] {
         let (mut net, mut wire) = host(medium, &[(v4(1), 24), (v6(1), 64)]);
-        let socket = net.bind_udp(LocalPort::Any).unwrap();
+        let socket = net
+            .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
+            .unwrap();
         let to = Endpoint::new(v6(9), 53);
         // A datagram that names no source has none yet, so its send is refused.
         let unnamed = net.udp_mut(&socket).send_to(b"four", to);
@@ -324,10 +325,12 @@ fn accept_settings_ipv6_address() {
         }
         // So has a connection that names none; one that names it waits.
         let peer = Endpoint::new(v6(9), 80);
-        let chosen = net.connect(peer, LocalPort::Any);
+        let chosen = net.connect(peer, LocalPort::Any, TCP, TcpOptions::new());
         if medium == Medium::Ethernet {
             assert_eq!(chosen.err(), Some(ConnectError::Unaddressable));
-            let _stream = net.connect(peer, (v6(1), LocalPort::Any)).unwrap();
+            let _stream = net
+                .connect(peer, (v6(1), LocalPort::Any), TCP, TcpOptions::new())
+                .unwrap();
         } else {
             assert!(chosen.is_ok());
         }
@@ -343,7 +346,7 @@ fn accept_settings_ipv6_address() {
             let named = UdpMetadata::new(to, Some(v6(1)));
             let told = net.udp_mut(&socket).send_to(b"four", named);
             let unnamed = net.udp_mut(&socket).send_to(b"four", to);
-            let bound = net.bind_udp((v6(1), 99));
+            let bound = net.bind_udp((v6(1), 99), UDP, UdpOptions::new());
             if t < tested {
                 assert!(matches!(told, Err(UdpSendError::Unaddressable)), "{told:?}");
                 assert_eq!(unnamed, Err(UdpSendError::Unaddressable));
@@ -365,7 +368,7 @@ fn accept_settings_ipv6_late_poll() {
         1
     );
     let sent = sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 5000));
-    assert!(net.bind_udp((v6(1), 99)).is_ok());
+    assert!(net.bind_udp((v6(1), 99), UDP, UdpOptions::new()).is_ok());
     assert!(
         sent.iter().any(|p| (p.0, p.1) == (58, 133)),
         "no Router Solicitation: {sent:?}, next poll {:?}",
@@ -379,22 +382,14 @@ fn accept_settings_permission_ends() {
     for ends in [false, true] {
         let mut wire = Wire::new(Medium::Ethernet);
         let hardware = HardwareAddress::Ethernet(EthernetAddress(OUR_MAC));
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .neighbors(8)
-                .tcp_sockets(1)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(2)
-                .udp_datagrams(8)
-                .udp_queue_bytes(8192),
-        )
-        .acquiring()
-        .build(&mut wire, ms(0))
-        .unwrap();
-        let socket = net.bind_udp(68).unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .neighbors(8)
+            .tcp_capacity(1)
+            .udp_capacity(2)
+            .acquiring()
+            .build(&mut wire, ms(0))
+            .unwrap();
+        let socket = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
         let socket = net.start_bootstrap(socket).unwrap();
         net.send_broadcast(&socket, 67, b"four").unwrap();
         if ends {
@@ -408,14 +403,19 @@ fn accept_settings_permission_ends() {
 #[test]
 fn accept_settings_calls_with_nothing_to_give() {
     let (mut net, mut wire) = host(Medium::Ip, &[(v4(1), 24)]);
-    let socket = net.bind_udp(53).unwrap();
+    let socket = net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     let mut out = [0; 8];
     assert!(matches!(
         net.udp_mut(&socket).recv_from(&mut out),
         Err(UdpRecvError::WouldBlock)
     ));
     let stream = net
-        .connect(Endpoint::new(v4(9), 80), LocalPort::Any)
+        .connect(
+            Endpoint::new(v4(9), 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
     let local = net.tcp(&stream).status().unwrap().local.unwrap();
     assert_eq!(local.address, Address::V4([10, 0, 0, 1]));
@@ -430,7 +430,14 @@ fn accept_settings_calls_with_nothing_to_give() {
     // Nothing goes from an address the interface does not hold, or gave up.
     net.set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9))])
         .unwrap();
-    let _other = net.connect(Endpoint::new(v4(9), 80), (v4(77), 5)).unwrap();
+    let _other = net
+        .connect(
+            Endpoint::new(v4(9), 80),
+            (v4(77), 5),
+            TCP,
+            TcpOptions::new(),
+        )
+        .unwrap();
     let sent = poll(&mut net, &mut wire, 0);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0][12..16], [10, 0, 0, 1]);

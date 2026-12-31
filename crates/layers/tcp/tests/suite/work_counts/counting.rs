@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use fictionet_core::layer::{Places, Rows};
 
-use crate::{Arenas, Config, Conn, EARLY_RUNS, Memory, NO_RESET, Owed, RESETS, Run, Tcp, layout};
+use crate::{Arenas, Config, Conn, EARLY_RUNS, Memory, NO_RESET, Owed, RESETS, Run, Tcp};
 
 /// The callbacks counted so far, and whether callbacks count now (only
 /// inside `counted`).
@@ -168,10 +168,6 @@ impl Sizes {
     pub const fn config(&self) -> Config {
         Config {
             connections: self.rows,
-            receive_bytes: self.bytes,
-            send_bytes: self.bytes,
-            runs: self.runs,
-            early_runs: self.early,
             resets: self.owed,
         }
     }
@@ -179,24 +175,22 @@ impl Sizes {
 
 /// A CLOSED row of the sizes.
 pub fn row(sizes: Sizes, tally: &Tally) -> Row {
-    let need = layout(&sizes.config());
     Conn::closed(
-        Bytes(vec![0; need.receive_bytes], tally.clone()),
-        Bytes(vec![0; need.send_bytes], tally.clone()),
-        Runs(vec![Run::EMPTY; need.early], tally.clone()),
-        Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+        Bytes(vec![0; sizes.bytes], tally.clone()),
+        Bytes(vec![0; sizes.bytes], tally.clone()),
+        Runs(vec![Run::EMPTY; sizes.early], tally.clone()),
+        Runs(vec![Run::EMPTY; sizes.runs], tally.clone()),
     )
 }
 
 /// The arenas of the sizes, every place holding a CLOSED row.
 pub fn arenas(sizes: Sizes, tally: &Tally) -> Arenas<Counting> {
-    let need = layout(&sizes.config());
     Arenas {
         rows: CountRows(
-            (0..need.rows).map(|_| Some(row(sizes, tally))).collect(),
+            (0..sizes.rows).map(|_| Some(row(sizes, tally))).collect(),
             tally.clone(),
         ),
-        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
+        owed: OwedRing(vec![NO_RESET; sizes.owed], tally.clone()),
     }
 }
 
@@ -204,7 +198,7 @@ pub fn arenas(sizes: Sizes, tally: &Tally) -> Arenas<Counting> {
 pub fn host(sizes: Sizes, seed: u32, tally: &Tally) -> Host {
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&sizes.config(), arenas(sizes, tally), key).expect("the arenas fit the layout")
+    Tcp::new(&sizes.config(), arenas(sizes, tally), key).expect("the arenas fit")
 }
 
 /// The callbacks of one call on two sizes, printed, each at most its bound,

@@ -2,8 +2,7 @@
 //! calls only: for the tests in the crate and the ones outside it.
 
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, Tcp, flight_runs_for, layout,
-    runs_for,
+    Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, Tcp, flight_runs_for, runs_for,
 };
 
 /// Arenas in vectors.
@@ -29,19 +28,14 @@ pub fn made(bytes: usize, seed: u32) -> Host {
 pub fn made_with(connections: usize, bytes: usize, seed: u32, flight_runs: Option<usize>) -> Host {
     let config = Config {
         connections,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
-            let rx = vec![0; need.receive_bytes];
-            let tx = vec![0; need.send_bytes];
-            let early = vec![Run::EMPTY; need.early];
-            let sacked = vec![Run::EMPTY; need.runs];
+            let rx = vec![0; bytes];
+            let tx = vec![0; bytes];
+            let early = vec![Run::EMPTY; runs_for(bytes)];
+            let sacked = vec![Run::EMPTY; runs_for(bytes)];
             match flight_runs {
                 Some(runs) => {
                     Conn::closed_with_flight(rx, tx, early, sacked, vec![Run::EMPTY; runs])
@@ -52,9 +46,9 @@ pub fn made_with(connections: usize, bytes: usize, seed: u32, flight_runs: Optio
         .collect();
     let arenas = Arenas {
         rows,
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, key).expect("the arenas fit")
 }

@@ -7,7 +7,7 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 /// `MAX_RTR_SOLICITATION_DELAY`, in milliseconds.
 const MOST_DELAY: i64 = 1000;
@@ -47,16 +47,10 @@ fn host(seed: u64) -> (OwnedNet, Port) {
         solicitations: 0,
     };
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(seed, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(512)
-            .tcp_send_bytes(512),
-    )
-    .build(&mut port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(seed, 1))
+        .tcp_capacity(1)
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
     let ours = Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[Cidr::new(ours, 64).unwrap()]).unwrap();
     (net, port)

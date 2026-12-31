@@ -8,14 +8,18 @@ use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::pair::{ipv4, ones};
 use super::support::fixed_pipe::FixedPipe;
 use super::v6::eth_icmpv6;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(2048);
 
 const ME: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const ME6: u128 = 0xfd00 << 112 | 1;
@@ -34,20 +38,12 @@ const fn v6(bits: u128) -> Address {
 /// A host at `10.0.0.1` and `fd00::1` whose addresses are tested, at 4990 ms.
 fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(ME));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .neighbors(8)
-            .tcp_sockets(12)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(1)
-            .udp_datagrams(8)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+        .neighbors(8)
+        .tcp_capacity(12)
+        .udp_capacity(1)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
         Cidr::new(v6(ME6), 64).unwrap(),
@@ -77,8 +73,11 @@ fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(i64, V
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
     let remote = Endpoint::new(silent, 9000);
-    let udp = net.bind_udp(9000).unwrap();
-    let stream = tcp.then(|| net.connect(remote, LocalPort::Any).unwrap());
+    let udp = net.bind_udp(9000, UDP, UdpOptions::new()).unwrap();
+    let stream = tcp.then(|| {
+        net.connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap()
+    });
     if !tcp {
         net.udp_mut(&udp).send_to(b"anyone", remote).unwrap();
     }
@@ -276,7 +275,8 @@ fn wakes_for_the_reset(last: fn(&mut OwnedNet, Instant)) {
     let asked: Vec<_> = (2..10)
         .map(|host| {
             let remote = Endpoint::new(Address::V4([10, 0, 0, host]), 80);
-            net.connect(remote, LocalPort::Any).unwrap()
+            net.connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+                .unwrap()
         })
         .collect();
     frames(&mut wire);

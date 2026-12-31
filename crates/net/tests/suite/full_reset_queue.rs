@@ -4,26 +4,25 @@
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
 use super::no_neighbour_place_free::{frames, on_link, put};
 use super::pair::{ipv4, ones};
 use super::support::fixed_pipe::FixedPipe;
 
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(16).bytes(8192);
+
 fn host(last: u8, port: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let limits = Limits::new()
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .tcp_capacity(3)
+        .udp_capacity(1)
         .neighbors(fictionet_layer_link::NEIGHBOURS)
-        .tcp_sockets(3)
-        .tcp_receive_bytes(4096)
-        .tcp_send_bytes(4096)
-        .udp_sockets(1)
-        .udp_datagrams(16)
-        .udp_queue_bytes(8192);
-    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last), limits)
         .build(port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(false, last), 24).unwrap()])
@@ -61,9 +60,11 @@ struct Given {
 fn given_up() -> Given {
     let (mut port1, mut port2) = FixedPipe::pair();
     let (mut one, mut two) = (host(1, &mut port1), host(2, &mut port2));
-    let mut listener = one.listen(80).unwrap();
-    let _second = one.listen(80).unwrap();
-    let old = two.connect(server(), 10_001).unwrap();
+    let mut listener = one.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+    let _second = one.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+    let old = two
+        .connect(server(), 10_001, TCP, TcpOptions::new())
+        .unwrap();
     let mut now = Instant::ZERO;
     for _ in 0..100 {
         two.poll(now, &mut port2);
@@ -98,7 +99,10 @@ fn redialled(silent: u8) -> Vec<(i64, u8)> {
     given.one.poll(given.now, &mut given.port1);
     drop(frames(&mut given.port2));
     given.one.tcp_mut(&given.kept).abort();
-    let _new = given.two.connect(server(), 10_001).unwrap();
+    let _new = given
+        .two
+        .connect(server(), 10_001, TCP, TcpOptions::new())
+        .unwrap();
     first_two(&mut given)
 }
 
@@ -142,12 +146,15 @@ fn a_syn_is_answered_after_the_reset_owed_for_its_pair() {
 #[test]
 fn a_reset_that_waited_for_a_link_address_leaves_first() {
     let mut given = given_up();
-    let _new = given.two.connect(server(), 10_001).unwrap();
+    let _new = given
+        .two
+        .connect(server(), 10_001, TCP, TcpOptions::new())
+        .unwrap();
     given.two.poll(given.now, &mut given.port2);
     let dial = frames(&mut given.port1);
     assert_eq!(dial.len(), 1);
     // Other hosts take every place of the ARP table.
-    let udp = given.one.bind_udp(9).unwrap();
+    let udp = given.one.bind_udp(9, UDP, UdpOptions::new()).unwrap();
     for last in (100..).take(fictionet_layer_link::NEIGHBOURS) {
         let to = Endpoint::new(on_link(false, last), 9000);
         given.one.udp_mut(&udp).send_to(b"a", to).unwrap();
@@ -201,7 +208,10 @@ fn a_syn_is_answered_after_the_reset_of_a_timer_due_with_it() {
             drop(frames(&mut given.port2));
             given.now += Duration::from_millis(1);
         }
-        let _new = given.two.connect(server(), 10_001).unwrap();
+        let _new = given
+            .two
+            .connect(server(), 10_001, TCP, TcpOptions::new())
+            .unwrap();
         assert_eq!(first_two(&mut given), expected, "{silent}");
     }
 }

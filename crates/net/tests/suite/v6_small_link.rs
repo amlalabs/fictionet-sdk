@@ -10,15 +10,14 @@ use fictionet_net::error::{AddressRefused, ConnectError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, Route, Secrets};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-const LIMITS: Limits = Limits::new()
-    .tcp_sockets(1)
-    .tcp_receive_bytes(512)
-    .tcp_send_bytes(512);
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(512).send_bytes(512);
+
+const LIMITS: Limits<'_> = Limits::new().tcp(&[(1, TCP)]);
 
 /// A link of IP MTU `mtu` that takes every frame and brings none.
 struct Port {
@@ -95,7 +94,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     }
     // The set has one row: a refused connect gives it back.
     for _ in 0..2 {
-        let named = net.connect(peer, (ours, LocalPort::Any));
+        let named = net.connect(peer, (ours, LocalPort::Any), TCP, TcpOptions::new());
         assert_eq!(
             named.as_ref().err(),
             small.then_some(&ConnectError::Unaddressable)
@@ -106,7 +105,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         }
         // On Ethernet the address is under test, so the host has no source
         // to choose (RFC 4862 section 5.4).
-        let unnamed = net.connect(peer, LocalPort::Any);
+        let unnamed = net.connect(peer, LocalPort::Any, TCP, TcpOptions::new());
         let none = small || !held || matches!(medium, Medium::Ethernet);
         assert_eq!(
             unnamed.as_ref().err(),
@@ -118,7 +117,10 @@ fn connects<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     }
     // IPv4 goes on such a link.
     let four = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    assert!(net.connect(four, LocalPort::Any).is_ok());
+    assert!(
+        net.connect(four, LocalPort::Any, TCP, TcpOptions::new())
+            .is_ok()
+    );
 }
 
 /// Joins an IPv6 and an IPv4 group on a link of IP MTU `mtu`. Linux makes no
@@ -159,14 +161,14 @@ fn on_each_memory(medium: Medium, mtu: usize) {
             mtu,
             frame: Vec::new(),
         };
-        let mut net = Net::builder(hardware, SECRETS, LIMITS)
+        let mut net = Net::builder(hardware, SECRETS)
             .build(&mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);
 
         let mut memory = super::memory::octets_for(&LIMITS);
-        let mut net = Net::builder(hardware, SECRETS, LIMITS)
+        let mut net = Net::builder_in(hardware, SECRETS, LIMITS)
             .build_in(&mut memory, &mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);

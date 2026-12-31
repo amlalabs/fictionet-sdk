@@ -5,7 +5,6 @@
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, CYCLE, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, SYN, State, Syns, Tcp,
-    layout,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -26,20 +25,15 @@ const B_IP: u32 = 0x0a00_0002;
 fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
     let config = Config {
         connections: rows,
-        receive_bytes: 1024,
-        send_bytes: 1024,
-        runs: 8,
-        early_runs: 8,
         resets,
     };
-    let need = layout(&config);
-    let rows_vec = (0..need.rows)
+    let rows_vec = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 1024],
+                vec![0; 1024],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -49,11 +43,11 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows: rows_vec,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 /// SYN-SENT, our SYN not pulled yet (SND.MAX = ISS), then the peer's SYN (no ACK) is taken:

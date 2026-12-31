@@ -5,10 +5,11 @@
 
 use fictionet_core::Endpoint;
 use fictionet_net::memory::{IpMemory, LinkMemory};
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::{Host, PEER, V4, both, cidr, mac, near, octets};
+use super::{Host, PEER, UDP_SIZES, V4, both, cidr, mac, near, octets};
 
 const A: u8 = 1;
 const B: u8 = 3;
@@ -78,7 +79,7 @@ fn request_after<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     h.addresses(&list(after));
     let peer = near(V4, PEER);
     let source = h.net.source_address(peer).unwrap();
-    let u = h.net.bind_udp(6000).unwrap();
+    let u = h.net.bind_udp(6000, UDP_SIZES, UdpOptions::new()).unwrap();
     h.net
         .udp_mut(&u)
         .send_to(&[1], Endpoint::new(peer, 5000))

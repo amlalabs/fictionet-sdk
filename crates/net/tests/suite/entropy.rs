@@ -9,10 +9,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 
-use super::memory::net_tcp_only;
+const TCP: TcpBuffers = super::memory::tcp_of(4096);
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x10]);
 const SERVER_MAC: [u8; 6] = [0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee];
@@ -96,17 +97,15 @@ fn first_syn(secrets: Secrets) -> (u16, u32) {
         tx: VecDeque::new(),
         frame: Vec::new(),
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ethernet(CLIENT_MAC),
-        secrets,
-        net_tcp_only(1, 4096),
-    )
-    .build(&mut device, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ethernet(CLIENT_MAC), secrets)
+        .build(&mut device, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::from(CLIENT_IP), 24).unwrap()])
         .unwrap();
     let remote = Endpoint::new(Address::from(SERVER_IP), 80);
-    let _client = net.connect(remote, LocalPort::Any).unwrap();
+    let _client = net
+        .connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
     let now = Instant::from_millis(1000);
     for _ in 0..4 {
         let _ = net.poll(now, &mut device);

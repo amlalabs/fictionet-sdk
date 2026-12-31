@@ -1,14 +1,14 @@
 //! When `Tcp::new` gives a host, by the rules of `Taken`
 //! (`crates/layers/tcp/verification/acceptance/LayerTcpAcceptance/Constructor.lean`): exactly
-//! when the arenas hold what the configuration says, counted here from the
-//! lengths alone. Two causes cannot be reached by a run: a slice of octets or
-//! of owed resets is never longer than half of `usize::MAX`.
+//! when the arenas have the places the configuration says, counted here from
+//! the lengths alone. The configuration names no size of a buffer or a run
+//! table: each row has its own, and the host tells them. Two causes cannot
+//! be reached by a run: a slice of octets or of owed resets is never longer
+//! than half of `usize::MAX`.
 
 use fictionet_core::layer::{Places, Rows};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall};
-use fictionet_layer_tcp::{
-    Arenas, BufferSizes, Config, Conn, MAX_HALF, Memory, NO_RESET, Owed, Run, Tcp,
-};
+use fictionet_layer_tcp::{Arenas, BufferSizes, Config, Conn, Memory, NO_RESET, Owed, Run, Tcp};
 use std::collections::BTreeMap;
 
 type Row = Conn<Vec<u8>, Vec<Run>>;
@@ -57,26 +57,18 @@ type Lengths = [usize; 4];
 
 /// Why no host may be given, if none may.
 fn cause(c: &Config, rows: &[Option<Lengths>], owed: usize) -> Option<&'static str> {
-    let short = |of: usize, wanted: usize| rows.iter().flatten().any(|r| r[of] < wanted);
-    let other = |of: usize, wanted: usize| rows.iter().flatten().any(|r| r[of] != wanted);
     [
-        (c.receive_bytes > MAX_HALF, "receive buffer over the most"),
-        (c.send_bytes > MAX_HALF, "send buffer over the most"),
         (rows.len() < c.connections, "too few places"),
         (owed < c.resets, "too few resets"),
         (owed == 0, "no reset"),
         (rows.iter().any(Option::is_none), "an empty place"),
-        (other(0, c.receive_bytes), "another receive buffer"),
-        (other(1, c.send_bytes), "another send buffer"),
-        (short(2, c.early_runs), "a short early table"),
-        (short(3, c.runs), "a short scoreboard"),
     ]
     .into_iter()
     .find_map(|(met, why)| met.then_some(why))
 }
 
 /// Whether `Tcp::new` gives a host on arenas of these lengths. One it gives
-/// tells the configured buffer sizes.
+/// tells the buffer sizes of each row.
 fn gives(config: &Config, rows: &[Option<Lengths>], owed: usize, seed: u32) -> bool {
     let table = rows
         .iter()
@@ -99,11 +91,14 @@ fn gives(config: &Config, rows: &[Option<Lengths>], owed: usize, seed: u32) -> b
     key[..4].copy_from_slice(&seed.to_le_bytes());
     let host = Tcp::new(config, arenas, key);
     if let Some(host) = &host {
-        let configured = BufferSizes {
-            receive_bytes: config.receive_bytes,
-            send_bytes: config.send_bytes,
-        };
-        assert_eq!(host.buffer_sizes(), configured);
+        for (at, row) in rows.iter().enumerate() {
+            let sizes = row.map(|[receive_bytes, send_bytes, ..]| BufferSizes {
+                receive_bytes,
+                send_bytes,
+            });
+            assert_eq!(host.buffer_sizes(at), sizes);
+        }
+        assert_eq!(host.buffer_sizes(rows.len()), None);
     }
     host.is_some()
 }
@@ -123,39 +118,19 @@ fn a_host_is_given_exactly_when_the_arenas_fit() {
         // Most draws are what fits, with one thing changed or none.
         let mut config = Config {
             connections: below(4),
-            receive_bytes: OCTETS[below(8)],
-            send_bytes: OCTETS[below(8)],
-            runs: below(5),
-            early_runs: below(5),
             resets: below(5),
         };
-        let fit = [
-            config.receive_bytes,
-            config.send_bytes,
-            config.early_runs,
-            config.runs,
-        ];
-        let mut rows: Vec<Option<Lengths>> = (0..config.connections + below(2))
-            .map(|_| (below(6) != 0).then_some(fit))
+        let rows: Vec<Option<Lengths>> = (0..config.connections + below(2))
+            .map(|_| {
+                let row = [OCTETS[below(8)], OCTETS[below(8)], below(5), below(5)];
+                (below(6) != 0).then_some(row)
+            })
             .collect();
         let mut owed = config.resets.max(1) + below(2);
-        let at = below(rows.len().max(1));
-        match below(12) {
-            0 => config.receive_bytes = MAX_HALF + below(2),
-            1 => config.send_bytes = MAX_HALF + below(2),
-            2 => config.connections += below(3),
-            3 => config.resets += below(3),
-            4 => owed = 0,
-            n @ 5..=8 => {
-                if let Some(Some(row)) = rows.get_mut(at) {
-                    row[n - 5] = row[n - 5].saturating_sub(1);
-                }
-            }
-            n @ 9..=10 => {
-                if let Some(Some(row)) = rows.get_mut(at) {
-                    row[n - 9] += [1, 65535][below(2)];
-                }
-            }
+        match below(6) {
+            0 => config.connections += below(3),
+            1 => config.resets += below(3),
+            2 => owed = 0,
             _ => {}
         }
         let given = gives(&config, &rows, owed, round);
@@ -171,7 +146,7 @@ fn a_host_is_given_exactly_when_the_arenas_fit() {
     for (what, n) in &tally {
         println!("{n:>8} {what}");
     }
-    assert_eq!(tally.len(), 12, "not every arm was reached");
+    assert_eq!(tally.len(), 6, "not every arm was reached");
 }
 
 fn sparse_host(cfg: &Config, rows: Vec<Option<Row>>) -> Option<Tcp<Sparse>> {
@@ -189,20 +164,16 @@ fn sparse_host(cfg: &Config, rows: Vec<Option<Row>>) -> Option<Tcp<Sparse>> {
 /// and accepts a custom table whose places are all populated.
 #[test]
 fn storage_with_an_empty_place_below_count_is_refused() {
-    let row = |cfg: &Config| {
+    let row = || {
         Conn::closed(
-            vec![0; cfg.receive_bytes],
-            vec![0; cfg.send_bytes],
-            vec![Run::EMPTY; cfg.early_runs],
-            vec![Run::EMPTY; cfg.runs],
+            vec![0; 2048],
+            vec![0; 2048],
+            vec![Run::EMPTY; 4],
+            vec![Run::EMPTY; 4],
         )
     };
     let two = Config {
         connections: 2,
-        receive_bytes: 2048,
-        send_bytes: 2048,
-        runs: 4,
-        early_runs: 4,
         resets: 4,
     };
     let one = Config {
@@ -214,15 +185,15 @@ fn storage_with_an_empty_place_below_count_is_refused() {
         ..two
     };
 
-    assert!(sparse_host(&two, vec![None, Some(row(&two))]).is_none());
-    assert!(sparse_host(&two, vec![Some(row(&two)), None]).is_none());
+    assert!(sparse_host(&two, vec![None, Some(row())]).is_none());
+    assert!(sparse_host(&two, vec![Some(row()), None]).is_none());
     assert!(sparse_host(&one, vec![None]).is_none());
-    assert!(sparse_host(&one, vec![None, Some(row(&one))]).is_none());
-    assert!(sparse_host(&one, vec![Some(row(&one)), None]).is_none());
-    assert!(sparse_host(&zero, vec![None, Some(row(&zero))]).is_none());
+    assert!(sparse_host(&one, vec![None, Some(row())]).is_none());
+    assert!(sparse_host(&one, vec![Some(row()), None]).is_none());
+    assert!(sparse_host(&zero, vec![None, Some(row())]).is_none());
 
-    let mut host = sparse_host(&two, vec![Some(row(&two)), Some(row(&two))])
-        .expect("populated custom rows fit");
+    let mut host =
+        sparse_host(&two, vec![Some(row()), Some(row())]).expect("populated custom rows fit");
     for (at, port) in [(0, 80), (1, 81)] {
         let name = match host.host_call(
             1,

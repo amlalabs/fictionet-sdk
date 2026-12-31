@@ -2,6 +2,7 @@
 //! socket, each arm of each call, and after each that no other socket changed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use super::allocator::{FullNet, build_full};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::{
@@ -10,9 +11,13 @@ use fictionet_net::error::{
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 /// A device of bare IP packets, with what waits to be read and what was sent.
 #[derive(Default)]
@@ -66,25 +71,17 @@ pub(super) const fn v4(last: u8) -> Address {
     Address::V4([10, 0, 0, last])
 }
 
-fn limits() -> Limits {
-    Limits::new()
-        .tcp_sockets(3)
-        .tcp_receive_bytes(4096)
-        .tcp_send_bytes(4096)
-        .udp_sockets(3)
-        .udp_datagrams(4)
-        .udp_queue_bytes(2048)
-}
-
-pub(super) fn host(last: u8) -> (OwnedNet, Wire) {
+pub(super) fn host(last: u8) -> (FullNet, Wire) {
     let mut wire = Wire::default();
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(u64::from(last), last),
-        limits(),
-    )
-    .build(&mut wire, Instant::ZERO)
-    .unwrap();
+    let mut net = build_full(
+        Net::builder(
+            HardwareAddress::Ip,
+            super::secrets_of(u64::from(last), last),
+        )
+        .tcp_capacity(3)
+        .udp_capacity(3),
+        &mut wire,
+    );
     net.set_ip_addrs(&[Cidr::new(v4(last), 24).unwrap()])
         .unwrap();
     (net, wire)
@@ -92,9 +89,9 @@ pub(super) fn host(last: u8) -> (OwnedNet, Wire) {
 
 /// Host 1 dials host 2; both have a UDP socket nothing here touches.
 pub(super) struct World {
-    pub(super) a: OwnedNet,
+    pub(super) a: FullNet,
     pub(super) wa: Wire,
-    pub(super) b: OwnedNet,
+    pub(super) b: FullNet,
     pub(super) wb: Wire,
     pub(super) client: TcpStream,
     pub(super) listener: TcpListener,
@@ -104,9 +101,14 @@ pub(super) struct World {
 impl World {
     pub(super) fn new() -> Self {
         let ((mut a, wa), (mut b, wb)) = (host(1), host(2));
-        let listener = b.listen(80).unwrap();
-        let client = a.connect(Endpoint::new(v4(2), 80), 4000).unwrap();
-        let others = (a.bind_udp(9).unwrap(), b.bind_udp(9).unwrap());
+        let listener = b.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+        let client = a
+            .connect(Endpoint::new(v4(2), 80), 4000, TCP, TcpOptions::new())
+            .unwrap();
+        let others = (
+            a.bind_udp(9, UDP, UdpOptions::new()).unwrap(),
+            b.bind_udp(9, UDP, UdpOptions::new()).unwrap(),
+        );
         Self {
             a,
             wa,
@@ -137,7 +139,7 @@ impl World {
 }
 
 /// All a program can read of the two sockets beside the one a call is on.
-fn rest(a: &OwnedNet, b: &OwnedNet, others: &(UdpSocket, UdpSocket)) -> String {
+fn rest(a: &FullNet, b: &FullNet, others: &(UdpSocket, UdpSocket)) -> String {
     format!(
         "{:?} {:?} {:?} {:?}",
         a.udp(&others.0).status(),
@@ -153,8 +155,12 @@ pub(super) fn strangers() -> (TcpStream, UdpSocket) {
     let mut streams = Vec::new();
     let mut sockets = Vec::new();
     for port in 1..=3 {
-        streams.push(other.connect(Endpoint::new(v4(2), 80), port).unwrap());
-        sockets.push(other.bind_udp(port).unwrap());
+        streams.push(
+            other
+                .connect(Endpoint::new(v4(2), 80), port, TCP, TcpOptions::new())
+                .unwrap(),
+        );
+        sockets.push(other.bind_udp(port, UDP, UdpOptions::new()).unwrap());
     }
     (streams.pop().unwrap(), sockets.pop().unwrap())
 }
@@ -256,7 +262,9 @@ fn accept_socket_calls_of_a_stream() {
     w.b.poll(Instant::from_millis(6), &mut w.wb);
     assert_eq!(w.b.tcp(&server).status().unwrap().state, State::Closed);
     for port in 1..=3 {
-        let _ = w.a.connect(Endpoint::new(v4(2), 81), port).unwrap();
+        let _ =
+            w.a.connect(Endpoint::new(v4(2), 81), port, TCP, TcpOptions::new())
+                .unwrap();
     }
 
     // A handle that names no socket, for every call.
@@ -330,7 +338,7 @@ fn accept_socket_calls_of_a_listener() {
     assert_eq!(listens(&w), Ok(false), "a connection waits in its row");
 
     // With the other rows taken, the listener has none after an accept.
-    let taken = [81, 82].map(|port| w.b.listen(port).unwrap());
+    let taken = [81, 82].map(|port| w.b.listen(port, 1, TCP, TcpOptions::new()).unwrap());
     let server = w.b.accept(&mut w.listener).unwrap().unwrap();
     assert_eq!(
         w.b.tcp(&server).options().unwrap().get_hop_limit(),
@@ -363,7 +371,7 @@ fn accept_socket_calls_of_a_listener() {
     );
     let given = format!("{:?}", w.b.tcp(&server).status());
     let World { mut b, .. } = {
-        let again = w.b.listen(83);
+        let again = w.b.listen(83, 1, TCP, TcpOptions::new());
         assert_eq!(again.err(), Some(ListenError::Full));
         assert_eq!(
             before,
@@ -389,7 +397,10 @@ fn accept_socket_calls_of_a_listener() {
     assert_eq!(refused.error(), InvalidHandle);
     b.abort(refused.into_socket()).unwrap();
     b.abort(first).unwrap();
-    assert!(b.listen(84).is_ok(), "the row is free");
+    assert!(
+        b.listen(84, 1, TCP, TcpOptions::new()).is_ok(),
+        "the row is free"
+    );
 }
 
 #[test]
@@ -397,7 +408,7 @@ fn accept_socket_calls_abort_of_a_listener() {
     // One that waits for a row: nothing is reset, and the row it waits for goes to no one.
     let mut w = World::new();
     w.settle(1);
-    let taken = [81, 82].map(|port| w.b.listen(port).unwrap());
+    let taken = [81, 82].map(|port| w.b.listen(port, 1, TCP, TcpOptions::new()).unwrap());
     let server = w.b.accept(&mut w.listener).unwrap().unwrap();
     assert_eq!(
         w.b.listener(&w.listener).status().map(|s| s.is_none()),
@@ -423,7 +434,7 @@ fn accept_socket_calls_abort_of_a_listener() {
 #[test]
 fn accept_socket_calls_of_udp() {
     let mut w = World::new();
-    let socket = w.a.bind_udp(5000).unwrap();
+    let socket = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
     let before = rest(&w.a, &w.b, &w.others);
     assert_eq!(w.a.udp(&socket).status().unwrap().endpoint.port, 5000);
     let mut options = w.a.udp(&socket).options().unwrap().hop_limit(Some(3));
@@ -478,7 +489,7 @@ fn accept_socket_calls_of_udp() {
 fn accept_socket_calls_bootstrap() {
     // A network not built for it.
     let (mut plain, _) = host(1);
-    let socket = plain.bind_udp(68).unwrap();
+    let socket = plain.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let refused = plain.start_bootstrap(socket).unwrap_err();
     assert_eq!(
         refused.error(),
@@ -488,14 +499,14 @@ fn accept_socket_calls_bootstrap() {
     assert_eq!(plain.udp(&socket).status().unwrap().endpoint.port, 68);
 
     let mut wire = Wire::default();
-    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits())
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .acquiring()
         .build(&mut wire, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(v4(1), 24).unwrap()]).unwrap();
 
     // One bound to an address.
-    let bound = net.bind_udp((v4(1), 68)).unwrap();
+    let bound = net.bind_udp((v4(1), 68), UDP, UdpOptions::new()).unwrap();
     let refused = net.start_bootstrap(bound).unwrap_err();
     assert_eq!(
         refused.error(),
@@ -504,10 +515,16 @@ fn accept_socket_calls_bootstrap() {
     let bound = refused.into_socket();
 
     // No second socket gets the port beside it, so no program is told `PortShared` or `NotBound`.
-    assert_eq!(net.bind_udp(68).err(), Some(BindError::InUse));
+    assert_eq!(
+        net.bind_udp(68, UDP, UdpOptions::new()).err(),
+        Some(BindError::InUse)
+    );
     net.close(bound).unwrap();
-    let any = net.bind_udp(68).unwrap();
-    assert_eq!(net.bind_udp((v4(1), 68)).err(), Some(BindError::InUse));
+    let any = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
+    assert_eq!(
+        net.bind_udp((v4(1), 68), UDP, UdpOptions::new()).err(),
+        Some(BindError::InUse)
+    );
 
     // It is given, sends from no address to every host, and is an ordinary socket after.
     let boot = net.start_bootstrap(any).unwrap();
@@ -534,8 +551,13 @@ fn accept_socket_calls_bootstrap() {
 fn accept_socket_calls_shutdown_of_no_connection() {
     let mut w = World::new();
     let refused =
-        w.a.connect(Endpoint::new(v4(2), 81), LocalPort::Any)
-            .unwrap();
+        w.a.connect(
+            Endpoint::new(v4(2), 81),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
+        .unwrap();
     w.settle(1);
     let before = rest(&w.a, &w.b, &w.others);
     let none = Err(CloseError::InvalidState);

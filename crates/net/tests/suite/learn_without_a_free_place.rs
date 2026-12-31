@@ -7,9 +7,11 @@ use std::collections::VecDeque;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpSocket};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const NINTH_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -94,17 +96,11 @@ fn carries(frame: &[u8], payload: &[u8], mac: [u8; 6]) -> bool {
 /// the learned place first.
 fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8>) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1346, 1),
-        Limits::new()
-            .neighbors(8)
-            .udp_sockets(10)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1346, 1))
+        .neighbors(8)
+        .udp_capacity(10)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
@@ -115,9 +111,11 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
     let mut ninth = None;
     for n in 0..lookups {
         if n == 1 {
-            ninth = Some(net.bind_udp(42_000).unwrap());
+            ninth = Some(net.bind_udp(42_000, UDP, UdpOptions::new()).unwrap());
         }
-        let socket = net.bind_udp(41_000 + u16::from(n)).unwrap();
+        let socket = net
+            .bind_udp(41_000 + u16::from(n), UDP, UdpOptions::new())
+            .unwrap();
         net.udp_mut(&socket)
             .send_to(b"anyone", Endpoint::new(on_link(FIRST + n), 9))
             .unwrap();
@@ -216,17 +214,11 @@ fn a_lookup_that_had_no_place_yet_is_still_made() {
 /// device that takes no frame.
 fn waiting(port: &mut Port, n: u8) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1346, 1),
-        Limits::new()
-            .neighbors(8)
-            .udp_sockets(12)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1346, 1))
+        .neighbors(8)
+        .udp_capacity(12)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
@@ -235,7 +227,9 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
     port.sent.clear();
     port.room = 0;
     for k in 0..n {
-        let socket = net.bind_udp(41_000 + u16::from(k)).unwrap();
+        let socket = net
+            .bind_udp(41_000 + u16::from(k), UDP, UdpOptions::new())
+            .unwrap();
         net.udp_mut(&socket)
             .send_to(b"anyone", Endpoint::new(on_link(FIRST + k), 9))
             .unwrap();
@@ -300,7 +294,7 @@ fn an_address_that_becomes_a_broadcast_while_its_request_waits_is_not_asked_for(
         Cidr::new(on_link(97), 29).unwrap(),
     ];
     // 10.0.0.103 is the broadcast address of 10.0.0.96/29.
-    let socket = net.bind_udp(42_000).unwrap();
+    let socket = net.bind_udp(42_000, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&socket)
         .send_to(b"to-103", Endpoint::new(on_link(103), 9))
         .unwrap();
@@ -330,23 +324,17 @@ fn a_waiting_request_is_not_sent_without_an_address() {
 
 fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSocket, Endpoint) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1346, 1),
-        Limits::new()
-            .neighbors(8)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1346, 1))
+        .neighbors(8)
+        .udp_capacity(1)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), port);
     }
-    let socket = net.bind_udp(41_000).unwrap();
+    let socket = net.bind_udp(41_000, UDP, UdpOptions::new()).unwrap();
     let x = [10, 0, 0, NINTH];
     let destination = Endpoint::new(on_link(NINTH), 9);
     port.sent.clear();

@@ -11,7 +11,7 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 struct Rng(u64);
 
@@ -88,19 +88,11 @@ fn network(medium: Medium) -> (Link, OwnedNet) {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 2])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(7, 7),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(1024)
-            .tcp_send_bytes(1024)
-            .udp_sockets(1)
-            .udp_datagrams(2)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut link, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(7, 7))
+        .tcp_capacity(1)
+        .udp_capacity(1)
+        .build(&mut link, Instant::from_millis(0))
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
         Cidr::new(

@@ -13,7 +13,7 @@ use fictionet_interface_datagrams_with_ports::{
 };
 use fictionet_layer_udp::{
     Addresses, Arenas, Bootstrap, Config, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta, Queue,
-    Socket, SourceCheck, Udp, layout,
+    Socket, SourceCheck, Udp,
 };
 
 type Row = Socket<Vec<Meta>, Vec<u8>>;
@@ -25,15 +25,12 @@ impl Memory for Heap {
     type Addresses = Addresses;
     const BOOTSTRAP: Bootstrap = Bootstrap::Acquiring;
 }
-const CONFIG: Config = Config {
-    sockets: 3,
-    entries: 4,
-    payload_bytes: MIN_RECEIVE_BUFFER,
-};
+const CONFIG: Config = Config { sockets: 3 };
+/// The datagrams each queue holds.
+const ENTRIES: usize = 4;
 const ME: u32 = 0x0a00_0001;
 
 fn row() -> Row {
-    let need = layout(&CONFIG);
     Socket {
         port: 0,
         waiting: 0,
@@ -42,8 +39,8 @@ fn row() -> Row {
         checked6: SourceCheck::Unchecked,
         remote: None,
         bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
-        tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+        rx: Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; MIN_RECEIVE_BUFFER]),
+        tx: Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; MIN_RECEIVE_BUFFER]),
     }
 }
 
@@ -111,7 +108,7 @@ fn work(u: &Udp<Heap>, now: u64) -> u64 {
 
 fn run(source4: u32, seed: u64) -> (u64, u64) {
     let rows = CONFIG.sockets as u64;
-    let ticks = rows * CONFIG.entries as u64;
+    let ticks = rows * ENTRIES as u64;
     let mut x: u64 = seed;
     let mut rnd = move |n: u64| {
         x ^= x << 13;
@@ -243,12 +240,7 @@ fn every_move_at_one_time_lowers_the_measures() {
 
 /// A layer on `n` rows, each bound to its own port (1000 + k).
 fn made_n(n: usize) -> Udp<Heap> {
-    let config = Config {
-        sockets: n,
-        entries: 4,
-        payload_bytes: MIN_RECEIVE_BUFFER,
-    };
-    let need = layout(&config);
+    let config = Config { sockets: n };
     let row_n = || Socket {
         port: 0,
         waiting: 0,
@@ -257,8 +249,8 @@ fn made_n(n: usize) -> Udp<Heap> {
         checked6: SourceCheck::Unchecked,
         remote: None,
         bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
-        tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+        rx: Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; MIN_RECEIVE_BUFFER]),
+        tx: Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; MIN_RECEIVE_BUFFER]),
     };
     let mut u: Udp<Heap> = Udp::new(
         &config,

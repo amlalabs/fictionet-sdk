@@ -9,7 +9,7 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 struct Rng(u64);
 
@@ -232,14 +232,9 @@ fn host(seed: u64) -> (Wire, OwnedNet) {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
         super::secrets_of(seed, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
     )
+    .tcp_capacity(1)
+    .udp_capacity(1)
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[

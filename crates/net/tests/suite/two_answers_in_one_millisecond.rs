@@ -7,7 +7,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, Host, ISS, RST, SYN, Segment, peer, read};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
+
+const TCP: TcpBuffers = TcpBuffers::new();
 
 const PORT: u16 = 8080;
 const TEXT: &[u8] = b"the start of the stream";
@@ -23,7 +26,7 @@ fn after(host: &mut Host, micros: i64, packet: Vec<u8>) -> Vec<Segment> {
 #[test]
 fn the_ack_of_the_first_answer_does_not_open_the_second() {
     let mut host = Host::new();
-    let mut listener = host.net.listen(PORT).unwrap();
+    let mut listener = host.net.listen(PORT, 1, TCP, TcpOptions::new()).unwrap();
     let syn = |seq| peer(PORT, seq, 0, SYN, 1000, &[]);
     let first = after(&mut host, 1_000, syn(ISS)).remove(0);
     assert_eq!((first.flags, first.ack), (SYN | ACK, ISS + 1));
@@ -51,11 +54,11 @@ fn the_ack_of_the_first_answer_does_not_open_the_second() {
 fn the_number_is_chosen_when_the_syn_is_taken() {
     let syn = peer(PORT, ISS, 0, SYN, 1000, &[]);
     let mut prompt = Host::new();
-    let _listener = prompt.net.listen(PORT).unwrap();
+    let _listener = prompt.net.listen(PORT, 1, TCP, TcpOptions::new()).unwrap();
     let at_once = after(&mut prompt, 1_000, syn.clone()).remove(0);
 
     let mut late = Host::new();
-    let _listener = late.net.listen(PORT).unwrap();
+    let _listener = late.net.listen(PORT, 1, TCP, TcpOptions::new()).unwrap();
     late.wire.rx.push(syn);
     let taken = Instant::from_micros(1_000);
     late.net.poll_ingress_single(taken, &mut late.wire);

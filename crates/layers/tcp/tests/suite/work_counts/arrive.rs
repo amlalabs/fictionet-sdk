@@ -29,7 +29,7 @@ use super::counting::{
 };
 use crate::common::{F_ACK, F_SYN, Opens, pull, row_send, text_at};
 use crate::flight::{Flight, SMALLEST_MSS};
-use crate::{Arenas, Bound, Conn, NO_RESET, PROTOCOL, Run, State, Tcp, layout, wire};
+use crate::{Arenas, Bound, Conn, NO_RESET, PROTOCOL, Run, State, Tcp, wire};
 
 const H: u32 = 0x0a00_0002;
 const P: u32 = 0x0a00_0001;
@@ -79,14 +79,13 @@ impl Shape {
 /// A host of the shape, every row CLOSED with its flight table, its key from
 /// `seed`, its storage counting into `tally`.
 fn host(shape: Shape, seed: u32, tally: &Tally) -> Host {
-    let need = layout(&shape.sizes.config());
-    let rows = (0..need.rows)
+    let rows = (0..shape.sizes.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes], tally.clone()),
-                Bytes(vec![0; need.send_bytes], tally.clone()),
-                Runs(vec![Run::EMPTY; need.early], tally.clone()),
-                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Bytes(vec![0; shape.sizes.bytes], tally.clone()),
+                Bytes(vec![0; shape.sizes.bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; shape.sizes.early], tally.clone()),
+                Runs(vec![Run::EMPTY; shape.sizes.runs], tally.clone()),
                 Runs(vec![Run::EMPTY; 2 * shape.flights], tally.clone()),
             ))
         })
@@ -97,11 +96,11 @@ fn host(shape: Shape, seed: u32, tally: &Tally) -> Host {
         &shape.sizes.config(),
         Arenas {
             rows: CountRows(rows, tally.clone()),
-            owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
+            owed: OwedRing(vec![NO_RESET; shape.sizes.owed], tally.clone()),
         },
         key,
     )
-    .expect("the arenas fit the layout")
+    .expect("the arenas fit")
 }
 
 /// A segment from the peer's `from` port to the host's `to` port.

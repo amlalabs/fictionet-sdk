@@ -15,6 +15,8 @@ use crate::error::{BindError, ConnectError};
 use crate::iface::{HeapOf, NoHeap};
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
+use crate::socket::tcp::{TcpBuffers, TcpOptions};
+use crate::socket::udp::{UdpBuffers, UdpOptions};
 use crate::time::Instant;
 use crate::{Limits, Net, OwnedNet, Route, Secrets, UdpSocket};
 use fictionet_core::{Address, Cidr, Endpoint};
@@ -22,16 +24,13 @@ use fictionet_stack::sockets::{
     self, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
 
+const TCP: TcpBuffers = TcpBuffers::new();
+pub(super) const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
+
 /// Two UDP sockets of queues of four datagrams, and no TCP.
-pub(super) const TWO: Limits = Limits::new()
-    .udp_sockets(2)
-    .udp_datagrams(4)
-    .udp_queue_bytes(2048);
+pub(super) const TWO: Limits<'_> = Limits::new().udp(&[(2, UDP)]);
 /// One UDP socket of the same queues.
-pub(super) const ONE: Limits = Limits::new()
-    .udp_sockets(1)
-    .udp_datagrams(4)
-    .udp_queue_bytes(2048);
+pub(super) const ONE: Limits<'_> = Limits::new().udp(&[(1, UDP)]);
 
 /// The port the closed sockets were bound to, and the peer's.
 pub(super) const PORT: u16 = 5000;
@@ -128,14 +127,14 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     /// knowing the other's hardware address.
     pub(super) fn new(mut net: Net<TM, UM, LM, IM>, port: Port, family: Family) -> Self {
         let mut peer_port = Port::default();
-        let mut peer = Net::builder(station(2), secrets(2), ONE)
+        let mut peer = Net::builder(station(2), secrets(2))
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(address(family, 1), 24).unwrap()])
             .unwrap();
         peer.set_ip_addrs(&[Cidr::new(address(family, 2), 24).unwrap()])
             .unwrap();
-        let peer_socket = peer.bind_udp(PEER_PORT);
+        let peer_socket = peer.bind_udp(PEER_PORT, UDP, UdpOptions::new());
         let mut w = Self {
             net,
             port,
@@ -201,7 +200,9 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     }
 
     pub(super) fn bind(&mut self, port: u16) -> UdpSocket {
-        self.net.bind_udp(port).unwrap_or_else(|e| panic!("{e}"))
+        self.net
+            .bind_udp(port, UDP, UdpOptions::new())
+            .unwrap_or_else(|e| panic!("{e}"))
     }
 
     pub(super) fn send(&mut self, socket: &UdpSocket, data: &[u8]) {
@@ -236,15 +237,16 @@ macro_rules! on_each {
             crate::set_tests::udp_close::Family::V6,
         ] {
             let mut port = crate::set_tests::udp_close::Port::default();
-            let net = crate::Net::builder(
+            let net = crate::Net::builder_in(
                 crate::set_tests::udp_close::station(1),
                 crate::set_tests::udp_close::secrets(1),
                 $limits,
             )
             .build_on(
+                &$limits,
                 None,
                 &mut crate::iface::HeapOf(std::alloc::Global),
-                crate::iface::NoHeap,
+                (crate::iface::NoHeap, crate::iface::NoHeap),
                 &mut port,
                 crate::time::Instant::ZERO,
             )
@@ -253,7 +255,7 @@ macro_rules! on_each {
 
             let mut memory = [const { core::mem::MaybeUninit::uninit() }; $limits.memory_bytes()];
             let mut port = crate::set_tests::udp_close::Port::default();
-            let net = crate::Net::builder(
+            let net = crate::Net::builder_in(
                 crate::set_tests::udp_close::station(1),
                 crate::set_tests::udp_close::secrets(1),
                 $limits,
@@ -370,7 +372,7 @@ fn a_failed_lookup_frees_the_row<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, I
     w.net.close(s).unwrap();
     w.poll();
     assert_eq!(
-        w.net.bind_udp(PORT).err(),
+        w.net.bind_udp(PORT, UDP, UdpOptions::new()).err(),
         Some(BindError::Full),
         "it keeps its row"
     );
@@ -394,12 +396,18 @@ fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, I
     mut w: World<TM, UM, LM, IM>,
 ) {
     let from = address(w.family, 1);
-    let s = w.net.bind_udp((from, PORT)).unwrap();
+    let s = w
+        .net
+        .bind_udp((from, PORT), UDP, UdpOptions::new())
+        .unwrap();
     w.send(&s, b"one");
     w.send(&s, b"two");
     w.poll();
     w.net.close(s).unwrap();
-    assert_eq!(w.net.bind_udp(PORT).err(), Some(BindError::Full));
+    assert_eq!(
+        w.net.bind_udp(PORT, UDP, UdpOptions::new()).err(),
+        Some(BindError::Full)
+    );
     let other = Cidr::new(address(w.family, 3), 24).unwrap();
     w.net.set_ip_addrs(&[other]).unwrap();
     w.run(100);
@@ -428,7 +436,10 @@ fn a_later_icmp_error_is_dropped<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, I
     w.net.close(s).unwrap();
     w.settle();
     assert_eq!(w.sent, named(PORT, &[b"refused"]));
-    assert_eq!(w.net.bind_udp(PORT).err(), Some(BindError::Full));
+    assert_eq!(
+        w.net.bind_udp(PORT, UDP, UdpOptions::new()).err(),
+        Some(BindError::Full)
+    );
     w.run_alone(60_000);
     let s = w.bind(PORT);
     assert_eq!(w.net.udp_mut(&s).take_error(), Ok(None));
@@ -585,18 +596,28 @@ fn a_closed_socket_with_nothing_to_send_frees_its_row_at_once() {
 #[test]
 fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
     let mut port = Port::default();
-    let mut net = Net::builder(station(1), secrets(1), ONE)
+    let mut net = Net::builder_in(station(1), secrets(1), ONE)
         .acquiring()
-        .build_on(None, &mut HeapOf(Global), NoHeap, &mut port, Instant::ZERO)
+        .build_on(
+            &ONE,
+            None,
+            &mut HeapOf(Global),
+            (NoHeap, NoHeap),
+            &mut port,
+            Instant::ZERO,
+        )
         .unwrap();
-    let s = net.bind_udp(68).unwrap();
+    let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, b"discover").unwrap();
     net.close(s).unwrap();
-    assert_eq!(net.bind_udp(68).err(), Some(BindError::Full));
+    assert_eq!(
+        net.bind_udp(68, UDP, UdpOptions::new()).err(),
+        Some(BindError::Full)
+    );
     net.poll(Instant::ZERO, &mut port);
     assert!(port.tx.iter().all(|f| datagram(f).is_none()));
-    let s = net.bind_udp(68).unwrap();
+    let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     net.close(s).unwrap();
 }
 
@@ -606,12 +627,11 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
 #[test]
 fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
     let mut port = Port::default();
-    let limits = ONE.tcp_sockets(1);
-    let mut net = Net::builder(station(1), secrets(1), limits)
+    let mut net = Net::builder(station(1), secrets(1))
         .acquiring()
         .build(&mut port, Instant::ZERO)
         .unwrap();
-    let s = net.bind_udp(68).unwrap();
+    let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, b"discover").unwrap();
     let s = net.end_bootstrap(s).unwrap();
@@ -619,7 +639,8 @@ fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
     net.set_routes(&[router]).unwrap();
     let remote = Endpoint::new(address(Family::V4, 9), 80);
     assert_eq!(
-        net.connect(remote, LocalPort::Any).err(),
+        net.connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+            .err(),
         Some(ConnectError::Unaddressable)
     );
     assert_eq!(net.udp_mut(&s).take_error(), Ok(None));
@@ -633,14 +654,14 @@ fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
 #[test]
 fn a_refused_connect_tells_a_waiting_datagram_of_the_new_routes() {
     let mut port = Port::default();
-    let mut net = Net::builder(station(1), secrets(1), ONE.tcp_sockets(1))
+    let mut net = Net::builder(station(1), secrets(1))
         .build(&mut port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(address(Family::V4, 1), 24).unwrap()])
         .unwrap();
     let by = |last| Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, last));
     net.set_routes(&[by(2)]).unwrap();
-    let s = net.bind_udp(PORT).unwrap();
+    let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     let far = Endpoint::new(Address::V4([192, 0, 2, 9]), PEER_PORT);
     net.udp_mut(&s).send_to(b"data", far).unwrap();
     let now = Instant::from_millis(50);
@@ -649,7 +670,8 @@ fn a_refused_connect_tells_a_waiting_datagram_of_the_new_routes() {
     net.set_routes(&[by(3)]).unwrap();
     let everyone = Endpoint::new(Address::V4([255; 4]), 80);
     assert_eq!(
-        net.connect(everyone, LocalPort::Any).err(),
+        net.connect(everyone, LocalPort::Any, TCP, TcpOptions::new())
+            .err(),
         Some(ConnectError::Unaddressable)
     );
     assert_eq!(net.poll_at(now), Some(now));

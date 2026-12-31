@@ -11,7 +11,6 @@ use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::time::Instant;
 
-use super::memory::net_sized;
 use super::udp_path_mtu::{
     Host, LOCAL4, LOCAL6, REMOTE_PORT, REMOTE4, REMOTE6, Wire, fold, sum, too_big,
 };
@@ -99,13 +98,10 @@ fn reply4(most: usize, mtu: usize, count: usize, piece: usize) -> (Vec<u8>, Vec<
         mtu,
     };
     let now = Instant::from_millis(0);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        net_sized(1, 4096, 1, 4, 8192).packet_bytes(most),
-    )
-    .build(&mut wire, now)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .packet_bytes(most)
+        .build(&mut wire, now)
+        .unwrap();
     let local = Cidr::new(Address::from(LOCAL4), 24).unwrap();
     net.set_ip_addrs(&[local]).unwrap();
 
@@ -168,13 +164,10 @@ fn replies(
         mtu,
     };
     let now = Instant::from_millis(0);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        net_sized(1, 4096, 1, 4, 8192).packet_bytes(most),
-    )
-    .build(&mut wire, now)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .packet_bytes(most)
+        .build(&mut wire, now)
+        .unwrap();
     let local = Address::V6(LOCAL6.to_be_bytes());
     net.set_ip_addrs(&[Cidr::new(local, 64).unwrap()]).unwrap();
     let _ = net.poll(now, &mut wire);

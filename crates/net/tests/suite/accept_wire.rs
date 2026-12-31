@@ -8,8 +8,13 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
 const PEER: [u8; 4] = [10, 0, 0, 9];
@@ -159,19 +164,11 @@ const fn ms(t: i64) -> Instant {
 impl Host {
     pub fn new() -> Self {
         let mut wire = Wire::new(Medium::Ip);
-        let mut net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(4)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(2)
-                .udp_datagrams(8)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut wire, ms(0))
-        .unwrap();
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+            .tcp_capacity(4)
+            .udp_capacity(2)
+            .build(&mut wire, ms(0))
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         Self { net, wire }
@@ -182,6 +179,8 @@ impl Host {
             .connect(
                 Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
                 LocalPort::Any,
+                TCP,
+                TcpOptions::new(),
             )
             .unwrap()
     }
@@ -515,7 +514,7 @@ fn accept_wire_frames_go_up_to_a_refused_one() {
     for order in [[10, 500, 20], [500, 10, 20], [10, 20, 500], [10, 20, 30]] {
         for dials in [true, false] {
             let mut host = Host::new();
-            let udp = host.net.bind_udp(53).unwrap();
+            let udp = host.net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
             let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
             host.wire.refuses = |len| len > 100;
             for len in order {
@@ -611,19 +610,11 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
             _ => HardwareAddress::Ip,
         };
-        let mut net = Net::builder(
-            address,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(4)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(2)
-                .udp_datagrams(8)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut wire, ms(0))
-        .unwrap();
+        let mut net = Net::builder(address, super::secrets_of(1, 1))
+            .tcp_capacity(4)
+            .udp_capacity(2)
+            .build(&mut wire, ms(0))
+            .unwrap();
         let six = |last| Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last));
         net.set_ip_addrs(&[
             Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
@@ -641,8 +632,15 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
         let _four = net.connect(
             Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
             LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
         );
-        let _six = net.connect(Endpoint::new(six(9), 80), LocalPort::Any);
+        let _six = net.connect(
+            Endpoint::new(six(9), 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        );
         wire.room = 0;
         for t in 0..20_000 {
             net.poll(ms(t), &mut wire);
@@ -664,7 +662,7 @@ fn accept_wire_datagram_goes_when_the_device_has_room() {
     const POLLS: i64 = 5_000;
     for (room, expected) in [(1, None), (2, Some(1)), (usize::MAX, Some(1))] {
         let mut host = Host::new();
-        let udp = host.net.bind_udp(53).unwrap();
+        let udp = host.net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
         host.net.udp_mut(&udp).send_to(&[1; 10], to).unwrap();
         let group = Address::V4([239, 1, 1, 1]);
@@ -700,24 +698,16 @@ fn accept_wire_short_datagram_has_the_least_frame() {
     for (refuses, goes) in refuses.into_iter().zip([false, true]) {
         let mut wire = Wire::new(Medium::Ethernet);
         let mac = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-        let mut net = Net::builder(
-            mac,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(4)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(2)
-                .udp_datagrams(8)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut wire, ms(0))
-        .unwrap();
+        let mut net = Net::builder(mac, super::secrets_of(1, 1))
+            .tcp_capacity(4)
+            .udp_capacity(2)
+            .build(&mut wire, ms(0))
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let there = fictionet_net::address::Ipv4Address::new(10, 0, 0, 9);
         net.learn_neighbor(there, EthernetAddress([2, 0, 0, 0, 0, 9]));
-        let udp = net.bind_udp(53).unwrap();
+        let udp = net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
         wire.refuses = refuses;
         net.udp_mut(&udp).send_to(&[1], to).unwrap();
@@ -813,19 +803,11 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
                 asked: Vec::new(),
             };
             let mac = HardwareAddress::Ethernet(EthernetAddress(STATION));
-            let mut net = Net::builder(
-                mac,
-                super::secrets_of(1, 1),
-                Limits::new()
-                    .tcp_sockets(4)
-                    .tcp_receive_bytes(16384)
-                    .tcp_send_bytes(16384)
-                    .udp_sockets(2)
-                    .udp_datagrams(8)
-                    .udp_queue_bytes(8192),
-            )
-            .build(&mut wire, ms(0))
-            .unwrap();
+            let mut net = Net::builder(mac, super::secrets_of(1, 1))
+                .tcp_capacity(4)
+                .udp_capacity(2)
+                .build(&mut wire, ms(0))
+                .unwrap();
             net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
             let there = fictionet_net::address::Ipv4Address::new(10, 0, 0, 9);
@@ -834,6 +816,8 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
                 .connect(
                     Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
                     LocalPort::Any,
+                    TCP.receive_bytes(16384).send_bytes(16384),
+                    TcpOptions::new(),
                 )
                 .unwrap();
             net.poll(ms(0), &mut wire);

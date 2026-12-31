@@ -7,8 +7,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 
@@ -118,20 +121,12 @@ fn arp(kind: u8, from: ([u8; 4], [u8; 6]), to: ([u8; 4], [u8; 6])) -> Vec<u8> {
 
 fn network(wire: &mut Wire) -> OwnedNet {
     let address = HardwareAddress::Ethernet(EthernetAddress(OUR_MAC));
-    Net::builder(
-        address,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .neighbors(8)
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(4)
-            .udp_datagrams(8)
-            .udp_queue_bytes(8192),
-    )
-    .build(wire, Instant::ZERO)
-    .unwrap()
+    Net::builder(address, super::secrets_of(1, 1))
+        .neighbors(8)
+        .tcp_capacity(4)
+        .udp_capacity(4)
+        .build(wire, Instant::ZERO)
+        .unwrap()
 }
 
 /// The program of `WrongHop.lean`: an address, a route, two neighbours, one datagram beyond the network.
@@ -152,7 +147,7 @@ fn accept_next_hop_of_one_datagram() {
         let station = [2, 0, 0, 0, 0, last];
         net.learn_neighbor(Ipv4Address::new(192, 0, 2, last), EthernetAddress(station));
     }
-    let socket = net.bind_udp(1024).unwrap();
+    let socket = net.bind_udp(1024, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&socket)
         .send_to(b"abc", Endpoint::new(v4([198, 51, 100, 5]), 53))
         .unwrap();
@@ -170,7 +165,7 @@ fn accept_next_hop_of_the_link_local_broadcast() {
     let mut net = network(&mut wire);
     net.set_ip_addrs(&[Cidr::new(v4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
-    let socket = net.bind_udp(1000).unwrap();
+    let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&socket)
         .send_to(b"four", Endpoint::new(v4([169, 254, 255, 255]), 53))
         .unwrap();
@@ -203,7 +198,10 @@ fn accept_next_hop_of_every_frame() {
         routes: vec![],
         came: vec![],
     };
-    let sockets = [net.bind_udp(1000).unwrap(), net.bind_udp(1001).unwrap()];
+    let sockets = [
+        net.bind_udp(1000, UDP, UdpOptions::new()).unwrap(),
+        net.bind_udp(1001, UDP, UdpOptions::new()).unwrap(),
+    ];
     let mut seen = [0; 6];
     let mut waited = 0;
     let mut wrong = Vec::new();

@@ -8,7 +8,7 @@ use fictionet_net::address::Ipv6Address;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 
-use super::memory::{Link, links, net_at, net_limits};
+use super::memory::{Link, links, net_at};
 
 const ME: [u8; 16] = [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 const IT: [u8; 16] = [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
@@ -50,7 +50,7 @@ fn sent(net: &mut OwnedNet, link: &mut Link, far: &mut Link, ms: i64) -> Vec<Vec
 #[test]
 fn an_echo_request_to_all_nodes_is_answered() {
     let (mut link, mut far) = links();
-    let mut net = net_at(&mut link, 1, 1, net_limits(0, 4));
+    let mut net = net_at(&mut link, 1, 1);
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
         Cidr::new(

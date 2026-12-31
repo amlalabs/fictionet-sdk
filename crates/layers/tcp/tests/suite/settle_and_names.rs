@@ -6,7 +6,7 @@ use crate::common::{A_TO_B, Opens, drain_reports, made_rows, row_send, settle};
 use fictionet_core::layer::{Places, Rows};
 use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Tcp, layout, runs_for,
+    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Tcp, runs_for,
 };
 
 type Row = Conn<Vec<u8>, Vec<Run>>;
@@ -58,24 +58,19 @@ const BYTES: usize = 4096;
 fn first_place_empty() -> Option<Tcp<Set>> {
     let config = Config {
         connections: 0,
-        receive_bytes: BYTES,
-        send_bytes: BYTES,
-        runs: runs_for(BYTES),
-        early_runs: runs_for(BYTES),
         resets: RESETS,
     };
-    let need = layout(&config);
     let row = Conn::closed(
         vec![0; BYTES],
         vec![0; BYTES],
-        vec![Run::EMPTY; need.early],
-        vec![Run::EMPTY; need.runs],
+        vec![Run::EMPTY; runs_for(BYTES)],
+        vec![Run::EMPTY; runs_for(BYTES)],
     );
     let arenas = Arenas {
         rows: Places2 {
             places: vec![None, Some(row)],
         },
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
     Tcp::new(&config, arenas, [7; 32])
 }

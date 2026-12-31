@@ -14,8 +14,8 @@ use std::alloc::Global;
 
 use super::tcp::SendError;
 use super::{
-    BindError, Capacities, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry, TcpHandle,
-    TcpMemory, TcpSockets, UdpEntry, UdpMemory,
+    BindError, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpBuffers, TcpEntry, TcpHandle,
+    TcpMemory, TcpSockets, UdpBuffers, UdpEntry, UdpMemory,
 };
 use crate::device::{Device, DeviceCapabilities, Medium};
 use crate::iface::InterfaceOf;
@@ -58,13 +58,15 @@ impl<const N: usize> UdpMemory for UdpRows<N> {
     }
 }
 
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(64)
+    .send_bytes(64)
+    .early_runs(8);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(1).bytes(MIN_RECEIVE_BUFFER);
+
 fn host<const N: usize>() -> Tcp<Rows<N>> {
     let config = Config {
         connections: N,
-        receive_bytes: 64,
-        send_bytes: 64,
-        runs: 8,
-        early_runs: 8,
         resets: 1,
     };
     let row = |_| {
@@ -84,17 +86,13 @@ fn host<const N: usize>() -> Tcp<Rows<N>> {
 }
 
 fn table() -> TcpSockets<Rows<1>> {
-    let mut t = TcpSockets::new(7, host(), [TcpEntry::EMPTY], 64, 64);
+    let mut t = TcpSockets::new(7, host(), [TcpEntry::EMPTY]);
     assert!(t.entries_match());
     t
 }
 
 fn set<const T: usize, const U: usize>() -> SocketSet<Rows<T>, UdpRows<U>> {
-    let config = fictionet_layer_udp::Config {
-        sockets: U,
-        entries: 1,
-        payload_bytes: MIN_RECEIVE_BUFFER,
-    };
+    let config = fictionet_layer_udp::Config { sockets: U };
     let arenas = fictionet_layer_udp::Arenas {
         rows: core::array::from_fn(|_| {
             let queue = || Queue::new([Meta::EMPTY; 1], [0; MIN_RECEIVE_BUFFER]);
@@ -113,21 +111,15 @@ fn set<const T: usize, const U: usize>() -> SocketSet<Rows<T>, UdpRows<U>> {
         addresses: Addresses::NONE,
     };
     let udp = Udp::new(&config, &HostConfig::ZERO, arenas).expect("the arenas fit");
-    let capacities = Capacities {
-        tcp_receive: 64,
-        tcp_send: 64,
-        udp_entries: 1,
-        udp_payload: MIN_RECEIVE_BUFFER,
-    };
     let tcp = (host(), [TcpEntry::EMPTY; T]);
-    SocketSet::new(7, tcp, (udp, [UdpEntry::EMPTY; U]), capacities).expect("a set")
+    SocketSet::new(7, tcp, (udp, [UdpEntry::EMPTY; U])).expect("a set")
 }
 
 /// A set of two TCP sockets, each with a connection asked for.
 fn two_opening() -> (SocketSet<Rows<2>, UdpRows<0>>, [TcpHandle; 2]) {
     let mut set = set();
     let sockets = [5001, 5002].map(|local_port| {
-        let h = set.tcp.add().expect("a free row");
+        let h = set.tcp.add(&TCP).expect("a free row");
         let row = set.tcp.row_of(h).expect("a live socket");
         let open = TcpHostCall::OpenActive {
             row,
@@ -149,18 +141,18 @@ fn two_opening() -> (SocketSet<Rows<2>, UdpRows<0>>, [TcpHandle; 2]) {
 fn a_spent_generation_is_never_named_again() {
     let mut t = table();
     t.entries[0].generation = u32::MAX - 1;
-    let last = t.add().expect("one generation is left");
+    let last = t.add(&TCP).expect("one generation is left");
     t.remove(0);
-    assert_eq!(t.add(), Err(Full), "the row is spent");
+    assert_eq!(t.add(&TCP), Err(Full), "the row is spent");
     assert_eq!(t.row_of(last), Err(InvalidHandle));
 }
 
 #[test]
 fn a_removed_handle_names_nothing_and_the_row_is_named_anew() {
     let mut t = table();
-    let first = t.add().expect("a free row");
+    let first = t.add(&TCP).expect("a free row");
     t.remove(0);
-    let second = t.add().expect("the row settled at once");
+    let second = t.add(&TCP).expect("the row settled at once");
     assert_ne!(first, second);
     assert_eq!(t.row_of(first), Err(InvalidHandle));
     assert_eq!(t.row_of(second), Ok(0));
@@ -239,7 +231,7 @@ fn a_bind_reads_the_addresses_when_the_count_of_changes_comes_back() {
     let address = Address::v4(0x0a00_0001);
     let iface = interface(address, 24);
     set.config_gen = iface.stack.config_gen();
-    let h = set.add_udp().expect("a free row");
+    let h = set.add_udp(&UDP).expect("a free row");
     let local = ListenEndpoint {
         address: Some(address),
         port: 53,
@@ -255,7 +247,7 @@ fn a_bind_reads_the_addresses_ip_holds() {
     let mut set = set::<1, 1>();
     let address = Address::v6(0xfd00 << 112 | 1);
     let mut iface = interface(address, 64);
-    let h = set.add_udp().expect("a free row");
+    let h = set.add_udp(&UDP).expect("a free row");
     let local = ListenEndpoint {
         address: Some(address),
         port: 53,
@@ -274,7 +266,7 @@ fn a_list_of_addresses_brings_the_report_of_a_close() {
     let mut set = set::<1, 0>();
     let address = Address::v4(0x0a00_0001);
     let mut iface = interface(address, 24);
-    let h = set.tcp.add().expect("a free row");
+    let h = set.tcp.add(&TCP).expect("a free row");
     let remote = Endpoint {
         address: Address::v4(0x0a00_0002),
         port: 80,
@@ -463,7 +455,7 @@ fn lookup_listener() -> (
     .unwrap();
     let own = Address::v6(LISTENER6);
     assert!(iface.set_ip_addrs(&[Cidr::new(own, 64).unwrap()], &mut sockets));
-    let socket = sockets.add_tcp().unwrap();
+    let socket = sockets.add_tcp(&TCP).unwrap();
     let local = ListenEndpoint {
         address: Some(own),
         port: PORT,

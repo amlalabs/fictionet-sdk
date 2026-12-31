@@ -17,7 +17,7 @@ use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Repair,
-    Run, Runs, Sack, State, Syns, Tcp, layout, runs_for, wire,
+    Run, Runs, Sack, State, Syns, Tcp, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -49,20 +49,15 @@ const PLACES: usize = 4;
 fn host(bytes: usize, runs: usize, seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs,
-        early_runs: runs,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; bytes],
+                vec![0; bytes],
+                vec![Run::EMPTY; runs],
+                vec![Run::EMPTY; runs],
             )
         })
         .collect();
@@ -72,7 +67,7 @@ fn host(bytes: usize, runs: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
@@ -127,7 +122,7 @@ impl Link {
             assert!(now < 100, "handshake");
         }
         assert_eq!(a.rows[0].incarnation.agreed.sack, Sack::On);
-        assert_eq!(a.rows[0].sacked.capacity(), PLACES);
+        assert_eq!(a.rows[0].sacked.rows.len(), PLACES);
         Self { a, out, now }
     }
 

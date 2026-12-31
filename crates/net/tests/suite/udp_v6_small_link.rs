@@ -13,18 +13,14 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{AddressRefused, UdpSendError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{DfMode, UdpOptions};
+use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, UdpMetadata};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-const LIMITS: Limits = Limits::new()
-    .tcp_sockets(1)
-    .tcp_receive_bytes(512)
-    .tcp_send_bytes(512)
-    .udp_sockets(1)
-    .udp_datagrams(4)
-    .udp_queue_bytes(70_000);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(70_000);
+
+const LIMITS: Limits<'_> = Limits::new().udp(&[(1, UDP)]);
 
 /// A link of IP MTU `mtu` that keeps the frames sent and brings none.
 struct Link {
@@ -89,7 +85,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     }
 
     let socket = net
-        .bind_udp_with(4000, UdpOptions::new().df_mode(df_mode))
+        .bind_udp(4000, UDP, UdpOptions::new().df_mode(df_mode))
         .unwrap();
 
     let to6 = if named_source {
@@ -168,7 +164,7 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
                                 frame: Vec::new(),
                                 sent: Vec::new(),
                             };
-                            let mut net = Net::builder(hardware, super::secrets_of(1, 1), LIMITS)
+                            let mut net = Net::builder(hardware, super::secrets_of(1, 1))
                                 .build(&mut link, Instant::ZERO)
                                 .unwrap();
                             check_small_link(
@@ -187,9 +183,10 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
                                 sent: Vec::new(),
                             };
                             let mut memory = super::memory::octets_for(&LIMITS);
-                            let mut net = Net::builder(hardware, super::secrets_of(1, 1), LIMITS)
-                                .build_in(&mut memory, &mut link, Instant::ZERO)
-                                .unwrap();
+                            let mut net =
+                                Net::builder_in(hardware, super::secrets_of(1, 1), LIMITS)
+                                    .build_in(&mut memory, &mut link, Instant::ZERO)
+                                    .unwrap();
                             check_small_link(
                                 &mut net,
                                 &mut link,
@@ -221,11 +218,11 @@ fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
         frame: Vec::new(),
         sent: Vec::new(),
     };
-    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .build(&mut link, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(ours6, 64).unwrap()]).unwrap();
-    let socket = net.bind_udp(4000).unwrap();
+    let socket = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
     assert_eq!(net.udp_mut(&socket).send_to(&[7u8; 1232], peer6), Ok(()));
     assert_eq!(
         net.udp_mut(&socket).send_to(&[7u8; 1233], peer6),

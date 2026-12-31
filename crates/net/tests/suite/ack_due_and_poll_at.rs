@@ -8,8 +8,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
 #[derive(Clone, Default)]
 struct Port {
@@ -54,16 +57,10 @@ fn is_arp(f: &[u8]) -> bool {
 
 fn host(last: u8, rows: usize, port: &mut Port) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        Limits::new()
-            .tcp_sockets(rows)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .tcp_capacity(rows)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -91,13 +88,16 @@ impl Run {
         let (mut pa, mut pb) = (Port::default(), Port::default());
         let mut a = host(1, rows, &mut pa);
         let mut b = host(2, 1, &mut pb);
-        let mut listener = a.listen(80).unwrap();
+        let mut listener = a.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let mut now = Instant::ZERO;
         let (mut client, mut server, mut again) = (None, None, Vec::new());
         for step in 0..7_500 {
             if step == 500 {
                 let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-                client = Some(b.connect(to, LocalPort::Any).unwrap());
+                client = Some(
+                    b.connect(to, LocalPort::Any, TCP, TcpOptions::new())
+                        .unwrap(),
+                );
             }
             if server.is_none() {
                 server = a.accept(&mut listener).unwrap();
@@ -223,7 +223,7 @@ impl Run {
 /// poll now sends it, so `poll_at` must name now, and a caller that sleeps
 /// until `poll_at` sends it in less than 0.5 s (RFC 9293 3.8.6.3, MUST-40).
 #[test]
-fn learn_neighbour4_wakes_the_segment_that_waits() {
+fn learn_neighbor_wakes_the_segment_that_waits() {
     for rows in [1, 2] {
         for full in [true, false] {
             let (mut run, _server) = Run::new(rows);
@@ -320,7 +320,7 @@ fn seeds() -> (u64, u64) {
 }
 
 #[test]
-fn random_calls_with_learn_neighbour4_leave_no_segment_untold() {
+fn random_calls_with_learn_neighbor_leave_no_segment_untold() {
     let (states, untold) = seeds();
     assert_eq!(untold, 0, "of {states} states");
 }
@@ -329,7 +329,7 @@ fn random_calls_with_learn_neighbour4_leave_no_segment_untold() {
 /// one ACK goes, and the same segment comes again: its ACK is due, a poll now
 /// sends it, so `poll_at` must name now.
 #[test]
-fn poll_at_names_an_ack_due_after_learn_neighbour4() {
+fn poll_at_names_an_ack_due_after_learn_neighbor() {
     for rows in [1, 2] {
         let (mut run, _server) = Run::new(rows);
         run.pa.full = true;

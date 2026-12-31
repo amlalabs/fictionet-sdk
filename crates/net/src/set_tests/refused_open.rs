@@ -3,19 +3,21 @@
 //! SYN. One case for each reason a call has, but one: that TCP has given its
 //! last name, which takes 2^64 - 1 OPENs.
 
+use std::alloc::Global;
 use std::vec::Vec;
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{
-    AcceptError, ConnectError, ListenEndpoint, ListenError, Listening, TcpHandle,
+    AcceptError, ConnectError, ListenEndpoint, ListenError, OpenError, TcpHandle,
 };
 
-use super::rows::{Port, net, settle};
+use super::rows::{FixedNet, Port, TCP, net, settle};
 use crate::address::HardwareAddress;
+use crate::iface::{HeapOf, NoHeap};
 use crate::phy::{Device, DeviceCapabilities};
 use crate::socket::tcp::{State, TcpOptions};
 use crate::time::Instant;
-use crate::{Limits, Net, OwnedNet, Secrets};
+use crate::{Limits, Net, Secrets};
 
 const PEER: Endpoint = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
 const ANY: ListenEndpoint = ListenEndpoint {
@@ -24,7 +26,7 @@ const ANY: ListenEndpoint = ListenEndpoint {
 };
 
 /// 10.0.0.1 with `rows` sockets and one place for a reset.
-fn host(port: &mut impl Device, rows: usize, cookies: bool) -> OwnedNet {
+fn host(port: &mut impl Device, rows: usize, cookies: bool) -> FixedNet {
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],
@@ -33,32 +35,38 @@ fn host(port: &mut impl Device, rows: usize, cookies: bool) -> OwnedNet {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let limits = Limits::new()
-        .tcp_sockets(rows)
-        .tcp_receive_bytes(4096)
-        .tcp_send_bytes(4096)
-        .tcp_resets(1);
-    let mut made = Net::builder(HardwareAddress::Ip, secrets, limits);
+    let tcp = [(rows, TCP)];
+    let limits = Limits::new().tcp(&tcp).tcp_resets(1);
+    let mut made = Net::builder_in(HardwareAddress::Ip, secrets, limits);
     if cookies {
         made = made.syn_cookies([7; 32]);
     }
-    let mut n = made.build(port, Instant::ZERO).unwrap();
+    let mut n = made
+        .build_on(
+            &limits,
+            None,
+            &mut HeapOf(Global),
+            (NoHeap, NoHeap),
+            port,
+            Instant::ZERO,
+        )
+        .unwrap();
     let own = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     n.set_ip_addrs(&[own]).unwrap();
     n
 }
 
-fn add<const N: usize>(n: &mut OwnedNet) -> [TcpHandle; N] {
+fn add<const N: usize>(n: &mut FixedNet) -> [TcpHandle; N] {
     let (_, set) = n.split();
-    [(); N].map(|()| set.add_tcp().unwrap())
+    [(); N].map(|()| set.add_tcp(&TCP).unwrap())
 }
 
-fn listen(n: &mut OwnedNet, h: TcpHandle, local: ListenEndpoint) -> Result<(), ListenError> {
+fn listen(n: &mut FixedNet, h: TcpHandle, local: ListenEndpoint) -> Result<(), ListenError> {
     n.split().1.tcp_mut().listen(h, local)
 }
 
 fn connect(
-    n: &mut OwnedNet,
+    n: &mut FixedNet,
     h: TcpHandle,
     remote: Endpoint,
     local: ListenEndpoint,
@@ -67,12 +75,12 @@ fn connect(
     set.tcp_mut().connect(h, iface.core_mut(), remote, local)
 }
 
-fn state(n: &mut OwnedNet, h: TcpHandle) -> State {
+fn state(n: &mut FixedNet, h: TcpHandle) -> State {
     n.split().1.tcp().status(h).unwrap().state
 }
 
 /// How many sockets are in LISTEN and in SYN-SENT.
-fn opened(n: &mut OwnedNet) -> [usize; 2] {
+fn opened(n: &mut FixedNet) -> [usize; 2] {
     let (_, set) = n.split();
     let states: Vec<State> = (0..)
         .map_while(|row| set.tcp_at(row))
@@ -88,9 +96,9 @@ fn syns(port: &mut Port) -> usize {
 
 /// `call` is refused, and no OPEN is there after it that was not before.
 fn refused<E: core::fmt::Debug + PartialEq>(
-    n: &mut OwnedNet,
+    n: &mut FixedNet,
     port: &mut Port,
-    call: impl FnOnce(&mut OwnedNet) -> Result<(), E>,
+    call: impl FnOnce(&mut FixedNet) -> Result<(), E>,
     why: E,
 ) {
     let before = opened(n);
@@ -105,7 +113,7 @@ fn refused<E: core::fmt::Debug + PartialEq>(
 }
 
 /// The host with `N` connections to the peer.
-fn connected<const N: usize>(rows: usize) -> (OwnedNet, Port, [TcpHandle; N]) {
+fn connected<const N: usize>(rows: usize) -> (FixedNet, Port, [TcpHandle; N]) {
     let (mut pa, mut pb) = (Port::default(), Port::default());
     let mut a = host(&mut pa, rows, false);
     let mut b = net(&mut pb, 2, [2; 32], N, 0);
@@ -125,21 +133,13 @@ fn connected<const N: usize>(rows: usize) -> (OwnedNet, Port, [TcpHandle; N]) {
 
 /// The host whose one place for a reset is taken, and a socket with a reset
 /// of its own that waits for that place.
-fn no_place_for_a_reset() -> (OwnedNet, Port, TcpHandle) {
+fn no_place_for_a_reset() -> (FixedNet, Port, TcpHandle) {
     let (mut n, port, [first, second]) = connected::<2>(2);
     for h in [first, second] {
         n.split().1.tcp_mut().abort(h).unwrap();
     }
     listen(&mut n, first, 81.into()).unwrap();
     (n, port, second)
-}
-
-fn listener(row: TcpHandle, local: ListenEndpoint) -> Listening {
-    Listening {
-        row: Some(row),
-        local,
-        options: TcpOptions::new(),
-    }
 }
 
 #[test]
@@ -313,25 +313,85 @@ fn a_connect_where_a_cookie_waits_opens_nothing() {
 fn a_refused_accept_opens_nothing() {
     let mut port = Port::default();
     let mut n = host(&mut port, 2, false);
-    let [h, gone] = add(&mut n);
-    n.split().1.remove_tcp(gone).unwrap();
-    let accept = |mut listener: Listening| {
-        move |n: &mut OwnedNet| n.split().1.accept(&mut listener).map(|_| ())
-    };
-    let no = AcceptError::InvalidHandle;
-    refused(&mut n, &mut port, accept(listener(gone, 80.into())), no);
-    let no = AcceptError::Unaddressable;
-    refused(&mut n, &mut port, accept(listener(h, ANY)), no);
-    let mut without = listener(h, 80.into());
-    without.options = TcpOptions::new().hop_limit(Some(0));
+    let (_, set) = n.split();
+    let mut gone = set.listen(80.into(), 1, &TCP, &TcpOptions::new()).unwrap();
+    set.close_listener(&gone).unwrap();
     refused(
         &mut n,
         &mut port,
-        accept(without),
-        AcceptError::InvalidOption,
+        |n| n.split().1.accept(&mut gone).map(|_| ()),
+        AcceptError::InvalidHandle,
     );
 
-    let (mut n, mut port, h) = no_place_for_a_reset();
-    let no = AcceptError::InvalidState;
-    refused(&mut n, &mut port, accept(listener(h, 80.into())), no);
+    // The listener's client was reset, and its reset waits for the one place,
+    // which another socket's reset has.
+    let (mut n, mut port, [first]) = connected::<1>(2);
+    let (_, set) = n.split();
+    let mut listener = set.listen(80.into(), 1, &TCP, &TcpOptions::new()).unwrap();
+    let row = set.tcp_at(1).unwrap();
+    let mut far = Port::default();
+    let mut client = net(&mut far, 3, [3; 32], 1, 0);
+    let [from] = add(&mut client);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
+    connect(&mut client, from, to, ANY).unwrap();
+    settle((&mut n, &mut port), (&mut client, &mut far), 2);
+    assert_eq!(state(&mut n, row), State::Established);
+    for h in [first, row] {
+        n.split().1.tcp_mut().abort(h).unwrap();
+    }
+    listen(&mut n, first, 81.into()).unwrap();
+    refused(
+        &mut n,
+        &mut port,
+        |n| n.split().1.accept(&mut listener).map(|_| ()),
+        AcceptError::InvalidState,
+    );
+}
+
+/// A listener of two where there is one place: the first socket listened, and
+/// is given up again with the call.
+#[test]
+fn a_listener_that_is_refused_halfway_leaves_no_socket() {
+    let mut port = Port::default();
+    let mut n = host(&mut port, 1, false);
+    let (_, set) = n.split();
+    let no = set.listen(80.into(), 2, &TCP, &TcpOptions::new());
+    assert_eq!(no.err(), Some(OpenError::Full));
+    assert_eq!(opened(&mut n), [0, 0]);
+    // The place is free again, and the port as well.
+    let (_, set) = n.split();
+    set.listen(80.into(), 1, &TCP, &TcpOptions::new()).unwrap();
+    n.poll(Instant::from_millis(1), &mut port);
+    assert_eq!(port.tx.len(), 0);
+}
+
+/// Both sockets of a listener wait to send a reset, and there is one place for
+/// it. The first can listen again and the second can't: `accept` says so, and
+/// the first goes on as a socket of the listener.
+#[test]
+fn a_refused_accept_keeps_what_listens_again() {
+    let mut port = Port::default();
+    let mut n = host(&mut port, 2, false);
+    let (_, set) = n.split();
+    let mut listener = set.listen(80.into(), 2, &TCP, &TcpOptions::new()).unwrap();
+    let rows = [0, 1].map(|row| set.tcp_at(row).unwrap());
+    let mut far = Port::default();
+    let mut client = net(&mut far, 3, [3; 32], 2, 0);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
+    for from in add::<2>(&mut client) {
+        connect(&mut client, from, to, ANY).unwrap();
+    }
+    settle((&mut n, &mut port), (&mut client, &mut far), 1);
+    for h in rows {
+        assert_eq!(state(&mut n, h), State::Established);
+        n.split().1.tcp_mut().abort(h).unwrap();
+    }
+    let set = n.split().1;
+    let no = set.accept(&mut listener);
+    assert_eq!(no, Err(AcceptError::InvalidState));
+    assert_eq!(opened(&mut n), [1, 0]);
+    assert_eq!(syns(&mut port), 0);
+    // It is the listener's: closing that leaves neither.
+    n.split().1.close_listener(&listener).unwrap();
+    assert!(n.split().1.tcp_at(0).is_none() && n.split().1.tcp_at(1).is_none());
 }

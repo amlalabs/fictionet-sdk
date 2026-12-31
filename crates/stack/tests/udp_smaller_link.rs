@@ -17,10 +17,12 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpError, UdpMemory,
+    ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpBuffers, UdpEntry, UdpError, UdpMemory,
     UdpSendError, UdpTo,
 };
 use fictionet_stack::time::Instant;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(ENTRIES).bytes(PAYLOAD);
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -87,10 +89,6 @@ const PAYLOAD: usize = 8192;
 fn sockets() -> SocketSet<HeapTcp, HeapUdp> {
     let tcp_config = fictionet_layer_tcp::Config {
         connections: 0,
-        receive_bytes: 512,
-        send_bytes: 512,
-        runs: fictionet_layer_tcp::runs_for(512),
-        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: fictionet_layer_tcp::RESETS,
     };
     let tcp = Tcp::new(
@@ -115,11 +113,7 @@ fn sockets() -> SocketSet<HeapTcp, HeapUdp> {
         tx: queue(),
     };
     let udp = Udp::new(
-        &fictionet_layer_udp::Config {
-            sockets: SOCKETS,
-            entries: ENTRIES,
-            payload_bytes: PAYLOAD,
-        },
+        &fictionet_layer_udp::Config { sockets: SOCKETS },
         &HostConfig {
             ephemeral_key: [2; 32],
             ..HostConfig::ZERO
@@ -130,18 +124,7 @@ fn sockets() -> SocketSet<HeapTcp, HeapUdp> {
         },
     )
     .expect("a UDP layer");
-    SocketSet::new(
-        1,
-        (tcp, Vec::new()),
-        (udp, vec![UdpEntry::EMPTY; SOCKETS]),
-        Capacities {
-            tcp_receive: 512,
-            tcp_send: 512,
-            udp_entries: ENTRIES,
-            udp_payload: PAYLOAD,
-        },
-    )
-    .expect("a set")
+    SocketSet::new(1, (tcp, Vec::new()), (udp, vec![UdpEntry::EMPTY; SOCKETS])).expect("a set")
 }
 
 /// A bare IP link of `mtu` that keeps what it is given while it has room,
@@ -263,7 +246,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
     assert!(wide.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)], &mut set));
     wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
     let handles = [0u8, 1, 2, 3].map(|i| {
-        let h = set.add_udp().expect("a free row");
+        let h = set.add_udp(&UDP).expect("a free row");
         let port = 1000 + u16::from(i);
         let local = ListenEndpoint {
             address: None,
@@ -326,7 +309,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
     let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL, OTHER], 1);
     wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
     let [first, second] = [1000, 1001].map(|port| {
-        let h = set.add_udp().expect("a free row");
+        let h = set.add_udp(&UDP).expect("a free row");
         let local = ListenEndpoint {
             address: None,
             port,
@@ -389,7 +372,7 @@ fn a_set_never_polled_queues_no_datagram_past_the_link() {
     // Another set is polled until the IPv6 address may be used.
     settle(&mut iface, &mut link, &mut other, Instant::ZERO);
     let mut set = sockets();
-    let h = set.add_udp().expect("a free row");
+    let h = set.add_udp(&UDP).expect("a free row");
     let local = ListenEndpoint {
         address: None,
         port: 1000,

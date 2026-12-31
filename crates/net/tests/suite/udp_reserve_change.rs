@@ -8,9 +8,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -136,16 +138,10 @@ impl Host {
     /// A host holding the addresses `held`.
     fn new(family: Family, held: &[u8]) -> Self {
         let mut link = Link::default();
-        let net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .udp_sockets(2)
-                .udp_datagrams(4)
-                .udp_queue_bytes(4096),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+            .udp_capacity(2)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         let mut host = Self {
             family,
             link,
@@ -237,7 +233,10 @@ const fn refused(why: UdpSendError) -> End {
 fn a_reserved_datagram_from_a_bound_address_given_up_is_refused() {
     on_each(|family, poll, call| {
         let mut host = Host::new(family, &[1, 3]);
-        let s = host.net.bind_udp((family.address(3), PORT)).unwrap();
+        let s = host
+            .net
+            .bind_udp((family.address(3), PORT), UDP, UdpOptions::new())
+            .unwrap();
         let to = family.peer().into();
         let (mut host, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[1]));
         assert_eq!(
@@ -262,7 +261,10 @@ fn a_reserved_datagram_from_a_bound_address_given_up_is_refused() {
 fn a_reserved_datagram_from_the_only_address_given_up_is_refused() {
     on_each(|family, poll, call| {
         let mut host = Host::new(family, &[1]);
-        let s = host.net.bind_udp((family.address(1), PORT)).unwrap();
+        let s = host
+            .net
+            .bind_udp((family.address(1), PORT), UDP, UdpOptions::new())
+            .unwrap();
         let to = family.peer().into();
         let (_, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[]));
         assert_eq!(
@@ -279,7 +281,7 @@ fn a_reserved_datagram_from_the_only_address_given_up_is_refused() {
 fn a_reserved_datagram_with_no_source_and_no_address_left_is_refused() {
     on_each(|family, poll, call| {
         let mut host = Host::new(family, &[1]);
-        let s = host.net.bind_udp(PORT).unwrap();
+        let s = host.net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
         let to = family.peer().into();
         let (mut host, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[]));
         assert_eq!(
@@ -305,7 +307,7 @@ fn a_reserved_datagram_with_no_source_and_no_address_left_is_refused() {
 fn a_reserved_datagram_with_no_source_goes_from_the_new_address() {
     on_each(|family, poll, call| {
         let mut host = Host::new(family, &[1]);
-        let s = host.net.bind_udp(PORT).unwrap();
+        let s = host.net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
         let to = family.peer().into();
         let (_, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[9]));
         let goes = End {
@@ -324,7 +326,7 @@ fn a_reserved_datagram_with_no_source_goes_from_the_new_address() {
 fn a_reserved_datagram_from_a_named_address_given_up_is_refused() {
     on_each(|family, poll, call| {
         let mut host = Host::new(family, &[1, 3]);
-        let s = host.net.bind_udp(PORT).unwrap();
+        let s = host.net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
         let to = UdpMetadata::new(family.peer(), Some(family.address(3)));
         let (_, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[1]));
         assert_eq!(

@@ -16,7 +16,7 @@ use super::counting::{
 use crate::common::Opens;
 use crate::flight::{Flight, SMALLEST_MSS};
 use crate::{ACK, Arenas, Bound, Config, Conn, Ends, FIN, NO_RESET, RESETS, Run, SYN, State, Syns};
-use crate::{Tcp, layout, wire};
+use crate::{Tcp, wire};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
 type Host = Tcp<Counting>;
@@ -51,10 +51,6 @@ impl Sizes {
     const fn config(&self) -> Config {
         Config {
             connections: 1,
-            receive_bytes: self.bytes,
-            send_bytes: self.bytes,
-            runs: self.runs,
-            early_runs: self.early,
             resets: RESETS,
         }
     }
@@ -63,13 +59,13 @@ impl Sizes {
 /// A host of one row of the sizes, every callback counted (in `counted`)
 /// into `tally`.
 fn host(sizes: Sizes, seed: u32, tally: &Tally) -> Host {
-    let need = layout(&sizes.config());
-    let rows = (0..need.rows)
+    let config = sizes.config();
+    let rows = (0..config.connections)
         .map(|_| {
-            let rx = Bytes(vec![0; need.receive_bytes], tally.clone());
-            let tx = Bytes(vec![0; need.send_bytes], tally.clone());
-            let early = Runs(vec![Run::EMPTY; need.early], tally.clone());
-            let sacked = Runs(vec![Run::EMPTY; need.runs], tally.clone());
+            let rx = Bytes(vec![0; sizes.bytes], tally.clone());
+            let tx = Bytes(vec![0; sizes.bytes], tally.clone());
+            let early = Runs(vec![Run::EMPTY; sizes.early], tally.clone());
+            let sacked = Runs(vec![Run::EMPTY; sizes.runs], tally.clone());
             Some(if sizes.flights > 0 {
                 Conn::closed_with_flight(
                     rx,
@@ -89,11 +85,11 @@ fn host(sizes: Sizes, seed: u32, tally: &Tally) -> Host {
         &sizes.config(),
         Arenas {
             rows: CountRows(rows, tally.clone()),
-            owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
+            owed: OwedRing(vec![NO_RESET; config.resets], tally.clone()),
         },
         key,
     )
-    .expect("the arenas fit the layout")
+    .expect("the arenas fit")
 }
 
 fn row(h: &mut Host) -> &mut Row {

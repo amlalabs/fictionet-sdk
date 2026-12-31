@@ -4,10 +4,13 @@
 //! section 3, Payload Length).
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(1).bytes(1 << 17);
 
 /// Gives the one packet it holds to the network; what the network sends is
 /// not kept.
@@ -130,17 +133,12 @@ fn read_after(cidr: Cidr, packets: Vec<Vec<u8>>) -> Option<Vec<u8>> {
         waiting: None,
         frame: Vec::new(),
     };
-    let limits = Limits::new()
-        .tcp_sockets(0)
-        .udp_sockets(1)
-        .udp_datagrams(1)
-        .udp_queue_bytes(1 << 17)
-        .packet_bytes(65_575);
-    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .packet_bytes(65_575)
         .build(&mut wire, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr]).unwrap();
-    let socket = net.bind_udp(PORT).unwrap();
+    let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     for (n, packet) in packets.into_iter().enumerate() {
         wire.waiting = Some(packet);
         let _ = net.poll(Instant::from_micros(1_000 + n as i64), &mut wire);

@@ -11,9 +11,11 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, UdpMetadata};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -100,16 +102,10 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
 }
 
 fn host(link: &mut Link) -> OwnedNet {
-    Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .udp_sockets(2)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(link, Instant::ZERO)
-    .unwrap()
+    Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .udp_capacity(2)
+        .build(link, Instant::ZERO)
+        .unwrap()
 }
 
 /// How the source is named: by the socket's bind, or by the send.
@@ -132,11 +128,12 @@ fn a_datagram_whose_source_is_given_back_before_a_poll_is_sent_or_reported() {
             link.sent.clear();
             let (s, to) = match named {
                 Named::Bind => (
-                    net.bind_udp((address(v6, 1), 1000)).unwrap(),
+                    net.bind_udp((address(v6, 1), 1000), UDP, UdpOptions::new())
+                        .unwrap(),
                     UdpMetadata::from(Endpoint::new(address(v6, 2), 2000)),
                 ),
                 Named::Send => (
-                    net.bind_udp(1000).unwrap(),
+                    net.bind_udp(1000, UDP, UdpOptions::new()).unwrap(),
                     UdpMetadata::new(Endpoint::new(address(v6, 2), 2000), Some(address(v6, 1))),
                 ),
             };
@@ -190,7 +187,7 @@ fn one_poll(
     }
     link.sent.clear();
     let now = Instant::from_millis(5000);
-    let socket = net.bind_udp(1000).unwrap();
+    let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     for &(v6, last, data) in queued {
         let to = Endpoint::new(address(v6, 9), 2000);
         let to = UdpMetadata::new(to, Some(address(v6, last)));
@@ -255,7 +252,7 @@ fn from_the_interface_source(
     let mut now = 0;
     run(&mut net, &mut link, &mut now, 5000);
     link.sent.clear();
-    let socket = net.bind_udp(1000).unwrap();
+    let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     let to = UdpMetadata::new(Endpoint::new(address(v6, 9), 2000), Some(address(v6, 1)));
     net.udp_mut(&socket).send_to(b"ping", to).unwrap();
     link.full = true;

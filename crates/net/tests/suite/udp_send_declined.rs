@@ -6,27 +6,24 @@ use core::net::Ipv4Addr;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::UdpSendError;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{AcquiringOwnedNet, Limits, Net};
+use fictionet_net::{AcquiringOwnedNet, Net};
 
 use super::no_neighbour_place_free::frames;
 use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 /// A network that may acquire its address, and the wire it is on.
 fn host() -> (AcquiringOwnedNet, FixedPipe, FixedPipe) {
     let (mut port, wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let net = Net::builder(
-        hardware,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .acquiring()
-    .build(&mut port, Instant::ZERO)
-    .unwrap();
+    let net = Net::builder(hardware, super::secrets_of(1, 1))
+        .udp_capacity(1)
+        .acquiring()
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
     (net, port, wire)
 }
 
@@ -42,7 +39,7 @@ fn a_declined_send_leaves_nothing_to_commit() {
         let (mut net, mut port, mut wire) = host();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
-        let socket = net.bind_udp(1000).unwrap();
+        let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
         let mut udp = net.udp_mut(&socket);
         if reserved {
             udp.reserve(3, to(2000)).unwrap().copy_from_slice(b"one");
@@ -59,7 +56,7 @@ fn a_declined_send_leaves_nothing_to_commit() {
 #[test]
 fn a_declined_broadcast_leaves_nothing_to_commit() {
     let (mut net, mut port, mut wire) = host();
-    let socket = net.bind_udp(68).unwrap();
+    let socket = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let socket = net.start_bootstrap(socket).unwrap();
     let sent = net.send_broadcast_with(&socket, 67, 5, |_| None::<()>);
     assert_eq!(sent, Ok(None));

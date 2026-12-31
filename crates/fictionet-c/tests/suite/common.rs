@@ -7,7 +7,8 @@ use std::ops::{Deref, DerefMut};
 use std::ptr;
 
 use fictionet_c::types::{
-    Allocator, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_NONE, Ip, Limits, MEDIUM_IP,
+    Allocator, Capacity, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_NONE, Ip, Limits,
+    MEDIUM_IP, TcpBuffers, TcpGroup, UdpBuffers, UdpGroup,
 };
 use fictionet_c::*;
 
@@ -184,15 +185,49 @@ pub const fn config(seed: u8) -> Config {
     }
 }
 
+/// A few small TCP sockets.
+pub const TCP: TcpGroup = TcpGroup {
+    count: 4,
+    buffers: TcpBuffers {
+        receive_bytes: 2048,
+        send_bytes: 2048,
+    },
+};
+
+/// A few small UDP sockets.
+pub const UDP: UdpGroup = UdpGroup {
+    count: 2,
+    buffers: UdpBuffers {
+        datagrams: 4,
+        bytes: 2048,
+    },
+};
+
 /// Limits for a few sockets of each kind.
 pub const fn limits() -> Limits {
+    groups(&[TCP], &[UDP])
+}
+
+/// Limits for the sockets of these groups.
+pub const fn groups(tcp: &'static [TcpGroup], udp: &'static [UdpGroup]) -> Limits {
     Limits {
-        tcp_sockets: 4,
-        tcp_receive_bytes: 2048,
-        tcp_send_bytes: 2048,
-        udp_sockets: 2,
-        udp_datagrams: 4,
-        udp_queue_bytes: 2048,
+        tcp: tcp.as_ptr(),
+        tcp_len: tcp.len(),
+        udp: udp.as_ptr(),
+        udp_len: udp.len(),
+        tcp_resets: 0,
+        neighbors: 0,
+        packet_bytes: 0,
+        icmp_messages: 0,
+    }
+}
+
+/// Places for as many sockets as [`limits`] has.
+pub const fn capacity() -> Capacity {
+    Capacity {
+        tcp_sockets: TCP.count,
+        udp_sockets: UDP.count,
+        tcp_resets: 0,
         neighbors: 0,
         packet_bytes: 0,
         icmp_messages: 0,
@@ -257,13 +292,13 @@ impl Host {
     pub fn create(
         wire: Shared<Wire>,
         host: u8,
-        limits: &Limits,
+        capacity: *const Capacity,
         allocator: &Allocator,
     ) -> Result<Self, i32> {
         // SAFETY: the test's allocator keeps its contract and outlives the
         // network.
         Self::made(wire, host, Vec::new(), |config, device, net| unsafe {
-            fnet_create(allocator, config, limits, device, 0, net)
+            fnet_create(allocator, config, capacity, device, 0, net)
         })
     }
 

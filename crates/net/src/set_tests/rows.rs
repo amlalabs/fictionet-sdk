@@ -1,5 +1,6 @@
 //! A row and the handles that name it, and what the interface prints.
 
+use std::alloc::Global;
 use std::collections::VecDeque;
 use std::format;
 use std::vec::Vec;
@@ -8,11 +9,17 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
 use crate::address::HardwareAddress;
+use crate::iface::{HeapOf, NoHeap};
+use crate::memory::{DefaultAllocator, OwnedIp, OwnedLink, OwnedTcp, OwnedUdp};
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
-use crate::socket::tcp::State;
+use crate::socket::tcp::{State, TcpBuffers, TcpOptions};
+use crate::socket::udp::{UdpBuffers, UdpOptions};
 use crate::time::Instant;
-use crate::{Limits, Net, OwnedNet, Secrets};
+use crate::{Limits, Net, Secrets};
+
+pub(super) const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(2).bytes(2048);
 
 /// One end of a bare-IP link: the frames it received and the frames it
 /// sent.
@@ -45,8 +52,16 @@ impl Device for Port {
     }
 }
 
+/// A network with the rows of its limits only: its tables do not grow.
+pub(super) type FixedNet = Net<
+    OwnedTcp<DefaultAllocator, NoHeap>,
+    OwnedUdp<false, DefaultAllocator, NoHeap>,
+    OwnedLink<DefaultAllocator>,
+    OwnedIp<DefaultAllocator>,
+>;
+
 /// A network at 10.0.0.`last` of `tcp` and `udp` rows, its ISN key `isn`.
-pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> OwnedNet {
+pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> FixedNet {
     let secrets = Secrets {
         tcp_sequence_numbers: isn,
         tcp_ports: [last ^ 1; 32],
@@ -55,19 +70,18 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
         neighbor_times: [last ^ 2; 32],
         duplicate_address_nonces: [last ^ 3; 32],
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        secrets,
-        Limits::new()
-            .tcp_sockets(tcp)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(udp)
-            .udp_datagrams(2)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let (tcp, udp) = ([(tcp, TCP)], [(udp, UDP)]);
+    let limits = Limits::new().tcp(&tcp).udp(&udp);
+    let mut net = Net::builder_in(HardwareAddress::Ip, secrets, limits)
+        .build_on(
+            &limits,
+            None,
+            &mut HeapOf(Global),
+            (NoHeap, NoHeap),
+            port,
+            Instant::ZERO,
+        )
+        .unwrap();
     let own = Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap();
     net.set_ip_addrs(&[own]).unwrap();
     net
@@ -75,8 +89,8 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
 
 /// Polls both at `ms` until the link is quiet.
 pub(super) fn settle(
-    (a, pa): (&mut OwnedNet, &mut Port),
-    (b, pb): (&mut OwnedNet, &mut Port),
+    (a, pa): (&mut FixedNet, &mut Port),
+    (b, pb): (&mut FixedNet, &mut Port),
     ms: i64,
 ) {
     let now = Instant::from_millis(ms);
@@ -95,12 +109,12 @@ pub(super) fn settle(
 #[test]
 fn a_rows_next_socket_is_not_named_by_the_old_handle() {
     let mut one = net(&mut Port::default(), 7, [7; 32], 0, 1);
-    let old = one.bind_udp(53).unwrap();
+    let old = one.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     // Remove it through the set, keeping the handle.
     let (_, set) = one.split();
     let raw = set.udp_at(0).unwrap();
     set.remove_udp(raw).unwrap();
-    let new = one.bind_udp(54).unwrap();
+    let new = one.bind_udp(54, UDP, UdpOptions::new()).unwrap();
     assert_ne!(old, new);
     assert_eq!(one.udp(&old).status().err(), Some(InvalidHandle));
     assert!(one.close(old).is_err());
@@ -112,10 +126,10 @@ fn a_rows_next_socket_is_not_named_by_the_old_handle() {
 fn releasing_an_unopened_socket_frees_its_row_at_once() {
     let mut n = net(&mut Port::default(), 1, [1; 32], 2, 0);
     let (_, set) = n.split();
-    let spare = set.add_tcp().unwrap();
+    let spare = set.add_tcp(&TCP).unwrap();
     let row = set.tcp_row(spare).unwrap();
     set.release_tcp(spare).unwrap();
-    let again = set.add_tcp().unwrap();
+    let again = set.add_tcp(&TCP).unwrap();
     assert_eq!(set.tcp_row(again), Ok(row));
     assert_eq!(set.tcp().status(again).unwrap().state, State::Closed);
 }
@@ -126,11 +140,13 @@ fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
     let mut na = net(&mut pa, 1, [1; 32], 1, 0);
     let mut nb = net(&mut pb, 2, [2; 32], 1, 0);
     let (_, sb) = nb.split();
-    let server = sb.add_tcp().unwrap();
-    assert!(sb.add_tcp().is_err(), "one row only");
+    let server = sb.add_tcp(&TCP).unwrap();
+    assert!(sb.add_tcp(&TCP).is_err(), "one row only");
     sb.tcp_mut().listen(server, 80.into()).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let client = na.connect(remote, LocalPort::Any).unwrap();
+    let client = na
+        .connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     let state = na.tcp(&client).status().unwrap().state;
     assert_eq!(state, State::Established);
@@ -140,7 +156,7 @@ fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
     sb.remove_tcp(server).unwrap();
     assert!(matches!(sb.tcp().status(server), Err(InvalidHandle)));
     assert_eq!(sb.remove_tcp(server), Err(InvalidHandle));
-    let reused = sb.add_tcp().expect("the reset went to the ring");
+    let reused = sb.add_tcp(&TCP).expect("the reset went to the ring");
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 2);
     assert_eq!(na.tcp(&client).status().unwrap().state, State::Closed);
     let (_, sb) = nb.split();
@@ -155,7 +171,7 @@ fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
 fn a_bind_is_made_on_the_socket_named() {
     let mut n = net(&mut Port::default(), 1, [1; 32], 0, 2);
     let (iface, set) = n.split();
-    let (first, second) = (set.add_udp().unwrap(), set.add_udp().unwrap());
+    let (first, second) = (set.add_udp(&UDP).unwrap(), set.add_udp(&UDP).unwrap());
     assert_eq!(iface.core().bind_udp(set, second, 1.into()), Ok(()));
     assert!(!set.udp().status(first).unwrap().is_open);
     assert_eq!(
@@ -176,7 +192,7 @@ fn a_bind_reads_the_addresses_the_interface_holds_now() {
         port: 53,
     };
     let (iface, set) = n.split();
-    let u = set.add_udp().unwrap();
+    let u = set.add_udp(&UDP).unwrap();
     // `set` does not hear of the addresses.
     let mut other = net(&mut Port::default(), 1, [1; 32], 0, 1);
     for last in [1, 2] {
@@ -196,8 +212,8 @@ fn a_bind_reads_the_addresses_the_interface_holds_now() {
 fn a_set_is_walked_by_its_rows() {
     let mut n = net(&mut Port::default(), 1, [1; 32], 1, 1);
     let (iface, set) = n.split();
-    let t = set.add_tcp().unwrap();
-    let u = set.add_udp().unwrap();
+    let t = set.add_tcp(&TCP).unwrap();
+    let u = set.add_udp(&UDP).unwrap();
     assert_eq!((set.tcp_at(0), set.tcp_at(1)), (Some(t), None));
     assert_eq!((set.udp_at(0), set.udp_at(1)), (Some(u), None));
     iface.core().bind_udp(set, u, 53.into()).unwrap();
@@ -207,7 +223,7 @@ fn a_set_is_walked_by_its_rows() {
     set.remove_tcp(t).unwrap();
     assert_eq!(set.tcp_at(0), None);
     assert!(matches!(set.tcp().status(t), Err(InvalidHandle)));
-    let again = set.add_tcp().unwrap();
+    let again = set.add_tcp(&TCP).unwrap();
     assert_eq!(set.tcp_row(again), Ok(0));
     assert_ne!(again, t);
     assert_eq!(set.tcp_at(0), Some(again));

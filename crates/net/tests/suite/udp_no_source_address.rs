@@ -11,9 +11,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -76,16 +78,10 @@ impl Host {
     /// Holds the address of each family in `held` alone.
     fn new(held: &[bool]) -> Self {
         let mut link = Link::default();
-        let net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .udp_sockets(1)
-                .udp_datagrams(4)
-                .udp_queue_bytes(4096),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+            .udp_capacity(1)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         let mut host = Self { net, link, now: 0 };
         host.hold(held);
         host.run(10);
@@ -131,7 +127,7 @@ impl Host {
     fn all_is_free(&mut self) {
         let at = self.net.poll_at(Instant::from_millis(self.now));
         assert_eq!(at, None, "nothing is due, yet poll_at names a time");
-        let again = self.net.bind_udp(4001);
+        let again = self.net.bind_udp(4001, UDP, UdpOptions::new());
         assert!(again.is_ok(), "the only UDP row is taken: {again:?}");
     }
 }
@@ -140,7 +136,7 @@ impl Host {
 fn a_send_to_a_family_with_no_address_is_refused_at_the_call() {
     for (v6, zero) in SENDS {
         let mut host = Host::new(&[!v6]);
-        let s = host.net.bind_udp(4000).unwrap();
+        let s = host.net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
         let other = to(!v6, zero);
         let to = to(v6, zero);
         assert_eq!(host.send(&s, to, b"none"), Err(UdpSendError::Unaddressable));
@@ -167,7 +163,7 @@ fn a_queued_datagram_that_names_no_source_goes_from_no_other_address() {
     for (v6, zero) in SENDS {
         for closed in [false, true] {
             let mut host = Host::new(&[v6]);
-            let s = host.net.bind_udp(4000).unwrap();
+            let s = host.net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
             host.send(&s, to(v6, zero), b"early").unwrap();
             host.hold(&[]);
             let open = if closed {

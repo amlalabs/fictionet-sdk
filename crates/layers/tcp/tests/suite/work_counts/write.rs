@@ -16,7 +16,7 @@ use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
 
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted};
 use crate::common::{A_TO_B, B_TO_A, F_ACK, Opens, made, prepare, pull, row_send};
-use crate::{Arenas, Bound, Conn, Ends, NO_RESET, Run, State, Syns, Tcp, layout};
+use crate::{Arenas, Bound, Conn, Ends, NO_RESET, Run, State, Syns, Tcp};
 
 /// `emitBound O F R E L`.
 fn emit_bound(o: usize, f: usize, r: usize, e: usize, l: usize) -> usize {
@@ -61,31 +61,34 @@ fn large() -> Case {
 /// The places the bounds name: `O` of the owed ring, `F` flight groups, `R`
 /// scoreboard runs, `E` early runs.
 fn places(case: Case) -> (usize, usize, usize, usize) {
-    let need = layout(&case.sizes.config());
-    (need.owed, case.flight, need.runs, need.early)
+    (
+        case.sizes.owed,
+        case.flight,
+        case.sizes.runs,
+        case.sizes.early,
+    )
 }
 
 /// A counting host of the case's sizes whose rows each have a flight table,
 /// its storage counting into `tally`.
 fn counting_host(case: Case, tally: &Tally) -> Host {
     let config = case.sizes.config();
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..case.sizes.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes], tally.clone()),
-                Bytes(vec![0; need.send_bytes], tally.clone()),
-                Runs(vec![Run::EMPTY; need.early], tally.clone()),
-                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Bytes(vec![0; case.sizes.bytes], tally.clone()),
+                Bytes(vec![0; case.sizes.bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; case.sizes.early], tally.clone()),
+                Runs(vec![Run::EMPTY; case.sizes.runs], tally.clone()),
                 Runs(vec![Run::EMPTY; case.flight], tally.clone()),
             ))
         })
         .collect();
     let arenas = Arenas {
         rows: CountRows(rows, tally.clone()),
-        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
+        owed: OwedRing(vec![NO_RESET; case.sizes.owed], tally.clone()),
     };
-    Tcp::new(&config, arenas, [3; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, [3; 32]).expect("the arenas fit")
 }
 
 /// Row 0 of a counting host connected to a peer's listener on port 80, both

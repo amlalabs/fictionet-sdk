@@ -5,11 +5,16 @@
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::accept_wire::Wire;
 use super::no_neighbour_place_free::on_link;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(1024);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(OTHERS as usize).bytes(2048);
 
 /// The hosts beside the first.
 const OTHERS: u8 = 50;
@@ -64,14 +69,9 @@ impl Lan {
 fn host(v6: bool, last: u8) -> Host {
     let mut wire = Wire::new(Medium::Ethernet);
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let limits = Limits::new()
-        .tcp_sockets(usize::from(OTHERS))
-        .tcp_receive_bytes(1024)
-        .tcp_send_bytes(1024)
-        .udp_sockets(1)
-        .udp_datagrams(usize::from(OTHERS))
-        .udp_queue_bytes(2048);
-    let mut net = Net::builder(hardware, super::secrets_of(last.into(), last), limits)
+    let mut net = Net::builder(hardware, super::secrets_of(last.into(), last))
+        .tcp_capacity(usize::from(OTHERS))
+        .udp_capacity(1)
         .build(&mut wire, Instant::ZERO)
         .unwrap();
     let prefix = if v6 { 64 } else { 24 };
@@ -83,7 +83,7 @@ fn host(v6: bool, last: u8) -> Host {
 /// One socket sends every host a datagram each 100 ms.
 fn datagrams(v6: bool) {
     let mut lan = Lan::new(v6);
-    let bind = |host: &mut Host| host.net.bind_udp(9000).unwrap();
+    let bind = |host: &mut Host| host.net.bind_udp(9000, UDP, UdpOptions::new()).unwrap();
     let sockets: Vec<UdpSocket> = lan.0.iter_mut().map(bind).collect();
     for start in (5000..8000).step_by(100) {
         for last in 2..=1 + OTHERS {
@@ -108,13 +108,17 @@ fn datagrams(v6: bool) {
 /// sends an octet on each of them every [`SOON`].
 fn connections(v6: bool) {
     let mut lan = Lan::new(v6);
-    let listen = |_| lan.0[0].net.listen(80).unwrap();
+    let listen = |_| lan.0[0].net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     let mut listeners: Vec<_> = (0..OTHERS).map(listen).collect();
     let server = Endpoint::new(on_link(v6, 1), 80);
     let mut clients: Vec<TcpStream> = Vec::new();
     for ms in (5000..STARTED).step_by(10) {
         if let Some(host) = lan.0.get_mut(clients.len() + 1) {
-            clients.push(host.net.connect(server, 5000).unwrap());
+            clients.push(
+                host.net
+                    .connect(server, 5000, TCP, TcpOptions::new())
+                    .unwrap(),
+            );
         }
         lan.poll(ms);
     }

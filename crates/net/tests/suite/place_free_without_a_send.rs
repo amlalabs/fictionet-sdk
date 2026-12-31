@@ -6,11 +6,14 @@
 use fictionet_core::Endpoint;
 use fictionet_net::OwnedNet;
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 
 use super::neighbour_given_up::{ROUTERS, answer, behind, host, send, silent};
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
+
+const TCP: TcpBuffers = TcpBuffers::new();
 
 /// The router's entry is STALE by now, and a packet to it goes.
 const PACKET: i64 = 60_000;
@@ -38,7 +41,12 @@ fn asked_for(frames: &[Vec<u8>]) -> Vec<u8> {
 
 fn connect(net: &mut OwnedNet, host: u16) {
     let _ = net
-        .connect(Endpoint::new(silent(host), 80), LocalPort::Any)
+        .connect(
+            Endpoint::new(silent(host), 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
 }
 

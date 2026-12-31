@@ -13,13 +13,16 @@ use core::net::Ipv6Addr;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, Route};
+use fictionet_net::{Net, OwnedNet, Route};
 
 use super::own_address::{
     HOST_MAC, Link, OWN4, OWN6, PEER6, Slow, fold, frame_v4, frame_v6, long_echo_request, own, sum,
     udp_packet_v4, udp_packet_v6, v4_packet, v6_packet,
 };
+
+const UDP: UdpBuffers = UdpBuffers::new();
 
 const PEER4: [u8; 4] = [10, 99, 0, 5];
 
@@ -125,8 +128,9 @@ fn host(v6: bool, known: &[u8]) -> (OwnedNet, Slow) {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         super::secrets_of(1, 1),
-        Limits::new().udp_sockets(1).packet_bytes(4000),
     )
+    .udp_capacity(1)
+    .packet_bytes(4000)
     .build(&mut slow, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
@@ -281,7 +285,7 @@ fn nothing_goes_of_a_datagram_whose_first_fragment_was_refused() {
     }
     // A datagram for another neighbor waits for the device, so the poll ends
     // at the refusal.
-    let udp = net.bind_udp(4000).unwrap();
+    let udp = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(near(false, 3), 9);
     net.udp_mut(&udp).send_to(b"x", to).unwrap();
     slow.link.rx.extend(long_echo_request(false));
@@ -316,7 +320,7 @@ fn an_error_inside_the_host_passes_the_rest() {
     let taken6 = [0xfd, 0, 0, 0x99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
     for v6 in [false, true] {
         let (mut net, mut slow) = begun(v6);
-        let udp = net.bind_udp(4000).unwrap();
+        let udp = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
         let (taken, frame) = if v6 {
             let packet = udp_packet_v6(taken6, OWN6, 4000, 9);
             (Address::V6(taken6), frame_v6(Medium::Ethernet, packet))

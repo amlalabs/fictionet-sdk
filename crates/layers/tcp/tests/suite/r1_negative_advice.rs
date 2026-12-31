@@ -13,7 +13,7 @@ use crate::common::Opens;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
     ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, State, Syns,
-    Tcp, layout, runs_for, wire,
+    Tcp, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -38,20 +38,15 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
 fn make_host_bytes(rows: usize, resets: usize, seed: u32, bytes: usize, runs: usize) -> Host {
     let config = Config {
         connections: rows,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs,
-        early_runs: runs,
         resets,
     };
-    let need = layout(&config);
-    let rows_vec = (0..need.rows)
+    let rows_vec = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; bytes],
+                vec![0; bytes],
+                vec![Run::EMPTY; runs],
+                vec![Run::EMPTY; runs],
             )
         })
         .collect();
@@ -61,11 +56,11 @@ fn make_host_bytes(rows: usize, resets: usize, seed: u32, bytes: usize, runs: us
         &config,
         Arenas {
             rows: rows_vec,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 fn settle(a: &mut Host, b: &mut Host, now: u64) {

@@ -7,7 +7,7 @@
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, Bound, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
-    Tcp, layout, wire,
+    Tcp, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -28,20 +28,15 @@ const B_IP: u32 = 0x0a00_0002;
 fn make_host(seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: 1024,
-        send_bytes: 1024,
-        runs: 8,
-        early_runs: 8,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 1024],
+                vec![0; 1024],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -51,11 +46,11 @@ fn make_host(seed: u32) -> Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 fn settle(a: &mut Host, b: &mut Host, now: u64) {

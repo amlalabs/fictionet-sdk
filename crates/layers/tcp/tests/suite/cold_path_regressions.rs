@@ -18,7 +18,7 @@ use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
     ACK, Arenas, Bound, CYCLE, Config, Conn, Ends, FAR, FIN, KeepAlive, MSL_MS, Memory, NO_RESET,
-    Owed, RESETS, Reset, Run, SYN, State, Syns, Tcp, layout, wire,
+    Owed, RESETS, Reset, Run, SYN, State, Syns, Tcp, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
@@ -39,20 +39,15 @@ const B_IP: u32 = 0x0a00_0002;
 fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
     let config = Config {
         connections: rows,
-        receive_bytes: 1024,
-        send_bytes: 1024,
-        runs: 8,
-        early_runs: 8,
         resets,
     };
-    let need = layout(&config);
-    let rows_vec = (0..need.rows)
+    let rows_vec = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 1024],
+                vec![0; 1024],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -62,11 +57,11 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows: rows_vec,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 fn settle(a: &mut Host, b: &mut Host, now: u64) {
@@ -799,21 +794,16 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
 fn reg_sack_options_subtracted_from_segment_mss() {
     let config = Config {
         connections: 1,
-        receive_bytes: 8192,
-        send_bytes: 8192,
-        runs: 8,
-        early_runs: 8,
         resets: RESETS,
     };
     let make_big = |seed: u32| -> Host {
-        let need = layout(&config);
-        let rows_vec = (0..need.rows)
+        let rows_vec = (0..config.connections)
             .map(|_| {
                 Conn::closed(
-                    vec![0; need.receive_bytes],
-                    vec![0; need.send_bytes],
-                    vec![Run::EMPTY; need.early],
-                    vec![Run::EMPTY; need.runs],
+                    vec![0; 8192],
+                    vec![0; 8192],
+                    vec![Run::EMPTY; 8],
+                    vec![Run::EMPTY; 8],
                 )
             })
             .collect();
@@ -823,7 +813,7 @@ fn reg_sack_options_subtracted_from_segment_mss() {
             &config,
             Arenas {
                 rows: rows_vec,
-                owed: vec![NO_RESET; need.owed],
+                owed: vec![NO_RESET; config.resets],
             },
             key,
         )
@@ -1609,39 +1599,49 @@ fn reg_established_close_disarms_keepalive_idle_timer() {
     );
 }
 
-/// `memory::buffers_fit` must reject rows whose receive buffer capacity has a
-/// different RFC 7323 window-scale shift than `layout.receive_bytes` (so every
-/// row agrees on the host-wide `rcvShiftWanted`).
+/// Rows of one host whose receive buffers want different RFC 7323 window
+/// scales each offer their own in the SYN.
 #[test]
-fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
-    let cfg = Config {
-        connections: 1,
-        receive_bytes: 4096,
-        send_bytes: 4096,
-        runs: 4,
-        early_runs: 4,
+fn reg_each_row_offers_the_window_scale_of_its_own_buffer() {
+    let row = |receive: usize| {
+        Conn::closed(
+            vec![0; receive],
+            vec![0; 4096],
+            vec![Run::EMPTY; 4],
+            vec![Run::EMPTY; 4],
+        )
+    };
+    let config = Config {
+        connections: 2,
         resets: 4,
     };
-    let lay = layout(&cfg);
-    // 4096 has shift 0; 131072 has shift 1 -> Tcp::new must reject it.
-    let row = Conn::closed(
-        vec![0u8; 131_072],
-        vec![0u8; lay.send_bytes],
-        vec![Run::EMPTY; lay.runs],
-        vec![Run::EMPTY; lay.runs],
-    );
-    let tcp: Option<Host> = Tcp::new(
-        &cfg,
-        Arenas {
-            rows: vec![row],
-            owed: vec![NO_RESET; lay.owed],
-        },
-        [0u8; 32],
-    );
-    assert!(
-        tcp.is_none(),
-        "Tcp::new / buffers_fit must reject rx_cap whose shift_for differs from layout.receive_bytes"
-    );
+    let arenas = Arenas {
+        rows: vec![row(4096), row(131_072)],
+        owed: vec![NO_RESET; 4],
+    };
+    let mut host: Host = Tcp::new(&config, arenas, [0; 32]).expect("the arenas fit");
+    let mut shifts = Vec::new();
+    for at in 0..2 {
+        let ends = Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19000 + at as u16,
+            remote_port: 80,
+        };
+        host.connect(at, ends, 0).expect("an active OPEN");
+        let mut out = vec![0; 1600];
+        let (len, _) = crate::common::pull(&mut host, &mut out, 0).expect("the SYN");
+        let options = &out[20..len];
+        let scale = options
+            .windows(2)
+            .position(|o| o == [3, 3])
+            .expect("a window scale");
+        shifts.push(options[scale + 2]);
+    }
+    // 65,535 shifted by one is 131,070, two octets short of the second.
+    assert_eq!(shifts, [0, 2]);
 }
 
 /// Calling `TcpHostCall::Abort` on a `TIME-WAIT` row whose 2 MSL deadline has
@@ -3009,20 +3009,15 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
 fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
     let config = Config {
         connections: rows,
-        receive_bytes: buf_bytes,
-        send_bytes: buf_bytes,
-        runs: 16,
-        early_runs: 16,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows_vec = (0..need.rows)
+    let rows_vec = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; buf_bytes],
+                vec![0; buf_bytes],
+                vec![Run::EMPTY; 16],
+                vec![Run::EMPTY; 16],
             )
         })
         .collect();
@@ -3032,11 +3027,11 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows: rows_vec,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 /// Zero-window probing with default settings (keep-alive and user
@@ -5327,20 +5322,15 @@ fn open_conn_with(a: &mut Host, ts: bool, sack: bool, ecn: bool) -> (Network, u3
 fn make_large_host_2h() -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: 65536,
-        send_bytes: 262_144,
-        runs: 8,
-        early_runs: 8,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows_vec = (0..need.rows)
+    let rows_vec = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 65536],
+                vec![0; 262_144],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -5348,11 +5338,11 @@ fn make_large_host_2h() -> Host {
         &config,
         Arenas {
             rows: rows_vec,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         [42u8; 32],
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 /// Accepting a non-RST segment without TSopt after Timestamps were negotiated

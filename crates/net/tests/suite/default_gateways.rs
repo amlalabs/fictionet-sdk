@@ -5,12 +5,15 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, Route, UdpSocket};
+use fictionet_net::{Net, OwnedNet, Route, UdpSocket};
 
 use super::neighbour_given_up::{self, ROUTERS, answer as answer6, behind, silent};
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(64).bytes(2048);
 
 const DATA: [u8; 64] = [7; 64];
 
@@ -61,17 +64,11 @@ impl Host {
     fn new(family: Family, routes: &[Route]) -> Self {
         let (mut port, mut wire) = FixedPipe::pair();
         let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .neighbors(8)
-                .udp_sockets(2)
-                .udp_datagrams(64)
-                .udp_queue_bytes(2048),
-        )
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .neighbors(8)
+            .udp_capacity(2)
+            .build(&mut port, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
             Cidr::new(
@@ -90,7 +87,7 @@ impl Host {
             Family::V4 => Address::V4([203, 0, 113, 9]),
             Family::V6 => Address::from(Ipv6Address::new(0x2001, 0xdb8, 0xff, 0, 0, 0, 0, 9)),
         };
-        let socket = net.bind_udp(5000).unwrap();
+        let socket = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
         Self {
             net,
             port,

@@ -9,8 +9,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
 #[derive(Clone, Default)]
 struct Port {
@@ -53,16 +56,10 @@ fn is_tcp(f: &[u8]) -> bool {
 
 fn host(last: u8, port: &mut Port) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        Limits::new()
-            .tcp_sockets(2)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .tcp_capacity(2)
+        .build(port, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -88,13 +85,16 @@ impl Pair {
         let (mut pa, mut pb) = (Port::default(), Port::default());
         let mut a = host(1, &mut pa);
         let mut b = host(2, &mut pb);
-        let mut listener = a.listen(80).unwrap();
+        let mut listener = a.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let mut now = Instant::ZERO;
         let (mut client, mut server) = (None, None);
         for step in 0..400 {
             if step == 100 {
                 let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-                client = Some(b.connect(to, LocalPort::Any).unwrap());
+                client = Some(
+                    b.connect(to, LocalPort::Any, TCP, TcpOptions::new())
+                        .unwrap(),
+                );
             }
             if server.is_none() {
                 server = a.accept(&mut listener).unwrap();

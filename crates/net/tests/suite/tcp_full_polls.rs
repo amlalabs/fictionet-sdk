@@ -7,9 +7,12 @@ use super::accept_wire::{ACK, Host, ISS, SYN, Wire, peer};
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, TcpStream};
+use fictionet_net::{Net, TcpStream};
 use std::collections::BTreeSet;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
 /// What a connection owes when the device is full, or what comes while its segment waits.
 #[derive(Clone, Copy, Debug)]
@@ -91,7 +94,11 @@ fn after(case: Case, polls: usize) -> Vec<Went> {
         polls,
     };
     if matches!(case, Case::PassiveOpen) {
-        let _listener = run.host.net.listen(40_000).unwrap();
+        let _listener = run
+            .host
+            .net
+            .listen(40_000, 1, TCP, TcpOptions::new())
+            .unwrap();
         (run.host.wire.rx).push(peer(40_000, ISS, 0, SYN, 4000, b""));
         run.full(10);
         run.full(1100);
@@ -241,11 +248,8 @@ fn text_a_full_device_put_off_uses_a_window_that_opens_enough_at_once() {
 /// room.
 fn turns(count: usize, room: usize, full: usize, seldom: bool) -> Vec<usize> {
     let mut wire = Wire::new(Medium::Ip);
-    let limits = Limits::new()
-        .tcp_sockets(count)
-        .tcp_receive_bytes(4096)
-        .tcp_send_bytes(4096);
-    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(count)
         .build(&mut wire, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])

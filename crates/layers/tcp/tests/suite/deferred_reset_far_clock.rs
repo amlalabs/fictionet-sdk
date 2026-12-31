@@ -5,9 +5,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::Layer;
-use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, Syns, Tcp, layout,
-};
+use fictionet_layer_tcp::{Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, Syns, Tcp};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 struct Heap;
@@ -31,20 +29,15 @@ const B_TO_A: Network = Network::V4 {
 fn made() -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: 1024,
-        send_bytes: 1024,
-        runs: 8,
-        early_runs: 8,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 1024],
+                vec![0; 1024],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -52,11 +45,11 @@ fn made() -> Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         [7; 32],
     )
-    .expect("the arenas fit the layout")
+    .expect("the arenas fit")
 }
 
 #[test]

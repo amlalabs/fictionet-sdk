@@ -13,8 +13,11 @@ use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 
 use fictionet_net::Net;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 
-use super::memory::{net_sized, net_tcp_only};
+const TCP: TcpBuffers = super::memory::tcp_of(1024);
+const UDP: UdpBuffers = super::memory::udp_of(4, 2048);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -140,14 +143,10 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         rx: rx.clone(),
         tx: tx.clone(),
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        net_tcp_only(1, 1024),
-    )
-    .acquiring()
-    .build(&mut device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .acquiring()
+        .build(&mut device, Instant::from_millis(0))
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
         Cidr::new(
@@ -157,7 +156,7 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         .unwrap(),
     ])
     .unwrap();
-    let listener = net.listen(80).unwrap();
+    let listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     let _ = net.poll(Instant::from_millis(1), &mut device);
     tx.borrow_mut().clear();
     rx.borrow_mut().push_back(packet);
@@ -383,7 +382,7 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         };
         // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
         // octets.
-        let mut net = Net::builder(hw, super::secrets_of(2, 1), net_sized(1, 1024, 2, 4, 2048))
+        let mut net = Net::builder(hw, super::secrets_of(2, 1))
             .acquiring()
             .build(&mut device, Instant::from_millis(0))
             .unwrap();
@@ -397,9 +396,9 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         ])
         .unwrap();
 
-        let _listener = net.listen(80).unwrap();
-        let _udp = net.bind_udp(5353).unwrap();
-        let bootstrap = net.bind_udp(68).unwrap();
+        let _listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+        let _udp = net.bind_udp(5353, UDP, UdpOptions::new()).unwrap();
+        let bootstrap = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
         let _bootstrap = net.start_bootstrap(bootstrap).unwrap();
 
         let mut ms = 1i64;

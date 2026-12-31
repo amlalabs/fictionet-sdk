@@ -4,7 +4,7 @@
 use std::ffi::CStr;
 use std::ptr;
 
-use super::common::{Host, OK, Queue, Shared, any, c, endpoint, ipv4, limits, pair};
+use super::common::{Host, OK, Queue, Shared, TCP, UDP, any, c, endpoint, ipv4, limits, pair};
 use fictionet_c::types::{Endpoint, TcpListener, TcpOptions, TcpStatus, TcpStream, UdpSocket};
 use fictionet_c::*;
 
@@ -49,7 +49,14 @@ impl World {
         // SAFETY (each call in this file): the pointers are to live locals,
         // and the networks are live.
         unsafe {
-            let r = fnet_listen(self.peer.net, &any(7), ptr::null(), &raw mut listener);
+            let r = fnet_listen(
+                self.peer.net,
+                &any(7),
+                1,
+                &TCP.buffers,
+                ptr::null(),
+                &raw mut listener,
+            );
             assert_eq!(r, OK);
         }
         assert_eq!(connect(&self.ours, to, &mut stream), OK);
@@ -108,6 +115,7 @@ fn connect(h: &Host, to: Endpoint, stream: &mut TcpStream) -> i32 {
             h.net,
             &raw const to,
             ptr::null(),
+            &TCP.buffers,
             ptr::null(),
             &raw mut *stream,
         )
@@ -180,17 +188,29 @@ fn a_bind_to_a_port_in_use_and_to_an_address_not_held() {
     let (mut held, mut other) = (UdpSocket::default(), UdpSocket::default());
     let elsewhere = endpoint(ipv4(10, 0, 0, 9), 53);
     unsafe {
-        assert_eq!(fnet_bind_udp(h.net, &any(53), &raw mut held), OK);
+        assert_eq!(
+            fnet_bind_udp(h.net, &any(53), &UDP.buffers, ptr::null(), &raw mut held),
+            OK
+        );
         for _ in 0..2 {
-            let r = fnet_bind_udp(h.net, &any(53), &raw mut other);
+            let r = fnet_bind_udp(h.net, &any(53), &UDP.buffers, ptr::null(), &raw mut other);
             assert_eq!(r, c(Code::InUse));
-            let r = fnet_bind_udp(h.net, &raw const elsewhere, &raw mut other);
+            let r = fnet_bind_udp(
+                h.net,
+                &raw const elsewhere,
+                &UDP.buffers,
+                ptr::null(),
+                &raw mut other,
+            );
             assert_eq!(r, c(Code::NotLocal));
         }
         assert_eq!(other, UdpSocket::default(), "no socket was made");
         // Closed, the port is free.
         assert_eq!(fnet_udp_close(h.net, &raw mut held), OK);
-        assert_eq!(fnet_bind_udp(h.net, &any(53), &raw mut other), OK);
+        assert_eq!(
+            fnet_bind_udp(h.net, &any(53), &UDP.buffers, ptr::null(), &raw mut other),
+            OK
+        );
     }
     says(Code::InUse, c"the port is in use");
     says(Code::NotLocal, c"the interface does not hold the address");

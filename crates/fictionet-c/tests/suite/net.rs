@@ -4,9 +4,27 @@
 use std::ffi::CStr;
 use std::ptr;
 
-use super::common::{Host, OK, Queue, Shared, Wire, c, config, ipv4, limits, loopback};
-use fictionet_c::types::{Cidr, Device, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits};
+use super::common::{
+    Host, OK, Queue, Shared, TCP, UDP, Wire, c, config, groups, ipv4, limits, loopback,
+};
+use fictionet_c::types::{
+    Cidr, Device, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits, TcpBuffers, TcpGroup, UdpBuffers, UdpGroup,
+};
 use fictionet_c::*;
+
+/// More TCP sockets than any memory holds.
+const HUGE: &[TcpGroup] = &[TcpGroup {
+    count: usize::MAX,
+    ..TCP
+}];
+/// Queues shorter than a datagram.
+const SHORT: &[UdpGroup] = &[UdpGroup {
+    buffers: UdpBuffers {
+        datagrams: 4,
+        bytes: 10,
+    },
+    ..UDP
+}];
 
 /// The octets `limits` needs.
 fn size_of(limits: &Limits) -> Result<usize, i32> {
@@ -54,10 +72,7 @@ fn layout_grows_with_limits_and_refuses_bad_ones() {
     let small = size_of(&none).unwrap();
     let more = size_of(&limits()).unwrap();
     assert!(more > small);
-    let bad = Limits {
-        udp_queue_bytes: 10,
-        ..limits()
-    };
+    let bad = groups(&[TCP], SHORT);
     assert_eq!(size_of(&bad), Err(c(Code::Layout)));
     for (packet_bytes, icmp_messages) in [(67, 0), (0, 3)] {
         let bad = Limits {
@@ -67,14 +82,13 @@ fn layout_grows_with_limits_and_refuses_bad_ones() {
         };
         assert_eq!(size_of(&bad), Err(c(Code::Layout)));
     }
-    let huge = Limits {
-        tcp_sockets: usize::MAX,
-        ..limits()
-    };
+    let huge = groups(HUGE, &[UDP]);
     assert_eq!(size_of(&huge), Err(c(Code::Layout)));
     unsafe {
         assert_eq!(fnet_layout(ptr::null(), &mut 0), c(Code::Null));
         assert_eq!(fnet_layout(&raw const none, ptr::null_mut()), c(Code::Null));
+        let missing = Limits { tcp_len: 1, ..none };
+        assert_eq!(fnet_layout(&raw const missing, &mut 0), c(Code::Null));
     }
 }
 
@@ -150,10 +164,7 @@ fn new_refuses_what_it_cannot_take() {
     );
     // With more than one of them wrong, the device is told first, then the
     // limits, then the memory.
-    let bad = Limits {
-        udp_queue_bytes: 10,
-        ..l
-    };
+    let bad = groups(&[TCP], SHORT);
     for (packet_bytes, icmp_messages) in [(67, 0), (0, 3)] {
         let bad = Limits {
             packet_bytes,
@@ -162,10 +173,7 @@ fn new_refuses_what_it_cannot_take() {
         };
         assert_eq!(size_of(&bad), Err(c(Code::Layout)));
     }
-    let huge = Limits {
-        tcp_sockets: usize::MAX,
-        ..l
-    };
+    let huge = groups(HUGE, &[UDP]);
     for limits in [l, bad, huge] {
         let r = make(&mut memory[..1], &config(1), &limits, &tiny_mtu).0;
         assert_eq!(r, c(Code::Device));
@@ -173,6 +181,50 @@ fn new_refuses_what_it_cannot_take() {
     for limits in [bad, huge] {
         let r = make(&mut memory[..1], &config(1), &limits, &dev).0;
         assert_eq!(r, c(Code::Layout));
+    }
+}
+
+/// `fnet_layout` says what `fnet_new` takes, no octet more, whatever the
+/// groups are.
+#[test]
+fn the_size_of_several_groups_is_exact() {
+    const fn tcp(count: usize, receive_bytes: usize, send_bytes: usize) -> TcpGroup {
+        TcpGroup {
+            count,
+            buffers: TcpBuffers {
+                receive_bytes,
+                send_bytes,
+            },
+        }
+    }
+    const fn udp(count: usize, datagrams: usize, bytes: usize) -> UdpGroup {
+        UdpGroup {
+            count,
+            buffers: UdpBuffers { datagrams, bytes },
+        }
+    }
+    const LIMITS: [Limits; 4] = [
+        groups(&[tcp(1, 1, 2), tcp(3, 9000, 0), tcp(0, 77, 77)], &[]),
+        groups(&[], &[udp(2, 100, 1500), udp(1, 1, 9000), udp(1, 3, 2000)]),
+        groups(
+            &[tcp(2, 65_536, 100), tcp(90, 10, 10)],
+            &[udp(1, 1, 1500), udp(0, 200, 4000)],
+        ),
+        Limits {
+            tcp_resets: 9,
+            neighbors: 5,
+            ..groups(&[tcp(1, 0, 0), tcp(1, 10, 10)], &[udp(1, 70, 1500)])
+        },
+    ];
+    let (dev, _w, _q) = device();
+    for limits in LIMITS {
+        let size = size_of(&limits).unwrap();
+        let mut memory = vec![0u8; size];
+        let (r, mut net) = make(&mut memory, &config(1), &limits, &dev);
+        assert_eq!(r, OK);
+        assert_eq!(unsafe { fnet_destroy(&raw mut net) }, OK);
+        let short = make(&mut memory[..size - 1], &config(1), &limits, &dev).0;
+        assert_eq!(short, c(Code::Memory));
     }
 }
 

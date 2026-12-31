@@ -7,7 +7,7 @@ use fictionet_core::Endpoint;
 use fictionet_net::TcpStream;
 use fictionet_net::memory::{OwnedIp, OwnedLink, OwnedTcp, OwnedUdp};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::Duration;
 
 /// What is refused. `SynAgain` and `DataAgain` went once, and their timer
@@ -103,7 +103,10 @@ impl Case {
 
     fn dial(&mut self) -> TcpStream {
         let to = Endpoint::new(self.peer, 80);
-        self.h.net.connect(to, LocalPort::Any).unwrap()
+        self.h
+            .net
+            .connect(to, LocalPort::Any, TCP_SIZES, TcpOptions::new())
+            .unwrap()
     }
 
     /// The segments the host sent since they were last taken.
@@ -127,7 +130,11 @@ impl Case {
     /// `what` is made and the way taken before the poll that would send it;
     /// the stream, if the program holds one.
     fn refused(&mut self, what: What) -> Option<TcpStream> {
-        let _listener = self.h.net.listen(81).unwrap();
+        let _listener = self
+            .h
+            .net
+            .listen(81, 1, TCP_SIZES, TcpOptions::new())
+            .unwrap();
         let mut stream = match what {
             What::Syn | What::SynAgain => Some(self.dial()),
             What::SynAck => None,

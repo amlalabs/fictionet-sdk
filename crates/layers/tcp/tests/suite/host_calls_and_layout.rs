@@ -1,5 +1,5 @@
 //! Unit tests for Stage 2 (`tcp-pre-inv-fixes`) invariants:
-//! - `Tcp::new` mutable row reset & `MAX_HALF` bounds + overflow-safe `layout`
+//! - `Tcp::new` mutable row reset
 //! - `Tcp::host_call` (all arms including `Set` and post-CLOSE receive refusal)
 //! - `stream.rs` (the views: `State::Closed` guard, over-receive refusal)
 //! - `alive.rs` (`arm_idle` eligibility & positive clamp)
@@ -15,8 +15,8 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpReport, TcpSetting, TcpState,
 };
 use fictionet_layer_tcp::{
-    Arenas, Bound, COLD_DEFERRED, CallError, CloseReport, Config, Conn, Ends, FAR, MAX_HALF,
-    Memory, NO_RESET, Owed, RESETS, Reset, Run, State, Syns, Tcp, layout, runs_for,
+    Arenas, Bound, COLD_DEFERRED, CallError, CloseReport, Config, Conn, Ends, FAR, Memory,
+    NO_RESET, Owed, RESETS, Reset, Run, State, Syns, Tcp, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -34,20 +34,15 @@ type Host = Tcp<Heap>;
 fn make_host(rows: usize, seed: u32) -> Host {
     let config = Config {
         connections: rows,
-        receive_bytes: 1024,
-        send_bytes: 1024,
-        runs: runs_for(1024),
-        early_runs: runs_for(1024),
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows_vec = (0..need.rows)
+    let rows_vec = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 1024],
+                vec![0; 1024],
+                vec![Run::EMPTY; runs_for(1024)],
+                vec![Run::EMPTY; runs_for(1024)],
             )
         })
         .collect();
@@ -57,11 +52,11 @@ fn make_host(rows: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows: rows_vec,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
 
 /// `Tcp::new` keeps the ISN key it is given (RFC 6528 section 3: the secret
@@ -96,42 +91,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
 }
 
 #[test]
-fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
-    let huge = Config {
-        connections: usize::MAX,
-        receive_bytes: usize::MAX,
-        send_bytes: usize::MAX,
-        runs: usize::MAX,
-        early_runs: usize::MAX,
-        resets: 1,
-    };
-    let l = layout(&huge);
-    assert_eq!(l.buffer_bytes, usize::MAX);
-    assert_eq!(l.run_places, usize::MAX);
-
-    let bad_cfg = Config {
-        connections: 1,
-        receive_bytes: MAX_HALF + 1,
-        send_bytes: 64,
-        runs: 2,
-        early_runs: 2,
-        resets: 1,
-    };
-    let res = Tcp::<Heap>::new(
-        &bad_cfg,
-        Arenas {
-            rows: vec![Conn::closed(
-                vec![0; 64],
-                vec![0; 64],
-                vec![Run::EMPTY; 2],
-                vec![Run::EMPTY; 2],
-            )],
-            owed: vec![NO_RESET; 1],
-        },
-        [0; 32],
-    );
-    assert!(res.is_none());
-
+fn tcp_new_resets_dirty_rows() {
     let mut dirty = Conn::closed(
         vec![0; 256],
         vec![0; 256],
@@ -151,10 +111,6 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
 
     let cfg = Config {
         connections: 1,
-        receive_bytes: 256,
-        send_bytes: 256,
-        runs: 4,
-        early_runs: 4,
         resets: 1,
     };
     let host = Tcp::<Heap>::new(
@@ -178,41 +134,6 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
     assert_eq!(r.settings.keep_alive_ms, FAR);
     assert_eq!(r.recv_buffer.capacity(), 256);
     assert_eq!(r.send_buffer.capacity(), 256);
-}
-
-/// `Tcp::new` gives a host only when the row's buffers have the configured
-/// sizes and its run tables hold them.
-#[test]
-fn tcp_new_refuses_a_row_of_other_sizes_than_configured() {
-    let config = Config {
-        connections: 1,
-        receive_bytes: 65_535,
-        send_bytes: 2048,
-        early_runs: 3,
-        runs: 5,
-        resets: 1,
-    };
-    let gives_host = |receive: usize, send: usize, early: usize, sacked: usize| {
-        let row = Conn::closed(
-            vec![0; receive],
-            vec![0; send],
-            vec![Run::EMPTY; early],
-            vec![Run::EMPTY; sacked],
-        );
-        let arenas = Arenas {
-            rows: vec![row],
-            owed: vec![NO_RESET; 1],
-        };
-        Tcp::<Heap>::new(&config, arenas, [0; 32]).is_some()
-    };
-    assert!(gives_host(65_535, 2048, 3, 5), "the configured sizes");
-    assert!(!gives_host(65_534, 2048, 3, 5), "receive buffer");
-    assert!(!gives_host(65_536, 2048, 3, 5), "a longer receive buffer");
-    assert!(!gives_host(65_535, 2047, 3, 5), "send buffer");
-    assert!(!gives_host(65_535, 2049, 3, 5), "a longer send buffer");
-    assert!(!gives_host(65_535, 2048, 2, 5), "early runs");
-    assert!(!gives_host(65_535, 2048, 3, 4), "sacked runs");
-    assert!(gives_host(65_535, 2048, 4, 6), "longer run tables");
 }
 
 #[test]

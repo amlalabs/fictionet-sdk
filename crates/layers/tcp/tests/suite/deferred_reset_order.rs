@@ -18,7 +18,7 @@ use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
     Arenas, Arrived, Config, Conn, Memory, NO_RESET, Owed, Prepared, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for, wire,
+    runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -50,30 +50,25 @@ fn made() -> Host {
     let bytes = 65536;
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; bytes],
+                vec![0; bytes],
+                vec![Run::EMPTY; runs_for(bytes)],
+                vec![Run::EMPTY; runs_for(bytes)],
             )
         })
         .collect();
     let arenas = Arenas {
         rows,
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
     let mut key = [0; 32];
     key[..4].copy_from_slice(&7u32.to_le_bytes());
-    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, key).expect("the arenas fit")
 }
 
 fn from_b(seq: u32, ack: u32, flags: u8) -> Vec<u8> {

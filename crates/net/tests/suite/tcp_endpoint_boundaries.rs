@@ -6,10 +6,13 @@ use fictionet_net::error::{BindError, ConnectError, ListenError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalEndpoint;
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, Route};
+use fictionet_net::{Net, Route};
 
-use super::memory::net_tcp_only;
+const TCP: TcpBuffers = super::memory::tcp_of(64);
+const UDP: UdpBuffers = UdpBuffers::new();
 
 fn active_open(
     addresses: &[(Ipv4Address, u8)],
@@ -27,13 +30,9 @@ fn active_open_by(
     source: Option<Ipv4Address>,
 ) -> Result<(), ConnectError> {
     let mut device = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        net_tcp_only(1, 64),
-    )
-    .build(&mut device, Instant::from_millis(1000))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .build(&mut device, Instant::from_millis(1000))
+        .unwrap();
     let own: Vec<Cidr> = addresses
         .iter()
         .map(|&(addr, prefix)| Cidr::new(Address::from(addr), prefix).unwrap())
@@ -45,7 +44,7 @@ fn active_open_by(
         address: source.map(Address::from),
         port: 10000.into(),
     };
-    match net.connect(remote, local) {
+    match net.connect(remote, local, TCP, TcpOptions::new()) {
         Ok(socket) => {
             let status = net.tcp(&socket).status().unwrap();
             assert_eq!(status.state, tcp::State::SynSent);
@@ -54,7 +53,7 @@ fn active_open_by(
         }
         Err(e) => {
             // A refused open leaves the one row free again.
-            let again = net.listen(80).unwrap();
+            let again = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
             net.close(again).unwrap();
             Err(e)
         }
@@ -237,18 +236,15 @@ fn active_open_rejects_this_network_and_loopback() {
 #[test]
 fn active_open_rejects_the_ipv6_loopback_address() {
     let mut device = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        net_tcp_only(1, 64),
-    )
-    .build(&mut device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .build(&mut device, Instant::from_millis(0))
+        .unwrap();
     let own = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[Cidr::new(own, 64).unwrap()]).unwrap();
     let remote = Endpoint::new(Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 1)), 80);
     assert_eq!(
-        net.connect(remote, (own, 10000)).map(|_| ()),
+        net.connect(remote, (own, 10000), TCP, TcpOptions::new())
+            .map(|_| ()),
         Err(ConnectError::Unaddressable)
     );
 }
@@ -257,26 +253,33 @@ fn active_open_rejects_the_ipv6_loopback_address() {
 #[test]
 fn a_local_port_of_zero_is_refused() {
     let mut device = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new().tcp_sockets(1).udp_sockets(1),
-    )
-    .build(&mut device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(1)
+        .build(&mut device, Instant::from_millis(0))
+        .unwrap();
     let own = Ipv4Address::new(10, 0, 0, 1);
     net.set_ip_addrs(&[Cidr::new(Address::from(own), 24).unwrap()])
         .unwrap();
     let remote = (Ipv4Address::new(10, 0, 0, 2), 80);
-    assert_eq!(net.listen(0).err(), Some(ListenError::Unaddressable));
     assert_eq!(
-        net.connect(remote, 0).err(),
+        net.listen(0, 1, TCP, TcpOptions::new()).err(),
+        Some(ListenError::Unaddressable)
+    );
+    assert_eq!(
+        net.connect(remote, 0, TCP, TcpOptions::new()).err(),
         Some(ConnectError::Unaddressable)
     );
     assert_eq!(
-        net.connect(remote, (own, 0)).err(),
+        net.connect(remote, (own, 0), TCP, TcpOptions::new()).err(),
         Some(ConnectError::Unaddressable)
     );
-    assert_eq!(net.bind_udp(0).err(), Some(BindError::Unaddressable));
-    assert_eq!(net.bind_udp((own, 0)).err(), Some(BindError::Unaddressable));
+    assert_eq!(
+        net.bind_udp(0, UDP, UdpOptions::new()).err(),
+        Some(BindError::Unaddressable)
+    );
+    assert_eq!(
+        net.bind_udp((own, 0), UDP, UdpOptions::new()).err(),
+        Some(BindError::Unaddressable)
+    );
 }

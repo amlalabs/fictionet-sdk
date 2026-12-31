@@ -15,8 +15,11 @@ use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalEndpoint;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, UdpMetadata};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 struct Sink {
     sent: VecDeque<Vec<u8>>,
@@ -47,19 +50,11 @@ impl Device for Sink {
 
 /// A net on `device` holding `addresses`, settled for 3 s.
 fn host(device: &mut Sink, addresses: &[Cidr]) -> OwnedNet {
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 5),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(2)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 5))
+        .tcp_capacity(1)
+        .udp_capacity(2)
+        .build(device, Instant::from_millis(0))
+        .unwrap();
     net.set_ip_addrs(addresses).unwrap();
     let mut t = 0;
     while t <= 3000 {
@@ -79,7 +74,7 @@ fn sent_to(
     peer: Address,
     source: Option<Address>,
 ) -> Vec<u8> {
-    let socket = net.bind_udp(at).unwrap();
+    let socket = net.bind_udp(at, UDP, UdpOptions::new()).unwrap();
     let to = UdpMetadata::new(Endpoint::new(peer, 5000), source);
     let queued = net.udp_mut(&socket).send_to_with(5, to, |room| {
         room.copy_from_slice(b"hello");
@@ -177,7 +172,7 @@ fn an_unspecified_address_of_the_other_family_is_refused() {
     let zero6 = Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0));
     for (peer, own, zero) in [(peer4, four, zero6), (peer6, six, zero4)] {
         for at in [LocalEndpoint::from(4000), Endpoint::new(own, 4000).into()] {
-            let socket = net.bind_udp(at).unwrap();
+            let socket = net.bind_udp(at, UDP, UdpOptions::new()).unwrap();
             let to = UdpMetadata::new(Endpoint::new(peer, 5000), Some(zero));
             let sent = net.udp_mut(&socket).send_to(b"hello", to);
             assert_eq!(sent, Err(UdpSendError::Unaddressable));

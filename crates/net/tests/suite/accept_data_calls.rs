@@ -6,11 +6,17 @@
 use std::collections::VecDeque;
 
 use super::accept_socket_calls::{World, host, strangers, v4};
+use super::allocator::FullNet;
 use fictionet_core::{Address, Endpoint};
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, TcpStream, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, TcpStream, UdpMetadata, UdpSocket};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 struct Dice(u64);
 
@@ -201,7 +207,7 @@ fn accept_data_calls_move_the_octets_in_order() {
 }
 
 /// Every call that reads the stream answers `why`; the octets of a buffer stay.
-fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: RecvError) {
+fn no_read(net: &mut FullNet, stream: &TcpStream, why: RecvError) {
     let mut out = [7; 9];
     assert_eq!(net.tcp(stream).peek(usize::MAX), Err(why));
     assert_eq!(net.tcp(stream).peek(3), Err(why));
@@ -213,7 +219,7 @@ fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: RecvError
 
 /// Every call that reads the stream says that nothing came yet, as on an open connection with nothing to read; the
 /// octets of a buffer stay, and no function is called.
-fn nothing_yet(net: &mut fictionet_net::OwnedNet, stream: &TcpStream) {
+fn nothing_yet(net: &mut FullNet, stream: &TcpStream) {
     let mut out = [7; 9];
     assert_eq!(net.tcp(stream).peek(usize::MAX), Err(RecvError::WouldBlock));
     assert_eq!(net.tcp(stream).peek(0), Err(RecvError::WouldBlock));
@@ -232,7 +238,7 @@ fn nothing_yet(net: &mut fictionet_net::OwnedNet, stream: &TcpStream) {
     assert_eq!(out, [7; 9]);
 }
 
-fn no_send(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: SendError) {
+fn no_send(net: &mut FullNet, stream: &TcpStream, why: SendError) {
     let mut stream = net.tcp_mut(stream);
     assert_eq!(stream.send(b"x"), Err(why));
     assert_eq!(stream.reserve().map(|room| room.len()), Err(why));
@@ -258,8 +264,13 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
 
     // No socket listens there.
     let refused =
-        w.a.connect(Endpoint::new(v4(2), 81), LocalPort::Any)
-            .unwrap();
+        w.a.connect(
+            Endpoint::new(v4(2), 81),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
+        .unwrap();
     w.settle(1);
     no_read(&mut w.a, &refused, RecvError::Refused);
     no_send(&mut w.a, &refused, SendError::InvalidState);
@@ -301,7 +312,10 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
 #[test]
 fn accept_data_calls_of_datagrams() {
     let (mut w, _server) = open();
-    let (from, to) = (w.a.bind_udp(1000).unwrap(), w.b.bind_udp(2000).unwrap());
+    let (from, to) = (
+        w.a.bind_udp(1000, UDP, UdpOptions::new()).unwrap(),
+        w.b.bind_udp(2000, UDP, UdpOptions::new()).unwrap(),
+    );
     let there = Endpoint::new(v4(2), 2000);
     let named = UdpMetadata::new(there, Some(v4(1)));
 
@@ -418,7 +432,10 @@ fn accept_data_calls_of_datagrams() {
 #[test]
 fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
     let (mut w, _server) = open();
-    let (from, to) = (w.a.bind_udp(1000).unwrap(), w.b.bind_udp(2000).unwrap());
+    let (from, to) = (
+        w.a.bind_udp(1000, UDP, UdpOptions::new()).unwrap(),
+        w.b.bind_udp(2000, UDP, UdpOptions::new()).unwrap(),
+    );
     let there = Endpoint::new(v4(2), 2000);
     let shown = |w: &World, to: &UdpSocket| w.b.udp(to).peek().map(|(lent, _)| lent.to_vec());
     let mut out = [0; 16];
@@ -437,7 +454,7 @@ fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
 
     // Closed with two waiting: the next socket on the port is shown neither.
     w.b.close(to).unwrap();
-    let next = w.b.bind_udp(2000).unwrap();
+    let next = w.b.bind_udp(2000, UDP, UdpOptions::new()).unwrap();
     assert_eq!(shown(&w, &next), Err(UdpRecvError::WouldBlock));
     w.a.udp_mut(&from).send_to(b"fresh", there).unwrap();
     w.settle(22);
@@ -447,22 +464,17 @@ fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
 #[test]
 fn accept_data_calls_to_every_host() {
     let (_, mut wire) = host(1);
-    let limits = Limits::new()
-        .tcp_sockets(1)
-        .tcp_receive_bytes(1024)
-        .tcp_send_bytes(1024)
-        .udp_sockets(2)
-        .udp_datagrams(1)
-        .udp_queue_bytes(1500);
     let mut net = Net::builder(
         fictionet_net::address::HardwareAddress::Ip,
         super::secrets_of(1, 1),
-        limits,
     )
+    .tcp_capacity(1)
+    .udp_capacity(2)
     .acquiring()
     .build(&mut wire, Instant::ZERO)
     .unwrap();
-    let socket = net.bind_udp(68).unwrap();
+    let one = UDP.datagrams(1);
+    let socket = net.bind_udp(68, one, UdpOptions::new()).unwrap();
     let socket = net.start_bootstrap(socket).ok().unwrap();
     for turn in 0..2 {
         if turn == 0 {

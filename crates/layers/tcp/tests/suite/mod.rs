@@ -113,6 +113,8 @@ mod recovery_round;
 mod recovery_round_fin_credit;
 mod recovery_round_srtt_shrink;
 mod recovery_round_zero_window_fin;
+
+mod refit;
 mod refused_answer_in_time;
 mod release_is_close;
 mod resource_bounds;

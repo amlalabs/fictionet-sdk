@@ -25,6 +25,8 @@ use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::memory::octets_for;
+use fictionet_net::socket::tcp::TcpBuffers;
+use fictionet_net::socket::udp::UdpBuffers;
 
 mod arp;
 mod closed;
@@ -110,13 +112,10 @@ impl Device for Wire {
     }
 }
 
-const LIMITS: Limits = Limits::new()
-    .tcp_sockets(2)
-    .tcp_receive_bytes(8192)
-    .tcp_send_bytes(8192)
-    .udp_sockets(2)
-    .udp_datagrams(16)
-    .udp_queue_bytes(8192);
+const LIMITS: Limits<'_> = Limits::new().tcp(&[(2, TCP_SIZES)]).udp(&[(2, UDP_SIZES)]);
+
+const TCP_SIZES: TcpBuffers = TcpBuffers::new().receive_bytes(8192).send_bytes(8192);
+const UDP_SIZES: UdpBuffers = UdpBuffers::new().datagrams(16).bytes(8192);
 
 /// Runs `$test(host, ...)` on a host that owns its memory and on one that
 /// borrows it.
@@ -384,7 +383,7 @@ impl Host<OwnedTcp, OwnedUdp<false>, OwnedLink, OwnedIp> {
 
     fn owned_on(bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net = Net::builder(wire.hardware(), secrets(OWN), LIMITS)
+        let net = Net::builder(wire.hardware(), secrets(OWN))
             .build(&mut wire, Instant::ZERO)
             .unwrap();
         Self::on(net, wire)
@@ -393,7 +392,7 @@ impl Host<OwnedTcp, OwnedUdp<false>, OwnedLink, OwnedIp> {
 
 impl<'a>
     Host<
-        OwnedTcp<Borrowed<'a>>,
+        OwnedTcp<Borrowed<'a>, NoHeap>,
         OwnedUdp<false, Borrowed<'a>, NoHeap>,
         OwnedLink<Borrowed<'a>>,
         OwnedIp<Borrowed<'a>>,
@@ -405,7 +404,7 @@ impl<'a>
 
     fn borrowed_on(memory: &'a mut [MaybeUninit<u8>], bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net = Net::builder(wire.hardware(), secrets(OWN), LIMITS)
+        let net = Net::builder_in(wire.hardware(), secrets(OWN), LIMITS)
             .build_in(memory, &mut wire, Instant::ZERO)
             .unwrap();
         Self::on(net, wire)

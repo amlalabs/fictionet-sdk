@@ -14,7 +14,7 @@ use fictionet_core::layer::Layer;
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted};
 use super::plan::plan_bound;
 use crate::common::Opens;
-use crate::{Arenas, Bound, Conn, DEFERRED_OWED, Ends, NO_RESET, Owed, Reset, Run, Tcp, layout};
+use crate::{Arenas, Bound, Conn, DEFERRED_OWED, Ends, NO_RESET, Owed, Reset, Run, Tcp};
 use fictionet_proto_tcp::segment::Network;
 
 /// `planRowBound`.
@@ -46,36 +46,34 @@ fn prepare_bound(n: usize, o: usize, r: usize, e: usize, f: usize, s: usize) -> 
 /// its storage counting into `tally`.
 fn host_with_flight(sizes: Sizes, flight: usize, tally: &Tally) -> Host {
     let config = sizes.config();
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..sizes.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes], tally.clone()),
-                Bytes(vec![0; need.send_bytes], tally.clone()),
-                Runs(vec![Run::EMPTY; need.early], tally.clone()),
-                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Bytes(vec![0; sizes.bytes], tally.clone()),
+                Bytes(vec![0; sizes.bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; sizes.early], tally.clone()),
+                Runs(vec![Run::EMPTY; sizes.runs], tally.clone()),
                 Runs(vec![Run::EMPTY; flight], tally.clone()),
             ))
         })
         .collect();
     let arenas = Arenas {
         rows: CountRows(rows, tally.clone()),
-        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
+        owed: OwedRing(vec![NO_RESET; sizes.owed], tally.clone()),
     };
-    Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit")
 }
 
 /// The sizes `prepareBound` names: `n` rows, `O` places of the owed ring, `R`
 /// scoreboard places, `E` early places, `F` flight places, `S` send octets.
 fn named(sizes: Sizes, flight: usize) -> (usize, usize, usize, usize, usize, usize) {
-    let need = layout(&sizes.config());
     (
-        need.rows,
-        need.owed,
-        need.runs,
-        need.early,
+        sizes.rows,
+        sizes.owed,
+        sizes.runs,
+        sizes.early,
         flight,
-        need.send_bytes,
+        sizes.bytes,
     )
 }
 

@@ -5,28 +5,23 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::pair::{ipv4, unreachable};
 use super::support::fixed_pipe::FixedPipe;
 
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+
 fn host(last: u8, address: Address, prefix: u8, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        Limits::new()
-            .tcp_sockets(3)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(device, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .tcp_capacity(3)
+        .udp_capacity(1)
+        .build(device, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(address, prefix).unwrap()])
         .unwrap();
     net
@@ -71,7 +66,7 @@ fn ack_after(program: Program) -> Option<u64> {
     let mut b = host(2, far, 8, &mut port_b);
     let every_where = route(Address::V4([0, 0, 0, 0]), 0, 2, None);
     a.set_routes(&[every_where]).unwrap();
-    let mut listener = b.listen(80).unwrap();
+    let mut listener = b.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     let mut now = Instant::ZERO;
     for ms in 0..4000 {
         now = Instant::from_millis(ms);
@@ -83,7 +78,14 @@ fn ack_after(program: Program) -> Option<u64> {
         EthernetAddress([2, 0, 0, 0, 0, 2]),
     );
     // The handle keeps the connection open.
-    let _client = a.connect(Endpoint::new(far, 80), LocalPort::Any).unwrap();
+    let _client = a
+        .connect(
+            Endpoint::new(far, 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
+        .unwrap();
     for ms in 4000..5000 {
         now = Instant::from_millis(ms);
         a.poll(now, &mut port_a);

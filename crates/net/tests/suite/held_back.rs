@@ -18,12 +18,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
-use super::memory::net_sized;
-
-/// One TCP connection and one UDP socket.
-const LIMITS: fictionet_net::Limits =
-    net_sized(1, 128, 1, 1, fictionet_layer_udp::MIN_RECEIVE_BUFFER);
-
 const MAC_A: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0a];
 const MAC_B: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0b];
 
@@ -81,7 +75,6 @@ fn host(device: &mut Pipe, mac: [u8; 6], seed: u64, last: u8) -> OwnedNet {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(mac)),
         super::secrets_of(seed, last),
-        LIMITS,
     )
     .build(device, Instant::ZERO)
     .unwrap();

@@ -14,9 +14,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, Route, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, Route, UdpMetadata};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -99,16 +101,10 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
 }
 
 fn host(link: &mut Link) -> OwnedNet {
-    Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .udp_sockets(2)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(link, Instant::ZERO)
-    .unwrap()
+    Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .udp_capacity(2)
+        .build(link, Instant::ZERO)
+        .unwrap()
 }
 
 /// How the two sends ended.
@@ -140,7 +136,7 @@ fn two_sends(v6: bool) -> End {
     .unwrap();
     run(&mut net, &mut link, &mut now, 10);
     link.sent.clear();
-    let s = net.bind_udp(1000).unwrap();
+    let s = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     let peer = Endpoint::new(address(v6, 2), 2000);
     let send = |net: &mut OwnedNet, to: UdpMetadata, data: &[u8]| {
         net.udp_mut(&s).send_to_with(data.len(), to, |room| {

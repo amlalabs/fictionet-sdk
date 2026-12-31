@@ -10,9 +10,11 @@ use fictionet_net::{Net, OwnedNet, UdpSocket};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 
-use super::memory::net_sized;
+/// Queues of 8 datagrams and 4 MTUs of octets.
+const UDP: UdpBuffers = super::memory::udp_of(8, 4 * MTU);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -49,13 +51,13 @@ impl Device for Pipe {
     }
 }
 
-/// A network at 10.0.0.`last` on `device`, its sockets' memory `limits`.
-fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) -> OwnedNet {
+/// A network at 10.0.0.`last` on `device`.
+fn net(device: &mut Pipe, last: u8, seed: u64) -> OwnedNet {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         super::secrets_of(seed, last),
-        limits.packet_bytes(MTU),
     )
+    .packet_bytes(MTU)
     .build(device, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
@@ -88,11 +90,10 @@ impl World {
             rx: y,
             tx: x,
         };
-        // Queues of 8 datagrams and 4 MTUs of octets.
-        let mut a = net(&mut da, 1, 1, net_sized(0, 4096, 1, 8, 4 * MTU));
-        let mut b = net(&mut db, 2, 2, net_sized(0, 4096, 1, 8, 4 * MTU));
-        let ua = a.bind_udp(5000).unwrap();
-        let ub = b.bind_udp(5001).unwrap();
+        let mut a = net(&mut da, 1, 1);
+        let mut b = net(&mut db, 2, 2);
+        let ua = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let ub = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
         Self {
             a,
             b,

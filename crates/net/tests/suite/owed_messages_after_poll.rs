@@ -49,7 +49,7 @@ fn own_address(v6: bool) -> Cidr {
 /// The network of host 1 on `port`, its address usable, at 5 s.
 fn network(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
-    let mut net = Net::builder(hardware, super::secrets_of(1, 5), Limits::new())
+    let mut net = Net::builder(hardware, super::secrets_of(1, 5))
         .build(port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[own_address(v6)]).unwrap();
@@ -291,11 +291,11 @@ fn a_message_that_waits_for_its_hop_ends_the_poll() {
 /// Host 3 sends an Echo Request in each of `requests` polls, and the frame
 /// that tells its link address comes only after them: the replies it gets
 /// from a network of `limits`, on memory of the caller.
-fn replies_after_the_lookup(limits: Limits, v6: bool, requests: i64) -> usize {
+fn replies_after_the_lookup(limits: Limits<'_>, v6: bool, requests: i64) -> usize {
     let mut memory = vec![MaybeUninit::uninit(); limits.memory_bytes()];
     let (mut port, mut wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
-    let mut net = Net::builder(hardware, super::secrets_of(1, 5), limits)
+    let mut net = Net::builder_in(hardware, super::secrets_of(1, 5), limits)
         .build_in(&mut memory, &mut port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[own_address(v6)]).unwrap();

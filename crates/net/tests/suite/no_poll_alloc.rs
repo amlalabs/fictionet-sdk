@@ -6,11 +6,18 @@ use std::mem::MaybeUninit;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};
 
-use super::memory::{net_sized, octets_for};
+use super::memory::octets_for;
 use super::support::fixed_pipe::FixedPipe;
+
+/// Buffers of 2048 octets.
+const TCP: TcpBuffers = super::memory::tcp_of(2048);
+/// Queues of 4 datagrams and the least octets a UDP queue may hold.
+const UDP: UdpBuffers = super::memory::udp_of(4, MIN_RECEIVE_BUFFER);
 
 fn count_allocations<R>(f: impl FnOnce() -> R) -> (R, u64) {
     let before = crate::allocated_bytes();
@@ -26,11 +33,11 @@ fn make_net<'a>(
     seed: u64,
     udp: u8,
     memory: &'a mut [MaybeUninit<u8>],
-    limits: Limits,
+    limits: Limits<'_>,
     dev: &mut FixedPipe,
     addr: Option<Ipv4Address>,
 ) -> AcquiringBorrowedNet<'a> {
-    let mut net = Net::builder(
+    let mut net = Net::builder_in(
         HardwareAddress::Ethernet(mac),
         super::secrets_of(seed, udp),
         limits,
@@ -63,10 +70,8 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
 
     let (mut client_dev, mut server_dev) = FixedPipe::pair();
 
-    // TCP buffers of 2048 octets; UDP queues of 4 datagrams and the
-    // least octets a UDP queue may hold.
-    let server_limits = net_sized(1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
-    let client_limits = net_sized(1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
+    let server_limits = Limits::new().tcp(&[(1, TCP)]).udp(&[(1, UDP)]);
+    let client_limits = Limits::new().tcp(&[(1, TCP)]).udp(&[(1, UDP)]);
     let mut server_memory = octets_for(&server_limits);
     let mut client_memory = octets_for(&client_limits);
     let mut server = make_net(
@@ -87,9 +92,9 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
         &mut client_dev,
         Some(client_ip),
     );
-    let mut listener = server.listen(8080).unwrap();
-    let s_udp = server.bind_udp(9090).unwrap();
-    let c_udp = client.bind_udp(40_000).unwrap();
+    let mut listener = server.listen(8080, 1, TCP, TcpOptions::new()).unwrap();
+    let s_udp = server.bind_udp(9090, UDP, UdpOptions::new()).unwrap();
+    let c_udp = client.bind_udp(40_000, UDP, UdpOptions::new()).unwrap();
 
     let ((), allocs) = count_allocations(|| {
         let mut now = Instant::from_millis(10);
@@ -99,7 +104,12 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
             .send_to(b"udp-ping", (Address::from(server_ip), 9090))
             .unwrap();
         let c_tcp = client
-            .connect(Endpoint::new(Address::from(server_ip), 8080), 41_000)
+            .connect(
+                Endpoint::new(Address::from(server_ip), 8080),
+                41_000,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         let mut s_tcp = None;
 
@@ -173,9 +183,8 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
     let offered_ip = Ipv4Address::new(192, 0, 2, 2);
     let (mut client_dev, mut server_dev) = FixedPipe::pair();
 
-    // Queues of one datagram and the least octets a UDP queue may hold.
-    let client_limits = net_sized(0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
-    let server_limits = net_sized(0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
+    let client_limits = Limits::new().udp(&[(1, UDP)]);
+    let server_limits = Limits::new().udp(&[(1, UDP)]);
     let mut client_memory = octets_for(&client_limits);
     let mut server_memory = octets_for(&server_limits);
     let mut server_net = make_net(
@@ -196,8 +205,8 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
         &mut client_dev,
         None,
     );
-    let client = client_net.bind_udp(68).unwrap();
-    let server = server_net.bind_udp(67).unwrap();
+    let client = client_net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
+    let server = server_net.bind_udp(67, UDP, UdpOptions::new()).unwrap();
 
     let ((), allocs) = count_allocations(|| {
         let now = Instant::from_millis(10);

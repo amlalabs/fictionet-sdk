@@ -8,16 +8,17 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use super::allocator::{FullNet, build_full};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::ConnectError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
+use fictionet_net::{Net, TcpListener, TcpStream};
 
-use super::memory::net_tcp_only;
+const TCP: TcpBuffers = super::memory::tcp_of(65535);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 type Log = Rc<RefCell<Vec<(u8, Vec<u8>)>>>;
@@ -54,43 +55,39 @@ impl Device for Pipe {
     }
 }
 
-/// The limits of each end: four TCP rows with buffers of 65535 octets
-/// each way.
-const LIMITS: Limits = net_tcp_only(4, 65535);
-
-/// The network at 10.0.0.`last`, its UDP ports drawn from `[last; 32]`.
-fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
+/// The network at 10.0.0.`last`, of four TCP sockets, its UDP ports drawn from `[last; 32]`.
+fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> FullNet {
     let secrets = super::secrets_of(u64::from(last), last);
-    let mut builder = Net::builder(HardwareAddress::Ip, secrets, LIMITS);
+    let mut builder = Net::builder(HardwareAddress::Ip, secrets).tcp_capacity(4);
     if let Some(key) = cookie_key {
         builder = builder.syn_cookies(key);
     }
-    let mut net = builder.build(device, Instant::from_millis(0)).unwrap();
+    let mut net = build_full(builder, device);
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
 
 /// A listener of `net` on `port` with immediate ACKs.
-fn listener(net: &mut OwnedNet, port: u16) -> TcpListener {
-    net.listen_with(port, TcpOptions::new().ack_delay(None))
+fn listener(net: &mut FullNet, port: u16) -> TcpListener {
+    net.listen(port, 1, TCP, TcpOptions::new().ack_delay(None))
         .unwrap()
 }
 
 /// A connection of `net` to the server from `port`, with immediate ACKs.
-fn connect(net: &mut OwnedNet, port: u16) -> Result<TcpStream, ConnectError> {
-    net.connect_with(server_end(), port, TcpOptions::new().ack_delay(None))
+fn connect(net: &mut FullNet, port: u16) -> Result<TcpStream, ConnectError> {
+    net.connect(server_end(), port, TCP, TcpOptions::new().ack_delay(None))
 }
 
 /// The connection `listener` took once its handshake is done.
-fn accept(net: &mut OwnedNet, listener: &mut TcpListener) -> TcpStream {
+fn accept(net: &mut FullNet, listener: &mut TcpListener) -> TcpStream {
     net.accept(listener)
         .unwrap()
         .expect("the listener took a connection")
 }
 
 /// The state of `stream`.
-fn state(net: &mut OwnedNet, stream: &TcpStream) -> tcp::State {
+fn state(net: &mut FullNet, stream: &TcpStream) -> tcp::State {
     net.tcp(stream).status().unwrap().state
 }
 
@@ -100,8 +97,8 @@ fn server_end() -> Endpoint {
 }
 
 struct World {
-    a: OwnedNet,
-    b: OwnedNet,
+    a: FullNet,
+    b: FullNet,
     da: Pipe,
     db: Pipe,
     log: Log,
@@ -231,9 +228,14 @@ fn a_second_connect_with_the_same_ends_is_refused() {
     // connection, and a fourth finds none.
     let elsewhere = Endpoint::new(Address::V4([10, 0, 0, 3]), 80);
     for port in 10001..10004 {
-        let _other = w.a.connect(elsewhere, port).unwrap();
+        let _other =
+            w.a.connect(elsewhere, port, TCP, TcpOptions::new())
+                .unwrap();
     }
-    assert_eq!(w.a.connect(elsewhere, 10004), Err(ConnectError::Full));
+    assert_eq!(
+        w.a.connect(elsewhere, 10004, TCP, TcpOptions::new()),
+        Err(ConnectError::Full)
+    );
 }
 
 /// Two listeners on one port each take a handshake that

@@ -8,13 +8,18 @@ use std::collections::VecDeque;
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
 use fictionet_layer_link::Sources;
 use fictionet_layer_tcp::{Conn, EARLY_RUNS, NO_RESET, Owed, RESETS, Run, Tcp, runs_for};
-use fictionet_layer_udp::{self as udp, Addresses, Bootstrap, MIN_RECEIVE_BUFFER, Meta, Udp};
+use fictionet_layer_udp::{self as udp, Addresses, Bootstrap, Meta, Udp};
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, SocketSet, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
+    SocketSet, TcpBuffers, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
+
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(BUFFER)
+    .send_bytes(BUFFER)
+    .early_runs(8);
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -159,10 +164,6 @@ fn interface(last: u8, device: &mut Packets, sockets: &mut Sockets) -> Interface
 fn sockets(id: u8) -> (Sockets, TcpHandle) {
     let config = fictionet_layer_tcp::Config {
         connections: 1,
-        receive_bytes: BUFFER,
-        send_bytes: BUFFER,
-        runs: runs_for(BUFFER),
-        early_runs: EARLY_RUNS,
         resets: RESETS,
     };
     let row = Conn::closed(
@@ -176,27 +177,17 @@ fn sockets(id: u8) -> (Sockets, TcpHandle) {
         owed: vec![NO_RESET; RESETS],
     };
     let tcp = Tcp::new(&config, arenas, [id; 32]).expect("the TCP arenas fit");
-    let udp_config = udp::Config {
-        sockets: 0,
-        entries: 1,
-        payload_bytes: MIN_RECEIVE_BUFFER,
-    };
+    let udp_config = udp::Config { sockets: 0 };
     let none = udp::Arenas {
         rows: Vec::new(),
         addresses: Addresses::NONE,
     };
     let udp = Udp::new(&udp_config, &udp::HostConfig::ZERO, none).expect("the UDP arenas fit");
-    let capacities = Capacities {
-        tcp_receive: BUFFER,
-        tcp_send: BUFFER,
-        udp_entries: 1,
-        udp_payload: MIN_RECEIVE_BUFFER,
-    };
     let tcp = (tcp, vec![TcpEntry::EMPTY]);
-    let Ok(mut set) = Sockets::new(u32::from(id), tcp, (udp, Vec::new()), capacities) else {
+    let Ok(mut set) = Sockets::new(u32::from(id), tcp, (udp, Vec::new())) else {
         panic!("one entry for each row");
     };
-    let socket = set.add_tcp().expect("the row is free");
+    let socket = set.add_tcp(&TCP).expect("the row is free");
     (set, socket)
 }
 

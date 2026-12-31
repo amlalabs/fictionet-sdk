@@ -14,7 +14,7 @@ use crate::common::Opens;
 use crate::common::row_set;
 use fictionet_layer_tcp::{
     ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Fin, Memory, NO_RESET, Owed, RESETS, Run, SYN,
-    State, Syns, Tcp, layout, runs_for, wire,
+    State, Syns, Tcp, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -45,20 +45,15 @@ const PEER_ISS: u64 = 5_000_000;
 fn host(bytes: usize, seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; bytes],
+                vec![0; bytes],
+                vec![Run::EMPTY; runs_for(bytes)],
+                vec![Run::EMPTY; runs_for(bytes)],
             )
         })
         .collect();
@@ -68,7 +63,7 @@ fn host(bytes: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )

@@ -9,8 +9,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpSocket};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(ENTRIES).bytes(OCTETS);
 
 /// A bare IP link that delivers one arriving packet and takes `room` more
 /// outgoing packets.
@@ -75,19 +78,13 @@ struct Host {
 impl Host {
     fn new() -> Self {
         let mut link = Link::default();
-        let mut net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .udp_sockets(1)
-                .udp_datagrams(ENTRIES)
-                .udp_queue_bytes(OCTETS),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+            .udp_capacity(1)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
-        let socket = net.bind_udp(1000).unwrap();
+        let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
         Self {
             link,
             net,

@@ -14,7 +14,8 @@ use fictionet_interface_datagrams_with_ports::{
 use fictionet_interface_packets::LinkCast;
 use fictionet_layer_udp::{
     Addresses, Arenas, Bootstrap, BootstrapRefusal, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry,
-    FromIp, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, SourceCheck, Udp, layout,
+    FromIp, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta, Queue, RowMemory, Socket, SourceCheck,
+    Udp,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -43,18 +44,19 @@ impl Memory for Heap {
     const BOOTSTRAP: Bootstrap = Bootstrap::Acquiring;
 }
 
-/// Two sockets of four entries and 1452 octets a queue (RFC 8200 section 5 minimum).
-const CONFIG: Config = Config {
-    sockets: 2,
-    entries: 4,
-    payload_bytes: MIN_RECEIVE_BUFFER,
-};
+const CONFIG: Config = Config { sockets: 2 };
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 
+/// An empty queue of `entries` datagrams and `octets` octets.
+fn queue(entries: usize, octets: usize) -> Queue<Vec<Meta>, Vec<u8>> {
+    Queue::new(vec![Meta::EMPTY; entries], vec![0; octets])
+}
+
+/// A socket on `port` with four entries and 1452 octets a queue (RFC 8200
+/// section 5 minimum).
 fn row(port: u16) -> Row {
-    let need = layout(&CONFIG);
     Socket {
         port,
         waiting: 0,
@@ -63,8 +65,8 @@ fn row(port: u16) -> Row {
         checked6: SourceCheck::Unchecked,
         remote: None,
         bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
-        tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+        rx: queue(4, MIN_RECEIVE_BUFFER),
+        tx: queue(4, MIN_RECEIVE_BUFFER),
     }
 }
 
@@ -89,7 +91,7 @@ fn layer() -> Udp<Heap> {
             addresses: Addresses::NONE,
         },
     )
-    .expect("the arenas fit the layout");
+    .expect("the arenas fit");
     assert!(matches!(
         u.rows[0].bind(&BindRequest {
             address: None,
@@ -193,7 +195,7 @@ fn a_later_lookup_that_fails_refuses_no_datagram_once_the_one_that_waited_went()
         rows: vec![row(53), row(0)],
         addresses: Addresses::NONE,
     };
-    let mut udp: Udp<Heap> = Udp::new(&CONFIG, &host, arenas).expect("the arenas fit the layout");
+    let mut udp: Udp<Heap> = Udp::new(&CONFIG, &host, arenas).expect("the arenas fit");
     let ToUdp::Send(request) = send_req(53, b"x") else {
         unreachable!("a send")
     };
@@ -219,15 +221,11 @@ fn a_later_lookup_that_fails_refuses_no_datagram_once_the_one_that_waited_went()
     assert!(udp.prepare(2).is_some(), "the second datagram still goes");
 }
 
-/// The layer takes its arenas once and refuses any that differ from the
-/// layout of its configuration: too few sockets, or a queue with more or
-/// fewer entries or octets, or an invalid host/buffer config.
+/// The layer takes its arenas once and refuses too few sockets, and a socket
+/// whose two queues differ in size or are too small or too large. Two sockets
+/// may differ, and one may have no memory.
 #[test]
-fn arenas_that_differ_from_the_layout_are_refused() {
-    let need = layout(&CONFIG);
-    assert_eq!(need.rows, 2);
-    assert_eq!(need.entries_total, 16);
-    assert_eq!(need.payload_total, 4 * MIN_RECEIVE_BUFFER);
+fn arenas_that_do_not_fit_are_refused() {
     let make = |rows: Vec<Row>| {
         Udp::<Heap>::new(
             &CONFIG,
@@ -239,39 +237,25 @@ fn arenas_that_differ_from_the_layout_are_refused() {
         )
         .is_some()
     };
+    let of = |rx: (usize, usize), tx: (usize, usize)| {
+        let mut made = row(0);
+        made.rx = queue(rx.0, rx.1);
+        made.tx = queue(tx.0, tx.1);
+        vec![row(53), made]
+    };
+    const LEAST: usize = MIN_RECEIVE_BUFFER;
     assert!(make(vec![row(53), row(0)]));
     assert!(!make(vec![row(53)]));
-    let mut short = row(0);
-    short.rx = Queue::new(vec![Meta::EMPTY; 3], vec![0; MIN_RECEIVE_BUFFER]);
-    assert!(!make(vec![row(53), short]));
-    let mut short = row(0);
-    short.tx = Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER - 1]);
-    assert!(!make(vec![row(53), short]));
-    let queue = |entries, octets| Queue::new(vec![Meta::EMPTY; entries], vec![0; octets]);
-    for (entries, octets) in [(5, MIN_RECEIVE_BUFFER), (4, MIN_RECEIVE_BUFFER + 1)] {
-        let mut long = row(0);
-        long.rx = queue(entries, octets);
-        assert!(!make(vec![row(53), long]), "rx {entries} {octets}");
-        let mut long = row(0);
-        long.tx = queue(entries, octets);
-        assert!(!make(vec![row(53), long]), "tx {entries} {octets}");
+    for sizes in [(0, 0), (1, LEAST), (9, LEAST + 1)] {
+        assert!(make(of(sizes, sizes)), "{sizes:?}");
     }
-    // Below RFC minimum receive buffer is refused.
-    let small_cfg = Config {
-        payload_bytes: MIN_RECEIVE_BUFFER - 1,
-        ..CONFIG
-    };
-    assert!(
-        Udp::<Heap>::new(
-            &small_cfg,
-            &HostConfig::ZERO,
-            Arenas {
-                rows: vec![row(0), row(0)],
-                addresses: Addresses::NONE,
-            }
-        )
-        .is_none()
-    );
+    for sizes in [(0, LEAST), (1, 0), (4, LEAST - 1)] {
+        assert!(!make(of(sizes, sizes)), "{sizes:?}");
+    }
+    for other in [(3, LEAST), (5, LEAST), (4, LEAST + 1), (0, 0)] {
+        assert!(!make(of(other, (4, LEAST))), "rx {other:?}");
+        assert!(!make(of((4, LEAST), other)), "tx {other:?}");
+    }
     // Multicast/broadcast host source addresses are refused.
     let bad_host = HostConfig {
         source4: 0xe000_0001,
@@ -290,31 +274,76 @@ fn arenas_that_differ_from_the_layout_are_refused() {
     );
 }
 
-/// Settings whose queues together do not fit a `usize` are refused, for
-/// each of the three limits.
+/// A socket without memory is bound by no call. One bound to nothing takes
+/// other queues, which are empty then; a bound one and one with a datagram to
+/// send keep theirs, whatever the other sockets have to send.
 #[test]
-fn settings_too_large_for_a_usize_are_refused() {
-    let huge = usize::MAX / 2 + 1;
-    for config in [
-        Config {
-            sockets: huge,
-            ..CONFIG
+fn a_socket_is_bound_once_it_has_memory() {
+    let memory = |entries, octets| RowMemory {
+        rx: queue(entries, octets),
+        tx: queue(entries, octets),
+    };
+    let mut bare = row(0);
+    (bare.rx, bare.tx) = (queue(0, 0), queue(0, 0));
+    let mut u: Udp<Heap> = Udp::new(
+        &CONFIG,
+        &HostConfig {
+            source4: ME,
+            size4_max: 1480,
+            ..HostConfig::ZERO
         },
-        Config {
-            entries: huge,
-            ..CONFIG
-        },
-        Config {
-            payload_bytes: huge,
-            ..CONFIG
-        },
-    ] {
-        let arenas = Arenas {
-            rows: vec![row(0), row(0)],
+        Arenas {
+            rows: vec![bare, row(0)],
             addresses: Addresses::NONE,
-        };
-        assert!(Udp::<Heap>::new(&config, &HostConfig::ZERO, arenas).is_none());
+        },
+    )
+    .expect("the arenas fit");
+    let ask = |port| BindRequest {
+        address: None,
+        port,
+        remote: None,
+    };
+    let full = BindRefusal::TableFull;
+    for port in [0, 53] {
+        assert!(matches!(u.bind_at(0, &ask(port)), BindOutcome::Refused(why) if why == full));
     }
+    let bound = u.call(0, ToUdp::Bind(ask(53)), &mut []);
+    assert!(matches!(
+        bound,
+        Some(FromUdp::Bound {
+            handle: Some(1),
+            ..
+        })
+    ));
+    for port in [0, 54] {
+        let refused = u.call(0, ToUdp::Bind(ask(port)), &mut []);
+        assert!(matches!(
+            refused,
+            Some(FromUdp::Bound { outcome: BindOutcome::Refused(why), handle: None }) if why == full
+        ));
+    }
+    let sizes = |u: &Udp<Heap>, at| u.queue_sizes(at).map(|s| (s.entries, s.payload_bytes));
+    assert!(!u.refit(0, memory(1, MIN_RECEIVE_BUFFER - 1)), "too small");
+    assert_eq!(sizes(&u, 0), Some((0, 0)));
+    let mut used = memory(7, 3000);
+    let (from, to) = (Address::v4(ME), Address::v4(YOU));
+    assert!(used.tx.push(from, to, 9, out(54), b"old"));
+    assert!(u.refit(0, used));
+    assert_eq!(sizes(&u, 0), Some((7, 3000)));
+    assert!(matches!(u.bind_at(0, &ask(54)), BindOutcome::Bound(_)));
+    assert!(u.prepare(0).is_none(), "what the queue held is gone");
+    assert!(!u.refit(0, memory(0, 0)), "it is bound");
+    assert!(u.rows[0].tx.push(from, to, 9, out(54), b"new"));
+    u.rows[0].close();
+    assert!(!u.refit(0, memory(0, 0)), "it has a datagram to send");
+    u.rows[0].tx.clear();
+    assert!(u.refit(0, memory(0, 0)));
+    assert_eq!(sizes(&u, 0), Some((0, 0)));
+    assert!(u.rows[1].tx.push(from, to, 9, out(53), b"new"));
+    assert!(u.refit(0, memory(1, 1500)), "the other socket has one");
+    assert_eq!(sizes(&u, 0), Some((1, 1500)));
+    assert!(!u.refit(2, memory(0, 0)), "there is no such socket");
+    assert_eq!(sizes(&u, 2), None);
 }
 
 /// Storage whose places may be empty, exercising custom `Rows` tables.
@@ -348,11 +377,7 @@ impl Memory for SparseHeap {
 /// and accepts a custom table whose places are all populated.
 #[test]
 fn storage_with_an_empty_place_below_count_is_refused() {
-    let one = Config {
-        sockets: 1,
-        entries: 4,
-        payload_bytes: MIN_RECEIVE_BUFFER,
-    };
+    let one = Config { sockets: 1 };
     let make = |cfg: &Config, rows: Vec<Option<Row>>| {
         Udp::<SparseHeap>::new(
             cfg,
@@ -2726,31 +2751,6 @@ fn ephemeral_ports_come_from_their_own_keystream() {
     }
 }
 
-/// The layer tells the configuration it was made with, on no sockets too.
-#[test]
-fn the_configuration_is_told() {
-    for config in [
-        CONFIG,
-        Config {
-            sockets: 0,
-            entries: 9,
-            payload_bytes: 2000,
-        },
-    ] {
-        let made: Udp<Heap> = Udp::new(
-            &config,
-            &HostConfig::ZERO,
-            Arenas {
-                rows: (0..config.sockets).map(|_| row(0)).collect(),
-                addresses: Addresses::NONE,
-            },
-        )
-        .expect("the arenas fit the layout");
-        assert_eq!(made.config(), config);
-        assert_eq!(made.clone().config(), config);
-    }
-}
-
 /// A memory whose host addresses are lists of any length.
 struct Wide;
 
@@ -2786,7 +2786,7 @@ fn a_datagram_goes_from_any_of_six_host_addresses() {
             },
         },
     )
-    .expect("the arenas fit the layout");
+    .expect("the arenas fit");
     assert!(
         u.rows[0]
             .tx

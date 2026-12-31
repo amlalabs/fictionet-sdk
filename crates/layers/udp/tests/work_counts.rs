@@ -16,8 +16,8 @@ use fictionet_interface_datagrams_with_ports::{BindRequest, ToUdp};
 use fictionet_interface_packets::LinkCast;
 
 use fictionet_layer_udp::{
-    AddressList, Arenas, Bootstrap, Config, FromIp, HostConfig, Memory, Meta, Queue, Socket,
-    SourceCheck, Udp, layout,
+    AddressList, Arenas, Bootstrap, Config, FromIp, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta,
+    Queue, Socket, SourceCheck, Udp,
 };
 
 /// The callbacks of one layer's storage, and the row reads among them,
@@ -122,16 +122,14 @@ impl Memory for Counting {
 /// The address lists' length.
 const A: usize = 4;
 
-fn config(n: usize) -> Config {
-    Config {
-        sockets: n,
-        entries: 4,
-        payload_bytes: fictionet_layer_udp::MIN_RECEIVE_BUFFER,
-    }
+/// The datagrams each queue holds.
+const ENTRIES: usize = 4;
+
+const fn config(n: usize) -> Config {
+    Config { sockets: n }
 }
 
-fn row(t: &Tally, n: usize) -> Row {
-    let need = layout(&config(n));
+fn row(t: &Tally) -> Row {
     Socket {
         port: 0,
         waiting: 0,
@@ -141,12 +139,12 @@ fn row(t: &Tally, n: usize) -> Row {
         remote: None,
         bootstrap: Bootstrap::Off,
         rx: Queue::new(
-            CountMeta(vec![Meta::EMPTY; need.entries], Rc::clone(t)),
-            CountPayload(vec![0; need.payload_bytes], Rc::clone(t)),
+            CountMeta(vec![Meta::EMPTY; ENTRIES], Rc::clone(t)),
+            CountPayload(vec![0; MIN_RECEIVE_BUFFER], Rc::clone(t)),
         ),
         tx: Queue::new(
-            CountMeta(vec![Meta::EMPTY; need.entries], Rc::clone(t)),
-            CountPayload(vec![0; need.payload_bytes], Rc::clone(t)),
+            CountMeta(vec![Meta::EMPTY; ENTRIES], Rc::clone(t)),
+            CountPayload(vec![0; MIN_RECEIVE_BUFFER], Rc::clone(t)),
         ),
     }
 }
@@ -155,7 +153,7 @@ const ME: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
 
 fn arenas(t: &Tally, n: usize) -> Arenas<Counting> {
     Arenas {
-        rows: CountRows((0..n).map(|_| row(t, n)).collect(), Rc::clone(t)),
+        rows: CountRows((0..n).map(|_| row(t)).collect(), Rc::clone(t)),
         addresses: CountAddresses(vec![0; A], vec![0; A], Rc::clone(t)),
     }
 }
@@ -280,24 +278,23 @@ fn wake_unblocked_prepare_pull_scan_the_rows_once() {
 /// every other datagram for the next.
 #[test]
 fn a_pull_after_a_failed_lookup_reads_each_queued_datagram_once() {
-    let entries = config(1).entries;
     check(
         "pull, a lookup failed",
-        |n| n * (2 * entries + 2) + 12 * entries + 12,
+        |n| n * (2 * ENTRIES + 2) + 12 * ENTRIES + 12,
         1,
         |n| {
             let t = Tally::default();
             let mut u = layer(&t, n);
             for r in &mut u.rows.0 {
-                for _ in 0..entries {
+                for _ in 0..ENTRIES {
                     let to = Address::V6((ME + 1).to_be_bytes());
                     let from = Address::V6(ME.to_be_bytes());
                     assert!(r.tx.push(from, to, 9, Meta::EMPTY.entry, &[7; 8]));
                 }
             }
-            for at in 0..n * entries {
+            for at in 0..n * ENTRIES {
                 assert!(u.prepare(0).is_some());
-                let ends = at == 0 || at + 1 == n * entries;
+                let ends = at == 0 || at + 1 == n * ENTRIES;
                 u.waiting_for_v6(if ends { 7 } else { 8 });
                 u.deferred(0);
             }

@@ -11,12 +11,14 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
-use super::memory::net_sized;
+const TCP: TcpBuffers = super::memory::tcp_of(65535);
+const UDP: UdpBuffers = super::memory::udp_of(8, 8192);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -63,13 +65,9 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     };
     // TCP buffers of 65535 octets; UDP queues of 8 datagrams and 8192
     // octets; one row of each.
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        net_sized(1, 65535, 1, 8, 8192),
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .build(device, Instant::from_millis(0))
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -109,14 +107,14 @@ impl World {
         let mut a = net(&mut da, 1);
         let mut b = net(&mut db, 2);
         let mut listener = b
-            .listen_with(80, TcpOptions::new().ack_delay(None))
+            .listen(80, 1, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
         let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
         let client = a
-            .connect_with(remote, 10000, TcpOptions::new().ack_delay(None))
+            .connect(remote, 10000, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
-        let ua = a.bind_udp(5000).unwrap();
-        let ub = b.bind_udp(5001).unwrap();
+        let ua = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let ub = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
         for _ in 0..4 {
             settle(&mut a, &mut da, &mut b, &mut db, 0);
         }
@@ -385,7 +383,12 @@ fn idle_ethernet_tcp_slot_wakes_after_connect() {
 
     let _stream = world
         .a
-        .connect(Endpoint::from((Address::V4([10, 0, 0, 2]), 80)), 10001)
+        .connect(
+            Endpoint::from((Address::V4([10, 0, 0, 2]), 80)),
+            10001,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
     assert_eq!(world.a.poll_at(now), Some(now));
     world.a.poll_egress(now, &mut world.da);
@@ -454,7 +457,7 @@ fn soft_icmp_error_does_not_survive_reconnect() {
     assert_eq!(w.db.rx.borrow_mut().drain(..).count(), 1);
 
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let client = w.a.connect(remote, 10001).unwrap();
+    let client = w.a.connect(remote, 10001, TCP, TcpOptions::new()).unwrap();
     assert_eq!(
         w.a.tcp(&client).status().unwrap().state,
         tcp::State::SynSent

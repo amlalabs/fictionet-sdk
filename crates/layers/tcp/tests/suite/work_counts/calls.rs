@@ -14,7 +14,7 @@ use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
 use super::counting::{Host, Sizes, Tally, arenas, check, counted, host};
 use super::prepare::row_reset;
 use crate::common::{A, A_TO_B, B, B_TO_A, Opens, made, pull, row_send};
-use crate::{Bound, Ends, Syns, Tcp, layout};
+use crate::{Bound, Ends, Syns, Tcp};
 
 /// `newBound`.
 const fn new_bound(n: usize) -> usize {
@@ -64,8 +64,7 @@ const LONG: usize = 1024;
 
 /// The rows `n` and the owed places `O` of a host of `sizes`.
 fn n_o(sizes: Sizes) -> (usize, usize) {
-    let need = layout(&sizes.config());
-    (need.rows, need.owed)
+    (sizes.rows, sizes.owed)
 }
 
 const fn ends() -> Ends {

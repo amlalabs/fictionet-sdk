@@ -3,13 +3,16 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_link::nd::ROUTERS6;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
 use super::v6::eth_icmpv6;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(128).bytes(8192);
 
 const PREFIX: u128 = 0xfd00 << 112;
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -71,22 +74,18 @@ impl Link {
     fn with_places(places: usize) -> Self {
         let (mut port, wire) = FixedPipe::pair();
         let hardware = HardwareAddress::Ethernet(EthernetAddress(OUR_MAC));
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .neighbors(places)
-                .udp_sockets(16)
-                .udp_datagrams(128)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .neighbors(places)
+            .udp_capacity(16)
+            .build(&mut port, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap(),
         ])
         .unwrap();
-        let sockets = (0..16).map(|n| net.bind_udp(4000 + n).unwrap()).collect();
+        let sockets = (0..16)
+            .map(|n| net.bind_udp(4000 + n, UDP, UdpOptions::new()).unwrap())
+            .collect();
         let mut link = Self {
             net,
             port,

@@ -17,8 +17,7 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpHostAnswer, TcpHostCall, TcpSetting, TcpState,
 };
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, NO_RESET, RESETS, Run, Syns, Tcp, flight_runs_for, layout,
-    runs_for,
+    Arenas, Bound, Config, Conn, Ends, NO_RESET, RESETS, Run, Syns, Tcp, flight_runs_for, runs_for,
 };
 
 /// 24 days (RFC 7323 section 5.5).
@@ -307,26 +306,21 @@ fn host(seed: u32) -> Host {
     let bytes = 32_768;
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
         resets: RESETS,
     };
-    let need = layout(&config);
     let runs = |n: usize| vec![Run::EMPTY; n];
     let row = Conn::closed_with_flight(
-        vec![0; need.receive_bytes],
-        vec![0; need.send_bytes],
-        runs(need.early),
-        runs(need.runs),
+        vec![0; bytes],
+        vec![0; bytes],
+        runs(runs_for(bytes)),
+        runs(runs_for(bytes)),
         runs(flight_runs_for(bytes)),
     );
     let arenas = Arenas {
         rows: vec![row],
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
-    Tcp::new(&config, arenas, [seed as u8; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, [seed as u8; 32]).expect("the arenas fit")
 }
 
 /// Two such hosts with a connection from the first to the second.

@@ -15,9 +15,10 @@ use std::{env, fs};
 
 use fictionet_c::Code;
 use fictionet_c::types::{
-    Allocator, BootstrapSocket, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_IPV6,
-    FAMILY_NONE, Ip, Limits, MEDIUM_ETHERNET, MEDIUM_IP, TcpListener, TcpOptions, TcpStatus,
-    TcpStream, UdpError, UdpSocket, UdpStatus,
+    Allocator, BootstrapSocket, Capacity, Cidr, Config, DF_DO, DF_DONT, DF_WANT, Device, Endpoint,
+    FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip, Limits, MEDIUM_ETHERNET, MEDIUM_IP, TcpBuffers,
+    TcpGroup, TcpListener, TcpOptions, TcpStatus, TcpStream, UdpBuffers, UdpError, UdpGroup,
+    UdpOptions, UdpSocket, UdpStatus,
 };
 
 /// The crate's folder.
@@ -229,14 +230,25 @@ fn layouts(c: &mut String) {
     );
     layout!(
         c,
+        "fnet_capacity_t",
+        Capacity {
+            tcp_sockets,
+            udp_sockets,
+            tcp_resets,
+            neighbors,
+            packet_bytes,
+            icmp_messages
+        }
+    );
+    layout!(
+        c,
         "fnet_limits_t",
         Limits {
-            tcp_sockets,
-            tcp_receive_bytes,
-            tcp_send_bytes,
-            udp_sockets,
-            udp_datagrams,
-            udp_queue_bytes,
+            tcp,
+            tcp_len,
+            udp,
+            udp_len,
+            tcp_resets,
             neighbors,
             packet_bytes,
             icmp_messages
@@ -268,8 +280,17 @@ fn layouts(c: &mut String) {
     );
 }
 
-/// Static assertions of the sockets' structs and the handles.
-fn socket_layouts(c: &mut String) {
+/// Static assertions of TCP's structs and handles.
+fn tcp_layouts(c: &mut String) {
+    layout!(
+        c,
+        "fnet_tcp_buffers_t",
+        TcpBuffers {
+            receive_bytes,
+            send_bytes
+        }
+    );
+    layout!(c, "fnet_tcp_group_t", TcpGroup { count, buffers });
     layout!(
         c,
         "fnet_tcp_status_t",
@@ -305,6 +326,15 @@ fn socket_layouts(c: &mut String) {
             timestamps
         }
     );
+    layout!(c, "fnet_tcp_listener_t", TcpListener { index, serial });
+    layout!(c, "fnet_tcp_stream_t", TcpStream { index, serial });
+}
+
+/// Static assertions of UDP's structs and handles.
+fn udp_layouts(c: &mut String) {
+    layout!(c, "fnet_udp_buffers_t", UdpBuffers { datagrams, bytes });
+    layout!(c, "fnet_udp_group_t", UdpGroup { count, buffers });
+    layout!(c, "fnet_udp_options_t", UdpOptions { hop_limit, df_mode });
     layout!(
         c,
         "fnet_udp_status_t",
@@ -332,8 +362,6 @@ fn socket_layouts(c: &mut String) {
             most
         }
     );
-    layout!(c, "fnet_tcp_listener_t", TcpListener { index, serial });
-    layout!(c, "fnet_tcp_stream_t", TcpStream { index, serial });
     layout!(c, "fnet_udp_t", UdpSocket { index, serial });
     layout!(c, "fnet_bootstrap_t", BootstrapSocket { index, serial });
 }
@@ -390,6 +418,9 @@ fn constants(c: &mut String) {
         ("FNET_MEDIUM_ETHERNET", MEDIUM_ETHERNET),
         ("FNET_RENO", fictionet_c::RENO),
         ("FNET_CUBIC", fictionet_c::CUBIC),
+        ("FNET_DF_WANT", DF_WANT),
+        ("FNET_DF_DONT", DF_DONT),
+        ("FNET_DF_DO", DF_DO),
         ("FNET_UDP_ERROR_NONE", fictionet_c::UDP_ERROR_NONE),
         ("FNET_UDP_ERROR_ICMP", fictionet_c::UDP_ERROR_ICMP),
         ("FNET_UDP_ERROR_ARGUMENTS", fictionet_c::UDP_ERROR_ARGUMENTS),
@@ -408,7 +439,8 @@ fn constants(c: &mut String) {
 fn the_header_matches_the_library() {
     let mut c = String::from("#include <stddef.h>\n#include \"fictionet.h\"\n");
     layouts(&mut c);
-    socket_layouts(&mut c);
+    tcp_layouts(&mut c);
+    udp_layouts(&mut c);
     constants(&mut c);
     // Every function the header declares is in the library: the program
     // takes each one's address and links.

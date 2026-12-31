@@ -6,27 +6,22 @@ use super::accept_wire::{Wire, sum};
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(64).bytes(65536);
 
 const OURS: [[u8; 4]; 2] = [[10, 0, 0, 1], [172, 16, 5, 9]];
 const TAKEN: u16 = 53;
 
 fn network() -> (OwnedNet, Wire) {
     let mut device = Wire::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(2)
-            .udp_datagrams(64)
-            .udp_queue_bytes(65536),
-    )
-    .build(&mut device, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(4)
+        .udp_capacity(2)
+        .build(&mut device, Instant::ZERO)
+        .unwrap();
     let held = OURS.map(|[a, b, c, d]| Cidr::new(Address::V4([a, b, c, d]), 24).unwrap());
     net.set_ip_addrs(&held).unwrap();
     (net, device)
@@ -113,7 +108,7 @@ fn accept_messages_unreachable_in_order() {
     let (mut kept, mut seen, mut lengths) = (0, [0; 3], (usize::MAX, 0));
     for run in 0..4_000i64 {
         let (mut net, mut device) = network();
-        let _taken = net.bind_udp(TAKEN).unwrap();
+        let _taken = net.bind_udp(TAKEN, UDP, UdpOptions::new()).unwrap();
         let mut now = run;
         let mut errors = 0;
         loop {

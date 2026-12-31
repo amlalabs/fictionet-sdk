@@ -10,8 +10,11 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::BuildError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
+
+const TCP: TcpBuffers = TcpBuffers::new();
 
 struct Rng(u64);
 
@@ -91,28 +94,14 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
         neighbor_times: [3; 32],
         duplicate_address_nonces: [4; 32],
     };
-    let mut t = fictionet_layer_tcp::Config {
-        connections: rng.of(&[0, 1, 2]),
-        receive_bytes: rng.of(&[0, 1, 1024]),
-        send_bytes: rng.of(&[0, 1, 512]),
-        runs: 0,
-        early_runs: fictionet_layer_tcp::EARLY_RUNS,
-        resets: fictionet_layer_tcp::RESETS,
+    let of_a_heap = [usize::MAX, usize::MAX / 256];
+    let tcp = rng.of(&[0, 1, 2]);
+    let (tcp, udp, resets) = match rng.below(12) {
+        0 => (tcp, 1, 0),
+        1 => (rng.of(&of_a_heap), 1, 4),
+        2 => (tcp, rng.of(&of_a_heap), 4),
+        _ => (tcp, rng.of(&[0, 1, 2]), 4),
     };
-    let mut u = fictionet_layer_udp::Config {
-        sockets: rng.of(&[0, 1, 2]),
-        entries: rng.of(&[0, 1, 3]),
-        payload_bytes: rng.of(&[1451, 1452, 2000]),
-    };
-    match rng.below(12) {
-        0 => t.resets = 0,
-        1 => t.receive_bytes = usize::MAX / 2 + 1,
-        2 => u.payload_bytes = usize::MAX / 2,
-        _ => {}
-    }
-    let limits = super::memory::limits_of(&t, &u)
-        .packet_bytes(packets)
-        .icmp_messages(messages);
 
     // What the RFCs and the documentation say.
     let on_ethernet = medium == Medium::Ethernet;
@@ -124,23 +113,17 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
     // RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
     let station = !on_ethernet || (ethernet && mac[0].is_multiple_of(2) && mac != [0; 6]);
     let serves = device_mtu >= 68 && station;
-    let valid = packets >= 68
-        && messages >= 4
-        && t.resets != 0
-        && t.receive_bytes <= usize::MAX / 2
-        && t.send_bytes <= usize::MAX / 2
-        && u.entries != 0
-        && u.payload_bytes >= 1452;
-    let fits = t
-        .connections
-        .checked_mul(t.receive_bytes + t.send_bytes)
-        .is_some()
-        && (2 * u.sockets).checked_mul(u.entries).is_some()
-        && (2 * u.sockets).checked_mul(u.payload_bytes).is_some();
+    let valid = packets >= 68 && messages >= 4 && resets != 0;
+    let fits = tcp != usize::MAX && udp != usize::MAX;
 
     let now = rng.of(&[0, 1, 1000, 86_400_000, 1 << 40]);
-    let answer =
-        Net::builder(hardware, secrets, limits).build(&mut device, Instant::from_millis(now));
+    let answer = Net::builder(hardware, secrets)
+        .tcp_capacity(tcp)
+        .udp_capacity(udp)
+        .tcp_resets(resets)
+        .packet_bytes(packets)
+        .icmp_messages(messages)
+        .build(&mut device, Instant::from_millis(now));
     let mut hit = |arm| *arms.entry(arm).or_default() += 1;
     let mut net = match answer {
         Err(BuildError::Device) => {
@@ -161,7 +144,7 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
         }
         // The allocator has no such room.
         Err(BuildError::Allocation) => {
-            assert!(serves && valid && fits && u.payload_bytes > 1 << 40 && u.sockets != 0);
+            assert!(serves && valid && fits && tcp.max(udp) > 1 << 40);
             return hit("no room");
         }
         Err(e) => panic!("{e:?}"),
@@ -169,7 +152,7 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
     };
     assert!(
         serves && valid && fits,
-        "made mtu {near} {medium:?} {hardware:?} {limits:?}"
+        "made packets {packets} messages {messages} mtu {near} {medium:?} {hardware:?} {tcp} {udp} {resets}"
     );
     hit("made");
     assert_eq!(net.ip_addrs().iter().count(), 0);
@@ -182,11 +165,13 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
     assert_eq!(whole, mtu - 20, "packets {packets} mtu {near} {medium:?}");
 
     // It is made at `now`: its clock does not go back to a poll before it.
-    if on_ethernet || t.connections == 0 {
+    if on_ethernet || tcp == 0 {
         return;
     }
     let there = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let _client = net.connect(there, LocalPort::Any).unwrap();
+    let _client = net
+        .connect(there, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
     net.poll(Instant::from_millis(0), &mut device);
     assert_eq!(device.sent.len(), 1, "the SYN");
     let again = net

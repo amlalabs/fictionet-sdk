@@ -8,9 +8,12 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{ConnectError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, Route, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, OwnedNet, Route, UdpMetadata, UdpSocket};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// A bare IP link that counts the packets sent.
 #[derive(Default)]
@@ -64,17 +67,9 @@ fn routers() -> [Route; 2] {
 /// A host with 10.0.0.1/24 and fd00::1/64, no route and one socket.
 fn host() -> (OwnedNet, Link, UdpSocket) {
     let mut link = Link::default();
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(&mut link, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(v4([10, 0, 0, 1]), 24).unwrap(),
         Cidr::new(v6(0xfd00, 1), 64).unwrap(),
@@ -84,7 +79,7 @@ fn host() -> (OwnedNet, Link, UdpSocket) {
         net.poll(Instant::from_millis(ms), &mut link);
     }
     link.sent = 0;
-    let socket = net.bind_udp(5000).unwrap();
+    let socket = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
     (net, link, socket)
 }
 
@@ -215,11 +210,19 @@ fn a_datagram_sent_before_makes_no_way_from_another_source() {
     let neighbor = Endpoint::new(v4([10, 0, 0, 2]), 80);
     let foreign = Endpoint::new(v4([203, 0, 113, 7]), 4000);
     let refused = Err(ConnectError::Unaddressable);
-    assert_eq!(net.connect(neighbor, foreign).map(|_| ()), refused);
+    assert_eq!(
+        net.connect(neighbor, foreign, TcpBuffers::new(), TcpOptions::new())
+            .map(|_| ()),
+        refused
+    );
     net.udp_mut(&socket).send_to(b"x", neighbor).unwrap();
     net.poll(Instant::from_millis(3), &mut link);
     assert_eq!(link.sent, 1);
-    assert_eq!(net.connect(neighbor, foreign).map(|_| ()), refused);
+    assert_eq!(
+        net.connect(neighbor, foreign, TcpBuffers::new(), TcpOptions::new())
+            .map(|_| ()),
+        refused
+    );
 }
 
 /// So it is for a datagram, from a source the host may name under `any_ip`.
@@ -293,7 +296,12 @@ fn a_send_to_an_address_of_no_other_machine_is_refused_as_connect_refuses_it() {
     for remote in [v4([127, 0, 0, 1]), v4([0, 1, 2, 3]), v6(0, 1)] {
         let to = Endpoint::new(remote, 9);
         let refused = Err(ConnectError::Unaddressable);
-        assert_eq!(net.connect(to, 4000).map(|_| ()), refused, "{remote}");
+        assert_eq!(
+            net.connect(to, 4000, TcpBuffers::new(), TcpOptions::new())
+                .map(|_| ()),
+            refused,
+            "{remote}"
+        );
         assert_eq!(sends(&mut net, &socket, to), REFUSED, "{remote}");
         assert_eq!(queued(&net, &socket), 0);
     }

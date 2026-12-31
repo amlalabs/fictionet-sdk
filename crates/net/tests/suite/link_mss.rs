@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
 use fictionet_core::{Address, Cidr, Endpoint};
@@ -15,7 +15,7 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 
-use super::memory::net_tcp_only;
+const TCP: TcpBuffers = super::memory::tcp_of(65535);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -59,13 +59,10 @@ fn net(device: &mut Pipe, last: u8, v6: bool, packets: usize) -> OwnedNet {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        net_tcp_only(1, 65535).packet_bytes(packets),
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .packet_bytes(packets)
+        .build(device, Instant::from_millis(0))
+        .unwrap();
     let own = [
         Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
         Cidr::new(v6_of(last), 64).unwrap(),
@@ -155,7 +152,7 @@ impl World {
         let mut a = Box::new(net(&mut da, 1, v6, packets));
         let mut b = Box::new(net(&mut db, 2, v6, packets));
         let listener = b
-            .listen_with(80, TcpOptions::new().ack_delay(None))
+            .listen(80, 1, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
         // The client names its address: an IPv6 one is under test at first.
         let (own_address, server_address) = if v6 {
@@ -164,9 +161,10 @@ impl World {
             (Address::V4([10, 0, 0, 1]), Address::V4([10, 0, 0, 2]))
         };
         let client = a
-            .connect_with(
+            .connect(
                 Endpoint::new(server_address, 80),
                 (own_address, 10000),
+                TCP,
                 TcpOptions::new().ack_delay(None),
             )
             .unwrap();

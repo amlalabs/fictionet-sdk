@@ -4,7 +4,10 @@
 
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, peer};
 use fictionet_net::TcpStream;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
+
+const TCP: TcpBuffers = TcpBuffers::new();
 
 fn set_limit(host: &mut Host, stream: &TcpStream, limit: Duration) {
     let options = host.net.tcp(stream).options().unwrap().timeout(Some(limit));
@@ -171,7 +174,7 @@ fn goes_on_for_three_minutes(host: &mut Host) {
 #[test]
 fn a_listeners_syn_ack_goes_on_for_three_minutes() {
     let mut host = Host::new();
-    let _listener = host.net.listen(4000).unwrap();
+    let _listener = host.net.listen(4000, 1, TCP, TcpOptions::new()).unwrap();
     host.wire.rx.push(peer(4000, ISS, 0, SYN, 1000, b""));
     goes_on_for_three_minutes(&mut host);
 }

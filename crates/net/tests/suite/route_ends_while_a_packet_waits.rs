@@ -7,13 +7,18 @@ use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, on_link, put};
 use super::route_ends_while_a_lookup_runs::port_unreachable;
 use super::support::fixed_pipe::FixedPipe;
 use super::v6::eth_icmpv6;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const US: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const GATEWAY: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -116,19 +121,11 @@ fn port_unreachable6() -> Vec<u8> {
 /// The host at `END - 1000`, with a default route by a gateway it knows.
 fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpSocket) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(US));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(2)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(port, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+        .tcp_capacity(2)
+        .udp_capacity(1)
+        .build(port, Instant::ZERO)
+        .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, 1), prefix).unwrap()])
         .unwrap();
@@ -137,7 +134,9 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
         net.poll(Instant::from_millis(ms), port);
     }
     let now = Instant::from_millis(END - 1000);
-    let socket = net.bind_udp(LocalPort::Any).unwrap();
+    let socket = net
+        .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
+        .unwrap();
     if v6 {
         send(&mut net, &socket, far(v6, 8), b"first");
         net.poll(now, port);
@@ -157,14 +156,18 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
     (net, socket)
 }
 
+/// A connection asked of port 80 of `to`.
+fn connect(net: &mut OwnedNet, to: Address) -> TcpStream {
+    let to = Endpoint::new(to, 80);
+    net.connect(to, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap()
+}
+
 /// The time at which the packet goes.
 fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
     let (mut port, mut wire) = FixedPipe::pair();
     let (mut net, socket) = host(v6, &mut port, &mut wire);
-    let syn = matches!(program, AtTheEnd::PollsAFullDevice).then(|| {
-        net.connect(Endpoint::new(far(v6, 8), 80), LocalPort::Any)
-            .unwrap()
-    });
+    let syn = matches!(program, AtTheEnd::PollsAFullDevice).then(|| connect(&mut net, far(v6, 8)));
     net.poll(Instant::from_millis(END - 1000), &mut port);
     assert_eq!(frames(&mut wire).len(), usize::from(syn.is_some()));
     // A better route by a gateway that does not answer.
@@ -177,7 +180,7 @@ fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
             send(&mut net, &socket, to, b"it waits");
             None
         }
-        Waits::Syn => Some(net.connect(Endpoint::new(to, 80), LocalPort::Any).unwrap()),
+        Waits::Syn => Some(connect(&mut net, to)),
     };
     // It is the only packet to the far network 9.
     let (destination, to) = if v6 {

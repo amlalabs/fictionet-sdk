@@ -9,8 +9,11 @@ use super::accept_wire::{ACK, Host, SYN, Wire, read};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, TcpStream};
+use fictionet_net::{Net, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
 const OWN: Address = Address::V4([10, 0, 0, 1]);
 const NEAR: Address = Address::V4([10, 0, 0, 9]);
@@ -22,19 +25,11 @@ const ROUND: i64 = 4 << 32;
 /// The peer of `Host`.
 fn peer() -> Host {
     let mut wire = Wire::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(2, 2),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(2)
-            .udp_datagrams(8)
-            .udp_queue_bytes(8192),
-    )
-    .build(&mut wire, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(2, 2))
+        .tcp_capacity(4)
+        .udp_capacity(2)
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(NEAR, 24).unwrap()]).unwrap();
     Host { net, wire }
 }
@@ -59,7 +54,9 @@ fn exchange(hosts: [&mut Host; 2], micros: i64) {
 }
 
 fn dial(host: &mut Host, to: Address, port: u16) -> TcpStream {
-    host.net.connect(Endpoint::new(to, PORT), port).unwrap()
+    host.net
+        .connect(Endpoint::new(to, PORT), port, TCP, TcpOptions::new())
+        .unwrap()
 }
 
 /// Dials the peer behind two dials to `FAR`, whose SYNs wait first.
@@ -120,7 +117,7 @@ fn a_dial_that_waits_answers_a_simultaneous_open_with_its_number() {
     let _near = dial_without_room(&mut host, 1_000);
     let mut other = peer();
     let to = Endpoint::new(OWN, 4000);
-    let _back = other.net.connect(to, PORT).unwrap();
+    let _back = other.net.connect(to, PORT, TCP, TcpOptions::new()).unwrap();
     let syn = poll(&mut other, 1_000_000, Vec::new());
     let sent = poll(&mut host, 1_000_000, syn);
     assert_eq!(number(&sent, SYN | ACK), number_at(1_000));
@@ -175,7 +172,7 @@ fn a_dial_keeps_its_number_while_its_address_is_away() {
 fn a_dial_that_waits_takes_no_octets_of_the_connection_before() {
     let mut near = Host::new();
     let mut other = peer();
-    let mut listener = other.net.listen(PORT).unwrap();
+    let mut listener = other.net.listen(PORT, 1, TCP, TcpOptions::new()).unwrap();
     let first = dial(&mut near, NEAR, 4000);
     exchange([&mut near, &mut other], 0);
     let taken = other.net.accept(&mut listener).unwrap().unwrap();

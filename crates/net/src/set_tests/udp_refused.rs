@@ -13,7 +13,7 @@ use fictionet_stack::sockets::{
     InvalidHandle, TcpMemory, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
 
-use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, World, address, on_each};
+use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, UDP, World, address, on_each};
 
 /// The socket on `PORT`, with the peer's `data` waiting to be read.
 fn with_waiting<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
@@ -277,7 +277,7 @@ fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, I
     };
     let (iface, set) = w.net.split();
     let iface = iface.core();
-    let h = set.add_udp().unwrap();
+    let h = set.add_udp(&UDP).unwrap();
     let mut udp = set.udp_mut();
     assert_eq!(
         udp.by_ref().send_room(iface, h, 4, &to).map(|_| ()),

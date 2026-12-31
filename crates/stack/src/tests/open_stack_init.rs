@@ -23,11 +23,11 @@ use fictionet_layer_ip::{Above, Cidr4, NO_CIDR4, NO_CIDR6, Refusal};
 use fictionet_layer_link::Medium;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET, Owed, RESETS,
-    Run, Tcp, layout as tcp_layout, runs_for,
+    Run, Tcp, runs_for,
 };
 use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
+    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp,
 };
 use fictionet_stack::{HostStack, IFACE_MAX_ADDR_COUNT, Routing, TcpEthStep, UdpEthStep, Upper};
 
@@ -155,19 +155,14 @@ fn node(last: u8, seed: u64) -> Node {
     // tcp_new on lawful storage (tBuf, tRuns, tRows, tOwed).
     let config = TcpConfig {
         connections: 1,
-        receive_bytes: TCP_BYTES,
-        send_bytes: TCP_BYTES,
-        runs: runs_for(TCP_BYTES),
-        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
-    let need = tcp_layout(&config);
-    let rows: Vec<Conn<Vec<u8>, Vec<Run>>> = (0..need.rows)
+    let rows: Vec<Conn<Vec<u8>, Vec<Run>>> = (0..config.connections)
         .map(|_| {
-            let mut receive = vec![0; need.receive_bytes];
-            let mut send = vec![0; need.send_bytes];
-            let mut sacked = vec![Run::EMPTY; need.runs];
-            let mut early = vec![Run::EMPTY; need.early];
+            let mut receive = vec![0; TCP_BYTES];
+            let mut send = vec![0; TCP_BYTES];
+            let mut sacked = vec![Run::EMPTY; runs_for(TCP_BYTES)];
+            let mut early = vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS];
             lawful(&mut receive);
             lawful(&mut send);
             lawful(&mut sacked);
@@ -175,19 +170,14 @@ fn node(last: u8, seed: u64) -> Node {
             Conn::closed(receive, send, early, sacked)
         })
         .collect();
-    let mut owed = vec![NO_RESET; need.owed];
+    let mut owed = vec![NO_RESET; config.resets];
     lawful(&mut owed);
-    assert_eq!(rows.len(), need.rows);
+    assert_eq!(rows.len(), config.connections);
     let tcp = Tcp::new(&config, TcpArenas { rows, owed }, key).expect("Tcp::new succeeds");
 
     // udp_new on lawful storage (meta, payload, rows).
-    let ucfg = UdpConfig {
-        sockets: 1,
-        entries: 4,
-        payload_bytes: MIN_RECEIVE_BUFFER,
-    };
-    let uneed = udp_layout(&ucfg);
-    let mut urows: Vec<UdpRow> = (0..uneed.rows)
+    let ucfg = UdpConfig { sockets: 1 };
+    let mut urows: Vec<UdpRow> = (0..ucfg.sockets)
         .map(|_| Socket {
             port: 0,
             waiting: 0,
@@ -196,14 +186,8 @@ fn node(last: u8, seed: u64) -> Node {
             checked6: SourceCheck::Unchecked,
             remote: None,
             bootstrap: Bootstrap::Off,
-            rx: Queue::new(
-                vec![Meta::EMPTY; uneed.entries],
-                vec![0; uneed.payload_bytes],
-            ),
-            tx: Queue::new(
-                vec![Meta::EMPTY; uneed.entries],
-                vec![0; uneed.payload_bytes],
-            ),
+            rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
+            tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
         })
         .collect();
     for row in &mut urows {
@@ -212,7 +196,7 @@ fn node(last: u8, seed: u64) -> Node {
         lawful(&mut row.tx.payload);
         lawful(&mut row.tx.meta);
     }
-    assert_eq!(urows.len(), uneed.rows);
+    assert_eq!(urows.len(), ucfg.sockets);
     let (size4_max, size6_max) = stack.sizes();
     // The key of UDP's ephemeral ports, a secret of its own.
     let mut ephemeral_key = [2; 32];

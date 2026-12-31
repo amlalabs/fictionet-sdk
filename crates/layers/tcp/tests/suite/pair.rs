@@ -7,8 +7,8 @@ use crate::common::Opens;
 use crate::common::row_send_written;
 use crate::common::row_set;
 use fictionet_layer_tcp::{
-    Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Arrived, BufferSizes, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State,
+    Syns, Tcp, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -25,15 +25,14 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, its
-/// run tables as large as its buffers can need, its arenas made as `layout`
-/// says.
+/// run tables as large as its buffers can need.
 fn made(connections: usize, receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
     let runs = runs_for(receive_bytes.max(send_bytes));
     made_with_runs(connections, receive_bytes, send_bytes, runs, seed)
 }
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, each
-/// run table of `runs` places, its arenas made as `layout` says.
+/// run table of `runs` places.
 fn made_with_runs(
     connections: usize,
     receive_bytes: usize,
@@ -43,28 +42,23 @@ fn made_with_runs(
 ) -> Host {
     let config = Config {
         connections,
-        receive_bytes,
-        send_bytes,
-        runs,
-        early_runs: runs,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; receive_bytes],
+                vec![0; send_bytes],
+                vec![Run::EMPTY; runs],
+                vec![Run::EMPTY; runs],
             )
         })
         .collect();
     let arenas = Arenas {
         rows,
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; config.resets],
     };
-    Tcp::new(&config, arenas, key_of(seed)).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, key_of(seed)).expect("the arenas fit")
 }
 
 /// The ISN key of a host seeded with `seed`.
@@ -1236,39 +1230,24 @@ fn calls_on_names() {
     assert_eq!(a.connect(1, ends, 4), Err(TcpError::InsufficientResources));
 }
 
-/// The host takes its arenas once and refuses any smaller than the layout
-/// of its configuration: too few rows, too few places for resets, or a row
-/// whose buffers or run tables are short.
+/// The host takes its arenas once and refuses too few rows or too few
+/// places for resets. Its rows may differ: each holds what its own buffers
+/// and run tables do.
 #[test]
-fn arenas_smaller_than_the_layout_are_refused() {
+fn arenas_with_too_few_places_are_refused_and_rows_may_differ() {
     let config = Config {
         connections: 2,
-        receive_bytes: 1024,
-        send_bytes: 512,
-        runs: 5,
-        early_runs: 6,
         resets: 3,
     };
-    let need = layout(&config);
-    assert_eq!(need.rows, 2);
-    assert_eq!(need.owed, 3);
-    assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
-    assert_eq!(need.runs, 5);
-    assert_eq!(need.early, 6);
-    assert_eq!(need.run_places, 2 * (5 + 6));
-    let tables = |n: usize, rx: usize, tx: usize, early: usize, sacked: usize| {
-        (0..n)
-            .map(|_| {
-                Conn::closed(
-                    vec![0; rx],
-                    vec![0; tx],
-                    vec![Run::EMPTY; early],
-                    vec![Run::EMPTY; sacked],
-                )
-            })
-            .collect::<Vec<Conn<Vec<u8>, Vec<Run>>>>()
+    let row = |rx: usize, tx: usize, runs: usize| {
+        Conn::closed(
+            vec![0; rx],
+            vec![0; tx],
+            vec![Run::EMPTY; runs],
+            vec![Run::EMPTY; runs],
+        )
     };
-    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 6, 5);
+    let rows = || vec![row(1024, 512, 5), row(131_072, 70_000, 0)];
     let make = |rows: Vec<Conn<Vec<u8>, Vec<Run>>>, owed: usize| {
         Tcp::<Heap>::new(
             &config,
@@ -1278,17 +1257,19 @@ fn arenas_smaller_than_the_layout_are_refused() {
             },
             key_of(1),
         )
-        .is_some()
     };
-    assert!(make(rows(2, 1024, 512), 3));
-    assert!(!make(rows(1, 1024, 512), 3));
-    assert!(!make(rows(2, 1024, 512), 2));
-    assert!(!make(rows(2, 1023, 512), 3));
-    assert!(!make(rows(2, 1024, 511), 3));
-    assert!(make(tables(2, 1024, 512, 7, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 5, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 6, 4), 3));
-    assert!(!make(tables(2, 1024, 512, 0, 0), 3));
+    assert!(make(vec![row(1024, 512, 5)], 3).is_none());
+    assert!(make(rows(), 2).is_none());
+    let host = make(rows(), 3).expect("the arenas fit");
+    let sizes = |receive_bytes, send_bytes| {
+        Some(BufferSizes {
+            receive_bytes,
+            send_bytes,
+        })
+    };
+    assert_eq!(host.buffer_sizes(0), sizes(1024, 512));
+    assert_eq!(host.buffer_sizes(1), sizes(131_072, 70_000));
+    assert_eq!(host.buffer_sizes(2), None);
     let none = Config {
         resets: 0,
         ..config
@@ -1296,7 +1277,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let empty = Tcp::<Heap>::new(
         &none,
         Arenas {
-            rows: rows(2, 1024, 512),
+            rows: rows(),
             owed: Vec::new(),
         },
         key_of(1),
@@ -1315,10 +1296,6 @@ fn arenas_smaller_than_the_layout_are_refused() {
 fn resets_owed_fill_the_owed_arena() {
     let config = Config {
         connections: 1,
-        receive_bytes: 4096,
-        send_bytes: 4096,
-        runs: runs_for(4096),
-        early_runs: runs_for(4096),
         resets: 2,
     };
     let arenas = Arenas {

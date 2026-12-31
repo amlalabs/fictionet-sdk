@@ -4,11 +4,11 @@
 
 use super::accept_wire::{ACK, Host, ISS, RST, Wire, peer, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::CloseError;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
 const HOST_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -70,14 +70,9 @@ fn accept_control_answers_go_to_their_sender() {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(1024)
-            .tcp_send_bytes(1024)
-            .udp_sockets(1)
-            .udp_datagrams(1)
-            .udp_queue_bytes(1500),
     )
+    .tcp_capacity(1)
+    .udp_capacity(1)
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])

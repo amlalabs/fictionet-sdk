@@ -14,31 +14,27 @@ use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::{State, TcpOptions};
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
 use super::no_neighbour_place_free::{frames, on_link, put};
 use super::support::fixed_pipe::FixedPipe;
 
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(16).bytes(8192);
+
 /// The host at `10.0.0.<last>` or `fd00::<last>`, of `rows` TCP rows.
 fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        Limits::new()
-            .neighbors(8)
-            .tcp_sockets(rows)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(NEIGHBOURS6)
-            .udp_datagrams(16)
-            .udp_queue_bytes(8192),
-    )
-    .build(device, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
+        .neighbors(8)
+        .tcp_capacity(rows)
+        .udp_capacity(NEIGHBOURS6)
+        .build(device, Instant::ZERO)
+        .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, last), prefix).unwrap()])
         .unwrap();
@@ -101,12 +97,13 @@ impl Hosts {
             // Duplicate address detection ends before the connect.
             run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 5);
         }
-        let mut listener = b.listen(80).unwrap();
+        let mut listener = b.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let remote = Endpoint::new(on_link(v6, 2), 80);
         let client = a
-            .connect_with(
+            .connect(
                 remote,
                 LocalPort::Any,
+                TCP,
                 TcpOptions::new().keep_alive(keep_alive),
             )
             .unwrap();
@@ -149,7 +146,7 @@ impl Hosts {
         if self.v6 {
             return self.look_up_silent_hosts();
         }
-        let udp = self.a.bind_udp(9).unwrap();
+        let udp = self.a.bind_udp(9, UDP, UdpOptions::new()).unwrap();
         for last in (100..).take(NEIGHBOURS) {
             let to = Endpoint::new(on_link(false, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
@@ -171,7 +168,10 @@ impl Hosts {
     /// that never answers. The last takes B's place.
     fn look_up_silent_hosts(&mut self) {
         for last in (100..).take(NEIGHBOURS6) {
-            let udp = self.a.bind_udp(u16::from(last)).unwrap();
+            let udp = self
+                .a
+                .bind_udp(u16::from(last), UDP, UdpOptions::new())
+                .unwrap();
             let to = Endpoint::new(on_link(true, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
         }
@@ -299,7 +299,10 @@ fn send_text(hosts: &mut Hosts) {
 
 fn connect_to_a_closed_port(hosts: &mut Hosts) {
     let closed = Endpoint::new(on_link(hosts.v6, 1), 81);
-    let _refused = hosts.b.connect(closed, LocalPort::Any).unwrap();
+    let _refused = hosts
+        .b
+        .connect(closed, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
 }
 
 #[test]

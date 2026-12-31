@@ -8,9 +8,13 @@ use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::{State, TcpStatus};
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions, TcpStatus};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, TcpListener, TcpStream};
+use fictionet_net::{Net, TcpListener, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 
 const BUFFER: usize = 4096;
 
@@ -178,7 +182,7 @@ fn listener_status(host: &Host, listener: &TcpListener) -> TcpStatus {
 fn accept_reads_a_listener() {
     let mut host = Host::new();
     let ours = Endpoint::new(Address::V4([10, 0, 0, 1]), 7000);
-    let mut listener = host.net.listen(ours).unwrap();
+    let mut listener = host.net.listen(ours, 1, TCP, TcpOptions::new()).unwrap();
 
     check(
         &listener_status(&host, &listener),
@@ -273,7 +277,7 @@ fn accept_reads_options() {
 fn accept_reads_a_udp_socket() {
     let mut host = Host::new();
     let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
-    let socket = host.net.bind_udp(5000).unwrap();
+    let socket = host.net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
     let status = |host: &Host| host.net.udp(&socket).status().unwrap();
     let new = status(&host);
     assert!(new.is_open && new.can_send && !new.can_recv);
@@ -305,30 +309,27 @@ fn accept_reads_a_udp_socket() {
 #[test]
 fn accept_reads_the_source_its_packets_leave_from() {
     let mut wire = Wire::new(Medium::Ip);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(1)
-            .udp_datagrams(8)
-            .udp_queue_bytes(8192),
-    )
-    .build(&mut wire, Instant::from_millis(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(1)
+        .build(&mut wire, Instant::from_millis(0))
+        .unwrap();
     let (wide, narrow) = (Address::V4([10, 0, 0, 1]), Address::V4([10, 1, 0, 1]));
     let given = [(wide, 8), (narrow, 16)].map(|(a, n)| Cidr::new(a, n).unwrap());
     net.set_ip_addrs(&given).unwrap();
     let peer = Address::V4([10, 1, 0, 5]);
     assert_eq!(net.source_address(peer), Some(narrow));
-    let socket = net.bind_udp(4000).unwrap();
+    let socket = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
     net.udp_mut(&socket)
         .send_to(b"data", Endpoint::new(peer, 9))
         .unwrap();
     let _stream = net
-        .connect(Endpoint::new(peer, 80), LocalPort::Any)
+        .connect(
+            Endpoint::new(peer, 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
     net.poll(Instant::from_millis(1), &mut wire);
     let sources: Vec<&[u8]> = wire.tx.iter().map(|packet| &packet[12..16]).collect();
@@ -345,19 +346,11 @@ fn accept_reads_settings() {
             HardwareAddress::Ip
         };
         let mut wire = Wire::new(medium);
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(1)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(1)
-                .udp_datagrams(8)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut wire, Instant::from_millis(0))
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .tcp_capacity(1)
+            .udp_capacity(1)
+            .build(&mut wire, Instant::from_millis(0))
+            .unwrap();
         assert_eq!(net.hardware_addr(), hardware);
         assert_eq!(
             net.set_hardware_addr(mac(2)).is_ok(),

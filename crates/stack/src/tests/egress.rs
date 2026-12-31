@@ -12,8 +12,19 @@ use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_layer_tcp::{Memory as TcpRows, Tcp};
 use fictionet_layer_udp::{Memory as UdpRows, Udp};
-use fictionet_stack::sockets::{Capacities, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpMemory};
+use fictionet_stack::sockets::{
+    SocketSet, TcpBuffers, TcpEntry, TcpMemory, UdpBuffers, UdpEntry, UdpMemory,
+};
 use fictionet_stack::{HostStack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
+
+/// The least a socket can ask for: each row has at least that.
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(0)
+    .send_bytes(0)
+    .early_runs(0);
+const UDP: UdpBuffers = UdpBuffers::new()
+    .datagrams(1)
+    .bytes(fictionet_layer_udp::MIN_RECEIVE_BUFFER);
 
 /// Binds `udp`'s first row to `port` of every address.
 pub fn bind<M: UdpRows>(udp: &mut Udp<M>, port: u16) {
@@ -35,19 +46,13 @@ where
     UM: UdpMemory<Entries = Vec<UdpEntry>>,
 {
     tcp.set_device_mtu(mtu);
-    let (streams, datagrams) = (tcp.buffer_sizes(), udp.config());
-    let capacities = Capacities {
-        tcp_receive: streams.receive_bytes,
-        tcp_send: streams.send_bytes,
-        udp_entries: datagrams.entries,
-        udp_payload: datagrams.payload_bytes,
-    };
     let entries = vec![TcpEntry::EMPTY; tcp.memory().count()];
+    let places = vec![UdpEntry::EMPTY; udp.rows.count()];
     let tcp = (tcp, entries);
-    let udp = (udp, vec![UdpEntry::EMPTY; datagrams.sockets]);
-    let mut set = SocketSet::new(1, tcp, udp, capacities).unwrap();
-    while set.add_tcp().is_ok() {}
-    while set.add_udp().is_ok() {}
+    let udp = (udp, places);
+    let mut set = SocketSet::new(1, tcp, udp).unwrap();
+    while set.add_tcp(&TCP).is_ok() {}
+    while set.add_udp(&UDP).is_ok() {}
     bind(&mut set.udp.udp, port);
     set
 }

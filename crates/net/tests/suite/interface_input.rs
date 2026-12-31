@@ -2,14 +2,17 @@
 //! with nothing changed, never a panic.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{AddressRefused, BuildError, HardwareAddrRefused, RouteTableFull};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
-use fictionet_net::{Limits, Net};
 
-use super::memory::{links, net_at, net_limits};
+use super::memory::{links, net_at};
 use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = super::memory::udp_of(8, 4096);
 
 #[test]
 fn an_all_zero_or_multicast_ethernet_address_is_refused_at_new() {
@@ -18,7 +21,6 @@ fn an_all_zero_or_multicast_ethernet_address_is_refused_at_new() {
         let got = Net::builder(
             HardwareAddress::Ethernet(EthernetAddress(address)),
             super::secrets_of(1, 1),
-            Limits::new(),
         )
         .build(&mut d, Instant::ZERO);
         assert_eq!(got.err(), Some(BuildError::Device));
@@ -28,7 +30,7 @@ fn an_all_zero_or_multicast_ethernet_address_is_refused_at_new() {
 #[test]
 fn a_hardware_address_of_another_medium_is_refused() {
     let (mut a, _) = links();
-    let mut net = net_at(&mut a, 1, 1, net_limits(0, 0));
+    let mut net = net_at(&mut a, 1, 1);
     assert_eq!(
         net.set_hardware_addr(HardwareAddress::Ethernet(EthernetAddress([
             2, 0, 0, 0, 0, 1
@@ -43,7 +45,7 @@ fn a_hardware_address_of_another_medium_is_refused() {
 fn an_all_zero_or_multicast_ethernet_address_is_refused_later() {
     let (mut d, _) = FixedPipe::pair();
     let own = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(own, super::secrets_of(1, 1), Limits::new())
+    let mut net = Net::builder(own, super::secrets_of(1, 1))
         .build(&mut d, Instant::ZERO)
         .unwrap();
     for address in [[0; 6], [1, 0, 0, 0, 0, 2]] {
@@ -68,7 +70,7 @@ fn the_hardware_address_is_the_links() {
     let other = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 9]));
     // An IP device given an Ethernet address runs IP: no hardware address.
     let (mut a, _) = links();
-    let mut net = Net::builder(ethernet, super::secrets_of(1, 1), Limits::new())
+    let mut net = Net::builder(ethernet, super::secrets_of(1, 1))
         .build(&mut a, Instant::ZERO)
         .unwrap();
     assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
@@ -77,15 +79,15 @@ fn the_hardware_address_is_the_links() {
     // An Ethernet device given no hardware address is refused: on an
     // Ethernet, IP datagrams go in Ethernet frames (RFC 894).
     let (mut d, _) = FixedPipe::pair();
-    let built = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), Limits::new())
-        .build(&mut d, Instant::ZERO);
+    let built =
+        Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1)).build(&mut d, Instant::ZERO);
     assert_eq!(built.err(), Some(BuildError::Device));
 }
 
 #[test]
 fn an_address_a_host_may_not_hold_is_refused_and_the_old_ones_kept() {
     let (mut a, _) = links();
-    let mut net = net_at(&mut a, 1, 1, net_limits(0, 0));
+    let mut net = net_at(&mut a, 1, 1);
     let before = net.ip_addrs().to_vec();
     let got = net.set_ip_addrs(&[Cidr::new(Address::V4([127, 0, 0, 1]), 8).unwrap()]);
     assert_eq!(got, Err(AddressRefused));
@@ -95,7 +97,7 @@ fn an_address_a_host_may_not_hold_is_refused_and_the_old_ones_kept() {
 #[test]
 fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_ones_kept() {
     let (mut a, _) = links();
-    let mut net = net_at(&mut a, 1, 1, net_limits(0, IFACE_MAX_ADDR_COUNT));
+    let mut net = net_at(&mut a, 1, 1);
     let before = net.ip_addrs().to_vec();
     // IP and the link have places for half of the list in each family.
     let room = IFACE_MAX_ADDR_COUNT / 2;
@@ -122,7 +124,11 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
     // Each address of an accepted list is the host's.
     net.poll(Instant::ZERO, &mut a);
     for own in full {
-        assert!(net.bind_udp((own.address(), 5000)).is_ok(), "{own}");
+        assert!(
+            net.bind_udp((own.address(), 5000), UDP, UdpOptions::new())
+                .is_ok(),
+            "{own}"
+        );
     }
 
     let route = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
@@ -140,7 +146,7 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
 #[test]
 fn a_route_by_a_router_that_is_an_ipv4_group_is_refused_and_the_old_ones_kept() {
     let (mut a, _) = links();
-    let mut net = net_at(&mut a, 1, 1, net_limits(0, 1));
+    let mut net = net_at(&mut a, 1, 1);
     let good = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
     assert_eq!(net.set_routes(&[good]), Ok(()));
     for group in [[224, 0, 0, 0], [224, 0, 0, 5], [239, 255, 255, 255]] {
@@ -167,7 +173,7 @@ fn a_route_by_a_router_that_is_an_ipv4_group_is_refused_and_the_old_ones_kept() 
 #[test]
 fn an_invalid_gateway_keeps_the_existing_routes() {
     let (mut link, _) = links();
-    let mut net = net_at(&mut link, 1, 1, net_limits(0, 0));
+    let mut net = net_at(&mut link, 1, 1);
     let own = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1);
     net.set_ip_addrs(&[Cidr::new(own.into(), 64).unwrap()])
         .unwrap();

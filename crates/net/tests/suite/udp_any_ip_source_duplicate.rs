@@ -7,12 +7,14 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
 use super::no_neighbour_place_free::frames;
 use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 fn address(last: u8) -> Address {
     Address::v6(0xfd00 << 112 | u128::from(last))
@@ -28,12 +30,9 @@ fn hold(net: &mut OwnedNet, held: &[u8]) {
 
 fn host(last: u8, held: &[u8], device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let limits = Limits::new()
-        .udp_sockets(2)
-        .udp_datagrams(4)
-        .udp_queue_bytes(4096);
     let secrets = super::secrets_of(u64::from(last), last);
-    let mut net = Net::builder(hardware, secrets, limits)
+    let mut net = Net::builder(hardware, secrets)
+        .udp_capacity(2)
         .build(device, Instant::ZERO)
         .unwrap();
     hold(&mut net, held);
@@ -64,8 +63,8 @@ fn sends(wait: i64, behind: bool) -> (Vec<Vec<u8>>, usize, Option<UdpError>) {
     poll(&mut a, &mut b, 3000, 6000);
     hold(&mut a, &[1, 77]);
     poll(&mut a, &mut b, 6000, 6000 + wait);
-    let to = b.bind_udp(2000).unwrap();
-    let from = a.bind_udp(1000).unwrap();
+    let to = b.bind_udp(2000, UDP, UdpOptions::new()).unwrap();
+    let from = a.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     let peer = Endpoint::new(address(2), 2000);
     let silent = Endpoint::new(address(9), 2000);
     for (meta, data) in [

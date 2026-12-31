@@ -9,8 +9,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
 /// The host named at the end of every run.
@@ -69,20 +72,12 @@ impl Host {
     fn after(script: &[Did]) -> Self {
         let mut wire = Wire::new(Medium::Ethernet);
         let hardware = HardwareAddress::Ethernet(EthernetAddress(OURS));
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(7, 1),
-            Limits::new()
-                .neighbors(8)
-                .tcp_sockets(1)
-                .tcp_receive_bytes(4096)
-                .tcp_send_bytes(4096)
-                .udp_sockets(64)
-                .udp_datagrams(4)
-                .udp_queue_bytes(2048),
-        )
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(7, 1))
+            .neighbors(8)
+            .tcp_capacity(1)
+            .udp_capacity(64)
+            .build(&mut wire, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let mut host = Self {
@@ -167,7 +162,10 @@ impl Host {
     }
 
     fn send(&mut self, host: u8) {
-        let socket = self.net.bind_udp(LocalPort::Any).unwrap();
+        let socket = self
+            .net
+            .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
+            .unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, host]), 53);
         let _ = self.net.udp_mut(&socket).send_to(b"anyone", to);
         self.net.close(socket).unwrap();

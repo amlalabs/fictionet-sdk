@@ -14,10 +14,13 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::SendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream, UdpSocket};
 
-use super::memory::{net_sized, net_tcp_buffers};
+const TCP: TcpBuffers = super::memory::tcp_of(4096);
+const UDP: UdpBuffers = super::memory::udp_of(16, 4096);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -92,14 +95,14 @@ fn v4(last: u8) -> Address {
     Address::V4([10, 0, 0, last])
 }
 
-/// The network at 10.0.0.`last` and fe80::`last` on `device`, holding
-/// `limits`, its UDP ports drawn from `[last; 32]`.
-fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
+/// The network at 10.0.0.`last` and fe80::`last` on `device`,
+/// its UDP ports drawn from `[last; 32]`.
+fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last), limits)
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
         .build(device, Instant::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[
@@ -191,29 +194,18 @@ struct World {
     loss: u64,
 }
 
-/// The limits of the stress runs: `o.conns` connections and `o.udp` UDP
-/// sockets of queues of 16 datagrams and 4096 octets. A set's connections
-/// share one buffer size, so the sizes vary with the seed: A's receive
-/// buffers are 4096 + 700 * (seed % 4) octets and its send buffers 4096 +
-/// 1100 * (seed % 6); B's 4096 + 1000 * (seed % 5) and 4096 + 1500 * (seed
-/// % 3).
-fn stress_limits(o: &Opts) -> (Limits, Limits) {
+/// The TCP buffers of each end in the stress runs, which vary with the seed.
+fn stress_buffers(o: &Opts) -> (TcpBuffers, TcpBuffers) {
     let k = o.seed as usize;
-    let base = net_sized(o.conns, 4096, o.udp, 16, 4096);
+    let of = |receive, send| TCP.receive_bytes(4096 + receive).send_bytes(4096 + send);
     (
-        net_tcp_buffers(base, 4096 + 700 * (k % 4), 4096 + 1100 * (k % 6)),
-        net_tcp_buffers(base, 4096 + 1000 * (k % 5), 4096 + 1500 * (k % 3)),
+        of(700 * (k % 4), 1100 * (k % 6)),
+        of(1000 * (k % 5), 1500 * (k % 3)),
     )
 }
 
 impl World {
     fn new(o: &Opts) -> Self {
-        let (ca, cb) = stress_limits(o);
-        Self::with(o, ca, cb)
-    }
-
-    /// A world whose A takes the limits `ca` and B `cb`.
-    fn with(o: &Opts, ca: Limits, cb: Limits) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let n = Rc::new(RefCell::new(0));
@@ -239,8 +231,8 @@ impl World {
             sent: n,
             refused: 0,
         };
-        let a = net(&mut da, 1, ca);
-        let b = net(&mut db, 2, cb);
+        let a = net(&mut da, 1);
+        let b = net(&mut db, 2);
         World {
             a,
             b,
@@ -337,12 +329,15 @@ fn run_from(w: &mut World, o: &Opts) {
     }
     for round in 0..o.rounds {
         let mut conns = Vec::new();
+        let (of_a, of_b) = stress_buffers(&o);
         for i in 0..o.conns {
             let port = 1000 + i as u16;
-            let b = w.b.listen(port).unwrap();
+            let b = w.b.listen(port, 1, of_b, TcpOptions::new()).unwrap();
             let remote = if i % 2 == 0 { v4(2) } else { v6(2) };
             let local = 20000 + (round * 64 + i) as u16;
-            let a = w.a.connect(Endpoint::new(remote, port), local).unwrap();
+            let a =
+                w.a.connect(Endpoint::new(remote, port), local, of_a, TcpOptions::new())
+                    .unwrap();
             conns.push(Conn {
                 a,
                 b: End::Listening(b),
@@ -351,8 +346,12 @@ fn run_from(w: &mut World, o: &Opts) {
         }
         let mut udps: Vec<(UdpSocket, UdpSocket, u32, u32)> = Vec::new();
         for i in 0..o.udp {
-            let u1 = w.a.bind_udp(5000 + i as u16).unwrap();
-            let u2 = w.b.bind_udp(6000 + i as u16).unwrap();
+            let u1 =
+                w.a.bind_udp(5000 + i as u16, UDP, UdpOptions::new())
+                    .unwrap();
+            let u2 =
+                w.b.bind_udp(6000 + i as u16, UDP, UdpOptions::new())
+                    .unwrap();
             udps.push((u1, u2, 0u32, 0u32));
         }
         w.da.refuse = o.refuse;
@@ -594,9 +593,6 @@ fn run_from(w: &mut World, o: &Opts) {
     }
 }
 
-/// The least octets a UDP queue may hold.
-const MIN: usize = fictionet_layer_udp::MIN_RECEIVE_BUFFER;
-
 fn opts(seed: u64) -> Opts {
     Opts {
         medium: Medium::Ethernet,
@@ -711,11 +707,7 @@ fn udp_wait_behind_a_busy_udp_socket(medium: Medium, budget: usize) -> Option<us
     let o = Opts { medium, ..opts(1) };
     // UDP sockets of queues of 8 datagrams and 4096 octets: two at A, one
     // at B.
-    let mut w = World::with(
-        &o,
-        net_sized(0, 4096, 2, 8, 4096),
-        net_sized(0, 4096, 1, 8, 4096),
-    );
+    let mut w = World::new(&o);
     for _ in 0..3000 {
         w.poll_both(&o);
         match w.next() {
@@ -727,9 +719,9 @@ fn udp_wait_behind_a_busy_udp_socket(medium: Medium, budget: usize) -> Option<us
             break;
         }
     }
-    let busy = w.a.bind_udp(5000).unwrap();
-    let quiet = w.a.bind_udp(5001).unwrap();
-    let sink = w.b.bind_udp(6000).unwrap();
+    let busy = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+    let quiet = w.a.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
+    let sink = w.b.bind_udp(6000, UDP, UdpOptions::new()).unwrap();
     let to = (v4(2), 6000);
     // The peer's address resolved first.
     w.a.udp_mut(&busy).send_to(&[0; 8], to).unwrap();
@@ -776,11 +768,7 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
     let o = Opts { medium, ..opts(1) };
     // A TCP connection of 1 MiB buffers and a UDP socket of queues of 4
     // datagrams and 2048 octets at each end.
-    let mut w = World::with(
-        &o,
-        net_sized(1, 1 << 20, 1, 4, 2048),
-        net_sized(1, 1 << 20, 1, 4, 2048),
-    );
+    let mut w = World::new(&o);
     for _ in 0..3000 {
         w.poll_both(&o);
         match w.next() {
@@ -792,10 +780,12 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
             break;
         }
     }
-    let mut listener = w.b.listen(80).unwrap();
-    let a = w.a.connect(Endpoint::new(v4(2), 80), 20000).unwrap();
-    let ua = w.a.bind_udp(5000).unwrap();
-    let ub = w.b.bind_udp(6000).unwrap();
+    let mut listener = w.b.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+    let a =
+        w.a.connect(Endpoint::new(v4(2), 80), 20000, TCP, TcpOptions::new())
+            .unwrap();
+    let ua = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+    let ub = w.b.bind_udp(6000, UDP, UdpOptions::new()).unwrap();
     for _ in 0..50 {
         w.now += 1;
         w.poll_both(&o);
@@ -854,9 +844,7 @@ fn a_udp_datagram_is_not_held_behind_a_bulk_tcp_transfer() {
 fn a_connect_to_a_neighbour_that_never_answers_times_out() {
     for remote in [Address::V4([10, 0, 0, 9]), v6(9)] {
         let o = Opts { ..opts(1) };
-        // A TCP connection of 4096-octet buffers.
-        let limits = net_sized(1, 4096, 0, 1, MIN);
-        let mut w = World::with(&o, limits, limits);
+        let mut w = World::new(&o);
         for _ in 0..3000 {
             w.poll_both(&o);
             match w.next() {
@@ -868,7 +856,9 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
                 break;
             }
         }
-        let h = w.a.connect(Endpoint::new(remote, 80), 20000).unwrap();
+        let h =
+            w.a.connect(Endpoint::new(remote, 80), 20000, TCP, TcpOptions::new())
+                .unwrap();
         let start = w.now;
         let mut wakes = Vec::new();
         while w.now - start < 600_000 {
@@ -896,11 +886,8 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
 
 #[test]
 fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
-    // A UDP socket of queues of 2 datagrams and the least octets a UDP
-    // queue may hold.
-    let limits = net_sized(0, 128, 1, 2, MIN);
-    let mut w = World::with(&opts(1), limits, limits);
-    let socket = w.a.bind_udp(5000).unwrap();
+    let mut w = World::new(&opts(1));
+    let socket = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
     w.a.udp_mut(&socket)
         .send_to(b"broadcast", Endpoint::new(v4(255), 6000))
         .unwrap();
@@ -920,9 +907,7 @@ fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
 fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
     for (dead, live) in [(Address::V4([10, 0, 0, 9]), v4(2)), (v6(9), v6(2))] {
         let o = Opts { ..opts(1) };
-        // A UDP socket of queues of 4 datagrams and 2048 octets.
-        let limits = net_sized(0, 4096, 1, 4, 2048);
-        let mut w = World::with(&o, limits, limits);
+        let mut w = World::new(&o);
         for _ in 0..3000 {
             w.poll_both(&o);
             match w.next() {
@@ -934,8 +919,8 @@ fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
                 break;
             }
         }
-        let ua = w.a.bind_udp(5000).unwrap();
-        let ub = w.b.bind_udp(6000).unwrap();
+        let ua = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let ub = w.b.bind_udp(6000, UDP, UdpOptions::new()).unwrap();
         let mut s = w.a.udp_mut(&ua);
         s.send_to(&[1; 16], Endpoint::new(dead, 6000)).unwrap();
         s.send_to(&[2; 16], Endpoint::new(live, 6000)).unwrap();

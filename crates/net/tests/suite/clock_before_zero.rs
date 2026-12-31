@@ -4,11 +4,14 @@
 use std::net::Ipv4Addr;
 
 use fictionet_core::Cidr;
+use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(1024);
 
 /// Keeps the last packet that was sent.
 struct Sent(Vec<u8>);
@@ -39,20 +42,18 @@ impl Device for Sent {
 /// The sequence number of the SYN that a new host sends at `micros`.
 fn number_at(micros: i64) -> u32 {
     let mut device = Sent(Vec::new());
-    let mut net: OwnedNet = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(1024)
-            .tcp_send_bytes(1024),
-    )
-    .build(&mut device, Instant::from_micros(-10_000_000))
-    .expect("a network");
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .build(&mut device, Instant::from_micros(-10_000_000))
+        .expect("a network");
     let own = Cidr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 24).expect("a prefix");
     net.set_ip_addrs(&[own]).expect("an address");
     let _dial = net
-        .connect((Ipv4Addr::new(10, 0, 0, 2), 80), LocalPort::Number(4000))
+        .connect(
+            (Ipv4Addr::new(10, 0, 0, 2), 80),
+            LocalPort::Number(4000),
+            TCP,
+            TcpOptions::new(),
+        )
         .expect("a connection");
     net.poll(Instant::from_micros(micros), &mut device);
     let syn = &device.0;

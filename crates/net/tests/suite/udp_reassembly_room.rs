@@ -6,9 +6,10 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::Net;
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 
-use super::memory::net_sized;
+const UDP: UdpBuffers = super::memory::udp_of(4, 8192);
 
 /// Gives the one packet it holds to the network; what the network sends is
 /// not kept.
@@ -122,13 +123,9 @@ fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
         waiting: None,
         frame: Vec::new(),
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        net_sized(1, 4096, 1, 4, 8192),
-    )
-    .build(&mut wire, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
     let cidr = if six {
         Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
@@ -139,7 +136,7 @@ fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
         Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()
     };
     net.set_ip_addrs(&[cidr]).unwrap();
-    let socket = net.bind_udp(PORT).unwrap();
+    let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     let make = |id, last| {
         if six {
             half6(id, last)

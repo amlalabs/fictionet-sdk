@@ -6,11 +6,14 @@ use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpSendError;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};
 
-use super::memory::net_sized;
-use super::support::{dhcp_fixture, fixed_pipe::FixedPipe};
+use super::support::dhcp_fixture;
+use super::support::fixed_pipe::FixedPipe;
+
+const UDP: UdpBuffers = super::memory::udp_of(3, 4096);
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
 const SERVER_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 1]);
@@ -30,7 +33,6 @@ fn network(
     let mut net = Net::builder(
         HardwareAddress::Ethernet(address),
         super::secrets_of(u64::from(address.0[5]), udp),
-        net_sized(0, 4096, 1, 3, 4096),
     )
     .acquiring()
     .build(device, Instant::ZERO)
@@ -77,8 +79,8 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     let (mut client_device, mut server_device) = FixedPipe::pair();
     let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
     let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
-    let client_handle = client_net.bind_udp(68).unwrap();
-    let server_handle = server_net.bind_udp(67).unwrap();
+    let client_handle = client_net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
+    let server_handle = server_net.bind_udp(67, UDP, UdpOptions::new()).unwrap();
     let client_handle = client_net.start_bootstrap(client_handle).unwrap();
 
     let pools = [Pool {
@@ -184,8 +186,8 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     let (mut client_device, mut server_device) = FixedPipe::pair();
     let mut client_net = network(&mut client_device, CLIENT_MAC, 1, Some(CLIENT_IP));
     let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
-    let client_handle = client_net.bind_udp(49152).unwrap();
-    let server_handle = server_net.bind_udp(53).unwrap();
+    let client_handle = client_net.bind_udp(49152, UDP, UdpOptions::new()).unwrap();
+    let server_handle = server_net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     client_net.learn_neighbor(SERVER_IP, SERVER_MAC);
     server_net.learn_neighbor(CLIENT_IP, CLIENT_MAC);
 
@@ -290,8 +292,8 @@ impl Bootstrapping {
         let (mut client_device, mut server_device) = FixedPipe::pair();
         let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
         let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
-        let client = client_net.bind_udp(68).unwrap();
-        let server = server_net.bind_udp(67).unwrap();
+        let client = client_net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
+        let server = server_net.bind_udp(67, UDP, UdpOptions::new()).unwrap();
         let client = client_net.start_bootstrap(client).unwrap();
         Self {
             client_device,
@@ -518,8 +520,8 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
         ms += 100;
     }
 
-    let client = client_net.bind_udp(68).unwrap();
-    let server = server_net.bind_udp(67).unwrap();
+    let client = client_net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
+    let server = server_net.bind_udp(67, UDP, UdpOptions::new()).unwrap();
 
     assert_eq!(
         client_net

@@ -32,10 +32,6 @@ impl<const BYTES: usize, const RUNS: usize> Memory for Fixed<BYTES, RUNS> {
 pub fn fixed<const BYTES: usize, const RUNS: usize>(seed: u8) -> Tcp<Fixed<BYTES, RUNS>> {
     let config = Config {
         connections: 1,
-        receive_bytes: BYTES,
-        send_bytes: BYTES,
-        runs: RUNS,
-        early_runs: RUNS,
         resets: RESETS,
     };
     let arenas = Arenas {
@@ -47,7 +43,7 @@ pub fn fixed<const BYTES: usize, const RUNS: usize>(seed: u8) -> Tcp<Fixed<BYTES
         )],
         owed: [NO_RESET; RESETS],
     };
-    Tcp::new(&config, arenas, [seed; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config, arenas, [seed; 32]).expect("the arenas fit")
 }
 
 /// A segment on the wire, behind its IP header.

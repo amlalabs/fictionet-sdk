@@ -8,10 +8,13 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::Ipv6Address;
 use fictionet_net::error::BindError;
 use fictionet_net::memory::{IpMemory, LinkMemory};
+use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
-    Host, ICMP6, OWN, PEER, R1, TCP, UDP, V6, both, default_route, echo, frame, mac, near, octets,
+    Host, ICMP6, OWN, PEER, R1, TCP, TCP_SIZES, UDP, UDP_SIZES, V6, both, default_route, echo,
+    frame, mac, near, octets,
 };
 
 /// What became of the second address.
@@ -77,8 +80,16 @@ fn sends_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
 ) -> [Option<u8>; 2] {
     h.sent.clear();
     let from = |port: u16| Endpoint::new(on(1, OWN), port);
-    let _connection = h.net.connect(Endpoint::new(to, 80), from(50000));
-    let socket = h.net.bind_udp(from(4000)).unwrap();
+    let _connection = h.net.connect(
+        Endpoint::new(to, 80),
+        from(50000),
+        TCP_SIZES,
+        TcpOptions::new(),
+    );
+    let socket = h
+        .net
+        .bind_udp(from(4000), UDP_SIZES, UdpOptions::new())
+        .unwrap();
     let _queued = h
         .net
         .udp_mut(&socket)
@@ -143,7 +154,9 @@ fn not_an_address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         "{second:?}: the source for its network"
     );
     assert_eq!(
-        h.net.bind_udp((untested, 4001)).err(),
+        h.net
+            .bind_udp((untested, 4001), UDP_SIZES, UdpOptions::new())
+            .err(),
         Some(BindError::NotLocal)
     );
     let _sent = sends_to(&mut h, on(2, PEER));

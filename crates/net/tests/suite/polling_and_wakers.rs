@@ -12,21 +12,22 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::memory::{net_sized, octets_for};
+use super::memory::octets_for;
+
+const TCP: TcpBuffers = super::memory::tcp_of(128);
+/// Queues of 4 datagrams and the least octets a UDP queue may hold.
+const UDP: UdpBuffers = super::memory::udp_of(4, MIN);
 
 /// The least octets a UDP queue may hold.
 const MIN: usize = fictionet_layer_udp::MIN_RECEIVE_BUFFER;
-
-/// One TCP connection of 128-octet buffers and one UDP socket of queues of
-/// 2 datagrams and the least octets a UDP queue may hold.
-const LIMITS: Limits = net_sized(1, 128, 1, 2, MIN);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -90,9 +91,9 @@ fn pair_pipes(medium: Medium) -> (Pipe, Pipe) {
 }
 
 /// A network on `device` with `hardware`, seeded `seed`, its UDP ports
-/// drawn from `[seed; 32]`, holding [`LIMITS`].
+/// drawn from `[seed; 32]`.
 fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
-    Net::builder(hardware, super::secrets_of(u64::from(seed), seed), LIMITS)
+    Net::builder(hardware, super::secrets_of(u64::from(seed), seed))
         .build(device, Instant::ZERO)
         .unwrap()
 }
@@ -128,30 +129,29 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
     let mac_a = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     let mac_b = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
 
-    // Networks on fixed arenas of two UDP sockets, each of queues of 4
-    // datagrams and the least octets a UDP queue may hold.
-    let (la, lb) = (net_sized(0, 128, 2, 4, MIN), net_sized(0, 128, 2, 4, MIN));
-    let mut ma = octets_for(&la);
-    let mut mb = octets_for(&lb);
-    let mut a = Net::builder(
+    // Networks on fixed arenas of two UDP sockets.
+    let limits = Limits::new().udp(&[(2, UDP)]);
+    let mut ma = octets_for(&limits);
+    let mut mb = octets_for(&limits);
+    let mut a = Net::builder_in(
         HardwareAddress::Ethernet(mac_a),
         super::secrets_of(1, 1),
-        la,
+        limits,
     )
     .build_in(&mut ma, &mut da, Instant::ZERO)
     .unwrap();
-    let mut b = Net::builder(
+    let mut b = Net::builder_in(
         HardwareAddress::Ethernet(mac_b),
         super::secrets_of(2, 2),
-        lb,
+        limits,
     )
     .build_in(&mut mb, &mut db, Instant::ZERO)
     .unwrap();
     address(&mut a, 1);
     address(&mut b, 2);
 
-    let ha = a.bind_udp(5000).unwrap();
-    let hb = b.bind_udp(5001).unwrap();
+    let ha = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+    let hb = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
 
     // Queue 2 UDP packets on A. First egress triggers ARP request only.
     a.udp_mut(&ha)
@@ -215,8 +215,8 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
     address(&mut a, 1);
     address(&mut b, 2);
 
-    let ha = a.bind_udp(7000).unwrap();
-    let hb = b.bind_udp(7001).unwrap();
+    let ha = a.bind_udp(7000, UDP, UdpOptions::new()).unwrap();
+    let hb = b.bind_udp(7001, UDP, UdpOptions::new()).unwrap();
 
     a.udp_mut(&ha)
         .send_to(b"new-mac", (Address::V4([10, 0, 0, 2]), 7001))
@@ -247,7 +247,7 @@ fn udp_socket_receives_icmp_port_unreachable() {
     address(&mut a, 1);
     address(&mut b, 2);
 
-    let ha = a.bind_udp(5555).unwrap();
+    let ha = a.bind_udp(5555, UDP, UdpOptions::new()).unwrap();
 
     // Send to an unbound UDP port on B -> B replies with ICMP Port Unreachable.
     a.udp_mut(&ha)
@@ -280,7 +280,7 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
     address(&mut b, 2);
 
     // 1. A UDP ICMP error.
-    let hua = a.bind_udp(5556).unwrap();
+    let hua = a.bind_udp(5556, UDP, UdpOptions::new()).unwrap();
     a.udp_mut(&hua)
         .send_to(b"err", (Address::V4([10, 0, 0, 2]), 9998))
         .unwrap();
@@ -294,9 +294,10 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
 
     // 2. The TCP user timeout expires silently on poll_egress.
     let hc = a
-        .connect_with(
+        .connect(
             Endpoint::from((Address::V4([10, 0, 0, 2]), 8080)),
             42000,
+            TCP,
             TcpOptions::new().timeout(Some(Duration::from_secs(2))),
         )
         .unwrap();
@@ -338,11 +339,11 @@ impl Connected {
         address(&mut client, 1);
         address(&mut server, 2);
         let _listener = server
-            .listen_with(80, TcpOptions::new().timestamps(true))
+            .listen(80, 1, TCP, TcpOptions::new().timestamps(true))
             .unwrap();
         let end = Endpoint::from((Address::V4([10, 0, 0, 2]), 80));
         let stream = client
-            .connect_with(end, 42000, TcpOptions::new().timestamps(true))
+            .connect(end, 42000, TCP, TcpOptions::new().timestamps(true))
             .unwrap();
         let mut w = Self {
             client,
@@ -375,7 +376,7 @@ impl Connected {
     /// Leaves the client owing an ICMP error its device does not take, then
     /// makes `poll` after [`GAP`]: it sends nothing.
     fn poll_late(&mut self, poll: Poll) {
-        let socket = self.server.bind_udp(5000).unwrap();
+        let socket = self.server.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
         self.server
             .udp_mut(&socket)
             .send_to(b"knock", (Address::V4([10, 0, 0, 1]), 9999))

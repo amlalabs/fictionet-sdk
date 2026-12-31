@@ -8,12 +8,12 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, secrets};
+use super::tcp_read_after_end::{BUFFER, LIMITS, Port, TCP, World, secrets};
 
 /// Writes `data` at the start of the send room and commits it.
 fn queue<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
@@ -63,12 +63,12 @@ macro_rules! on_each_memory {
         #[test]
         fn $rule() {
             let mut port = Port::default();
-            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build(&mut port, Instant::ZERO).unwrap();
+            let net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut port, Instant::ZERO).unwrap();
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
             let mut memory = super::memory::octets_for(&LIMITS);
-            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO).unwrap();
+            let net = Net::builder_in(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO).unwrap();
             rules::$rule(World::new(net, port));
         }
     )*};
@@ -94,8 +94,14 @@ mod rules {
     fn crossed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         w: &mut World<TM, UM, LM, IM>,
     ) -> (TcpStream, TcpStream) {
-        let ours = w.net.connect(Endpoint::new(THERE, 702), 701).unwrap();
-        let theirs = w.peer.connect(Endpoint::new(HERE, 701), 702).unwrap();
+        let ours = w
+            .net
+            .connect(Endpoint::new(THERE, 702), 701, TCP, TcpOptions::new())
+            .unwrap();
+        let theirs = w
+            .peer
+            .connect(Endpoint::new(HERE, 701), 702, TCP, TcpOptions::new())
+            .unwrap();
         w.now += 1;
         let now = Instant::from_millis(w.now);
         w.net.poll(now, &mut w.port);
@@ -118,10 +124,15 @@ mod rules {
     >(
         mut w: World<TM, UM, LM, IM>,
     ) {
-        let mut listener = w.peer.listen(80).unwrap();
+        let mut listener = w.peer.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let ours = w
             .net
-            .connect(Endpoint::new(THERE, 80), LocalPort::Any)
+            .connect(
+                Endpoint::new(THERE, 80),
+                LocalPort::Any,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         assert_eq!(state(&w.net, &ours), State::SynSent);
         assert_eq!(queue(&mut w.net, &ours, b"one "), Ok(()));
@@ -171,10 +182,15 @@ mod rules {
     >(
         mut w: World<TM, UM, LM, IM>,
     ) {
-        let mut listener = w.peer.listen(80).unwrap();
+        let mut listener = w.peer.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let ours = w
             .net
-            .connect(Endpoint::new(THERE, 80), LocalPort::Any)
+            .connect(
+                Endpoint::new(THERE, 80),
+                LocalPort::Any,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         let mut sent = Vec::new();
         loop {
@@ -214,7 +230,12 @@ mod rules {
     ) {
         let ours = w
             .net
-            .connect(Endpoint::new(THERE, 81), LocalPort::Any)
+            .connect(
+                Endpoint::new(THERE, 81),
+                LocalPort::Any,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         assert_eq!(queue(&mut w.net, &ours, b"lost"), Ok(()));
         assert!(w.net.tcp_mut(&ours).reserve().is_ok());

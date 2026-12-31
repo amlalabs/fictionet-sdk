@@ -36,12 +36,15 @@ use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::error::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{UdpOptions, UdpStatus};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions, UdpStatus};
 use fictionet_net::socket::{LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
 
-use super::memory::net_sized;
+use super::memory::{tcp_of, udp_of};
+
+const TCP: TcpBuffers = tcp_of(64);
 
 const LOCAL_PORT: u16 = 53;
 const REMOTE_PORT: u16 = 49500;
@@ -89,28 +92,23 @@ impl Device for Wire {
     }
 }
 
-/// A network whose UDP queues hold `packets` datagrams, smoltcp's
-/// `buffer(packets)`, and `MIN_RECEIVE_BUFFER` octets, with room for two UDP
-/// sockets and one TCP connection of 64-octet buffers.
-const fn limits(packets: usize) -> Limits {
-    let packets = if packets == 0 { 1 } else { packets };
-    net_sized(1, 64, 2, packets, MIN_RECEIVE_BUFFER)
-}
-
 struct Host {
     net: OwnedNet,
+    /// The buffers of its UDP sockets.
+    udp: UdpBuffers,
     wire: Wire,
     inbound: Shared,
     outbound: Shared,
 }
 
 impl Host {
-    /// A host at `addresses` whose queues hold `packets` datagrams.
+    /// A host at `addresses` whose UDP queues hold `packets` datagrams,
+    /// smoltcp's `buffer(packets)`, one at least, and `MIN_RECEIVE_BUFFER` octets.
     fn new(addresses: &[Ipv4Address], packets: usize) -> Self {
-        Self::with(addresses, limits(packets))
+        Self::with(addresses, udp_of(packets.max(1), MIN_RECEIVE_BUFFER))
     }
 
-    fn with(addresses: &[Ipv4Address], limits: Limits) -> Self {
+    fn with(addresses: &[Ipv4Address], udp: UdpBuffers) -> Self {
         let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut wire = Wire {
@@ -118,7 +116,7 @@ impl Host {
             rx: inbound.clone(),
             tx: outbound.clone(),
         };
-        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .build(&mut wire, Instant::from_millis(0))
             .unwrap();
         let own: Vec<Cidr> = addresses
@@ -128,6 +126,7 @@ impl Host {
         net.set_ip_addrs(&own).unwrap();
         Self {
             net,
+            udp,
             wire,
             inbound,
             outbound,
@@ -147,7 +146,7 @@ impl Host {
 
     /// smoltcp's `add` and `bind`: a UDP socket bound to `local`.
     fn bind(&mut self, local: impl Into<LocalEndpoint>) -> Result<UdpSocket, BindError> {
-        self.net.bind_udp(local)
+        self.net.bind_udp(local, self.udp, UdpOptions::new())
     }
 
     fn send_slice(
@@ -257,7 +256,7 @@ fn test_set_hop_limit_zero() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     assert_eq!(
         host.net
-            .bind_udp_with(LOCAL_PORT, UdpOptions::new().hop_limit(Some(0)))
+            .bind_udp(LOCAL_PORT, host.udp, UdpOptions::new().hop_limit(Some(0)))
             .err(),
         Some(BindError::InvalidOption)
     );
@@ -501,7 +500,10 @@ fn test_poll_at_is_the_next_deadline() {
     use fictionet_net::time::Duration;
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     assert_eq!(host.net.poll_at(Instant::from_millis(0)), None);
-    let _h = host.net.connect(REMOTE_END, 1234).unwrap();
+    let _h = host
+        .net
+        .connect(REMOTE_END, 1234, TCP, TcpOptions::new())
+        .unwrap();
     let t = Instant::from_millis(5);
     assert_eq!(host.net.poll_at(t), Some(t));
     assert_eq!(host.net.poll_delay(t), Some(Duration::ZERO));
@@ -676,7 +678,7 @@ fn test_send_from_foreign_address_is_refused() {
 #[test]
 fn test_send_larger_than_mtu_is_refused() {
     // Queues of two datagrams and 4096 octets.
-    let mut host = Host::with(&[LOCAL_ADDR], net_sized(0, 64, 1, 2, 4096));
+    let mut host = Host::with(&[LOCAL_ADDR], udp_of(2, 4096));
     let h = host.bind(LOCAL_PORT).unwrap();
     host.poll();
     let most = 1500 - 20 - 8;

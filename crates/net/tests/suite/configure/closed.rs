@@ -9,11 +9,13 @@ use fictionet_net::address::Ipv6Address;
 use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::udp::{SendRefusal, UdpError, UdpOptions};
 use fictionet_net::{UdpMetadata, UdpSocket};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::{Family, Host, R1, R2, UDP, V4, V6, both, cidr, default_route, far, near, route};
+use super::{
+    Family, Host, R1, R2, UDP, UDP_SIZES, V4, V6, both, cidr, default_route, far, near, route,
+};
 
 const A: u8 = 1;
 const B: u8 = 3;
@@ -90,8 +92,11 @@ fn rows_are_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     h: &mut Host<TM, UM, LM, IM>,
     case: &str,
 ) {
-    let one = h.net.bind_udp(LocalPort::Any).unwrap();
-    let two = h.net.bind_udp(LocalPort::Any);
+    let one = h
+        .net
+        .bind_udp(LocalPort::Any, UDP_SIZES, UdpOptions::new())
+        .unwrap();
+    let two = h.net.bind_udp(LocalPort::Any, UDP_SIZES, UdpOptions::new());
     assert!(two.is_ok(), "{case}: {two:?}");
     h.net.close(one).unwrap();
     h.net.close(two.unwrap()).unwrap();
@@ -113,8 +118,14 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     let to = source.to(family, Endpoint::new(far(family), 5000));
     let open = |h: &mut Host<TM, UM, LM, IM>| -> Result<UdpSocket, BindError> {
         match source {
-            Source::Bound => h.net.bind_udp(Endpoint::new(near(family, A), PORT)),
-            Source::Chosen | Source::Unspecified => h.net.bind_udp(PORT),
+            Source::Bound => h.net.bind_udp(
+                Endpoint::new(near(family, A), PORT),
+                UDP_SIZES,
+                UdpOptions::new(),
+            ),
+            Source::Chosen | Source::Unspecified => {
+                h.net.bind_udp(PORT, UDP_SIZES, UdpOptions::new())
+            }
         }
     };
     let u = open(&mut h).unwrap();
@@ -152,7 +163,11 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         Case::RouterRemoved => h.routes(&[]),
         Case::StaticRouteAdded => h.routes(&[default_route(family, R1), route(family, R2)]),
     }
-    let next = closed.then(|| h.net.bind_udp(PORT).expect("the port is free at close"));
+    let next = closed.then(|| {
+        h.net
+            .bind_udp(PORT, UDP_SIZES, UdpOptions::new())
+            .expect("the port is free at close")
+    });
     h.run(200);
     assert_eq!(left(&h), [], "{name}: held");
     h.answer = true;
@@ -206,7 +221,7 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMe
     h.addresses(&[cidr(V6, A)]);
     h.routes(&[default_route(V6, R1)]);
     h.run(2);
-    let u = h.net.bind_udp(PORT).unwrap();
+    let u = h.net.bind_udp(PORT, UDP_SIZES, UdpOptions::new()).unwrap();
     let to = Endpoint::new(far(V6), 5000);
     let early = h.net.udp_mut(&u).send_to(&[1], to);
     assert_eq!(early, Err(UdpSendError::Unaddressable));
@@ -227,7 +242,7 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMe
     let tested = tests.iter().map(|&l| near(V6, l)).collect::<Vec<_>>();
     assert_eq!(h.tested(), tested);
     assert_eq!(left(&h), [], "the refused datagram never goes");
-    let u = h.net.bind_udp(PORT).unwrap();
+    let u = h.net.bind_udp(PORT, UDP_SIZES, UdpOptions::new()).unwrap();
     h.net.udp_mut(&u).send_to(&[2], to).unwrap();
     h.net.close(u).unwrap();
     h.run(3000);
@@ -249,7 +264,7 @@ fn closed_with_no_address_left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM:
     h.addresses(&[cidr(family, A)]);
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
-    let u = h.net.bind_udp(PORT).unwrap();
+    let u = h.net.bind_udp(PORT, UDP_SIZES, UdpOptions::new()).unwrap();
     let to = source.to(family, Endpoint::new(far(family), 5000));
     h.net.udp_mut(&u).send_to(&[1], to).unwrap();
     h.addresses(&[]);
@@ -275,6 +290,31 @@ fn a_closed_sockets_datagram_does_not_wait_for_the_hosts_next_address() {
     }
 }
 
+/// A socket closes with a datagram queued, and the host gives up the address
+/// it goes from. Its row is free at once: the next open waits for no poll.
+fn closed_and_its_address_given_up<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
+    family: Family,
+) {
+    h.addresses(&[cidr(family, A), cidr(family, B)]);
+    h.routes(&[default_route(family, R1)]);
+    h.run(3000);
+    let local = Endpoint::new(near(family, A), PORT);
+    let u = h.net.bind_udp(local, UDP_SIZES, UdpOptions::new()).unwrap();
+    let to = Endpoint::new(far(family), 5000);
+    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
+    h.net.close(u).unwrap();
+    h.addresses(&[cidr(family, B)]);
+    rows_are_free(&mut h, &format!("{family:?}"));
+}
+
+#[test]
+fn a_closed_socket_whose_datagram_can_not_go_keeps_no_row_from_the_next() {
+    for family in [V4, V6] {
+        both!(closed_and_its_address_given_up(family));
+    }
+}
+
 /// A socket on a held address closes while a second address is tested, and
 /// the neighbor answers only after the test.
 fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
@@ -284,7 +324,14 @@ fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMe
     h.routes(&[default_route(V6, R1)]);
     h.run(3000);
     h.answer = false;
-    let u = h.net.bind_udp(Endpoint::new(near(V6, A), PORT)).unwrap();
+    let u = h
+        .net
+        .bind_udp(
+            Endpoint::new(near(V6, A), PORT),
+            UDP_SIZES,
+            UdpOptions::new(),
+        )
+        .unwrap();
     let to = Endpoint::new(far(V6), 5000);
     h.addresses(&[cidr(V6, B), cidr(V6, A)]);
     h.net.udp_mut(&u).send_to(&[1], to).unwrap();

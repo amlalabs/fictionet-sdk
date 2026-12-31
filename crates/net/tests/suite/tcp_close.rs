@@ -6,17 +6,18 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use super::allocator::{FullNet, build_full};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, TcpStream};
 
-use super::memory::net_tcp_only;
+const TCP: TcpBuffers = super::memory::tcp_of(65535);
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -56,18 +57,15 @@ impl Device for Pipe {
     }
 }
 
-fn net(device: &mut Pipe, last: u8, connections: usize) -> OwnedNet {
+fn net(device: &mut Pipe, last: u8, connections: usize) -> FullNet {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(u64::from(last), last),
-        net_tcp_only(connections, 65535),
-    )
-    .build(device, Instant::from_millis(0))
-    .unwrap();
+    let mut net = build_full(
+        Net::builder(hardware, super::secrets_of(u64::from(last), last)).tcp_capacity(connections),
+        device,
+    );
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -79,8 +77,8 @@ fn server_end() -> Endpoint {
 }
 
 struct World {
-    a: OwnedNet,
-    b: OwnedNet,
+    a: FullNet,
+    b: FullNet,
     da: Pipe,
     db: Pipe,
     client: Option<TcpStream>,
@@ -110,10 +108,10 @@ impl World {
         let mut a = net(&mut da, 1, 2);
         let mut b = net(&mut db, 2, 1);
         let mut listener = b
-            .listen_with(80, TcpOptions::new().ack_delay(None))
+            .listen(80, 1, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
         let client = a
-            .connect_with(server_end(), 10000, TcpOptions::new().ack_delay(None))
+            .connect(server_end(), 10000, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
         let now = Instant::from_millis(0);
         let mut server = None;
@@ -142,7 +140,7 @@ impl World {
     }
 }
 
-fn settle(a: &mut OwnedNet, da: &mut Pipe, b: &mut OwnedNet, db: &mut Pipe, now: Instant) {
+fn settle(a: &mut FullNet, da: &mut Pipe, b: &mut FullNet, db: &mut Pipe, now: Instant) {
     for _ in 0..100 {
         a.poll(now, da);
         b.poll(now, db);
@@ -235,15 +233,19 @@ fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
     // the free one is the only one a connection can take.
     w.now = 130_000;
     w.settle();
-    let spare = w.a.connect(server_end(), LocalPort::Any).unwrap();
+    let spare =
+        w.a.connect(server_end(), LocalPort::Any, TCP, TcpOptions::new())
+            .unwrap();
     assert_eq!(
-        w.a.connect(server_end(), LocalPort::Any).err(),
+        w.a.connect(server_end(), LocalPort::Any, TCP, TcpOptions::new())
+            .err(),
         Some(ConnectError::Full),
         "the client's row is still held"
     );
     w.now += 1;
     w.settle();
-    let again = w.a.connect(server_end(), LocalPort::Any);
+    let again =
+        w.a.connect(server_end(), LocalPort::Any, TCP, TcpOptions::new());
     assert!(again.is_ok(), "the client's row is free: {:?}", again.err());
     w.a.close(spare).unwrap();
     w.a.close(again.unwrap()).unwrap();

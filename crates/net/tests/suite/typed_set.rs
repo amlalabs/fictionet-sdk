@@ -9,11 +9,15 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::LocalPort;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, TcpListener, TcpStream};
 
-use super::memory::{Link, links, net_limits, octets_for};
+use super::memory::{Link, links, octets_for};
+
+const TCP: TcpBuffers = super::memory::tcp_of(4096);
+const UDP: UdpBuffers = super::memory::udp_of(8, 4096);
 
 /// A network at 10.0.0.`host` on `device` holding `limits`, on `memory`,
 /// its UDP ports drawn from `[host; 32]`.
@@ -21,9 +25,9 @@ fn net_in<'a>(
     memory: &'a mut [MaybeUninit<u8>],
     device: &mut Link,
     host: u8,
-    limits: Limits,
+    limits: Limits<'_>,
 ) -> BorrowedNet<'a> {
-    let mut net = Net::builder(
+    let mut net = Net::builder_in(
         HardwareAddress::Ip,
         super::secrets_of(u64::from(host), host),
         limits,
@@ -74,13 +78,15 @@ fn accepted(
 #[test]
 fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     let (mut a, mut b) = links();
-    let (la, lb) = (net_limits(1, 0), net_limits(1, 0));
-    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
-    let mut na = net_in(&mut ma, &mut a, 1, la);
-    let mut nb = net_in(&mut mb, &mut b, 2, lb);
-    let mut listener = nb.listen(80).unwrap();
+    let limits = Limits::new().tcp(&[(1, TCP)]);
+    let (mut ma, mut mb) = (octets_for(&limits), octets_for(&limits));
+    let mut na = net_in(&mut ma, &mut a, 1, limits);
+    let mut nb = net_in(&mut mb, &mut b, 2, limits);
+    let mut listener = nb.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let client = na.connect(remote, LocalPort::Any).unwrap();
+    let client = na
+        .connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
     assert!(
         !na.tcp_mut(&client).reserve().unwrap().is_empty(),
         "SYN-SENT queues data (RFC 9293 section 3.10.2)"
@@ -124,12 +130,12 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
 #[test]
 fn a_placed_datagram_goes_only_once_written() {
     let (mut a, mut b) = links();
-    let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
-    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
-    let mut na = net_in(&mut ma, &mut a, 1, la);
-    let mut nb = net_in(&mut mb, &mut b, 2, lb);
-    let ua = na.bind_udp(1000).unwrap();
-    let ub = nb.bind_udp(2000).unwrap();
+    let limits = Limits::new().udp(&[(1, UDP)]);
+    let (mut ma, mut mb) = (octets_for(&limits), octets_for(&limits));
+    let mut na = net_in(&mut ma, &mut a, 1, limits);
+    let mut nb = net_in(&mut mb, &mut b, 2, limits);
+    let ua = na.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
+    let ub = nb.bind_udp(2000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     let mut u = na.udp_mut(&ua);
     let place = u.reserve(4, to).unwrap();
@@ -165,12 +171,12 @@ fn a_placed_datagram_goes_only_once_written() {
 #[test]
 fn a_refused_place_keeps_the_one_before() {
     let (mut a, mut b) = links();
-    let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
-    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
-    let mut na = net_in(&mut ma, &mut a, 1, la);
-    let mut nb = net_in(&mut mb, &mut b, 2, lb);
-    let ua = na.bind_udp(1000).unwrap();
-    let ub = nb.bind_udp(2000).unwrap();
+    let limits = Limits::new().udp(&[(1, UDP)]);
+    let (mut ma, mut mb) = (octets_for(&limits), octets_for(&limits));
+    let mut na = net_in(&mut ma, &mut a, 1, limits);
+    let mut nb = net_in(&mut mb, &mut b, 2, limits);
+    let ua = na.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
+    let ub = nb.bind_udp(2000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     let mut u = na.udp_mut(&ua);
     let place = u.reserve(4, to).unwrap();
@@ -194,11 +200,11 @@ fn a_refused_place_keeps_the_one_before() {
 #[test]
 fn a_device_that_lends_too_little_sends_nothing() {
     let (mut a, mut b) = links();
-    let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
-    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
-    let mut na = net_in(&mut ma, &mut a, 1, la);
-    let mut nb = net_in(&mut mb, &mut b, 2, lb);
-    let ua = na.bind_udp(1000).unwrap();
+    let limits = Limits::new().udp(&[(1, UDP)]);
+    let (mut ma, mut mb) = (octets_for(&limits), octets_for(&limits));
+    let mut na = net_in(&mut ma, &mut a, 1, limits);
+    let mut nb = net_in(&mut mb, &mut b, 2, limits);
+    let ua = na.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     na.udp_mut(&ua).send_to(b"ping", to).unwrap();
     a.short = true;
@@ -218,16 +224,18 @@ fn a_device_that_lends_too_little_sends_nothing() {
 fn a_warm_poll_allocates_nothing() {
     use fictionet_net::phy::{FixedLoopback, Medium};
     let mut dev = FixedLoopback::<8, 1500>::new(Medium::Ip);
-    let limits = net_limits(2, 0);
+    let limits = Limits::new().tcp(&[(2, TCP)]);
     let mut m = octets_for(&limits);
-    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
+    let mut net = Net::builder_in(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
         .build_in(&mut m, &mut dev, Instant::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
-    let mut listener = net.listen(80).unwrap();
+    let mut listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-    let client = net.connect(remote, LocalPort::Any).unwrap();
+    let client = net
+        .connect(remote, LocalPort::Any, TCP, TcpOptions::new())
+        .unwrap();
     let mut server = None;
     let mut buf = [0u8; 64];
     let mut round = |ms: i64, net: &mut BorrowedNet<'_>| {

@@ -52,7 +52,7 @@ use fictionet_layer_tcp::{
 };
 use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
+    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp,
 };
 use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
 use fictionet_stack::time::Duration;
@@ -134,10 +134,6 @@ fn tcp(last: u8) -> Tcp<Streams> {
         .collect();
     let config = TcpConfig {
         connections: ROWS,
-        receive_bytes: BUF,
-        send_bytes: BUF,
-        runs: runs_for(BUF),
-        early_runs: EARLY_RUNS,
         resets: RESETS,
     };
     Tcp::new(
@@ -152,12 +148,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
 }
 
 fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
-    let config = UdpConfig {
-        sockets: 1,
-        entries: 4,
-        payload_bytes: MIN_RECEIVE_BUFFER,
-    };
-    let need = layout(&config);
+    let config = UdpConfig { sockets: 1 };
     let row = Socket {
         port: 0,
         waiting: 0,
@@ -166,8 +157,8 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
         checked6: SourceCheck::Unchecked,
         remote: None,
         bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
-        tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+        rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
+        tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
     };
     let host = HostConfig {
         source4: v4(last),

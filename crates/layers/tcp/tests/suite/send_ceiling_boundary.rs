@@ -6,7 +6,7 @@
 
 use crate::common::Opens;
 use fictionet_layer_tcp::{
-    ACK, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    ACK, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -40,20 +40,15 @@ const CEILING: u64 = 1_073_741_826;
 fn made(send_bytes: usize) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: 8192,
-        send_bytes,
-        runs: 8,
-        early_runs: 8,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 8192],
+                vec![0; send_bytes],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -61,11 +56,11 @@ fn made(send_bytes: usize) -> Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         [7; 32],
     )
-    .expect("the arenas fit the layout")
+    .expect("the arenas fit")
 }
 
 fn from_peer(seq: u32, ack: u32, flags: u8, window: u16, options: Summary) -> Vec<u8> {

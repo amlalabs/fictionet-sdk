@@ -1,9 +1,12 @@
 //! The router as a host: echo replies, and a `Net` of its own.
 
 use fictionet_net::socket::LocalPort;
-use fictionet_net::{Limits, Net, Secrets};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::{Net, Secrets};
 
 use super::*;
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
 #[test]
 fn an_echo_request_to_any_of_its_addresses_is_answered() {
@@ -138,37 +141,30 @@ pub const fn secrets(n: u8) -> Secrets {
 fn a_net_on_the_router_takes_connections_through_every_port() {
     let mut now = 0;
     let mut r = rig(&[IP, IP], vec![]);
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        secrets(1),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096),
-    )
-    .build(&mut r.router, at_ms(0))
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(1))
+        .tcp_capacity(4)
+        .build(&mut r.router, at_ms(0))
+        .unwrap();
     r.router.attach(&mut net).unwrap();
-    let mut listener = net.listen(80).unwrap();
+    let mut listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     net.poll(at_ms(now), &mut r.router);
 
     // A machine on port 1 connects to the router's address on port 0.
     let mut cable = Wire::new(Medium::Ip, 1500);
-    let mut far = Net::builder(
-        HardwareAddress::Ip,
-        secrets(2),
-        Limits::new()
-            .tcp_sockets(4)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096),
-    )
-    .build(&mut cable, at_ms(0))
-    .unwrap();
+    let mut far = Net::builder(HardwareAddress::Ip, secrets(2))
+        .tcp_capacity(4)
+        .build(&mut cable, at_ms(0))
+        .unwrap();
     far.set_ip_addrs(&[cidr(v4(B), 24)]).unwrap();
     far.set_routes(&[Route::new_ipv4_gateway([10, 0, 1, 1].into())])
         .unwrap();
     let _stream = far
-        .connect((v4([10, 0, 0, 1]), 80), LocalPort::Any)
+        .connect(
+            (v4([10, 0, 0, 1]), 80),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
         .unwrap();
     let mut accepted = None;
     while accepted.is_none() {

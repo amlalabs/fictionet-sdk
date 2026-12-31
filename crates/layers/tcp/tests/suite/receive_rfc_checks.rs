@@ -6,7 +6,7 @@ use crate::common::Opens;
 use crate::common::row_set;
 use fictionet_layer_tcp::{
     Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, Scaling,
-    State, Syns, Tcp, layout, runs_for,
+    State, Syns, Tcp, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Network};
 
@@ -41,20 +41,15 @@ fn down() -> Network {
 fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes,
-        send_bytes,
-        runs,
-        early_runs: runs,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; receive_bytes],
+                vec![0; send_bytes],
+                vec![Run::EMPTY; runs],
+                vec![Run::EMPTY; runs],
             )
         })
         .collect();
@@ -64,11 +59,11 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("the arenas fit the layout")
+    .expect("the arenas fit")
 }
 
 fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
@@ -725,17 +720,23 @@ fn a_kept_fin_stays_when_the_run_table_is_full() {
     );
 }
 
-/// End to end: B holds at most 4 runs. Once A's window has grown, every
-/// other segment A sends for the first time, from the 40th to the 80th,
-/// is lost on the way, so more holes open than B holds runs and B refuses
-/// segments. A's recovery and
-/// retransmission timer resend what B did not hold, and B's stream ends
-/// whole and in order.
+/// End to end: B holds at most `held` runs and A's scoreboard has `board`
+/// places; either may be fewer than the buffers can need, or none. Once A's
+/// window has grown, every other segment A sends for the first time, from
+/// the 40th to the 80th, is lost on the way, so more holes open than B holds
+/// runs and B refuses segments. A's recovery and retransmission timer resend
+/// what B did not hold, and B's stream ends whole and in order.
 #[test]
 fn the_senders_retransmissions_fill_what_the_cap_refused() {
+    for (board, held) in [(runs_for(65536), 4), (runs_for(65536), 0), (0, 4), (0, 0)] {
+        a_lossy_stream_ends_whole(board, held);
+    }
+}
+
+fn a_lossy_stream_ends_whole(board: usize, held: usize) {
     let (mut a, mut b) = pair(
-        made(65536, 65536, runs_for(65536), 1000),
-        made(65536, 65536, 4, 900_000),
+        made(65536, 65536, board, 1000),
+        made(65536, 65536, held, 900_000),
         false,
     );
     let total = 200_000u32;
@@ -772,7 +773,7 @@ fn the_senders_retransmissions_fill_what_the_cap_refused() {
                     .iter()
                     .any(|r| r.start <= at && at < r.end);
                 if len > 0 && at > next && at < next + 65536 && !kept {
-                    assert_eq!(early.len, 4, "a segment is refused only at the cap");
+                    assert_eq!(early.len, held, "a segment is refused only at the cap");
                     refused += 1;
                 }
             }

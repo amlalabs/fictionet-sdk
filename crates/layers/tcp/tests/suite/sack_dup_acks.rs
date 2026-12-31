@@ -8,27 +8,22 @@ use crate::common::{
 };
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Bound, Config, Conn, Ends, NO_RESET, RESETS, Recovery, Run, Sack, State,
-    Syns, Tcp, layout, runs_for, wire,
+    Syns, Tcp, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, SackBlock, Summary};
 
 fn make_host(bytes: usize, runs: usize, seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs,
-        early_runs: runs,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; bytes],
+                vec![0; bytes],
+                vec![Run::EMPTY; runs],
+                vec![Run::EMPTY; runs],
             )
         })
         .collect();
@@ -38,7 +33,7 @@ fn make_host(bytes: usize, runs: usize, seed: u32) -> Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )

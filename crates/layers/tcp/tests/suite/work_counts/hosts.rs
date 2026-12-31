@@ -16,7 +16,7 @@ use fictionet_proto_tcp::segment::Network;
 
 use crate::{
     Arenas, Config, Conn, DEFERRED_ROWS, EARLY_RUNS, Ends, FAR, FLOW_WAYS, Memory, NO_RESET, Owed,
-    RESETS, Run, Tcp, flow_of, layout, memory, runs_for,
+    RESETS, Run, Tcp, flow_of, memory, runs_for,
 };
 
 /// The `count` reads and the row reads counted so far.
@@ -80,24 +80,19 @@ const BYTES: usize = 4096;
 fn config(n: usize) -> Config {
     Config {
         connections: n,
-        receive_bytes: BYTES,
-        send_bytes: BYTES,
-        runs: runs_for(BYTES),
-        early_runs: EARLY_RUNS,
         resets: RESETS,
     }
 }
 
 fn rows(n: usize, tally: &Tally) -> CountRows {
-    let need = layout(&config(n));
     CountRows(
-        (0..need.rows)
+        (0..n)
             .map(|_| {
                 Conn::closed(
-                    vec![0; need.receive_bytes],
-                    vec![0; need.send_bytes],
-                    vec![Run::EMPTY; need.early],
-                    vec![Run::EMPTY; need.runs],
+                    vec![0; BYTES],
+                    vec![0; BYTES],
+                    vec![Run::EMPTY; EARLY_RUNS],
+                    vec![Run::EMPTY; runs_for(BYTES)],
                 )
             })
             .collect(),
@@ -106,12 +101,11 @@ fn rows(n: usize, tally: &Tally) -> CountRows {
 }
 
 fn host(n: usize, tally: &Tally) -> Tcp<Counting> {
-    let need = layout(&config(n));
     let arenas = Arenas {
         rows: rows(n, tally),
-        owed: vec![NO_RESET; need.owed],
+        owed: vec![NO_RESET; RESETS],
     };
-    Tcp::new(&config(n), arenas, [7; 32]).expect("the arenas fit the layout")
+    Tcp::new(&config(n), arenas, [7; 32]).expect("the arenas fit")
 }
 
 const B: u32 = 0x0a00_0002;
@@ -154,11 +148,9 @@ fn check(
 
 fn run(n: usize) {
     let tally = Tally::default();
-    let need = layout(&config(n));
-    assert_eq!(need.rows, n);
     // `memory.buffers_fit_loop`, `memory.reset_rows_loop`: one row a round.
     let rs = rows(n, &tally);
-    let (c, r, fit) = counted(&tally, || memory::buffers_fit(&rs, &need));
+    let (c, r, fit) = counted(&tally, || memory::buffers_fit(&rs));
     assert!(fit);
     check("buffers_fit", n, (c, r), 1, 0, 1);
     let mut rs = rows(n, &tally);
@@ -221,7 +213,7 @@ fn run(n: usize) {
     check("find_in_flows", n, (c, r), 0, FLOW_WAYS, 0);
     // `Tcp.cookie_waits_loop`: rounds below the owed ring's size, no
     // callback a round (the ring is read once).
-    t.owed_len = need.owed;
+    t.owed_len = RESETS;
     let (c, r, owed) = counted(&tally, || t.cookie_waits(&ends()));
     assert!(!owed);
     check("cookie_waits", n, (c, r), 0, 0, 0);

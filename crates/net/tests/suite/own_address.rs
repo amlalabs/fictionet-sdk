@@ -24,9 +24,19 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Limits, Net, OwnedNet, Route, UdpMetadata};
+use fictionet_net::{Net, OwnedNet, Route, UdpMetadata};
+
+const TCP_DEFAULT: TcpBuffers = TcpBuffers::new();
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
+const TCP_32768: TcpBuffers = TcpBuffers::new().receive_bytes(32768).send_bytes(32768);
+const UDP_128_8192: UdpBuffers = UdpBuffers::new().datagrams(128).bytes(8192);
+const UDP_16_4096: UdpBuffers = UdpBuffers::new().datagrams(16).bytes(4096);
+const UDP_4_2048: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 /// A link that keeps the frames sent and delivers only frames explicitly
 /// injected into `rx`.
@@ -84,19 +94,11 @@ fn host(medium: Medium, link: &mut Link, now: &mut i64) -> OwnedNet {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         Medium::Ip => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(
-        hardware,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(3)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(2)
-            .udp_datagrams(4)
-            .udp_queue_bytes(4096),
-    )
-    .build(link, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+        .tcp_capacity(3)
+        .udp_capacity(2)
+        .build(link, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(own(false), 24).unwrap(),
         Cidr::new(own(true), 64).unwrap(),
@@ -257,8 +259,8 @@ fn a_udp_datagram_to_the_hosts_own_address_is_delivered_to_the_host() {
             };
             let mut now = 0;
             let mut net = host(medium, &mut link, &mut now);
-            let a = net.bind_udp(4000).unwrap();
-            let b = net.bind_udp(4001).unwrap();
+            let a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
+            let b = net.bind_udp(4001, UDP, UdpOptions::new()).unwrap();
             let to = Endpoint::new(own(v6), 4001);
             let sent = net.udp_mut(&a).send_to_with(4, to, |room| {
                 room.copy_from_slice(b"self");
@@ -303,9 +305,11 @@ fn a_tcp_connect_to_the_hosts_own_address_is_established() {
             };
             let mut now = 0;
             let mut net = host(medium, &mut link, &mut now);
-            let mut listener = net.listen(7).unwrap();
+            let mut listener = net.listen(7, 1, TCP, TcpOptions::new()).unwrap();
             let to = Endpoint::new(own(v6), 7);
-            let client = net.connect(to, LocalPort::Any).unwrap();
+            let client = net
+                .connect(to, LocalPort::Any, TCP, TcpOptions::new())
+                .unwrap();
             let mut server = None;
             for _ in 0..2000 {
                 run(&mut net, &mut link, &mut now, 1);
@@ -400,7 +404,7 @@ fn a_udp_datagram_to_a_closed_own_port_earns_icmp_error_inside_the_host() {
             };
             let mut now = 0;
             let mut net = host(medium, &mut link, &mut now);
-            let a = net.bind_udp(4000).unwrap();
+            let a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
             let to = Endpoint::new(own(v6), 9999);
             net.udp_mut(&a).send_to(b"closed", to).unwrap();
             run(&mut net, &mut link, &mut now, 10);
@@ -431,8 +435,8 @@ fn a_datagram_after_one_to_the_hosts_own_address_is_not_delayed() {
     };
     let mut now = 0;
     let mut net = host(Medium::Ethernet, &mut link, &mut now);
-    let a = net.bind_udp(5000).unwrap();
-    let b = net.bind_udp(5001).unwrap();
+    let a = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+    let b = net.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
     let own6 = Endpoint::new(own(true), 5000);
     let group6 = Endpoint::new(
         Address::from(Ipv6Addr::new(0xff0e, 0, 0, 0, 0, 0, 0, 2)),
@@ -462,19 +466,23 @@ fn ethernet_loopback_reaches_its_own_address() {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(3)
-            .udp_sockets(1)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
     )
+    .tcp_capacity(3)
+    .udp_capacity(1)
     .build(&mut device, Instant::ZERO)
     .unwrap();
     let addr = own(false);
     net.set_ip_addrs(&[Cidr::new(addr, 24).unwrap()]).unwrap();
-    let mut listener = net.listen(7).unwrap();
-    let client = net.connect(Endpoint::new(addr, 7), LocalPort::Any).unwrap();
-    let udp = net.bind_udp(9).unwrap();
+    let mut listener = net.listen(7, 1, TCP_DEFAULT, TcpOptions::new()).unwrap();
+    let client = net
+        .connect(
+            Endpoint::new(addr, 7),
+            LocalPort::Any,
+            TCP_DEFAULT,
+            TcpOptions::new(),
+        )
+        .unwrap();
+    let udp = net.bind_udp(9, UDP_4_2048, UdpOptions::new()).unwrap();
     net.udp_mut(&udp)
         .send_to(b"hi", Endpoint::new(addr, 9))
         .unwrap();
@@ -518,8 +526,8 @@ fn an_own_address_datagram_after_a_remote_datagram_stays_inside_the_host() {
         };
         let mut now = 0;
         let mut net = host(medium, &mut link, &mut now);
-        let a = net.bind_udp(5100).unwrap();
-        let b = net.bind_udp(5101).unwrap();
+        let a = net.bind_udp(5100, UDP_4_2048, UdpOptions::new()).unwrap();
+        let b = net.bind_udp(5101, UDP_4_2048, UdpOptions::new()).unwrap();
         let group = Endpoint::new(
             Address::from(Ipv6Addr::new(0xff0e, 0, 0, 0, 0, 0, 0, 2)),
             9000,
@@ -598,23 +606,15 @@ fn fragments_from_the_link_do_not_delay_a_datagram_to_an_own_address() {
         frame: Vec::new(),
         sent: Vec::new(),
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(2)
-            .udp_datagrams(16)
-            .udp_queue_bytes(4096),
-    )
-    .build(&mut link, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(2)
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
         .unwrap();
-    let sender = net.bind_udp(4000).unwrap();
-    let recv = net.bind_udp(4001).unwrap();
+    let sender = net.bind_udp(4000, UDP_16_4096, UdpOptions::new()).unwrap();
+    let recv = net.bind_udp(4001, UDP_16_4096, UdpOptions::new()).unwrap();
 
     // Fill all 4 reassembly slots with first fragments of UDP datagrams
     // addressed to port 4001 (UDP header in fragment 0, 8-byte payload in fragment 1).
@@ -692,25 +692,25 @@ fn a_large_local_tcp_stream_completes_across_polls_without_writing_a_frame() {
                 Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
             },
             super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(9)
-                .tcp_receive_bytes(32768)
-                .tcp_send_bytes(32768)
-                .udp_sockets(2)
-                .udp_datagrams(4)
-                .udp_queue_bytes(4096),
         )
+        .tcp_capacity(9)
+        .udp_capacity(2)
         .build(&mut link, Instant::ZERO)
         .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
-        let mut listener = net.listen(9090).unwrap();
+        let mut listener = net.listen(9090, 1, TCP_32768, TcpOptions::new()).unwrap();
 
         let mut now = 0i64;
         let mut pairs = Vec::with_capacity(4);
         for _ in 0..4 {
             let client = net
-                .connect(Endpoint::new(own(false), 9090), LocalPort::Any)
+                .connect(
+                    Endpoint::new(own(false), 9090),
+                    LocalPort::Any,
+                    TCP_32768,
+                    TcpOptions::new(),
+                )
                 .unwrap();
             let mut server = None;
             for _ in 0..16 {
@@ -841,19 +841,11 @@ fn port_unreachable_between_two_own_ipv4_addresses_stays_inside_the_host_with_ga
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
             Medium::Ip => HardwareAddress::Ip,
         };
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(1)
-                .tcp_receive_bytes(2048)
-                .tcp_send_bytes(2048)
-                .udp_sockets(2)
-                .udp_datagrams(4)
-                .udp_queue_bytes(4096),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .tcp_capacity(1)
+            .udp_capacity(2)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(addr1, 24).unwrap(), Cidr::new(addr2, 24).unwrap()])
             .unwrap();
         net.set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 254))])
@@ -861,7 +853,7 @@ fn port_unreachable_between_two_own_ipv4_addresses_stays_inside_the_host_with_ga
         run(&mut net, &mut link, &mut now, 10);
         link.sent.clear();
 
-        let a = net.bind_udp(4000).unwrap();
+        let a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
         let meta = UdpMetadata::new(Endpoint::new(addr2, 9999), Some(addr1));
         net.udp_mut(&a).send_to(b"closed", meta).unwrap();
         run(&mut net, &mut link, &mut now, 10);
@@ -899,26 +891,18 @@ fn udp_between_two_own_ipv4_addresses_without_gateway_or_route() {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
             Medium::Ip => HardwareAddress::Ip,
         };
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(1)
-                .tcp_receive_bytes(2048)
-                .tcp_send_bytes(2048)
-                .udp_sockets(2)
-                .udp_datagrams(4)
-                .udp_queue_bytes(4096),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .tcp_capacity(1)
+            .udp_capacity(2)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(addr1, 24).unwrap(), Cidr::new(addr2, 24).unwrap()])
             .unwrap();
         run(&mut net, &mut link, &mut now, 10);
         link.sent.clear();
 
-        let a = net.bind_udp(4000).unwrap();
-        let b = net.bind_udp(4001).unwrap();
+        let a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
+        let b = net.bind_udp(4001, UDP, UdpOptions::new()).unwrap();
         let meta = UdpMetadata::new(Endpoint::new(addr2, 4001), Some(addr1));
         net.udp_mut(&a).send_to(b"cross", meta).unwrap();
         run(&mut net, &mut link, &mut now, 10);
@@ -978,8 +962,8 @@ fn any_ip_destination_routed_to_own_address_stays_inside_the_host() {
             run(&mut net, &mut link, &mut now, 10);
             link.sent.clear();
 
-            let a = net.bind_udp(4000).unwrap();
-            let b = net.bind_udp(4001).unwrap();
+            let a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
+            let b = net.bind_udp(4001, UDP, UdpOptions::new()).unwrap();
             let dst = if v6 {
                 Address::from(Ipv6Addr::new(0xfd00, 0x99, 0, 0, 0, 0, 0, 5))
             } else {
@@ -1049,8 +1033,8 @@ fn an_address_on_the_network_of_a_tentative_address_is_a_neighbor() {
     run(&mut net, &mut link, &mut now, 2);
     link.sent.clear();
 
-    let a = net.bind_udp(4000).unwrap();
-    let b = net.bind_udp(4001).unwrap();
+    let a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
+    let b = net.bind_udp(4001, UDP, UdpOptions::new()).unwrap();
     let neighbor = Address::from(Ipv6Addr::new(0xfd00, 0x99, 0, 0, 0, 0, 0, 5));
     net.udp_mut(&a)
         .send_to(b"near", Endpoint::new(neighbor, 4001))
@@ -1188,23 +1172,15 @@ fn fragments_from_the_link_do_not_delay_an_error_to_an_own_address() {
         frame: Vec::new(),
         sent: Vec::new(),
     };
-    let mut net = Net::builder(
-        HardwareAddress::Ip,
-        super::secrets_of(1, 1),
-        Limits::new()
-            .tcp_sockets(1)
-            .tcp_receive_bytes(2048)
-            .tcp_send_bytes(2048)
-            .udp_sockets(2)
-            .udp_datagrams(16)
-            .udp_queue_bytes(4096),
-    )
-    .build(&mut link, Instant::ZERO)
-    .unwrap();
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+        .tcp_capacity(1)
+        .udp_capacity(2)
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
     net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
         .unwrap();
-    let sender = net.bind_udp(4000).unwrap();
-    let _frag_receiver = net.bind_udp(4001).unwrap();
+    let sender = net.bind_udp(4000, UDP_16_4096, UdpOptions::new()).unwrap();
+    let _frag_receiver = net.bind_udp(4001, UDP_16_4096, UdpOptions::new()).unwrap();
 
     // Fill all 4 reassembly slots.
     for id in 1u16..=4 {
@@ -1250,23 +1226,15 @@ fn more_than_64_local_udp_datagrams_stop_at_per_poll_cap_and_drain_cleanly() {
             Medium::Ip => HardwareAddress::Ip,
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         };
-        let mut net = Net::builder(
-            hardware,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(1)
-                .tcp_receive_bytes(2048)
-                .tcp_send_bytes(2048)
-                .udp_sockets(2)
-                .udp_datagrams(128)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+            .tcp_capacity(1)
+            .udp_capacity(2)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
-        let sender = net.bind_udp(4000).unwrap();
-        let receiver = net.bind_udp(4001).unwrap();
+        let sender = net.bind_udp(4000, UDP_128_8192, UdpOptions::new()).unwrap();
+        let receiver = net.bind_udp(4001, UDP_128_8192, UdpOptions::new()).unwrap();
 
         for i in 0u8..100 {
             net.udp_mut(&sender)
@@ -1355,7 +1323,7 @@ fn turning_any_ip_on_makes_a_waiting_error_due_at_once() {
             expires_at: None,
         }])
         .unwrap();
-        let socket = net.bind_udp(5000).unwrap();
+        let socket = net.bind_udp(5000, UDP_128_8192, UdpOptions::new()).unwrap();
         link.rx.push_back(datagram);
         run(&mut net, &mut link, &mut now, 5);
         let at = Instant::from_millis(now);
@@ -1466,12 +1434,9 @@ fn a_long_reply_that_waits_stays_inside_once_its_destination_is_the_hosts() {
         let mut net = Net::builder(
             HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
             super::secrets_of(1, 1),
-            Limits::new()
-                .udp_sockets(1)
-                .udp_datagrams(16)
-                .udp_queue_bytes(4096)
-                .packet_bytes(4000),
         )
+        .udp_capacity(1)
+        .packet_bytes(4000)
         .build(&mut link, Instant::ZERO)
         .unwrap();
         net.set_ip_addrs(&[
@@ -1494,7 +1459,7 @@ fn a_long_reply_that_waits_stays_inside_once_its_destination_is_the_hosts() {
             expires_at: None,
         }])
         .unwrap();
-        let socket = net.bind_udp(4001).unwrap();
+        let socket = net.bind_udp(4001, UDP_16_4096, UdpOptions::new()).unwrap();
         // Past Duplicate Address Detection and the Router Solicitations.
         for now in 0..20_000 {
             net.poll(Instant::from_millis(now), &mut link);
@@ -1581,8 +1546,8 @@ fn any_ip_source_to_own_destination_delivers_and_broadcast_source_is_refused() {
         run(&mut net, &mut link, &mut now, 10);
         link.sent.clear();
 
-        let a = net.bind_udp(4000).unwrap();
-        let b = net.bind_udp(4001).unwrap();
+        let a = net.bind_udp(4000, UDP_16_4096, UdpOptions::new()).unwrap();
+        let b = net.bind_udp(4001, UDP_16_4096, UdpOptions::new()).unwrap();
         let any_src = Address::V4([10, 99, 0, 5]);
         net.udp_mut(&a)
             .send_to(
@@ -1667,7 +1632,7 @@ fn a_neighbor_address_is_no_source_inside_the_host() {
             run(&mut net, &mut link, &mut now, 3000);
             link.sent.clear();
 
-            let a = net.bind_udp(4000).unwrap();
+            let a = net.bind_udp(4000, UDP_16_4096, UdpOptions::new()).unwrap();
             for _ in 0..30 {
                 net.udp_mut(&a)
                     .send_to(
@@ -1844,19 +1809,11 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                 Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
                 Medium::Ip => HardwareAddress::Ip,
             };
-            let mut net = Net::builder(
-                hardware,
-                super::secrets_of(1, 1),
-                Limits::new()
-                    .tcp_sockets(2)
-                    .tcp_receive_bytes(2048)
-                    .tcp_send_bytes(2048)
-                    .udp_sockets(2)
-                    .udp_datagrams(4)
-                    .udp_queue_bytes(4096),
-            )
-            .build(&mut gated, Instant::ZERO)
-            .unwrap();
+            let mut net = Net::builder(hardware, super::secrets_of(1, 1))
+                .tcp_capacity(2)
+                .udp_capacity(2)
+                .build(&mut gated, Instant::ZERO)
+                .unwrap();
             net.set_ip_addrs(&[
                 Cidr::new(own(false), 24).unwrap(),
                 Cidr::new(own(true), 64).unwrap(),
@@ -1889,7 +1846,7 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                 }])
                 .unwrap();
             }
-            let at_x = net.bind_udp(5000).unwrap();
+            let at_x = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
             let mut now = 0i64;
             for _ in 0..3000 {
                 net.poll(Instant::from_millis(now), &mut gated);
@@ -2087,10 +2044,15 @@ fn local_tcp_send_does_not_swallow_queued_udp_icmp_error() {
         run(&mut net, &mut link, &mut now, 5);
         link.sent.clear();
 
-        let udp_sock = net.bind_udp(5000).unwrap();
-        let mut listener = net.listen(9090).unwrap();
+        let udp_sock = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let mut listener = net.listen(9090, 1, TCP, TcpOptions::new()).unwrap();
         let client = net
-            .connect(Endpoint::new(own(false), 9090), LocalPort::Any)
+            .connect(
+                Endpoint::new(own(false), 9090),
+                LocalPort::Any,
+                TCP,
+                TcpOptions::new(),
+            )
             .unwrap();
         let mut server = None;
         for _ in 0..20 {
@@ -2185,7 +2147,7 @@ fn expiring_own_source_fragment_does_not_leak_onto_the_link() {
         run(&mut net, &mut link, &mut now, 5);
         link.sent.clear();
 
-        let udp_sock = net.bind_udp(5000).unwrap();
+        let udp_sock = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
         let udp_hdr = [
             (5000u16 >> 8) as u8,
             5000u16 as u8,
@@ -2267,27 +2229,19 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
             frame: Vec::new(),
             sent: Vec::new(),
         };
-        let mut net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(connections)
-                .tcp_receive_bytes(2048)
-                .tcp_send_bytes(2048)
-                .udp_sockets(2)
-                .udp_datagrams(4)
-                .udp_queue_bytes(4096),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+            .tcp_capacity(connections)
+            .udp_capacity(2)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
         net.set_reassembly_timeout(Duration::from_secs(1));
         net.set_any_ip(true);
         net.set_routes(&[route(taken)]).unwrap();
-        let sender = net.bind_udp(5000).unwrap();
-        let receiver = net.bind_udp(5001).unwrap();
-        let mut listener = net.listen(9090).unwrap();
+        let sender = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let receiver = net.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
+        let mut listener = net.listen(9090, 1, TCP, TcpOptions::new()).unwrap();
 
         // The peer answers late, so the retransmission timer is long.
         link.rx.push_back(peer_segment(taken, 1000, 0, 0x02));
@@ -2376,7 +2330,7 @@ fn an_error_whose_route_expires_while_it_waits_does_not_reach_the_link() {
             expires_at: Some(Instant::from_millis(now + 100)),
         }])
         .unwrap();
-        let sender = net.bind_udp(5000).unwrap();
+        let sender = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
         link.rx.push_back(request);
         net.udp_mut(&sender)
             .send_to(
@@ -2562,19 +2516,11 @@ fn an_error_of_the_last_packet_inside_a_poll_is_told_in_that_poll() {
             frame: Vec::new(),
             sent: Vec::new(),
         };
-        let mut net = Net::builder(
-            HardwareAddress::Ip,
-            super::secrets_of(1, 1),
-            Limits::new()
-                .tcp_sockets(1)
-                .tcp_receive_bytes(2048)
-                .tcp_send_bytes(2048)
-                .udp_sockets(2)
-                .udp_datagrams(128)
-                .udp_queue_bytes(8192),
-        )
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
+            .tcp_capacity(1)
+            .udp_capacity(2)
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(own(false), 24).unwrap(),
             Cidr::new(own(true), 64).unwrap(),
@@ -2583,8 +2529,8 @@ fn an_error_of_the_last_packet_inside_a_poll_is_told_in_that_poll() {
         let mut now = 0;
         run(&mut net, &mut link, &mut now, 3000);
         link.sent.clear();
-        let sender = net.bind_udp(4000).unwrap();
-        let receiver = net.bind_udp(4001).unwrap();
+        let sender = net.bind_udp(4000, UDP_128_8192, UdpOptions::new()).unwrap();
+        let receiver = net.bind_udp(4001, UDP_128_8192, UdpOptions::new()).unwrap();
         for i in 0u8..70 {
             let port = if i == 63 { 9999 } else { 4001 };
             net.udp_mut(&sender)
@@ -2625,7 +2571,7 @@ fn errors_inside_the_host_leave_the_rate_of_errors_to_others() {
     };
     let mut now = 0;
     let mut net = host(Medium::Ip, &mut link, &mut now);
-    let sender = net.bind_udp(5000).unwrap();
+    let sender = net.bind_udp(5000, UDP_128_8192, UdpOptions::new()).unwrap();
     for _ in 0..10 {
         net.udp_mut(&sender)
             .send_to(b"x", Endpoint::new(own(false), 9999))
@@ -2743,8 +2689,9 @@ fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> V
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         },
         super::secrets_of(1, 1),
-        Limits::new().udp_sockets(1).packet_bytes(4000),
     )
+    .udp_capacity(1)
+    .packet_bytes(4000)
     .build(&mut slow, Instant::ZERO)
     .unwrap();
     let addresses = [

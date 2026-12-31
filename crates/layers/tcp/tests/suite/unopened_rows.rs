@@ -14,7 +14,7 @@ use fictionet_core::CookieKey;
 use fictionet_core::layer::{Layer, Learns, Rows};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting};
-use fictionet_layer_tcp::{Arenas, Config, NO_RESET, RESETS, Tcp, runs_for};
+use fictionet_layer_tcp::{Arenas, Config, NO_RESET, RESETS, Tcp};
 
 /// The reports a row may owe beside how its connection closed.
 const REPORTS: [&str; 4] = ["urgent", "icmp", "r1", "abandoned"];
@@ -122,10 +122,6 @@ fn made_again(w: &mut World, h: usize, seed: u32) {
     let old = std::mem::replace(&mut w.hosts[h], made_rows(PLACES, bytes, seed));
     let config = Config {
         connections: PLACES,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
         resets: RESETS,
     };
     let arenas = Arenas {

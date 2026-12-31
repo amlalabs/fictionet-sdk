@@ -283,23 +283,18 @@ fn rows_that_may_use_timestamps_have_their_offset() {
 const RUNS: u64 = 100000;
 
 fn made2(seed: u32) -> crate::common::Host {
-    use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, RESETS, Run, Tcp, layout};
+    use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, RESETS, Run, Tcp};
     let config = Config {
         connections: 2,
-        receive_bytes: 4096,
-        send_bytes: 4096,
-        runs: 8,
-        early_runs: 8,
         resets: RESETS,
     };
-    let need = layout(&config);
-    let rows = (0..need.rows)
+    let rows = (0..config.connections)
         .map(|_| {
             Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
+                vec![0; 4096],
+                vec![0; 4096],
+                vec![Run::EMPTY; 8],
+                vec![Run::EMPTY; 8],
             )
         })
         .collect();
@@ -309,9 +304,9 @@ fn made2(seed: u32) -> crate::common::Host {
         &config,
         Arenas {
             rows,
-            owed: vec![NO_RESET; need.owed],
+            owed: vec![NO_RESET; config.resets],
         },
         key,
     )
-    .expect("arenas fit layout")
+    .expect("the arenas fit")
 }
