@@ -153,23 +153,23 @@ DnsEngine.Top.Loaded.ServesAnswers 8256514660183626982
 
 /--
 info: Dns.Spec.Encode 1407680822421274666
-Dns.Spec.ProtoSpec 6693688568846478912
+Dns.Spec.ProtoSpec 8915966092132931755
 DnsEngine.Effect.Names.NameBytes 8861951970449376592
 DnsEngine.Inv.Responder.Run 17355645823649211344
 DnsEngine.Top.Loaded.Calls 16965347309441231302
 DnsEngine.Top.Loaded.Returns 3220806622221257395
-DnsEngine.Top.Loaded.Truncated 11408827382082357268
+DnsEngine.Top.Loaded.Truncated 9856214821329156350
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.TruncatesWhatItAnswers
 
 /--
-info: Dns.Spec.ProtoSpec 5783553816725200401
+info: Dns.Spec.ProtoSpec 1439770830860714501
 DnsEngine.Effect.Names.NameBytes 8861951970449376592
 DnsEngine.Inv.Responder.Run 17355645823649211344
 DnsEngine.Top.Loaded.Calls 16965347309441231302
 DnsEngine.Top.Loaded.Returns 3220806622221257395
-DnsEngine.Top.Loaded.TruncatedLength 16503052822102084977
+DnsEngine.Top.Loaded.TruncatedLength 6231869053845582135
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.TruncatesWithinTheQuery
