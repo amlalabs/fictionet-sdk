@@ -7,10 +7,12 @@ import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.CrossedUpper
 import StackProofs.Top.Accept.LinkLeftRun
+import StackProofs.Top.Accept.ListenersStay
 import StackProofs.Top.Accept.UdpLeft
 import StackProofs.Top.Accept.DatagramsRead
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Accept.TcpLeft
+import TcpLayer.Top.Calls.LeftRow
 
 /-! # The last join: `RecordsHold`
 
@@ -48,6 +50,8 @@ private theorem records_hold {p : PublicProfile} {s : Settings} {n : Nat} {state
   linkLeft := LinkLeft.of_reached there holds starts records
   ipLeft := ip_left there records holds times
   tcpLeft := tcp_left there records holds.tcp holds.mtu holds.tcpKey holds.cookieKey
+  unreclaimed := by rw [records.tcpLog]; exact TcpTop.TcpRel.nothing_reclaimed there.tcp.1
+  listens := listeners_stay there records holds.tcp holds.mtu holds.tcpKey holds.cookieKey
   udpLeft := udpLeft_reached there records
 
 theorem Stands.recordsHold {p : PublicProfile} {s : Settings} {n : Nat} {iface : p.Iface} {sockets : p.Sockets} {g : Program}
