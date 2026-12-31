@@ -175,9 +175,10 @@ to follow, the judge stops there and says so. The last line of the run has how
 many connections it judged to the end, stopped in and did not read.
 
 It does not see an answer that never comes, but for the ACK that a segment with
-an old timestamp is owed. It says nothing on SYN cookies, a connection opened
-again from TIME-WAIT, urgent data, SACK or congestion control. The parts `dst`
-and `long`, with many connections on a host, are not judged by it.
+an old timestamp is owed, and it takes any segment with an ACK sent at that
+moment for it, one with data too. It says nothing on SYN cookies, a connection
+opened again from TIME-WAIT, urgent data, SACK or congestion control. The parts
+`dst` and `long`, with many connections on a host, are not judged by it.
 
 The judge proves nothing about Fictionet's stack, and no theorem rests on it. It
 builds only with smollet's sources, so `cargo xtask verify` does not build it.
