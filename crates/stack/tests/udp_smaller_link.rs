@@ -1,8 +1,9 @@
 //! A socket set queues datagrams on one interface and is then polled on an
 //! interface of a smaller link MTU. Each datagram that no longer fits is
-//! refused at its socket's turn, and that socket reads the size that goes:
-//! none for IPv6 on a link under 1280 octets (RFC 8200 section 5). A set
-//! that was never polled takes no datagram that is too long for the link.
+//! refused at its socket's turn, and that socket reads the size that goes.
+//! A link under 1280 octets has no IPv6 (RFC 8200 section 5), so its host
+//! holds no source of an IPv6 datagram, which is refused for that. A set that
+//! was never polled takes no datagram that is too long for the link.
 
 use fictionet_block::{Block, Boxed};
 use std::alloc::Global;
@@ -277,8 +278,10 @@ fn settle(
 /// datagram of 1400 octets, on a link of 1500. Behind them each socket
 /// queues an IPv4 datagram of 5 octets. On a link of 1279 the 5 octets of
 /// every socket go, nothing stays queued, and each socket reads its own
-/// refusal: no IPv6 size, 1259 octets of UDP over IPv4 (1279 less IPv4's
-/// 20), and none for socket 3. The polls come only when `poll_at` asks.
+/// refusal: the source for sockets 0 and 1, as that host has no IPv6 address
+/// (RFC 1122 section 3.3.4.2), 1259 octets of UDP over IPv4 (1279 less IPv4's
+/// 20) for socket 2, and none for socket 3. The polls come only when
+/// `poll_at` asks.
 #[test]
 fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_go() {
     let mut set = sockets();
@@ -323,7 +326,8 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
     went.sort();
     assert_eq!(went, [0u8, 1, 2, 3].map(|i| vec![i; 5]));
     let refused = |most| Some(UdpError::Refused(SendRefusal::TooLarge(most)));
-    let due = [refused(0), refused(0), refused(1259), None];
+    let source_gone = Some(UdpError::Refused(SendRefusal::Arguments));
+    let due = [source_gone, source_gone, refused(1259), None];
     for (i, h) in handles.into_iter().enumerate() {
         assert_eq!(
             set.udp().status(h).expect("live").send_queue,
