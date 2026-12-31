@@ -4,6 +4,7 @@
 
 use crate::{NoClock, RequestContext, ResponseContext};
 use std::boxed::Box;
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::vec;
@@ -3214,6 +3215,141 @@ fn a_field_the_application_contradicts_itself_on_is_refused() {
         Some(StreamCommand::Write { .. })
     ));
     assert!(client.live() && !client.overrun());
+}
+
+/// A head that says it has `count` fields, whatever it can hand out.
+struct Overstated {
+    parts: Parts,
+    count: Rc<Cell<usize>>,
+}
+
+impl Head for Overstated {
+    fn octets(&self) -> &[u8] {
+        self.parts.octets()
+    }
+
+    fn fields(&self) -> usize {
+        self.count.get()
+    }
+
+    fn field(&self, index: usize) -> Option<Field> {
+        assert!(
+            index <= self.parts.fields(),
+            "asked past a field it could not read"
+        );
+        self.parts.field(index)
+    }
+}
+
+type Trusting = Http1<Buf, Overstated, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, NoClock>;
+
+/// `command` with a head that says it has `count` fields.
+fn overstated(command: Cmd, count: &Rc<Cell<usize>>) -> Command<Buf, Overstated> {
+    let says = |parts| Overstated {
+        parts,
+        count: Rc::clone(count),
+    };
+    match command {
+        Command::Request {
+            head,
+            context,
+            method,
+            target,
+            version,
+            room,
+            kind,
+            wait,
+        } => Command::Request {
+            head: says(head),
+            context,
+            method,
+            target,
+            version,
+            room,
+            kind,
+            wait,
+        },
+        Command::Response {
+            head,
+            context,
+            version,
+            status,
+            reason,
+            room,
+            kind,
+            drain,
+        } => Command::Response {
+            head: says(head),
+            context,
+            version,
+            status,
+            reason,
+            room,
+            kind,
+            drain,
+        },
+        _ => panic!("the command has no head"),
+    }
+}
+
+/// `engine` refuses `command` when its head says it has more fields than it
+/// can hand out, and sends it when the head says what it has.
+fn refuses_an_overstated_head(engine: &mut Trusting, command: impl Fn() -> Cmd, fields: usize) {
+    let count = Rc::new(Cell::new(usize::MAX));
+    let taken = engine.take_above(Time(1), overstated(command(), &count));
+    assert!(taken.is_ok());
+    assert!(matches!(
+        engine.give_above(),
+        Some(Event::Refused {
+            reason: Refusal::Invalid
+        })
+    ));
+    assert!(engine.give_below().is_none());
+    count.set(fields);
+    let taken = engine.take_above(Time(1), overstated(command(), &count));
+    assert!(taken.is_ok());
+    assert!(matches!(
+        engine.give_below(),
+        Some(StreamCommand::Write { .. })
+    ));
+}
+
+#[test]
+fn a_request_head_that_overstates_its_fields_is_refused() {
+    let mut client = Trusting::new(Time(0), config(), false, AppKnowledge, NoClock).unwrap();
+    let get = || request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
+    refuses_an_overstated_head(&mut client, get, 1);
+}
+
+#[test]
+fn a_response_head_that_overstates_its_fields_is_refused() {
+    let mut server = Trusting::new(Time(0), config(), true, AppKnowledge, NoClock).unwrap();
+    let span = Octets::new(Buf::of(b"GET / HTTP/1.1\r\nHost: h\r\n\r\n"));
+    let taken = server.take_below(Time(0), StreamEvent::Data { span });
+    assert!(taken.is_ok());
+    while server.give_above().is_some() {}
+    let fields = pairs(&[("Content-Length", "0")]);
+    let answer = || response(200, &fields, &Body::None, BodyKind::Length(0));
+    refuses_an_overstated_head(&mut server, answer, 1);
+}
+
+/// The client keeps the head of a request that offers a protocol, to compare
+/// it with the answer.
+#[test]
+fn a_kept_head_that_overstates_its_fields_offers_what_it_can_hand_out() {
+    let mut client = Trusting::new(Time(0), config(), false, AppKnowledge, NoClock).unwrap();
+    let fields = pairs(&[("Host", "h"), ("Connection", "upgrade"), ("Upgrade", "a")]);
+    let count = Rc::new(Cell::new(fields.len()));
+    let get = request("GET", "/", &fields, &Body::None, false);
+    assert!(client.take_above(Time(0), overstated(get, &count)).is_ok());
+    assert!(client.give_above().is_none());
+    count.set(usize::MAX);
+    let span = Octets::new(Buf::of(
+        b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: b\r\n\r\n",
+    ));
+    let taken = client.take_below(Time(0), StreamEvent::Data { span });
+    assert!(taken.is_ok());
+    assert!(matches!(client.give_above(), Some(Event::Error { .. })));
 }
 
 /// Unread refusals cannot take the places needed to time out and close.
