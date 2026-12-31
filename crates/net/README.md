@@ -80,9 +80,9 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 ## Size and speed
 
-Measured on 2026-12-30 beside smoltcp 0.14.0 and lwIP 2.1.3, with
-Rust 1.101.0: the sizes and the goodput with the network code of commit
-`108e9676ad7`, Fictionet's instructions with that of commit `c59568d1505`.
+Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
+on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
+and instructions on 2026-12-31 with that of commit `5e6c68b3135`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -90,20 +90,20 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 247,137 | 206,461 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 406,641 | 348,465 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 247,071 | 206,403 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 511,034 | 373,482 | 90,078 | 76,848 |
-| RAM the stack keeps | 63,496 | 63,496 | 18,312 | 13,764 |
-| Call stack of a poll | 4,516 | 3,028 | 4,724 | 532 |
-| Call stack of a poll, `opt-level = 3` | 4,700 | 3,052 | 2,452 | 588 |
-| Call stack of a poll, x86-64, `opt-level = 3` | 5,724 | 3,132 | 2,840 | 764 |
-| Call stack to make the network, once | 62,048 | 62,048 | 13,012 | 284 |
+| Flash | 248,473 | 207,833 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 412,625 | 347,865 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 248,407 | 207,743 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 512,018 | 378,114 | 90,078 | 76,848 |
+| RAM the stack keeps | 70,504 | 70,504 | 18,312 | 13,764 |
+| Call stack of a poll | 4,532 | 3,028 | 4,724 | 532 |
+| Call stack of a poll, `opt-level = 3` | 4,692 | 3,052 | 2,452 | 588 |
+| Call stack of a poll, x86-64, `opt-level = 3` | 5,740 | 3,132 | 2,840 | 764 |
+| Call stack to make the network, once | 66,664 | 66,664 | 13,012 | 284 |
 
-Fictionet takes about four to seven times the flash of the other two, three to five
+Fictionet takes about four to seven times the flash of the other two, four to five
 times the RAM, and far more call stack to make the network. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 199,177 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 200,677 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
@@ -115,10 +115,10 @@ the machine does not change it: the median of 1,001 transfers with different see
 
 | | Fictionet | smoltcp | lwIP |
 |---|---|---|---|
-| Instructions, 64 bytes over TCP | 4,755 | 5,284 | 4,196 |
-| Instructions, 64 bytes over TCP on Ethernet | 5,095 | 5,630 | 4,638 |
-| Instructions, 1,460 bytes over TCP | 6,239 | 7,137 | 6,123 |
-| Instructions, 64 bytes over UDP | 2,314 | 2,230 | 1,770 |
+| Instructions, 64 bytes over TCP | 4,802 | 5,284 | 4,196 |
+| Instructions, 64 bytes over TCP on Ethernet | 5,140 | 5,630 | 4,638 |
+| Instructions, 1,460 bytes over TCP | 6,285 | 7,137 | 6,123 |
+| Instructions, 64 bytes over UDP | 2,333 | 2,230 | 1,770 |
 | Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 70.5 |
 | Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.9 |
 | Mbit/s, the same with 1% loss | 2.65 | 1.67 | 2.44 |

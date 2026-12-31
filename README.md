@@ -6,7 +6,7 @@ does no I/O of its own, and has a C API.
 
 A computer-checked proof shows that the stack follows its RFCs.
 
-On one TCP connection, a message of 1,460 bytes costs 6,239 processor instructions,
+On one TCP connection, a message of 1,460 bytes costs 6,285 processor instructions,
 both ends counted; it costs 7,137 with smoltcp and 6,123 with lwIP. When a 100 Mbit/s
 link with a round trip of 50 ms loses 1% of the packets, one transfer of 16 MiB runs
 at 2.65 Mbit/s, against 1.67 with smoltcp and 2.44 with lwIP. The price is size:
