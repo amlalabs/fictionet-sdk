@@ -177,10 +177,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return false;
         }
         match &p.message {
-            Msg::GlobalRequest { .. } => {
-                let limit = self.settings.global_limit;
-                (0 < limit) & (limit <= self.global_in.len())
-            }
+            Msg::GlobalRequest { .. } => self.settings.global_limit <= self.global_in.len(),
             Msg::ChannelRequest {
                 recipient, request, ..
             } => self.channel_requests_full(*recipient, request),
@@ -1023,14 +1020,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4254 section 4 (`SshSpec.queueGlobal`).
     #[inline(never)]
     fn queue_global(&mut self, reply: bool, request: GlobalReq<B>) {
-        let limit = self.settings.global_limit;
-        if limit == 0 {
-            if reply {
-                let _ = self.ready.push(Ready::RequestFailure);
-            }
-            return;
-        }
-        if self.global_in.len() >= limit {
+        if self.global_in.len() >= self.settings.global_limit {
             return;
         }
         let shown = request.clone();

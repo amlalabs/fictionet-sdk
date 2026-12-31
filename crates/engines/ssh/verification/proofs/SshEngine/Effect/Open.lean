@@ -41,10 +41,10 @@ theorem opening {buf : world.Bytes B} {w : world.World W B N M} {a : world.Accou
     (call : engine.Ssh.new buf w a now settings services store = ok (some s)) :
     Opening s := by
   rw [engine.Ssh.new] at call
-  iterate 2
+  iterate 4
     obtain ⟨_, call⟩ := pass call
   obtain ⟨_, _, call⟩ := bind_ok_inv call
-  iterate 8
+  iterate 9
     obtain ⟨_, call⟩ := pass call
   obtain ⟨_, _, call⟩ := bind_ok_inv call
   obtain ⟨_, call⟩ := yes call

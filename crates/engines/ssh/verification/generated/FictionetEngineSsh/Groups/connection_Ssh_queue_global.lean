@@ -6,7 +6,6 @@ public import FictionetEngineSsh.Groups.types_GlobalReq
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
-public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
@@ -39,25 +38,17 @@ def connection.Ssh.queue_global
   (reply : Bool) (request : types.GlobalReq B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  if self.settings.global_limit = 0#usize
-  then
-    if reply
-    then
-      let (_, r) ← ring.Ring.push self.ready types.Ready.RequestFailure
-      ok { self with ready := r }
-    else ok self
+  let i ← ring.Ring.impl.len self.global_in
+  if i >= self.settings.global_limit
+  then ok self
   else
-    let i ← ring.Ring.impl.len self.global_in
-    if i >= self.settings.global_limit
-    then ok self
-    else
-      let shown ←
-        types.GlobalReq.Insts.CoreCloneClone.clone
-          worldBytesInst.corecloneCloneInst request
-      let (_, r) ←
-        ring.Ring.push self.global_in ({ want_reply := reply, request } :
-          engine.PendingGlobal B)
-      let (_, r1) ← ring.Ring.push self.notices (types.Notice.Global shown)
-      ok { self with notices := r1, global_in := r }
+    let shown ←
+      types.GlobalReq.Insts.CoreCloneClone.clone
+        worldBytesInst.corecloneCloneInst request
+    let (_, r) ←
+      ring.Ring.push self.global_in ({ want_reply := reply, request } :
+        engine.PendingGlobal B)
+    let (_, r1) ← ring.Ring.push self.notices (types.Notice.Global shown)
+    ok { self with notices := r1, global_in := r }
 
 end fictionet_engine_ssh

@@ -51,136 +51,150 @@ def engine.Ssh.new
   (services : W) (store : A) :
   Result (Option (engine.Ssh B W A Clause1_Num Clause1_Material))
   := do
-  if settings.inbox_limit = 0#usize
+  if settings.auth_timeout = 0#u64
   then ok none
   else
-    if settings.kept_limit = 0#usize
+    if settings.receive_max_packet = 0#u32
     then ok none
     else
-      let i ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
-      if (settings.inbox_payload_limit = 0#u64) ||
-        (settings.inbox_payload_limit > i)
+      if settings.inbox_limit = 0#usize
       then ok none
       else
-        if settings.notice_limit = 0#usize
+        if settings.kept_limit = 0#usize
         then ok none
         else
-          if settings.transport_limit = 0#usize
+          let i ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
+          if (settings.inbox_payload_limit = 0#u64) ||
+            (settings.inbox_payload_limit > i)
           then ok none
           else
-            if settings.output_limit = 0#usize
+            if settings.notice_limit = 0#usize
             then ok none
             else
-              if settings.request_limit >= settings.ready_limit
+              if settings.transport_limit = 0#usize
               then ok none
               else
-                if settings.held_limit = 0#usize
+                if settings.output_limit = 0#usize
                 then ok none
                 else
-                  if settings.channel_limit = 0#usize
+                  if settings.global_limit = 0#usize
                   then ok none
                   else
-                    if settings.buffer_limit = 0#usize
+                    if settings.request_limit >= settings.ready_limit
                     then ok none
                     else
-                      let b ← engine.Settings.addressable settings
-                      if b
-                      then
-                        let output ←
-                          lift (core.num.Usize.saturating_add
-                            settings.output_limit 2#usize)
-                        let notices ←
-                          lift (core.num.Usize.saturating_add
-                            settings.notice_limit 2#usize)
-                        let transport ←
-                          lift (core.num.Usize.saturating_add
-                            settings.transport_limit 3#usize)
-                        let r ←
-                          ring.Ring.new (types.TransportOutput B Clause1_Num
-                            Clause1_Material) output
-                        let r1 ←
-                          ring.Ring.new types.Ready settings.ready_limit
-                        let r2 ←
-                          ring.Ring.new (types.Msg B Clause1_Num)
-                            settings.held_limit
-                        let r3 ←
-                          ring.Ring.new (types.Msg B Clause1_Num) transport
-                        let r4 ←
-                          ring.Ring.new (engine.Inbound B Clause1_Num)
-                            settings.kept_limit
-                        let r5 ←
-                          ring.Ring.new (engine.Arrival B) settings.inbox_limit
-                        let r6 ← ring.Ring.new (types.Notice B) notices
-                        let s ←
-                          ring.Slab.new (engine.Channel B)
-                            settings.channel_limit
-                        let t ← worldBytesInst.empty
-                        let s1 ←
-                          ring.Slab.new (engine.Opening B)
-                            settings.channel_limit
-                        let o ← ring.Ordered.new (world.Forward B) 0#usize
-                        let r7 ←
-                          ring.Ring.new (engine.PendingGlobal B)
-                            settings.global_limit
-                        let r8 ←
-                          ring.Ring.new (engine.Spare B) settings.channel_limit
-                        ok (some
-                          {
-                            closed := false,
-                            identification_sent := false,
-                            send_sequence := 0#u32,
-                            receive_sequence := 0#u32,
-                            unaccounted := none,
-                            send_epoch := 0#u64,
-                            receive_epoch := 0#u64,
-                            transmitted := 0#u64,
-                            sent_under_keys := 0#u64,
-                            receive_keys_at := 0#u32,
-                            first_offer := none,
-                            strict := engine.Strict.Off,
-                            ext_info := engine.ExtInfo.NotOffered,
-                            started := now,
-                            now,
-                            key_since := now,
-                            random_index := 0#u64,
-                            output := r,
-                            ready := r1,
-                            held := r2,
-                            transport_ready := r3,
-                            inbox := r4,
-                            arrivals := r5,
-                            kept_before := 0#usize,
-                            inbox_payload := 0#u64,
-                            notices := r6,
-                            channels := s,
-                            send_material := none,
-                            receive_material := none,
-                            exchange := none,
-                            session_id := none,
-                            peer_identification := none,
-                            service := none,
-                            auth :=
-                              {
-                                user := t,
-                                account := t,
-                                service := t,
-                                completed := (alloc.vec.Vec.new types.Method),
-                                keys := (alloc.vec.Vec.new B),
-                                busy := false,
-                                continuation := false,
-                                accepted := false,
-                                failures := 0#u64
-                              },
-                            openings := s1,
-                            local_forwards := o,
-                            remote_forwards := o,
-                            global_in := r7,
-                            global_out := r7,
-                            spare := r8,
-                            settings,
-                            world := services,
-                            accounts := store
-                          })
-                      else ok none
+                      if settings.held_limit = 0#usize
+                      then ok none
+                      else
+                        if settings.channel_limit = 0#usize
+                        then ok none
+                        else
+                          if settings.buffer_limit = 0#usize
+                          then ok none
+                          else
+                            let b ← engine.Settings.addressable settings
+                            if b
+                            then
+                              let output ←
+                                lift (core.num.Usize.saturating_add
+                                  settings.output_limit 2#usize)
+                              let notices ←
+                                lift (core.num.Usize.saturating_add
+                                  settings.notice_limit 2#usize)
+                              let transport ←
+                                lift (core.num.Usize.saturating_add
+                                  settings.transport_limit 3#usize)
+                              let r ←
+                                ring.Ring.new (types.TransportOutput B
+                                  Clause1_Num Clause1_Material) output
+                              let r1 ←
+                                ring.Ring.new types.Ready settings.ready_limit
+                              let r2 ←
+                                ring.Ring.new (types.Msg B Clause1_Num)
+                                  settings.held_limit
+                              let r3 ←
+                                ring.Ring.new (types.Msg B Clause1_Num)
+                                  transport
+                              let r4 ←
+                                ring.Ring.new (engine.Inbound B Clause1_Num)
+                                  settings.kept_limit
+                              let r5 ←
+                                ring.Ring.new (engine.Arrival B)
+                                  settings.inbox_limit
+                              let r6 ← ring.Ring.new (types.Notice B) notices
+                              let s ←
+                                ring.Slab.new (engine.Channel B)
+                                  settings.channel_limit
+                              let t ← worldBytesInst.empty
+                              let s1 ←
+                                ring.Slab.new (engine.Opening B)
+                                  settings.channel_limit
+                              let o ←
+                                ring.Ordered.new (world.Forward B) 0#usize
+                              let r7 ←
+                                ring.Ring.new (engine.PendingGlobal B)
+                                  settings.global_limit
+                              let r8 ←
+                                ring.Ring.new (engine.Spare B)
+                                  settings.channel_limit
+                              ok (some
+                                {
+                                  closed := false,
+                                  identification_sent := false,
+                                  send_sequence := 0#u32,
+                                  receive_sequence := 0#u32,
+                                  unaccounted := none,
+                                  send_epoch := 0#u64,
+                                  receive_epoch := 0#u64,
+                                  transmitted := 0#u64,
+                                  sent_under_keys := 0#u64,
+                                  receive_keys_at := 0#u32,
+                                  first_offer := none,
+                                  strict := engine.Strict.Off,
+                                  ext_info := engine.ExtInfo.NotOffered,
+                                  started := now,
+                                  now,
+                                  key_since := now,
+                                  random_index := 0#u64,
+                                  output := r,
+                                  ready := r1,
+                                  held := r2,
+                                  transport_ready := r3,
+                                  inbox := r4,
+                                  arrivals := r5,
+                                  kept_before := 0#usize,
+                                  inbox_payload := 0#u64,
+                                  notices := r6,
+                                  channels := s,
+                                  send_material := none,
+                                  receive_material := none,
+                                  exchange := none,
+                                  session_id := none,
+                                  peer_identification := none,
+                                  service := none,
+                                  auth :=
+                                    {
+                                      user := t,
+                                      account := t,
+                                      service := t,
+                                      completed :=
+                                        (alloc.vec.Vec.new types.Method),
+                                      keys := (alloc.vec.Vec.new B),
+                                      busy := false,
+                                      continuation := false,
+                                      accepted := false,
+                                      failures := 0#u64
+                                    },
+                                  openings := s1,
+                                  local_forwards := o,
+                                  remote_forwards := o,
+                                  global_in := r7,
+                                  global_out := r7,
+                                  spare := r8,
+                                  settings,
+                                  world := services,
+                                  accounts := store
+                                })
+                            else ok none
 
 end fictionet_engine_ssh

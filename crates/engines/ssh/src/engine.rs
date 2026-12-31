@@ -74,8 +74,9 @@ pub enum ExtInfo {
 /// The engine's numeric configuration: the spec `Config`'s numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
-    /// Milliseconds allowed for authentication from the opening time. If
-    /// the clock cannot name the moment they end, its last one is the end.
+    /// Milliseconds allowed for authentication from the opening time, not
+    /// 0. If the clock cannot name the moment they end, its last one is the
+    /// end.
     pub auth_timeout: u64,
     /// How many login requests may fail. The last of them ends the
     /// connection, and so does the first when this is 0.
@@ -84,7 +85,11 @@ pub struct Settings {
     /// too. One that completes a method while the plan asks for more does
     /// not count, nor does a query for a key that is accepted.
     pub max_failures: u64,
+    /// RFC 4254 section 5.2: the octets of data a client may send on a new
+    /// channel. With 0 it waits for a [`crate::Command::GrantWindow`].
     pub receive_window: u32,
+    /// RFC 4254 section 5.1: the most octets of data in one packet from the
+    /// client, not 0.
     pub receive_max_packet: u32,
     /// `Config.inboxLimit` counts both whole service packets waiting to be
     /// processed and authentication requests kept as small records.
@@ -138,7 +143,12 @@ pub struct Settings {
     /// protocol's replies. No answer to a connection-protocol message is
     /// one of them.
     pub held_limit: usize,
+    /// RFC 4254 section 4: the global requests that wait for an answer, as
+    /// many of the client as of the application. Not 0.
     pub global_limit: usize,
+    /// RFC 4254 section 5.4: the requests on one channel that wait for the
+    /// application, fewer than `ready_limit`. With 0 each of them fails, so
+    /// no command starts, and channels only carry data.
     pub request_limit: usize,
     /// RFC 4254 section 5.1 (`Config.channelLimit`): channels and pending
     /// opens held at once.
@@ -152,9 +162,7 @@ pub struct Settings {
 /// table is allocated at setup with one slot per entry. With entries under
 /// 2 KiB (the engine's items are under 200 bytes for a handle-sized `B`),
 /// each table stays within `isize::MAX` bytes even on a 32-bit target, so
-/// allocating it cannot overflow. This is the spec's documented maximum
-/// (`SshSpec.Config.TableBounds`, part of `Config.Valid`), so `Ssh::new`
-/// refuses exactly the settings the spec rules out.
+/// allocating it cannot overflow.
 pub const LIMIT_MAX: usize = 1048576;
 
 impl Settings {
@@ -730,11 +738,18 @@ fn same_first<B: AsRef<[u8]>>(a: &[B], b: &[B]) -> bool {
 
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
-    /// received, no keys. Refuses settings the spec's `Config.Valid` rules
-    /// out: a zero limit, or room for fewer replies than a channel close
-    /// can owe, or any limit past `LIMIT_MAX` (`Config.TableBounds`).
+    /// received, no keys. Refuses room for fewer replies than a channel
+    /// close can owe, a table past `LIMIT_MAX`, an `inbox_payload_limit`
+    /// past `u32::MAX`, and every 0 but those that [`Settings`] gives a
+    /// meaning.
     /// The authentication interval starts at `now` on the caller's microsecond clock.
     pub fn new(now: Time, settings: Settings, services: W, store: A) -> Option<Self> {
+        if settings.auth_timeout == 0 {
+            return None;
+        }
+        if settings.receive_max_packet == 0 {
+            return None;
+        }
         if settings.inbox_limit == 0 {
             return None;
         }
@@ -754,6 +769,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return None;
         }
         if settings.output_limit == 0 {
+            return None;
+        }
+        if settings.global_limit == 0 {
             return None;
         }
         if settings.request_limit >= settings.ready_limit {

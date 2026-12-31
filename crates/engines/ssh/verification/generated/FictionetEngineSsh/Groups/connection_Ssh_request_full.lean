@@ -68,8 +68,7 @@ def connection.Ssh.request_full
         | types.Msg.UserauthPasswdChangereq _ _ => ok false
         | types.Msg.GlobalRequest _ _ =>
           let i ← ring.Ring.impl.len self.global_in
-          ok ((0#usize < self.settings.global_limit) &&
-            (self.settings.global_limit <= i))
+          ok (self.settings.global_limit <= i)
         | types.Msg.RequestSuccess _ => ok false
         | types.Msg.RequestFailure => ok false
         | types.Msg.ChannelOpen _ _ _ _ => ok false
