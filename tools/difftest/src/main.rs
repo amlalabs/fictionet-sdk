@@ -26,7 +26,7 @@ use std::time::Instant;
 use fictionet_difftest::http::{outside, tools};
 use fictionet_difftest::linux_setup::LinuxSetup;
 use fictionet_difftest::router;
-use fictionet_difftest::suite::{self, Options, Ran, Turns};
+use fictionet_difftest::suite::{self, Kind, Options, Ran, Turns};
 use fictionet_difftest::vm::{Second, VmConfig, kernels};
 use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases, ssh};
 
@@ -393,7 +393,28 @@ fn main() -> ExitCode {
         parts.push((&only_flag, Ran::Not(why)));
     }
     let (line, is_passed) = suite::closing(&cells, &parts);
-    println!("{line}");
+    let has_no_guest = args.linux && args.guest.is_none();
+    if has_no_guest && args.sim && (has_scenarios || part("dst")) {
+        let stacks = if part("dst") {
+            dst::in_process_stacks()
+        } else {
+            suite::other_stacks(&cells)
+        };
+        let names: Vec<&str> = stacks
+            .into_iter()
+            .filter(|kind| *kind != Kind::Ours)
+            .map(dst::stack_name)
+            .collect();
+        let whom = if names.is_empty() {
+            "itself".into()
+        } else {
+            names.join(", ")
+        };
+        let what = "only the runs in one process were made";
+        println!("{line}; {what}, against {whom} ({NO_GUEST})");
+    } else {
+        println!("{line}");
+    }
     if is_passed {
         ExitCode::SUCCESS
     } else {

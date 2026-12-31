@@ -355,6 +355,7 @@ fn finish(
         peer_violations: Vec::new(),
         peer_failure: Vec::new(),
         peer: None,
+        unsettled: Vec::new(),
         is_harness_failure: false,
         elapsed_ms: outcome.events.last().map_or(0, |e| e.time_us / 1000),
         trace,

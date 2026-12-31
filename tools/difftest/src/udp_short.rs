@@ -127,6 +127,7 @@ fn cell(name: &str, pairing: Pairing, got: Result<Reads, String>, expected: Read
         peer_violations: Vec::new(),
         peer_failure: Vec::new(),
         peer: None,
+        unsettled: Vec::new(),
         is_harness_failure: false,
         elapsed_ms: 0,
         trace: Vec::new(),

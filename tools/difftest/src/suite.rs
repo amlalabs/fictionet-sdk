@@ -582,6 +582,9 @@ pub struct Cell {
     /// The stack in this process at the other end. `None`: Linux in a guest,
     /// or the harness itself, whose broken rules are the test.
     pub peer: Option<Kind>,
+    /// What failed with Fictionet as the peer of another stack and no MUST
+    /// rule broken at either end, so that it is not known whose fault it is.
+    pub unsettled: Vec<String>,
     /// Whether the harness failed, and the stack under test never ran.
     pub is_harness_failure: bool,
     /// Scenario time taken.
@@ -792,6 +795,7 @@ pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &
         peer_violations,
         peer_failure,
         peer: (!pairing.linux()).then(|| pairing.peer()),
+        unsettled: Vec::new(),
         is_harness_failure: false,
         elapsed_ms: outcome.elapsed_us / 1000,
         states: format!(
@@ -808,6 +812,10 @@ pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &
         ),
         trace: Vec::new(),
     };
+    let is_blamed = cell.violations.iter().any(Violation::must) || cell.peer_failed();
+    if cell.peer == Some(Kind::Ours) && !pairing.subject_is_ours() && !is_blamed {
+        cell.unsettled = scenarios::shortfall(scenario, outcome);
+    }
     if !cell.passed() || cell.peer_failed() {
         cell.trace = trace(outcome);
         write_pcap(
@@ -871,9 +879,10 @@ pub fn rounds(
     last.unwrap_or_else(|| boot_failure(pairing, "no round ran"))
 }
 
-/// Runs a scenario with `run` on each of `options.seeds` link seeds; gives
-/// the cell of the first seed that failed, with how many did, and with the
-/// rules Fictionet broke as the peer on the others.
+/// Runs a scenario with `run` on each of `options.seeds` link seeds.
+///
+/// Gives the cell of the first seed that failed, with how many did, and with
+/// the rules Fictionet broke as the peer and what is not settled on the others.
 pub fn over_seeds(options: &Options, run: impl FnMut(u64) -> Cell) -> Cell {
     let total = options.seeds.max(1);
     let mut cells: Vec<Cell> = (options.seed..options.seed + total).map(run).collect();
@@ -892,6 +901,9 @@ pub fn over_seeds(options: &Options, run: impl FnMut(u64) -> Cell) -> Cell {
         for v in &mut cells[at].peer_violations {
             v.detail = format!("link seed {seed}: {}", v.detail);
         }
+        for u in &mut cells[at].unsettled {
+            *u = format!("link seed {seed}: {u}");
+        }
         if rank(&cells[first]) < rank(&cells[at]) {
             first = at;
         }
@@ -899,6 +911,8 @@ pub fn over_seeds(options: &Options, run: impl FnMut(u64) -> Cell) -> Cell {
     let mut c = cells.remove(first);
     let elsewhere = cells.iter().flat_map(Cell::broken_as_peer);
     c.peer_violations.extend(elsewhere.cloned());
+    c.unsettled
+        .extend(cells.into_iter().flat_map(|c| c.unsettled));
     if failed > 0 {
         c.problems
             .insert(0, format!("failed with {failed} of {total} link seeds"));
@@ -960,6 +974,7 @@ pub fn boot_failure(pairing: Pairing, error: &str) -> Cell {
         peer_violations: Vec::new(),
         peer_failure: Vec::new(),
         peer: None,
+        unsettled: Vec::new(),
         is_harness_failure: true,
         elapsed_ms: 0,
         trace: Vec::new(),
@@ -1145,6 +1160,9 @@ fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
     for p in &c.peer_failure {
         let _ = writeln!(out, "  peer failure: {p}");
     }
+    for u in &c.unsettled {
+        let _ = writeln!(out, "  not settled: {u}");
+    }
     for v in &c.violations {
         let kind = if v.must() { "rule" } else { "note" };
         let _ = writeln!(
@@ -1174,9 +1192,10 @@ fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
 fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
     for c in cells {
         for v in &c.peer_violations {
+            let kind = if v.must() { "rule" } else { "note" };
             let _ = writeln!(
                 out,
-                "peer rule {} in {} [{}]: {}",
+                "peer {kind} {} in {} [{}]: {}",
                 v.rule,
                 c.scenario,
                 c.pairing.heading(),
@@ -1213,6 +1232,37 @@ fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
         let _ = writeln!(out, "{who}: {} runs, {failed} failed", runs.len());
     }
     let _ = writeln!(out, "Fictionet as their peer: {as_peer} failed");
+    let unsettled: Vec<String> = cells
+        .iter()
+        .filter(|c| !c.unsettled.is_empty())
+        .map(|c| format!("{} [{}]", c.scenario, c.pairing.heading()))
+        .collect();
+    let names = if unsettled.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", unsettled.join(", "))
+    };
+    let _ = writeln!(
+        out,
+        "not settled, ours was the peer: {} runs{names}",
+        unsettled.len()
+    );
+}
+
+/// The other stacks at an end of `cells`.
+#[must_use]
+pub fn other_stacks(cells: &[Cell]) -> Vec<Kind> {
+    let mut found = Vec::new();
+    for kind in cells
+        .iter()
+        .flat_map(|c| [Some(c.pairing.subject()), c.peer])
+        .flatten()
+    {
+        if kind != Kind::Ours && !found.contains(&kind) {
+            found.push(kind);
+        }
+    }
+    found
 }
 
 /// How a part that runs on its own came out.

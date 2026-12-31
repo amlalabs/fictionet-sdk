@@ -712,6 +712,15 @@ pub fn peer_stalled(outcome: &Outcome) -> bool {
 #[must_use]
 pub fn verdict(scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
     let mut problems: Vec<String> = ttl_problem(scenario, outcome).into_iter().collect();
+    problems.extend(shortfall(scenario, outcome));
+    problems
+}
+
+/// What did not come out as `scenario` asks: the [`verdict`] but for the hop
+/// limit, which is the sender's own whatever the other end did.
+#[must_use]
+pub fn shortfall(scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
+    let mut problems = Vec::new();
     if outcome.timed_out && outcome.still_moving {
         // Slow, not stuck: a note on the cell (see suite::cell), no verdict.
         return problems;

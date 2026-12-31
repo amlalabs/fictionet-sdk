@@ -194,7 +194,9 @@ impl std::hash::Hash for Kind {
     }
 }
 
-fn in_process_stacks() -> Vec<Kind> {
+/// The stacks of this build that run in this process.
+#[must_use]
+pub fn in_process_stacks() -> Vec<Kind> {
     let all = vec![Kind::Ours, Kind::Smol];
     #[cfg(feature = "lwip")]
     let all = [all, vec![Kind::Lwip]].concat();
