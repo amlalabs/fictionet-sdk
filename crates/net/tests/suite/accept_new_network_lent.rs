@@ -8,9 +8,8 @@ use std::mem::MaybeUninit;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{
-    BindError, BootstrapError, BootstrapRefusal, BuildError, ListenError, UdpRecvError,
+    BindError, BootstrapError, BootstrapRefusal, BuildError, LayoutError, ListenError, UdpRecvError,
 };
-use fictionet_net::memory::LayoutError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};

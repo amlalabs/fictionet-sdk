@@ -27,4 +27,4 @@ pub type OwnedIp<A = DefaultAllocator> = fictionet_layer_ip::OwnedIp<A>;
 /// [`Builder::allocator`](crate::Builder::allocator) first.
 pub use fictionet_block::DefaultAllocator;
 pub use fictionet_layer_link::Memory as LinkMemory;
-pub use fictionet_stack::sockets::{LayoutError, TcpMemory, UdpMemory};
+pub use fictionet_stack::sockets::{TcpMemory, UdpMemory};

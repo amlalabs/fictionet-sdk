@@ -129,12 +129,22 @@ pub mod protocols {
 /// The records two neighbors exchange, one module per interface.
 pub mod interfaces {
     pub use fictionet_interface_byte_stream as byte_stream;
-    pub use fictionet_interface_datagrams as datagrams;
     pub use fictionet_interface_datagrams_with_ports as datagrams_with_ports;
     pub use fictionet_interface_frames as frames;
     pub use fictionet_interface_packets as packets;
     pub use fictionet_interface_sockets as sockets;
     pub use fictionet_interface_streams as streams;
+
+    /// What IP and the layers above it exchange. `DfMode`, `IcmpMessage` and
+    /// `SendRefusal` are in [`net::socket`](crate::net::socket).
+    pub mod datagrams {
+        pub use fictionet_interface_datagrams::{
+            Control, Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, Errored,
+            HostView, IcmpAsk, IcmpHeard, IpDelivery, IpSend, Leading, Options4, PathNotice,
+            PortUnreachable, Query, Reply, Request, SendResult, Specific, TooBig, TransportError,
+            Up, Upward, length, too_big_of,
+        };
+    }
 }
 
 /// Simulated websites, one module per site. Each is a value that takes a request

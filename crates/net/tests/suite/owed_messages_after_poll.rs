@@ -8,7 +8,7 @@ use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::memory::LayoutError;
+use fictionet_net::error::LayoutError;
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet};
 
