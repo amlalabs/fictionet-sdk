@@ -24,6 +24,7 @@
 //! failing seed replays exactly with `--seed S --seeds 1`, and `--shrink`
 //! reduces it to a minimal scenario, printed.
 
+mod ack_numbers;
 pub mod blame;
 pub mod changes;
 mod echo;

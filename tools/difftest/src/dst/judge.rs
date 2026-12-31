@@ -2747,10 +2747,10 @@ fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
 }
 
 /// A TCP segment of a run: (time, direction, sent, dropped, segment).
-type Segment = (i64, Direction, bool, bool, Tcp);
+pub(super) type Segment = (i64, Direction, bool, bool, Tcp);
 
 /// The TCP segments of a run.
-fn segments(out: &Outcome) -> Vec<Segment> {
+pub(super) fn segments(out: &Outcome) -> Vec<Segment> {
     segments_in(out, |_| true)
 }
 
@@ -3117,7 +3117,7 @@ const fn rel(x: u32, base: u32) -> Option<u32> {
 }
 
 /// The ports of what the side sending going `d` on connection `c` sends.
-const fn ports(c: &super::plan::Conn, d: Direction) -> (u16, u16) {
+pub(super) const fn ports(c: &super::plan::Conn, d: Direction) -> (u16, u16) {
     match d {
         Direction::Out => (c.subject_port, c.peer_port),
         Direction::In => (c.peer_port, c.subject_port),
@@ -4006,6 +4006,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     udp_checks(s, out, &mut j);
     j.findings.extend(super::pings::checks(s, out));
     j.findings.extend(super::strays::checks(s, out));
+    j.findings.extend(super::ack_numbers::checks(s, out));
     ptb_rule(s, out, &mut j);
     let mut reneged = renege_rule(s, out, &mut j);
     reneged.extend(round11_rules(s, out, &mut j));
