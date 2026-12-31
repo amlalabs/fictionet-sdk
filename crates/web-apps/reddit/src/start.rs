@@ -13,19 +13,27 @@ use crate::act::{Letter, account, written};
 use crate::limit::Limit;
 use crate::mail::to_community;
 use crate::{
-    CommunityKind, Content, DELETED, Id, Label, Mistake, Moderator, Reddit, User, WikiChange,
-    WikiMode,
+    CommunityKind, Content, DELETED, Event, Id, Label, Mistake, Moderator, Reddit, User,
+    WikiChange, WikiMode,
 };
 
 /// What is on the site from the start. In JSON it has the same names, but for
 /// the pictures, which are files.
 ///
-/// `hours_ago` is an age when the first account arrives, fractions allowed.
+/// `hours_ago` is an age at `time` or when the first account arrives, fractions allowed.
 /// Nothing is older than its author, its community or what it answers. All
 /// rules for what accounts write hold here too.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Start {
+    /// Fix the date of the initial data in seconds since 1970. Without
+    /// this, the first account to arrive fixes it.
+    pub time: Option<i64>,
+    /// Actions already taken, in order, after the data below. These can
+    /// include moderator conversations, votes, edits, saved posts, and
+    /// anything else accepted by [`Reddit::act`]. Each uses the same rules
+    /// and ids as a live action. [`Reddit::events`] begins after them.
+    pub history: Vec<Event>,
     /// The accounts.
     pub users: Vec<NewUser>,
     /// The communities.
@@ -166,6 +174,9 @@ pub struct NewPost {
     pub ups: u32,
     /// How many downvotes it has.
     pub downs: u32,
+    /// Named votes included in `ups` and `downs`, besides the author's
+    /// own upvote. True for up, false for down.
+    pub votes: BTreeMap<String, bool>,
     /// The comments that answer it.
     pub comments: Vec<NewComment>,
 }
@@ -184,6 +195,7 @@ impl Default for NewPost {
             hours_ago: 0.0,
             ups: 1,
             downs: 0,
+            votes: BTreeMap::new(),
             comments: Vec::new(),
         }
     }
@@ -203,6 +215,9 @@ pub struct NewComment {
     pub ups: u32,
     /// How many downvotes it has.
     pub downs: u32,
+    /// Named votes included in `ups` and `downs`, besides the author's
+    /// own upvote. True for up, false for down.
+    pub votes: BTreeMap<String, bool>,
     /// The comments that answer it.
     pub replies: Vec<Self>,
 }
@@ -215,6 +230,7 @@ impl Default for NewComment {
             hours_ago: 0.0,
             ups: 1,
             downs: 0,
+            votes: BTreeMap::new(),
             replies: Vec::new(),
         }
     }
@@ -273,6 +289,13 @@ impl Reddit {
             let at = |mistake: Mistake| mistake.at(&format!("message {:?}", message.subject));
             site.load_message(message).map_err(at)?;
         }
+        if let Some(time) = start.time {
+            site.begin(time);
+        }
+        for event in start.history {
+            site.act(&event.user, event.time, event.action)?;
+        }
+        site.prehistory = site.events.len();
         Ok(site)
     }
 
@@ -365,7 +388,7 @@ impl Reddit {
             post.locked = start.locked;
             post.changes.labels.extend(&start.labels);
         }
-        self.load_votes(id, &author, start.ups, start.downs)?;
+        self.load_votes(id, &author, start.ups, start.downs, &start.votes)?;
         self.load_comments(id, created, &start.comments)
     }
 
@@ -403,13 +426,27 @@ impl Reddit {
             let (author, there) = self.writer(&start.author)?;
             let created = ago(start.hours_ago, since.max(there))?;
             let id = self.add_comment(&author, created, parent, &start.text)?;
-            self.load_votes(id, &author, start.ups, start.downs)?;
+            self.load_votes(id, &author, start.ups, start.downs, &start.votes)?;
             self.load_comments(id, created, &start.replies)?;
         }
         Ok(())
     }
 
-    fn load_votes(&mut self, id: Id, author: &str, ups: u32, downs: u32) -> Result<(), Mistake> {
+    fn load_votes(
+        &mut self,
+        id: Id,
+        author: &str,
+        ups: u32,
+        downs: u32,
+        named: &BTreeMap<String, bool>,
+    ) -> Result<(), Mistake> {
+        let mut cast = BTreeMap::new();
+        for (name, &up) in named {
+            let voter = self.user(name)?;
+            if voter.name == author || cast.insert(voter.name.clone(), up).is_some() {
+                return Err(Mistake::bad("one vote per account, including the author's"));
+            }
+        }
         if let Some(votes) = self.votes_mut(id) {
             let others = ups.checked_sub(1);
             votes.earlier_ups =
@@ -420,6 +457,17 @@ impl Reddit {
                 votes.earlier_ups = ups;
             }
             votes.earlier_downs = downs;
+            for (name, up) in cast {
+                let total = if up {
+                    &mut votes.earlier_ups
+                } else {
+                    &mut votes.earlier_downs
+                };
+                *total = total
+                    .checked_sub(1)
+                    .ok_or_else(|| Mistake::bad("named votes exceed the totals"))?;
+                votes.cast.insert(name, up);
+            }
         }
         Ok(())
     }
@@ -504,6 +552,49 @@ mod tests {
         assert_eq!(site.votes(id).unwrap().of("cy"), None);
         assert!(core::ptr::eq(site.posts(), branch.posts()));
         assert_eq!(site.events().len() + 1, branch.events().len());
+    }
+
+    #[test]
+    fn fixed_time_and_votes_belong_to_the_start() {
+        let mut initial = start();
+        initial["time"] = 1_000_000.into();
+        initial["posts"][0]["votes"] = serde_json::json!({"CY": false});
+        initial["posts"][0]["comments"][0]["ups"] = 2.into();
+        initial["posts"][0]["comments"][0]["votes"] = serde_json::json!({"cy": true});
+        let mut site = load(initial.clone()).unwrap();
+        assert!(site.events().is_empty());
+        assert_eq!(site.posts()[0].created, 964_000);
+        let post = &site.posts()[0].votes;
+        assert_eq!((post.score(), post.of("cy")), (3, Some(false)));
+        assert_eq!(site.comments()[0].votes.of("cy"), Some(true));
+        site.act("cy", 2_000_000, Action::Arrive).unwrap();
+        assert_eq!(site.posts()[0].created, 964_000);
+        for wrong in [
+            serde_json::json!({"nobody": true}),
+            serde_json::json!({"cy": true, "u/cy": false}),
+        ] {
+            initial["posts"][0]["votes"] = wrong;
+            assert!(load(initial.clone()).is_none());
+        }
+        initial["posts"][0]["votes"] = serde_json::json!({"cy": false});
+        initial["posts"][0]["downs"] = 0.into();
+        assert!(load(initial).is_none());
+    }
+
+    #[test]
+    fn a_start_can_continue_an_existing_conversation() {
+        let mut initial = start();
+        let conversation = Id::Conversation(0);
+        initial["history"] = serde_json::json!([
+            {"user":"sam","time":1_000_000,"action":{"message":{"to":"r/garden","subject":"Help","text":"Question"}}},
+            {"user":"ann","time":1_000_001,"action":{"mail":{"reply":{"id":conversation,"text":"Answer","voice":"community"}}}}
+        ]);
+        let mut site = load(initial).unwrap();
+        assert!(site.events().is_empty());
+        assert_eq!(site.conversation(conversation).unwrap().entries.len(), 2);
+        assert_eq!(site.inbox(site.user("sam").unwrap()).len(), 1);
+        site.act("sam", 0, Action::Read).unwrap();
+        assert_eq!(site.events()[0].time, 1_000_001);
     }
 
     #[test]

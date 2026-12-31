@@ -244,7 +244,7 @@ impl Reddit {
     pub(crate) fn arrive(&mut self, user: &str, time: i64) -> Result<String, Mistake> {
         let time = self.not_before(time);
         let user = account(user)?;
-        if self.events.is_empty() {
+        if self.origin.is_none() {
             self.begin(time);
         }
         let place = self.user_place(user).unwrap_or_else(|_| {
@@ -266,14 +266,14 @@ impl Reddit {
 
     /// `time`, or that of the last event when that is later.
     pub(crate) fn not_before(&self, time: i64) -> i64 {
-        let last = self.events.last();
-        last.map_or(time, |last| time.max(last.time))
+        let last = self.events.last().map(|last| last.time).or(self.origin);
+        last.map_or(time, |last| time.max(last))
     }
 
     /// The site as a reader sees it at `time`. As long as only guests have been
     /// there its time has not started, and to each it is as if it did now.
     pub(crate) fn begun(&self, time: i64) -> Cow<'_, Self> {
-        if !self.events.is_empty() {
+        if self.origin.is_some() {
             return Cow::Borrowed(self);
         }
         let mut begun = self.clone();
@@ -284,6 +284,7 @@ impl Reddit {
     /// Moves what is there from the start, which was made as if the time
     /// were 0, to the time of the first event.
     pub(crate) fn begin(&mut self, time: i64) {
+        self.origin = Some(time);
         let users = self.users.iter_mut().map(|user| &mut user.created);
         for community in self.communities.iter_mut() {
             community.wiki.begin(time);

@@ -159,7 +159,7 @@ impl Reddit {
             return Err(of(Mistake::new(Fault::UsernameTaken, message)));
         }
         good_password(password)?;
-        if self.events.is_empty() {
+        if self.origin.is_none() {
             self.begin(time);
         }
         let id = Id::User(self.users.len());

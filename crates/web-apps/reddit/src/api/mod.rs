@@ -170,7 +170,7 @@ fn asks_for(query: &Form, name: &str) -> bool {
 
 /// When `name` last came to the list `part` of `community`.
 fn listed_at(site: &Reddit, community: &Community, name: &str, part: &str) -> i64 {
-    let events = site.events().iter().rev();
+    let events = site.events.iter().rev();
     let mut listed = events.filter_map(|event| match &event.action {
         Action::Ban {
             community: place,

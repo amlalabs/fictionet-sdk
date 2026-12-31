@@ -351,8 +351,8 @@ fn bare<'a>(name: &'a str, prefix: &str) -> &'a str {
     name.strip_prefix(prefix).unwrap_or(name)
 }
 
-/// All of the site. Times are in seconds since 1970. Until the first account
-/// arrives they count from that moment, and so are below 0.
+/// All of the site. Times are in seconds since 1970. Without [`Start::time`]
+/// and before the first arrival, they count from that arrival.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reddit {
     users: Shared<Vec<User>>,
@@ -365,7 +365,11 @@ pub struct Reddit {
     apps: Shared<Vec<App>>,
     /// Whom each token of a log-in stands for.
     tokens: Shared<BTreeMap<String, Token>>,
-    /// Everything that happened since the start.
+    /// When the initial ages were anchored, if known.
+    origin: Option<i64>,
+    /// How many of the events were supplied with the start.
+    prehistory: usize,
+    /// Everything that happened, including the supplied history.
     events: Shared<Vec<Event>>,
     /// The files of the pictures, by name.
     pictures: Shared<BTreeMap<String, Picture>>,
@@ -409,7 +413,7 @@ impl Reddit {
     /// Every action since the start that the site took, in order.
     #[must_use]
     pub fn events(&self) -> &[Event] {
-        &self.events
+        &self.events[self.prehistory..]
     }
 
     /// The account `name`, which may be written as `u/name`.
