@@ -12,19 +12,15 @@ use fictionet_core::Time;
 
 use super::server::{Config, Server, Tally};
 
-/// Serves the one client that connects; gives nothing when `gone` says that it
-/// will not.
-pub fn accept(
-    listener: &UnixListener,
-    config: Config,
-    gone: &AtomicBool,
-) -> io::Result<Option<Tally>> {
+/// The connection of the one client that connects; nothing when `gone` says that
+/// it will not.
+pub fn accept(listener: &UnixListener, gone: &AtomicBool) -> io::Result<Option<UnixStream>> {
     listener.set_nonblocking(true)?;
     loop {
         match listener.accept() {
             Ok((stream, _)) => {
                 stream.set_nonblocking(false)?;
-                return serve(&stream, config).map(Some);
+                return Ok(Some(stream));
             }
             Err(error) if error.kind() != ErrorKind::WouldBlock => return Err(error),
             Err(_) if gone.load(Ordering::Relaxed) => return Ok(None),
@@ -33,7 +29,8 @@ pub fn accept(
     }
 }
 
-fn serve(stream: &UnixStream, config: Config) -> io::Result<Tally> {
+/// Serves the client at the other end of `stream`.
+pub fn serve(stream: &UnixStream, config: Config) -> io::Result<Tally> {
     let (sender, octets) = channel();
     let from_client = stream.try_clone()?;
     std::thread::scope(|scope| {

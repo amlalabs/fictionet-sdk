@@ -5,6 +5,8 @@
 
 use std::collections::VecDeque;
 
+use super::cases::DEAF;
+
 /// The code of the standard error stream (RFC 4254 section 5.2).
 pub const STDERR: u32 = 1;
 
@@ -28,6 +30,8 @@ enum Job {
     Exit(u32),
     /// `kill -TERM $$`.
     Kill,
+    /// `sleep infinity`.
+    Sleep,
 }
 
 impl Job {
@@ -51,6 +55,7 @@ impl Job {
             "cat" => Self::Cat,
             "wc -c" => Self::Count(0),
             "kill -TERM $$" => Self::Kill,
+            DEAF => Self::Sleep,
             _ => Self::Exit(127),
         }
     }
@@ -127,6 +132,7 @@ impl Program {
         while self.output.is_empty() && self.exit.is_none() {
             match self.jobs.front_mut() {
                 None if self.line.is_some() && !input_ended => return,
+                Some(Job::Sleep) => return,
                 Some(Job::Cat | Job::Count(_)) if !input_ended => return,
                 None => self.exit = Some(Exit::Status(0)),
                 Some(Job::Exit(status)) => self.exit = Some(Exit::Status(*status & 0xff)),

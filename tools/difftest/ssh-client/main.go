@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"slices"
 	"sync"
 
 	"golang.org/x/crypto/ssh"
@@ -28,6 +29,7 @@ var (
 	subsystem = flag.Bool("subsystem", false, "the command names a subsystem")
 	alive     = flag.Bool("alive", false, "ask first whether the server is alive")
 	many      = flag.Int("many", 1, "sessions at once, printed one after the other")
+	unread    = flag.Int("unread", 0, "octets that another session gets first, whose command never reads")
 )
 
 // result is what one session gave.
@@ -86,6 +88,25 @@ func session(client *ssh.Client, input []byte) (done result) {
 	return done
 }
 
+// fill opens a session that isn't read, and writes octets to it in packets of 100.
+func fill(client *ssh.Client, octets int) error {
+	channel, requests, err := client.OpenChannel("session", nil)
+	if err != nil {
+		return err
+	}
+	go ssh.DiscardRequests(requests)
+	command := ssh.Marshal(struct{ Command string }{"sleep infinity"})
+	if _, err := channel.SendRequest("exec", true, command); err != nil {
+		return err
+	}
+	for packet := range slices.Chunk(make([]byte, octets), 100) {
+		if _, err := channel.Write(packet); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func login(keys []ssh.Signer) (*ssh.Client, error) {
 	config := ssh.ClientConfig{User: *user, HostKeyCallback: ssh.InsecureIgnoreHostKey()}
 	config.KeyExchanges = []string{*kex}
@@ -122,6 +143,11 @@ func run(keys []ssh.Signer) (int, error) {
 	if *alive {
 		// RFC 4254 section 4: any answer shows that the server is there.
 		if _, _, err := client.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+			return 255, err
+		}
+	}
+	if *unread > 0 {
+		if err := fill(client, *unread); err != nil {
 			return 255, err
 		}
 	}

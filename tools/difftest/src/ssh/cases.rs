@@ -8,6 +8,11 @@ use super::keys::KEXES;
 pub const USER: &str = "someone";
 pub const PASSWORD: &str = "a word";
 
+/// A command that never reads its input.
+pub const DEAF: &str = "sleep infinity";
+/// The octets in each packet to a session that isn't read.
+pub const SMALL: usize = 100;
+
 /// What the client logs in with.
 #[derive(Clone, Copy)]
 pub enum Login {
@@ -35,6 +40,7 @@ impl Use {
 }
 
 /// How the client must end, and what it must print.
+#[derive(Clone)]
 pub enum Expect {
     Exit {
         status: i32,
@@ -51,10 +57,11 @@ pub enum Expect {
     clippy::struct_excessive_bools,
     reason = "each switches one thing on by itself"
 )]
+#[derive(Clone)]
 pub struct Case {
     pub name: String,
     /// The user's name as the client writes it.
-    pub user: &'static str,
+    pub user: String,
     pub login: Login,
     /// Whether the server asks for two keys.
     pub two_keys: bool,
@@ -80,6 +87,9 @@ pub struct Case {
     pub server_asks: bool,
     /// Sessions at once in one connection.
     pub many: usize,
+    /// The octets in small packets that another session of the connection gets
+    /// first, which runs [`DEAF`]. They are all of its window.
+    pub unread: u32,
 }
 
 fn exit(status: i32, stdout: &[u8], stderr: &[u8]) -> Expect {
@@ -95,7 +105,7 @@ fn exit(status: i32, stdout: &[u8], stderr: &[u8]) -> Expect {
 fn exec(name: &str, words: &'static str, input: &[u8], expect: Expect) -> Case {
     Case {
         name: name.to_owned(),
-        user: USER,
+        user: USER.to_owned(),
         two_keys: false,
         login: Login::Keys(&["user"]),
         wants: Use::Exec(words),
@@ -112,6 +122,7 @@ fn exec(name: &str, words: &'static str, input: &[u8], expect: Expect) -> Case {
         alive: false,
         server_asks: false,
         many: 1,
+        unread: 0,
     }
 }
 
@@ -124,6 +135,16 @@ fn echo(name: &str, input: &[u8]) -> Case {
 fn run(name: &str) -> Case {
     let words = "echo out; echo err >&2; exit 3";
     exec(name, words, b"", exit(3, b"out\n", b"err\n"))
+}
+
+/// RFC 4254 section 5: "Channels are flow-controlled." A session whose program
+/// doesn't read holds up no other one.
+pub fn beside_unread() -> Case {
+    Case {
+        // OpenSSH's window.
+        unread: 2 << 20,
+        ..echo("beside a session that isn't read", b"still there")
+    }
 }
 
 /// Each way of using the server, under one choice of algorithms.
@@ -155,7 +176,7 @@ fn uses(much: &[u8]) -> Vec<Case> {
             ..run("one key for two")
         },
         Case {
-            user: "SomeOne",
+            user: "SomeOne".to_owned(),
             ..run("name in other letters")
         },
         Case {
@@ -193,6 +214,7 @@ fn uses(much: &[u8]) -> Vec<Case> {
             many: 8,
             ..echo("many sessions", &much[..400_000])
         },
+        beside_unread(),
     ]
 }
 

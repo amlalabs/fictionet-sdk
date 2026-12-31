@@ -40,10 +40,13 @@ use std::fmt::Write as _;
 use std::io;
 use std::path::PathBuf;
 
+use cases::Case;
 use clients::Client;
 use compare::Setting;
 use folder::Folder;
+use rivals::Rival;
 pub use serve::relay;
+use wall::{Account, Wall};
 
 /// Octets that no other run has.
 fn secret() -> io::Result<[u8; 32]> {
@@ -68,12 +71,40 @@ pub struct Options {
     pub shrink: bool,
 }
 
+/// The case of the session that isn't read, with OpenSSH's own server. Gives the
+/// report.
+fn unread_at_openssh(openssh: PathBuf, folder: &Folder, clients: &[Client]) -> io::Result<String> {
+    let files = folder.file("sshd");
+    std::fs::create_dir(&files)?;
+    std::fs::copy(folder.file("user.pub"), files.join("authorized_keys"))?;
+    let server = Rival::openssh(openssh, folder, "sshd")?;
+    let account = Account::new()?;
+    let case = Case {
+        user: account.name.clone(),
+        ..cases::beside_unread()
+    };
+    let wall = Wall::new(account, files)?;
+    let mut out = String::new();
+    for client in clients {
+        let found = check::check(client, &case, folder, Some((&server, &wall)))?;
+        let _ = match found.as_deref() {
+            None => continue,
+            Some([]) => writeln!(out, "ssh: {} to sshd: {}: right", client.name(), case.name),
+            Some(wrong) => {
+                let (name, wrong) = (client.name(), wrong.join("; "));
+                writeln!(out, "ssh: {name} to sshd: {}: {wrong}", case.name)
+            }
+        };
+    }
+    Ok(out)
+}
+
 /// Every case with every client that is there. Gives the report, and whether
 /// all went right.
 fn real_clients(openssh: PathBuf, folder: &Folder) -> io::Result<(String, bool)> {
     folder.askpass()?;
     let keygen = openssh.join("ssh-keygen");
-    let mut clients = vec![Client::OpenSsh(openssh)];
+    let mut clients = vec![Client::OpenSsh(openssh.clone())];
     clients.extend(given("DROPBEAR_DIR").map(Client::Dropbear));
     clients.extend(given("GO_SSH_CLIENT").map(Client::Go));
     for name in ["user", "second", "stranger"] {
@@ -86,7 +117,7 @@ fn real_clients(openssh: PathBuf, folder: &Folder) -> io::Result<(String, bool)>
     for client in &clients {
         let (mut right, mut wrong) = (0, 0);
         for case in cases::all() {
-            let Some(found) = check::check(client, &case, folder)? else {
+            let Some(found) = check::check(client, &case, folder, None)? else {
                 continue;
             };
             if found.is_empty() {
@@ -103,6 +134,7 @@ fn real_clients(openssh: PathBuf, folder: &Folder) -> io::Result<(String, bool)>
         let name = client.name();
         let _ = writeln!(out, "ssh: {name}: {right} cases right, {wrong} wrong");
     }
+    out += &unread_at_openssh(openssh, folder, &clients)?;
     Ok((out, ok))
 }
 

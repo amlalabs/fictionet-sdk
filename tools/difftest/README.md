@@ -155,6 +155,8 @@ programs above it, which makes it a whole server.
   `ssh-client`, over Go's `golang.org/x/crypto/ssh`. They try each cipher and key
   exchange, keys and passwords, right and wrong, a shell, commands and a
   subsystem, full windows, many sessions at once, and new keys from either side.
+  In one case a session that isn't read gets its whole window in packets of 100
+  octets, and another one beside it has to go on. The same goes to OpenSSH's `sshd`.
 - A client that goes by a script says the same to it, to OpenSSH's `sshd` and to
   Dropbear's server. A seed makes the script: a whole connection, most often with
   one or two messages missing, doubled, out of order, added or of the wrong size.
@@ -181,8 +183,8 @@ the copying between its two ends are the harness's (`src/ssh/server.rs`).
 Build the programs yourself. The other servers run for one connection at a time,
 over a socket, with keys made for the run. Each is behind a wall (`src/ssh/wall.rs`):
 Linux namespaces of its own, where it finds its program and its keys, but no home, no
-other process, no environment and no network except a loopback. The scripts need a
-system on which every user may make namespaces (`unshare --user`) and stop without
+other process, no environment and no network except a loopback. The part needs a
+system on which every user may make namespaces (`unshare --user`) and stops without
 one. The servers can log in only the account that runs the test, and no password, so
 logins by password are tried with the real clients alone.
 

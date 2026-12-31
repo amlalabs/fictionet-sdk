@@ -90,7 +90,7 @@ impl Client {
                 let named = case.kex == KEXES[0]
                     && [cipher::CHACHA, cipher::CTR].contains(&case.cipher)
                     && case.mac == cipher::SHA256;
-                if !named || case.client_rekeys.is_some() || case.many > 1 {
+                if !named || case.client_rekeys.is_some() || case.many > 1 || case.unread > 0 {
                     return Ok(None);
                 }
                 let mut command = Command::new(path.join("dbclient"));
@@ -135,7 +135,7 @@ fn openssh(command: &mut Command, case: &Case, folder: &Folder, relay: &str) {
     if case.alive {
         option("ServerAliveInterval=1".to_owned());
     }
-    if case.many > 1 {
+    if case.many > 1 || case.unread > 0 {
         option(format!("ControlPath={}", folder.file("control").display()));
     }
     command.args(["-F", "none", "-T"]);
@@ -186,9 +186,10 @@ fn dropbear(command: &mut Command, case: &Case, folder: &Folder, relay: &str) {
 
 fn go(command: &mut Command, case: &Case, folder: &Folder) {
     command.arg("-socket").arg(folder.socket());
-    command.args(["-user", case.user, "-kex", case.kex]);
+    command.args(["-user", &case.user, "-kex", case.kex]);
     command.args(["-cipher", case.cipher, "-mac", case.mac]);
     command.args(["-many", &case.many.to_string()]);
+    command.args(["-unread", &case.unread.to_string()]);
     if let Some(octets) = case.client_rekeys {
         command.args(["-rekey", &octets.to_string()]);
     }

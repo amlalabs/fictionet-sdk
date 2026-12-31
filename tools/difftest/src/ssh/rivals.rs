@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, Command};
 
 use rustix::net::{SocketAddrUnix, bind};
 
@@ -97,7 +97,11 @@ impl Rival {
         for end in [&stream, &theirs] {
             bind(end, &SocketAddrUnix::new_unnamed())?;
         }
-        let child = wall.start(&self.program, &self.command, theirs)?;
-        Remote::new(child, stream)
+        Remote::new(self.serve(wall, theirs)?, stream)
+    }
+
+    /// The server for the connection `stream`.
+    pub fn serve(&self, wall: &Wall, stream: UnixStream) -> io::Result<Child> {
+        wall.start(&self.program, &self.command, stream)
     }
 }

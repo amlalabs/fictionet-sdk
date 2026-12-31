@@ -1,19 +1,22 @@
 //! Runs one case with one real client, and looks at both ends of it.
 
-use std::io::{self, Read, Write};
+use std::io::{self, PipeWriter, Read, Write};
 use std::os::unix::net::UnixListener;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
 use fictionet_engine_ssh::Method;
+use rustix::pipe::{PipeFlags, pipe_with};
 
-use super::cases::{Case, Expect, PASSWORD, USER};
+use super::cases::{Case, DEAF, Expect, PASSWORD, SMALL, USER, Use};
 use super::clients::Client;
 use super::folder::{Folder, done};
+use super::rivals::Rival;
 use super::serve;
 use super::server::{Config, Tally};
+use super::wall::Wall;
 use super::world::{Offer, Services, User};
 
 /// How long a client may take.
@@ -25,8 +28,14 @@ struct Seen {
     stderr: Vec<u8>,
 }
 
-/// Runs `command`; its input ends `pause` after `input`.
-fn run(command: &mut Command, input: &[u8], pause: Duration) -> io::Result<Seen> {
+/// Runs `command`; its input ends `pause` after `input`. When it takes too long,
+/// `give_up` ends what else holds its output open.
+fn run(
+    command: &mut Command,
+    input: &[u8],
+    pause: Duration,
+    give_up: impl FnOnce(),
+) -> io::Result<Seen> {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -50,6 +59,8 @@ fn run(command: &mut Command, input: &[u8], pause: Duration) -> io::Result<Seen>
             }
             if start.elapsed() > PATIENCE {
                 child.kill()?;
+                give_up();
+                break child.wait()?;
             }
             thread::sleep(Duration::from_millis(2));
         };
@@ -64,6 +75,24 @@ fn run(command: &mut Command, input: &[u8], pause: Duration) -> io::Result<Seen>
 fn all(stream: &mut impl Read) -> io::Result<Vec<u8>> {
     let mut octets = Vec::new();
     stream.read_to_end(&mut octets).map(|_| octets)
+}
+
+/// Starts `command`, a session that isn't read, and gives it `octets`. Gives
+/// also its input, still open.
+fn fill(command: &mut Command, octets: u32) -> io::Result<(Child, PipeWriter)> {
+    // One read of such a pipe takes no more than one write put in, so the
+    // client gets each packet by itself.
+    let (stdin, ours) = pipe_with(PipeFlags::DIRECT | PipeFlags::CLOEXEC)?;
+    let child = command
+        .stdin(stdin)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut ours = PipeWriter::from(ours);
+    for packet in vec![0; octets as usize].chunks(SMALL) {
+        ours.write_all(packet)?;
+    }
+    Ok((child, ours))
 }
 
 /// The server's side of `case`.
@@ -103,17 +132,33 @@ fn clients(
     folder: &Folder,
     command: &mut Command,
 ) -> io::Result<Vec<Seen>> {
-    if case.many == 1 || matches!(client, Client::Go(_)) {
-        return run(command, &case.input, case.pause).map(|seen| vec![seen]);
+    if case.many == 1 && case.unread == 0 || matches!(client, Client::Go(_)) {
+        return run(command, &case.input, case.pause, || ()).map(|seen| vec![seen]);
     }
-    let again = |first: &[&str]| {
+    let of = |case: &Case, first: &[&str]| {
         let command = client.command(case, folder, first)?;
         Ok::<_, io::Error>(command.expect("it did before"))
     };
-    let first = |options: &[&str]| done(again(options)?.stdin(Stdio::null()).stdout(Stdio::null()));
+    let first = |options: &[&str]| {
+        done(
+            of(case, options)?
+                .stdin(Stdio::null())
+                .stdout(Stdio::null()),
+        )
+    };
+    // It has ended already when a session took too long.
+    let end = || drop(first(&["-O", "exit"]));
     first(&["-M", "-N", "-f"])?;
+    let deaf = || {
+        let deaf = Case {
+            wants: Use::Exec(DEAF),
+            ..case.clone()
+        };
+        fill(&mut of(&deaf, &[])?, case.unread)
+    };
+    let unread = (case.unread > 0).then(deaf).transpose()?;
     let seen = thread::scope(|scope| {
-        let session = || run(&mut again(&[])?, &case.input, case.pause);
+        let session = || run(&mut of(case, &[])?, &case.input, case.pause, end);
         #[allow(clippy::needless_collect, reason = "spawn all, then join")]
         let sessions: Vec<_> = (0..case.many).map(|_| scope.spawn(session)).collect();
         sessions
@@ -121,12 +166,22 @@ fn clients(
             .map(|session| session.join().expect("runs a client"))
             .collect()
     });
-    first(&["-O", "exit"])?;
+    end();
+    if let Some((mut child, _stdin)) = unread {
+        child.kill()?;
+        child.wait()?;
+    }
     seen
 }
 
-/// What went wrong in `case`; `None` when the client cannot do it.
-pub fn check(client: &Client, case: &Case, folder: &Folder) -> io::Result<Option<Vec<String>>> {
+/// What went wrong in `case`, with Fictionet's server or with the `other` one
+/// behind its wall; `None` when the client cannot do it.
+pub fn check(
+    client: &Client,
+    case: &Case,
+    folder: &Folder,
+    other: Option<(&Rival, &Wall)>,
+) -> io::Result<Option<Vec<String>>> {
     let Some(mut command) = client.command(case, folder, &[])? else {
         return Ok(None);
     };
@@ -134,15 +189,22 @@ pub fn check(client: &Client, case: &Case, folder: &Folder) -> io::Result<Option
     let config = config(case, folder)?;
     let gone = AtomicBool::new(false);
     let (seen, served) = thread::scope(|scope| {
-        let server = scope.spawn(|| serve::accept(&listener, config, &gone));
+        let server = scope.spawn(|| {
+            let Some(stream) = serve::accept(&listener, &gone)? else {
+                return Ok(vec!["the client did not connect".to_owned()]);
+            };
+            if let Some((server, wall)) = other {
+                return server.serve(wall, stream)?.wait().map(|_| Vec::new());
+            }
+            serve::serve(&stream, config).map(|tally| server_side(case, tally))
+        });
         let seen = clients(client, case, folder, &mut command);
         gone.store(true, Ordering::Relaxed);
         (seen, server.join())
     });
     fs::remove_file(folder.socket())?;
     let mut wrong = match served {
-        Ok(Ok(Some(tally))) => server_side(case, tally),
-        Ok(Ok(None)) => vec!["the client did not connect".to_owned()],
+        Ok(Ok(wrong)) => wrong,
         Ok(Err(error)) => vec![format!("the server's stream: {error}")],
         Err(_) => vec!["the server panicked".to_owned()],
     };
