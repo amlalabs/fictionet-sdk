@@ -374,7 +374,9 @@ typedef struct {
  * ack_delay_us 10000, nagle 1, hop_limit 0, tos 0, congestion FNET_RENO,
  * timestamps 0. */
 typedef struct {
-    int64_t timeout_us;    /* user timeout (RFC 9293 3.9.1.1) */
+    int64_t timeout_us;    /* user timeout (RFC 9293 3.9.1.1); a connection
+                              whose packets get no answer ends after about
+                              three minutes even when this is longer */
     int64_t keep_alive_us; /* keep-alive interval: SOF_KEEPALIVE */
     int64_t ack_delay_us;  /* delayed ACK, clamped to 200 ms */
     uint8_t nagle;         /* 1: Nagle on; 0: tcp_nagle_disable */

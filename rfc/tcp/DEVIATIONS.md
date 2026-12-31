@@ -76,6 +76,22 @@ Kinds:
   (RFC 9293 3.8.3).
 - **Goes away:** no.
 
+## A program cannot set R2
+
+- **Does:** TCP has R2 as a setting of the connection (`TcpSetting::R2Ms`), but
+  the socket options (`TcpOptions`) and the C interface do not offer it. R2 stays
+  at three minutes. A user timeout longer than that is accepted and does not
+  hold: a connection whose segments get no answer ends after about three minutes
+  all the same.
+- **RFC 9293 3.8.3:** "An application MUST (MUST-21) be able to set the value for
+  R2 for a particular connection."
+- **Linux:** `TCP_USER_TIMEOUT` takes the place of `tcp_retries2`, shorter or
+  longer (6.12, by its source, not run).
+- **Kind:** Departs.
+- **Why:** this is a fault, not a choice.
+- **Goes away:** yes, once a program can set R2 and a longer user timeout holds.
+  Not yet done.
+
 ## An R2 below R1 takes effect after R1
 
 - **Does:** R1 is three retransmission timeouts and R2 is a time, a setting of

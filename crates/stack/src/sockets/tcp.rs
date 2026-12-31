@@ -175,6 +175,9 @@ impl TcpOptions {
     /// [`keep_alive`](Self::keep_alive). Nor is one whose other machine answers that it has
     /// no room, because its program does not read (RFC 9293 section 3.8.6.1).
     ///
+    /// A limit longer than that does not hold yet: a connection whose packets get no answer
+    /// ends after about three minutes all the same.
+    ///
     /// This is the user timeout of RFC 9293 section 3.9.1.1. It is read back in whole
     /// milliseconds, rounded down.
     pub const fn timeout(mut self, timeout: Option<Duration>) -> Self {
