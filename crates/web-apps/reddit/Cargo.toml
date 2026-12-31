@@ -27,3 +27,7 @@ fictionet-net = { path = "../../net" }
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 nix = { version = "0.31", features = ["poll"] }
 tappers = "0.4"
+
+[[bench]]
+name = "pages"
+harness = false
