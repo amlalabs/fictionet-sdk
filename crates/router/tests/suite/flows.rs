@@ -331,3 +331,50 @@ fn a_flow_the_packet_cannot_say_is_refused() {
     let new = flow(IpProtocol::Icmp, a, (v4(B), 0));
     assert_eq!(read(&written(&request, new)).1, Ok(Some(new)));
 }
+
+/// Asks for a flow of another protocol in one of its two calls, and counts the calls.
+#[derive(Default)]
+struct AsksForTcp {
+    at_routed: bool,
+    received: usize,
+    routed: usize,
+}
+
+fn to_tcp(packet: &mut Packet<'_>) -> Result<(), Refusal> {
+    packet.set_flow(flow(IpProtocol::Tcp, (v4(A), 1), (v4(B), 2)))
+}
+
+impl Rule for AsksForTcp {
+    fn received(&mut self, packet: &mut Packet<'_>) -> Result<(), Refusal> {
+        self.received += 1;
+        if self.at_routed {
+            Ok(())
+        } else {
+            to_tcp(packet)
+        }
+    }
+
+    fn routed(&mut self, packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {
+        self.routed += 1;
+        to_tcp(packet)
+    }
+}
+
+#[test]
+fn a_rule_that_passes_on_that_a_flow_cannot_be_written_drops_the_packet() {
+    let udp = between(packet4(A, B, 60, 0, 9), UDP, 20, (1000, 22));
+    for at_routed in [false, true] {
+        let rule = AsksForTcp {
+            at_routed,
+            ..AsksForTcp::default()
+        };
+        let mut r = rig_with(&[IP, IP], vec![], rule);
+        for packets in 1..=2 {
+            assert_eq!(r.answers(0, &udp), []);
+            // What the rule remembers stays, though the packet is gone.
+            let calls = (r.router.rule().received, r.router.rule().routed);
+            assert_eq!(calls, (packets, if at_routed { packets } else { 0 }));
+            assert_eq!(r.router.counts(0).unwrap().refused, packets as u64);
+        }
+    }
+}
