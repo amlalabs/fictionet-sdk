@@ -2282,9 +2282,14 @@ pub(super) fn forged(
             seg.ack = 0;
             in_window = true;
         }
-        Forge::AckUnsent => {
+        Forge::AckUnsent | Forge::AckOpen { unsent: true } => {
             seg.seq = rcv_nxt;
             seg.ack = snd_max.wrapping_add(100_000);
+            seg.flags = flag::ACK;
+        }
+        Forge::AckOpen { unsent: false } => {
+            seg.seq = rcv_nxt;
+            seg.ack = snd_max.wrapping_sub(1 << 30);
             seg.flags = flag::ACK;
         }
         Forge::TimeWaitSyn(_) | Forge::FloodSyn(_) | Forge::Replay(_) => return None,
@@ -2382,6 +2387,9 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
             };
             let sender = wire_side(&out.events, d, sport, dport);
             let receiver = wire_side(&out.events, other(d), dport, sport);
+            if matches!(forge, Forge::AckOpen { .. }) && !receiver.synchronized {
+                return;
+            }
             let mut replay_flags = None;
             let (frame, in_window) = if let Forge::Replay(back) = forge {
                 if receiver.last.is_none() {

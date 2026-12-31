@@ -292,8 +292,12 @@ mod tests {
             round16: true,
             ..DrawSettings::default()
         };
+        let after = DrawSettings {
+            round17: true,
+            ..DrawSettings::default()
+        };
         for seed in 16_000_001..16_003_001 {
-            let mut s = generate(seed, 300, &DrawSettings::default());
+            let mut s = generate(seed, 300, &after);
             for x in std::mem::take(&mut s.strays) {
                 let v6 = s.conns[x.conn].v6;
                 n[usize::from(v6)][match x.kind {

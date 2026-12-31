@@ -1,4 +1,4 @@
-//! ACKs whose number is out of range, and the ACK each is owed.
+//! Forged ACKs whose number is out of range, and the ACK each is owed.
 //!
 //! RFC 5961 5.2: "The ACK value is considered acceptable only if it is in the
 //! range of ((SND.UNA - MAX.SND.WND) <= SEG.ACK <= SND.NXT). All incoming
@@ -7,7 +7,7 @@
 
 use super::judge::{Finding, Level, Who, finding, ports, segments};
 use super::peer_faults::lt;
-use super::plan::Scenario;
+use super::plan::{Event, Forge, Net, Rng, Scenario, opened_at};
 use super::world::{Outcome, SubjectSide};
 use crate::link::Direction;
 use crate::stack::TcpState;
@@ -22,6 +22,32 @@ const HALF_SECOND_US: i64 = 500_000;
 /// RFC 5961 7 has a host limit how many of these ACKs it sends, and leaves the
 /// number to it: smoltcp sends one a second at most, Linux two.
 const LIMIT_US: i64 = 1_000_000;
+
+/// `s` with one to six ACKs out of range in one scenario of five, from a draw
+/// of its own. Only a few may come in the handshake: one there is answered with
+/// a reset, and then the judge excuses how the connection ends.
+pub(super) fn draw(mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x0f17_2026_1231_0017);
+    if s.conns.is_empty() || !r.chance(20) {
+        return s;
+    }
+    for _ in 0..r.range(1, 6) {
+        let conn = r.range(0, s.conns.len() as u64 - 1) as usize;
+        let after = r.log(1, s.finish_at.max(2) as u64) as i64;
+        let toward = r.pick(&[Direction::In, Direction::In, Direction::Out]);
+        let (forge, wait) = if r.chance(10) {
+            (Forge::AckUnsent, 0)
+        } else {
+            let unsent = r.chance(50);
+            (Forge::AckOpen { unsent }, LIMIT_US)
+        };
+        s.events.push(Event {
+            at: opened_at(&s.conns[conn]) + wait + after,
+            net: Net::Forge(conn, toward, forge),
+        });
+    }
+    s
+}
 
 /// Whether the connection was open on `side` from `at` until `until`.
 fn is_open(side: &SubjectSide, at: i64, until: i64) -> bool {
@@ -130,4 +156,37 @@ pub(super) fn checks(s: &Scenario, out: &Outcome) -> Vec<Finding> {
             ))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::plan::{DrawSettings, generate};
+    use super::*;
+
+    #[test]
+    fn the_draw_adds_acks_out_of_range_and_changes_nothing_else() {
+        // By kind and by direction.
+        let mut n = [[0; 2]; 3];
+        let before = DrawSettings {
+            round17: true,
+            ..DrawSettings::default()
+        };
+        for seed in 17_000_001..17_003_001 {
+            let old = generate(seed, 300, &before);
+            let mut s = generate(seed, 300, &DrawSettings::default());
+            for e in s.events.split_off(old.events.len()) {
+                let Net::Forge(_, toward, forge) = e.net else {
+                    panic!("seed {seed}: {e:?}");
+                };
+                let kind = match forge {
+                    Forge::AckUnsent => 0,
+                    Forge::AckOpen { unsent } => 1 + usize::from(unsent),
+                    _ => panic!("seed {seed}: {forge:?}"),
+                };
+                n[kind][usize::from(toward == Direction::In)] += 1;
+            }
+            assert_eq!(format!("{old:?}"), format!("{s:?}"));
+        }
+        assert!(n.iter().flatten().all(|n| *n >= 30), "{n:?}");
+    }
 }

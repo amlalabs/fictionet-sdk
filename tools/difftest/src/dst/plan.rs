@@ -467,6 +467,13 @@ pub enum Forge {
     Syn,
     /// An ACK of data never sent (RFC 9293 3.10.7.4 fifth check).
     AckUnsent,
+    /// An ACK out of range to a side that has sent an ACK of its own, so not
+    /// in the handshake: of data never sent, or 2^30 octets below the last
+    /// (RFC 5961 5.2).
+    AckOpen {
+        /// Whether it is of data never sent.
+        unsent: bool,
+    },
     /// An old segment, as sent this many segments earlier, again.
     Replay(u32),
     /// Round 11: a SYN on the connection's 4-tuple to the side in
@@ -1104,6 +1111,9 @@ pub struct DrawSettings {
     /// `DST_ROUND16_DRAW=1`: seeds draw as the round 16 generator did,
     /// without strays (reruns of round 16 seeds).
     pub round16: bool,
+    /// `DST_ROUND17_DRAW=1`: seeds draw as the round 17 generator did,
+    /// without ACKs out of range (reruns of round 17 seeds).
+    pub round17: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
     /// change or a Packet Too Big) is all IPv4, so lwIP, which sits out
     /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
@@ -1128,6 +1138,7 @@ impl DrawSettings {
             round14: is("DST_ROUND14_DRAW", "1"),
             round15: is("DST_ROUND15_DRAW", "1"),
             round16: is("DST_ROUND16_DRAW", "1"),
+            round17: is("DST_ROUND17_DRAW", "1"),
             no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
             stress: is("DST_PROFILE", "stress"),
         }
@@ -1162,7 +1173,12 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
         } else if draw.round15 || draw.round16 {
             super::pings::draw(r14)
         } else {
-            super::strays::draw(super::pings::draw(r14))
+            let r17 = super::strays::draw(super::pings::draw(r14));
+            if draw.round17 {
+                r17
+            } else {
+                super::ack_numbers::draw(r17)
+            }
         }
     };
     let scenario = if draw.no_v6_smaller_path {
