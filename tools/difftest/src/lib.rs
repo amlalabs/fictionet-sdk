@@ -23,6 +23,7 @@
 )]
 
 pub mod app;
+pub mod arp_change;
 pub mod configs;
 pub mod dnswire;
 pub mod dst;
