@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers
+public import FictionetInterfaceByteStream.Groups.buffers_Buffers_new
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

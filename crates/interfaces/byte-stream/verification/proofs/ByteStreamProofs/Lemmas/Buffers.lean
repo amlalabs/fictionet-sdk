@@ -11,6 +11,7 @@ import all FictionetInterfaceByteStream.Groups.buffers_Buffers_front
 import all FictionetInterfaceByteStream.Groups.buffers_Buffers_impl_charged
 import all FictionetInterfaceByteStream.Groups.buffers_Buffers_is_empty
 import all FictionetInterfaceByteStream.Groups.buffers_Buffers_len
+import all FictionetInterfaceByteStream.Groups.buffers_Buffers_new
 import all FictionetInterfaceByteStream.Groups.buffers_Buffers_pop
 import all FictionetInterfaceByteStream.Groups.buffers_Buffers_push
 import all FictionetInterfaceByteStream.Groups.buffers_Buffers_room
