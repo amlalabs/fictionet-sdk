@@ -25,6 +25,7 @@ mod build_stack;
 mod built_sockets;
 mod clock_before_zero;
 mod clone;
+mod closed_window_kept;
 mod configure;
 mod default_gateways;
 mod dhcp_server_allocator;
