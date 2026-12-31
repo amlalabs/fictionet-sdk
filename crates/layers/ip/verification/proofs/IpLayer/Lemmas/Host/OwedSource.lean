@@ -37,12 +37,15 @@ theorem held4 (formed : WellFormed4 f.bytes) (held : cfg.local4 (source4 f.bytes
   rw [ite_eq_right fun h => by have := formed.2.1; omega]
   exact ⟨formed, .inl held⟩
 
-/-- The octets are an IPv6 packet, and TCP does not come right after its header. When ICMPv6 does, the message is whole and
-is no Echo Request and no Packet Too Big. -/
+/-- What the header of an IPv6 packet names next, or, in a fragment, what the Fragment header right after it names. -/
+def carried6 (b : List UInt8) : Nat := if v6NextHeader b = nhFragment then byteAt b 40 else v6NextHeader b
+
+/-- The octets are an IPv6 packet that carries neither TCP nor UDP. When ICMPv6 comes right after its header, the message is
+whole and is no Echo Request and no Packet Too Big. -/
 structure Plain6 (b : List UInt8) : Prop where
   long : 40 ≤ b.length
   version : byteAt b 0 / 16 = 6
-  next : v6NextHeader b ≠ 6
+  carries : carried6 b ≠ 6 ∧ carried6 b ≠ 17
   answer : v6NextHeader b = nhIcmpv6 → WellFormed6 b ∧ byteAt b 40 ≠ 128 ∧ byteAt b 40 ≠ 2
 
 /-- An owed message is an IPv6 packet from a unicast address of the host. -/
@@ -172,13 +175,37 @@ theorem encodes6_unreachable {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8
   cases read
   exact ⟨_, rfl⟩
 
-/-- An encoded ICMPv6 packet does not name TCP in its header. -/
+/-- Headers that end at an ICMPv6 message do not start with one of TCP or UDP. -/
+private theorem walk6_start {c : Ipv6Config} {pl nh at_ pos base off : Nat} {first : Bool} {l : Bytes}
+    (walked : (walkChain c pl nh at_ first pos l base).result = .ok (.upper nhIcmpv6 off)) : nh ≠ 6 ∧ nh ≠ 17 := by
+  constructor <;> rintro rfl <;> unfold walkChain at walked <;>
+    simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, nhIcmpv6] at walked <;>
+    split at walked <;> cases walked
+
+/-- Neither does the Fragment header name one of them, where it comes first. -/
+private theorem walk6_fragment {c : Ipv6Config} {pl at_ pos base off : Nat} {first : Bool} {l : Bytes}
+    (walked : (walkChain c pl nhFragment at_ first pos l base).result = .ok (.upper nhIcmpv6 off)) :
+    8 ≤ l.length ∧ byteAt l 0 ≠ 6 ∧ byteAt l 0 ≠ 17 := by
+  unfold walkChain at walked
+  simp only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, Nat.reduceEqDiff, false_and, or_self,
+    ↓reduceIte] at walked
+  split at walked
+  · cases walked
+  split at walked
+  · cases walked
+  split at walked
+  · cases walked
+  split at walked
+  · exact ⟨by omega, walk6_start walked⟩
+  · split_ifs at walked <;> cases walked
+
+/-- An encoded ICMPv6 packet carries neither TCP nor UDP. -/
 theorem encodes6_plain {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {off : Nat} {x : Icmp6Message}
     (encodes : Ipv6Encodes c p out) (icmp : p.tail = .upper nhIcmpv6 off) (read : icmp6Meaning p.body = some x)
     (other : ∀ c id sq data, x ≠ .echoRequest c id sq data) (size : ∀ mtu q, x ≠ .packetTooBig mtu q) : Plain6 out where
   long := Witness.encodes6_len encodes
   version := encodes6_version encodes
-  next tcp := by
+  carries := by
     have meaning := encodes.2.2.1
     unfold ipv6Meaning at meaning
     split at meaning
@@ -187,9 +214,16 @@ theorem encodes6_plain {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {off
         cases meaning
         dsimp only at icmp
         subst icmp
-        unfold ipv6Walk walkChain at walked
-        simp [tcp, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, nhIcmpv6] at walked
-        split at walked <;> cases walked
+        unfold ipv6Walk at walked
+        split at walked
+        · next special => simp [carried6, special.2.1, nhHopByHop, nhFragment]
+        unfold carried6
+        split
+        · rename_i fragment
+          obtain ⟨long, names⟩ := walk6_fragment (fragment ▸ walked)
+          simp only [v6Payload, slice, List.length_take] at long
+          rwa [byteAt, v6Payload, slice, List.getElem?_take_of_lt (by omega), List.getElem?_drop] at names
+        · exact walk6_start walked
       · cases meaning
     · cases meaning
   answer first := by
@@ -455,15 +489,35 @@ theorem fragment6_source {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {
   exact ⟨long', first 0 (by omega), address 8 le_rfl (by omega), address 24 (by omega) le_rfl,
     by rw [trafficClass6, trafficClass6, first 0 (by omega), first 1 (by omega)]⟩
 
+/-- A fragment of an IPv6 packet carries what the packet does. -/
+private theorem fragment6_carries {c : Ipv6Config} {upper mtu : Nat} {out pkt : List UInt8} {parts : Ipv6Parts}
+    {ident : BitVec 32} {pkts : List Bytes} (split : Ipv6Split c upper out parts)
+    (fragments : Ipv6Fragmentation mtu ident parts pkts) (member : pkt ∈ pkts) : carried6 pkt = carried6 out := by
+  have whole : carried6 out = v6NextHeader out := ite_eq_right (split_next split)
+  rcases split6_parts split with ⟨field, per⟩ | ⟨later, -⟩
+  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+    obtain ⟨pieces, two, count, _, long, _, _, _, each⟩ := fragments
+    obtain ⟨-, -, -, -, -, made, -⟩ := each i (pieces[i]'(by omega)) pkts[i] (List.getElem?_eq_getElem _)
+      (List.getElem?_eq_getElem inside)
+    have length : parts.perFragment.length = 40 := by
+      rw [per, List.length_take] at long ⊢; omega
+    have names : byteAt parts.perFragment 6 = v6NextHeader out := by
+      rw [per, byteAt, List.getElem?_take_of_lt (by omega)]; rfl
+    rw [whole, ← names, made]
+    simp [field, carried6, v6NextHeader, byteAt, overwrite, length, natBytes, List.getElem?_append, List.range_succ, nhFragment]
+  · have same := fragment6_keeps split fragments later pkt member
+    rw [whole, ← same]
+    exact ite_eq_right (same ▸ split_next split)
+
 /-- So is a fragment of such a packet, and it names no ICMPv6. -/
 theorem Plain6.fragment {c : Ipv6Config} {upper mtu : Nat} {out pkt : List UInt8} {parts : Ipv6Parts}
     {ident : BitVec 32} {pkts : List Bytes} (plain : Plain6 out) (split : Ipv6Split c upper out parts)
     (fragments : Ipv6Fragmentation mtu ident parts pkts) (member : pkt ∈ pkts) : Plain6 pkt := by
   obtain ⟨long, version, _⟩ := fragment6_source split fragments pkt member
   have next := fragment6_next split fragments pkt member
-  have := plain.next
   simp only [nhFragment, nhIcmpv6] at next
-  exact ⟨long, version ▸ plain.version, by omega, fun icmp => by simp only [nhIcmpv6] at icmp; omega⟩
+  exact ⟨long, version ▸ plain.version, fragment6_carries split fragments member ▸ plain.carries, fun icmp => by
+    simp only [nhIcmpv6] at icmp; omega⟩
 
 /-- What `rfc/ip` answers an ICMPv4 message with goes from an address of the host. -/
 theorem answer4_held {ch : Choices} {now : Nat} {st st' : HostPaths} {p : List UInt8}

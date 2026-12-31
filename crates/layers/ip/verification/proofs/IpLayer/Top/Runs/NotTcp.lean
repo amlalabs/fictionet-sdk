@@ -1,13 +1,13 @@
 import IpLayer.Top.Runs.OwnHops
 
-/-! # No message of IP's own is one of TCP
+/-! # No message of IP's own is one of TCP or UDP
 
-What IP owes is ICMP, IGMP or a report of MLD, or a fragment of one. So its header does not name TCP: neither IPv4's
-Protocol field nor IPv6's Next Header field (`ipNativeRoutedRuns_notTcp`). -/
+What IP owes is ICMP, IGMP or a report of MLD, or a fragment of one. So neither its header nor a Fragment header right after it
+names TCP or UDP (`ipNativeRoutedRuns_ofNeither`). -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
-open fictionet_layer_ip IpLayerHost IpLayerMulticast
+open fictionet_layer_ip IpLayerHost IpLayerMulticast IpLayerOwedSource
 
 set_option autoImplicit false
 
@@ -15,6 +15,14 @@ namespace IpLayerTop
 
 /-- The octets are a packet whose header does not name TCP. -/
 def NotTcp (b : List UInt8) : Prop := (Packet6 b ∧ v6NextHeader b ≠ 6) ∨ (Packet4 b ∧ v4Protocol b ≠ 6)
+
+/-- The octets are a packet that carries neither TCP nor UDP. -/
+def OfNeither (b : List UInt8) : Prop :=
+  Packet6 b ∧ (carried6 b ≠ 6 ∧ carried6 b ≠ 17) ∨ Packet4 b ∧ v4Protocol b ≠ 6 ∧ v4Protocol b ≠ 17
+
+theorem OfNeither.notTcp {b : List UInt8} (neither : OfNeither b) : NotTcp b := by
+  refine neither.imp (.imp_right fun other tcp => other.1 ?_) (.imp_right And.left)
+  rw [carried6, tcp]; rfl
 
 variable {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {f : StackBoundary.Frame}
 
@@ -96,19 +104,19 @@ private theorem takenStep_icmp4 (four : touchesHops4 ev ≠ false) (step : Taken
   | setGateway4 => cases member
   | _ => exact absurd rfl four
 
-private theorem NotTcp.icmp4 (packet : Packet4 f.bytes) (icmp : v4Protocol f.bytes = 1) : NotTcp f.bytes :=
+private theorem OfNeither.icmp4 (packet : Packet4 f.bytes) (icmp : v4Protocol f.bytes = 1) : OfNeither f.bytes :=
   .inr ⟨packet, by rw [icmp]; decide⟩
 
-private theorem takenStep_notTcp (step : TakenStep wide cfg ipChoices q ev q') (member : f ∈ owedMadeBy ev) :
-    NotTcp f.bytes := by
+private theorem takenStep_ofNeither (step : TakenStep wide cfg ipChoices q ev q') (member : f ∈ owedMadeBy ev) :
+    OfNeither f.bytes := by
   by_cases six : touchesHops4 ev = false
   · have packet := takenStep_makes6 six step member
-    exact .inl ⟨⟨packet.long, packet.version⟩, packet.next⟩
+    exact .inl ⟨⟨packet.long, packet.version⟩, packet.carries⟩
   · exact .icmp4 (takenStep_makes4 six step member) (takenStep_icmp4 six step member)
 
-/-- No report of a group is one of TCP. -/
-theorem MulticastCall.frameFrom_notTcp (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
-    NotTcp (call.frameFrom addrs4 addrs6).bytes := by
+/-- No report of a group is one of TCP or UDP. -/
+theorem MulticastCall.frameFrom_ofNeither (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
+    OfNeither (call.frameFrom addrs4 addrs6).bytes := by
   cases call with
   | join4 | leave4 =>
     exact .inr ⟨⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, igmpPacket_length], igmpPacket_version ..⟩, by
@@ -116,20 +124,20 @@ theorem MulticastCall.frameFrom_notTcp (call : MulticastCall) (addrs4 : List Cid
   | join6 | leave6 =>
     exact .inl ⟨⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket_length], by
       simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt]⟩, by
-      simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt, v6NextHeader]⟩
+      simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt, v6NextHeader, carried6, nhFragment]⟩
 
 variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
-/-- No message that an event makes is one of TCP. -/
-theorem ipNativeRoutedStep_notTcp (step : IpNativeRoutedStep c₀ st e st') (member : f ∈ owedMade e) :
-    NotTcp f.bytes := by
+/-- No message that an event makes is one of TCP or UDP. -/
+theorem ipNativeRoutedStep_ofNeither (step : IpNativeRoutedStep c₀ st e st') (member : f ∈ owedMade e) :
+    OfNeither f.bytes := by
   cases e with
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
     · cases member
     · exact .icmp4 (carries4Reply_packet carries f member) (error4_icmp error cut carries member)
   | routedRedirect4 => cases member
-  | inHost => obtain ⟨_, _, move, -⟩ := step.inside; exact takenStep_notTcp move.step member
+  | inHost => obtain ⟨_, _, move, -⟩ := step.inside; exact takenStep_ofNeither move.step member
   | evolved ev =>
     replace step := step.1
     cases ev with
@@ -137,11 +145,11 @@ theorem ipNativeRoutedStep_notTcp (step : IpNativeRoutedStep c₀ st e st') (mem
       obtain ⟨⟨_, _, ⟨_, host, -⟩, -⟩, -⟩ := step
       by_cases settings : ev.Reconfig
       · cases ev <;> first | exact False.elim settings | cases member
-      · exact takenStep_notTcp (takenStep_self.2 ((hostStep_iff settings).1 host)) member
+      · exact takenStep_ofNeither (takenStep_self.2 ((hostStep_iff settings).1 host)) member
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, -⟩, -⟩ := step
-      exact takenStep_notTcp (takenStep_self.2 whole) member
-    | taken => obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, -⟩, -⟩ := step; exact takenStep_notTcp taken member
+      exact takenStep_ofNeither (takenStep_self.2 whole) member
+    | taken => obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, -⟩, -⟩ := step; exact takenStep_ofNeither taken member
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member
     | configuredExpire4 =>
@@ -151,10 +159,10 @@ theorem ipNativeRoutedStep_notTcp (step : IpNativeRoutedStep c₀ st e st') (mem
     | setting ev => cases ev <;> cases member
     | _ => cases member
 
-/-- **No message that IP owes is one of TCP.** -/
-theorem ipNativeRoutedRuns_notTcp {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+/-- **No message that IP owes is one of TCP or UDP.** -/
+theorem ipNativeRoutedRuns_ofNeither {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {log : List IpNativeRoutedEv} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) :
-    ∀ f ∈ st.q.owed, NotTcp f.bytes := by
+    ∀ f ∈ st.q.owed, OfNeither f.bytes := by
   induction runs with
   | nil start => rw [start.2.2.2.2.2.2.1.2.1]; nofun
   | snoc _ step ih =>
@@ -163,6 +171,11 @@ theorem ipNativeRoutedRuns_notTcp {e4₀ : List Cidr4} {g4 : List U32} {g6 : Lis
       (List.mem_map_of_mem (f := owedWire) member)
     obtain ⟨g, old, same⟩ := List.mem_map.mp among
     rw [← show g.bytes = f.bytes from congrArg Prod.fst same]
-    exact (List.mem_append.mp old).elim (ih g) (ipNativeRoutedStep_notTcp step)
+    exact (List.mem_append.mp old).elim (ih g) (ipNativeRoutedStep_ofNeither step)
+
+theorem ipNativeRoutedRuns_notTcp {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+    {log : List IpNativeRoutedEv} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) :
+    ∀ f ∈ st.q.owed, NotTcp f.bytes :=
+  fun f member => (ipNativeRoutedRuns_ofNeither runs f member).notTcp
 
 end IpLayerTop

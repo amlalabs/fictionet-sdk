@@ -39,16 +39,23 @@ theorem sixAfterReport_cidrs (six : Whole.Six) (ev : Whole.Ev) :
   | linkAddress report => cases report <;> first | exact mark _ _ | exact outdate _ _
   | _ => rfl
 
-/-- A configuration leaves the state its own addresses, and every other event those before it, and the gateway. -/
+/-- A report changes no configured gateway. -/
+private theorem sixAfterReport_gateway (six : Whole.Six) (ev : Whole.Ev) : (sixAfterReport six ev).gateway = six.gateway := by
+  cases ev with
+  | linkAddress report => cases report <;> rfl
+  | _ => rfl
+
+/-- A configuration leaves the state its own addresses, and every other event those before it, and the gateways. -/
 theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     (step : IpNativeRoutedStep c₀ st e st') :
     (∃ change, e = .evolved (.commit change) ∧ st'.addrs4 = change.addrs4 ∧ st'.q.six = change.six) ∨
       (st'.addrs4 = st.addrs4 ∧ st'.q.six.configured.map (·.cidr) = st.q.six.configured.map (·.cidr) ∧
-        st'.gateway4 = st.gateway4) := by
+        (st'.gateway4, st'.q.six.gateway) = (st.gateway4, st.q.six.gateway)) := by
   have same {a b : IpEvolvedState} (four : b.addrs4 = a.addrs4) (six : b.q.six = a.q.six)
       (gateway4 : b.gateway4 = a.gateway4 := by rfl) : b.addrs4 = a.addrs4 ∧
-      b.q.six.configured.map (·.cidr) = a.q.six.configured.map (·.cidr) ∧ b.gateway4 = a.gateway4 :=
-    ⟨four, by rw [six], gateway4⟩
+      b.q.six.configured.map (·.cidr) = a.q.six.configured.map (·.cidr) ∧
+        (b.gateway4, b.q.six.gateway) = (a.gateway4, a.q.six.gateway) :=
+    ⟨four, by rw [six], by rw [six, gateway4]⟩
   cases e with
   | evolved ev =>
     have hs := step.1
@@ -73,7 +80,8 @@ theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRout
       obtain ⟨⟨_, after⟩, _, _, _, moved⟩ := hs
       have cidrs : six'.configured.map (·.cidr) = st.q.six.configured.map (·.cidr) := by
         rw [after]; exact sixAfterReport_cidrs _ _
-      rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .inr ⟨rfl, cidrs, rfl⟩
+      have gateway : six'.gateway = st.q.six.gateway := by rw [after]; exact sixAfterReport_gateway _ _
+      rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .inr ⟨rfl, cidrs, congrArg (Prod.mk _) gateway⟩
   | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact .inr (same rfl rfl)
   | inHost => obtain ⟨_, _, move, rfl⟩ := step.inside; exact .inr (same rfl (takenStep_six move.step :))
   | routedRedirect4 _ k =>
@@ -105,26 +113,26 @@ theorem ipNativeRoutedRuns_addressesAre {P4 : Cidr4 → Prop} {P6 : List UInt8 �
     · rw [four, six]; exact commits change (List.mem_append_right _ (.head _))
     · exact ⟨by rw [four]; exact held.fours, by rw [six]; exact held.sixes⟩
 
-/-- **While no configuration is logged**, the IPv4 addresses, configured IPv6 CIDRs and gateway stay. -/
+/-- **While no configuration is logged**, the IPv4 addresses, configured IPv6 CIDRs and gateways stay. -/
 theorem ipNativeRoutedRuns_unconfigured_settings {l : List IpNativeRoutedEv} {st : IpEvolvedState}
     (first : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st) {more : List IpNativeRoutedEv} {st' : IpEvolvedState}
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ more) st')
     (plain : ∀ change, .evolved (.commit change) ∉ more) :
     st'.addrs4 = st.addrs4 ∧
       st'.q.six.configured.map (·.cidr) = st.q.six.configured.map (·.cidr) ∧
-      st'.gateway4 = st.gateway4 := by
+      (st'.gateway4, st'.q.six.gateway) = (st.gateway4, st.q.six.gateway) := by
   induction more using List.reverseRecOn generalizing st' with
   | nil =>
     rw [List.append_nil] at runs
     have same := ipNativeRoutedRuns_det first runs
-    exact ⟨same.2.1.symm, by rw [same.2.2.2.2.2.2], same.1.symm⟩
+    exact ⟨same.2.1.symm, by rw [same.2.2.2.2.2.2], by rw [same.1, same.2.2.2.2.2.2]⟩
   | append_singleton more e ih =>
     rw [← List.append_assoc] at runs
     obtain ⟨mid, prior, step⟩ := ipNativeRoutedRuns_snoc_inv runs
-    have ⟨addrs4, addrs6, gateway4⟩ := ih prior fun change here => plain change (List.mem_append_left _ here)
+    have ⟨addrs4, addrs6, gateways⟩ := ih prior fun change here => plain change (List.mem_append_left _ here)
     rcases ipNativeRoutedStep_addresses step with ⟨change, rfl, -⟩ | ⟨four, six, kept⟩
     · exact absurd (List.mem_append_right _ (.head _)) (plain change)
-    · exact ⟨four.trans addrs4, six.trans addrs6, kept.trans gateway4⟩
+    · exact ⟨four.trans addrs4, six.trans addrs6, kept.trans gateways⟩
 
 /-- **While no configuration is logged**, the IPv4 addresses and the gateway stay. -/
 theorem ipNativeRoutedRuns_unconfigured {l : List IpNativeRoutedEv} {st : IpEvolvedState}
@@ -133,7 +141,7 @@ theorem ipNativeRoutedRuns_unconfigured {l : List IpNativeRoutedEv} {st : IpEvol
     (plain : ∀ change, .evolved (.commit change) ∉ more) :
     st'.addrs4 = st.addrs4 ∧ st'.gateway4 = st.gateway4 := by
   obtain ⟨four, _, gateway⟩ := ipNativeRoutedRuns_unconfigured_settings first runs plain
-  exact ⟨four, gateway⟩
+  exact ⟨four, congrArg Prod.fst gateway⟩
 
 #print axioms ipNativeRoutedStep_addresses
 #print axioms ipNativeRoutedRuns_unconfigured
