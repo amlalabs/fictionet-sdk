@@ -14,10 +14,11 @@
  * fnet_tcp_status, called after a poll.
  *
  * Every call returns fnet_err_t: FNET_OK (zero) or a negative FNET_ERR_*.
- * Results come back through pointers. A refused call changes nothing,
- * except where a call says otherwise below. One exception: fnet_tcp_recv,
- * fnet_tcp_peek_slice, fnet_udp_recv_from and fnet_bootstrap_recv_from zero all
- * cap octets of buf on every call, refused calls included.
+ * Results come back through pointers. A refused call changes nothing
+ * unless the call says otherwise below. On success, fnet_tcp_recv,
+ * fnet_tcp_peek_slice, fnet_udp_recv_from and fnet_bootstrap_recv_from
+ * zero the rest of buf after the copied octets, up to cap. On refusal
+ * they leave buf untouched.
  *
  * Rules a program keeps (the library checks what it can):
  *  - every pointer is NULL or valid for its type (and length, where one is
@@ -250,11 +251,12 @@ fnet_err_t fnet_layout(const fnet_limits_t *limits, size_t *size);
  * No size and no block is ever 0 or NULL. A size may be no multiple of
  * its alignment, which aligned_alloc asks for: round it up for that one.
  *
- * alloc and realloc are called only in fnet_create and in the calls that open a
- * socket: fnet_listen, fnet_accept, fnet_connect and fnet_bind_udp. free is
- * called in these too, in the calls that close a socket, in fnet_destroy, and
- * in fnet_poll: the memory of a closed connection goes back in the poll in
- * which the connection is over.
+ * fnet_create, fnet_listen, fnet_accept, fnet_connect and fnet_bind_udp
+ * can request memory. So can fnet_poll when TCP needs a larger table of
+ * sent packets. If that request fails, TCP keeps its current table.
+ * All these calls can free memory. Closing a socket and fnet_destroy
+ * can also free memory. A closed connection gives back its memory in
+ * the poll that finishes it.
  *
  * The functions and user stay valid until fnet_destroy. They must not call
  * back into the network. */

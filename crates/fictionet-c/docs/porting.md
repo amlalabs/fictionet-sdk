@@ -1,9 +1,9 @@
 # Porting from lwIP
 
 A program written for lwIP's raw API (`NO_SYS=1`) ports to `fictionet.h`
-call for call. The program keeps its loop and its clock; what changes is
-that lwIP's callbacks become calls the program makes after each poll, and
-that a network gets its memory when it is made.
+call for call. The program keeps its loop and its clock. It calls the
+network after each poll in place of lwIP's callbacks and supplies either
+a block of memory or an allocator.
 
 ## What stays the same
 
@@ -30,11 +30,12 @@ that a network gets its memory when it is made.
   sizes of its buffers, where lwIP has `TCP_WND` and `TCP_SND_BUF` for all.
   `fnet_create` takes the blocks from the program's own `alloc`, `realloc` and
   `free`, as with `MEM_LIBC_MALLOC`: a socket's buffers when it opens, more
-  places for sockets when they are needed, and more places for sent packets when
-  a TCP connection has many small ones on their way. `fnet_capacity_t` makes places from
-  the start. With `fnet_new` nothing is allocated, as with lwIP's static pools:
-  `fnet_limits_t` says how many sockets there are of which sizes, and
-  `fnet_layout` how many octets they take (any alignment). A socket that is
+  places for sockets when needed, and a larger table of sent packets during
+  `fnet_poll` when many small TCP packets await acknowledgment.
+  `fnet_capacity_t` reserves places at creation. With `fnet_new`, the
+  program supplies all storage up front. `fnet_limits_t` gives the number
+  of sockets of each size, and `fnet_layout` gives the total number of
+  octets they take (any alignment). A socket that is
   opened takes the smallest free one that is large enough. There is no `pbuf`
   pool and no `MEMP_NUM_*`, and no packet is allocated. A listener takes a TCP
   socket for each client of its backlog: a server with one listener, a backlog
@@ -62,11 +63,11 @@ that a network gets its memory when it is made.
   source per use (TCP sequence numbers, TCP ports, UDP ports, neighbor
   discovery). lwIP calls `LWIP_RAND()`.
 - **One error code.** Every call returns `fnet_err_t`; results come back
-  through pointers. A refused call changes nothing, with these exceptions:
-  `fnet_tcp_recv`, `fnet_tcp_peek_slice`, `fnet_udp_recv_from` and
-  `fnet_bootstrap_recv_from` zero all `cap` octets of the buffer on every
-  call, refused calls included, and a refused commit or consume still gives
-  an in-place buffer back.
+  through pointers. On success, `fnet_tcp_recv`, `fnet_tcp_peek_slice`,
+  `fnet_udp_recv_from` and `fnet_bootstrap_recv_from` zero the part of the
+  buffer after the copied octets, up to `cap`. On refusal they leave the
+  buffer untouched. A refused commit or consume still gives an in-place
+  buffer back.
 - **A zeroed options struct is not the defaults.** A `timeout_us` of 0
   times a connection out. Pass `NULL` for the defaults, or set every field:
   `timeout_us` -1, `keep_alive_us` -1, `ack_delay_us` 10000, `nagle` 1,

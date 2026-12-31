@@ -49,9 +49,13 @@ IPv6, ICMP, multicast groups, path MTU discovery and reassembly of fragments.
 TCP has selective acknowledgments, timestamps, window scaling, Reno and CUBIC,
 and SYN cookies if you want them.
 
-It has no raw or ICMP sockets, no link types beside Ethernet and bare IP, and no
-buffer sizes per socket: all TCP sockets of a network have the same. A UDP
-datagram longer than the device takes is refused when you send it. To forward
+Choose TCP buffer sizes for each `connect` or `listen` with `TcpBuffers`.
+Connections accepted from a listener use its sizes. For UDP, pass
+`UdpBuffers` to `bind_udp`. With caller-provided memory, a free socket of
+the requested size or larger must be available.
+
+The supported links are Ethernet and bare IP. There are no raw or ICMP
+sockets. Sending a UDP datagram larger than the device allows fails. To forward
 packets, use [`fictionet-router`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/router).
 
 ## Examples

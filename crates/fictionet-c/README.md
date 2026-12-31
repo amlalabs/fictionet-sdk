@@ -1,8 +1,8 @@
 # fictionet-c
 
 The stack for programs in C. The header is
-[`include/fictionet.h`](include/fictionet.h). The program gives a network its
-memory once, polls it, and reads its sockets after each poll.
+[`include/fictionet.h`](include/fictionet.h). The program provides memory or an
+allocator, polls the network and reads its sockets after each poll.
 
 ## Memory
 
@@ -13,10 +13,12 @@ A network takes its memory in one of two ways, and works the same after that:
   [`examples/echo_server.c`](examples/echo_server.c).
 - **The program's allocator.** `fnet_create` takes three functions, `alloc`,
   `realloc` and `free`, and a pointer that each gets back. The network asks for
-  blocks in that call and in the calls that open a socket. A TCP socket's go
-  back when its connection is over, also in `fnet_poll`, and `fnet_destroy` gives
-  back the rest. When a request is refused, `fnet_create` gives
-  `FNET_ERR_ALLOCATION` and has given the others back. See
+  blocks at creation and when opening sockets. If many small TCP packets
+  await acknowledgment, `fnet_poll` can request a larger table to track
+  them. If refused, TCP keeps the current table. A poll can also free the
+  blocks of a connection that has ended. `fnet_destroy` frees the rest.
+  If allocation fails during creation, `fnet_create` returns every block
+  it obtained and reports `FNET_ERR_ALLOCATION`. See
   [`examples/heap.c`](examples/heap.c).
 
 The library has no allocator of its own and needs none to link.
