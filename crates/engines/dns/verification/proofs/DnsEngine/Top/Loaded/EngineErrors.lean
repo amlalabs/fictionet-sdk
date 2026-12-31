@@ -29,9 +29,6 @@ theorem engine_errs_for_loop_or_room (hlaw : DnsResponderArena.MemoryLawful MI) 
   have held := tables hlaw given
   obtain ⟨full, reply, allowed⟩ := held.allowed hlaw isQuery isOut run read
   obtain ⟨_, good, -⟩ := held.good
-  have asks : IsQuery (wireOf query.val) := by
-    by_contra not
-    cases DnsEffect.Lib.ok_inj ((not_query_dropped not).symm.trans run)
   suffices cause : Cause MI s on query reply.rcode by
     refine ⟨_, full, reply, held.serves, allowed, fun refused => ?_, fun failed => ?_⟩
     · cases cause with
@@ -49,7 +46,7 @@ theorem engine_errs_for_loop_or_room (hlaw : DnsResponderArena.MemoryLawful MI) 
         · exact .inl (loops.into one)
         · have valid := Dns.Wire.decode_question_names read _ (one ▸ List.mem_singleton_self _)
           exact .inr (held.out_of_room (room_left hlaw given).seats standard version one valid loops (why.resolve_left loops))
-  cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short asks run with
+  cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short (query_of_reply run) run with
   | missing missing => cases DnsEffect.Lib.ok_inj (missing.symm.trans run)
   | replies sends cause =>
     obtain ⟨_, sent, -, -, chosen, fits, answers⟩ := sends.sendable.as_needed hlaw on

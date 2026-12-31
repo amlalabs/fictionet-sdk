@@ -12,13 +12,14 @@ set_option autoImplicit false
 
 namespace DnsResponderWrites
 
+theorem canon_opt (m : Dns.Message) : m.canon.opt? = m.opt? := by
+  simp only [Dns.Message.opt?, Dns.Message.canon]
+  induction m.additional with
+  | nil => rfl
+  | cons a _ ih => cases a <;> simp_all
+
 theorem canon_rcode (m : Dns.Message) : m.canon.rcode = m.rcode := by
-  have opt : m.canon.opt? = m.opt? := by
-    simp only [Dns.Message.opt?, Dns.Message.canon]
-    induction m.additional with
-    | nil => rfl
-    | cons a _ ih => cases a <;> simp_all
-  rw [Dns.Message.rcode, Dns.Message.rcode, opt]
+  rw [Dns.Message.rcode, Dns.Message.rcode, canon_opt]
   rfl
 
 theorem rcode_chosen {payload : U16} {Q : responder.read.Query} {rp : responder.write.Reply} {qs : List Dns.Question} {an ns ar glue : List Dns.RR}
@@ -32,10 +33,15 @@ theorem rcode_chosen {payload : U16} {Q : responder.read.Query} {rp : responder.
       truncatedOf, messageOf, DnsResponderTrunc.reply_opt, DnsResponderTrunc.reply_opt, replyHeader_tc _ _ true]
     rfl
 
-theorem rcode_sent {sent reply : Dns.Message} (fits : Dns.Wire.MessageFits sent) (encodes : Dns.Encodes reply (Dns.Encode.message sent)) :
-    reply.rcode = sent.rcode := by
+/-- Octets stand for one message, but for the letters' case in its names. -/
+theorem canon_sent {sent reply : Dns.Message} (fits : Dns.Wire.MessageFits sent) (encodes : Dns.Encodes reply (Dns.Encode.message sent)) :
+    sent.canon = reply.canon := by
   obtain ⟨⟨_, decoded, same⟩, -⟩ := encodes
   cases (Dns.Wire.decode_message false fits).symm.trans decoded
-  rw [← canon_rcode reply, ← same, canon_rcode]
+  exact same
+
+theorem rcode_sent {sent reply : Dns.Message} (fits : Dns.Wire.MessageFits sent) (encodes : Dns.Encodes reply (Dns.Encode.message sent)) :
+    reply.rcode = sent.rcode := by
+  rw [← canon_rcode reply, ← canon_sent fits encodes, canon_rcode]
 
 end DnsResponderWrites

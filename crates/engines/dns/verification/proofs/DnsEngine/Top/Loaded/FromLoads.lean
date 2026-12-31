@@ -16,22 +16,32 @@ namespace DnsLoaded
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 
-/-- The reply of a server with these tables. -/
+/-- A reply is one that the RFCs allow a server with these tables. -/
+theorem allowed_of_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s s' : responder.Server M Z R B O S X}
+    (good : DnsResponderStore.StoreGood MI config s) {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask}
+    {length : Usize} {q : Dns.Message}
+    (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max)
+    (run : responder.resolve.Server.answer MI s on query out ask = ok (.Reply length, s', out'))
+    (read : Dns.decodeLenient (wireOf query.val) = .ok q) :
+    ∃ full reply, Allowed (authority (dataOf MI s) (min config.udp_payload.val config.udp_reply_bytes.val)) (transportOf on) q full reply
+      (wireOf (out'.val.take length.val)) := by
+  obtain ⟨long, longer, enough, isLong⟩ := DnsResponderFinish.longer_buffer isOut
+  obtain ⟨_, _, long', again, same⟩ := DnsResponderWrites.answer_elsewhere (other := long) (by simp) run
+  obtain ⟨rfl, rfl, sent⟩ := same longer
+  have meets := (DnsResponderLookupMeets.contracts MI hlaw).answer hlaw config s on query long ask good enough isLong isQuery
+  obtain ⟨-, -, -, serves⟩ := meets.of_run again
+  obtain ⟨-, replies⟩ := serves (Slice.new _) 0
+  obtain ⟨full, reply, allowed, -⟩ := replies.decoded q read
+  rw [wireOf_take, sent length rfl, ← wireOf_take] at allowed
+  cases on <;> exact ⟨full, reply, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
+
 theorem Tables.allowed (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} {loads : Loads} {s s' : responder.Server M Z R B O S X}
     (held : Tables MI udp loads s) {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {length : Usize} {q : Dns.Message}
     (isQuery : RustSlice query) (isOut : RustSlice out) (run : responder.resolve.Server.answer MI s on query out ask = ok (.Reply length, s', out'))
     (read : Dns.decodeLenient (wireOf query.val) = .ok q) :
     ∃ full reply, Allowed (authority (dataOf MI s) udp) (transportOf on) q full reply (wireOf (out'.val.take length.val)) := by
-  obtain ⟨config, good, rfl⟩ := held.good
-  obtain ⟨long, longer, enough, isLong⟩ := DnsResponderFinish.longer_buffer (Library.room_after_isize isOut)
-  obtain ⟨_, _, long', again, same⟩ := DnsResponderWrites.answer_elsewhere (other := long) (by simp) run
-  obtain ⟨rfl, rfl, sent⟩ := same longer
-  obtain ⟨-, -, -, serves⟩ := ((DnsResponderLookupMeets.contracts MI hlaw).answer hlaw config s on query long ask good enough isLong
-    (Library.room_after_isize isQuery)).of_run again
-  obtain ⟨-, replies⟩ := serves (Slice.new _) 0
-  obtain ⟨full, reply, allowed, -⟩ := replies.decoded q read
-  rw [wireOf_take, sent length rfl, ← wireOf_take] at allowed
-  cases on <;> exact ⟨full, reply, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
+  obtain ⟨_, good, rfl⟩ := held.good
+  exact allowed_of_good hlaw good (Library.room_after_isize isQuery) (Library.room_after_isize isOut) run read
 
 /-- Whatever a program loaded, each reply comes from it, says nothing else, and is whole if it fits. -/
 theorem engine_answers_from_loaded (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersFromWhatWasLoaded (engine MI) := by

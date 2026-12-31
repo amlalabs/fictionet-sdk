@@ -120,6 +120,13 @@ theorem not_query_dropped (not : ¬ (12 ≤ (wireOf query.val).length ∧ Dns.oc
   (reply_to_effect ..).mpr (.dropped (DnsResponderAnswer.names_octet_two query)
     ((DnsResponderAnswer.shortB_iff (DnsResponderAnswer.names_octet_two query)).mpr not))
 
+/-- Only a query gets a reply. -/
+theorem query_of_reply {truncate : responder.Truncate} {out out' : Slice U8} {length : Usize} {s' : responder.Server M Z R B O S X}
+    (run : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (.Reply length, s', out')) :
+    12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128 := by
+  by_contra not
+  cases DnsEffect.Lib.ok_inj ((not_query_dropped not).symm.trans run)
+
 /-- The calls `answer` and `answer_truncated` end alike. -/
 theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneContent MI) (good : StoreGood MI config s)
     (short : query.val.length + 65600 ≤ Usize.max) (isQuery : 12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128)

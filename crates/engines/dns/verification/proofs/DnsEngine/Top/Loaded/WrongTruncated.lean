@@ -1,7 +1,8 @@
 import DnsEngine.Top.Loaded.Example
 import DnsEngine.Top.Loaded.Truncated
+import DnsEngine.Top.Loaded.TruncatedLength
 
-/-! # What `TruncatesWhatItAnswers` refuses
+/-! # What `TruncatesWhatItAnswers` and `TruncatesWithinTheQuery` refuse
 
 Each server below answers every query with the same reply, `full`, and gives the message `short` when it is asked for the truncated reply. For
 the right one `short` is `cutShort full` (`right_kept`). The wrong ones
@@ -11,7 +12,10 @@ the right one `short` is `cutShort full` (`right_kept`). The wrong ones
 * send the whole reply (`whole_refuted`);
 * leave out the OPT record (`opt_refuted`), or keep an option in it (`option_refuted`);
 * send nothing (`silence_refuted`);
-* never return, or stop with a panic (`endless_refuted`, `panic_refuted`). -/
+* never return, or stop with a panic (`endless_refuted`, `panic_refuted`).
+
+Two of them send more octets than the query has: one sends the whole reply (`whole_longer_refuted`), and one adds an OPT record to the reply to a
+query without one (`unasked_opt_longer_refuted`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -127,5 +131,17 @@ theorem endless_refuted : ¬ TruncatesWhatItAnswers (ending address div) :=
 
 theorem panic_refuted : ¬ TruncatesWhatItAnswers (ending address (fail .panic)) :=
   ending_refuted (by simp)
+
+/-! ## A reply that is longer than the query -/
+
+theorem longer_refuted {full short : Dns.Message} (longer : (Dns.Encode.message question).length < min 512 (Dns.Encode.message short).length) :
+    ¬ TruncatesWithinTheQuery (server full short) := fun within => by
+  have := within (.made (limits := room) (udp := 0) (s := ()) trivial) (ask := .Never) (rustSlice_octets _) (rustSlice_octets []) rfl question_read
+  rw [Slice.len_val, octets_length, octets_length] at this
+  omega
+
+theorem whole_longer_refuted : ¬ TruncatesWithinTheQuery (server address address) := longer_refuted (by decide +kernel)
+
+theorem unasked_opt_longer_refuted : ¬ TruncatesWithinTheQuery (server address (cutShort address)) := longer_refuted (by decide +kernel)
 
 end DnsLoaded.WrongTruncated
