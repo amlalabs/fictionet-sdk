@@ -463,19 +463,7 @@ impl Server {
 
     pub fn identified(self) -> Engine {
         let mut e = self.open(Time(0));
-        accepted(&mut e, Command::Identify);
-        assert!(
-            e.take_below(
-                e.now(),
-                Below::PeerIdentification(Ident {
-                    proto: b(b"2.0"),
-                    software: b(b"client"),
-                    comments: None,
-                })
-            )
-            .is_ok()
-        );
-        flush(&mut e);
+        identify(&mut e);
         e
     }
 
@@ -487,30 +475,58 @@ impl Server {
 
     pub fn auth_started(self) -> Engine {
         let mut e = self.keyed();
-        process(
-            &mut e,
-            Msg::ServiceRequest {
-                label: b(b"ssh-userauth"),
-            },
-        );
-        assert!(
-            messages(&mut e)
-                .iter()
-                .any(|m| matches!(m, Msg::ServiceAccept { .. }))
-        );
+        start_auth(&mut e);
         e
     }
 
     pub fn connected(self) -> Engine {
-        let mut e = self.auth_started();
-        assert!(
-            auth(&mut e, b"alice", b"ssh-connection", password())
-                .iter()
-                .any(|m| matches!(m, Msg::UserauthSuccess))
-        );
-        notices(&mut e);
+        let mut e = self.open(Time(0));
+        log_in(&mut e);
         e
     }
+}
+
+fn identify(e: &mut Engine) {
+    accepted(e, Command::Identify);
+    assert!(
+        e.take_below(
+            e.now(),
+            Below::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            })
+        )
+        .is_ok()
+    );
+    flush(e);
+}
+
+fn start_auth(e: &mut Engine) {
+    process(
+        e,
+        Msg::ServiceRequest {
+            label: b(b"ssh-userauth"),
+        },
+    );
+    assert!(
+        messages(e)
+            .iter()
+            .any(|m| matches!(m, Msg::ServiceAccept { .. }))
+    );
+}
+
+/// Takes a new engine through everything up to the connection service.
+pub fn log_in(e: &mut Engine) {
+    identify(e);
+    exchange(e, offer());
+    start_auth(e);
+    assert!(
+        auth(e, b"alice", b"ssh-connection", password())
+            .iter()
+            .any(|m| matches!(m, Msg::UserauthSuccess))
+    );
+    notices(e);
 }
 
 /// The sequence numbers of the packets in `out`, with their message numbers.
