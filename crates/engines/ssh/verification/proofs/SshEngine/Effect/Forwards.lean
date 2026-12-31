@@ -31,10 +31,10 @@ private def fields (s : engine.Server B W A N M) :=
 
 private theorem drop_loop (address : B) (port : U32) :
     ∀ s pos r, connection.Server.drop_remote_forwards_loop buf w a s address port pos = ok r →
-      ∃ t, Frame s t ∧ r = fields t := by
+      ∃ kept, r = fields { s with remote_forwards := kept } := by
   apply connection.Server.drop_remote_forwards_loop.fixpoint_induct buf w a address port
-    (motive := fun f => ∀ s pos r, f s pos = ok r → ∃ t, Frame s t ∧ r = fields t)
-  · exact Loop.answers_admissible2 (fun s _ r => ∃ t, Frame s t ∧ r = fields t)
+    (motive := fun f => ∀ s pos r, f s pos = ok r → ∃ kept, r = fields { s with remote_forwards := kept })
+  · exact Loop.answers_admissible2 (fun (s : engine.Server B W A N M) _ r => ∃ kept, r = fields { s with remote_forwards := kept })
   intro f ih s pos r run
   dsimp only at run
   obtain ⟨_, -, run⟩ := bind_ok_inv run
@@ -42,20 +42,25 @@ private theorem drop_loop (address : B) (port : U32) :
   · obtain ⟨_, -, run⟩ := bind_ok_inv run
     split at run
     · obtain ⟨_, _, -, run⟩ := pair_ok run
-      obtain ⟨t, kept, eq⟩ := ih _ _ _ run
-      exact ⟨t, kept, eq⟩
+      have kept := ih _ _ _ run
+      exact kept
     · obtain ⟨_, -, run⟩ := bind_ok_inv run
       exact ih _ _ _ run
   · cases Result.ok.injEq.mp run
-    exact ⟨s, by exact ⟨rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨_, rfl⟩
+
+theorem drops_remote {address port}
+    (h : connection.Server.drop_remote_forwards buf w a s address port = ok next) :
+    ∃ kept, next = { s with remote_forwards := kept } := by
+  rw [connection.Server.drop_remote_forwards] at h
+  obtain ⟨_, loop, done⟩ := bind_ok_inv h
+  obtain ⟨kept, rfl⟩ := drop_loop _ _ _ _ _ loop
+  exact ⟨kept, (Result.ok.injEq.mp done).symm⟩
 
 theorem frame_remote {address port}
     (h : connection.Server.drop_remote_forwards buf w a s address port = ok next) : Frame s next := by
-  rw [connection.Server.drop_remote_forwards] at h
-  obtain ⟨_, loop, done⟩ := bind_ok_inv h
-  obtain ⟨_, kept, rfl⟩ := drop_loop _ _ _ _ _ loop
-  cases Result.ok.injEq.mp done
-  exact kept
+  obtain ⟨_, rfl⟩ := drops_remote h
+  exact ⟨rfl, rfl, rfl⟩
 
 private theorem close_loop (peer : U32) :
     ∀ s left t, connection.Server.receive_close_loop buf w a s peer left = ok t → Frame s t := by

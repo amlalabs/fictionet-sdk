@@ -24,7 +24,7 @@ structure Opening (s : engine.Server B W A N M) : Prop where
   session : s.session_id = none
   epoch : s.send_epoch = 0#u64
 
-private theorem made {buf : world.Bytes B} {w : world.World W B N M} {a : world.Accounts A B}
+theorem made {buf : world.Bytes B} {w : world.World W B N M} {a : world.Accounts A B}
     {setup now} {s : engine.Server B W A N M}
     (call : builder.Builder.build buf w a setup now = ok (.Ok s)) :
     ∃ ends, engine.Server.new buf w a now ends setup.settings setup.services setup.accounts = ok s := by

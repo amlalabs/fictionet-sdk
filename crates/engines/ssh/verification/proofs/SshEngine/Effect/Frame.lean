@@ -112,17 +112,24 @@ theorem frame_recycle {ch}
   local_frame h
 
 
-theorem frame_drop {port address}
-    (h : connection.Server.drop_local_forwards buf w a s address port = ok next) : Frame s next := by
+theorem drops_local {port address}
+    (h : connection.Server.drop_local_forwards buf w a s address port = ok next) :
+    ∃ kept, next = { s with local_forwards := kept } := by
   revert s next
   apply connection.Server.drop_local_forwards_loop.fixpoint_induct buf w a port address
-    (motive := fun f => ∀ s next, f s = ok next → Frame s next)
-  · exact Loop.answers_admissible1 (fun s next => Frame s next)
+    (motive := fun f => ∀ s next, f s = ok next → ∃ kept, next = { s with local_forwards := kept })
+  · exact Loop.answers_admissible1 (fun (s next : engine.Server B W A N M) => ∃ kept, next = { s with local_forwards := kept })
   · intro f ih s next h
     dsimp only at h
     local_frame h
-    have kept := ih _ _ h
-    exact kept
+    · exact ⟨_, rfl⟩
+    · have kept := ih _ _ h
+      exact kept
+
+theorem frame_drop {port address}
+    (h : connection.Server.drop_local_forwards buf w a s address port = ok next) : Frame s next := by
+  obtain ⟨_, rfl⟩ := drops_local h
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem frame_new_channel {o peer window maxPacket d}
     (h : connection.Server.new_channel buf w a s o peer window maxPacket = ok (d, next)) : Frame s next := by

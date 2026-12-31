@@ -28,31 +28,34 @@ structure Holds (q : ring.Ring T) (n : Nat) (xs : List T) : Prop where
 
 namespace Holds
 
-private theorem size_loop (count : Usize) (v v' : alloc.vec.Vec (Option T)) (made : Usize)
-    (size : v.val.length = made.val) (le : made.val ≤ count.val)
-    (run : ring.slots_loop count v made = ok v') : v'.val.length = count.val := by
+private theorem slots_loop (count : Usize) (v v' : alloc.vec.Vec (Option T)) (made : Usize)
+    (empty : v.val = List.replicate made.val none) (le : made.val ≤ count.val)
+    (run : ring.slots_loop count v made = ok v') : v'.val = List.replicate count.val none := by
   rw [ring.slots_loop] at run
   split at run
   next h =>
     have lt := (UScalar.lt_equiv _ _).mp h
-    obtain ⟨w, hw, eq⟩ := ok_of_spec (alloc.vec.Vec.push_spec v none (by scalar_tac))
+    obtain ⟨w, hw, eq⟩ := ok_of_spec (alloc.vec.Vec.push_spec v none (by simp [empty]; scalar_tac))
     obtain ⟨i, hi, step⟩ := ok_of_spec (Usize.add_spec (x := made) (y := 1#usize) (by scalar_tac))
     rw [hw, bind_ok, hi, bind_ok] at run
-    exact size_loop count w v' i (by simp [eq, size, step]) (by scalar_tac) run
+    exact slots_loop count w v' i (by simp [eq, empty, step, List.replicate_succ']) (by scalar_tac) run
   next h =>
     have ge := mt (UScalar.lt_equiv _ _).mpr h
     cases Result.ok.injEq.mp run
-    omega
+    rw [empty, show made.val = count.val by omega]
 termination_by count.val - made.val
 decreasing_by scalar_tac
 
+theorem slots {count : Usize} {v : alloc.vec.Vec (Option T)} (run : ring.slots T count = ok v) :
+    v.val = List.replicate count.val none := by
+  unfold ring.slots at run
+  exact slots_loop count _ _ _ (by simp [alloc.vec.Vec.with_capacity]) (by simp) run
+
 theorem new (count : Usize) (run : ring.Ring.new T count = ok q) : Holds q count.val [] := by
   rw [ring.Ring.new] at run
-  obtain ⟨v, hv, done⟩ := bind_ok_inv run
+  obtain ⟨v, made, done⟩ := bind_ok_inv run
   cases Result.ok.injEq.mp done
-  unfold ring.slots at hv
-  have len := size_loop count _ _ _ (by simp [alloc.vec.Vec.with_capacity]) (by simp) hv
-  exact { size := len, count := rfl, fits := Nat.zero_le _, head := Or.inr rfl,
+  exact { size := by simp [slots made], count := rfl, fits := Nat.zero_le _, head := Or.inr rfl,
           item := fun i hi => by cases hi }
 
 private theorem next_slot (capacity head len : Usize)
