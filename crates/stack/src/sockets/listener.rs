@@ -115,7 +115,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when it was closed before.
+    /// `InvalidHandle` when one of its rows is gone, as they all are once it was
+    /// closed. The rows before that one are closed then, and those after it stay.
     pub fn close_listener(&mut self, listener: &Listening) -> Result<(), InvalidHandle> {
         self.give_up(listener, true)
     }
@@ -124,7 +125,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when it was closed before.
+    /// `InvalidHandle` when one of its rows is gone, as they all are once it was
+    /// closed. The rows before that one are closed then, and those after it stay.
     pub fn abort_listener(&mut self, listener: &Listening) -> Result<(), InvalidHandle> {
         self.give_up(listener, false)
     }
