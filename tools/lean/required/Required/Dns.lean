@@ -117,6 +117,7 @@ a server that always fails. -/
   DnsLoaded.WrongStream.panic_refuted
   DnsLoaded.WrongStream.missing_refuted
   DnsLoaded.WrongStream.not_asked_refuted
+  DnsLoaded.WrongStream.other_zone_refuted
   DnsLoaded.WrongTruncated.right_kept
   DnsLoaded.WrongTruncated.tc_clear_refuted
   DnsLoaded.WrongTruncated.error_not_told_refuted

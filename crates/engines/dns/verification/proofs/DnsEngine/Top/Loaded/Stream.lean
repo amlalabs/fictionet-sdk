@@ -1,4 +1,4 @@
-import DnsEngine.Top.Loaded.Calls
+import DnsEngine.Top.Loaded.Given
 
 /-! # A query on a TCP connection is answered or kept
 
@@ -10,14 +10,14 @@ Here the two buffers may have any length, none too. That is what the statement i
 stream, and `serve` says how long it must be. A server failure needs 282 octets at most. So with 282 octets of `buffer` and 65,537 of `out`
 no whole message is left, unless the program asked to be told of missing names.
 
-That the calls which load the zone return is a statement of its own, `ReturnsFromEveryLoad`.
+That the calls which load the server return is a statement of its own, `ReturnsFromEveryLoad`.
 
 What the replies say, and when a server failure stands in the place of an answer, is said in `ServesWhatItAnswers`.
 
 Not said, and so open:
 * that no wildcard stands for a name reported missing;
 * that the alias which leads to a missing name is one the question leads to: once any CNAME or DNAME is loaded, a name at or below its target
-  for which nothing was loaded may be reported for any message with a question. -/
+  for which nothing was loaded may be reported for any message with a question of that class. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -53,29 +53,32 @@ def aliasTarget : records.Data → Option Dns.Name
     if kind.val = Dns.RRType.cname ∨ kind.val = 39 then nameAt (wireOf octets.val) 0 octets.length else none
   | _ => none
 
-/-- `missing` is a name in the zone for which nothing was loaded, and the answer to `message` needs it: it is the name in the question, or an
-alias that was loaded leads to it. -/
-structure Lacks (zone : responder.store.Zone) (records : List records.Record) (message : Dns.Bytes) (missing : Dns.Name) : Prop where
-  inZone : Dns.Name.AtOrBelow missing (nameOf zone.origin)
-  notOrigin : ¬ Dns.Name.Equiv missing (nameOf zone.origin)
-  notLoaded : ∀ record ∈ records, ¬ Dns.Name.AtOrBelow (nameOf record.owner) missing
-  asked : ∃ q, Dns.decodeLenient message = .ok q ∧ ∃ question ∈ q.question, Dns.Name.Equiv missing question.qname ∨
-    ∃ record ∈ records, ∃ target, aliasTarget record.data = some target ∧ Dns.Name.AtOrBelow missing target
+/-- `missing` is a name in a zone of the class of `question`, and no zone and no record of the class was loaded at it or below it. The answer to
+`question` needs it: it is the name in the question, or an alias that was loaded leads to it. -/
+structure IsMissing (loads : Loads) (question : Dns.Question) (missing : Dns.Name) : Prop where
+  inZone : ∃ zone ∈ loads.zones, fin16 zone.2.class = question.qclass ∧ Dns.Name.AtOrBelow missing (nameOf zone.2.origin)
+  noZone : ∀ zone ∈ loads.zones, fin16 zone.2.class = question.qclass → ¬ Dns.Name.AtOrBelow (nameOf zone.2.origin) missing
+  noRecord : ∀ record ∈ loads.records, fin16 record.1.class = question.qclass → ¬ Dns.Name.AtOrBelow (nameOf record.2.owner) missing
+  asked : Dns.Name.Equiv missing question.qname ∨ ∃ record ∈ loads.records, fin16 record.1.class = question.qclass ∧
+    ∃ target, aliasTarget record.2.data = some target ∧ Dns.Name.AtOrBelow missing target
+
+/-- `missing` is missing for the question of `message`. -/
+def Lacks (loads : Loads) (message : Dns.Bytes) (missing : Dns.Name) : Prop :=
+  ∃ q, Dns.decodeLenient message = .ok q ∧ ∃ question ∈ q.question, IsMissing loads question missing
 
 /-- Why `serve` left the octets `rest` in the stream. There is no whole message in them, or the reply to the first one has no room in the
 `room` octets that `out` has left or in `buffer`, or its answer lacks a name and the program asked to be told of such names. -/
-def Left (zone : responder.store.Zone) (records : List records.Record) (rest : Dns.Bytes) (room buffer : Nat) (ask : responder.Ask) :
+def Left (loads : Loads) (rest : Dns.Bytes) (room buffer : Nat) (ask : responder.Ask) :
     responder.stream.Stop → Prop
   | .Incomplete => (Dns.deframe rest).1 = []
   | .OutFull length => (Dns.deframe rest).1 ≠ [] ∧ room < length.val ∧ length.val ≤ min buffer longestMessage + 2
   | .BufferFull length => (Dns.deframe rest).1 ≠ [] ∧ buffer < length.val ∧ length.val ≤ longestFailure
-  | .Missing «name» => ask = .Missing ∧ ∃ message ∈ (Dns.deframe rest).1.head?, Lacks zone records message (nameOf «name»)
+  | .Missing «name» => ask = .Missing ∧ ∃ message ∈ (Dns.deframe rest).1.head?, Lacks loads message (nameOf «name»)
 
-/-- The call returns. What was consumed of `stream` are whole messages. Those that are queries have their replies in `out`, one after the
-other, and nothing else was written. What was left is there for one of the reasons in `Left`. -/
+/-- Whatever was loaded, the call returns. What was consumed of `stream` are whole messages. Those that are queries have their replies in `out`,
+one after the other, and nothing else was written. What was left is there for one of the reasons in `Left`. -/
 def KeepsEveryQuery {S : Type} (server : Calls S) : Prop :=
-  ∀ {most : Nat} {zone : responder.store.Zone} {handle : responder.ZoneId} {records : List records.Record} {s : S},
-    Loaded server most zone handle records s →
+  ∀ {limits : responder.Limits} {udp : Nat} {loads : Loads} {s : S}, Given server limits udp loads s →
   ∀ {stream out buffer : Slice U8} {ask : responder.Ask}, RustSlice stream → RustSlice out → RustSlice buffer →
   ∃ (served : responder.stream.Served) (s' : S) (out' buffer' : Slice U8),
     server.serve s stream out buffer ask = ok (served, s', out', buffer') ∧
@@ -83,6 +86,6 @@ def KeepsEveryQuery {S : Type} (server : Calls S) : Prop :=
     taken.2 = [] ∧
     (∃ replies, List.Forall₂ Settled taken.1 replies ∧
       wireOf (out'.val.take served.written.val) = ((replies.filterMap id).map Dns.tcpFrame).flatten) ∧
-    Left zone records (wireOf (stream.val.drop served.consumed.val)) (out.length - served.written.val) buffer.length ask served.stop
+    Left loads (wireOf (stream.val.drop served.consumed.val)) (out.length - served.written.val) buffer.length ask served.stop
 
 end DnsLoaded

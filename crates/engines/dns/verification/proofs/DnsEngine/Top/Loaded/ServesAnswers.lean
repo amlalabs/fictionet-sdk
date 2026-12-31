@@ -11,9 +11,7 @@ this one wait with it. Then `serve` sends a server failure, if there is room for
 this query due to a problem with the name server" (RFC 1035, section 4.1.1), and here the problem is the short buffer. An error about the form of
 the query, such as FORMERR or BADVERS, has no more octets than a server failure, so none is ever replaced by one.
 
-That `serve` returns, that it leaves no query out, and why it stops, is said in `KeepsEveryQuery`.
-
-Not said, and so open: why `serve` stops, when more than one zone was loaded. -/
+That `serve` returns, that it leaves no query out, and why it stops, is said in `KeepsEveryQuery`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
