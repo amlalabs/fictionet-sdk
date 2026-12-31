@@ -5,7 +5,7 @@ use std::time::Instant;
 use fictionet_difftest::dst::stack_name;
 use fictionet_difftest::link::Direction;
 use fictionet_difftest::monitor::Violation;
-use fictionet_difftest::run::Outcome;
+use fictionet_difftest::run::{self, Outcome, SimPeer};
 use fictionet_difftest::scenarios::{self, Scenario};
 use fictionet_difftest::suite::{
     Cell, Kind, Options, Pairing, Ran, Turns, cell, closing, over_seeds, render, rounds,
@@ -153,6 +153,34 @@ fn a_hang_no_rule_explains_with_fictionet_as_the_peer_is_not_settled() {
         (Pairing::OursOurs, &[]),
     ] {
         assert!(text(&[hung(pairing, who)]).contains("not settled, ours was the peer: 0 runs\n"));
+    }
+}
+
+/// smoltcp breaks a rule while it sends to Fictionet, whose application
+/// expects the octets of `peer_seed` (`None`: those that are sent).
+fn blamed(limit_ms: u64, peer_seed: Option<u64>) -> Cell {
+    let scenario = scenario();
+    let mut plan = scenario.plan_round(0, 1, 0);
+    plan.limit_ms = limit_ms;
+    plan.peer.seed = peer_seed.unwrap_or(plan.peer.seed);
+    let (pairing, options) = (Pairing::SmolOurs, options(1));
+    let host = scenarios::subject_host(1);
+    let mut subject = pairing.subject().make(&host, &options.turns);
+    let host = scenarios::peer_host(1);
+    let mut peer = SimPeer::new(pairing.peer().make(&host, &options.turns));
+    let mut outcome = run::run(&plan, subject.as_mut(), &mut peer);
+    let broken = broken_by(&[Direction::Out]).violations;
+    outcome.violations.extend(broken);
+    cell(&scenario, pairing, &outcome, &options)
+}
+
+#[test]
+fn a_wrong_octet_fictionet_hands_on_is_not_settled_whatever_the_other_stack_broke() {
+    let whole = scenario().limit_ms;
+    for limit_ms in [whole, 5] {
+        let c = blamed(limit_ms, Some(1000));
+        assert_eq!(c.unsettled, ["peer read a wrong octet at offset 0"]);
+        assert_eq!(blamed(limit_ms, None).unsettled, [""; 0]);
     }
 }
 
