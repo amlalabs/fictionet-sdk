@@ -45,7 +45,7 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
           resp.reason = ((bytes.val.take s.response.reason.end.val).drop
             s.response.reason.start.val).map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) ∧
           resp.headers.length = s.fields.val ∧
-          ∀ k (hk : k < resp.headers.length), ∃ row, s.rows.val[k]? = some row ∧
+          ∀ k (hk : k < resp.headers.length), ∃ row, s.rows.list.val[k]? = some row ∧
             (if row.start.val ≤ row.name_end.val ∧ row.name_end.val ≤ bytes.val.length then
               (bytes.val.take row.name_end.val).drop row.start.val else []).map
                 (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = resp.headers[k].name ∧
@@ -62,7 +62,7 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
             ((oz.event = some .EndBody ∧ sz.fields.val = resp.trailers.length ∧
                 ∀ xs : Slice U8, xs.val = z → ∀ k (hk : k < resp.trailers.length),
                   ∃ bytes, http1.decoder.Decoder.octets sz xs = ok bytes ∧ ∃ row,
-                    sz.rows.val[k]? = some row ∧
+                    sz.rows.list.val[k]? = some row ∧
                     (if row.start.val ≤ row.name_end.val ∧ row.name_end.val ≤ bytes.val.length then
                       (bytes.val.take row.name_end.val).drop row.start.val else []).map
                         (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) =

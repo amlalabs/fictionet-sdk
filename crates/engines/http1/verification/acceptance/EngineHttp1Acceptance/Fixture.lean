@@ -105,7 +105,8 @@ theorem server_ok :
     scalar_tac
   simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
-    fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds]
+    fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds,
+    fictionet_proto_http1.http1.lines.Rows.new]
 
 end Http1EngineAcceptance
 
@@ -126,6 +127,7 @@ theorem client_ok :
   obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec cfg.decoder.limits
   simp [this, hr, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
-    fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds]
+    fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds,
+    fictionet_proto_http1.http1.lines.Rows.new]
 
 end Http1OverPipeAcceptance

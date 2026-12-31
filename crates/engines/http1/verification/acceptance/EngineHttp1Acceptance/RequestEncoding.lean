@@ -242,7 +242,7 @@ structure WrittenHost (original next : http1.encoder.Encoder Unit 270#usize) : P
   filled : next.filled.val = 24
   state : next.state = .Head
   limits : next.limits = original.limits
-  row : next.rows.val[0]? = some hostRow
+  row : next.rows.list.val[0]? = some hostRow
   start : next.start_end = original.start_end
   asked : next.request = true
   connect : next.connect = false
@@ -296,7 +296,7 @@ theorem host_written {original enc : http1.encoder.Encoder Unit 270#usize}
     state := line.state
     limits := rfl
     row := by
-      rw [rowData, line.count, List.getElem?_set_self (by simp)]
+      rw [rowData, line.count, Http1BridgeLines.putList_last]
       have fieldStart : enc.filled = 15#usize := UScalar.eq_of_val_eq line.filled
       have fieldStop : stop = 22#usize :=
         UScalar.eq_of_val_eq (stopValue.trans (by with_unfolding_all rfl))

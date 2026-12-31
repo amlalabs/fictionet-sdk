@@ -432,12 +432,11 @@ private theorem publish_origin_head (s : FixtureEngine) (bytes : Slice U8)
   obtain ⟨req, readMetadata⟩ := metadata afterInsert rfl rfl rfl
   let exchange := { initialExchange with request := req }
   let withExchange := { afterInsert with exchanges := back (some exchange) }
-  let exposed := { withExchange with visible_fields := none }
-  have exposeCall : rules.Http1.expose_request_fields aRU aMU cBU hHU kKU fixtureClock
+  let exposed := { withExchange with hidden_field := none }
+  have exposeCall : rules.Http1.hide_host aRU aMU cBU hHU kKU fixtureClock
       withExchange (Http1EngineRuns.formIsAbsolute s.decoder.request.form) = ok exposed := by
     rw [origin]
-    exact (Http1EngineRuns.expose_request_fields_iff aRU aMU cBU hHU kKU fixtureClock _ _ false).2
-      (.relative rfl rfl)
+    rfl
   let boundary := ReceiveBoundary.mk (connect := Http1EngineRuns.askedIsConnect facts.asked)
     (close_after := false) (explicit := false)
   let body := Receiving.mk (number := 0#u64) (close := s.decoder.request.close)
