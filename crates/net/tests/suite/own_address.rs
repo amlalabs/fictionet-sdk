@@ -1932,7 +1932,7 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
     }
 }
 
-fn router_advertisement_eth(cur_hop_limit: u8, mtu: u32) -> Vec<u8> {
+pub(super) fn router_advertisement_eth(cur_hop_limit: u8, mtu: u32) -> Vec<u8> {
     let source: [u8; 16] = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     let destination: [u8; 16] = [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     let mut icmp = vec![
@@ -2792,4 +2792,103 @@ fn a_datagram_that_has_begun_to_leave_goes_on_to_the_link() {
             }
         }
     }
+}
+
+/// An own-address UDP datagram and TCP segment accepted by IP must still be
+/// delivered inside the host even when the outside link's IPv6 MTU has been
+/// lowered below the packet length by a Router Advertisement whose notice
+/// did not reach IP.
+#[test]
+fn own_address_sends_ignore_outside_link_mtu_after_router_advertisement() {
+    let mut link = Link {
+        medium: Medium::Ethernet,
+        rx: VecDeque::new(),
+        frame: Vec::new(),
+        sent: Vec::new(),
+    };
+    let mut now = 0;
+    let mut net = host(Medium::Ethernet, &mut link, &mut now);
+
+    // Install fe80::1 as the known default router first.
+    link.rx.push_back(router_advertisement_eth(64, 1500));
+    run(&mut net, &mut link, &mut now, 5);
+    link.sent.clear();
+
+    // Bind local IPv6 UDP sockets and establish a local IPv6 TCP connection.
+    let udp_a = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
+    let udp_b = net.bind_udp(4001, UDP, UdpOptions::new()).unwrap();
+    let mut listener = net.listen(8080, 1, TCP, TcpOptions::new()).unwrap();
+    let client = net
+        .connect(
+            Endpoint::new(own(true), 8080),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )
+        .unwrap();
+    let mut server = None;
+    for _ in 0..20 {
+        run(&mut net, &mut link, &mut now, 1);
+        if server.is_none() {
+            server = net.accept(&mut listener).unwrap();
+        }
+        if server.is_some() && net.tcp(&client).status().unwrap().state == State::Established {
+            break;
+        }
+    }
+    let server = server.expect("local IPv6 TCP listener accepts connection");
+    assert_eq!(net.tcp(&client).status().unwrap().state, State::Established);
+    link.sent.clear();
+
+    // Fill the link's upward parameter queue with 1500-byte link notices from
+    // the same router, then lower the outside link's IPv6 MTU to 1280 so the
+    // link sees 1280 while IP still holds 1500.
+    for i in 0..16 {
+        let hop = if i % 2 == 0 { 65 } else { 64 };
+        link.rx.push_back(router_advertisement_eth(hop, 1500));
+    }
+    link.rx.push_back(router_advertisement_eth(65, 1280));
+    net.poll(Instant::from_millis(now), &mut link);
+    now += 1;
+    link.sent.clear();
+
+    // Send a 1300-byte UDP datagram (1348-byte IPv6 packet) and a 1400-byte
+    // TCP write (1460-byte IPv6 packet) to the host's own IPv6 address.
+    let udp_payload = vec![0x5au8; 1300];
+    net.udp_mut(&udp_a)
+        .send_to(&udp_payload, Endpoint::new(own(true), 4001))
+        .unwrap();
+    let tcp_payload = vec![0xa5u8; 1400];
+    assert_eq!(net.tcp_mut(&client).send(&tcp_payload).unwrap(), 1400);
+
+    run(&mut net, &mut link, &mut now, 20);
+
+    let mut udp_buf = vec![0u8; 1500];
+    let udp_read = net.udp_mut(&udp_b).recv_from(&mut udp_buf);
+    let udp_err = net.udp_mut(&udp_a).take_error().unwrap();
+    assert!(
+        udp_err.is_none(),
+        "local IPv6 UDP send was refused by the outside link MTU: {udp_err:?}"
+    );
+    let (n, from) = udp_read.expect("local IPv6 UDP datagram must arrive inside the host");
+    assert_eq!(&udp_buf[..n], udp_payload.as_slice());
+    assert_eq!(from.endpoint(), Endpoint::new(own(true), 4000));
+
+    let mut tcp_got = Vec::new();
+    let mut tcp_buf = [0u8; 2048];
+    while let Ok(n) = net.tcp_mut(&server).recv(&mut tcp_buf) {
+        if n == 0 {
+            break;
+        }
+        tcp_got.extend_from_slice(&tcp_buf[..n]);
+    }
+    assert_eq!(
+        tcp_got, tcp_payload,
+        "local IPv6 TCP stream must arrive inside the host"
+    );
+    assert!(
+        link.sent.is_empty(),
+        "local IPv6 sends must not write frames to the link: {}",
+        link.sent.len()
+    );
 }
