@@ -1,5 +1,5 @@
 theorem TcpLayerDispatch.cookie_confirmation_lowest_listener_rfc
-statement 2162668042
+statement 2184620600
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
@@ -408,7 +408,7 @@ spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError 12932662936412728588
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 10628901422313300718
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.RtoProfile 6412348297405980910
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
@@ -510,7 +510,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.accept 14319270101318747
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.dropMissingTs 14319270101318747264
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.outsideWindow 14319270101318747264
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.rejectSendAck 14319270101318747264
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 4156254880039285896
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 17722651745852630124
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.abandoned 7326557136635504590
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.aborted 5680948015245204776
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.closedNormally 5680948015245204776
@@ -635,7 +635,7 @@ spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError 12932662936412728588
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 10628901422313300718
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
 spec TcpProtoSpec.Core.Log TcpProtoSpec.RxAction 9107357923082598201
@@ -724,7 +724,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.accept 14319270101318747
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.dropMissingTs 14319270101318747264
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.outsideWindow 14319270101318747264
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.rejectSendAck 14319270101318747264
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 4156254880039285896
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 17722651745852630124
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.abandoned 7326557136635504590
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.aborted 5680948015245204776
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.closedNormally 5680948015245204776
@@ -1054,7 +1054,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
 
 theorem TcpLayerTier1.upward_reports_and_urgent_rfc
-statement 3587857436
+statement 2999373684
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 framework RfcRefines Machines.callTime 4795810085234508592
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015

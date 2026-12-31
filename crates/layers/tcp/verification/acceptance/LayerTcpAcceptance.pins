@@ -303,7 +303,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.take_dispatch_rfc
-statement 3226866982
+statement 950159530
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
 framework Pool PoolProofs.Lawful 18166132196017193502
@@ -514,7 +514,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError 12932662936412728588
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.LossEpisode 15890011453260547499
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.PrevLossWindow 1976672329786009893
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 10628901422313300718
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
 spec TcpProtoSpec.Core.Log TcpProtoSpec.RxAction 9107357923082598201
@@ -749,7 +749,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.rejectSendAck 1431927010
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.PrevLossWindow.mk 12859147097974598715
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.PrevLossWindow.start 9277361238818399937
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.PrevLossWindow.windowEnd 6530347842347179852
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 4156254880039285896
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 17722651745852630124
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.abandoned 7326557136635504590
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.aborted 5680948015245204776
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.closedNormally 5680948015245204776
@@ -2202,7 +2202,7 @@ spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.NothingLeft 127106854803
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.Phase 15835985171342012489
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState 18266371927009463349
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 10628901422313300718
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk 10607493059001007011
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
@@ -2411,7 +2411,7 @@ spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.finDone 8129583360902
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.mk 419805026129911403
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.next 17064832681790821532
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.queued 15709791804860042343
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 4156254880039285896
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 17722651745852630124
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk._sparseCasesOn_1 337885874231852275
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk._sparseCasesOn_10 1789075186490039636
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk._sparseCasesOn_2 14104073000201190784
@@ -2643,7 +2643,7 @@ spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.NothingLeft 127106854803
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.Phase 15835985171342012489
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState 18266371927009463349
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 10628901422313300718
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk 10607493059001007011
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
@@ -2853,7 +2853,7 @@ spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.finDone 8129583360902
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.mk 419805026129911403
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.next 17064832681790821532
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState.queued 15709791804860042343
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 4156254880039285896
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 17722651745852630124
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk._sparseCasesOn_1 337885874231852275
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk._sparseCasesOn_10 1789075186490039636
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk._sparseCasesOn_2 14104073000201190784
@@ -3047,7 +3047,7 @@ spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError 12932662936412728588
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 10628901422313300718
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
 spec TcpProtoSpec.Core.Log TcpProtoSpec.RxAction 9107357923082598201
@@ -3137,7 +3137,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.accept 14319270101318747
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.dropMissingTs 14319270101318747264
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.outsideWindow 14319270101318747264
 spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict.rejectSendAck 14319270101318747264
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 4156254880039285896
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore.mk 17722651745852630124
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.abandoned 7326557136635504590
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.aborted 5680948015245204776
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report.closedNormally 5680948015245204776

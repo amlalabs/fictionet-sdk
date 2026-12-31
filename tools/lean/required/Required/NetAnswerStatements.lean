@@ -108,7 +108,7 @@ info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
 NetProofs.Acceptance.CloneOwned 1109227918798291053
 NetProofs.Lemmas.Calls.OwnedMemory 15725694312749815355
-NetProofs.Top.Clone 6986591191138950290
+NetProofs.Top.Clone 5191480924712553903
 RfcFormIpCalls.Memory 15882109819269664421
 RfcFormLinkCalls.Memory 15542713730835846443
 StorageLaws 2801115541096138724
@@ -168,7 +168,7 @@ info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 NetProofs.Acceptance.NetworkCalls 11910105255514069928
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 6135146170305834733
+NetProofs.Acceptance.RoutesPut 14941288210633071385
 NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Lemmas.Calls.GivenList 16124956799454619615
 NetProofs.Top.RoutesPut 11472762801035069853

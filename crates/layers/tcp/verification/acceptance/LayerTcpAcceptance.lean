@@ -85,7 +85,7 @@ namespace TcpLayerAcceptance
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 12544593916043517025)
+  (pin := 4858596984409002723)
 
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
@@ -97,7 +97,7 @@ namespace TcpLayerAcceptance
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 17007428957483131416)
+  (pin := 400098782846541943)
 
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
@@ -113,7 +113,7 @@ namespace TcpLayerAcceptance
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 3945464352703054733)
+  (pin := 2449686452980099144)
 
 /-! ## The arrival -/
 
@@ -384,7 +384,7 @@ namespace TcpLayerAcceptance
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 17018034294439738670)
+  (pin := 14791925554165308231)
 
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
@@ -407,7 +407,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 603624471113040556)
+  (pin := 17163781440355893144)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc

@@ -89,7 +89,7 @@ namespace TcpLayerAcceptance
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 0#u64 5#u64 congestion.NO_RTT none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 8027770438456184568)
+  (pin := 7243142789484863781)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc
@@ -107,7 +107,7 @@ namespace TcpLayerAcceptance
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 4230521262184419655)
+  (pin := 18152068219633046472)
 
 
 #rfc_acceptance TcpLayerTier1.send_urgent_rfc
@@ -179,7 +179,7 @@ namespace TcpLayerAcceptance
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 11838401921908848351)
+  (pin := 18168601467419481889)
 
 
 /-! ## Several passive OPENs on one port -/
@@ -291,7 +291,7 @@ private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice as
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 15900258070269784789)
+  (pin := 11490242868300213362)
 
 
 
