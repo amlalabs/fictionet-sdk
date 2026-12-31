@@ -10,9 +10,9 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Retry, S
 use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{AddressUnreachable, Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
-    Above, Arenas, Cidr4, Cidr6, Config, FREE, ID4_BUCKETS, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout,
-    lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
+    Above, Arenas, Cidr4, Cidr6, Config, FREE, GroupReport, ID4_BUCKETS, Ip, Limits, Memory,
+    Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot,
+    common_prefix_len6, layout, lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
@@ -617,7 +617,7 @@ fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
             ("short", short, 0),
         ] {
             let mut limits = Limits::new(1504);
-            limits.messages = 1;
+            limits.messages = 1 + limits.slots;
             let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
             assert!(l.host.add4(Cidr4 {
                 address: ME,
@@ -875,7 +875,7 @@ fn a_refusal_is_answered_with_destination_unreachable() {
 /// The layer of `layer`, with room for four ICMP messages owed.
 fn layer_owing_four() -> Ip<Heap> {
     let limits = Limits {
-        messages: 4,
+        messages: 4 + SLOTS,
         ..Limits::new(1504)
     };
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
@@ -1002,11 +1002,8 @@ fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
         0,
     );
     assert!(l.host.addresses6().is_empty());
-    assert!(
-        l.host
-            .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
-    );
-    let before = l.host.icmp.first_bytes().to_vec();
+    let report = GroupReport::Join6(0xff02_0000_0000_0000_0000_0000_0000_0003);
+    l.host.reports.add(report);
 
     l.host.revalidate_owed(0, fictionet_layer_ip::Version::V6);
 
@@ -1017,7 +1014,7 @@ fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
     );
     let mut out = vec![0; ready.len];
     l.emit(0, &mut out);
-    assert_eq!(out, before);
+    assert_eq!(out[8..24], [0; 16], "from the unspecified address");
 }
 
 #[test]
@@ -2024,7 +2021,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         routes6: 2,
         slots: 3,
         data_max: 1001,
-        messages: 2,
+        messages: 5,
         ..Limits::new(1001)
     };
     let need = layout(&limits);
@@ -2033,7 +2030,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         need.reassembly_bytes,
         4 * fictionet_layer_ip::slot_bytes(1000)
     );
-    assert_eq!(need.messages_bytes, 2 * 1040);
+    assert_eq!(need.messages_bytes, 5 * 1040);
     let make = |a: Arenas<Heap>| Ip::new(Config::new(1000), &limits, a).is_some();
     assert!(make(heap(&limits)));
     let short = [
@@ -2253,7 +2250,7 @@ fn add4_and_add6_refuse_addresses_a_host_may_not_hold() {
 #[test]
 fn the_icmp_ring_is_its_arenas_size() {
     let limits = Limits {
-        messages: 1,
+        messages: 1 + SLOTS,
         ..Limits::new(1504)
     };
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).unwrap();
@@ -3448,11 +3445,13 @@ fn step(l: &mut Ip<Heap>, r: &mut Rng, now: u64) -> String {
             format!("{}", matches!(l.arrive(now, report), Arrival::Done))
         }
         11 => {
-            let on = l.host.emit_igmp_report(0xefff_0001);
-            format!(
-                "{on} {}",
-                l.host.emit_mld_report(0xff02 << 112 | 3, r.below(2) == 0)
-            )
+            l.host.reports.add(GroupReport::Join4(0xefff_0001));
+            l.host.reports.add(if r.below(2) == 0 {
+                GroupReport::Join6(0xff02 << 112 | 3)
+            } else {
+                GroupReport::Leave6(0xff02 << 112 | 3)
+            });
+            format!("{}", l.host.reports.len)
         }
         12 | 13 => match l.prepare(now) {
             None => "nothing owed".into(),

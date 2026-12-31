@@ -290,6 +290,23 @@ impl<M: Memory> Reassembly<M> {
         self.count
     }
 
+    /// Whether more than `kept` slots are free.
+    pub fn more_free_than(&self, kept: usize) -> bool {
+        let slots = self.slots.as_ref();
+        let mut left = kept;
+        let mut at = 0;
+        while at < self.count {
+            if matches!(slots[at].phase, Phase::Free) {
+                if left == 0 {
+                    return true;
+                }
+                left -= 1;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// The gathering or abandoned slot that was opened first, or `count`
     /// when no slot is either.
     fn oldest(&self) -> usize {

@@ -451,8 +451,8 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         (self.link.owed_len > 0) | (self.last_now >= self.link_due)
     }
 
-    /// Whether IP's `prepare` at `self.last_now` has anything to do: queued
-    /// ICMP, a due reassembly or retry, or static routes, whose expiry it
+    /// Whether IP's `prepare` at `self.last_now` has anything to do: a report
+    /// of a group or an ICMP message owed, a due reassembly or retry, or static routes, whose expiry it
     /// reads at the clock. Otherwise it offers nothing and changes nothing
     /// beyond the path MTU clock, which [`Stack::advance_clock`] moves.
     #[must_use]
@@ -464,7 +464,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     pub const fn needs_ip_drain(&self) -> bool {
         let now = self.last_now;
         let host = &self.ip.host;
-        ((host.icmp.len | host.routes4_len | host.routes6_len) != 0)
+        ((host.reports.len | host.icmp.len | host.routes4_len | host.routes6_len) != 0)
             | (self.ip.reasm.wake() <= now)
             | (host.want_wake <= now)
     }
@@ -539,6 +539,14 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             }
             None => None,
         }
+    }
+
+    /// Whether IP has a message ready. Out of line, as it is asked only while
+    /// every place for a reply is taken.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn ip_ready(&self) -> bool {
+        self.ip.ready(self.last_now)
     }
 
     /// Writes the output [`Self::prepare_lower`] chose into `out`.

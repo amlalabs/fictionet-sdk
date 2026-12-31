@@ -681,11 +681,8 @@ fn icmp<'a, M: Memory>(
     let kind = message[0];
     if kind == 8 {
         if matches!(arrived.cast, Cast4::Ours) {
-            if host.icmp.len >= host.icmp.count {
-                host.settle_owed(now);
-                if host.icmp.len >= host.icmp.count {
-                    return Arrival::Done;
-                }
+            if !host.room_for_answer(now) {
+                return Arrival::Done;
             }
             let now = host.tick(now);
             if host.routes4_len != 0 {
@@ -968,6 +965,9 @@ fn fragment<'a, M: Memory>(
         }
         return Arrival::Done;
     }
+    if ip.unplaced(&key) {
+        return Arrival::Done;
+    }
     // The deadlines were judged at `eff`: no later call judges them earlier.
     ip.host.now = eff;
     let at = slot_for(
@@ -1054,14 +1054,13 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
             if (message.len() >= 8) & (internet(message) == 0) {
                 let kind = message[0];
                 if (kind == 8) & matches!(cast, Cast4::Ours) {
-                    if ip.host.icmp.len >= ip.host.icmp.count {
-                        ip.host.settle_owed(now);
-                    }
                     let request = Echo {
                         identifier: u16::from_be_bytes([message[4], message[5]]),
                         sequence: u16::from_be_bytes([message[6], message[7]]),
                     };
-                    echo(&mut ip.host, &h, request, unit);
+                    if ip.host.room_for_answer(now) {
+                        echo(&mut ip.host, &h, request, unit);
+                    }
                 } else if kind == 5 {
                     handle_redirect(&mut ip.host, h.source, message);
                 }
@@ -1128,7 +1127,7 @@ fn source_for_error4<M: Memory>(host: &Host<M>, dst: u32, src: u32) -> u32 {
 /// Time Exceeded, code 1, about that fragment (RFC 1122 section 3.3.2: "an
 /// ICMP Time Exceeded message sent to the source host (if fragment zero
 /// has been received)"; RFC 792).
-pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
+pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize) {
     let slot = gathered.slot(at);
     if !matches!(slot.cast, LinkCast::Unicast) {
         return;
@@ -1149,9 +1148,6 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
         return;
     }
     if (slot.key.protocol == ICMP) && is_icmp_error(&first[slot.head..]) {
-        return;
-    }
-    if !host.room_for_error(now) {
         return;
     }
     let from = source_for_error4(host, dst, src);
@@ -1242,7 +1238,7 @@ fn report<M: Memory>(
     let Some(hop) = hop else {
         return;
     };
-    if !host.room_for_error(now) {
+    if !host.room_for_answer(now) {
         return;
     }
     // Linux limits no error inside the host ("No rate limit on loopback",

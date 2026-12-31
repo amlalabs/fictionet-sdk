@@ -81,6 +81,9 @@ pub struct Icmp<M: Memory> {
     pub bytes: M::MessageBytes,
     /// How many places.
     pub count: usize,
+    /// How many places replies, and errors about packets, may take. Those past
+    /// them are for the Time Exceeded of reassemblies, one for each slot.
+    pub most: usize,
     /// The octets of each place.
     pub size: usize,
     /// Where the first lies.
@@ -98,12 +101,27 @@ impl<M: Memory> Icmp<M> {
             queue,
             bytes,
             count: layout.messages,
+            most: layout.messages - layout.slots,
             size: layout.message_bytes,
             start: 0,
             len: 0,
         };
         icmp.queue.as_mut().fill(NO_MESSAGE);
         icmp
+    }
+
+    /// Whether no reply, and no error about a packet, has a place.
+    #[must_use]
+    #[inline]
+    pub const fn is_full(&self) -> bool {
+        self.len >= self.most
+    }
+
+    /// How many messages wait past the places of the replies: each is the
+    /// Time Exceeded of a reassembly that ended when they were all taken.
+    #[must_use]
+    pub const fn waiting(&self) -> usize {
+        self.len.saturating_sub(self.most)
     }
 
     /// The place after the last message owed, or `count` when full.
@@ -119,7 +137,8 @@ impl<M: Memory> Icmp<M> {
         }
     }
 
-    /// The octets of the place for one more message, or `None` when full.
+    /// The octets of the place for one more message, or `None` when every
+    /// place is taken.
     /// The caller writes it and then counts it (`push`).
     pub fn slot(&mut self) -> Option<&mut [u8]> {
         let at = self.next();

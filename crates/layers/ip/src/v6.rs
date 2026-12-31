@@ -221,11 +221,8 @@ pub fn arrive<'a, M: Memory>(
         return Arrival::Done;
     }
     if let Some(problem) = problem_of(&decoded) {
-        if ip.host.icmp.len >= ip.host.icmp.count {
-            ip.host.settle_owed(now);
-            if ip.host.icmp.len >= ip.host.icmp.count {
-                return Arrival::Done;
-            }
+        if !ip.host.room_for_answer(now) {
+            return Arrival::Done;
         }
         let now = ip.host.tick(now);
         parameter(&mut ip.host, now, link, p, problem);
@@ -286,12 +283,8 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
-        let asks = host.icmp.len >= host.icmp.count && asks_echo(h, at, d);
-        if asks {
-            host.settle_owed(now);
-            if host.icmp.len >= host.icmp.count {
-                return Arrival::Done;
-            }
+        if host.icmp.is_full() && asks_echo(h, at, d) && !host.room_for_answer(now) {
+            return Arrival::Done;
         }
         let now = host.tick(now);
         return icmp(host, now, fragments, d);
@@ -626,6 +619,9 @@ fn keep<M: Memory>(
         Some((f, key)) => {
             let eff = if now > ip.host.now { now } else { ip.host.now };
             ip.expire_key(&key, eff);
+            if ip.unplaced(&key) {
+                return None;
+            }
             // The deadlines were judged at `eff`: no later call judges them earlier.
             ip.host.now = eff;
             let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
@@ -756,6 +752,9 @@ fn nested<M: Memory>(
     let from = ip.reasm.position(at, data_at);
     ip.reasm.free(at);
     ip.expire_key(&key, now);
+    if ip.unplaced(&key) {
+        return None;
+    }
     let to = slot_for(&mut ip.reasm, &key, now, REASSEMBLY_MS);
     if to == ip.reasm.count {
         return None;
@@ -819,10 +818,9 @@ fn reassembled<'a, M: Memory>(
 /// answers one, anything else dropped (a Packet Too Big no transport took
 /// changes no path).
 fn echo_whole<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8]) {
-    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d) {
-        if host.icmp.len >= host.icmp.count {
-            host.settle_owed(now);
-        }
+    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d)
+        && host.room_for_answer(now)
+    {
         echo(host, h, at, request, d);
     }
 }
@@ -882,6 +880,7 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
     let quiet = Report6 {
         error: icmp::Message::V6TimeExceeded { code: 1 },
         group: false,
+        timeout: true,
     };
     report(
         host,
@@ -919,6 +918,7 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
     let report6 = Report6 {
         error,
         group: false,
+        timeout: false,
     };
     report(host, now, cast, [&p[..h.end], &[], &[]], report6);
 }
@@ -989,6 +989,7 @@ fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], 
             pointer: problem.pointer,
         },
         group: problem.group,
+        timeout: false,
     };
     report(host, now, cast, [invoking, &[], &[]], report6);
 }
@@ -1001,6 +1002,9 @@ pub struct Report6 {
     /// Whether it goes even for a multicast destination or a link
     /// multicast or broadcast (RFC 4443 section 2.4 (e.3)).
     pub group: bool,
+    /// Whether it is about a reassembly that timed out: then it has a place
+    /// when the replies and the other errors have taken all of theirs.
+    pub timeout: bool,
 }
 
 /// The `ICMPv6` error `report.error` about the invoking packet, quoted from
@@ -1039,7 +1043,10 @@ fn report<M: Memory>(
     } else {
         return;
     };
-    if host.next_hop6(source).is_none() || !host.room_for_error(now) {
+    if host.next_hop6(source).is_none() {
+        return;
+    }
+    if !report.timeout && !host.room_for_answer(now) {
         return;
     }
     if !host.limit.take(now) {

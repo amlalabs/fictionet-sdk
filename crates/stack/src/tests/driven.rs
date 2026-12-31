@@ -538,7 +538,7 @@ impl Layers {
     fn needs_ip_drain(&self) -> bool {
         let host = &self.ip.host;
         let now = self.last_now;
-        (host.icmp.len > 0)
+        ((host.reports.len | host.icmp.len) != 0)
             | (self.ip.reasm.wake() <= now)
             | (host.want_wake <= now)
             | ((host.routes4_len | host.routes6_len) != 0)

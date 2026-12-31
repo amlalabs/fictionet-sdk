@@ -12,7 +12,7 @@ use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, Taken, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, Slot, layout,
+    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, QUEUE, Route4, Route6, Slot, layout,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -420,6 +420,54 @@ fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
             "its start is gone"
         );
         assert!(drain(&mut l, 6).is_empty(), "no message about any of them");
+    }
+}
+
+/// A Time Exceeded that finds every place for a message taken keeps the slot of its datagram, and
+/// for so long a full table gives nothing up. Once one message has gone, it does again.
+#[test]
+fn a_full_table_gives_up_the_oldest_again_once_the_time_exceeded_has_a_place() {
+    for (there, new) in FAMILIES {
+        let mut l = ip();
+        for id in 1..=4 {
+            assert!(done(l.arrive(
+                u64::from(id),
+                from_link(there, &half(there, id, false))
+            )));
+        }
+        let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+        let sum = internet(&echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        for _ in 0..QUEUE {
+            assert!(done(l.arrive(5, v4in(&frag4(1, 9, 0, false, 0, &echo)))));
+        }
+
+        // The deadline of 1. Its message has no place yet, so 5 is dropped and not 2.
+        assert!(done(l.arrive(60_001, from_link(new, &half(new, 5, false)))));
+        let reply = l.prepare(60_001).expect("an Echo Reply");
+        l.emit(60_001, &mut vec![0; reply.len]);
+
+        // 6 comes into the slot of 1. Then 7 takes the place of 2.
+        for id in [6, 7] {
+            assert!(done(
+                l.arrive(60_001, from_link(new, &half(new, id, false)))
+            ));
+        }
+        for (six, id) in [(there, 3), (there, 4), (new, 6), (new, 7)] {
+            held(l.arrive(60_001, from_link(six, &half(six, id, true))));
+            l.release(60_001, None);
+        }
+        assert!(done(
+            l.arrive(60_001, from_link(there, &half(there, 2, true)))
+        ));
+        let out = drain(&mut l, 60_001);
+        assert_eq!(out.len(), QUEUE, "the other replies and the Time Exceeded");
+        let last = &out[QUEUE - 1];
+        assert_eq!(
+            if there { last[40] } else { last[20] },
+            if there { 3 } else { 11 },
+            "the Time Exceeded, last"
+        );
     }
 }
 
@@ -1482,14 +1530,14 @@ fn a_fragment_after_the_deadline_never_completes_the_old_datagram() {
 
 #[test]
 fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
-    // RFC 1122 3.3.2: the timeout ends the slot even when no Time Exceeded
-    // can be queued.
+    // RFC 1122 3.3.2: the timeout ends the slot also when the replies have
+    // taken all of their places, and the Time Exceeded goes after them.
     let mut l = ip();
     let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
     echo.extend_from_slice(&counting(8));
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
-    for id in 0..u16::try_from(l.host.icmp.count).unwrap() {
+    for id in 0..u16::try_from(l.host.icmp.most).unwrap() {
         assert!(done(
             l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))
         ));
@@ -1498,7 +1546,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
         ));
     }
     assert_eq!(
-        l.host.icmp.len, l.host.icmp.count,
+        l.host.icmp.len, l.host.icmp.most,
         "the echo replies fill the queue"
     );
     assert!(done(
@@ -2412,8 +2460,8 @@ fn an_arrival_leaves_a_reassembly_that_is_not_yet_due() {
     held(l.arrive(60_000, v6in(&frag6(34, 4, false, 17, &data))));
 }
 
-/// With room for one more message, each expired reassembly still ends, and
-/// the errors there is no room for are lost.
+/// With room for one more reply, each expired reassembly ends, and its
+/// error waits behind the replies.
 #[test]
 fn an_arrival_ends_the_expired_reassemblies_when_the_queue_is_full() {
     let data = counting(16);
@@ -2421,7 +2469,7 @@ fn an_arrival_ends_the_expired_reassemblies_when_the_queue_is_full() {
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
     let mut l = four_reassemblies([0; 4]);
-    for _ in 1..Limits::new(1504).messages {
+    for _ in 1..l.host.icmp.most {
         assert!(done(
             l.arrive(59_999, v4in(&frag4(1, 40, 0, false, 0, &echo)))
         ));
@@ -2429,7 +2477,7 @@ fn an_arrival_ends_the_expired_reassemblies_when_the_queue_is_full() {
     assert!(done(
         l.arrive(60_000, v4in(&frag4(17, 35, 0, true, 0, &data)))
     ));
-    assert_eq!(exceeded(&mut l, 60_000), [(4, 31)]);
+    assert_eq!(exceeded(&mut l, 60_000), [(4, 31), (6, 33)]);
 }
 
 /// A fragment with the key of an expired reassembly ends that one alone and
@@ -2457,7 +2505,7 @@ fn echo6(n: usize) -> Vec<u8> {
 /// too long for its path since a Packet Too Big.
 fn ring_of_an_unsendable_reply() -> Layer4 {
     let mut limits = Limits::new(1504);
-    limits.messages = 1;
+    limits.messages = 1 + limits.slots;
     let mut l = layer_with(limits);
     assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &echo6(1400))))));
     l.path_too_big(
@@ -2526,7 +2574,7 @@ fn an_ipv4_echo_in_fragments_takes_the_place_of_an_unsendable_reply() {
 #[test]
 fn an_echo_request_never_takes_the_place_of_a_reply_that_fits() {
     let mut limits = Limits::new(1504);
-    limits.messages = 1;
+    limits.messages = 1 + limits.slots;
     let first = echo6(24);
     let request = echo6(16);
     let whole = vec![v6(58, YOU6, ME6, &request)];

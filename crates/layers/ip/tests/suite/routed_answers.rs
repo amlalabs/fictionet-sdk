@@ -13,7 +13,7 @@ use fictionet_interface_datagrams::{PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, layout,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, layout,
 };
 use fictionet_proto_ip::{icmp, ipv4, ipv6};
 
@@ -102,7 +102,7 @@ const PEERS6: [u128; 4] = [
 const PEERS4: [u32; 4] = [ME + 1, 0x1402_0005, 0x1401_0005, 0x1e00_0005];
 
 const LIMITS: Limits = Limits {
-    messages: 4,
+    messages: 4 + SLOTS,
     ..Limits::new(1504)
 };
 
@@ -391,21 +391,24 @@ fn an_answer_by_another_route_is_refused() {
     }
 }
 
-/// With no place for a message, or past the limit on the rate of errors,
-/// nothing is sent; a reassembly ends all the same.
+/// With no place for a reply, or past the limit on the rate of errors,
+/// nothing is sent, but the Time Exceeded of a reassembly, which has a place
+/// of its own; a reassembly ends all the same.
 #[test]
 fn a_full_ring_or_the_error_rate_keeps_an_answer_back() {
     let now = EXPIRY - 1;
     for c in CAUSES {
         let mut full = host(true);
-        for _ in 0..LIMITS.messages {
+        for _ in 0..full.host.icmp.most {
             cause(&mut full, Cause::Echo, 1, now - TIMEOUT);
         }
         cause(&mut full, c, 2, now);
         let sent = owed(&mut full, now);
-        assert_eq!(sent.len(), LIMITS.messages, "{c:?}");
+        let (replies, after) = sent.split_at(full.host.icmp.most);
+        let expiry = matches!(c, Cause::Expiry4 | Cause::Expiry6);
+        assert_eq!(after.len(), usize::from(expiry), "{c:?}");
         assert!(
-            sent.iter().all(|(hop, _)| *hop == Address::v6(SHORT)),
+            replies.iter().all(|(hop, _)| *hop == Address::v6(SHORT)),
             "{c:?}"
         );
 

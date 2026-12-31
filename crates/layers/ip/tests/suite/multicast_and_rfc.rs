@@ -9,8 +9,8 @@ use fictionet_core::layer::{Arrival, Layer, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
-    Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, igmp, layout, mld,
+    Arenas, Cidr4, Cidr6, Config, FREE, GroupReport, Ip, Limits, Memory, Message, NO_CIDR4,
+    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, igmp, layout, mld,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -193,7 +193,7 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
     ));
 
     // Emit IGMPv2 Membership Report and verify wire format.
-    assert!(ip.host.emit_igmp_report(group));
+    ip.host.reports.add(GroupReport::Join4(group));
     let hd = ip.prepare(10).expect("IGMPv2 report queued");
     let mut out = vec![0u8; hd.len];
     ip.emit(10, &mut out);
@@ -209,7 +209,7 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
 
     // Leave and verify Leave Group packet (to 224.0.0.2) and subsequent RX drop.
     assert!(ip.host.leave_group4(group));
-    assert!(ip.host.emit_igmp_leave(group));
+    ip.host.reports.add(GroupReport::Leave4(group));
     let hd = ip.prepare(20).expect("IGMPv2 leave queued");
     let mut out = vec![0u8; hd.len];
     ip.emit(20, &mut out);
@@ -278,7 +278,7 @@ fn dynamic_multicast6_rx_and_mldv2_report() {
         Arrival::Up(Up::Upward(Upward::Transport { protocol: 17, .. }))
     ));
 
-    assert!(ip.host.emit_mld_report(group, true));
+    ip.host.reports.add(GroupReport::Join6(group));
     let hd = ip.prepare(10).expect("MLDv2 report queued");
     let mut out = vec![0u8; hd.len];
     ip.emit(10, &mut out);

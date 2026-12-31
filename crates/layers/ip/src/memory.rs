@@ -72,9 +72,11 @@ pub struct Limits {
     /// its header for IPv4 (RFC 1122 section 3.3.2), 1500 for IPv6 (RFC
     /// 8200 section 5), at most 65,536.
     pub data_max: usize,
-    /// How many ICMP messages are kept owed at once. One more is not sent,
-    /// as an ICMP message lost on the way (RFC 1122 section 3.2.2 lets a
-    /// host limit the errors it sends; an echo reply lost is a lost reply).
+    /// Places for ICMP messages owed, more than `slots`. Replies, and errors
+    /// about packets, take all but `slots` of them. One more is not sent, as
+    /// an ICMP message lost on the way (RFC 1122 section 3.2.2 lets a host
+    /// limit the errors it sends; an echo reply lost is a lost reply). The
+    /// others are for the Time Exceeded of each slot, which is not lost.
     pub messages: usize,
 }
 
@@ -106,7 +108,7 @@ impl PartialEq for Limits {
 impl Limits {
     /// Four addresses and eight static routes of each family, four datagrams
     /// of `data_max` data octets reassembled at once, [`QUEUE`](crate::QUEUE)
-    /// ICMP messages owed.
+    /// ICMP messages owed beside the Time Exceeded of each.
     #[must_use]
     pub const fn new(data_max: usize) -> Self {
         Self {
@@ -117,7 +119,7 @@ impl Limits {
             path_mtu_entries: (PMTU4_SLOTS, PMTU6_SLOTS),
             slots: SLOTS,
             data_max,
-            messages: crate::icmp::QUEUE,
+            messages: crate::icmp::QUEUE + SLOTS,
         }
     }
 }
@@ -303,15 +305,15 @@ pub const fn reassembles(limits: &Limits, mtu: usize) -> bool {
 /// [`Ip::new`](crate::Ip::new) and [`Ip::build`](crate::Ip::build) make.
 ///
 /// The MTU is at most [`LENGTH_MAX`](crate::LENGTH_MAX) octets, the 16-bit
-/// Total Length of a datagram (RFC 791 section 3.1); at least one ICMP
-/// message is kept and at most half of `usize::MAX`; and the limits
+/// Total Length of a datagram (RFC 791 section 3.1); there are more places
+/// for ICMP messages than slots, and at most half of `usize::MAX`; and the limits
 /// [`reassembles`] on the link (RFC 1122 section 3.3.2).
 #[must_use]
 pub const fn limits_valid(limits: &Limits, mtu: usize) -> bool {
     if mtu > crate::LENGTH_MAX {
         return false;
     }
-    if (limits.messages == 0) | (limits.messages > usize::MAX / 2) {
+    if (limits.messages <= limits.slots) | (limits.messages > usize::MAX / 2) {
         return false;
     }
     reassembles(limits, mtu)

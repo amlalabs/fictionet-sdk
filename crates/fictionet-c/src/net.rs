@@ -402,8 +402,9 @@ pub unsafe extern "C" fn fnet_remove_default_route(net: *mut Net, family: u8) ->
     })
 }
 
-/// Joins the multicast group `*group` and queues the membership report.
-/// Writes in `*joined` (when not null) 1 if the interface joined it now.
+/// Joins the multicast group `*group`, whose membership report goes at the
+/// next poll. Writes in `*joined` (when not null) 1 if the interface joined
+/// it now, and 0 when it did not (`fictionet.h` says when).
 ///
 /// # Safety
 ///

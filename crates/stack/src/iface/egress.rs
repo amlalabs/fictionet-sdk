@@ -304,7 +304,9 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// The link's and IP's own output until they have none; `false` when
-    /// the device took no frame.
+    /// the device took no frame. Where IP gave up a message that can never go
+    /// and no reply has a place yet, the message behind it goes first: an error
+    /// about a datagram that a transport now sends to the host itself needs a place.
     ///
     /// Inlined on 64-bit processors only, as `tcp_step` is.
     #[allow(
@@ -329,7 +331,12 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             match Self::lower_step(&mut self.stack, timestamp, device) {
                 Went::Sent => *changed = true,
                 Went::Full => return false,
-                Went::Nothing | Went::Retry => return true,
+                Went::Nothing => {
+                    if !self.stack.ip.host.icmp.is_full() || !self.stack.ip_ready() {
+                        return true;
+                    }
+                }
+                Went::Retry => return true,
             }
         }
     }

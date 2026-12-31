@@ -287,9 +287,9 @@ fn a_group_echo_without_a_first_hop_is_not_answered() {
 fn a_group_echo_with_no_place_for_the_reply_is_not_answered() {
     let mut ip = host();
     let whole = packet(58, PEER, ALL_NODES, &request(PEER, ALL_NODES));
-    for _ in 0..LIMITS.messages + 2 {
+    for _ in 0..ip.host.icmp.most + 2 {
         arrive(&mut ip, &whole);
     }
-    assert_eq!(drain(&mut ip).len(), LIMITS.messages);
+    assert_eq!(drain(&mut ip).len(), ip.host.icmp.most);
     assert_reply(&answers(&mut ip, PEER, ALL_NODES), ME, PEER);
 }

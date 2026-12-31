@@ -145,7 +145,7 @@ fn interface(last: u8, device: &mut Packets, sockets: &mut Sockets) -> Interface
     let ids = Ipv4IdKey::new([last; 32]);
     let mut made = Interface::new(
         host_arenas(),
-        ip_arenas(LARGE, 4),
+        ip_arenas(LARGE, 8),
         None,
         sources,
         ports,

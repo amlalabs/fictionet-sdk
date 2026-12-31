@@ -610,7 +610,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         receive_limit: link.receive_limit(),
         link_owed: link.owed_len > 0,
         needs_link_drain: (link.owed_len > 0) | (now >= link_due),
-        needs_ip_drain: (host.icmp.len > 0)
+        needs_ip_drain: ((host.reports.len | host.icmp.len) != 0)
             | (ip.reasm.wake() <= now)
             | (host.want_wake <= now)
             | ((host.routes4_len | host.routes6_len) != 0),

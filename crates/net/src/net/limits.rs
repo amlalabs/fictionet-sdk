@@ -2,6 +2,7 @@
 //! how many neighbors its link knows, and its IP packets.
 
 use fictionet_block::Borrowed;
+use fictionet_layer_ip::SLOTS;
 use fictionet_layer_link::OWED_UP;
 use fictionet_layer_link::nd::ROUTERS6;
 use fictionet_stack::sockets::layout::{add, mul};
@@ -26,7 +27,7 @@ const FEWEST_PACKET_BYTES: usize = 68;
 
 /// The fewest ICMP messages [`Limits::icmp_messages`] can set: an answer for
 /// each datagram that can be in reassembly.
-const FEWEST_MESSAGES: usize = fictionet_layer_ip::SLOTS;
+const FEWEST_MESSAGES: usize = SLOTS;
 
 /// How many sockets of each size a network without a heap has, how many
 /// neighbors it knows, and its IP packets. It sets the memory the network takes:
@@ -160,15 +161,19 @@ impl<'a> Limits<'a> {
     /// Set it for a device with jumbo frames:
     /// [the guide](crate::guide::devices#large-packets) has a program. The memory for it
     /// is about four times this number to put packets back together in, and once for each of
-    /// the [`icmp_messages`](Self::icmp_messages).
+    /// the [`icmp_messages`](Self::icmp_messages) and for each of the four places beside them.
     pub const fn packet_bytes(mut self, bytes: usize) -> Self {
         self.packet_bytes = bytes;
         self
     }
 
     /// How many ICMP messages, such as answers to pings, the network keeps until
-    /// they can be sent. The default is 16, each 1568 bytes of memory with packets of up
-    /// to 1500 bytes. It must be at least 4.
+    /// they can be sent. The default is 16, and it must be at least 4.
+    ///
+    /// The network keeps four more places than that, to tell the senders of the packets it
+    /// could not put back together: that can be four at once. Each place takes 1568 bytes
+    /// of memory with packets of up to 1500 bytes. On a small device, set a lower number to
+    /// save memory.
     ///
     /// Answers wait when the hardware address of the other machine is not known yet, or
     /// when the device is full. While all places are taken, a `ping` gets no answer.
@@ -264,7 +269,11 @@ impl<'a> Limits<'a> {
             return Err(LayoutError::Overflow);
         };
         let reassembly = reassembly_arena(self.packet_bytes);
-        let message_bytes = message_arena(self.packet_bytes, self.icmp_messages);
+        // One beside for the Time Exceeded of each datagram in reassembly.
+        let Some(messages) = add(self.icmp_messages, SLOTS) else {
+            return Err(LayoutError::Overflow);
+        };
+        let message_bytes = message_arena(self.packet_bytes, messages);
         if (reassembly == usize::MAX) | (message_bytes == usize::MAX) {
             return Err(LayoutError::Overflow);
         }
@@ -273,7 +282,7 @@ impl<'a> Limits<'a> {
             neighbors,
             link_notices,
             reassembly,
-            messages: self.icmp_messages,
+            messages,
             message_bytes,
         })
     }

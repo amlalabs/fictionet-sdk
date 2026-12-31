@@ -194,9 +194,11 @@ typedef struct {
  * takes as much, without the link header. The default is 1500, the least 68.
  * Set it for a device with jumbo frames, or for a smaller network.
  * icmp_messages is how many ICMP messages, such as answers to pings, the
- * network keeps until they can be sent. The default is 16, the least 4. Each
- * takes 1,568 octets with packets of up to 1500. While all places are taken,
- * a ping gets no answer.
+ * network keeps until they can be sent. The default is 16, the least 4. The
+ * network keeps four more places than that, to tell the senders of the packets
+ * it could not put back together: that can be four at once. Each place takes
+ * 1,568 octets with packets of up to 1500, so a small device sets a lower number
+ * to save memory. While all places are taken, a ping gets no answer.
  *
  * The arrays are read in the call only. */
 typedef struct {
@@ -306,7 +308,9 @@ fnet_err_t fnet_set_addresses(fnet_net_t *net, const fnet_cidr_t *cidrs, size_t 
 fnet_err_t fnet_set_default_route(fnet_net_t *net, const fnet_ip_t *router);
 /* Removes the default route of family FNET_IPV4 or FNET_IPV6. */
 fnet_err_t fnet_remove_default_route(fnet_net_t *net, uint8_t family);
-/* igmp_joingroup / mld6_joingroup; *joined (may be NULL): 1 if joined now. */
+/* igmp_joingroup / mld6_joingroup; *joined (may be NULL): 1 if joined now,
+ * 0 for no group that can be joined, with 8 of its family joined, or with
+ * too many left since the last poll. */
 fnet_err_t fnet_join_multicast(fnet_net_t *net, const fnet_ip_t *group, uint8_t *joined);
 /* *left (may be NULL): 1 if it had joined. */
 fnet_err_t fnet_leave_multicast(fnet_net_t *net, const fnet_ip_t *group, uint8_t *left);

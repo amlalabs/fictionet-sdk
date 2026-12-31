@@ -90,14 +90,16 @@
 //! | One UDP socket with the defaults | about 136,000 |
 //! | One UDP socket with 2 datagrams and 1500 bytes | about 3,900 |
 //! | 64 [`neighbors`](crate::Limits::neighbors), the default when there are few sockets | about 16,600 |
-//! | 16 [`icmp_messages`](crate::Limits::icmp_messages), the default | about 25,100 |
+//! | 16 [`icmp_messages`](crate::Limits::icmp_messages), the default, and the four places beside them | about 31,400 |
 //! | Packets of up to 1500 [`packet_bytes`](crate::Limits::packet_bytes), the default, to put back together | about 7,200 |
 //!
-//! The network value itself takes about 14,500 bytes more, wherever you keep it. These
+//! The network value itself takes about 15,600 bytes more, wherever you keep it. These
 //! numbers are for a 64-bit computer; on a 32-bit chip they are a little smaller.
 //!
 //! The ICMP messages are answers to `ping`, for example, that wait to be sent. While all
-//! places are taken, the next `ping` gets no answer. A small device may want fewer than 16:
+//! places are taken, the next `ping` gets no answer. The network keeps four places more than
+//! `icmp_messages`, for the packets it could not put back together: it tells their
+//! senders with an ICMP message too. A small device may want fewer than 16:
 //!
 //! ```
 //! use fictionet_net::Limits;
@@ -165,7 +167,7 @@
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //! let small = TcpBuffers::new().receive_bytes(2048).send_bytes(2048).early_runs(8);
-//! let mut memory = [MaybeUninit::uninit(); 92_000];
+//! let mut memory = [MaybeUninit::uninit(); 100_000];
 //!
 //! for sockets in [4, 8] {
 //!     let groups = [(sockets, small)];
@@ -177,8 +179,8 @@
 //!         Err(e) => return Err(e.into()),
 //!     }
 //! }
-//! # assert!(Limits::new().tcp(&[(4, small)]).try_memory_bytes()? <= 92_000);
-//! # assert!(Limits::new().tcp(&[(8, small)]).try_memory_bytes()? > 92_000);
+//! # assert!(Limits::new().tcp(&[(4, small)]).try_memory_bytes()? <= 100_000);
+//! # assert!(Limits::new().tcp(&[(8, small)]).try_memory_bytes()? > 100_000);
 //! # Ok(())
 //! # }
 //! ```

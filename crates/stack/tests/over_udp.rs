@@ -82,7 +82,7 @@ impl IpMemory for IpArena {
     type Routes6 = [Route6; IP_ROUTES];
     type Slots = [Slot; SLOTS];
     type Reassembly = Vec<u8>;
-    type Messages = [Message; QUEUE];
+    type Messages = [Message; QUEUE + SLOTS];
     type MessageBytes = Vec<u8>;
     type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
@@ -137,7 +137,7 @@ fn ip(address: [u8; 4], mtu: usize) -> Ip<IpArena> {
             routes6: [NO_ROUTE6; IP_ROUTES],
             slots: [FREE; SLOTS],
             reassembly: vec![0; need.reassembly_bytes],
-            messages: [NO_MESSAGE; QUEUE],
+            messages: [NO_MESSAGE; QUEUE + SLOTS],
             message_bytes: vec![0; need.messages_bytes],
             path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
             path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],

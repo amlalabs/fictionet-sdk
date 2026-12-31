@@ -31,8 +31,8 @@ use fictionet_core::sat_mul_usize;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
-    Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, HEADER4, Ip,
-    Limits as IpLimits, Memory as IpMemory, NO_CIDR4, NO_CIDR6, Refusal as IpRefusal, SLOTS,
+    Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, GroupReport, HEADER4,
+    Ip, Limits as IpLimits, Memory as IpMemory, NO_CIDR4, NO_CIDR6, Refusal as IpRefusal, SLOTS,
     data_in, mask4, reassembly_bytes, reassembly_data, reply_bytes,
 };
 use fictionet_layer_link::{
@@ -838,48 +838,48 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         self.link_took(upper);
     }
 
-    /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.
+    /// Joins an IPv4 multicast group; its `IGMPv2` Membership Report goes next.
     #[cold]
     #[inline(never)]
-    pub fn join_group4(&mut self, group: u32) -> bool {
+    pub const fn join_group4(&mut self, group: u32) -> bool {
         if self.ip.host.join_group4(group) {
-            let _ = self.ip.host.emit_igmp_report(group);
+            self.ip.host.reports.add(GroupReport::Join4(group));
             true
         } else {
             false
         }
     }
 
-    /// Joins an IPv6 multicast group and queues an `MLDv2` Report.
+    /// Joins an IPv6 multicast group; its `MLDv2` Report goes next.
     #[cold]
     #[inline(never)]
-    pub fn join_group6(&mut self, group: u128) -> bool {
+    pub const fn join_group6(&mut self, group: u128) -> bool {
         if self.ip.host.join_group6(group) {
-            let _ = self.ip.host.emit_mld_report(group, true);
+            self.ip.host.reports.add(GroupReport::Join6(group));
             true
         } else {
             false
         }
     }
 
-    /// Leaves an IPv4 multicast group and queues an `IGMPv2` Leave Group.
+    /// Leaves an IPv4 multicast group; its `IGMPv2` Leave Group goes next.
     #[cold]
     #[inline(never)]
-    pub fn leave_group4(&mut self, group: u32) -> bool {
+    pub const fn leave_group4(&mut self, group: u32) -> bool {
         if self.ip.host.leave_group4(group) {
-            let _ = self.ip.host.emit_igmp_leave(group);
+            self.ip.host.reports.add(GroupReport::Leave4(group));
             true
         } else {
             false
         }
     }
 
-    /// Leaves an IPv6 multicast group and queues an `MLDv2` Leave Report.
+    /// Leaves an IPv6 multicast group; its `MLDv2` Report goes next.
     #[cold]
     #[inline(never)]
-    pub fn leave_group6(&mut self, group: u128) -> bool {
+    pub const fn leave_group6(&mut self, group: u128) -> bool {
         if self.ip.host.leave_group6(group) {
-            let _ = self.ip.host.emit_mld_report(group, false);
+            self.ip.host.reports.add(GroupReport::Leave6(group));
             true
         } else {
             false
@@ -1355,7 +1355,7 @@ mod tests {
     fn configured(most: usize, medium: LinkMedium, mtu: usize) -> Option<HostStack> {
         Stack::new(
             host_arenas(),
-            ip_arenas(most, 4),
+            ip_arenas(most, 8),
             medium,
             [2, 0, 0, 0, 0, 1],
             mtu,
@@ -1414,9 +1414,9 @@ mod tests {
     #[test]
     fn ip_layer_answers_as_limits_valid_does() {
         for most in [100, 1500, 9000] {
-            let limits = ip_limits(reassembly_arena(most), 4);
+            let limits = ip_limits(reassembly_arena(most), 8);
             for mtu in (0..=9100).chain([65_535, 65_536, 70_000]) {
-                let made = ip_layer(ip_arenas(most, 4), mtu, [3; 32]);
+                let made = ip_layer(ip_arenas(most, 8), mtu, [3; 32]);
                 assert_eq!(
                     made.is_some(),
                     mtu >= 68 && fictionet_layer_ip::limits_valid(&limits, mtu),
@@ -1442,8 +1442,8 @@ mod tests {
             let stack = configured(most, LinkMedium::Ethernet, 1500).unwrap();
             assert_eq!(stack.ip.reasm.data_max, data);
             assert_eq!(stack.ip.host.icmp.size, message);
-            let mut less = ip_arenas(most, 4);
-            less.message_bytes = ip_arenas(most, 3).message_bytes;
+            let mut less = ip_arenas(most, 8);
+            less.message_bytes = ip_arenas(most, 7).message_bytes;
             assert!(ip_layer(less, 1500, [3; 32]).is_none());
         }
     }
@@ -1490,7 +1490,7 @@ mod tests {
     }
 
     #[test]
-    fn ipv6_sync_removes_an_owed_packet_from_a_withdrawn_source() {
+    fn a_group_report_is_made_from_the_addresses_held_when_it_goes() {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
         let ipv4_group = 0xef00_0001;
         let mut stack = HostStack::new(
@@ -1521,13 +1521,8 @@ mod tests {
         let _ = stack.poll_maintenance_now(&mut NoTransports);
         assert!(stack.ip.host.holds6(source));
 
-        assert!(
-            stack
-                .ip
-                .host
-                .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
-        );
-        assert!(stack.ip.host.emit_igmp_report(ipv4_group));
+        assert!(stack.join_group6(0xff02_0000_0000_0000_0000_0000_0000_0003));
+        assert!(stack.join_group4(ipv4_group));
         assert!(stack.configure(
             &addresses4,
             1,
@@ -1536,12 +1531,17 @@ mod tests {
             &Routing::NONE
         ));
         assert!(!stack.ip.host.holds6(source));
-        assert_eq!(stack.ip.host.icmp.len, 1);
-        let remaining = stack.ip.host.icmp.front().unwrap();
-        assert_eq!(
-            remaining.requested.next_hop,
-            fictionet_core::Address::v4(ipv4_group)
-        );
+        let mut sent = std::vec::Vec::new();
+        while let Some(unit) = stack.ip.prepare(0) {
+            let mut out = std::vec![0; unit.len];
+            stack.ip.emit(0, &mut out);
+            sent.push(out);
+        }
+        let [six, four] = &sent[..] else {
+            panic!("{} reports", sent.len());
+        };
+        assert_eq!(six[8..24], [0; 16], "from the unspecified address");
+        assert_eq!(four[12..16], [10, 0, 0, 1]);
     }
 
     /// The largest device MTU a stack takes is what its arenas are

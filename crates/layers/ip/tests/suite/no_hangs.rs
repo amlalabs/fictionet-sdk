@@ -12,7 +12,7 @@ use fictionet_interface_datagrams::{DfMode, IpSend, SendRefusal};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, Slot, layout,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, SLOTS, Slot, layout,
 };
 
 const ME: u32 = 0x0a00_0001;
@@ -56,7 +56,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// host at `ME`/24 and `ME6`/64, `messages` ICMP messages owed at most.
 fn built(messages: usize) -> Ip<Heap> {
     let limits = Limits {
-        messages,
+        messages: messages + SLOTS,
         ..Limits::new(1504)
     };
     Ip::build(

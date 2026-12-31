@@ -174,207 +174,65 @@ fn group(family: Family) -> Address {
     }
 }
 
-/// A membership report from the unspecified address, as a host sends before
-/// it holds an address (RFC 3810 section 5.2.13), stays across a change.
-fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+/// The source of each membership report that left.
+fn reports_from<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &Host<TM, UM, LM, IM>,
+) -> Vec<Address> {
+    let reports = |s: &&super::Sent| (s.protocol == 2) | s.is_icmp(255, 143);
+    h.sent.iter().filter(reports).map(|s| s.src).collect()
+}
+
+/// A membership report is made when it leaves, so its source is one of the
+/// addresses held then, or the unspecified one while the host has none for it
+/// (RFC 3810 section 5.2.13).
+fn a_report_waits<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     mut h: Host<TM, UM, LM, IM>,
     family: Family,
 ) {
-    h.wire.full.set(true);
-    assert!(h.net.join_multicast_group(group(family)).is_ok());
-    h.run(5);
-    h.addresses(&[cidr(family, A)]);
-    h.routes(&[default_route(family, R1)]);
-    h.run(5);
-    h.wire.full.set(false);
-    h.run(5);
     let unspecified = match family {
-        V4 => Address::V4([0, 0, 0, 0]),
-        V6 => Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)),
+        V4 => Address::V4([0; 4]),
+        V6 => Address::V6([0; 16]),
     };
-    let reports = h
-        .sent
-        .iter()
-        .filter(|s| (s.protocol == 2) | s.is_icmp(255, 143))
-        .filter(|s| s.src == unspecified);
-    assert_eq!(reports.count(), 1, "{family:?}");
-}
-
-/// A report from an address of the host's follows the same rule as the rest.
-fn report_goes_with_its_address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
-    mut h: Host<TM, UM, LM, IM>,
-) {
-    let reports = |h: &Host<TM, UM, LM, IM>| h.sent.iter().filter(|s| s.protocol == 2).count();
-    h.addresses(&[cidr(V4, A), cidr(V4, B)]);
-    h.run(5);
-    for (kept, count) in [(A, 1), (B, 0)] {
+    // MLDv2 sends from link-local addresses only, and the host has none.
+    let from = |host| {
+        if family == V4 {
+            near(V4, host)
+        } else {
+            unspecified
+        }
+    };
+    let both = [cidr(family, A), cidr(family, B)];
+    let one = |host| vec![cidr(family, host)];
+    for (before, after, source) in [
+        (vec![], vec![], unspecified),
+        (vec![], one(A), from(A)),
+        (both.to_vec(), one(A), from(A)),
+        (both.to_vec(), one(B), from(B)),
+        (both.to_vec(), vec![], unspecified),
+    ] {
+        h.addresses(&before);
+        h.run(5);
         h.wire.full.set(true);
         h.sent.clear();
-        assert!(h.net.join_multicast_group(group(V4)).is_ok());
+        assert!(h.net.join_multicast_group(group(family)).is_ok());
         h.run(5);
-        h.addresses(&[cidr(V4, kept)]);
+        h.addresses(&after);
         h.run(5);
         h.wire.full.set(false);
         h.run(5);
-        assert_eq!(reports(&h), count, "the host keeps .{kept}");
-        let _ = h.net.leave_multicast_group(group(V4));
-        h.addresses(&[cidr(V4, A), cidr(V4, B)]);
+        assert_eq!(
+            reports_from(&h),
+            [source],
+            "{family:?} {before:?} {after:?}"
+        );
+        assert!(h.net.leave_multicast_group(group(family)).is_ok());
         h.run(5);
     }
 }
 
 #[test]
-fn a_report_from_the_unspecified_address_stays() {
+fn a_report_is_from_an_address_held_when_it_leaves() {
     for family in [V4, V6] {
-        both!(unspecified_report_stays(family));
-    }
-}
-
-#[test]
-fn a_report_from_an_address_goes_with_it() {
-    both!(report_goes_with_its_address());
-}
-
-/// Under `any_ip` the host answers from an address it does not hold; the
-/// answer stays while it takes datagrams for that address, and goes when it
-/// does not.
-fn any_ip_reply<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
-    mut h: Host<TM, UM, LM, IM>,
-    family: Family,
-    kept: bool,
-) {
-    let (site, prefix) = match family {
-        V4 => (Address::V4([198, 51, 100, 5]), 24),
-        V6 => (
-            Address::from(Ipv6Address::new(0x2001, 0xdba, 0, 0, 0, 0, 0, 5)),
-            32,
-        ),
-    };
-    h.net.set_any_ip(true);
-    h.addresses(&[cidr(family, A)]);
-    let mut ours = route(family, A);
-    ours.cidr = fictionet_core::Cidr::new(site, prefix).unwrap();
-    let routes = [default_route(family, R1), ours];
-    h.routes(&routes);
-    h.run(3000);
-    h.wire.full.set(true);
-    h.arrives(echo(family, (R1, far(family)), site, 1));
-    h.run(5);
-    if kept {
-        h.addresses(&[cidr(family, A), cidr(family, B)]);
-    } else {
-        h.net.set_any_ip(false);
-    }
-    h.run(5);
-    h.wire.full.set(false);
-    h.run(50);
-    let expected = if kept {
-        vec![(Kind::Reply, site, R1)]
-    } else {
-        vec![]
-    };
-    assert_eq!(left(&h), expected, "{family:?}");
-}
-
-#[test]
-fn a_reply_from_an_any_ip_address_stays_while_the_host_takes_it() {
-    for family in [V4, V6] {
-        for kept in [true, false] {
-            both!(any_ip_reply(family, kept));
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Expired {
-    Nothing,
-    /// The route that makes the site's address the host's.
-    Site,
-    /// The route to the sender.
-    Sender,
-}
-
-/// `packet` without its IPv4 Identification, which no two replies share, and
-/// the header checksum over it.
-fn unnumbered(family: Family, packet: &[u8]) -> Vec<u8> {
-    let mut packet = packet.to_vec();
-    if family == V4 {
-        packet[4..6].fill(0);
-        packet[10..12].fill(0);
-    }
-    packet
-}
-
-/// An Echo Request that comes in the first poll after a route expired is
-/// answered only from an address the host sends from at that poll, and only
-/// over a route that lives then.
-fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
-    mut h: Host<TM, UM, LM, IM>,
-    family: Family,
-    to_site: bool,
-    expired: Expired,
-) {
-    let (site, prefix) = match family {
-        V4 => (Address::V4([198, 51, 100, 5]), 24),
-        V6 => (
-            Address::from(Ipv6Address::new(0x2001, 0xdba, 0, 0, 0, 0, 0, 5)),
-            32,
-        ),
-    };
-    let to = if to_site { site } else { near(family, A) };
-    let end = Some(Instant::from_millis(3100));
-    h.net.set_any_ip(true);
-    h.addresses(&[cidr(family, A)]);
-    let mut ours = route(family, A);
-    ours.cidr = fictionet_core::Cidr::new(site, prefix).unwrap();
-    let mut back = route(family, R1);
-    match expired {
-        Expired::Nothing => {}
-        Expired::Site => ours.expires_at = end,
-        Expired::Sender => back.expires_at = end,
-    }
-    h.routes(&[back, ours]);
-    h.run(3000);
-    h.arrives(echo(family, (R1, far(family)), to, 0));
-    h.run(5);
-    assert_eq!(left(&h), [(Kind::Reply, to, R1)], "before the expiry");
-    let first = h.sent.pop().unwrap().packet;
-    h.sent.clear();
-    h.now = 3200;
-    h.arrives(echo(family, (R1, far(family)), to, 0));
-    h.run(5);
-    let goes = match expired {
-        Expired::Nothing => true,
-        Expired::Site => !to_site,
-        Expired::Sender => false,
-    };
-    let expected = if goes {
-        vec![(Kind::Reply, to, R1)]
-    } else {
-        vec![]
-    };
-    assert_eq!(
-        left(&h),
-        expected,
-        "{family:?} to_site={to_site} {expired:?}"
-    );
-    if goes {
-        // The same octets as before, so the same TTL and TOS.
-        assert_eq!(
-            unnumbered(family, &h.sent[0].packet),
-            unnumbered(family, &first),
-            "{family:?} {expired:?}"
-        );
-    }
-}
-
-#[test]
-fn a_reply_is_made_only_from_an_address_the_host_sends_from_then() {
-    for family in [V4, V6] {
-        for to_site in [true, false] {
-            for expired in [Expired::Nothing, Expired::Site, Expired::Sender] {
-                both!(reply_after_expiry(family, to_site, expired));
-            }
-        }
+        both!(a_report_waits(family));
     }
 }

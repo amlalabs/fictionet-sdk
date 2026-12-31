@@ -400,8 +400,13 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// [`GroupError`]: the network could not join. For IPv6, that is so on a device that
-    /// takes less than 1280 bytes.
+    /// [`GroupError`]: the network did not join, because
+    ///
+    /// - `addr` is no multicast group, or one that every machine is in already;
+    /// - it is an IPv6 group and the device takes less than 1280 bytes;
+    /// - the network is in 8 groups of that family;
+    /// - together with the groups that it left since the last poll, it would be 17. The next
+    ///   poll with room in the device tells the routers of those, and then it can join.
     pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> Result<(), GroupError> {
         if self.iface.join_multicast_group(addr) {
             Ok(())

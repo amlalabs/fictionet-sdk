@@ -71,7 +71,7 @@ const fn limits(n: usize) -> Limits {
         routes4: n,
         routes6: n,
         slots: n,
-        messages: n,
+        messages: 2 * n,
         path_mtu_entries: (n, n),
         ..Limits::new(1504)
     }

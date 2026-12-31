@@ -29,6 +29,7 @@ mod memory;
 pub mod mld;
 pub mod multicast;
 mod reasm;
+mod reports;
 mod routes;
 mod v4;
 mod v6;
@@ -48,6 +49,7 @@ pub use multicast::{
     leave_group4, leave_group6, write_igmp_packet, write_mld_report_packet,
 };
 pub use reasm::{FREE, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes};
+pub use reports::{GroupReport, GroupReports, REPORTED};
 pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, is_unicast4, lookup4,
     lookup6, prefer6, scope6, select_source4, select_source6, select_source6_avoiding,
@@ -647,6 +649,8 @@ pub struct Host<M: Memory> {
     pub groups4: [u32; GROUPS],
     /// Dynamically joined IPv6 multicast groups, first `groups6_len` (cold tail).
     pub groups6: [u128; GROUPS],
+    /// The reports of groups to send (cold tail).
+    pub reports: GroupReports,
     pmtu6: M::PathMtu6,
     path_mtu_entries: (usize, usize),
     has_pmtu4: bool,
@@ -714,6 +718,7 @@ where
             groups6_len: self.groups6_len,
             groups4: self.groups4,
             groups6: self.groups6,
+            reports: self.reports,
             pmtu6: self.pmtu6.clone(),
             path_mtu_entries: self.path_mtu_entries,
             has_pmtu4: self.has_pmtu4,
@@ -813,6 +818,7 @@ impl<M: Memory> Host<M> {
             groups6_len: 0,
             groups4: [NO_GROUP4; GROUPS],
             groups6: [NO_GROUP6; GROUPS],
+            reports: GroupReports::NONE,
             pmtu6,
             path_mtu_entries,
             has_pmtu4: false,
@@ -1045,12 +1051,13 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// Whether an error can take a place after dropping any unsendable head.
-    fn room_for_error(&mut self, now: u64) -> bool {
-        if self.icmp.len >= self.icmp.count {
+    /// Whether a reply, or an error about a packet, can take a place after
+    /// dropping any unsendable head.
+    fn room_for_answer(&mut self, now: u64) -> bool {
+        if self.icmp.is_full() {
             self.settle_owed(now);
         }
-        self.icmp.len < self.icmp.count
+        !self.icmp.is_full()
     }
 
     /// Rechecks the owed messages of `family` after its addresses or routes
@@ -1243,10 +1250,14 @@ impl<M: Memory> Host<M> {
 
     /// Joins an IPv4 multicast group (RFC 2236 sections 3 and 6). Returns
     /// `true` if `group` is now joined (excluding `224.0.0.1`, which is
-    /// permanently joined and never dynamically added).
+    /// permanently joined and never dynamically added). It is not while the
+    /// reports of the groups left need the places.
     #[cold]
     #[inline(never)]
     pub const fn join_group4(&mut self, group: u32) -> bool {
+        if !self.has_group4(group) && self.groups4_len + self.reports.left4(group) >= REPORTED {
+            return false;
+        }
         join_group4(&mut self.groups4, &mut self.groups4_len, group)
     }
 
@@ -1268,12 +1279,16 @@ impl<M: Memory> Host<M> {
 
     /// Joins an IPv6 multicast group (RFC 3810 sections 3 and 6). Returns
     /// `true` if `group` is now joined (excluding `ff02::1` and scopes 0/1).
+    /// It is not while the reports of the groups left need the places.
     /// None is on a link IPv6 does not run on (an MTU below 1280, RFC 8200
     /// section 5), as Linux refuses it (`__ipv6_dev_mc_inc`).
     #[cold]
     #[inline(never)]
     pub const fn join_group6(&mut self, group: u128) -> bool {
         if self.config.mtu < v6::MTU_MIN {
+            return false;
+        }
+        if !self.has_group6(group) && self.groups6_len + self.reports.left6(group) >= REPORTED {
             return false;
         }
         join_group6(&mut self.groups6, &mut self.groups6_len, group)
@@ -1295,46 +1310,6 @@ impl<M: Memory> Host<M> {
         has_group6(&self.groups6, self.groups6_len, group)
     }
 
-    /// Queues an `IGMPv2` Membership Report for `group` into the control
-    /// output ring (RFC 2236 sections 2, 3, and 6).
-    #[cold]
-    #[inline(never)]
-    pub fn emit_igmp_report(&mut self, group: u32) -> bool {
-        let src = if self.v4_len > 0 {
-            self.v4.as_ref()[0].address
-        } else {
-            0
-        };
-        let Some(place) = self.icmp.slot() else {
-            return false;
-        };
-        let Some(len) = write_igmp_packet(src, igmp::Kind::V2Report, group, place) else {
-            return false;
-        };
-        self.icmp.push(len, Address::v4(group));
-        true
-    }
-
-    /// Queues an `IGMPv2` Leave Group message for `group` into the control
-    /// output ring (RFC 2236 sections 2, 3, and 6).
-    #[cold]
-    #[inline(never)]
-    pub fn emit_igmp_leave(&mut self, group: u32) -> bool {
-        let src = if self.v4_len > 0 {
-            self.v4.as_ref()[0].address
-        } else {
-            0
-        };
-        let Some(place) = self.icmp.slot() else {
-            return false;
-        };
-        let Some(len) = write_igmp_packet(src, igmp::Kind::Leave, group, place) else {
-            return false;
-        };
-        self.icmp.push(len, Address::v4(igmp::ALL_ROUTERS));
-        true
-    }
-
     /// Picks a valid IPv6 link-local source address for `MLDv2` Reports, or
     /// `::` when none is assigned yet (RFC 3810 section 5.2.13).
     #[cold]
@@ -1353,26 +1328,44 @@ impl<M: Memory> Host<M> {
         0
     }
 
-    /// Queues a single-record `MLDv2` Report for `group` (`ChangeToExclude`
-    /// when `join` is `true`, `ChangeToInclude` when `false`, RFC 3810
-    /// sections 5.2 and 6.1).
+    /// The length and next hop of the packet that goes next: the first report
+    /// of a group, else the first ICMP message.
+    #[inline]
+    fn front(&self) -> Option<Header<Frame<u32>>> {
+        match self.reports.first() {
+            Some(report) => Some(report.header()),
+            None => self.icmp.front(),
+        }
+    }
+
+    /// Writes `report` into `out`, which is as long, from the addresses held
+    /// now (RFC 2236 sections 2, 3 and 6, RFC 3810 sections 5.2 and 6.1).
     #[cold]
     #[inline(never)]
-    pub fn emit_mld_report(&mut self, group: u128, join: bool) -> bool {
-        let src = self.mld_report_source();
-        let record_type = if join {
-            mld::RecordType::ChangeToExclude
+    fn write_report(&self, report: GroupReport, out: &mut [u8]) {
+        let source4 = if self.v4_len > 0 {
+            self.v4.as_ref()[0].address
         } else {
-            mld::RecordType::ChangeToInclude
+            0
         };
-        let Some(place) = self.icmp.slot() else {
-            return false;
+        let _ = match report {
+            GroupReport::Join4(group) => {
+                write_igmp_packet(source4, igmp::Kind::V2Report, group, out)
+            }
+            GroupReport::Leave4(group) => write_igmp_packet(source4, igmp::Kind::Leave, group, out),
+            GroupReport::Join6(group) => write_mld_report_packet(
+                self.mld_report_source(),
+                group,
+                mld::RecordType::ChangeToExclude,
+                out,
+            ),
+            GroupReport::Leave6(group) => write_mld_report_packet(
+                self.mld_report_source(),
+                group,
+                mld::RecordType::ChangeToInclude,
+                out,
+            ),
         };
-        let Some(len) = write_mld_report_packet(src, group, record_type, place) else {
-            return false;
-        };
-        self.icmp.push(len, Address::v6(mld::ALL_MLDV2_ROUTERS));
-        true
     }
 
     /// Updates the host's clock used for route expiry checks, invalidating
@@ -2521,7 +2514,7 @@ impl<M: Memory> Ip<M> {
     #[must_use]
     #[inline]
     pub fn ready(&self, now: u64) -> bool {
-        let Some(unit) = self.host.icmp.front() else {
+        let Some(unit) = self.host.front() else {
             return false;
         };
         let now = call_time(now).max(self.host.now);
@@ -2558,9 +2551,9 @@ impl<M: Memory> Ip<M> {
     /// reassembly.
     #[inline]
     fn wake_timers(&self) -> u64 {
-        if self.host.icmp.len > 0 {
+        if self.host.reports.len | self.host.icmp.len != 0 {
             if let Some((hop, retry)) = self.retry {
-                if let Some(unit) = self.host.icmp.front()
+                if let Some(unit) = self.host.front()
                     && icmp::same_hop(hop, unit.requested.next_hop)
                 {
                     return self.wake_deferred(Some(retry));
@@ -3011,8 +3004,8 @@ impl<M: Memory> Ip<M> {
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
     /// section 3.3.2, RFC 8200 section 4.5), owing Time Exceeded for those
-    /// whose first fragment came. A full reply ring skips the message, never
-    /// the end: the deadline holds whatever is owed.
+    /// whose first fragment came. The message has a place also when the
+    /// replies have taken all of theirs.
     #[cold]
     #[inline(never)]
     pub fn expire(&mut self, now: u64) {
@@ -3082,8 +3075,7 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Ends the reassembly in slot `at`, whose deadline has come by `now`:
-    /// Time Exceeded owed when its first fragment came (the message goes
-    /// only if the reply ring has room), and the slot freed.
+    /// Time Exceeded owed when its first fragment came, and the slot freed.
     fn end_slot(&mut self, at: usize, now: u64) {
         let now = call_time(now);
         if now > self.host.now {
@@ -3092,7 +3084,7 @@ impl<M: Memory> Ip<M> {
         let slot = self.reasm.slot(at);
         if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
             match slot.key.version {
-                Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
+                Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at),
                 Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),
             }
         }
@@ -3113,6 +3105,15 @@ impl<M: Memory> Ip<M> {
         } else if self.reasm.expired(at, now) {
             self.end_slot(at, now);
         }
+    }
+
+    /// Whether a fragment of `key` finds no place: no other of its datagram is
+    /// on hand, and the datagrams on hand and the Time Exceeded messages that
+    /// wait past the places of the replies ([`Icmp::waiting`]) have every slot
+    /// (`rfc/ip`'s DEVIATIONS, "Reassembly uses fixed storage").
+    pub(crate) fn unplaced(&self, key: &Key) -> bool {
+        let kept = self.host.icmp.waiting();
+        (kept > 0) && !self.reasm.more_free_than(kept) && (self.reasm.find(key) == self.reasm.count)
     }
 }
 
@@ -3312,7 +3313,7 @@ impl<M: Memory> Layer for Ip<M> {
                 self.expire(eff);
             }
         }
-        let Some(unit) = self.host.icmp.front() else {
+        let Some(unit) = self.host.front() else {
             return None;
         };
         let eff = now.max(self.host.now);
@@ -3334,16 +3335,25 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline(never)]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         let _ = self.host.tick(now);
+        if let Some(report) = self.host.reports.first() {
+            self.host.write_report(report, out);
+            self.host.reports.drop_first();
+            return;
+        }
         let lifetime = self.host.identification_lifetime();
         self.host.ident4.left(self.host.now, lifetime);
         self.host.icmp.pop_into(out);
     }
 
-    /// The ICMP message `prepare` answered can never go: it is dropped, as
+    /// The message `prepare` answered can never go: it is dropped, as
     /// one lost on the way (no ICMP message answers an ICMP error, and an
     /// echo reply is not owed again, RFC 1122 3.2.2).
     fn unsent(&mut self, _now: u64, _why: SendRefusal) {
-        self.host.icmp.pop();
+        if self.host.reports.len != 0 {
+            self.host.reports.drop_first();
+        } else {
+            self.host.icmp.pop();
+        }
     }
 
     /// The message `prepare` offered cannot go yet: nothing is offered
@@ -3365,7 +3375,7 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline(never)]
     fn deferred_for(&mut self, now: u64, retry: Retry) {
         self.deferred(now);
-        if let Some(unit) = self.host.icmp.front() {
+        if let Some(unit) = self.host.front() {
             self.retry = Some((unit.requested.next_hop, retry));
         }
     }

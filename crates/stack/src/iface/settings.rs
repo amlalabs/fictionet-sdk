@@ -60,27 +60,27 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         self.stack.any_ip()
     }
 
-    /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership
-    /// Report; whether it is joined.
-    pub fn join_group4(&mut self, group: u32) -> bool {
+    /// Joins an IPv4 multicast group, whose `IGMPv2` Membership Report goes
+    /// at the next poll; whether it is joined.
+    pub const fn join_group4(&mut self, group: u32) -> bool {
         self.stack.join_group4(group)
     }
 
-    /// Joins an IPv6 multicast group and queues an `MLDv2` Report; whether
-    /// it is joined.
-    pub fn join_group6(&mut self, group: u128) -> bool {
+    /// Joins an IPv6 multicast group, whose `MLDv2` Report goes at the next
+    /// poll; whether it is joined.
+    pub const fn join_group6(&mut self, group: u128) -> bool {
         self.stack.join_group6(group)
     }
 
-    /// Leaves an IPv4 multicast group and queues an `IGMPv2` Leave Group;
-    /// `false` for one not joined.
-    pub fn leave_group4(&mut self, group: u32) -> bool {
+    /// Leaves an IPv4 multicast group, whose `IGMPv2` Leave Group goes at the
+    /// next poll; `false` for one not joined.
+    pub const fn leave_group4(&mut self, group: u32) -> bool {
         self.stack.leave_group4(group)
     }
 
-    /// Leaves an IPv6 multicast group and queues an `MLDv2` Leave Report;
-    /// `false` for one not joined.
-    pub fn leave_group6(&mut self, group: u128) -> bool {
+    /// Leaves an IPv6 multicast group, whose `MLDv2` Report goes at the next
+    /// poll; `false` for one not joined.
+    pub const fn leave_group6(&mut self, group: u128) -> bool {
         self.stack.leave_group6(group)
     }
 

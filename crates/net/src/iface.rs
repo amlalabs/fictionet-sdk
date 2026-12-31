@@ -413,8 +413,10 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
-    /// 3810) and queues the membership report; whether it is joined. An IPv6
-    /// group is not on a link whose MTU is under 1280 (RFC 8200 section 5).
+    /// 3810), whose membership report goes at the next poll; whether it is
+    /// joined. An IPv6 group is not on a link whose MTU is under 1280 (RFC 8200
+    /// section 5). No group is while the interface is in 8 of its family, or
+    /// that many are left and joined that their reports have no more room.
     pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         match addr.into() {
             Address::V4(a) => self.core.join_group4(u32::from_be_bytes(a)),
