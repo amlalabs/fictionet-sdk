@@ -586,7 +586,7 @@ open Http1Spec Http1Rfc
       obtain ⟨-, rfl, -⟩ := hi
       cases hev
     · simp at hi)
-  (pin := 14913622844467209759)
+  (pin := 7589090610517116125)
 
 /-! ## Coverage of `Http1ProtoSpec`
 
@@ -720,7 +720,7 @@ covered either, for these reasons, group by group:
       obtain ⟨-, rfl, -⟩ := hi
       simp at hev
     · simp at hi)
-  (pin := 15312825783683738078)
+  (pin := 1130408092394104759)
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
