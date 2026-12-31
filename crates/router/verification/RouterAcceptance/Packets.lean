@@ -85,6 +85,20 @@ def Whole (p : Octets) : Prop :=
 /-- The Internet checksum in `b` holds (RFC 1071). -/
 def Holds (b : Octets) : Prop := Wire.onesSum b = 65535
 
+instance (b : Octets) : Decidable (Holds b) := inferInstanceAs (Decidable (_ = _))
+
+/-- The IP packet at the front of `b`, cut to its length field: `none` when its header is broken or cut off, or for an
+IPv6 jumbogram (RFC 1812 section 5.2.2, RFC 8200 section 3, RFC 2675 section 3). -/
+def packetOf (b : Octets) : Option Octets :=
+  if IsV4 b then
+    let hl := headerLength b
+    let len := pair b 2
+    if 20 ≤ hl ∧ hl ≤ len ∧ len ≤ b.length ∧ Holds (b.take hl) then some (b.take len) else none
+  else if byte b 0 / 16 = 6 then
+    let len := 40 + pair b 4
+    if len ≤ b.length ∧ ¬ (pair b 4 = 0 ∧ byte b 6 = 0) then some (b.take len) else none
+  else none
+
 /-! ## The options of a packet on its way (RFC 791 section 3.1, RFC 1812 section 5.3.13) -/
 
 /-- What a router writes with: which addresses are its own for the packet, which it may write, and the time. -/

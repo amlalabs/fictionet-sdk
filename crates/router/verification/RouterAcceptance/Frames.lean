@@ -29,7 +29,7 @@ packet for many (RFC 1812 section 5.3.4). -/
 def View.Carries (set : PortSet) (f p : Octets) : Prop :=
   Whole p ∧ match set.device.medium with
     | .Ip => p <+: f
-    | .Ethernet => pair f 12 = (if IsV4 p then 0x0800 else 0x86dd) ∧ p <+: f.drop 14 ∧
+    | .Ethernet => (∃ data, EthCarries f (if IsV4 p then 0x0800 else 0x86dd) data ∧ p <+: data) ∧
         (byte f 0 % 2 = 1 → Group (destination p) ∨ v.BroadcastAnywhere (destination p))
 
 /-- The frame `f` takes the packet `out` to the next hop `a` on the port `p`. -/
@@ -77,9 +77,9 @@ def View.AnswersFor (p : Nat) (a : Octets) : Prop := ∃ own n, v.Has p own n �
 /-- `f` answers the frame `q`, a question about the address `a` of the port: to who asked, or to all machines when the
 question does not say who. -/
 inductive View.Answer (p : Nat) (me : Octets) : Octets → Octets → Prop where
-  | arp {a tha tpa before rest pad : Octets} (mine : a ∈ v.own p) (four : a.length = 4 ∧ tpa.length = 4)
-      (six : tha.length = 6 ∧ rest.length = 6) (ends : before.length = 12) :
-      View.Answer p me (before ++ Wire.beBytes 2 0x0806 ++ arp 1 tha tpa rest a ++ pad)
+  | arp {q a tha tpa rest pad : Octets} (mine : a ∈ v.own p) (four : a.length = 4 ∧ tpa.length = 4)
+      (six : tha.length = 6 ∧ rest.length = 6) (asks : EthCarries q 0x0806 (arp 1 tha tpa rest a ++ pad)) :
+      View.Answer p me q
         (ether tha me 0x0806 ++ arp 2 me a tha tpa ++ padding 42)
   | advertise {q a before icmp f : Octets} {flags : Nat} (mine : v.AnswersFor p a) (asks : Carries6 q before icmp)
       (about : byte icmp 0 = 135 ∧ part icmp 8 16 = a)

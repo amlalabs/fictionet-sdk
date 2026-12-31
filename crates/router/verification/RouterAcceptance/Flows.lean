@@ -87,4 +87,43 @@ def Rewrites (p : Octets) (flow : Option flows.Flow) (out : Octets) : Prop :=
   | none => out = p
   | some flow => Says flow p out ∨ SaysOfQuote flow p out
 
+/-- The IP protocol number named by `p`. -/
+def protocolNumber : fictionet_net.address.IpProtocol → Nat
+  | .HopByHop => 0
+  | .Icmp => 1
+  | .Igmp => 2
+  | .Tcp => 6
+  | .Udp => 17
+  | .Ipv6Route => 43
+  | .Ipv6Frag => 44
+  | .IpSecEsp => 50
+  | .IpSecAh => 51
+  | .Icmpv6 => 58
+  | .Ipv6NoNxt => 59
+  | .Ipv6Opts => 60
+  | .Unknown other => other.val
+
+/-- `p`, a packet or the front of one, can take the flow `flow`: its IP and upper headers carry ports or an echo
+identifier, and `flow` keeps its protocol, address family, and unused port slot. -/
+def CanSay (flow : flows.Flow) (p : Octets) : Prop :=
+  (if IsV4 p then 20 ≤ headerLength p ∧ headerLength p ≤ p.length else byte p 0 / 16 = 6 ∧ 40 ≤ p.length) ∧
+    ∃ protocol start src dst, upper p = some (protocol, start) ∧ PortsAt p src dst ∧
+      protocolNumber flow.protocol = protocol ∧
+      (if protocol = 6 ∨ protocol = 17 then start + 4 ≤ p.length else start + 8 ≤ p.length) ∧
+      (octetsOf flow.source.address).length = (if IsV4 p then 4 else 16) ∧
+      (octetsOf flow.destination.address).length = (if IsV4 p then 4 else 16) ∧
+      (src = none → flow.source.port = 0#u16) ∧ (dst = none → flow.destination.port = 0#u16)
+
+/-- `p` is an ICMP error whose quoted packet has the same IP version and can take `turned flow`. -/
+def CanSayOfQuote (flow : flows.Flow) (p : Octets) : Prop :=
+  ∃ protocol start, upper p = some (protocol, start) ∧
+    (if IsV4 p then protocol = 1 ∧ byte p start ∈ [3, 4, 5, 11, 12] else protocol = 58 ∧ byte p start < 128) ∧
+    start + 8 < p.length ∧ (IsV4 (p.drop (start + 8)) ↔ IsV4 p) ∧
+    CanSay (turned flow) (p.drop (start + 8))
+
+/-- `p` can take the change `flow`. -/
+def CanRewrite (p : Octets) : Option flows.Flow → Prop
+  | none => True
+  | some flow => CanSay flow p ∨ CanSayOfQuote flow p
+
 end RouterAccept

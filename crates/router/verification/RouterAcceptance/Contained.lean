@@ -85,7 +85,8 @@ def View.begin (v : View R) (seen : Seen) : Call D R → View R
   | .transmit now packet =>
       { v.at now with written := if seen.room then some (packet, (v.at now).now) else none }
   | .send => { v with
-      held := v.held ++ v.written.toList.map fun w => ⟨.Host, false, w.2, w.1, .came, False⟩, written := none }
+      held := v.held ++ (v.written.bind fun w => (packetOf w.1).map (⟨.Host, false, w.2, ·, .came, False⟩)).toList,
+      written := none }
   | .deviceMut .. | .release | .counts _ | .addresses => v
 
 /-! ## What the router may do then -/
@@ -156,6 +157,18 @@ inductive Step (v : View R) (k : Kept) : List Sent → List Kept → View R → 
       (stage : k.stage = .seen) (shows : Shown k p) (goes : v.Next k stop) (way : v.Way k.source k.made stop found)
       (answer : rule.routed v.rule p found = ok (.Err why, next, shown, hop)) :
       Step v k [] (k.refused why) { v with rule := next }
+  /-- No Rust program reaches `cantReceive` or `cantRoute`: `Packet::set_flow` checks `flows::may_say` before
+  recording a flow change, and a program cannot construct or clone a `Packet`. They are present only because the
+  Lean theorem quantifies over every `rule : Rule R` Lean can state. -/
+  | cantReceive {p shown : view.Packet} {next : R} (stage : k.stage = .came) (shows : Shown k p)
+      (answer : rule.received v.rule p = ok (.Ok (), next, shown))
+      (unwritable : ¬ CanRewrite k.octets shown.changed) :
+      Step v k [] [] { v with rule := next }
+  | cantRoute {p shown : view.Packet} {next : R} {stop : Octets} {found hop : Hop} (stage : k.stage = .seen)
+      (shows : Shown k p) (goes : v.Next k stop) (way : v.Way k.source k.made stop found)
+      (answer : rule.routed v.rule p found = ok (.Ok (), next, shown, hop))
+      (unwritable : ¬ CanRewrite k.octets shown.changed) :
+      Step v k [] [] { v with rule := next }
   | drops : Step v k [] [] v
   | tells {out : Octets} (may : v.MayTell k) (error : v.TellsError k out) :
       Step v k [] [k.message v.now out] { v with told := v.told ++ [(k.source, v.ms)], numbered := v.numbered + 1 }
