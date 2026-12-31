@@ -99,11 +99,12 @@ DnsEngine.Top.Loaded.OutOfRoom 8407289504098632394
 #statement_pin DnsLoaded.ErrsForLoopOrRoom
 
 /--
-info: Dns.Spec.ProtoSpec 11361387064437136307
+info: Dns.Spec.ProtoSpec 7643580696600938143
 DnsEngine.Effect.Names.NameBytes 8861951970449376592
-DnsEngine.Inv.Responder.Run 7218642837714860177
-DnsEngine.Top.Loaded.Calls 14902367875677119322
-DnsEngine.Top.Loaded.Stream 15109026585718511723
+DnsEngine.Inv.Responder.Run 13465018638508415396
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Given 2282812990608819948
+DnsEngine.Top.Loaded.Stream 4770290528077381872
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.KeepsEveryQuery
