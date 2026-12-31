@@ -44,7 +44,7 @@ fn run(next: u64, wl1_from_next: i64) -> Host {
     let bare = header.bytes[..header.len as usize].to_vec();
     let seg = text_at(&B_TO_A, &bare, wire(r.recv.next), TEXT);
     let now = a.rows[0].now + 1;
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now, 0);
     a
 }
 

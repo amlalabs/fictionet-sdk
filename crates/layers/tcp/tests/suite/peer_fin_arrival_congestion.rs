@@ -263,7 +263,7 @@ impl Link {
                 self.sent_positions.insert(at);
             }
         }
-        self.a.take(&BA, &buf, Syns::Taken, 0, self.now);
+        self.a.take(&BA, &buf, Syns::Taken, 0, self.now, 0);
     }
 
     /// A segment from B with the SACK blocks `sack` (lifted ranges).

@@ -80,7 +80,7 @@ fn from_b(a: &mut Host, seq: u64, ack: u64, flags: u8, now: u64) {
     };
     let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
     assert!(segment::write(&BA, &seg, &[], n, &mut out[..n]));
-    a.take(&BA, &out[..n], Syns::Taken, 0, now);
+    a.take(&BA, &out[..n], Syns::Taken, 0, now, 0);
 }
 
 /// ECN agreed, four octets sent and acknowledged without ECN-Echo, CLOSE, our FIN

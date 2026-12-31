@@ -97,7 +97,7 @@ fn syn_received_reset_carries_the_timestamp_clock() {
     b.rows[0].set_timestamps(true);
     let irs = 7000;
     let syn = from_a(irs, 0, F_SYN, stamps(100, 0));
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0, 0), Arrived::Row(0));
     let got = drain(&mut b, 0);
     let syn_ack = got
         .iter()
@@ -106,7 +106,7 @@ fn syn_received_reset_carries_the_timestamp_clock() {
     let iss = syn_ack.fields.sequence;
     let clock = syn_ack.options.timestamps.expect("Timestamps agreed").value;
     let ack = from_a(irs.wrapping_add(1), iss, F_ACK, stamps(101, clock));
-    assert_eq!(b.take(&A_TO_B, &ack, Syns::Taken, 0, 1), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &ack, Syns::Taken, 0, 1, 0), Arrived::Row(0));
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let got = drain(&mut b, 1);
     let rst = got

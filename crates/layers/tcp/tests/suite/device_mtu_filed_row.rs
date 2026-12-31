@@ -1,13 +1,11 @@
-//! `take` reads `cookie_ack_mtu` where a cookie confirmation is seated on a
-//! LISTEN row. The header-predicted path looks the segment's row up in the
-//! flow table (`find_filed`), not by the scan (`find_for`). On a host where
-//! two rows hold the segment's connection, the table may name a passive
-//! SYN-RECEIVED row whose tick returns it to LISTEN (R2), while the scan
-//! names an ESTABLISHED row with no timer due. The confirmation is then
-//! seated on the row the table named, at the MTU in the stash: `take` with
-//! the stash differs from `take` without it although the row the scan names
-//! reads no MTU. With one connection per segment (`RowsInv.unique_tcb`) the
-//! table names the row the scan names.
+//! The header-predicted path looks the segment's row up in the flow table
+//! (`find_filed`), not by the scan (`find_for`). On a host where two rows hold
+//! the segment's connection, the table may name a passive SYN-RECEIVED row
+//! whose tick returns it to LISTEN (R2), while the scan names an ESTABLISHED row
+//! with no timer due. A cookie is then confirmed on the row that the table
+//! named, at the device MTU, although the row that the scan names reads no MTU.
+//! With one connection per segment (`RowsInv.unique_tcb`) the table names the
+//! row that the scan names.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{Host, Opens, made_rows as made};
@@ -56,7 +54,7 @@ fn drain(h: &mut Host, now: u64) -> Vec<u32> {
 fn established(h: &mut Host, row: usize, port: u16) {
     h.listen(row, 80, Bound::Any).unwrap();
     assert_eq!(
-        h.take(&A_TO_B, &to_port(port, 100, 0, F_SYN), Syns::Taken, 0, 0),
+        h.take(&A_TO_B, &to_port(port, 100, 0, F_SYN), Syns::Taken, 0, 0, 0),
         Arrived::Row(row)
     );
     let iss = drain(h, 0)[0];
@@ -65,6 +63,7 @@ fn established(h: &mut Host, row: usize, port: u16) {
             &A_TO_B,
             &to_port(port, 101, iss.wrapping_add(1), F_ACK),
             Syns::Taken,
+            0,
             0,
             0
         ),
@@ -86,7 +85,14 @@ fn setup(k: usize) -> Option<(Host, u32, u64)> {
     established(&mut h, 1, 10003);
     h.listen(2, 80, Bound::Any).unwrap();
     assert_eq!(
-        h.take(&A_TO_B, &to_port(10002, 900, 0, F_SYN), Syns::Taken, 0, 0),
+        h.take(
+            &A_TO_B,
+            &to_port(10002, 900, 0, F_SYN),
+            Syns::Taken,
+            0,
+            0,
+            0
+        ),
         Arrived::Row(2)
     );
     drain(&mut h, 0);
@@ -109,7 +115,8 @@ fn setup(k: usize) -> Option<(Host, u32, u64)> {
             &to_port(10001, 200, 0, F_SYN),
             Syns::Taken,
             0,
-            before
+            before,
+            0
         ),
         Arrived::Cookie
     );
@@ -123,23 +130,22 @@ fn setup(k: usize) -> Option<(Host, u32, u64)> {
 }
 
 #[test]
-fn a_filed_row_that_returns_to_listen_reads_the_stash() {
+fn a_filed_row_that_returns_to_listen_reads_the_mtu() {
     let mut differed = None;
     for k in 0..40 {
         let Some((mut plain, cookie_iss, wake)) = setup(k) else {
             continue;
         };
-        let (mut stashed, _, _) = setup(k).unwrap();
+        let (mut routed, _, _) = setup(k).unwrap();
         // The row the scan names reads no MTU: ESTABLISHED, no timer due.
         assert_eq!(plain.rows[1].incarnation.state, State::Established);
         assert!(plain.rows[1].incarnation.timers.wake > wake);
         let confirm = to_port(10001, 201, cookie_iss.wrapping_add(1), F_ACK);
-        let a = plain.take(&A_TO_B, &confirm, Syns::Taken, 0, wake);
-        stashed.cookie_ack_mtu = 576;
-        let b = stashed.take(&A_TO_B, &confirm, Syns::Taken, 0, wake);
+        let a = plain.take(&A_TO_B, &confirm, Syns::Taken, 0, wake, 0);
+        let b = routed.take(&A_TO_B, &confirm, Syns::Taken, 0, wake, 576);
         let (ma, mb) = (
             plain.rows[2].incarnation.agreed.receive_mss,
-            stashed.rows[2].incarnation.agreed.receive_mss,
+            routed.rows[2].incarnation.agreed.receive_mss,
         );
         println!(
             "k {k} wake {wake} answers {a:?} {b:?} row 2 {:?} receive_mss {ma} {mb}",
@@ -150,8 +156,5 @@ fn a_filed_row_that_returns_to_listen_reads_the_stash() {
             break;
         }
     }
-    assert!(
-        differed.is_some(),
-        "no step where the stash changed the take"
-    );
+    assert!(differed.is_some(), "no step where the MTU changed the take");
 }

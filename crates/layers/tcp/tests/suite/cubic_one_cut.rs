@@ -27,13 +27,13 @@ fn lost_one(sack: bool, cubic_a: bool) -> (Host, Vec<Vec<u8>>, u64) {
     while a.rows[0].incarnation.congestion.cwnd < 40_000 {
         let _ = row_send(&mut a, 0, &vec![1; 60_000]);
         for s in drain(&mut a, now) {
-            let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, now + 10);
+            let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, now + 10, 0);
         }
         let ready = b.row_unread(0);
         row_receive(&mut b, 0, ready).expect("the octets are ready");
         now += 20;
         for s in drain(&mut b, now) {
-            let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now);
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now, 0);
         }
     }
     let _ = row_send(&mut a, 0, &vec![2; 200_000]);
@@ -41,7 +41,7 @@ fn lost_one(sack: bool, cubic_a: bool) -> (Host, Vec<Vec<u8>>, u64) {
     let flight = sent.iter().map(|s| text_len(s) as u64).sum();
     let mut acks = Vec::new();
     for s in &sent[1..] {
-        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, now);
+        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, now, 0);
         acks.append(&mut drain(&mut b, now));
     }
     (a, acks, flight)
@@ -89,10 +89,11 @@ fn take_three(
                 Syns::Taken,
                 0,
                 now,
+                0,
             );
             most = most.min(7 * (flight + extra) / 10);
         } else {
-            let _ = a.take(&B_TO_A, ack, Syns::Taken, 0, now);
+            let _ = a.take(&B_TO_A, ack, Syns::Taken, 0, now, 0);
         }
         if limited && i < 2 {
             extra += drain(a, now)
@@ -152,12 +153,12 @@ fn a_loss_after_cubic_is_turned_on_sets_its_window() {
         let now = 1_000;
         let echo = with_flags(&B_TO_A, &acks[0], F_ECE, 0);
         let full = a.rows[0].incarnation.congestion.cwnd;
-        let _ = a.take(&B_TO_A, &echo, Syns::Taken, 0, now);
+        let _ = a.take(&B_TO_A, &echo, Syns::Taken, 0, now, 0);
         row_set(&mut a, 0, TcpSetting::Cubic(true));
-        let _ = a.take(&B_TO_A, &acks[1], Syns::Taken, 0, now);
+        let _ = a.take(&B_TO_A, &acks[1], Syns::Taken, 0, now, 0);
         let before = a.rows[0].incarnation.congestion.cwnd;
         assert!(before < full, "SACK {sack}: the echo cut cwnd");
-        let _ = a.take(&B_TO_A, &acks[2], Syns::Taken, 0, now);
+        let _ = a.take(&B_TO_A, &acks[2], Syns::Taken, 0, now, 0);
         let row = &a.rows[0].incarnation;
         assert!(matches!(row.congestion.recovery, Recovery::Fast));
         assert_eq!(row.cc.cubic.cwnd_prior, before, "SACK {sack}: cwnd_prior");

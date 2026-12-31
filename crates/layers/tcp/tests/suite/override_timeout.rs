@@ -25,7 +25,7 @@ fn a_small_window_is_used_every_fifth_of_a_second() {
     let mut una = a.rows[0].incarnation.send.una;
     a.rows[0].incarnation.send.max_window = 1152;
     let seg = pure_ack(&B_TO_A, &b, una, 463, F_ACK);
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, 10);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, 10, 0);
     assert_eq!(row_send(&mut a, 0, &[7; 4000]).unwrap(), 4000);
     let mut now = 10;
     for _ in 0..5 {
@@ -39,7 +39,7 @@ fn a_small_window_is_used_every_fifth_of_a_second() {
         una += 463;
         now = due + 6;
         let seg = pure_ack(&B_TO_A, &b, una, 463, F_ACK);
-        let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
+        let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now, 0);
     }
 }
 
@@ -50,7 +50,7 @@ fn a_zero_window_probe_keeps_the_retransmission_timeout() {
     let (mut a, b) = pair(SMALL, 572);
     let una = a.rows[0].incarnation.send.una;
     let seg = pure_ack(&B_TO_A, &b, una, 0, F_ACK);
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, 10);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, 10, 0);
     assert_eq!(row_send(&mut a, 0, &[7; 4000]).unwrap(), 4000);
     assert_eq!(drain(&mut a, 10).len(), 0);
     assert_eq!(

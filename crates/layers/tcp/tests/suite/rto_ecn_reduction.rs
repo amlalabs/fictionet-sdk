@@ -78,7 +78,7 @@ fn from_b(a: &mut Host, out: &mut [u8], seq: u64, ack: u64, flags: u8, window: u
     };
     let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
     assert!(segment::write(&BA, &seg, &[], n, &mut out[..n]));
-    a.take(&BA, &out[..n], Syns::Taken, 0, now);
+    a.take(&BA, &out[..n], Syns::Taken, 0, now, 0);
 }
 
 /// Active OPEN with ECN; every SYN of A is lost; the SYN

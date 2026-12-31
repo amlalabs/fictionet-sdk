@@ -37,7 +37,7 @@ fn the_new_text_of_a_segment_spanning_the_window_is_kept() {
     text[100..100 + window as usize].fill(2);
     let header = pure_ack(&A_TO_B, &a, r.incarnation.send.next, 65535, ACK | PSH);
     let bytes = text_at(&A_TO_B, &header, wire(next).wrapping_sub(100), &text);
-    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, 20);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, 20, 0);
     assert_eq!(
         b.rows[0].incarnation.recv.next,
         next + window,
@@ -82,7 +82,7 @@ fn ack_at(at: fn(u64, u64) -> u64) -> bool {
     let (mut a, mut b) = pair(opts, 1000);
     assert_eq!(row_send(&mut b, 0, &[2; 50]), Ok(50));
     for segment in drain(&mut b, 10) {
-        let _ = a.take(&B_TO_A, &segment, Syns::Taken, 0, 10);
+        let _ = a.take(&B_TO_A, &segment, Syns::Taken, 0, 10, 0);
     }
     drain(&mut a, 10);
     let r = &b.rows[0];
@@ -93,7 +93,7 @@ fn ack_at(at: fn(u64, u64) -> u64) -> bool {
     let seq = at(r.incarnation.recv.next, r.receive_window());
     let header = pure_ack(&A_TO_B, &a, r.incarnation.send.next, 65535, ACK);
     let bytes = text_at(&A_TO_B, &header, wire(seq), &[]);
-    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, 20);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, 20, 0);
     let r = &b.rows[0];
     r.incarnation.send.una == r.incarnation.send.next
 }

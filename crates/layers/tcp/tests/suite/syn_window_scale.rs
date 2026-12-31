@@ -89,7 +89,7 @@ fn a_syn_ack_repeats_the_peers_offer() {
             let mut a = made(65536, 3);
             a.listen(0, 10000, Bound::Any).unwrap();
             let syn = from_peer(&back, F_SYN, PEER_ISS, 0, scale);
-            let _ = a.take(&back, &syn, Syns::Taken, 0, 1);
+            let _ = a.take(&back, &syn, Syns::Taken, 0, 1, 0);
             syns(&mut a, &out, 1, F_SYN | F_ACK, scale);
         }
     }
@@ -104,12 +104,12 @@ fn a_syn_ack_after_a_reset_repeats_the_new_offer() {
             let mut a = made(65536, 3);
             a.listen(0, 10000, Bound::Any).unwrap();
             let syn = from_peer(&back, F_SYN, PEER_ISS, 0, !scale);
-            let _ = a.take(&back, &syn, Syns::Taken, 0, 1);
+            let _ = a.take(&back, &syn, Syns::Taken, 0, 1, 0);
             syns(&mut a, &out, 1, F_SYN | F_ACK, !scale);
             let reset = from_peer(&back, F_RST, PEER_ISS + 1, 0, false);
-            let _ = a.take(&back, &reset, Syns::Taken, 0, 70_000);
+            let _ = a.take(&back, &reset, Syns::Taken, 0, 70_000, 0);
             let again = from_peer(&back, F_SYN, PEER_ISS + 90_000, 0, scale);
-            let _ = a.take(&back, &again, Syns::Taken, 0, 70_001);
+            let _ = a.take(&back, &again, Syns::Taken, 0, 70_001, 0);
             syns(&mut a, &out, 70_001, F_SYN | F_ACK, scale);
         }
     }
@@ -126,11 +126,11 @@ fn a_syn_ack_to_a_crossed_syn_repeats_the_peers_offer() {
                 connect(&mut a, out);
                 let iss = syns(&mut a, &out, 1, F_SYN, true);
                 let syn = from_peer(&back, F_SYN, PEER_ISS, 0, scale);
-                let _ = a.take(&back, &syn, Syns::Taken, 0, 61_000);
+                let _ = a.take(&back, &syn, Syns::Taken, 0, 61_000, 0);
                 if let Some(scale) = answer {
                     // It acknowledges nothing, so A's SYN stays outstanding.
                     let old = from_peer(&back, F_SYN | F_ACK, PEER_ISS, iss, scale);
-                    let _ = a.take(&back, &old, Syns::Taken, 0, 61_000);
+                    let _ = a.take(&back, &old, Syns::Taken, 0, 61_000, 0);
                 }
                 syns(&mut a, &out, 61_000, F_SYN | F_ACK, scale);
             }
@@ -153,7 +153,7 @@ fn scaled_receiver(bytes: usize) -> (Host, u8, u16, Outgoing) {
         syn.fields.sequence.wrapping_add(1),
         true,
     );
-    let _ = host.take(&B_TO_A, &peer, Syns::Taken, 0, 2);
+    let _ = host.take(&B_TO_A, &peer, Syns::Taken, 0, 2, 0);
     let ack = drain(&mut host, 2).pop().expect("the handshake ACK");
     let ack = decode(&A_TO_B, &ack).unwrap();
     let incoming = Outgoing {
@@ -173,7 +173,7 @@ fn data_ack(host: &mut Host, incoming: &Outgoing, now: u64, read: usize) -> u16 
     use fictionet_core::layer::Layer;
 
     let data = bytes_of(&B_TO_A, incoming, &[7]);
-    let _ = host.take(&B_TO_A, &data, Syns::Taken, 0, now);
+    let _ = host.take(&B_TO_A, &data, Syns::Taken, 0, now, 0);
     if read > 0 {
         crate::common::row_receive(host, 0, read).unwrap();
     }

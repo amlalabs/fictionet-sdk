@@ -68,7 +68,7 @@ impl World {
         for segment in &sent {
             let _ = self
                 .peer
-                .take(&self.nets.0, segment, Syns::Taken, 0, self.now);
+                .take(&self.nets.0, segment, Syns::Taken, 0, self.now, 0);
         }
         sent
     }
@@ -77,7 +77,7 @@ impl World {
         for segment in drain(&mut self.peer, self.now) {
             let _ = self
                 .host
-                .take(&self.nets.1, &segment, Syns::Taken, 0, self.now);
+                .take(&self.nets.1, &segment, Syns::Taken, 0, self.now, 0);
         }
     }
 

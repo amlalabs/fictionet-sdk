@@ -149,7 +149,7 @@ fn opened(send_bytes: usize) -> (Host, u32, Vec<u8>) {
     o.window_scale = Some(14);
     o.mss = Some(65495);
     let syn_ack = from_peer(peer_isn, iss.wrapping_add(1), 0x12, 65535, o);
-    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1);
+    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.send_shift, 14);
     // Nagle off (RFC 9293 section 3.7.4 lets the user turn it off), so the
@@ -169,7 +169,7 @@ fn grow_cwnd(a: &mut Host, peer: u32, out: &mut [u8], now: &mut u64) {
         assert!(!sent.is_empty());
         for s in sent {
             let ack = from_peer(peer, s.end(), ACK, 65535, Summary::absent());
-            let _ = a.take(&DOWN, &ack, Syns::Taken, 0, *now);
+            let _ = a.take(&DOWN, &ack, Syns::Taken, 0, *now, 0);
         }
     }
     // Acknowledge whatever is left, so nothing is outstanding or queued.
@@ -178,7 +178,7 @@ fn grow_cwnd(a: &mut Host, peer: u32, out: &mut [u8], now: &mut u64) {
         let sent = drain(a, *now, out);
         let max = a.rows[0].incarnation.send.max as u32;
         let ack = from_peer(peer, max, ACK, 65535, Summary::absent());
-        let _ = a.take(&DOWN, &ack, Syns::Taken, 0, *now);
+        let _ = a.take(&DOWN, &ack, Syns::Taken, 0, *now, 0);
         if sent.is_empty() && a.rows[0].send_buffer.len == 0 {
             break;
         }
@@ -211,7 +211,7 @@ fn fin_after_the_largest_window_stays_under_the_ceiling() {
     assert!(max - una <= CEILING);
     assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
     let ack = from_peer(peer, max as u32, ACK, 65535, Summary::absent());
-    let _ = a.take(&DOWN, &ack, Syns::Taken, 0, now);
+    let _ = a.take(&DOWN, &ack, Syns::Taken, 0, now, 0);
     let fin = drain(&mut a, now, &mut out);
     assert_eq!(fin.len(), 1);
     assert!(fin[0].fin);
@@ -237,7 +237,7 @@ fn fin_past_a_closed_largest_window_stays_under_the_ceiling() {
     assert!(!sent.iter().any(|s| s.fin));
     assert_eq!(a.rows[0].incarnation.send.max - una, CAP);
     let zero = from_peer(peer, una as u32, ACK, 0, Summary::absent());
-    let _ = a.take(&DOWN, &zero, Syns::Taken, 0, now);
+    let _ = a.take(&DOWN, &zero, Syns::Taken, 0, now, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
     a.rows[0].close().unwrap();
     assert!(drain(&mut a, now, &mut out).is_empty());

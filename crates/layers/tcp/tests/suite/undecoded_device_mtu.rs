@@ -1,10 +1,8 @@
 //! A segment that does not decode (too short, Data Offset below 5 or past the
-//! segment, bad checksum) is dropped at the decode on every route of
-//! `take_with_mtu`, before any row reads the MTU: at every device MTU it
-//! answers what `take_with_ce` answers and leaves the host as `take_with_ce`
-//! does, with or without a cookie SYN,ACK sent before (the cookie stash route
-//! for an ACK without SYN and RST), with and without CE, whatever its flags.
-//! `TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded`.
+//! segment, bad checksum) is dropped at the decode, before any row reads
+//! the MTU: at every device MTU it answers and leaves the host as at MTU 0, with
+//! or without a cookie SYN,ACK sent before, with and without CE, whatever its
+//! flags.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{Host, Opens, fix, made_rows as made};
@@ -96,7 +94,7 @@ fn host(mtu: u32, cookie: bool) -> (Host, u32) {
     }
     h.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        h.take_with_mtu(
+        h.take(
             &A_TO_B,
             &to_port(10000, 100, 0, F_SYN, &[]),
             Syns::Taken,
@@ -110,7 +108,7 @@ fn host(mtu: u32, cookie: bool) -> (Host, u32) {
     if cookie {
         // Row 1 is free but not listening: the SYN is answered with a cookie.
         assert_eq!(
-            h.take_with_mtu(
+            h.take(
                 &A_TO_B,
                 &to_port(10001, 200, 0, F_SYN, &[]),
                 Syns::Taken,
@@ -151,7 +149,7 @@ fn undecoded(port: u16, seq: u32, ack: u32, flags: u8) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn an_undecoded_segment_arrives_at_the_device_mtu_as_take_with_ce_answers() {
+fn an_undecoded_segment_is_dropped_alike_at_every_device_mtu() {
     let flag_sets = [
         0,
         F_SYN,
@@ -178,14 +176,15 @@ fn an_undecoded_segment_arrives_at_the_device_mtu_as_take_with_ce_answers() {
                             let (mut plain, _) = host(mtu, cookie);
                             let (mut routed, _) = host(mtu, cookie);
                             let now = 5;
-                            let a = plain.take_with_ce(
+                            let a = plain.take(
                                 &A_TO_B,
                                 &bytes,
                                 Syns::Taken,
                                 if ce { 3 } else { 0 },
                                 now,
+                                0,
                             );
-                            let b = routed.take_with_mtu(
+                            let b = routed.take(
                                 &A_TO_B,
                                 &bytes,
                                 Syns::Taken,
@@ -196,7 +195,6 @@ fn an_undecoded_segment_arrives_at_the_device_mtu_as_take_with_ce_answers() {
                             assert_eq!(a, Arrived::Dropped, "dropped at the decode");
                             assert_eq!(a, b, "the same answer at MTU {mtu}");
                             assert_eq!(probe(&plain), probe(&routed), "the same rows at MTU {mtu}");
-                            assert_eq!(routed.cookie_ack_mtu, 0, "the stash left at 0");
                             assert_eq!(plain.cookie_sent_at, routed.cookie_sent_at);
                             assert_eq!(
                                 drain(&mut plain, now),

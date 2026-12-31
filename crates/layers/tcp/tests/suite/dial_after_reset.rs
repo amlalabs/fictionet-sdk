@@ -66,7 +66,7 @@ fn stray(w: &mut World) {
         options: Summary::absent(),
     };
     let bytes = bytes_of(&network, &stray, &[]);
-    let _ = w.hosts[0].take(&network, &bytes, Syns::Taken, 0, w.now);
+    let _ = w.hosts[0].take(&network, &bytes, Syns::Taken, 0, w.now, 0);
 }
 
 /// Every segment each host owes arrives at the other, until none is owed.

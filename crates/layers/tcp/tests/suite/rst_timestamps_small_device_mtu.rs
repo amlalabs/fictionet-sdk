@@ -1,5 +1,5 @@
 //! A connection row's reset carries Timestamps whenever the segment it
-//! answers does (`seg_ts_present` in `take_general`), whether or not the
+//! answers does (`seg_ts_present` in `take_general_looked`), whether or not the
 //! connection sent a timestamped segment. On an IPv6 device of IP MTU 68
 //! to 71, MMS_S (device MSS + 20, RFC 9293 section 3.7.1) is 28 to 31
 //! octets, so that reset (32 octets) is longer than MMS_S.
@@ -46,7 +46,7 @@ fn syn_received_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
         options.mss = Some(1460);
         let irs = 100u32;
         let syn = from_peer(irs, 0, F_SYN, options);
-        let _ = host.take_with_mtu(&V6, &syn, Syns::Taken, 0, 0, mtu);
+        let _ = host.take(&V6, &syn, Syns::Taken, 0, 0, mtu);
         let mut out = vec![0u8; 70000];
         let (n, net) = crate::common::pull(&mut host, &mut out, 0).expect("the SYN,ACK goes");
         let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
@@ -59,7 +59,7 @@ fn syn_received_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
         let mut stamped = Summary::absent();
         stamped.timestamps = Some(Timestamps { value: 5, echo: 0 });
         let ack = from_peer(irs.wrapping_add(1), iss, F_ACK, stamped);
-        let _ = host.take_with_mtu(&V6, &ack, Syns::Taken, 0, 1, mtu);
+        let _ = host.take(&V6, &ack, Syns::Taken, 0, 1, mtu);
         let (n, net) = crate::common::pull(&mut host, &mut out, 1).expect("the reset goes");
         let rst = segment::decode(&net, &out[..n]).expect("own segment decodes");
         assert_eq!(rst.fields.flags & F_RST, F_RST, "a reset at mtu {mtu}");

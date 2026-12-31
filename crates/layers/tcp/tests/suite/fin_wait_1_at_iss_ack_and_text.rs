@@ -47,7 +47,7 @@ fn fw1_iss(o: Opts, rto: bool) -> (Host, u64) {
         if !o.sack {
             s = strip_sack_permitted(&A_TO_B, &s);
         }
-        let _ = b.take(&A_TO_B, &s, fictionet_layer_tcp::Syns::Taken, 0, 1);
+        let _ = b.take(&A_TO_B, &s, fictionet_layer_tcp::Syns::Taken, 0, 1, 0);
     }
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut b, 1);
@@ -140,6 +140,7 @@ fn fw1_iss_text_sub_cases() {
                                         fictionet_layer_tcp::Syns::Taken,
                                         0,
                                         now,
+                                        0,
                                     );
                                     let r1 = b.rows[0].incarnation;
                                     assert_eq!(r1.state, State::FinWait1);
@@ -156,7 +157,8 @@ fn fw1_iss_text_sub_cases() {
                             };
                             let fl = if ece { F_ACK | F_ECE } else { F_ACK };
                             let seg = to_b(&b, ack, fl, &vec![3u8; text_len]);
-                            let _ = b.take(&A_TO_B, &seg, fictionet_layer_tcp::Syns::Taken, 0, now);
+                            let _ =
+                                b.take(&A_TO_B, &seg, fictionet_layer_tcp::Syns::Taken, 0, now, 0);
                             let l = format!(
                                 "{o:?} zero {zero} rto {rto} {at:?} ece {ece} text {text_len}"
                             );

@@ -74,7 +74,7 @@ impl Link {
     fn answers(&mut self, flight: &[Vec<u8>]) -> Vec<Vec<u8>> {
         let mut acks = Vec::new();
         for s in flight {
-            let _ = self.b.take(&A_TO_B, s, Syns::Taken, 0, self.bt);
+            let _ = self.b.take(&A_TO_B, s, Syns::Taken, 0, self.bt, 0);
             acks.extend(drain(&mut self.b, self.bt));
         }
         self.bt += 600;
@@ -89,7 +89,7 @@ impl Link {
         for s in acks {
             let (cwnd, ssthresh) = (self.cwnd(), self.ssthresh());
             let una = self.a.rows[0].incarnation.send.una;
-            let _ = self.a.take(&B_TO_A, s, Syns::Taken, 0, at);
+            let _ = self.a.take(&B_TO_A, s, Syns::Taken, 0, at, 0);
             took.push(Took {
                 cwnd,
                 cwnd_after: self.cwnd(),

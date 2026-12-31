@@ -63,12 +63,12 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
             count += 1;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
             count += 1;
         }
@@ -167,7 +167,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
         &outgoing(rn.wrapping_add(20), sn, F_ACK, 65535, opts()),
         &[7u8; 5],
     );
-    let _ = b.take(&A_TO_B, &held, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &held, Syns::Taken, 0, now, 0);
     let _ = drain(&mut b, now);
     assert_eq!(b.rows[0].early.len, 1, "the run is held");
     b.rows[0].close().unwrap();
@@ -183,7 +183,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
             &outgoing(rn, sn.wrapping_add(1), F_ACK, 65535, opts()),
             &[],
         );
-        let _ = b.take(&A_TO_B, &a1, Syns::Taken, 0, now);
+        let _ = b.take(&A_TO_B, &a1, Syns::Taken, 0, now, 0);
         let _ = drain(&mut b, now);
         assert_eq!(b.rows[0].incarnation.state, State::FinWait2);
         assert_eq!(
@@ -200,7 +200,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
         &outgoing(rn, ack, F_ACK | F_FIN, 65535, opts()),
         &[3u8; 10],
     );
-    let _ = b.take(&A_TO_B, &f, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &f, Syns::Taken, 0, now, 0);
     let _ = drain(&mut b, now);
     let st = b.rows[0].incarnation.state;
     assert!(
@@ -215,7 +215,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
         &outgoing(rn.wrapping_add(30), ack, F_ACK, 65535, opts()),
         &[9u8; 5],
     );
-    let _ = b.take(&A_TO_B, &late, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &late, Syns::Taken, 0, now, 0);
     let _ = drain(&mut b, now);
     early_clear_in_closing_and_time_wait(&b);
     let a2 = seg_bytes(
@@ -229,7 +229,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
         ),
         &[],
     );
-    let _ = b.take(&A_TO_B, &a2, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &a2, Syns::Taken, 0, now, 0);
     let _ = drain(&mut b, now);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     early_clear_in_closing_and_time_wait(&b);
@@ -244,7 +244,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
         ),
         &[],
     );
-    let _ = b.take(&A_TO_B, &again, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &again, Syns::Taken, 0, now, 0);
     let _ = drain(&mut b, now);
     early_clear_in_closing_and_time_wait(&b);
     let late2 = seg_bytes(
@@ -258,7 +258,7 @@ fn run_case(fin_acked_first: bool, stamps_on: bool) {
         ),
         &[4u8; 5],
     );
-    let _ = b.take(&A_TO_B, &late2, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &late2, Syns::Taken, 0, now, 0);
     let _ = drain(&mut b, now);
     early_clear_in_closing_and_time_wait(&b);
 }

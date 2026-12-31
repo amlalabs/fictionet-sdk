@@ -29,7 +29,7 @@ impl Link {
         self.now += 50;
         let mut acks = Vec::new();
         for s in sent.iter().skip(usize::from(lose)) {
-            let _ = self.b.take(&A_TO_B, s, Syns::Taken, 0, self.now);
+            let _ = self.b.take(&A_TO_B, s, Syns::Taken, 0, self.now, 0);
             acks.append(&mut drain(&mut self.b, self.now));
         }
         let ready = self.b.row_unread(0);
@@ -37,7 +37,7 @@ impl Link {
         acks.append(&mut drain(&mut self.b, self.now));
         self.now += 50;
         for s in &acks {
-            let _ = self.a.take(&B_TO_A, s, Syns::Taken, 0, self.now);
+            let _ = self.a.take(&B_TO_A, s, Syns::Taken, 0, self.now, 0);
         }
     }
 
@@ -392,7 +392,7 @@ fn after_timeout(echo: bool) -> Link {
         link.now += 50;
         let mut acks = Vec::new();
         for segment in &sent {
-            let _ = link.b.take(&A_TO_B, segment, Syns::Taken, 0, link.now);
+            let _ = link.b.take(&A_TO_B, segment, Syns::Taken, 0, link.now, 0);
             acks.append(&mut drain(&mut link.b, link.now));
         }
         let ready = link.b.row_unread(0);
@@ -409,11 +409,11 @@ fn after_timeout(echo: bool) -> Link {
             } else {
                 last.clone()
             };
-            let _ = link.a.take(&B_TO_A, &ack, Syns::Taken, 0, link.now);
+            let _ = link.a.take(&B_TO_A, &ack, Syns::Taken, 0, link.now, 0);
             return link;
         }
         for ack in &acks {
-            let _ = link.a.take(&B_TO_A, ack, Syns::Taken, 0, link.now);
+            let _ = link.a.take(&B_TO_A, ack, Syns::Taken, 0, link.now, 0);
         }
     }
     panic!("the lost flight was not acknowledged");

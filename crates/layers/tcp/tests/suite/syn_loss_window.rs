@@ -118,10 +118,10 @@ impl World {
                     let (_, dir, bytes) = self.flight.remove(i);
                     match dir {
                         Dir::AtoB => {
-                            let _ = self.b.take(&AB, &bytes, Syns::Taken, 0, now);
+                            let _ = self.b.take(&AB, &bytes, Syns::Taken, 0, now, 0);
                         }
                         Dir::BtoA => {
-                            let _ = self.a.take(&BA, &bytes, Syns::Taken, 0, now);
+                            let _ = self.a.take(&BA, &bytes, Syns::Taken, 0, now, 0);
                         }
                     }
                     any = true;
@@ -555,7 +555,7 @@ fn outstanding_after_each_ack(w: &mut World, way: Dir, acks: usize) -> Vec<u32> 
                 break n;
             }
             if let Some(bytes) = on_the_way.pop_front() {
-                let _ = to.take(there, &bytes, Syns::Taken, 0, now);
+                let _ = to.take(there, &bytes, Syns::Taken, 0, now, 0);
             } else {
                 now = to.earliest();
                 assert!(now < FAR, "no ACK comes: {counts:?}");
@@ -564,7 +564,7 @@ fn outstanding_after_each_ack(w: &mut World, way: Dir, acks: usize) -> Vec<u32> 
         assert!(word(&out, 8) != una, "an ACK of new text");
         acked = Some(word(&out, 8));
         now += DELAY;
-        let _ = from.take(back, &out[..n], Syns::Taken, 0, now);
+        let _ = from.take(back, &out[..n], Syns::Taken, 0, now, 0);
     }
 }
 

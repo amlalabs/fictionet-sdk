@@ -114,11 +114,11 @@ fn established(ready: usize, tally: &Tally) -> Host {
         for _ in 0..1000 {
             let mut moved = false;
             while let Some((n, _)) = pull(a, &mut out, 1) {
-                let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 0, 1);
+                let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 0, 1, 0);
                 moved = true;
             }
             while let Some((n, _)) = pull(b, &mut out, 1) {
-                let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 0, 1);
+                let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 0, 1, 0);
                 moved = true;
             }
             if !moved {

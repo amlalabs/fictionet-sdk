@@ -67,12 +67,12 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
             count += 1;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
             count += 1;
         }
@@ -161,7 +161,7 @@ fn sack_first_block_misses_newest_segment_past_kept_fin() {
         ),
         &[1u8; 5],
     );
-    let _ = b.take(&A_TO_B, &s1, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &s1, Syns::Taken, 0, now, 0);
     let first = drain(&mut b, now);
     for d in &first {
         println!(
@@ -188,7 +188,7 @@ fn sack_first_block_misses_newest_segment_past_kept_fin() {
         &outgoing(rn.wrapping_add(20), sn, F_ACK, 65535, Summary::absent()),
         &[2u8; 5],
     );
-    let _ = b.take(&A_TO_B, &s2, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &s2, Syns::Taken, 0, now, 0);
     println!(
         "window edge-next={}",
         b.rows[0].incarnation.recv.edge - b.rows[0].incarnation.recv.next
@@ -237,7 +237,7 @@ fn first_block_after(
         ),
         &vec![3u8; len],
     );
-    let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, now);
+    let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, now, 0);
     let out = drain(b, now);
     assert!(!out.is_empty(), "the segment draws an ACK");
     let d = &out[0];
@@ -273,7 +273,7 @@ fn kept_fin_at_15() -> (Host, u32, u32) {
         ),
         &[1u8; 5],
     );
-    let _ = b.take(&A_TO_B, &s1, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &s1, Syns::Taken, 0, 1, 0);
     let _ = drain(&mut b, 1);
     assert_eq!(
         b.rows[0].incarnation.recv_cold.early_fin - b.rows[0].incarnation.recv.next,
@@ -308,7 +308,7 @@ fn sack_first_block_after_a_segment_dropped_for_its_ack() {
         ),
         &[4u8; 5],
     );
-    let _ = b.take(&A_TO_B, &bad, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &bad, Syns::Taken, 0, 1, 0);
     assert_eq!(
         &b.rows[0].early.rows[..b.rows[0].early.len],
         &held[..],
@@ -393,7 +393,7 @@ fn sack_segment_against_a_full_table_keeps_the_fin() {
         ),
         &[1u8; 5],
     );
-    let _ = b.take(&A_TO_B, &s1, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &s1, Syns::Taken, 0, 1, 0);
     let _ = drain(&mut b, 1);
     let cap = runs_for(65536);
     let mut off = 10u32;
@@ -403,7 +403,7 @@ fn sack_segment_against_a_full_table_keeps_the_fin() {
             &outgoing(rn.wrapping_add(off), sn, F_ACK, 65535, Summary::absent()),
             &[2u8; 1],
         );
-        let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1);
+        let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1, 0);
         let _ = drain(&mut b, 1);
         off += 2;
     }
@@ -414,7 +414,7 @@ fn sack_segment_against_a_full_table_keeps_the_fin() {
         &[2u8; 1],
     );
     let full: Vec<Run> = b.rows[0].early.rows[..cap].to_vec();
-    let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1, 0);
     let out = drain(&mut b, 1);
     assert_eq!(
         &b.rows[0].early.rows[..b.rows[0].early.len],
@@ -520,7 +520,7 @@ fn early_last_run_holds_the_newest_segment() {
                 &outgoing(wire(position), sn, flags, 65535, Summary::absent()),
                 &vec![7u8; len],
             );
-            let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1);
+            let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1, 0);
             let row = &b.rows[0];
             let advanced = position <= next && next < position + len as u64;
             let lo = position.max(next);

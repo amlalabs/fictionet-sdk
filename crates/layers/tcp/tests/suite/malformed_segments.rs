@@ -70,11 +70,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&UP, &out[..w.0], Syns::Taken, 0, now);
+            let _ = b.take(&UP, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&DOWN, &out[..w.0], Syns::Taken, 0, now);
+            let _ = a.take(&DOWN, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {
@@ -206,7 +206,7 @@ fn undecodable_segments_change_nothing_and_get_no_reply() {
     ];
     let before = seen(&b);
     for (name, bytes) in cases {
-        let r = b.take(&UP, &bytes, Syns::Taken, 0, 2);
+        let r = b.take(&UP, &bytes, Syns::Taken, 0, 2, 0);
         assert!(matches!(r, Arrived::Dropped), "{name}: {r:?}");
         assert_eq!(seen(&b), before, "{name}");
         assert!(pulled(&mut b, 2).is_empty(), "{name}: a reply");
@@ -219,7 +219,14 @@ fn undecodable_segments_change_nothing_and_get_no_reply() {
 fn odd_length_segment_with_a_good_checksum_is_taken() {
     let (_a, mut b) = pair();
     let (rcv, snd) = wires(&b);
-    let r = b.take(&UP, &raw(rcv, snd, ACK, 5, &[], b"odd"), Syns::Taken, 0, 2);
+    let r = b.take(
+        &UP,
+        &raw(rcv, snd, ACK, 5, &[], b"odd"),
+        Syns::Taken,
+        0,
+        2,
+        0,
+    );
     assert!(matches!(r, Arrived::Row(0)), "{r:?}");
     assert_eq!(b.rows[0].recv_buffer.len, 3);
 }
@@ -255,7 +262,7 @@ fn illegal_option_lengths_never_break_the_connection() {
         assert_eq!(area.len() % 4, 0, "{name}");
         let offset = 5 + (area.len() / 4) as u8;
         let bytes = raw(rcv, snd, ACK, offset, &area, b"x");
-        let r = b.take(&UP, &bytes, Syns::Taken, 0, 2);
+        let r = b.take(&UP, &bytes, Syns::Taken, 0, 2, 0);
         assert!(!matches!(r, Arrived::Dropped), "{name}: {r:?}");
         assert_eq!(b.rows[0].incarnation.state, State::Established, "{name}");
         for out in pulled(&mut b, 2) {
@@ -296,7 +303,7 @@ fn bogus_sack_blocks_change_nothing() {
     area.extend_from_slice(&blocks);
     let before = b.rows[0].sacked.len;
     let bytes = raw(rcv, una, ACK, 5 + (area.len() / 4) as u8, &area, &[]);
-    let _ = b.take(&UP, &bytes, Syns::Taken, 0, 3);
+    let _ = b.take(&UP, &bytes, Syns::Taken, 0, 3, 0);
     assert_eq!(b.rows[0].sacked.len, before);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     let _ = &mut a;
@@ -309,13 +316,13 @@ fn resets_to_no_connection_get_no_reply() {
     let mut b = made(2);
     for flags in [RST, RST | ACK, RST | SYN, RST | FIN, RST | SYN | ACK | FIN] {
         let bytes = raw(5, 9, flags, 5, &[], b"data");
-        let _ = b.take(&UP, &bytes, Syns::Taken, 0, 1);
+        let _ = b.take(&UP, &bytes, Syns::Taken, 0, 1, 0);
         assert!(pulled(&mut b, 1).is_empty(), "flags {flags:#x}: a reply");
     }
     b.listen(0, 80, Bound::Any).unwrap();
     for flags in [RST, RST | ACK, RST | SYN, RST | FIN] {
         let bytes = raw(5, 9, flags, 5, &[], b"data");
-        let _ = b.take(&UP, &bytes, Syns::Taken, 0, 1);
+        let _ = b.take(&UP, &bytes, Syns::Taken, 0, 1, 0);
         assert!(pulled(&mut b, 1).is_empty(), "flags {flags:#x}: a reply");
         assert_eq!(
             b.rows[0].incarnation.state,
@@ -354,7 +361,7 @@ fn mutated_segments_never_panic() {
         let seq = if round % 2 == 0 { rcv } else { next() as u32 };
         let ack = if round % 2 == 0 { snd } else { next() as u32 };
         let bytes = raw(seq, ack, flags | ACK, offset, &area, &text);
-        let _ = b.take(&UP, &bytes, Syns::Taken, 0, 2 + u64::from(round));
+        let _ = b.take(&UP, &bytes, Syns::Taken, 0, 2 + u64::from(round), 0);
         let _ = pulled(&mut b, 2 + u64::from(round));
         let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
@@ -388,12 +395,12 @@ fn bad_checksums_on_the_predicted_path_are_dropped() {
         let mut bad = good.clone();
         bad[at] ^= 0x40;
         let before = seen(&b);
-        let r = b.take(&UP, &bad, Syns::Taken, 0, 2);
+        let r = b.take(&UP, &bad, Syns::Taken, 0, 2, 0);
         assert!(matches!(r, Arrived::Dropped), "octet {at}: {r:?}");
         assert_eq!(seen(&b), before, "octet {at}");
         assert!(pulled(&mut b, 2).is_empty(), "octet {at}: a reply");
     }
-    let r = b.take(&UP, &good, Syns::Taken, 0, 2);
+    let r = b.take(&UP, &good, Syns::Taken, 0, 2, 0);
     assert!(matches!(r, Arrived::Row(0)), "{r:?}");
     assert_eq!(b.rows[0].recv_buffer.len, 5);
 }

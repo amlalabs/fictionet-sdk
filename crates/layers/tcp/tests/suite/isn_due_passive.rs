@@ -47,7 +47,7 @@ fn crossing_syn_seats_before_it_is_taken() {
         assert_eq!(r.send.max, r.send.iss);
         let from_b = drain(&mut b, 2);
         assert_eq!(from_b.len(), 1);
-        let _ = a.take(&B_TO_A, &from_b[0], Syns::Taken, 0, 3);
+        let _ = a.take(&B_TO_A, &from_b[0], Syns::Taken, 0, 3, 0);
         let r = a.rows[0].incarnation;
         assert_eq!(
             r.state,
@@ -74,7 +74,7 @@ fn syn_ack_before_our_syn_is_not_taken() {
     assert_eq!(from_b.len(), 1);
     for ack in [0u32, 7, 0x89ab_cdef] {
         let synack = with_ack(&B_TO_A, &with_flags(&B_TO_A, &from_b[0], F_ACK, 0), ack);
-        let _ = a.take(&B_TO_A, &synack, Syns::Taken, 0, 3);
+        let _ = a.take(&B_TO_A, &synack, Syns::Taken, 0, 3, 0);
         let r = a.rows[0].incarnation;
         assert_eq!(r.state, State::SynSent, "ack {ack}: SYN,ACK not taken");
         assert_eq!(r.isn, Isn::Due, "ack {ack}: ISS still to be chosen");
@@ -91,7 +91,7 @@ fn passive_open_seats_when_the_syn_is_taken() {
     a.connect(0, ends(), 1).unwrap();
     let from_a = drain(&mut a, 2);
     assert_eq!(from_a.len(), 1);
-    let _ = b.take(&A_TO_B, &from_a[0], Syns::Taken, 0, 3);
+    let _ = b.take(&A_TO_B, &from_a[0], Syns::Taken, 0, 3, 0);
     let r = b.rows[0].incarnation;
     assert_eq!(r.state, State::SynReceived);
     assert_eq!(r.isn, Isn::Seated, "the arrival of the SYN seats the ISS");

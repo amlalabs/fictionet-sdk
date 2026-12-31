@@ -77,7 +77,7 @@ fn opened_with_peer_mss(mss: u16, stamps: bool) -> Host {
         });
     }
     let syn_ack = from_b(5000, iss.wrapping_add(1), F_SYN | F_ACK, options);
-    let _ = a.take(&B_TO_A, &bytes_of(&syn_ack, true), Syns::Taken, 0, 10);
+    let _ = a.take(&B_TO_A, &bytes_of(&syn_ack, true), Syns::Taken, 0, 10, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     a
 }
@@ -134,7 +134,7 @@ fn simultaneous_syn_mss_below_48_is_taken_as_48() {
         let mut options = Summary::absent();
         options.mss = Some(mss);
         let syn = from_b(5000, 0, F_SYN, options);
-        let _ = a.take(&B_TO_A, &bytes_of(&syn, true), Syns::Taken, 0, 10);
+        let _ = a.take(&B_TO_A, &bytes_of(&syn, true), Syns::Taken, 0, 10, 0);
         assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
         assert_eq!(a.rows[0].incarnation.agreed.send_mss, 48, "peer MSS {mss}");
     }
@@ -166,7 +166,7 @@ fn listener_takes_syn_mss_below_48_as_48() {
             urgent: 0,
             options,
         };
-        let _ = b.take(&A_TO_B, &bytes_of(&syn, false), Syns::Taken, 0, 0);
+        let _ = b.take(&A_TO_B, &bytes_of(&syn, false), Syns::Taken, 0, 0, 0);
         assert_eq!(
             b.rows[0].incarnation.state,
             State::SynReceived,

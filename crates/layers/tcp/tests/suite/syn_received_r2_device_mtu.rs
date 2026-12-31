@@ -4,11 +4,9 @@
 //! taken by that listener:
 //!
 //! * a SYN: the listener seats it at the device MSS (RFC 9293 3.7.1,
-//!   MUST-67), so the arrival at a nonzero MTU is `take_general_with_mtu` at
-//!   that MTU, not the general path at MTU 0;
+//!   MUST-67), so the arrival at a nonzero MTU is not that at MTU 0;
 //! * an ACK without SYN: the listener answers it with a reset, the same at
-//!   every MTU, with or without a cookie SYN,ACK sent before (`take_with_ce`
-//!   or the cookie stash, whose general path reads no MTU here).
+//!   every MTU, with or without a cookie SYN,ACK sent before.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{Host, Opens, made_rows as made};
@@ -97,7 +95,7 @@ fn due_r2(mtu: u32, cookie: bool) -> (Host, u64, u32) {
     }
     b.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        b.take_with_mtu(
+        b.take(
             &A_TO_B,
             &to_listener(10000, 100, 0, F_SYN),
             Syns::Taken,
@@ -111,7 +109,7 @@ fn due_r2(mtu: u32, cookie: bool) -> (Host, u64, u32) {
     let iss = drain(&mut b, 1)[0].0;
     if cookie {
         assert_eq!(
-            b.take_with_mtu(
+            b.take(
                 &A_TO_B,
                 &to_listener(10001, 200, 0, F_SYN),
                 Syns::Taken,
@@ -148,7 +146,7 @@ fn a_syn_to_a_due_r2_syn_received_row_is_seated_at_the_device_mss() {
         let zero = fictionet_layer_tcp::device_mss(&A_TO_B, 0);
         let (mut z, at0, _) = due_r2(0, cookie);
         assert_eq!(
-            z.take_with_mtu(
+            z.take(
                 &A_TO_B,
                 &to_listener(10000, 5000, 0, F_SYN),
                 Syns::Taken,
@@ -163,7 +161,7 @@ fn a_syn_to_a_due_r2_syn_received_row_is_seated_at_the_device_mss() {
         for mtu in [576u32, 1280, 9000] {
             let (mut b, at, _) = due_r2(mtu, cookie);
             assert_eq!(
-                b.take_with_mtu(
+                b.take(
                     &A_TO_B,
                     &to_listener(10000, 5000, 0, F_SYN),
                     Syns::Taken,
@@ -194,7 +192,7 @@ fn an_ack_to_a_due_r2_syn_received_row_is_reset_alike_at_every_mtu() {
         for ce in [false, true] {
             let (mut z, at0, iss0) = due_r2(0, cookie);
             let ack0 = to_listener(10000, 101, iss0.wrapping_add(1), F_ACK);
-            let a0 = z.take_with_mtu(&A_TO_B, &ack0, Syns::Taken, if ce { 3 } else { 0 }, at0, 0);
+            let a0 = z.take(&A_TO_B, &ack0, Syns::Taken, if ce { 3 } else { 0 }, at0, 0);
             assert_eq!(
                 z.rows[0].incarnation.state,
                 State::Listen,
@@ -208,16 +206,14 @@ fn an_ack_to_a_due_r2_syn_received_row_is_reset_alike_at_every_mtu() {
                 let (mut w, at, iss) = due_r2(mtu, cookie);
                 let (mut b, _, _) = due_r2(mtu, cookie);
                 let ack = to_listener(10000, 101, iss.wrapping_add(1), F_ACK);
-                let aw = w.take_with_mtu(&A_TO_B, &ack, Syns::Taken, if ce { 3 } else { 0 }, at, 0);
-                let a =
-                    b.take_with_mtu(&A_TO_B, &ack, Syns::Taken, if ce { 3 } else { 0 }, at, mtu);
+                let aw = w.take(&A_TO_B, &ack, Syns::Taken, if ce { 3 } else { 0 }, at, 0);
+                let a = b.take(&A_TO_B, &ack, Syns::Taken, if ce { 3 } else { 0 }, at, mtu);
                 assert_eq!(
                     a, aw,
                     "the same answer at MTU {mtu} (cookie {cookie}, CE {ce})"
                 );
                 assert_eq!(a, a0, "the answer of a host of MTU 0");
                 assert_eq!(probe(&b), probe(&w), "the same rows at MTU {mtu}");
-                assert_eq!(b.cookie_ack_mtu, 0, "the stash left at 0");
                 let sent = drain(&mut w, at);
                 assert_eq!(sent.len(), 1, "one answer");
                 assert_eq!(sent[0].2 & F_RST, F_RST, "the listener resets the ACK");

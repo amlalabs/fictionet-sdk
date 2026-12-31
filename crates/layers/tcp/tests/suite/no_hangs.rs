@@ -1100,7 +1100,7 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             }
             6 => {
                 let seg = stray(&mut rng);
-                let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
+                let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now, 0);
             }
             7 => Layer::unblocked(&mut a),
             12 => {
@@ -1130,14 +1130,14 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
                     if let Some(seg) = to_b.pop_front()
                         && rng.chance(90)
                     {
-                        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, now);
+                        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, now, 0);
                     }
                 }
                 for _ in 0..rng.below(6) {
                     if let Some(seg) = to_a.pop_front()
                         && rng.chance(90)
                     {
-                        let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
+                        let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now, 0);
                     }
                 }
                 // The peer reads what it got.
@@ -1393,7 +1393,7 @@ fn due_rest_at_far_clock_keeps_rank() {
     let m1 = name_of(&b, 1).unwrap();
     let _ = b.host_call(FAR - 1, TcpHostCall::Abort { name: m1 });
     for seg in drain(&mut b, FAR - 1) {
-        let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR - 1);
+        let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR - 1, 0);
     }
     assert_eq!(a.rows[1].incarnation.state, State::Closed);
     drain_reports(&mut a);
@@ -1455,7 +1455,7 @@ fn no_hangs_half_open_user_timeout() {
                 b.connect(0, ends, 1).expect("the row is closed");
                 let mut syn = VecDeque::new();
                 drain_peer(&mut b, 1, &mut syn);
-                let _ = a.take(&B_TO_A, &syn[0], Syns::Taken, 0, 1);
+                let _ = a.take(&B_TO_A, &syn[0], Syns::Taken, 0, 1, 0);
                 let ticks = ticks(&a);
                 let tag = format!("half-open, user timeout {ms}, seed {seed}, {below:?}");
                 let mut wire = VecDeque::new();
@@ -1660,7 +1660,7 @@ fn deferred_reset_at_far_clock_ends() {
     let mut seg = header.bytes[..header.len as usize].to_vec();
     let sum = checksum(&B_TO_A, &seg);
     seg[16..18].copy_from_slice(&sum.to_be_bytes());
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR - 1);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR - 1, 0);
     assert_eq!(a.clock, FAR - 1);
     assert_eq!(
         a.owed_len, 1,
@@ -1690,7 +1690,7 @@ fn deferred_reset_at_far_clock_ends() {
     assert!(prepare(&mut a, now).is_none(), "nothing is offered again");
     // The poll the native check runs: the layer below defers everything.
     let mut a = made(1, 2048, 4, 3);
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR - 1);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR - 1, 0);
     assert_eq!(a.owed_len, 1);
     let mut seen = Seen::default();
     let mut rng = Rng(5);
@@ -1788,14 +1788,14 @@ fn smallest_mss_run(bytes: usize, floor: Floor) -> FloorRun {
     let mut out = vec![0u8; 70000];
     for _ in 0..4 {
         while let Some((n, _)) = pull(&mut a, &mut out, 1) {
-            let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 0, 1);
+            let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 0, 1, 0);
         }
         while let Some((n, _)) = pull(&mut b, &mut out, 1) {
             let mut s = out[..n].to_vec();
             if matches!(floor, Floor::PeerMss) && flags_of(&s) & F_SYN != 0 {
                 s = with_mss(&s, 1);
             }
-            let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, 1);
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, 1, 0);
         }
     }
     settle(&mut a, &mut b, 1);

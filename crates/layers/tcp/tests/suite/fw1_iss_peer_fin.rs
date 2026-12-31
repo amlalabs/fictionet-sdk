@@ -116,7 +116,7 @@ fn fin_wait_1_at_iss(resend_syn_ack: bool) -> (Host, u32, u64) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
     let iss = got[0].fields.sequence;
@@ -160,6 +160,7 @@ fn ack_of_syn_keeps_congestion(b: &mut Host, iss: u32, ack: u32, at: u64) {
         Syns::Taken,
         0,
         at,
+        0,
     );
     let row = &b.rows[0].incarnation;
     assert_eq!(
@@ -229,6 +230,7 @@ fn karn_marker_over_our_fin_stays_on_the_ack_of_our_syn() {
         Syns::Taken,
         0,
         now + 10,
+        0,
     );
     let row = &b.rows[0].incarnation;
     assert_eq!(row.send.una, row.send.iss + 1);

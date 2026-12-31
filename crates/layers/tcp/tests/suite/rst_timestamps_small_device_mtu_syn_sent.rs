@@ -85,7 +85,7 @@ fn syn_sent_reset_with_timestamps_exceeds_mms_s_at_small_ipv6_mtu() {
         let mut stamped = Summary::absent();
         stamped.timestamps = Some(Timestamps { value: 5, echo: 0 });
         let ack = from_peer(100, iss, F_ACK, stamped);
-        let _ = host.take_with_mtu(&arriving, &ack, Syns::Taken, 0, 1, mtu);
+        let _ = host.take(&arriving, &ack, Syns::Taken, 0, 1, mtu);
         let (n, net) = crate::common::pull(&mut host, &mut out, 1).expect("the reset goes");
         let rst = segment::decode(&net, &out[..n]).expect("own segment decodes");
         assert_eq!(rst.fields.flags & F_RST, F_RST, "a reset at mtu {mtu}");

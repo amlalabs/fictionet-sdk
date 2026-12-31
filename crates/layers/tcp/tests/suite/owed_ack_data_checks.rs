@@ -43,7 +43,7 @@ fn fin_wait_1_syn_ack_after_refused_text_and_an_owed_ack() {
     a.connect(0, A_ENDS, 1).unwrap();
     let syn_a = drain(&mut a, 1);
     assert_eq!(syn_a.len(), 1);
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let first = drain(&mut b, 1);
     dump("syn-ack", &first);
@@ -60,7 +60,7 @@ fn fin_wait_1_syn_ack_after_refused_text_and_an_owed_ack() {
 
     // A's SYN again at B's retransmission time: an ACK of RCV.NXT owed.
     let rto_at = b.rows[0].incarnation.timers.retransmit;
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, rto_at);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, rto_at, 0);
     assert!(b.rows[0].incarnation.ack_owed);
     let n = b.rows[0].incarnation.recv.next;
 
@@ -79,7 +79,7 @@ fn fin_wait_1_syn_ack_after_refused_text_and_an_owed_ack() {
     let header = segment::encode(&A_TO_B, &out, &text).expect("fits");
     let mut seg = header.bytes[..header.len as usize].to_vec();
     seg.extend_from_slice(&text);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, rto_at);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, rto_at, 0);
     let r = b.rows[0].incarnation;
     println!(
         "after text: state={:?} next={} max={} una={} iss={} rcv.next={} n={} ack_owed={}",
@@ -116,10 +116,10 @@ fn ack_data_owed(keep_alive: Option<u64>, at: u64) -> (Host, u32) {
     }
     let syn_a = drain(&mut a, 1);
     let iss = seq_of(&syn_a[0]);
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1, 0);
     let synack = drain(&mut b, 1);
     assert_eq!(synack.len(), 1);
-    let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, 0, at);
+    let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, 0, at, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(a.rows[0].incarnation.ack_owed);
     (a, iss)
@@ -172,10 +172,10 @@ fn ack_data_owed_at_syn_timeout_then_send() {
     a.connect(0, A_ENDS, 1).unwrap();
     let syn_a = drain(&mut a, 1);
     let iss = seq_of(&syn_a[0]);
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1, 0);
     let synack = drain(&mut b, 1);
     let rto_at = a.rows[0].incarnation.timers.retransmit;
-    let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, 0, rto_at);
+    let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, 0, rto_at, 0);
     check_row(&a, "taken at rto");
     row_send(&mut a, 0, &[5u8; 10]).unwrap();
     check_row(&a, "after send");

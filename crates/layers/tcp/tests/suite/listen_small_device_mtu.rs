@@ -49,7 +49,7 @@ fn answer(network: Network, mtu: u32, offer: bool, stamps: bool) -> (u8, Option<
     };
     let header = segment::encode(&network, &syn, &[]).expect("fits");
     let bytes = header.bytes[..header.len as usize].to_vec();
-    let _ = host.take_with_mtu(&network, &bytes, Syns::Taken, 0, 0, mtu);
+    let _ = host.take(&network, &bytes, Syns::Taken, 0, 0, mtu);
     let mut out = vec![0u8; 70000];
     let (n, net) = crate::common::pull(&mut host, &mut out, 0).expect("an answer goes");
     let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
@@ -132,14 +132,14 @@ fn full_ring_take(network: Network, mtu: u32, offer: bool, stamps: bool) -> (Arr
     let to_closed = header.bytes[..header.len as usize].to_vec();
     for _ in 0..RESETS {
         assert_eq!(
-            host.take_with_mtu(&network, &to_closed, Syns::Taken, 0, 0, mtu),
+            host.take(&network, &to_closed, Syns::Taken, 0, 0, mtu),
             Arrived::Closed
         );
     }
     assert_eq!(host.owed_len, RESETS);
     let header = segment::encode(&network, &syn, &[]).expect("fits");
     let bytes = header.bytes[..header.len as usize].to_vec();
-    let arrived = host.take_with_mtu(&network, &bytes, Syns::Taken, 0, 0, mtu);
+    let arrived = host.take(&network, &bytes, Syns::Taken, 0, 0, mtu);
     let kept = host.rows[0].incarnation.state == State::Listen && host.owed_len == RESETS;
     (arrived, kept)
 }
@@ -232,7 +232,7 @@ fn syn_sent_answer(mtu: u32, offer: bool, stamps: bool) -> u8 {
     };
     let header = segment::encode(&back, &syn_ack, &[]).expect("fits");
     let bytes = header.bytes[..header.len as usize].to_vec();
-    let _ = host.take(&back, &bytes, Syns::Taken, 0, 1);
+    let _ = host.take(&back, &bytes, Syns::Taken, 0, 1, 0);
     let (n, net) = crate::common::pull(&mut host, &mut out, 1).expect("an answer goes");
     segment::decode(&net, &out[..n])
         .expect("own segment decodes")
@@ -333,13 +333,13 @@ fn active_full_ring_take(
     let to_closed = header.bytes[..header.len as usize].to_vec();
     while host.owed_len < RESETS {
         assert_eq!(
-            host.take_with_mtu(&back, &to_closed, Syns::Taken, 0, 0, mtu),
+            host.take(&back, &to_closed, Syns::Taken, 0, 0, mtu),
             Arrived::Closed
         );
     }
     let header = segment::encode(&back, &syn, &[]).expect("fits");
     let bytes = header.bytes[..header.len as usize].to_vec();
-    let arrived = host.take_with_mtu(&back, &bytes, Syns::Taken, 0, 0, mtu);
+    let arrived = host.take(&back, &bytes, Syns::Taken, 0, 0, mtu);
     let kept = host.rows[0].incarnation.state == State::SynSent && host.owed_len == RESETS;
     (arrived, kept)
 }

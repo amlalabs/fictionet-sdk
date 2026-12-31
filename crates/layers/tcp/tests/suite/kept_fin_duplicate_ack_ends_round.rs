@@ -51,7 +51,7 @@ fn from_b(a: &Host, seq: u64, ack: u64, sack: &[(u64, u64)], text: &[u8]) -> Vec
 }
 
 fn give(a: &mut Host, seg: &[u8], t: u64) {
-    let _ = a.take(&B_TO_A, seg, Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, seg, Syns::Taken, 0, t, 0);
 }
 
 /// One option set and one arrival: `Some` when the case is reached.

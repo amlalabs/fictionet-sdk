@@ -342,9 +342,6 @@ pub struct Tcp<M: Memory> {
     /// The host clock when the last cookie SYN,ACK was written since the key
     /// was set, if one was.
     cookie_sent_at: Option<u64>,
-    /// The device IP MTU a SYN cookie is confirmed at: zero, except while
-    /// `take_cookie_ack` takes a segment that may confirm one.
-    cookie_ack_mtu: u32,
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
     /// to a row that settled and is opened again.
@@ -414,7 +411,7 @@ pub struct Tcp<M: Memory> {
     /// - A peer that picks its source ports can fill a bucket with its own
     ///   connections; the others in that bucket then pay the scan.
     /// - Only predicted segments (header prediction in `take_predicted`)
-    ///   read it. The scan in `take_general` finds SYN, FIN, RST, URG, ECE
+    ///   read it. The scan in `take_general_looked` finds SYN, FIN, RST, URG, ECE
     ///   and CWR segments, headers other than 20 or 32 octets (SACK blocks),
     ///   and every segment `take_predicted` declines. A connection's first
     ///   predicted segment pays the scan once, and is filed then.
@@ -439,7 +436,6 @@ where
             key: self.key,
             cookies: self.cookies,
             cookie_sent_at: self.cookie_sent_at,
-            cookie_ack_mtu: self.cookie_ack_mtu,
             generation: self.generation,
             turn: self.turn,
             prepared: self.prepared,
@@ -764,7 +760,6 @@ impl<M: Memory> Tcp<M> {
             key,
             cookies: None,
             cookie_sent_at: None,
-            cookie_ack_mtu: 0,
             generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
@@ -1187,9 +1182,11 @@ impl<M: Memory> Tcp<M> {
     /// A segment's octets `bytes` from IP, over `network` (the peer's
     /// address the source), at `now`, a SYN among them taken or ignored as
     /// `syns` says. A reset that belongs to no connection leaves with the
-    /// datagram's `traffic_class`, its ECN bits zero, as in Linux. While the host
-    /// holds as many resets as it can it takes no segment: one taken might owe
-    /// another reset, which would be lost.
+    /// datagram's `traffic_class`, its ECN bits zero, as in Linux. `mtu` is the
+    /// IP MTU of the device, for the local MSS of what a segment opens; zero
+    /// selects the standalone defaults. While the host holds as many resets as
+    /// it can it takes no segment: one taken might owe another reset, which
+    /// would be lost.
     ///
     /// Established, in-order ACK/data segments with standard 20-byte or
     /// 32-byte Timestamps headers, on a row with keep-alives off and none
@@ -1198,8 +1195,9 @@ impl<M: Memory> Tcp<M> {
     /// validate header fields in registers. Payload octets are copied into
     /// the receive ring's free tail while folding into the checksum. The
     /// copy commits if the checksum verifies to zero. Pure ACKs verify in
-    /// registers without invoking `segment::decode`. Every other segment takes
-    /// `take_general` with identical RFC 9293/7323/5961 semantics.
+    /// registers without invoking `segment::decode`. Every other segment, and
+    /// one with ECN's Congestion Experienced (RFC 3168 section 6.1), takes
+    /// `take_general_looked` with identical RFC 9293/7323/5961 semantics.
     ///
     /// The row of such a segment is looked for first at place 0 and in the
     /// flow table (`find_filed`); only when neither holds its connection
@@ -1219,11 +1217,12 @@ impl<M: Memory> Tcp<M> {
         syns: Syns,
         traffic_class: u8,
         now: u64,
+        mtu: u32,
     ) -> Arrived {
         #[cfg(test)]
         self.assert_flights();
         let now = self.step_clock(now);
-        if bytes.len() >= 20 {
+        if (traffic_class & 3 != 3) & (bytes.len() >= 20) {
             let w0 = be32(bytes, 0);
             let source_port = (w0 >> 16) as u16;
             let destination_port = (w0 & 0xffff) as u16;
@@ -1262,12 +1261,12 @@ impl<M: Memory> Tcp<M> {
                             syns,
                             traffic_class,
                             now,
-                            0,
+                            mtu,
                             Lookup::Found(at),
                         );
                     }
                     None => {
-                        return self.take_unfiled(network, bytes, syns, traffic_class, now);
+                        return self.take_unfiled(network, bytes, syns, traffic_class, now, mtu);
                     }
                 }
             }
@@ -1278,7 +1277,7 @@ impl<M: Memory> Tcp<M> {
             syns,
             traffic_class,
             now,
-            0,
+            mtu,
             Lookup::Unlooked,
         )
     }
@@ -1622,6 +1621,7 @@ impl<M: Memory> Tcp<M> {
         syns: Syns,
         traffic_class: u8,
         now: u64,
+        mtu: u32,
     ) -> Arrived {
         let w0 = be32(bytes, 0);
         let source_port = (w0 >> 16) as u16;
@@ -1641,7 +1641,7 @@ impl<M: Memory> Tcp<M> {
                 syns,
                 traffic_class,
                 now,
-                0,
+                mtu,
                 Lookup::Missing,
             );
         };
@@ -1669,129 +1669,8 @@ impl<M: Memory> Tcp<M> {
             syns,
             traffic_class,
             now,
-            0,
-            Lookup::Found(at),
-        )
-    }
-
-    /// As [`Tcp::take`], for a datagram that may carry ECN's Congestion
-    /// Experienced in its `traffic_class` (RFC 3168 section 6.1).
-    #[allow(
-        clippy::inline_always,
-        reason = "a branch in the caller to the path the segment takes"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) fn take_with_ce(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        traffic_class: u8,
-        now: u64,
-    ) -> Arrived {
-        if traffic_class & 3 != 3 {
-            return self.take(network, bytes, syns, traffic_class, now);
-        }
-        self.take_general(network, bytes, syns, traffic_class, now)
-    }
-
-    /// As [`Tcp::take_with_ce`], using the device IP MTU for the local MSS in
-    /// passive opens, TIME-WAIT handoffs and cookie handshakes. Zero selects
-    /// the standalone defaults.
-    #[allow(
-        clippy::inline_always,
-        reason = "a branch in the caller to the path the segment takes"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) fn take_with_mtu(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        traffic_class: u8,
-        now: u64,
-        mtu: u32,
-    ) -> Arrived {
-        if mtu == 0 {
-            return self.take_with_ce(network, bytes, syns, traffic_class, now);
-        }
-        if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
-            if self.cookie_sent_at.is_none() {
-                return self.take_with_ce(network, bytes, syns, traffic_class, now);
-            }
-            return self.take_cookie_ack(network, bytes, syns, traffic_class, now, mtu);
-        }
-        self.take_general_with_mtu(network, bytes, syns, traffic_class, now, mtu)
-    }
-
-    /// A segment without SYN once a cookie SYN,ACK has been sent. With ACK
-    /// and without RST it may confirm the cookie, which seats it at the
-    /// device MTU: `take` takes it with `mtu` in `cookie_ack_mtu`, which only
-    /// the cookie's seating reads. Every other segment is taken as without
-    /// the MTU.
-    #[allow(
-        clippy::inline_always,
-        reason = "the caller ignores what take answers, so take need not compute it"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    fn take_cookie_ack(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        traffic_class: u8,
-        now: u64,
-        mtu: u32,
-    ) -> Arrived {
-        if mtu == 0 || bytes[13] & (ACK | RST) != ACK {
-            return self.take_with_ce(network, bytes, syns, traffic_class, now);
-        }
-        if traffic_class & 3 == 3 {
-            return self.take_general_with_mtu(network, bytes, syns, traffic_class, now, mtu);
-        }
-        self.cookie_ack_mtu = mtu;
-        let arrived = self.take(network, bytes, syns, traffic_class, now);
-        self.cookie_ack_mtu = 0;
-        arrived
-    }
-
-    /// General RFC 9293 segment reception path for handshake, control,
-    /// out-of-order, non-standard option, and unmatched segments.
-    #[allow(clippy::inline_always, reason = "a call straight to the general path")]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    fn take_general(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        traffic_class: u8,
-        now: u64,
-    ) -> Arrived {
-        self.take_general_with_mtu(network, bytes, syns, traffic_class, now, 0)
-    }
-
-    /// General RFC 9293 segment reception path using `mtu` as the device's IP
-    /// MTU for the local MSS (`0` for the standalone defaults).
-    #[cold]
-    #[inline(never)]
-    fn take_general_with_mtu(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        traffic_class: u8,
-        now: u64,
-        mtu: u32,
-    ) -> Arrived {
-        let now = self.step_clock(now);
-        self.take_general_looked(
-            network,
-            bytes,
-            syns,
-            traffic_class,
-            now,
             mtu,
-            Lookup::Unlooked,
+            Lookup::Found(at),
         )
     }
 
@@ -4287,8 +4166,7 @@ impl<M: Memory> Tcp<M> {
                         destination,
                     };
                     let syns = source_syns(d.source_class);
-                    let _ =
-                        self.take_with_mtu(&network, d.datagram(), syns, d.traffic_class, now, mtu);
+                    let _ = self.take(&network, d.datagram(), syns, d.traffic_class, now, mtu);
                     return Arrival::Done;
                 }
                 self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
@@ -4319,8 +4197,7 @@ impl<M: Memory> Tcp<M> {
                 {
                     let network = transport_network(d.endpoints);
                     let syns = source_syns(d.source_class);
-                    let _ =
-                        self.take_with_mtu(&network, d.datagram(), syns, d.traffic_class, now, mtu);
+                    let _ = self.take(&network, d.datagram(), syns, d.traffic_class, now, mtu);
                 } else {
                     let _ = self.step_clock(now);
                 }

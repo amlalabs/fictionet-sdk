@@ -1,10 +1,7 @@
-//! `take` reads `cookie_ack_mtu` only where a cookie confirmation is seated on
-//! a LISTEN row. A segment whose found row is not LISTEN and stays open
-//! through its tick (here: the ESTABLISHED row and its pure ACKs, data and
-//! duplicates, through the predicted path and the general one) is taken alike
-//! with any MTU in `cookie_ack_mtu`, which it leaves as it found. So on a host
-//! that sent a cookie SYN,ACK, `take_with_mtu` at a device MTU answers what
-//! `take_with_ce` answers for such a segment.
+//! Only what opens a connection reads the device MTU. A segment whose row is
+//! not in LISTEN and stays open through its tick (here the ESTABLISHED row and
+//! its pure ACKs, data and duplicates, on the predicted path and the general
+//! one) is taken alike at every MTU, also on a host that sent a cookie SYN,ACK.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{Host, Opens, made_rows as made};
@@ -93,6 +90,7 @@ fn host(mtu: u32) -> (Host, u32, u32, u32) {
             &to_port(10000, 100, 0, F_SYN, &[]),
             Syns::Taken,
             0,
+            0,
             0
         ),
         Arrived::Row(0)
@@ -104,13 +102,14 @@ fn host(mtu: u32) -> (Host, u32, u32, u32) {
             &to_port(10000, 101, iss0.wrapping_add(1), F_ACK, &[]),
             Syns::Taken,
             0,
+            0,
             0
         ),
         Arrived::Row(0)
     );
     drain(&mut host, 0);
     assert_eq!(
-        host.take_with_mtu(
+        host.take(
             &A_TO_B,
             &to_port(10001, 200, 0, F_SYN, &[]),
             Syns::Taken,
@@ -126,7 +125,7 @@ fn host(mtu: u32) -> (Host, u32, u32, u32) {
 }
 
 #[test]
-fn a_segment_to_an_open_row_reads_no_stash() {
+fn a_segment_to_an_open_row_reads_no_mtu() {
     let flag_sets = [F_ACK, F_ACK | F_PSH, F_ACK | F_FIN, F_ACK, F_ACK];
     let mut state = 0x2545_f491_4f6c_dd1du64;
     let mut next = move || {
@@ -139,7 +138,6 @@ fn a_segment_to_an_open_row_reads_no_stash() {
     for mtu in [576u32, 1280, 1500, 9000] {
         for _ in 0..20 {
             let (mut plain, mut rcv, snd, _) = host(mtu);
-            let (mut stashed, _, _, _) = host(mtu);
             let (mut routed, _, _, _) = host(mtu);
             let mut now = 2u64;
             for _ in 0..60u64 {
@@ -160,29 +158,16 @@ fn a_segment_to_an_open_row_reads_no_stash() {
                 if plain.rows[0].incarnation.state != fictionet_layer_tcp::State::Established {
                     break;
                 }
-                // `take` with the stash at 0, and with `mtu` in it.
-                let a = plain.take(&A_TO_B, &bytes, Syns::Taken, 0, now);
-                stashed.cookie_ack_mtu = mtu;
-                let b = stashed.take(&A_TO_B, &bytes, Syns::Taken, 0, now);
-                assert_eq!(a, b, "the same answer with {mtu} in the stash");
-                assert_eq!(stashed.cookie_ack_mtu, mtu, "the stash left as it was");
-                stashed.cookie_ack_mtu = 0;
-                // The arrival at the device MTU answers as `take_with_ce`.
-                let c = routed.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, 0, now, mtu);
-                assert_eq!(a, c, "take_with_mtu at {mtu} answers as take_with_ce");
-                assert_eq!(probe(&plain), probe(&stashed), "the same rows");
+                let a = plain.take(&A_TO_B, &bytes, Syns::Taken, 0, now, 0);
+                let b = routed.take(&A_TO_B, &bytes, Syns::Taken, 0, now, mtu);
+                assert_eq!(a, b, "the same answer at MTU {mtu}");
                 assert_eq!(
                     probe(&plain),
                     probe(&routed),
                     "the same rows at the device MTU"
                 );
-                let (da, db, dc) = (
-                    drain(&mut plain, now),
-                    drain(&mut stashed, now),
-                    drain(&mut routed, now),
-                );
-                assert_eq!(da, db, "the same segments sent");
-                assert_eq!(da, dc, "the same segments sent at the device MTU");
+                let (da, db) = (drain(&mut plain, now), drain(&mut routed, now));
+                assert_eq!(da, db, "the same segments sent at the device MTU");
                 if seq == rcv && flags & (F_FIN | F_SYN | F_RST) == 0 {
                     rcv = rcv.wrapping_add(text.len() as u32);
                 }
@@ -193,26 +178,23 @@ fn a_segment_to_an_open_row_reads_no_stash() {
     assert!(checked > 1000, "checked {checked} segments");
 }
 
-/// The frame is about the hook: a confirmation the found LISTEN row seats
-/// reads the stash, so there the two takes differ.
+/// A confirmation that the found row in LISTEN takes reads the MTU.
 #[test]
-fn a_confirmation_on_the_listener_reads_the_stash() {
+fn a_confirmation_on_the_listener_reads_the_mtu() {
     let (mut plain, _, _, cookie_iss) = host(576);
-    let (mut stashed, _, _, _) = host(576);
+    let (mut routed, _, _, _) = host(576);
     let confirm = to_port(10001, 201, cookie_iss.wrapping_add(1), F_ACK, &[]);
     assert_eq!(
-        plain.take(&A_TO_B, &confirm, Syns::Taken, 0, 2),
+        plain.take(&A_TO_B, &confirm, Syns::Taken, 0, 2, 0),
         Arrived::Row(1)
     );
-    stashed.cookie_ack_mtu = 576;
     assert_eq!(
-        stashed.take(&A_TO_B, &confirm, Syns::Taken, 0, 2),
+        routed.take(&A_TO_B, &confirm, Syns::Taken, 0, 2, 576),
         Arrived::Row(1)
     );
     assert_ne!(
-        plain.rows[1].incarnation.agreed.receive_mss,
-        stashed.rows[1].incarnation.agreed.receive_mss,
-        "seated at the stash's MTU"
+        plain.rows[1].incarnation.agreed.receive_mss, routed.rows[1].incarnation.agreed.receive_mss,
+        "seated at the device MTU"
     );
     let _ = F_RST;
 }

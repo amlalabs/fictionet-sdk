@@ -12,7 +12,7 @@ fn ack(a: &mut Host, b: &Host, n: u64, now: u64) {
 
 fn ack_win(a: &mut Host, b: &Host, n: u64, win: u16, now: u64) {
     let s = pure_ack(&B_TO_A, b, n, win, F_ACK);
-    let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now);
+    let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now, 0);
 }
 
 /// One full segment at 100 ms, one at 110; the timer resends the first when
@@ -285,7 +285,7 @@ fn enough_places_measure_the_one_small_segment() {
             bytes as u16,
             F_ACK,
         );
-        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, at);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, at, 0);
     }
     assert_eq!(
         a.rows[0].incarnation.send.una,
@@ -312,7 +312,7 @@ fn enough_places_measure_the_one_small_segment() {
     {
         let ack_seq = una + FULL as u64 + upto;
         let s = pure_ack(&B_TO_A, &b, ack_seq, bytes as u16, F_ACK);
-        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, at);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, at, 0);
         assert_eq!(a.rows[0].incarnation.send.una, ack_seq);
         measured[turn] = snap(&a).srtt;
     }

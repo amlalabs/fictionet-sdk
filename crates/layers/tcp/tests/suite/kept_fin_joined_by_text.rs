@@ -157,7 +157,7 @@ fn drive_last(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>, Vec<u8>) {
     };
     for s in &segs[1..] {
         let s = with_ack(&A_TO_B, s, wire(tail_ack));
-        let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 3);
+        let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 3, 0);
     }
     let r = &b.rows[0].incarnation;
     assert_eq!(r.state, State::Established);
@@ -186,7 +186,7 @@ fn drive_last(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>, Vec<u8>) {
     let first = with_ack(&A_TO_B, &first, wire(first_ack));
     let before = snap(&b);
     let last = if twin { bare(&A_TO_B, &first) } else { first };
-    let _ = b.take(&A_TO_B, &last, Syns::Taken, 0, 4);
+    let _ = b.take(&A_TO_B, &last, Syns::Taken, 0, 4, 0);
     (a, b, before, sent, last)
 }
 

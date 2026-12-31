@@ -69,11 +69,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {
@@ -153,7 +153,7 @@ fn crossing_syn_ack_leaves_timestamps_off_after_bare_syn() {
         4096,
         &[],
     );
-    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 0, 110);
+    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 0, 110, 0);
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
         host.rows[0].incarnation.agreed.stamps,
@@ -198,7 +198,7 @@ fn crossing_syn_ack_leaves_timestamps_off_after_bare_syn() {
         &mut buffer[..len]
     ));
     let unacknowledged = host.rows[0].incarnation.send.una;
-    let _ = host.take(&peer_network, &buffer[..len], Syns::Taken, 0, 115);
+    let _ = host.take(&peer_network, &buffer[..len], Syns::Taken, 0, 115, 0);
     assert_eq!(
         host.rows[0].incarnation.agreed.stamps,
         fictionet_layer_tcp::Stamps::Off
@@ -211,7 +211,7 @@ fn crossing_syn_ack_leaves_timestamps_off_after_bare_syn() {
         len,
         &mut buffer[..len]
     ));
-    let _ = host.take(&peer_network, &buffer[..len], Syns::Taken, 0, 120);
+    let _ = host.take(&peer_network, &buffer[..len], Syns::Taken, 0, 120, 0);
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(host.rows[0].incarnation.send.una, unacknowledged);
     assert_eq!(
@@ -329,7 +329,7 @@ fn accepting_syn_starts_fresh_challenge_and_handoff_state() {
     };
     let syn = build_seg(&net, 12000, 80, 1234, 0, SYN, 1024, &[]);
     assert_eq!(
-        host.take(&net, &syn, Syns::Taken, 0, 100),
+        host.take(&net, &syn, Syns::Taken, 0, 100, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
 
@@ -375,7 +375,7 @@ fn reg_host_monotonic_clock_time_wait_and_prepare() {
     b.rows[0].close().expect("b close");
     let mut out = vec![0u8; 1600];
     let (len, net) = crate::common::pull(&mut b, &mut out, 500).expect("b fin");
-    let _ = a.take(&net, &out[..len], Syns::Taken, 0, 500);
+    let _ = a.take(&net, &out[..len], Syns::Taken, 0, 500, 0);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     assert!(
         a.rows[0].incarnation.timers.time_wait >= 1000 + 2 * MSL_MS,
@@ -515,7 +515,7 @@ fn reg_refused_calls_and_close_row_keep_closed_owes_exact() {
         1024,
         b"abcd",
     );
-    let _ = a2.take(&peer_net, &seg, Syns::Taken, 0, 20);
+    let _ = a2.take(&peer_net, &seg, Syns::Taken, 0, 20, 0);
     assert_eq!(a2.rows[0].incarnation.state, State::Closed);
     assert!(
         a2.reports_owed,
@@ -543,7 +543,7 @@ fn reg_row_would_owe_reset_ignores_ack_persist_keepalive() {
     };
     let stray = build_seg(&other_net, 9999, 9998, 1, 0, SYN, 1024, &[]);
     assert_eq!(
-        a.take(&other_net, &stray, Syns::Taken, 0, 20),
+        a.take(&other_net, &stray, Syns::Taken, 0, 20, 0),
         fictionet_layer_tcp::Arrived::Closed
     );
     assert_eq!(a.owed_len, 1);
@@ -557,7 +557,7 @@ fn reg_row_would_owe_reset_ignores_ack_persist_keepalive() {
 
     // Send a valid data segment to A at t = 60 (past timers.ack = 50).
     // Header prediction is skipped because reached(timers.wake, 60) is true.
-    // The segment hits take_general -> row_would_owe_reset. It MUST be taken (Arrived::Row(0)),
+    // The segment hits take_general_looked -> row_would_owe_reset. It MUST be taken (Arrived::Row(0)),
     // NOT dropped as Arrived::Untaken!
     let data_seg = build_seg(
         &other_net,
@@ -569,7 +569,7 @@ fn reg_row_would_owe_reset_ignores_ack_persist_keepalive() {
         1024,
         b"hello",
     );
-    let arrived = a.take(&other_net, &data_seg, Syns::Taken, 0, 60);
+    let arrived = a.take(&other_net, &data_seg, Syns::Taken, 0, 60, 0);
     assert_eq!(
         arrived,
         fictionet_layer_tcp::Arrived::Row(0),
@@ -623,7 +623,7 @@ fn reg_assemble_reached_multi_run_and_preserve_first_octets() {
         1024,
         b"AAAAAAAAAA",
     );
-    let _ = a.take(&peer_net, &seg1, Syns::Taken, 0, 20);
+    let _ = a.take(&peer_net, &seg1, Syns::Taken, 0, 20, 0);
     // Out-of-order run 2: [base + 30, base + 40) = "CCCCCCCCCC"
     let seg2 = build_seg(
         &peer_net,
@@ -635,7 +635,7 @@ fn reg_assemble_reached_multi_run_and_preserve_first_octets() {
         1024,
         b"CCCCCCCCCC",
     );
-    let _ = a.take(&peer_net, &seg2, Syns::Taken, 0, 20);
+    let _ = a.take(&peer_net, &seg2, Syns::Taken, 0, 20, 0);
     assert_eq!(a.rows[0].early.len, 2);
 
     // Coalesced segment [base, base + 35) spanning BOTH runs, with different
@@ -650,7 +650,7 @@ fn reg_assemble_reached_multi_run_and_preserve_first_octets() {
         1024,
         b"0123456789BBBBBBBBBBddddddddddEEEEE",
     );
-    let _ = a.take(&peer_net, &seg3, Syns::Taken, 0, 30);
+    let _ = a.take(&peer_net, &seg3, Syns::Taken, 0, 30, 0);
 
     // Both early runs MUST be popped, recv.next MUST reach base + 40, and
     // first-received octets in [10..20) ("A"s) and [30..40) ("C"s) MUST be preserved.
@@ -687,7 +687,7 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
         1024,
         b"x",
     );
-    let _ = a.take(&peer_net, &seg1, Syns::Taken, 0, FAR - 10);
+    let _ = a.take(&peer_net, &seg1, Syns::Taken, 0, FAR - 10, 0);
     assert!(
         a.rows[0].incarnation.ack_owed || a.rows[0].incarnation.timers.ack < FAR,
         "timers.ack aliased FAR at now = FAR - 10"
@@ -710,7 +710,7 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
         1024,
         b"y",
     );
-    let _ = a.take(&peer_net, &seg2, Syns::Taken, 0, FAR - 1);
+    let _ = a.take(&peer_net, &seg2, Syns::Taken, 0, FAR - 1, 0);
     assert!(
         a.rows[0].incarnation.ack_owed,
         "arrival at FAR - 1 did not set ack_owed=true"
@@ -725,7 +725,7 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
     settle(&mut c_host, &mut d_host, 10);
     d_host.rows[0].close().expect("d close");
     let (len, net) = crate::common::pull(&mut d_host, &mut out, FAR - 100).expect("d fin");
-    let _ = c_host.take(&net, &out[..len], Syns::Taken, 0, FAR - 100);
+    let _ = c_host.take(&net, &out[..len], Syns::Taken, 0, FAR - 100, 0);
     // Drain the FIN-ACK so only TIME-WAIT remains.
     let _ = crate::common::pull(&mut c_host, &mut out, FAR - 100);
     assert_eq!(c_host.rows[0].incarnation.state, State::TimeWait);
@@ -765,7 +765,7 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
         destination: A_IP,
     };
     let incoming_syn = build_seg(&peer_net, 80, 17000, 5000, 0, SYN, 1024, &[]);
-    let arrived = h.take(&peer_net, &incoming_syn, Syns::Taken, 0, 15);
+    let arrived = h.take(&peer_net, &incoming_syn, Syns::Taken, 0, 15, 0);
     assert_eq!(arrived, fictionet_layer_tcp::Arrived::Row(0));
     assert_eq!(h.rows[0].incarnation.state, State::SynReceived);
     assert!(
@@ -843,7 +843,7 @@ fn reg_sack_options_subtracted_from_segment_mss() {
         8192,
         &[0xAB; 50],
     );
-    let _ = a.take(&peer_net, &ooo_seg, Syns::Taken, 0, 110);
+    let _ = a.take(&peer_net, &ooo_seg, Syns::Taken, 0, 110, 0);
     assert_eq!(a.rows[0].early.len, 1);
 
     // Queue a full MSS+ of outbound data on A so A piggybacks data + SACK block.
@@ -914,7 +914,7 @@ fn reg_sack_options_subtracted_from_segment_mss() {
         hlen2,
         &mut ooo_buf2
     ));
-    let _ = a2.take(&peer_net, &ooo_buf2, Syns::Taken, 0, 210);
+    let _ = a2.take(&peer_net, &ooo_buf2, Syns::Taken, 0, 210, 0);
     assert_eq!(a2.rows[0].early.len, 1);
     crate::common::row_send(&mut a2, 0, &data).expect("send");
     let hd2 = a2.prepare(215).expect("prepared TS+SACK data segment");
@@ -955,7 +955,7 @@ fn reg_congestion_u64_max_no_overflow() {
         1024,
         &[],
     );
-    let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 110);
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 110, 0);
     assert_eq!(a.rows[0].incarnation.congestion.duplicate_acks, u64::MAX);
 
     // 2. CUBIC duplicate_acks == u64::MAX receiving another duplicate ACK.
@@ -963,7 +963,7 @@ fn reg_congestion_u64_max_no_overflow() {
     {
         a.rows[0].set_congestion_control(Algorithm::Cubic);
         a.rows[0].incarnation.congestion.duplicate_acks = u64::MAX;
-        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 112);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 112, 0);
         assert_eq!(a.rows[0].incarnation.congestion.duplicate_acks, u64::MAX);
     }
 
@@ -973,13 +973,13 @@ fn reg_congestion_u64_max_no_overflow() {
     a.rows[0].incarnation.congestion.repair = Repair::Partial;
     a.rows[0].incarnation.congestion.cwnd = u64::MAX - 10;
     a.rows[0].incarnation.congestion.recover = a.rows[0].incarnation.send.max;
-    let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 114);
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 114, 0);
     assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 3b. Reno SACK fast recovery with ssthresh near u64::MAX (sack_window).
     a.rows[0].incarnation.congestion.repair = Repair::Sack;
     a.rows[0].incarnation.congestion.ssthresh = u64::MAX - 10;
-    let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 115);
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 115, 0);
     assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 4. Reno open_ack cwnd near u64::MAX receiving a new ACK.
@@ -996,7 +996,7 @@ fn reg_congestion_u64_max_no_overflow() {
         1024,
         &[],
     );
-    let _ = a.take(&peer_net, &ack_new, Syns::Taken, 0, 116);
+    let _ = a.take(&peer_net, &ack_new, Syns::Taken, 0, 116, 0);
     assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 }
 
@@ -1278,7 +1278,7 @@ fn reg_slot_reuse_resets_settings_and_accept_syn_inherits() {
     };
     let syn = build_seg(&peer_net, 22000, 8080, 1234, 0, SYN, 1024, &[]);
     assert_eq!(
-        a.take(&peer_net, &syn, Syns::Taken, 0, now + 35),
+        a.take(&peer_net, &syn, Syns::Taken, 0, now + 35, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
@@ -1381,7 +1381,7 @@ fn reg_update_window_scaled_32bit_wrap_matches_rfc() {
         b"z",
     );
     assert_eq!(
-        a.take(&peer_net, &seg1, Syns::Taken, 0, 110),
+        a.take(&peer_net, &seg1, Syns::Taken, 0, 110, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(
@@ -1408,7 +1408,7 @@ fn reg_update_window_scaled_32bit_wrap_matches_rfc() {
         b"w",
     );
     assert_eq!(
-        a.take(&peer_net, &seg2, Syns::Taken, 0, 120),
+        a.take(&peer_net, &seg2, Syns::Taken, 0, 120, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(
@@ -1438,7 +1438,7 @@ fn reg_syn_received_close_stays_until_fin_sent_and_rsts_bad_ack() {
     a.listen(0, 8080, Bound::Any).unwrap();
     let syn = build_seg(&peer_net, 22222, 8080, 5000, 0, SYN, 4096, &[]);
     assert_eq!(
-        a.take(&peer_net, &syn, Syns::Taken, 0, 110),
+        a.take(&peer_net, &syn, Syns::Taken, 0, 110, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     let mut buf = [0u8; 256];
@@ -1461,7 +1461,7 @@ fn reg_syn_received_close_stays_until_fin_sent_and_rsts_bad_ack() {
     //    MUST trigger <RST> per RFC 9293 §3.10.7.4 Fifth Check SYN-RECEIVED.
     let bad_ack = build_seg(&peer_net, 22222, 8080, 5001, iss, ACK, 4096, &[]);
     assert_eq!(
-        a.take(&peer_net, &bad_ack, Syns::Taken, 0, 125),
+        a.take(&peer_net, &bad_ack, Syns::Taken, 0, 125, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert!(
@@ -1502,7 +1502,7 @@ fn reg_time_wait_reopen_rejects_syn_fin() {
     a.listen(0, 8080, Bound::Any).unwrap();
     let syn = build_seg(&peer_net, 22223, 8080, 5000, 0, SYN, 4096, &[]);
     assert_eq!(
-        a.take(&peer_net, &syn, Syns::Taken, 0, 100),
+        a.take(&peer_net, &syn, Syns::Taken, 0, 100, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     let mut buf = [0u8; 256];
@@ -1513,7 +1513,7 @@ fn reg_time_wait_reopen_rejects_syn_fin() {
 
     // A SYN|FIN with strictly greater seq MUST NOT reopen TIME-WAIT.
     let syn_fin = build_seg(&peer_net, 22223, 8080, 6000, 0, SYN | FIN, 4096, &[]);
-    let _ = a.take(&peer_net, &syn_fin, Syns::Taken, 0, 110);
+    let _ = a.take(&peer_net, &syn_fin, Syns::Taken, 0, 110, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::TimeWait,
@@ -1540,7 +1540,7 @@ fn reg_syn_received_abort_before_syn_ack_sends_seq_zero() {
     a.listen(0, 8080, Bound::Any).unwrap();
     let syn = build_seg(&peer_net, 22224, 8080, 5000, 0, SYN, 4096, &[]);
     assert_eq!(
-        a.take(&peer_net, &syn, Syns::Taken, 0, 100),
+        a.take(&peer_net, &syn, Syns::Taken, 0, 100, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
@@ -1724,7 +1724,7 @@ fn reg_fin_wait1_queued_fin_peer_fin_enters_closing() {
     b.rows[0].close().expect("b close");
     let mut buf = [0u8; 256];
     let (len, net) = crate::common::pull(&mut b, &mut buf, 110).expect("b fin");
-    let _ = a.take(&net, &buf[..len], Syns::Taken, 0, 115);
+    let _ = a.take(&net, &buf[..len], Syns::Taken, 0, 115, 0);
 
     assert_eq!(
         a.rows[0].incarnation.state,
@@ -1753,7 +1753,7 @@ fn reg_earliest_deferred_returns_zero_when_clock_advances() {
     crate::common::row_send(&mut b, 0, b"yo").expect("b send");
     let mut buf = [0u8; 256];
     let (len, net) = crate::common::pull(&mut b, &mut buf, 1000).expect("b data");
-    let _ = a.take(&net, &buf[..len], Syns::Taken, 0, 1000);
+    let _ = a.take(&net, &buf[..len], Syns::Taken, 0, 1000, 0);
 
     assert_eq!(
         a.earliest(),
@@ -1866,7 +1866,7 @@ fn disabling_keep_alive_clears_probe_state() {
     let mut buffer = [0; 256];
     let (len, network) =
         crate::common::pull(&mut local, &mut buffer, 120).expect("send keep-alive probe");
-    let _ = peer.take(&network, &buffer[..len], Syns::Taken, 0, 120);
+    let _ = peer.take(&network, &buffer[..len], Syns::Taken, 0, 120, 0);
     assert_eq!(local.rows[0].incarnation.probes_unanswered, 1);
 
     local.rows[0].set_keep_alive(FAR);
@@ -1896,7 +1896,7 @@ fn disabling_keep_alive_clears_probe_state() {
         0,
         &[],
     );
-    let _ = local.take(&network, &ack, Syns::Taken, 0, 130);
+    let _ = local.take(&network, &ack, Syns::Taken, 0, 130, 0);
     let row = &local.rows[0];
     assert_eq!(row.incarnation.send.window, 0);
     assert_eq!(disabled, (0, KeepAlive::No));
@@ -1971,7 +1971,7 @@ fn reg_offer_reset_does_not_drop_when_owed_full() {
         destination: A_IP,
     };
     let unmatched = build_seg(&peer_net, 9999, 12345, 1, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_net, &unmatched, Syns::Taken, 0, 110);
+    let _ = a.take(&peer_net, &unmatched, Syns::Taken, 0, 110, 0);
     assert_eq!(a.owed_len, 1);
 
     // Abort slot 0: its RST stays on `row.reset` because `owed` is full.
@@ -2025,7 +2025,7 @@ fn reg_arrive_fin_order_window_and_early_clear() {
         4096,
         &[],
     );
-    let _ = a.take(&peer_net, &ooo_fin, Syns::Taken, 0, 110);
+    let _ = a.take(&peer_net, &ooo_fin, Syns::Taken, 0, 110, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::Established,
@@ -2057,7 +2057,7 @@ fn reg_arrive_fin_order_window_and_early_clear() {
         4096,
         &fill,
     );
-    let _ = a.take(&peer_net, &fill_fin, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &fill_fin, Syns::Taken, 0, 120, 0);
     assert_eq!(
         a.rows[0].incarnation.recv.next, a.rows[0].incarnation.recv.edge,
         "B: recv.next must stop at recv.edge"
@@ -2090,7 +2090,7 @@ fn reg_arrive_fin_order_window_and_early_clear() {
         4096,
         b"XXXX",
     );
-    let _ = a.take(&peer_net, &early_seg, Syns::Taken, 0, 130);
+    let _ = a.take(&peer_net, &early_seg, Syns::Taken, 0, 130, 0);
     assert_eq!(a.rows[0].early.len, 1);
 
     let data_fin = build_seg(
@@ -2103,7 +2103,7 @@ fn reg_arrive_fin_order_window_and_early_clear() {
         4096,
         b"abcd",
     );
-    let _ = a.take(&peer_net, &data_fin, Syns::Taken, 0, 135);
+    let _ = a.take(&peer_net, &data_fin, Syns::Taken, 0, 135, 0);
     assert!(
         a.rows[0].incarnation.recv.fin,
         "C: in-order FIN must be taken"
@@ -2159,9 +2159,9 @@ fn reg_fast_retransmit_respects_r1_and_r2() {
         wnd_raw,
         &[],
     );
-    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, 240);
-    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, 245);
-    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, 250);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, 240, 0);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, 245, 0);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, 250, 0);
     a.prepare(250).expect("fast retransmit below R2");
     assert_eq!(a.rows[0].incarnation.retrans.retransmissions, 0);
 
@@ -2215,7 +2215,7 @@ fn reg_take_owed_clears_deferred_at() {
         destination: A_IP,
     };
     let stray = build_seg(&peer_net, 4444, 80, 100, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_net, &stray, Syns::Taken, 0, 100);
+    let _ = a.take(&peer_net, &stray, Syns::Taken, 0, 100, 0);
     assert!(a.prepare(100).is_some(), "reset should be prepared");
     a.deferred(100);
     assert_eq!(a.deferred_at, 100);
@@ -2368,7 +2368,7 @@ fn reg_retransmit_timeout_skips_r1_when_zwp_answered() {
         &[],
     );
     a.rows[0].set_user_timeout(60_000);
-    let _ = a.take(&peer_net, &zw_ack, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &zw_ack, Syns::Taken, 0, 120, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
 
     // Fire the timer past R1_RETRANSMISSIONS probes, each answered.
@@ -2388,7 +2388,7 @@ fn reg_retransmit_timeout_skips_r1_when_zwp_answered() {
                 0,
                 &[],
             );
-            let _ = a.take(&peer_net, &zw_ack, Syns::Taken, 0, t + 10);
+            let _ = a.take(&peer_net, &zw_ack, Syns::Taken, 0, t + 10, 0);
         }
         assert!(
             !a.rows[0].incarnation.retrans.r1_advised,
@@ -2506,12 +2506,12 @@ fn reg_paws_invalidates_ts_recent_after_24_days() {
     assert!(segment::write(&peer_net, &out, &[], hlen, &mut pkt));
 
     // Within 24 days: PAWS rejects old TSval, data not buffered.
-    let _ = a.take(&peer_net, &pkt, Syns::Taken, 0, 100 + 1_000);
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 0, 100 + 1_000, 0);
     assert_eq!(a.rows[0].recv_buffer.len, 0, "PAWS must reject within 24d");
 
     // Past 24 days: PAWS invalidates TS.Recent, segment accepted and ts_recent updated.
     let after_24d = 100 + 2_073_600_000 + 1;
-    let _ = a.take(&peer_net, &pkt, Syns::Taken, 0, after_24d);
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 0, after_24d, 0);
     assert_eq!(
         a.rows[0].recv_buffer.len, 4,
         "segment past 24d idle must bypass PAWS"
@@ -2579,7 +2579,7 @@ fn reg_arrive_open_ts_rule_r3_cwr_bad_ack_and_unthrottled_check5() {
     assert!(segment::write(&peer_net, &out, &[], hlen, &mut pkt));
 
     let old_ts = a.rows[0].incarnation.ts_recent;
-    let _ = a.take(&peer_net, &pkt, Syns::Taken, 0, 200);
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 0, 200, 0);
     assert_eq!(
         a.rows[0].incarnation.ts_recent, old_ts,
         "RFC 5961 §5.2: check 5 bad-ACK drop must NOT move TS.Recent"
@@ -2595,7 +2595,7 @@ fn reg_arrive_open_ts_rule_r3_cwr_bad_ack_and_unthrottled_check5() {
 }
 
 /// When an arriving SYN hits an expired TCB (e.g. 2MSL TIME-WAIT)
-/// and another slot is LISTENing on that port, `take_general` must re-dispatch to
+/// and another slot is LISTENing on that port, `take_general_looked` must re-dispatch to
 /// the LISTEN slot instead of answering with a CLOSED-port RST.
 #[test]
 fn reg_expired_tcb_redispatches_to_listen_slot() {
@@ -2632,7 +2632,7 @@ fn reg_expired_tcb_redispatches_to_listen_slot() {
     };
     let syn = build_seg(&peer_net, 19021, 80, 9999, 0, SYN, 4096, &[]);
     let after_2msl = 200 + 2 * MSL_MS + 10;
-    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, after_2msl);
+    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, after_2msl, 0);
 
     assert_eq!(
         a.rows[0].incarnation.state,
@@ -2778,7 +2778,7 @@ fn reg_idle_restart_owes_no_cwr_and_keep_alive_at_does_not_block_take() {
     };
     let stray = build_seg(&other_net, 9991, 9992, 1, 0, SYN, 1024, &[]);
     assert_eq!(
-        c.take(&other_net, &stray, Syns::Taken, 0, 20),
+        c.take(&other_net, &stray, Syns::Taken, 0, 20, 0),
         fictionet_layer_tcp::Arrived::Closed
     );
     assert_eq!(c.owed_len, 1);
@@ -2797,7 +2797,7 @@ fn reg_idle_restart_owes_no_cwr_and_keep_alive_at_does_not_block_take() {
         b"hi",
     );
     assert_eq!(
-        c.take(&other_net, &data_seg, Syns::Taken, 0, ka_due + 1),
+        c.take(&other_net, &data_seg, Syns::Taken, 0, ka_due + 1, 0),
         fictionet_layer_tcp::Arrived::Row(0),
         "keep_alive_at due must not cause Untaken when user_timeout_at is FAR"
     );
@@ -2854,7 +2854,7 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         &[],
     );
     for t in [120, 121, 122] {
-        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, t);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, t, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::None);
     assert_eq!(a.rows[0].incarnation.congestion.ssthresh, prev_ssthresh);
@@ -2872,7 +2872,7 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         wnd,
         &[],
     );
-    let _ = a.take(&peer_net, &fin_ack, Syns::Taken, 0, 125);
+    let _ = a.take(&peer_net, &fin_ack, Syns::Taken, 0, 125, 0);
     assert_eq!(
         a.rows[0].incarnation.congestion.duplicate_acks, 0,
         "FIN-ACK must not count as duplicate ACK"
@@ -2905,7 +2905,7 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         c.rows[0].incarnation.last_rx_ack_window,
         &[],
     );
-    let _ = c.take(&peer_net, &ece_adv, Syns::Taken, 0, 130);
+    let _ = c.take(&peer_net, &ece_adv, Syns::Taken, 0, 130, 0);
     assert_eq!(
         c.rows[0].incarnation.congestion.duplicate_acks, 0,
         "an advancing ECE=1 ACK must clear duplicate_acks"
@@ -2938,7 +2938,7 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         c.rows[0].incarnation.last_rx_ack_window,
         &[],
     );
-    let _ = c.take(&peer_net, &ece_hold_old, Syns::Taken, 0, 145);
+    let _ = c.take(&peer_net, &ece_hold_old, Syns::Taken, 0, 145, 0);
     assert!(
         !c.rows[0].incarnation.ecn.timer_hold,
         "repeated ECE inside reduced window must NOT arm timer_hold"
@@ -2954,7 +2954,7 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         c.rows[0].incarnation.last_rx_ack_window,
         &[],
     );
-    let _ = c.take(&peer_net, &ece_hold, Syns::Taken, 0, 150);
+    let _ = c.take(&peer_net, &ece_hold, Syns::Taken, 0, 150, 0);
     assert!(
         c.rows[0].incarnation.ecn.timer_hold,
         "fresh-window ECE at cwnd<=mss must arm timer_hold"
@@ -2991,7 +2991,7 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         &[],
     );
     for t in [120, 121, 122] {
-        let _ = e.take(&peer_net, &dup_e, Syns::Taken, 0, t);
+        let _ = e.take(&peer_net, &dup_e, Syns::Taken, 0, t, 0);
     }
     assert_eq!(e.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     assert!(e.rows[0].owes, "3rd dup ACK should trigger fast retransmit");
@@ -3059,7 +3059,7 @@ fn reg_zwp_answered_default_settings_stays_open() {
         0,
         &[],
     );
-    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 120, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
     let _ = crate::common::row_send(&mut a, 0, b"more").expect("send");
     let mut probes = 0u32;
@@ -3077,7 +3077,7 @@ fn reg_zwp_answered_default_settings_stays_open() {
                 0,
                 &[],
             );
-            let _ = a.take(&peer_net, &ack, Syns::Taken, 0, t + 1);
+            let _ = a.take(&peer_net, &ack, Syns::Taken, 0, t + 1, 0);
             // No probe waits for an answer.
             assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR);
         }
@@ -3114,7 +3114,7 @@ fn zero_window_timeout_advances_the_recovery_point() {
         0,
         &[],
     );
-    let _ = a.take(&peer, &window_close, Syns::Taken, 0, 120);
+    let _ = a.take(&peer, &window_close, Syns::Taken, 0, 120, 0);
     let before = &a.rows[0];
     assert_eq!(before.incarnation.send.window, 0);
     assert_eq!(before.incarnation.send.una, ack);
@@ -3162,7 +3162,7 @@ fn reg_zwp_probe_since_counts_from_first_unanswered_probe() {
         0,
         &[],
     );
-    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 120, 0);
     let _ = crate::common::row_send(&mut a, 0, b"more").expect("send");
 
     // Answer probes for 30s (> R2 = 20s).
@@ -3179,7 +3179,7 @@ fn reg_zwp_probe_since_counts_from_first_unanswered_probe() {
                 0,
                 &[],
             );
-            let _ = a.take(&peer_net, &ack, Syns::Taken, 0, t + 1);
+            let _ = a.take(&peer_net, &ack, Syns::Taken, 0, t + 1, 0);
             assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR);
         }
         assert_ne!(a.rows[0].incarnation.state, State::Closed);
@@ -3232,11 +3232,11 @@ fn reg_deferred_retransmission_enforces_r1_r2() {
     .expect("connect");
     let mut buf = [0u8; 256];
     let w = crate::common::pull(&mut a, &mut buf, 100).expect("syn");
-    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100);
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100, 0);
     let w = crate::common::pull(&mut b, &mut buf, 100).expect("syn-ack");
-    let _ = a.take(&w.1, &buf[..w.0], Syns::Taken, 0, 500);
+    let _ = a.take(&w.1, &buf[..w.0], Syns::Taken, 0, 500, 0);
     while let Some(w) = crate::common::pull(&mut a, &mut buf, 500) {
-        let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 500);
+        let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 500, 0);
     }
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = crate::common::row_send(&mut a, 0, b"data").expect("send");
@@ -3497,11 +3497,11 @@ fn deferred_already_acknowledged_bytes_do_not_restart_timer() {
     crate::common::row_send(&mut a, 0, b"data").expect("send");
     let mut out = [0u8; 256];
     let (len, network) = crate::common::pull(&mut a, &mut out, 110).expect("send original data");
-    let _ = b.take(&network, &out[..len], Syns::Taken, 0, 110);
+    let _ = b.take(&network, &out[..len], Syns::Taken, 0, 110, 0);
     let expiry = a.rows[0].incarnation.timers.retransmit;
     a.prepare(expiry).expect("retransmission prepared");
     let (len, network) = crate::common::pull(&mut b, &mut out, expiry).expect("peer ACK");
-    let _ = a.take(&network, &out[..len], Syns::Taken, 0, expiry);
+    let _ = a.take(&network, &out[..len], Syns::Taken, 0, expiry, 0);
     assert_eq!(
         a.rows[0].incarnation.send.una,
         a.rows[0].incarnation.send.max
@@ -3627,7 +3627,7 @@ fn the_first_two_duplicate_acks_release_only_one_fresh_segment_each() {
     );
     let first_new = a.rows[0].incarnation.send.max;
     for (now, fresh_end) in [(120, first_new + mss), (121, first_new + 2 * mss)] {
-        let _ = a.take(&peer_net, &ack, Syns::Taken, 0, now);
+        let _ = a.take(&peer_net, &ack, Syns::Taken, 0, now, 0);
         crate::common::pull(&mut a, &mut buf, now).expect("one new segment for the duplicate ACK");
         assert_eq!(a.rows[0].incarnation.send.max, fresh_end);
         assert_eq!(a.rows[0].incarnation.congestion.cwnd, cwnd);
@@ -3682,10 +3682,10 @@ fn limited_transmit_with_sack_requires_new_information() {
     let mut ack = vec![0; hlen];
     assert!(segment::write(&peer, &out, &[], hlen, &mut ack));
     let previous_end = row.incarnation.send.max;
-    let _ = a.take(&peer, &ack, Syns::Taken, 0, 120);
+    let _ = a.take(&peer, &ack, Syns::Taken, 0, 120, 0);
     crate::common::pull(&mut a, &mut buf, 120).expect("new SACK information releases one segment");
     assert_eq!(a.rows[0].incarnation.send.max, previous_end + mss);
-    let _ = a.take(&peer, &ack, Syns::Taken, 0, 121);
+    let _ = a.take(&peer, &ack, Syns::Taken, 0, 121, 0);
     assert!(
         crate::common::pull(&mut a, &mut buf, 121).is_none(),
         "repeated SACK cannot release another segment"
@@ -3736,7 +3736,7 @@ fn reg_loss_recovery_segment_budget_nagle_off() {
         &[],
     );
     for i in 0..9u64 {
-        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     assert_eq!(a.rows[0].incarnation.send_cold.ep_seg_budget, 5);
@@ -3821,7 +3821,7 @@ fn reg_sack_resent_keeps_cwnd_separate_for_ecn() {
     let mut dup = vec![0u8; hlen];
     assert!(segment::write(&peer_net, &out, &[], hlen, &mut dup));
     for i in 0..3u64 {
-        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let cwnd_after_dup = a.rows[0].incarnation.congestion.cwnd;
@@ -3930,7 +3930,7 @@ fn reg_no_ect_on_zero_window_probe() {
         0,
         &[],
     );
-    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 120, 0);
     let _ = crate::common::row_send(&mut a, 0, &[2u8; 100]).expect("send more");
     assert!(crate::common::pull(&mut a, &mut buf, 121).is_none());
     let persist = a.rows[0].incarnation.timers.persist;
@@ -3963,13 +3963,13 @@ fn reg_urgent_send_before_syn_acked() {
     .expect("connect");
     let mut buf = [0u8; 256];
     let w = crate::common::pull(&mut a, &mut buf, 100).expect("syn");
-    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100);
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100, 0);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     a.rows[0].send_data(b"abc", true).expect("send urgent");
     let iss = a.rows[0].incarnation.send.iss;
     assert_eq!(a.rows[0].incarnation.send_cold.urgent, iss + 1 + 3);
     let w = crate::common::pull(&mut b, &mut buf, 100).expect("syn-ack");
-    let _ = a.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100);
+    let _ = a.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100, 0);
     let w = crate::common::pull(&mut a, &mut buf, 100).expect("data");
     let seg = &buf[..w.0];
     let flags = seg[13];
@@ -4000,7 +4000,7 @@ fn reg_fin_wait1_syn_unacked_uses_syn_r2() {
     .expect("connect");
     let mut buf = [0u8; 256];
     let w = crate::common::pull(&mut a, &mut buf, 100).expect("syn");
-    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100);
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, 100, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let _ = crate::common::pull(&mut b, &mut buf, 100).expect("syn-ack");
     b.rows[0].close().expect("close");
@@ -4047,7 +4047,7 @@ fn reg_rto_retransmission_exempt_from_sws() {
         300,
         &[],
     );
-    let _ = a.take(&peer_net, &wu, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &wu, Syns::Taken, 0, 120, 0);
     let expiry = a.rows[0].incarnation.timers.retransmit;
     let got = crate::common::pull(&mut a, &mut buf, expiry);
     assert_eq!(
@@ -4086,9 +4086,9 @@ fn reg_begin_data_reinitializes_rto_to_3000() {
     let rto2 = a.rows[0].incarnation.timers.retransmit;
     let w = crate::common::pull(&mut a, &mut buf, rto2).expect("syn 3");
     assert_eq!(a.rows[0].rto_ms(), 4_000);
-    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, rto2);
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 0, rto2, 0);
     let syn_ack = crate::common::pull(&mut b, &mut buf, rto2).expect("syn-ack");
-    let _ = a.take(&syn_ack.1, &buf[..syn_ack.0], Syns::Taken, 0, rto2 + 50);
+    let _ = a.take(&syn_ack.1, &buf[..syn_ack.0], Syns::Taken, 0, rto2 + 50, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(
         a.rows[0].rto_ms(),
@@ -4143,7 +4143,7 @@ fn reg_deferred_then_zero_window_ack_never_hangs() {
         0,
         &[],
     );
-    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 200);
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 0, 200, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
     let w = a.earliest();
     assert!(
@@ -4248,7 +4248,7 @@ fn reg_handshake_windows_and_edge() {
         hlen,
         &mut peer_syn
     ));
-    let _ = a.take(&peer_net, &peer_syn, Syns::Taken, 0, 110);
+    let _ = a.take(&peer_net, &peer_syn, Syns::Taken, 0, 110, 0);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
         a.rows[0].incarnation.send.window, 4096,
@@ -4280,7 +4280,7 @@ fn reg_handshake_windows_and_edge() {
         100,
         &[],
     );
-    let _ = a.take(&peer_net, &ack, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &ack, Syns::Taken, 0, 120, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(
         a.rows[0].incarnation.send.max_window, 4096,
@@ -4295,7 +4295,7 @@ fn reg_handshake_windows_and_edge() {
         destination: B_IP,
     };
     let client_syn = build_seg(&client_net, 19027, 80, 9000, 0, SYN, 8192, &[]);
-    let _ = b.take(&client_net, &client_syn, Syns::Taken, 0, 110);
+    let _ = b.take(&client_net, &client_syn, Syns::Taken, 0, 110, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
         b.rows[0].incarnation.send.max_window, 8192,
@@ -4313,7 +4313,7 @@ fn reg_handshake_windows_and_edge() {
         512,
         &[],
     );
-    let _ = b.take(&client_net, &ack, Syns::Taken, 0, 120);
+    let _ = b.take(&client_net, &ack, Syns::Taken, 0, 120, 0);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.send.window, 512);
     assert_eq!(b.rows[0].incarnation.send.max_window, 8192);
@@ -4335,7 +4335,7 @@ fn hard_icmp_after_time_wait_handoff_returns_the_recipient_to_listen() {
     };
     let reopen_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(100);
     let syn = build_seg(&peer_net, 80, 19028, reopen_seq, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, 200);
+    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, 200, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(a.rows[1].incarnation.state, State::SynReceived);
     assert!(a.rows[1].reopen.from_tw);
@@ -4437,7 +4437,7 @@ fn reg_ts_recent_antipode_guard() {
         antipode,
         b"hi",
     );
-    let _ = a.take(&peer_net, &seg1, Syns::Taken, 0, 200);
+    let _ = a.take(&peer_net, &seg1, Syns::Taken, 0, 200, 0);
     assert_eq!(
         a.rows[0].incarnation.ts_recent, initial_ts,
         "fast path: exact 32-bit antipode must not overwrite fresh ts_recent"
@@ -4453,7 +4453,7 @@ fn reg_ts_recent_antipode_guard() {
         antipode,
         b"ok",
     );
-    let _ = a.take(&peer_net, &seg2, Syns::Taken, 0, 300);
+    let _ = a.take(&peer_net, &seg2, Syns::Taken, 0, 300, 0);
     assert_eq!(
         a.rows[0].incarnation.ts_recent, initial_ts,
         "general path: exact 32-bit antipode must not overwrite fresh ts_recent"
@@ -4470,7 +4470,7 @@ fn reg_ts_recent_antipode_guard() {
         antipode,
         b"ex",
     );
-    let _ = a.take(&peer_net, &seg3, Syns::Taken, 0, after_24d);
+    let _ = a.take(&peer_net, &seg3, Syns::Taken, 0, after_24d, 0);
     assert_eq!(
         a.rows[0].incarnation.ts_recent, antipode,
         "expired ts_recent (>24d idle) must update even at antipode"
@@ -4500,7 +4500,7 @@ fn reg_rst_zero_window_and_overlapping_tail() {
     a.rows[0].owes = false;
     let before_seq = wire(a.rows[0].incarnation.recv.next).wrapping_sub(1);
     let rst_overlap = build_seg(&peer_net, 80, 19030, before_seq, 0, RST, 4096, b"ab");
-    let _ = a.take(&peer_net, &rst_overlap, Syns::Taken, 0, 150);
+    let _ = a.take(&peer_net, &rst_overlap, Syns::Taken, 0, 150, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(
         !a.rows[0].incarnation.ack_owed,
@@ -4512,7 +4512,7 @@ fn reg_rst_zero_window_and_overlapping_tail() {
     assert_eq!(a.rows[0].receive_window(), 0);
     let exact_seq = wire(a.rows[0].incarnation.recv.next);
     let rst_zw = build_seg(&peer_net, 80, 19030, exact_seq, 0, RST | FIN, 4096, b"xy");
-    let _ = a.take(&peer_net, &rst_zw, Syns::Taken, 0, 160);
+    let _ = a.take(&peer_net, &rst_zw, Syns::Taken, 0, 160, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::Closed,
@@ -4574,7 +4574,7 @@ fn reg_zero_window_urg_allowance() {
         3,
         b"abc",
     );
-    let _ = a.take(&peer_net, &seg_est, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &seg_est, Syns::Taken, 0, 120, 0);
     assert_eq!(
         a.rows[0].incarnation.send.una, a.rows[0].incarnation.send.max,
         "Established zero-window <ACK,URG>+data must process ACK"
@@ -4607,7 +4607,7 @@ fn reg_zero_window_urg_allowance() {
         0,
         &[],
     );
-    let _ = c.take(&peer_net, &seg_tw, Syns::Taken, 0, 500);
+    let _ = c.take(&peer_net, &seg_tw, Syns::Taken, 0, 500, 0);
     assert!(
         c.rows[0].incarnation.timers.time_wait > old_tw,
         "TimeWait zero-window <ACK,FIN,URG> at RCV.NXT must restart 2MSL"
@@ -4665,7 +4665,7 @@ fn reg_ecn_ca_and_dup_ack() {
         wnd_a,
         &[],
     );
-    let _ = a.take(&peer_net, &ece_ack, Syns::Taken, 0, 120);
+    let _ = a.take(&peer_net, &ece_ack, Syns::Taken, 0, 120, 0);
     assert!(
         a.rows[0].incarnation.congestion.ssthresh <= a.rows[0].incarnation.congestion.cwnd,
         "Reno handle_ece must keep ssthresh ({}) <= cwnd ({})",
@@ -4696,7 +4696,7 @@ fn reg_ecn_ca_and_dup_ack() {
         wnd_a,
         &[],
     );
-    let _ = a.take(&peer_net, &repair_ece, Syns::Taken, 0, 130);
+    let _ = a.take(&peer_net, &repair_ece, Syns::Taken, 0, 130, 0);
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::None);
     assert!(
         a.rows[0].incarnation.congestion.ssthresh <= a.rows[0].incarnation.congestion.cwnd,
@@ -4736,7 +4736,7 @@ fn reg_ecn_ca_and_dup_ack() {
         c.rows[0].incarnation.last_rx_ack_window,
         &[],
     );
-    let _ = c.take(&peer_net, &ece_dup4, Syns::Taken, 0, 120);
+    let _ = c.take(&peer_net, &ece_dup4, Syns::Taken, 0, 120, 0);
     assert!(
         c.rows[0].incarnation.congestion.cwnd <= 2 * cmss,
         "ECE=1 + dup ACK #4 must not inflate cwnd above halved value (got {})",
@@ -4768,7 +4768,7 @@ fn reg_ecn_ca_and_dup_ack() {
         e.rows[0].incarnation.last_rx_ack_window,
         &[],
     );
-    let _ = e.take(&peer_net, &ece_low, Syns::Taken, 0, 120);
+    let _ = e.take(&peer_net, &ece_low, Syns::Taken, 0, 120, 0);
     assert!(e.rows[0].incarnation.ecn.timer_hold, "timer_hold must arm");
     assert!(
         e.rows[0].incarnation.congestion.ssthresh <= emss,
@@ -4820,7 +4820,7 @@ fn reg_recovery_budget_floor_1_and_4() {
         &[],
     );
     for i in 0..4u64 {
-        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     assert_eq!(a.rows[0].incarnation.send_cold.ep_seg_budget, 1);
@@ -4868,7 +4868,7 @@ fn reg_recovery_budget_floor_1_and_4() {
         &[],
     );
     for i in 0..6u64 {
-        let _ = c.take(&peer_net, &dup_c, Syns::Taken, 0, 120 + i);
+        let _ = c.take(&peer_net, &dup_c, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(c.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     assert_eq!(c.rows[0].incarnation.send_cold.ep_seg_budget, 2);
@@ -4953,7 +4953,7 @@ fn reg_syn_received_ack_past_nxt_gets_bare_ack_not_rst() {
     };
     a.listen(0, 80, Bound::Any).expect("listen");
     let syn = build_seg_2h(&peer, 5000, 80, 7000, 0, SYN, 8192, Summary::absent(), &[]);
-    let _ = a.take(&peer, &syn, Syns::Taken, 0, 100);
+    let _ = a.take(&peer, &syn, Syns::Taken, 0, 100, 0);
     let sa = drain_2h(&mut a, 100);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let iss = sa[0].0;
@@ -4970,7 +4970,7 @@ fn reg_syn_received_ack_past_nxt_gets_bare_ack_not_rst() {
         Summary::absent(),
         &[],
     );
-    let _ = a.take(&peer, &bad_hi, Syns::Taken, 0, 110);
+    let _ = a.take(&peer, &bad_hi, Syns::Taken, 0, 110, 0);
     let out = drain_2h(&mut a, 110);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(out.len(), 1, "expected exactly one bare ACK");
@@ -4994,7 +4994,7 @@ fn reg_syn_received_ack_past_nxt_gets_bare_ack_not_rst() {
         Summary::absent(),
         &[],
     );
-    let _ = a.take(&peer, &bad_eq, Syns::Taken, 0, 120);
+    let _ = a.take(&peer, &bad_eq, Syns::Taken, 0, 120, 0);
     let out2 = drain_2h(&mut a, 120);
     assert_eq!(out2.len(), 1);
     assert_ne!(
@@ -5041,7 +5041,7 @@ fn reg_syn_sent_takes_syn_ack_text_and_fin() {
         Summary::absent(),
         b"hello",
     );
-    let _ = a.take(&peer, &sa, Syns::Taken, 0, 110);
+    let _ = a.take(&peer, &sa, Syns::Taken, 0, 110, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::CloseWait,
@@ -5073,7 +5073,7 @@ fn reg_passive_syn_received_old_syn_with_text_stays_in_syn_received() {
     };
     a.listen(0, 80, Bound::Any).expect("listen");
     let syn = build_seg_2h(&peer, 5000, 80, 7000, 0, SYN, 8192, Summary::absent(), &[]);
-    let _ = a.take(&peer, &syn, Syns::Taken, 0, 100);
+    let _ = a.take(&peer, &syn, Syns::Taken, 0, 100, 0);
     let _ = drain_2h(&mut a, 100);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
 
@@ -5089,7 +5089,7 @@ fn reg_passive_syn_received_old_syn_with_text_stays_in_syn_received() {
         Summary::absent(),
         b"abc",
     );
-    let _ = a.take(&peer, &again, Syns::Taken, 0, 110);
+    let _ = a.take(&peer, &again, Syns::Taken, 0, 110, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::SynReceived,
@@ -5124,7 +5124,7 @@ fn reg_listener_and_unsent_syn_never_duplicate_pair() {
     )
     .expect("connect");
     let syn = build_seg_2h(&peer, 5000, 80, 7000, 0, SYN, 8192, Summary::absent(), &[]);
-    let arrived = a.take(&peer, &syn, Syns::Taken, 0, 100);
+    let arrived = a.take(&peer, &syn, Syns::Taken, 0, 100, 0);
     assert_eq!(
         arrived,
         fictionet_layer_tcp::Arrived::Row(1),
@@ -5188,7 +5188,7 @@ fn reg_pmtu_in_syn_sent_survives_agree() {
         o,
         &[],
     );
-    let _ = a.take(&peer, &sa, Syns::Taken, 0, 110);
+    let _ = a.take(&peer, &sa, Syns::Taken, 0, 110, 0);
     assert_eq!(
         a.rows[0].incarnation.agreed.send_mss, 524,
         "Eff.snd.MSS must honor MTU 576 - 20 - 20 - 12(TS) = 524"
@@ -5241,7 +5241,7 @@ fn reg_zero_send_mss_persist_never_sends_text() {
         o,
         &[],
     );
-    let _ = a.take(&peer, &sa, Syns::Taken, 0, 110);
+    let _ = a.take(&peer, &sa, Syns::Taken, 0, 110, 0);
     let segs = drain_2h(&mut a, 110);
     assert_eq!(segs.len(), 1);
     assert_eq!(
@@ -5313,7 +5313,7 @@ fn open_conn_with(a: &mut Host, ts: bool, sack: bool, ecn: bool) -> (Network, u3
         o,
         &[],
     );
-    let _ = a.take(&peer, &sa, Syns::Taken, 0, 101);
+    let _ = a.take(&peer, &sa, Syns::Taken, 0, 101, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = drain_2h(a, 101);
     (peer, irs.wrapping_add(1))
@@ -5371,7 +5371,7 @@ fn reg_missing_tsopt_accepted_without_updating_ts_recent() {
         Summary::absent(),
         &[],
     );
-    let _ = a.take(&peer, &ack_no_ts, Syns::Taken, 0, 340);
+    let _ = a.take(&peer, &ack_no_ts, Syns::Taken, 0, 340, 0);
     assert_eq!(
         a.rows[0].incarnation.send.una,
         una_before + d.3 as u64,
@@ -5404,7 +5404,7 @@ fn reg_missing_tsopt_accepted_without_updating_ts_recent() {
         b"stale",
     );
     let rcv_before = a.rows[0].incarnation.recv.next;
-    let _ = a.take(&peer, &stale_data, Syns::Taken, 0, 350);
+    let _ = a.take(&peer, &stale_data, Syns::Taken, 0, 350, 0);
     assert_eq!(
         a.rows[0].incarnation.recv.next, rcv_before,
         "PAWS must still reject a stale TSval"
@@ -5443,7 +5443,7 @@ fn reg_fin_wait_1_accepts_ack_without_tsopt() {
         Summary::absent(),
         b"peer-payload",
     );
-    let _ = a.take(&peer, &peer_seg, Syns::Taken, 0, 340);
+    let _ = a.take(&peer, &peer_seg, Syns::Taken, 0, 340, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::FinWait2,
@@ -5488,7 +5488,7 @@ fn reg_partial_ack_inside_retransmission_waits_for_rto() {
                     Summary::absent(),
                     &[],
                 );
-                let _ = a.take(&peer, &ack, Syns::Taken, 0, t);
+                let _ = a.take(&peer, &ack, Syns::Taken, 0, t, 0);
             }
         }
     }
@@ -5510,7 +5510,7 @@ fn reg_partial_ack_inside_retransmission_waits_for_rto() {
             Summary::absent(),
             &[],
         );
-        let _ = a.take(&peer, &dup, Syns::Taken, 0, t);
+        let _ = a.take(&peer, &dup, Syns::Taken, 0, t, 0);
     }
     let fr: Vec<_> = drain_2h(&mut a, t)
         .into_iter()
@@ -5531,7 +5531,7 @@ fn reg_partial_ack_inside_retransmission_waits_for_rto() {
         Summary::absent(),
         &[],
     );
-    let _ = a.take(&peer, &part, Syns::Taken, 0, t);
+    let _ = a.take(&peer, &part, Syns::Taken, 0, t, 0);
     let again: Vec<_> = drain_2h(&mut a, t)
         .into_iter()
         .filter(|s| s.3 > 0 && s.0 == una.wrapping_add(100))
@@ -5568,7 +5568,7 @@ fn reg_ts_rtt_sample_across_32bit_clock_wrap() {
         o,
         &[],
     );
-    let _ = a.take(&peer, &ack, Syns::Taken, 0, t + 30);
+    let _ = a.take(&peer, &ack, Syns::Taken, 0, t + 30, 0);
     assert_eq!(wire(a.rows[0].incarnation.send.una), d.0.wrapping_add(100));
     assert_ne!(
         a.rows[0].incarnation.rtt.smoothed_rtt(),
@@ -5607,7 +5607,7 @@ fn reg_sack_from_unprocessed_segment_ignored() {
                     o,
                     &[],
                 );
-                let _ = a.take(&peer, &ack, Syns::Taken, 0, t);
+                let _ = a.take(&peer, &ack, Syns::Taken, 0, t, 0);
             }
         }
     }
@@ -5630,7 +5630,7 @@ fn reg_sack_from_unprocessed_segment_ignored() {
     };
     o.sack_len = 1;
     let bad = build_seg_2h(&peer, 80, 19017, peer_snd, data[0].0, ACK, 65535, o, &[]);
-    let _ = a.take(&peer, &bad, Syns::Taken, 0, t);
+    let _ = a.take(&peer, &bad, Syns::Taken, 0, t, 0);
     assert_eq!(
         a.rows[0].sacked.len, 0,
         "PAWS-rejected segment must not pollute SACK scoreboard"
@@ -5658,7 +5658,7 @@ fn reg_fin_only_counted_in_recovery_budget() {
         Summary::absent(),
         &[],
     );
-    let _ = a.take(&peer, &wack, Syns::Taken, 0, 160);
+    let _ = a.take(&peer, &wack, Syns::Taken, 0, 160, 0);
     let _ = crate::common::row_send(&mut a, 0, &[1u8; 4 * 1460]).unwrap();
     let data: Vec<_> = drain_2h(&mut a, 200)
         .into_iter()
@@ -5678,7 +5678,7 @@ fn reg_fin_only_counted_in_recovery_budget() {
             Summary::absent(),
             &[],
         );
-        let _ = a.take(&peer, &dup, Syns::Taken, 0, 250);
+        let _ = a.take(&peer, &dup, Syns::Taken, 0, 250, 0);
     }
     let _ = drain_2h(&mut a, 250); // fast retransmit (ep_seg_sent = 1, budget = 2)
     assert_eq!(a.rows[0].incarnation.send_cold.ep_seg_sent, 1);
@@ -5719,7 +5719,7 @@ fn reg_predicted_segment_ignores_unnegotiated_tsopt() {
         o,
         &[3u8; 10],
     );
-    let _ = a.take(&peer, &seg, Syns::Taken, 0, 300);
+    let _ = a.take(&peer, &seg, Syns::Taken, 0, 300, 0);
     assert_eq!(
         a.rows[0].incarnation.ts_recent, before,
         "fast path must ignore TSopt when Timestamps are Off"
@@ -5752,7 +5752,7 @@ fn reg_residual_sack_ecn_dupack_never_drops_cwnd() {
                     Summary::absent(),
                     &[],
                 );
-                let _ = a.take(&peer, &ack, Syns::Taken, 0, t);
+                let _ = a.take(&peer, &ack, Syns::Taken, 0, t, 0);
             }
         }
     }
@@ -5778,7 +5778,7 @@ fn reg_residual_sack_ecn_dupack_never_drops_cwnd() {
         }
         o.sack_len = blocks.len() as u8;
         let dup = build_seg_2h(&peer, 80, 19017, peer_snd, una, ACK, 65535, o, &[]);
-        let _ = a.take(&peer, &dup, Syns::Taken, 0, t);
+        let _ = a.take(&peer, &dup, Syns::Taken, 0, t, 0);
     }
     // Pull fast retransmit + any SACK retransmissions (advancing rxt & pipe!).
     let _ = drain_2h(&mut a, t);
@@ -5792,7 +5792,7 @@ fn reg_residual_sack_ecn_dupack_never_drops_cwnd() {
     }
     o.sack_len = blocks.len() as u8;
     let dup4 = build_seg_2h(&peer, 80, 19017, peer_snd, una, ACK, 65535, o, &[]);
-    let _ = a.take(&peer, &dup4, Syns::Taken, 0, t + 1);
+    let _ = a.take(&peer, &dup4, Syns::Taken, 0, t + 1, 0);
     assert!(
         a.rows[0].incarnation.congestion.cwnd >= cwnd_before || a.rows[0].incarnation.ecn.cwr_owed,
         "M5 residual: dupACK in SACK recovery lowered cwnd ({cwnd_before} -> {}) without CWR",
@@ -5853,7 +5853,7 @@ fn reg_syn_received_close_runs_rfc6298_5_7() {
         destination: A_IP,
     };
     let syn = build_seg(&peer_net, 22222, 8080, 5000, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, 100);
+    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, 100, 0);
     let mut out = vec![0u8; 1600];
     while crate::common::pull(&mut a, &mut out, 100).is_some() {}
     a.rows[0].close().unwrap();
@@ -5882,7 +5882,7 @@ fn reg_syn_received_close_runs_rfc6298_5_7() {
         4096,
         &[],
     );
-    let _ = a.take(&peer_net, &ack, Syns::Taken, 0, t2);
+    let _ = a.take(&peer_net, &ack, Syns::Taken, 0, t2, 0);
     assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         a.rows[0].rto_ms(),
@@ -5916,7 +5916,7 @@ fn reg_fin_wait1_queued_fin_then_peer_fin_enters_closing_and_time_wait() {
     b.rows[0].close().unwrap();
     let mut out = vec![0u8; 1600];
     let (len, net) = crate::common::pull(&mut b, &mut out, 20).expect("b FIN");
-    let _ = a.take(&net, &out[..len], Syns::Taken, 0, 20);
+    let _ = a.take(&net, &out[..len], Syns::Taken, 0, 20, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::Closing,
@@ -6088,11 +6088,11 @@ fn reg_closing_after_ack_updates_ts_recent() {
         destination: B_IP,
     };
     assert_eq!(
-        a.take(&net_ba, &out_b[..eb.0], Syns::Taken, 0, 25),
+        a.take(&net_ba, &out_b[..eb.0], Syns::Taken, 0, 25, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(
-        b.take(&net_ab, &out_a[..ea.0], Syns::Taken, 0, 25),
+        b.take(&net_ab, &out_a[..ea.0], Syns::Taken, 0, 25, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(a.rows[0].incarnation.state, State::Closing);
@@ -6132,7 +6132,7 @@ fn reg_closing_after_ack_updates_ts_recent() {
         &mut ack_buf[..ack_len]
     ));
     assert_eq!(
-        a.take(&net_ba, &ack_buf[..ack_len], Syns::Taken, 0, 30),
+        a.take(&net_ba, &ack_buf[..ack_len], Syns::Taken, 0, 30, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
@@ -6164,10 +6164,10 @@ fn reg_idle_restart_uses_real_rto_not_hardcoded_1s() {
         source: B_IP,
         destination: A_IP,
     };
-    let _ = b.take(&net_ab, &out[..slen], Syns::Taken, 0, 10);
+    let _ = b.take(&net_ab, &out[..slen], Syns::Taken, 0, 10, 0);
     let mut ack_buf = [0u8; 1600];
     let (alen, _) = crate::common::pull(&mut b, &mut ack_buf, 10 + 500).expect("delayed ack");
-    let _ = a.take(&net_ba, &ack_buf[..alen], Syns::Taken, 0, 10 + 1_500);
+    let _ = a.take(&net_ba, &ack_buf[..alen], Syns::Taken, 0, 10 + 1_500, 0);
 
     a.rows[0].incarnation.congestion.cwnd = 10 * mss;
     let rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("rto fits u64");
@@ -6280,7 +6280,7 @@ fn reg_syn_window_zero_refreshes_cold_mask() {
     srv.rows[0].set_ecn(false);
     let syn_zero = build_seg(&net_ba, 19076, 80, 5000, 0, SYN, 0, &[]);
     assert_eq!(
-        srv.take(&net_ba, &syn_zero, Syns::Taken, 0, 10),
+        srv.take(&net_ba, &syn_zero, Syns::Taken, 0, 10, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
@@ -6322,7 +6322,7 @@ fn reg_syn_window_zero_refreshes_cold_mask() {
     );
     let sim_syn_zero = build_seg(&net_ba, 80, 19077, 7000, 0, SYN, 0, &[]);
     assert_eq!(
-        cli.take(&net_ba, &sim_syn_zero, Syns::Taken, 0, 12),
+        cli.take(&net_ba, &sim_syn_zero, Syns::Taken, 0, 12, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(cli.rows[0].incarnation.state, State::SynReceived);
@@ -6416,7 +6416,7 @@ fn path_mtu_reduces_smss_after_timeout_and_duplicate_acks() {
     );
     for now in deadline + 1..=deadline + 3 {
         assert_eq!(
-            local.take(&network, &duplicate, Syns::Taken, 0, now),
+            local.take(&network, &duplicate, Syns::Taken, 0, now, 0),
             fictionet_layer_tcp::Arrived::Row(0)
         );
     }
@@ -6469,7 +6469,7 @@ fn reg_accept_syn_recomputes_receive_shift_after_no_ws() {
     // 1. Peer SYN WITHOUT Window Scale -> agreed.receive_shift becomes 0.
     let syn_no_ws = build_seg(&net_ba, 19079, 80, 1000, 0, SYN, 4096, &[]);
     assert_eq!(
-        srv.take(&net_ba, &syn_no_ws, Syns::Taken, 0, 10),
+        srv.take(&net_ba, &syn_no_ws, Syns::Taken, 0, 10, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
@@ -6479,7 +6479,7 @@ fn reg_accept_syn_recomputes_receive_shift_after_no_ws() {
     // 2. Return slot to LISTEN (via RST / listen_again).
     let rst = build_seg(&net_ba, 19079, 80, 1001, 0, RST, 0, &[]);
     assert_eq!(
-        srv.take(&net_ba, &rst, Syns::Taken, 0, 20),
+        srv.take(&net_ba, &rst, Syns::Taken, 0, 20, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(srv.rows[0].incarnation.state, State::Listen);
@@ -6501,7 +6501,7 @@ fn reg_accept_syn_recomputes_receive_shift_after_no_ws() {
     let mut syn_ws = vec![0u8; hlen];
     assert!(segment::write(&net_ba, &out, &[], hlen, &mut syn_ws));
     assert_eq!(
-        srv.take(&net_ba, &syn_ws, Syns::Taken, 0, 30),
+        srv.take(&net_ba, &syn_ws, Syns::Taken, 0, 30, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
@@ -6529,7 +6529,7 @@ fn reg_fin_wait1_from_syn_received_dup_acks_no_bare_ack_below_snd_nxt() {
     };
     let syn = build_seg(&net_ba, 19100, 80, 5000, 0, SYN, 4096, &[]);
     assert_eq!(
-        srv.take(&net_ba, &syn, Syns::Taken, 0, 10),
+        srv.take(&net_ba, &syn, Syns::Taken, 0, 10, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     let mut out = [0u8; 1600];
@@ -6548,7 +6548,7 @@ fn reg_fin_wait1_from_syn_received_dup_acks_no_bare_ack_below_snd_nxt() {
     );
     let dup = build_seg(&net_ba, 19100, 80, 5001, wire(iss), ACK, 4096, &[]);
     for i in 0..4u64 {
-        let _ = srv.take(&net_ba, &dup, Syns::Taken, 0, 20 + i);
+        let _ = srv.take(&net_ba, &dup, Syns::Taken, 0, 20 + i, 0);
     }
     assert_eq!(srv.rows[0].incarnation.congestion.recover, iss);
     assert_eq!(srv.rows[0].incarnation.congestion.recovery, Recovery::None);
@@ -6589,11 +6589,11 @@ fn reg_fast_retransmit_after_window_shrink_stays_in_window() {
     let rcv = wire(a.rows[0].incarnation.recv.next);
     let dup = build_seg(&peer, 80, 19101, rcv, wire(una), ACK, wnd, &[]);
     for i in 0..3u64 {
-        let _ = a.take(&peer, &dup, Syns::Taken, 0, 120 + i);
+        let _ = a.take(&peer, &dup, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let shrink = build_seg(&peer, 80, 19101, rcv, wire(una), ACK, 100, &[]);
-    let _ = a.take(&peer, &shrink, Syns::Taken, 0, 124);
+    let _ = a.take(&peer, &shrink, Syns::Taken, 0, 124, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 100);
     assert!(
         a.prepare(125).is_some(),
@@ -6621,10 +6621,10 @@ fn reg_fast_retransmit_after_window_shrink_stays_in_window() {
     let rcv0 = wire(a0.rows[0].incarnation.recv.next);
     let dup0 = build_seg(&peer, 80, 19101, rcv0, wire(una0), ACK, wnd0, &[]);
     for i in 0..3u64 {
-        let _ = a0.take(&peer, &dup0, Syns::Taken, 0, 120 + i);
+        let _ = a0.take(&peer, &dup0, Syns::Taken, 0, 120 + i, 0);
     }
     let zero = build_seg(&peer, 80, 19101, rcv0, wire(una0), ACK, 0, &[]);
-    let _ = a0.take(&peer, &zero, Syns::Taken, 0, 124);
+    let _ = a0.take(&peer, &zero, Syns::Taken, 0, 124, 0);
     assert_eq!(a0.rows[0].incarnation.send.window, 0);
     assert!(
         a0.prepare(125).is_none(),
@@ -6681,13 +6681,13 @@ fn reg_sack_lost_after_window_shrink_stays_in_window() {
     let wnd = a.rows[0].incarnation.last_rx_ack_window;
     let dup = sacked(una, wnd);
     for i in 0..3u64 {
-        let _ = a.take(&peer, &dup, Syns::Taken, 0, 120 + i);
+        let _ = a.take(&peer, &dup, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let _ = crate::common::pull(&mut a, &mut buf, 125).expect("fast retransmit");
     // Partial ACK of the first segment, the window shrunk to 100 octets.
     let partial = sacked(una + mss, 100);
-    let _ = a.take(&peer, &partial, Syns::Taken, 0, 126);
+    let _ = a.take(&peer, &partial, Syns::Taken, 0, 126, 0);
     let una2 = a.rows[0].incarnation.send.una;
     assert_eq!(una2, una + mss);
     assert_eq!(a.rows[0].incarnation.send.window, 100);
@@ -6705,7 +6705,7 @@ fn reg_sack_lost_after_window_shrink_stays_in_window() {
 
     // Zero-window partial ACK: `plan_lost` returns None (no segment past SND.UNA + 0).
     let zero_partial = sacked(una + mss, 0);
-    let _ = a.take(&peer, &zero_partial, Syns::Taken, 0, 128);
+    let _ = a.take(&peer, &zero_partial, Syns::Taken, 0, 128, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
     assert!(
         a.prepare(129).is_none(),
@@ -6739,7 +6739,7 @@ fn syn_received_with_second_listener(seed: u32, second: bool) -> (Host, Network)
     };
     let syn = build_seg(&net_ba, 19103, 80, 7000, 0, SYN, 4096, &[]);
     assert_eq!(
-        srv.take(&net_ba, &syn, Syns::Taken, 0, 10),
+        srv.take(&net_ba, &syn, Syns::Taken, 0, 10, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     let mut out = [0u8; 1600];
@@ -6784,7 +6784,10 @@ fn timestamp_setting_during_passive_handshake_applies_after_return_to_listen() {
         );
 
         let syn = build_seg_2h(&net, 19103, 80, 7000, 0, SYN, 4096, options, &[]);
-        assert_eq!(host.take(&net, &syn, Syns::Taken, 0, 10), Arrived::Row(0));
+        assert_eq!(
+            host.take(&net, &syn, Syns::Taken, 0, 10, 0),
+            Arrived::Row(0)
+        );
         assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
         let first = drain_2h(&mut host, 10);
         assert_eq!(first.len(), 1);
@@ -6806,14 +6809,14 @@ fn timestamp_setting_during_passive_handshake_applies_after_return_to_listen() {
 
         let rst = build_seg(&net, 19103, 80, 7001, 0, RST, 0, &[]);
         assert_eq!(
-            host.take(&net, &rst, Syns::Taken, 0, retry_at + 1),
+            host.take(&net, &rst, Syns::Taken, 0, retry_at + 1, 0),
             Arrived::Row(0)
         );
         assert_eq!(host.rows[0].incarnation.state, State::Listen);
 
         let syn = build_seg_2h(&net, 19104, 80, 8000, 0, SYN, 4096, options, &[]);
         assert_eq!(
-            host.take(&net, &syn, Syns::Taken, 0, retry_at + 2),
+            host.take(&net, &syn, Syns::Taken, 0, retry_at + 2, 0),
             Arrived::Row(0)
         );
         let next = drain_2h(&mut host, retry_at + 2);
@@ -6848,7 +6851,7 @@ fn reset_in_syn_received_returns_to_listen_beside_another_listener() {
         0,
         &[],
     );
-    let _ = srv.take(&net_ba, &rst, Syns::Taken, 0, 20);
+    let _ = srv.take(&net_ba, &rst, Syns::Taken, 0, 20, 0);
     assert_eq!(srv.rows[0].incarnation.state, State::Listen);
     assert!(!srv.rows[0].reports.pending, "no report");
     assert_eq!(srv.rows[1].incarnation.state, State::Listen);
@@ -6865,7 +6868,7 @@ fn reset_in_syn_received_returns_to_listen_beside_another_listener() {
         0,
         &[],
     );
-    let _ = alone.take(&net_ba, &rst, Syns::Taken, 0, 20);
+    let _ = alone.take(&net_ba, &rst, Syns::Taken, 0, 20, 0);
     assert_eq!(alone.rows[0].incarnation.state, State::Listen);
 }
 
@@ -6908,12 +6911,12 @@ fn two_listeners_on_one_port_take_two_handshakes() {
     };
     let first = build_seg(&net_ba, 19103, 80, 7000, 0, SYN, 4096, &[]);
     assert_eq!(
-        srv.take(&net_ba, &first, Syns::Taken, 0, 10),
+        srv.take(&net_ba, &first, Syns::Taken, 0, 10, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     let second = build_seg(&net_ba, 19104, 80, 9000, 0, SYN, 4096, &[]);
     assert_eq!(
-        srv.take(&net_ba, &second, Syns::Taken, 0, 10),
+        srv.take(&net_ba, &second, Syns::Taken, 0, 10, 0),
         fictionet_layer_tcp::Arrived::Row(1)
     );
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
@@ -6957,14 +6960,14 @@ fn reg_time_wait_owing_ack_does_not_reopen() {
         4096,
         &[],
     );
-    let _ = a.take(&net_ba, &fin, Syns::Taken, 0, 2_000);
+    let _ = a.take(&net_ba, &fin, Syns::Taken, 0, 2_000, 0);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     assert!(
         a.rows[0].incarnation.ack_owed || (a.rows[0].incarnation.timers.ack != FAR),
         "the retransmitted FIN is owed an ACK"
     );
     let syn = build_seg(&net_ba, 80, 19105, reopen_seq, 0, SYN, 4096, &[]);
-    let _ = a.take(&net_ba, &syn, Syns::Taken, 0, 2_000);
+    let _ = a.take(&net_ba, &syn, Syns::Taken, 0, 2_000, 0);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::TimeWait,
@@ -6987,7 +6990,7 @@ fn reg_fin_wait1_ack_of_syn_takes_window() {
     };
     let irs: u32 = 1000;
     let syn = build_seg(&net, 10000, 80, irs, 0, SYN, 4000, &[]);
-    let _ = b.take(&net, &syn, Syns::Taken, 0, 10);
+    let _ = b.take(&net, &syn, Syns::Taken, 0, 10, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     b.rows[0].close().expect("close");
     let mut out = vec![0u8; 1600];
@@ -7000,11 +7003,11 @@ fn reg_fin_wait1_ack_of_syn_takes_window() {
     let iss = wire(b.rows[0].incarnation.send.iss);
     // An ACK of nothing new (SEG.ACK = SND.UNA = ISS) with SEG.SEQ = IRS + 6.
     let a1 = build_seg(&net, 10000, 80, irs + 6, iss, ACK, 3000, &[]);
-    let _ = b.take(&net, &a1, Syns::Taken, 0, 11);
+    let _ = b.take(&net, &a1, Syns::Taken, 0, 11, 0);
     assert_eq!(b.rows[0].incarnation.send.window, 4000);
     // The ACK of our SYN, with the older SEG.SEQ = IRS + 1 and window 500.
     let a2 = build_seg(&net, 10000, 80, irs + 1, iss.wrapping_add(1), ACK, 500, &[]);
-    let _ = b.take(&net, &a2, Syns::Taken, 0, 12);
+    let _ = b.take(&net, &a2, Syns::Taken, 0, 12, 0);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss + 1
@@ -7027,7 +7030,7 @@ fn a_fin_that_does_not_cover_our_syn_is_refused_after_a_close() {
     };
     let peer_seq = 1000;
     let syn = build_seg(&net, 10000, 80, peer_seq, 0, SYN, 4000, &[]);
-    let _ = host.take(&net, &syn, Syns::Taken, 0, 10);
+    let _ = host.take(&net, &syn, Syns::Taken, 0, 10, 0);
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     host.rows[0].close().expect("close");
 
@@ -7050,7 +7053,7 @@ fn a_fin_that_does_not_cover_our_syn_is_refused_after_a_close() {
         3000,
         &[],
     );
-    let _ = host.take(&net, &fin, Syns::Taken, 0, 11);
+    let _ = host.take(&net, &fin, Syns::Taken, 0, 11, 0);
     assert_eq!(host.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(host.rows[0].incarnation.send.una, iss);
     assert!(!host.rows[0].incarnation.recv.fin);
@@ -7074,7 +7077,7 @@ fn a_fin_that_does_not_cover_our_syn_is_refused_after_a_close() {
         3000,
         &[],
     );
-    let _ = host.take(&net, &ours, Syns::Taken, 0, at + 1);
+    let _ = host.take(&net, &ours, Syns::Taken, 0, at + 1, 0);
     assert_eq!(host.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(host.rows[0].incarnation.send.una, iss + 2);
 }
@@ -7085,7 +7088,7 @@ fn peer_fin_before_local_close_requires_a_syn_acknowledgment() {
     let iss = host.rows[0].incarnation.send.iss;
     let seq = wire(host.rows[0].incarnation.recv.next);
     let duplicate = build_seg(&net, 19103, 80, seq, wire(iss), FIN | ACK, 3000, &[]);
-    let _ = host.take(&net, &duplicate, Syns::Taken, 0, 11);
+    let _ = host.take(&net, &duplicate, Syns::Taken, 0, 11, 0);
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(host.rows[0].incarnation.send.una, iss);
     assert!(!host.rows[0].incarnation.recv.fin);
@@ -7094,7 +7097,7 @@ fn peer_fin_before_local_close_requires_a_syn_acknowledgment() {
     assert_ne!(out[13] & fictionet_layer_tcp::RST, 0);
 
     let advancing = build_seg(&net, 19103, 80, seq, wire(iss + 1), FIN | ACK, 3000, &[]);
-    let _ = host.take(&net, &advancing, Syns::Taken, 0, 12);
+    let _ = host.take(&net, &advancing, Syns::Taken, 0, 12, 0);
     assert_eq!(host.rows[0].incarnation.state, State::CloseWait);
     host.rows[0].close().expect("close");
     assert!(crate::common::pull(&mut host, &mut out, 12).is_some());
@@ -7123,11 +7126,11 @@ fn denied_retransmission_still_acknowledges_received_data() {
     .expect("connect");
     let mut buf = [0u8; 256];
     let sent = crate::common::pull(&mut a, &mut buf, 100).expect("SYN");
-    let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, 100);
+    let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, 100, 0);
     let sent = crate::common::pull(&mut b, &mut buf, 100).expect("SYN ACK");
-    let _ = a.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, 500);
+    let _ = a.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, 500, 0);
     while let Some(sent) = crate::common::pull(&mut a, &mut buf, 500) {
-        let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, 500);
+        let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, 500, 0);
     }
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     crate::common::row_send(&mut a, 0, b"data").expect("send");
@@ -7157,7 +7160,7 @@ fn denied_retransmission_still_acknowledges_received_data() {
     let maximum = a.rows[0].incarnation.send.max;
     crate::common::row_send(&mut b, 0, b"peer").expect("peer SEND");
     let sent = crate::common::pull(&mut b, &mut buf, now).expect("peer data");
-    let _ = a.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, now);
+    let _ = a.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, now, 0);
     assert_eq!(a.rows[0].incarnation.send.una, una);
     assert_eq!(a.rows[0].incarnation.timers.retransmit, next_expiry);
     assert!(a.rows[0].incarnation.ack_owed && a.rows[0].owes);
@@ -7173,7 +7176,7 @@ fn denied_retransmission_still_acknowledges_received_data() {
         u32::from_be_bytes(buf[8..12].try_into().unwrap()),
         wire(b.rows[0].incarnation.send.max)
     );
-    let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, now);
+    let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 0, now, 0);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.max
@@ -7250,11 +7253,11 @@ fn check_timestamp_held_ack(ack_at: u64) {
         crate::common::row_send(&mut a, 0, &data[..count]).unwrap();
         let (length, network) =
             crate::common::pull(&mut a, &mut forward, 200).expect("next segment");
-        let _ = b.take(&network, &forward[..length], Syns::Taken, 0, 200);
+        let _ = b.take(&network, &forward[..length], Syns::Taken, 0, 200, 0);
         row_receive(&mut b, 0, count).unwrap();
         let (length, network) =
             crate::common::pull(&mut b, &mut backward, 200).expect("immediate ACK");
-        let _ = a.take(&network, &backward[..length], Syns::Taken, 0, 200);
+        let _ = a.take(&network, &backward[..length], Syns::Taken, 0, 200, 0);
         assert_eq!(
             a.rows[0].incarnation.send.una,
             a.rows[0].incarnation.send.next
@@ -7272,10 +7275,10 @@ fn check_timestamp_held_ack(ack_at: u64) {
     }
     assert_eq!(a.rows[0].incarnation.send_cold.ts_bytes, 0x7fff_ffff);
     for (data, network) in &flight[1..] {
-        let _ = b.take(network, data, Syns::Taken, 0, 200);
+        let _ = b.take(network, data, Syns::Taken, 0, 200, 0);
         let (length, network) =
             crate::common::pull(&mut b, &mut backward, 200).expect("duplicate ACK");
-        let _ = a.take(&network, &backward[..length], Syns::Taken, 0, 200);
+        let _ = a.take(&network, &backward[..length], Syns::Taken, 0, 200, 0);
     }
     assert_eq!(
         a.rows[0].incarnation.congestion.recovery,
@@ -7286,7 +7289,7 @@ fn check_timestamp_held_ack(ack_at: u64) {
     crate::common::row_send(&mut b, 0, b"peer").unwrap();
     let (length, network) =
         crate::common::pull(&mut b, &mut backward, 200).expect("reverse payload");
-    let _ = a.take(&network, &backward[..length], Syns::Taken, 0, 200);
+    let _ = a.take(&network, &backward[..length], Syns::Taken, 0, 200, 0);
     assert!(a.rows[0].incarnation.ack_owed);
     assert!(a.rows[0].owes);
     assert_eq!(a.rows[0].incarnation.timers.ack, FAR);
@@ -7339,7 +7342,7 @@ fn check_timestamp_held_ack(ack_at: u64) {
         wire(a.rows[0].incarnation.recv.next)
     );
     assert!(!a.rows[0].incarnation.ack_owed);
-    let _ = b.take(&network, &forward[..length], Syns::Taken, 0, ack_at);
+    let _ = b.take(&network, &forward[..length], Syns::Taken, 0, ack_at, 0);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.max
@@ -7428,7 +7431,7 @@ fn karn_partial_ack_then_ack_of_timed(
     };
     for i in 0..3u64 {
         let dup = ack_of(&a, una0);
-        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 0, 120 + i, 0);
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let (n, _) = crate::common::pull(&mut a, &mut buf, 130).expect("fast retransmit");
@@ -7452,7 +7455,7 @@ fn karn_partial_ack_then_ack_of_timed(
     // Partial ACK A1 of H0 alone: the hole H1 is owed again, not yet resent.
     before_a1(&mut a);
     let a1 = ack_of(&a, una0 + mss as u64);
-    let _ = a.take(&peer_net, &a1, Syns::Taken, 0, 200);
+    let _ = a.take(&peer_net, &a1, Syns::Taken, 0, 200, 0);
     assert_eq!(a.rows[0].incarnation.send.una, una0 + mss as u64);
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let resend = format!("{:?}", a.rows[0].incarnation.resend);
@@ -7460,7 +7463,7 @@ fn karn_partial_ack_then_ack_of_timed(
     // A2 acknowledges H1, the rest and the new segment, each sent once: the full ACK.
     let before = a.rows[0].incarnation.rtt.smoothed_rtt();
     let a2 = ack_of(&a, n1_end);
-    let _ = a.take(&peer_net, &a2, Syns::Taken, 0, 300);
+    let _ = a.take(&peer_net, &a2, Syns::Taken, 0, 300, 0);
     assert_eq!(a.rows[0].incarnation.send.una, n1_end);
     (resend, before, a.rows[0].incarnation.rtt.smoothed_rtt())
 }
@@ -7526,7 +7529,7 @@ fn sws_override_timeout_is_at_most_a_second() {
         wnd_raw,
         &[],
     );
-    let _ = a.take(&peer_net, &small, Syns::Taken, 0, 200);
+    let _ = a.take(&peer_net, &small, Syns::Taken, 0, 200, 0);
     assert!(a.rows[0].incarnation.send.window > 0);
     let _ = crate::common::row_send(&mut a, 0, &[7; 1000]).expect("send");
     let mut buf = [0u8; 1600];
@@ -7586,13 +7589,13 @@ fn full_ack_with_a_larger_rto_keeps_the_end_of_the_ecn_hold() {
     let max = wire(a.rows[0].incarnation.send.max);
     let window = a.rows[0].incarnation.last_rx_ack_window;
     let ece = build_seg(&inbound, 80, 19000, seq, una, ACK | ECE, window, &[]);
-    let _ = a.take(&inbound, &ece, Syns::Taken, 0, 150);
+    let _ = a.take(&inbound, &ece, Syns::Taken, 0, 150, 0);
     assert!(a.rows[0].incarnation.ecn.timer_hold);
     let old_rto = a.rows[0].rto_ms();
     let old_deadline = a.rows[0].incarnation.timers.retransmit;
     let now = old_deadline - 1;
     let full = build_seg(&inbound, 80, 19000, seq, max, ACK, window, &[]);
-    let _ = a.take(&inbound, &full, Syns::Taken, 0, now);
+    let _ = a.take(&inbound, &full, Syns::Taken, 0, now, 0);
 
     let row = &a.rows[0];
     assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
@@ -7621,10 +7624,17 @@ fn zero_length_ack_outside_a_zero_window_owes_ack() {
     let ack = |sequence| build_seg(&net, 80, 19000, sequence, wire(una), ACK, 1024, &[]);
     let mut out = [0; 1600];
 
-    let _ = a.take(&net, &ack(wire(next)), Syns::Taken, 0, 11);
+    let _ = a.take(&net, &ack(wire(next)), Syns::Taken, 0, 11, 0);
     assert!(crate::common::pull(&mut a, &mut out, 11).is_none());
 
-    let _ = a.take(&net, &ack(wire(next).wrapping_add(1)), Syns::Taken, 0, 12);
+    let _ = a.take(
+        &net,
+        &ack(wire(next).wrapping_add(1)),
+        Syns::Taken,
+        0,
+        12,
+        0,
+    );
     assert_eq!(a.rows[0].incarnation.send.una, una);
     let (len, send) =
         crate::common::pull(&mut a, &mut out, 12).expect("ACK for the outside-window segment");
@@ -7642,7 +7652,7 @@ fn zero_length_ack_outside_a_zero_window_owes_ack() {
     let mut answered = |segment: &[u8], now| {
         // Each ACK offers the empty buffer's window: close it again.
         a.rows[0].incarnation.recv.edge = next;
-        let _ = a.take(&net, segment, Syns::Taken, 0, now);
+        let _ = a.take(&net, segment, Syns::Taken, 0, now, 0);
         assert_eq!(a.rows[0].incarnation.send.una, una + 4);
         crate::common::pull(&mut a, &mut out, now).is_some()
     };
@@ -7706,7 +7716,7 @@ fn fast_recovery_budget_uses_original_segments_after_path_mtu_shrinks() {
     );
     for now in 120..123 {
         assert_eq!(
-            local.take(&network, &duplicate, Syns::Taken, 0, now),
+            local.take(&network, &duplicate, Syns::Taken, 0, now, 0),
             fictionet_layer_tcp::Arrived::Row(0)
         );
     }
@@ -7747,7 +7757,7 @@ fn empty_flight_ends_the_previous_loss_window() {
         row.incarnation.last_rx_ack_window,
         &[],
     );
-    let _ = sender.take(&peer_net, &ack, Syns::Taken, 0, 120);
+    let _ = sender.take(&peer_net, &ack, Syns::Taken, 0, 120, 0);
 
     let row = &sender.rows[0];
     assert_eq!(row.incarnation.send.una, sent);
@@ -7792,7 +7802,7 @@ fn passive_and_reopened_syn_received_rows_start_fresh_congestion() {
     poison_congestion(&mut a.rows[0]);
     let syn = build_seg(&peer_net, 22223, 8080, 5000, 0, SYN, 4096, &[]);
     assert_eq!(
-        a.take(&peer_net, &syn, Syns::Taken, 0, 100),
+        a.take(&peer_net, &syn, Syns::Taken, 0, 100, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_syn_recv_fresh(&a.rows[0]);
@@ -7842,7 +7852,7 @@ fn crossing_syn_then_bare_ack_keeps_the_ack_owed() {
     assert_eq!(local_syn.fields.flags & (SYN | ACK), SYN);
     let peer_isn = 7000;
     let peer_syn = build_seg(&peer_network, 80, 19027, peer_isn, 0, SYN, 4096, &[]);
-    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 0, 110);
+    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 0, 110, 0);
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     assert!(host.rows[0].incarnation.ack_owed);
     let bare_ack = build_seg(
@@ -7855,7 +7865,7 @@ fn crossing_syn_then_bare_ack_keeps_the_ack_owed() {
         4096,
         &[],
     );
-    let _ = host.take(&peer_network, &bare_ack, Syns::Taken, 0, 115);
+    let _ = host.take(&peer_network, &bare_ack, Syns::Taken, 0, 115, 0);
     assert_eq!(host.rows[0].incarnation.state, State::Established);
     assert!(host.rows[0].incarnation.ack_owed);
     let (len, net) = crate::common::pull(&mut host, &mut buffer, 115).expect("the owed ACK");
@@ -7915,7 +7925,7 @@ fn syn_received_path_mtu_keeps_cwnd_within_the_initial_window() {
         let mut a = make_host(1, RESETS, 11);
         a.listen(0, 8080, Bound::Any).expect("listen");
         let syn = syn_with_mss(&peer_net, 22223, 8080, 5000);
-        let _ = a.take(&peer_net, &syn, Syns::Taken, 0, 100);
+        let _ = a.take(&peer_net, &syn, Syns::Taken, 0, 100, 0);
         let mut buf = [0u8; 256];
         let (len, net) = crate::common::pull(&mut a, &mut buf, 100).expect("SYN,ACK");
         let syn_ack = segment::decode(&net, &buf[..len]).expect("decode SYN,ACK");
@@ -7946,7 +7956,7 @@ fn syn_received_path_mtu_keeps_cwnd_within_the_initial_window() {
             4096,
             &[],
         );
-        let _ = a.take(&peer_net, &ack, Syns::Taken, 0, now + 5);
+        let _ = a.take(&peer_net, &ack, Syns::Taken, 0, now + 5, 0);
         assert_eq!(a.rows[0].incarnation.state, State::Established);
         assert_eq!(a.rows[0].incarnation.congestion.cwnd, bound);
     }
@@ -8003,7 +8013,7 @@ fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
         hlen,
         &mut buffer[..hlen]
     ));
-    let _ = host.take(&peer_net, &buffer[..hlen], Syns::Taken, 0, 110);
+    let _ = host.take(&peer_net, &buffer[..hlen], Syns::Taken, 0, 110, 0);
     let row = &host.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::On);
@@ -8030,7 +8040,7 @@ fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
     let hlen = segment::header_len(&peer_net, &crossed, 0, 0).expect("header fits");
     let mut seg = vec![0u8; hlen];
     assert!(segment::write(&peer_net, &crossed, &[], hlen, &mut seg));
-    let _ = host.take(&peer_net, &seg, Syns::Taken, 0, 120);
+    let _ = host.take(&peer_net, &seg, Syns::Taken, 0, 120, 0);
     let row = &host.rows[0];
     assert_eq!(row.incarnation.state, State::SynReceived);
     assert_eq!(row.incarnation.congestion.mss, 1448);
@@ -8160,7 +8170,7 @@ fn reg_crossing_syn_after_syn_timeout_keeps_timeout_recovery() {
     assert!(deadline < FAR);
 
     let peer_syn = build_seg(&peer_network, 80, 19031, 7000, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_network, &peer_syn, Syns::Taken, 0, deadline);
+    let _ = a.take(&peer_network, &peer_syn, Syns::Taken, 0, deadline, 0);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
         a.rows[0].incarnation.congestion.recovery,
@@ -8241,13 +8251,13 @@ fn released_syn_received_row_reset_closes() {
         &[],
     );
     assert_eq!(
-        srv.take(&net_ba, &rst, Syns::Taken, 0, 21),
+        srv.take(&net_ba, &rst, Syns::Taken, 0, 21, 0),
         fictionet_layer_tcp::Arrived::Row(0)
     );
     assert_eq!(srv.rows[0].incarnation.state, State::Closed);
     let syn = build_seg(&net_ba, 19200, 80, 9000, 0, SYN, 4096, &[]);
     assert_eq!(
-        srv.take(&net_ba, &syn, Syns::Taken, 0, 22),
+        srv.take(&net_ba, &syn, Syns::Taken, 0, 22, 0),
         fictionet_layer_tcp::Arrived::Closed
     );
     assert_eq!(srv.exhausted_listener_slot(&net_ba, 19300, 80), None);

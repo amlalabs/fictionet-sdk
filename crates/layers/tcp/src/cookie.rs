@@ -262,8 +262,7 @@ impl<M: Memory> Tcp<M> {
 
     /// The cookie step of the general path on the row at `at`, before the
     /// row takes the segment: with a key, an ACK without SYN or RST may confirm
-    /// a cookie, seated at the device MTU `mtu` or, with none, the one
-    /// `take_cookie_ack` put in `cookie_ack_mtu`. Inlined, with the test made
+    /// a cookie, seated at the device MTU `mtu`. Inlined, with the test made
     /// here rather than in the cold call: a call to a cold function on every
     /// segment's path would make the rest of that path cold too.
     #[allow(
@@ -283,8 +282,7 @@ impl<M: Memory> Tcp<M> {
         mtu: u32,
     ) {
         if self.cookies.is_some() && seg.flags & (SYN | ACK | RST) == ACK {
-            let cookie_mtu = if mtu == 0 { self.cookie_ack_mtu } else { mtu };
-            self.open_cookie_listener(at, network, decoded, seg, syns, now, cookie_mtu);
+            self.open_cookie_listener(at, network, decoded, seg, syns, now, mtu);
         }
     }
 

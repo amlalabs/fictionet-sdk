@@ -243,7 +243,7 @@ pub fn settle_on(
             if !sack && flags_of(&s) & F_SYN != 0 {
                 s = strip_sack_permitted(a_to_b, &s);
             }
-            let _ = b.take(a_to_b, &s, Syns::Taken, 0, now);
+            let _ = b.take(a_to_b, &s, Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some(w) = pull(b, &mut out, now) {
@@ -251,7 +251,7 @@ pub fn settle_on(
             if !sack && flags_of(&s) & F_SYN != 0 {
                 s = strip_sack_permitted(b_to_a, &s);
             }
-            let _ = a.take(b_to_a, &s, Syns::Taken, 0, now);
+            let _ = a.take(b_to_a, &s, Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {

@@ -62,11 +62,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {
@@ -135,7 +135,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     a.connect(0, ends_ab(10000), 1).expect("connect");
     let mut out = vec![0u8; 1600];
     let (n, net) = crate::common::pull(&mut a, &mut out, 1).expect("A's SYN");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 1, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 
     assert_eq!(
@@ -153,9 +153,9 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
 
     let (n, net) = crate::common::pull(&mut b, &mut out, 3).expect("B's SYN,ACK");
     let mut stranger = make_host(1, 9);
-    let _ = stranger.take(&net, &out[..n], Syns::Taken, 0, 3);
+    let _ = stranger.take(&net, &out[..n], Syns::Taken, 0, 3, 0);
     let (n, net) = crate::common::pull(&mut stranger, &mut out, 3).expect("the stranger's RST");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 3);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 3, 0);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 
     let mut c = make_host(1, 3);
@@ -309,12 +309,12 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
     a.connect(0, ends_ab(10000), 1).expect("connect");
     let mut out = vec![0u8; 1600];
     let (n, net) = crate::common::pull(&mut a, &mut out, 1).expect("A's SYN");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 1, 0);
     let (n, net) = crate::common::pull(&mut b, &mut out, 3).expect("B's SYN,ACK");
     let mut stranger = make_host(1, 9);
-    let _ = stranger.take(&net, &out[..n], Syns::Taken, 0, 3);
+    let _ = stranger.take(&net, &out[..n], Syns::Taken, 0, 3, 0);
     let (n, net) = crate::common::pull(&mut stranger, &mut out, 3).expect("the stranger's RST");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 3);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 3, 0);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
@@ -389,7 +389,7 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
     a.connect(0, ends_ab(10000), 1).expect("connect");
     let mut out = vec![0u8; 1600];
     let (n, net) = crate::common::pull(&mut a, &mut out, 1).expect("A's SYN");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 1, 0);
     assert_eq!(
         call(
             &mut b,
@@ -404,14 +404,14 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
     );
     let (n, net) = crate::common::pull(&mut b, &mut out, 3).expect("B's SYN,ACK");
     let mut stranger = make_host(1, 9);
-    let _ = stranger.take(&net, &out[..n], Syns::Taken, 0, 3);
+    let _ = stranger.take(&net, &out[..n], Syns::Taken, 0, 3, 0);
     let (n, net) = crate::common::pull(&mut stranger, &mut out, 3).expect("the stranger's RST");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 3);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 3, 0);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     let (n, net) = crate::common::pull(&mut c, &mut out, 4).expect("C's SYN");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 4);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 4, 0);
     let hdr = b.prepare(4).expect("B's SYN,ACK");
     assert_eq!(
         hdr.requested.hop_limit,
@@ -496,7 +496,7 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
         header.bytes[..header.len as usize].to_vec()
     };
     let at = first + 10;
-    let _ = a.take(&b_to_a, &ack(0), Syns::Taken, 0, at);
+    let _ = a.take(&b_to_a, &ack(0), Syns::Taken, 0, at, 0);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
     assert_eq!(
         a.rows[0].incarnation.retrans.probe_since,
@@ -504,7 +504,7 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
         "the peer closed its window before the first probe"
     );
     assert_eq!(a.rows[0].incarnation.retrans.retransmissions, 0);
-    let _ = a.take(&b_to_a, &ack(65535), Syns::Taken, 0, at);
+    let _ = a.take(&b_to_a, &ack(65535), Syns::Taken, 0, at, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(
         stall(&mut a, at).is_some(),

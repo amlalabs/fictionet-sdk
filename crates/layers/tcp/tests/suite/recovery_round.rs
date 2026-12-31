@@ -438,7 +438,7 @@ impl<'c> Sim<'c> {
         let iss1 = self.a.rows[0].incarnation.send.iss + 1;
         let una = self.a.rows[0].incarnation.send.una;
         let was_fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
-        self.a.take(&BA, p, Syns::Taken, 0, now);
+        self.a.take(&BA, p, Syns::Taken, 0, now, 0);
         if !self.opened {
             return Ok(());
         }
@@ -571,7 +571,7 @@ impl<'c> Sim<'c> {
         while i < self.ab.len() {
             if self.ab[i].at <= now {
                 let p = self.ab.remove(i);
-                self.b.take(&AB, &p.bytes, Syns::Taken, 0, now);
+                self.b.take(&AB, &p.bytes, Syns::Taken, 0, now, 0);
                 self.pull_b(now);
             } else {
                 i += 1;
@@ -892,7 +892,7 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     };
     let n = segment::header_len(&BA, &ack, 0, 0).expect("SACK header");
     assert!(segment::write(&BA, &ack, &[], n, &mut sim.out[..n]));
-    sim.a.take(&BA, &sim.out[..n], Syns::Taken, 0, now);
+    sim.a.take(&BA, &sim.out[..n], Syns::Taken, 0, now, 0);
     let row = &sim.a.rows[0];
     assert_eq!(row.incarnation.congestion.recovery, Recovery::Fast);
     assert!(row.incarnation.congestion.duplicate_acks < 3);
@@ -926,10 +926,10 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     };
     let n = segment::header_len(&BA, &elapsed_ack, 0, 0).expect("ACK header");
     assert!(segment::write(&BA, &elapsed_ack, &[], n, &mut sim.out[..n]));
-    sim.a.take(&BA, &sim.out[..n], Syns::Taken, 0, now);
+    sim.a.take(&BA, &sim.out[..n], Syns::Taken, 0, now, 0);
     assert_eq!(sim.a.rows[0].incarnation.send_cold.ep_seg_sent, previous);
 
-    sim.a.take(&BA, &sim.out[..n], Syns::Taken, 0, now + 1);
+    sim.a.take(&BA, &sim.out[..n], Syns::Taken, 0, now + 1, 0);
     assert_eq!(sim.a.rows[0].incarnation.send_cold.ep_seg_sent, 0);
 }
 

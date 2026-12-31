@@ -50,7 +50,7 @@ fn ts_off_after_ts_syn_sends_past_the_byte_budget_in_one_ms() {
         }
     }
     assert!(has_ts, "the SYN offers Timestamps");
-    let _ = b.take(&A_TO_B, s, Syns::Taken, 0, 0);
+    let _ = b.take(&A_TO_B, s, Syns::Taken, 0, 0, 0);
     settle(&mut a, &mut b, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(matches!(a.rows[0].incarnation.agreed.stamps, Stamps::Off));
@@ -70,14 +70,14 @@ fn ts_off_after_ts_syn_sends_past_the_byte_budget_in_one_ms() {
         }
         while let Some((w, _)) = pull(&mut a, &mut out, 0) {
             payload += text_len(&out[..w]) as u64;
-            let _ = b.take(&A_TO_B, &out[..w], Syns::Taken, 0, 0);
+            let _ = b.take(&A_TO_B, &out[..w], Syns::Taken, 0, 0, 0);
         }
         let have = b.rows[0].recv_buffer.len;
         if have > 0 {
             row_receive(&mut b, 0, have).unwrap();
         }
         while let Some((w, _)) = pull(&mut b, &mut out, 0) {
-            let _ = a.take(&B_TO_A, &out[..w], Syns::Taken, 0, 0);
+            let _ = a.take(&B_TO_A, &out[..w], Syns::Taken, 0, 0, 0);
         }
     }
     assert!(

@@ -83,7 +83,7 @@ fn from_b(a: &mut Host, seq: u64, ack: u64, flags: u8, text: &[u8], ce: bool, no
     let mut buf = vec![0u8; n + text.len()];
     buf[n..].copy_from_slice(text);
     assert!(segment::write(&BA, &seg, &[], n, &mut buf));
-    a.take_with_ce(&BA, &buf, Syns::Taken, if ce { 3 } else { 0 }, now);
+    a.take(&BA, &buf, Syns::Taken, if ce { 3 } else { 0 }, now, 0);
 }
 
 /// ECN agreed, ESTABLISHED, nothing outstanding; returns the host, our ISS and RCV.NXT

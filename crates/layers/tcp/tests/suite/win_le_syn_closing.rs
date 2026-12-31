@@ -60,7 +60,7 @@ fn syn_ack_window_within_edge_after_a_refused_fin() {
     let mut b = made(2048, 9);
     b.listen(0, 80, Bound::Any).unwrap();
     let mut bad = Vec::new();
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0, 0);
     let got = pull_checked(&mut b, 0, &mut bad);
     let iss = seq_of(&got[0]);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
@@ -74,6 +74,7 @@ fn syn_ack_window_within_edge_after_a_refused_fin() {
         Syns::Taken,
         0,
         20,
+        0,
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(b.rows[0].incarnation.recv.next, next);

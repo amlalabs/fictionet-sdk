@@ -115,7 +115,7 @@ fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16,
         urgent: 0,
         options: options(peer_mss, stamps.then_some((7, 0))),
     };
-    let _ = host.take_with_mtu(&peer, &segment_bytes(peer, syn), Syns::Taken, 0, 0, mtu);
+    let _ = host.take(&peer, &segment_bytes(peer, syn), Syns::Taken, 0, 0, mtu);
     check(&host, mtu, &what, seen);
     let Some(d) = drain(&mut host, 0) else {
         return;
@@ -138,7 +138,7 @@ fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16,
         )
         .without_mss(),
     };
-    let _ = host.take_with_mtu(&peer, &segment_bytes(peer, ack), Syns::Taken, 0, 1, mtu);
+    let _ = host.take(&peer, &segment_bytes(peer, ack), Syns::Taken, 0, 1, mtu);
     check(&host, mtu, &what, seen);
 }
 
@@ -212,7 +212,7 @@ fn active(
             )),
         ),
     };
-    let _ = host.take(&peer, &segment_bytes(peer, answer), Syns::Taken, 0, 1);
+    let _ = host.take(&peer, &segment_bytes(peer, answer), Syns::Taken, 0, 1, 0);
     check(&host, mtu, &what, seen);
     let _ = drain(&mut host, 1);
     check(&host, mtu, &what, seen);

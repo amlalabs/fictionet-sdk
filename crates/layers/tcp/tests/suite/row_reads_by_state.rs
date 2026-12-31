@@ -55,7 +55,7 @@ fn before_the_handshake_is_done() {
     let syns = drain(&mut a, 1);
     reads(&a, an, TcpState::SynSent, false, 0);
     for syn in syns {
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1, 0);
     }
     reads(&b, bn, TcpState::SynReceived, false, 0);
     settle(&mut a, &mut b, 1);
@@ -101,7 +101,7 @@ fn after_the_users_close() {
     let fins = drain(&mut b, 7);
     reads(&b, bn, TcpState::LastAck, false, 0);
     for fin in fins {
-        let _ = a.take(&B_TO_A, &fin, Syns::Taken, 0, 7);
+        let _ = a.take(&B_TO_A, &fin, Syns::Taken, 0, 7, 0);
     }
     reads(&a, an, TcpState::TimeWait, false, 0);
 
@@ -111,7 +111,7 @@ fn after_the_users_close() {
     call(&mut b, TcpHostCall::Close { name: bn });
     let (from_a, from_b) = (drain(&mut a, 6), drain(&mut b, 6));
     for fin in from_b {
-        let _ = a.take(&B_TO_A, &fin, Syns::Taken, 0, 6);
+        let _ = a.take(&B_TO_A, &fin, Syns::Taken, 0, 6, 0);
     }
     drop(from_a);
     reads(&a, an, TcpState::Closing, false, 0);

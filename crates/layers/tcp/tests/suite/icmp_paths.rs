@@ -98,11 +98,11 @@ fn settle(a: &mut Host, b: &mut Host, v6: bool, now: u64) -> Vec<usize> {
         let mut moved = false;
         while let Some((n, _)) = crate::common::pull(a, &mut out, now) {
             sent.push(n);
-            let _ = b.take(&net(v6, true), &out[..n], Syns::Taken, 0, now);
+            let _ = b.take(&net(v6, true), &out[..n], Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some((n, _)) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&net(v6, false), &out[..n], Syns::Taken, 0, now);
+            let _ = a.take(&net(v6, false), &out[..n], Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {
@@ -237,7 +237,7 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
     a.connect(0, ends(false), 1).unwrap();
     let mut out = [0; 1600];
     let (n, _) = crate::common::pull(&mut a, &mut out, 1).expect("send SYN");
-    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1, 0);
     let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
@@ -270,7 +270,7 @@ fn hard_error_in_passive_syn_received_reports_queued_send() {
     a.connect(0, ends(false), 1).unwrap();
     let mut out = [0; 1600];
     let (n, _) = crate::common::pull(&mut a, &mut out, 1).expect("send SYN");
-    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1, 0);
     let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 300]), Ok(300));
@@ -302,7 +302,7 @@ fn hard_error_after_close_in_passive_syn_received_closes() {
     a.connect(0, ends(false), 1).unwrap();
     let mut out = [0; 1600];
     let (n, _) = crate::common::pull(&mut a, &mut out, 1).expect("send SYN");
-    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1, 0);
     let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
@@ -333,7 +333,7 @@ fn hard_error_in_active_syn_received_closes_and_reports() {
     let mut out = [0; 1600];
     crate::common::pull(&mut a, &mut out, 1).expect("send initial SYN");
     let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send crossing SYN");
-    let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 0, 2);
+    let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 0, 2, 0);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let (n, _) = crate::common::pull(&mut a, &mut out, 2).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
@@ -689,7 +689,7 @@ fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
     }
     assert_eq!(words, 0xffff, "IPv6 pseudo-header checksum does not verify");
     // And the receiver takes it.
-    let _ = b.take(&net(true, true), &out[..n], Syns::Taken, 0, 2);
+    let _ = b.take(&net(true, true), &out[..n], Syns::Taken, 0, 2, 0);
     let (x, y) = b.rows[0].readable();
     assert_eq!(x.len() + y.len(), 333);
     // A one-octet change to the pseudo-header (another source) is refused.
@@ -700,7 +700,7 @@ fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
     let (mut c, mut d) = pair(true, 4096);
     crate::common::row_send(&mut c, 0, &[0xab; 10]).unwrap();
     let (n, _) = crate::common::pull(&mut c, &mut out, 2).unwrap();
-    let _ = d.take(&wrong, &out[..n], Syns::Taken, 0, 2);
+    let _ = d.take(&wrong, &out[..n], Syns::Taken, 0, 2, 0);
     let (x, y) = d.rows[0].readable();
     assert_eq!(x.len() + y.len(), 0);
 }
@@ -724,14 +724,14 @@ fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() 
         now += 1;
         let mut acks = Vec::new();
         for s in queue.drain(..) {
-            let _ = b.take(&net(false, true), &s, Syns::Taken, 0, now);
+            let _ = b.take(&net(false, true), &s, Syns::Taken, 0, now, 0);
             while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 acks.push(out[..n].to_vec());
             }
         }
         now += 1;
         for k in acks {
-            let _ = a.take(&net(false, false), &k, Syns::Taken, 0, now);
+            let _ = a.take(&net(false, false), &k, Syns::Taken, 0, now, 0);
             while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 if seq_of(&out[..n]) == first && resent_at.is_none() {
                     resent_at = Some(now);
@@ -967,7 +967,7 @@ fn send_fin_with_three_sack_blocks(a: &mut Host, b: &mut Host) -> u32 {
     for gap in [10, 20, 30] {
         let segment =
             crate::common::text_at(&peer_net, &out[..len], peer_seq.wrapping_add(gap), &[5]);
-        let _ = a.take(&peer_net, &segment, Syns::Taken, 0, 2);
+        let _ = a.take(&peer_net, &segment, Syns::Taken, 0, 2, 0);
     }
     assert_eq!(a.rows[0].early.len, 3);
 
@@ -1168,7 +1168,7 @@ fn path_mtu_retry_waits_for_fast_recovery_to_finish() {
     // Drop segs[0]; deliver segs[1..4] to trigger 3 duplicate ACKs and fast recovery.
     let mut acks = Vec::new();
     for seg in &segs[1..] {
-        let _ = b.take(&net(false, true), seg, Syns::Taken, 0, 252);
+        let _ = b.take(&net(false, true), seg, Syns::Taken, 0, 252, 0);
         while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 252) {
             acks.push(out[..n].to_vec());
         }
@@ -1177,7 +1177,7 @@ fn path_mtu_retry_waits_for_fast_recovery_to_finish() {
 
     let mut recovery_sends = Vec::new();
     for ack in &acks {
-        let _ = a.take(&net(false, false), ack, Syns::Taken, 0, 253);
+        let _ = a.take(&net(false, false), ack, Syns::Taken, 0, 253, 0);
         while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 253) {
             recovery_sends.push(out[..n].to_vec());
         }
@@ -1214,14 +1214,14 @@ fn path_mtu_retry_waits_for_fast_recovery_to_finish() {
 
     // Deliver the retransmitted first segment so peer ACKs through segs[3],
     // exiting fast recovery while extra_seg (1000 bytes) remains unacknowledged.
-    let _ = b.take(&net(false, true), &segs[0], Syns::Taken, 0, 255);
+    let _ = b.take(&net(false, true), &segs[0], Syns::Taken, 0, 255, 0);
     let mut exit_acks = Vec::new();
     while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 255) {
         exit_acks.push(out[..n].to_vec());
     }
     assert!(!exit_acks.is_empty());
     for ack in &exit_acks {
-        let _ = a.take(&net(false, false), ack, Syns::Taken, 0, 256);
+        let _ = a.take(&net(false, false), ack, Syns::Taken, 0, 256, 0);
     }
 
     let mut resent = Vec::new();
@@ -1352,15 +1352,15 @@ fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
 
     // Deliver seg0 and seg1 so the peer ACKs through seg1, exiting timeout
     // recovery while seg2 remains unacknowledged; seg2 then retries at once.
-    let _ = b.take(&net(false, true), &seg0, Syns::Taken, 0, rto_t + 3);
-    let _ = b.take(&net(false, true), &seg1, Syns::Taken, 0, rto_t + 3);
+    let _ = b.take(&net(false, true), &seg0, Syns::Taken, 0, rto_t + 3, 0);
+    let _ = b.take(&net(false, true), &seg1, Syns::Taken, 0, rto_t + 3, 0);
     let mut acks = Vec::new();
     while let Some((n, _)) = crate::common::pull(&mut b, &mut out, rto_t + 3) {
         acks.push(out[..n].to_vec());
     }
     assert!(!acks.is_empty());
     for ack in &acks {
-        let _ = a.take(&net(false, false), ack, Syns::Taken, 0, rto_t + 4);
+        let _ = a.take(&net(false, false), ack, Syns::Taken, 0, rto_t + 4, 0);
     }
 
     let mut resent = Vec::new();
@@ -1508,9 +1508,9 @@ fn path_mtu_retry_waits_for_post_timeout_recovery_point() {
 
     // Partial ACK for seg0 exits Recovery::Timeout while SND.UNA <= recover
     // and the 400-byte segment was never resent after the timeout.
-    let _ = b.take(&net(false, true), &seg0, Syns::Taken, 0, rto_t + 1);
+    let _ = b.take(&net(false, true), &seg0, Syns::Taken, 0, rto_t + 1, 0);
     while let Some((n, _)) = crate::common::pull(&mut b, &mut out, rto_t + 1) {
-        let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 0, rto_t + 2);
+        let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 0, rto_t + 2, 0);
     }
     assert!(a.rows[0].incarnation.send.una <= a.rows[0].incarnation.congestion.recover);
 
@@ -1652,7 +1652,7 @@ fn size_refusal_above_send_mss_lowers_the_path_mss_only() {
     let mut out = vec![0u8; 70_000];
     // The peer's device carries 576 octets: its <SYN,ACK> offers MSS 536.
     let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
-    let _ = b.take_with_mtu(&net(false, true), &out[..n], Syns::Taken, 0, 1, 576);
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 0, 1, 576);
     let _ = settle(&mut a, &mut b, false, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
@@ -1755,7 +1755,7 @@ fn a_size_refusal_in_time_wait_keeps_the_send_mss_within_the_path() {
     let mut out = vec![0u8; 1600];
     let (n, _) = crate::common::pull(&mut b, &mut out, 4).unwrap();
     let fin = out[..n].to_vec();
-    let _ = a.take(&net(false, false), &fin, Syns::Taken, 0, 4);
+    let _ = a.take(&net(false, false), &fin, Syns::Taken, 0, 4, 0);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     assert!(crate::common::prepare(&mut a, 4).is_some());
     a.too_large_chosen(4, crate::icmp::Limit::Segment(600));
@@ -1763,7 +1763,7 @@ fn a_size_refusal_in_time_wait_keeps_the_send_mss_within_the_path() {
     assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 580);
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 568);
     assert!(crate::common::pull(&mut a, &mut out, 5).is_some());
-    let _ = a.take(&net(false, false), &fin, Syns::Taken, 0, 6);
+    let _ = a.take(&net(false, false), &fin, Syns::Taken, 0, 6, 0);
     assert!(crate::common::pull(&mut a, &mut out, 6).is_some());
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
 }

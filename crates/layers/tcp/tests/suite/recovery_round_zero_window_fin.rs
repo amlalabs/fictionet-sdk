@@ -28,7 +28,7 @@ fn fin_waits_for_the_fast_retransmit_a_closed_window_holds() {
     let first = a.rows[0].incarnation.send.max;
     let window = a.rows[0].incarnation.last_rx_ack_window;
     let ack = pure_ack(&B_TO_A, &b, first, window, F_ACK);
-    let _ = a.take(&B_TO_A, &ack, fictionet_layer_tcp::Syns::Taken, 0, 6);
+    let _ = a.take(&B_TO_A, &ack, fictionet_layer_tcp::Syns::Taken, 0, 6, 0);
     let una0 = a.rows[0].incarnation.send.una;
     assert_eq!(una0, first);
     let mut t = 10;
@@ -42,7 +42,7 @@ fn fin_waits_for_the_fast_retransmit_a_closed_window_holds() {
     t = 20;
     for _ in 0..4 {
         let d = pure_ack(&B_TO_A, &b, una0, 0, F_ACK);
-        let _ = a.take(&B_TO_A, &d, fictionet_layer_tcp::Syns::Taken, 0, t);
+        let _ = a.take(&B_TO_A, &d, fictionet_layer_tcp::Syns::Taken, 0, t, 0);
     }
     assert!(matches!(
         a.rows[0].incarnation.congestion.recovery,
@@ -58,7 +58,7 @@ fn fin_waits_for_the_fast_retransmit_a_closed_window_holds() {
     // A partial ACK that opens the window: it covers no send of this round.
     t = 30;
     let x = pure_ack(&B_TO_A, &b, una0 + 500, window, F_ACK);
-    let _ = a.take(&B_TO_A, &x, fictionet_layer_tcp::Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, &x, fictionet_layer_tcp::Syns::Taken, 0, t, 0);
     round.extend(drain(&mut a, t));
     let occupying: Vec<(u32, usize, bool)> = round
         .iter()

@@ -54,7 +54,7 @@ fn half_open(bytes: usize, more: u8, stamps: Option<Timestamps>) -> (Host, Decod
     row_set(&mut b, 0, TcpSetting::Ecn(true));
     row_set(&mut b, 0, TcpSetting::Timestamps(true));
     let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), stamps, &[]);
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1, 0);
     let sent = drain(&mut b, 1);
     assert_eq!(sent.len(), 1);
     let reply = read(&sent[0]);
@@ -69,7 +69,7 @@ fn sends_after(sequence: u32, flags: u8, window: u16) -> (usize, bool) {
     let (mut b, reply) = half_open(65_536, F_ECE | F_CWR, None);
     let ack = reply.fields.sequence.wrapping_add(1);
     let seg = segment((sequence, flags), ack, (window, 0), None, &[7]);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2, 0);
     assert_eq!(row_send(&mut b, 0, &vec![9; 60_000]), Ok(60_000));
     let sent = drain(&mut b, 2);
     (
@@ -108,9 +108,16 @@ fn one_without_window_scale_leaves_the_agreed_scale() {
         urgent: 0,
         options: Summary::absent(),
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &old, &[7]), Syns::Taken, 0, 2);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &old, &[7]),
+        Syns::Taken,
+        0,
+        2,
+        0,
+    );
     let next = segment((IRS + 2, F_ACK), ack, (100, 0), None, &[]);
-    let _ = b.take(&A_TO_B, &next, Syns::Taken, 0, 2);
+    let _ = b.take(&A_TO_B, &next, Syns::Taken, 0, 2, 0);
     assert_eq!(row_send(&mut b, 0, &vec![9; 60_000]), Ok(60_000));
     let octets: usize = drain(&mut b, 2).iter().map(|s| text_len(s)).sum();
     assert!(octets > 100, "{octets} octets went");
@@ -139,7 +146,7 @@ fn its_ecn_bits_decide_whether_text_is_marked() {
         let ack = reply.fields.sequence.wrapping_add(1);
         let flags = F_SYN | F_ACK | ecn;
         let seg = segment((IRS, flags), ack, (60_000, 0), None, &[7]);
-        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2, 0);
         assert_eq!(row_send(&mut b, 0, &[9; 1_000]), Ok(1_000));
         let text = Layer::prepare(&mut b, 2).expect("the text");
         assert_eq!(text.requested.tos, mark, "control bits {flags:#x}");
@@ -156,7 +163,7 @@ fn a_congestion_mark_on_its_text_is_echoed_while_ecn_is_agreed() {
         let (mut b, reply) = half_open(4_096, F_ECE | F_CWR, None);
         let ack = reply.fields.sequence.wrapping_add(1);
         let seg = segment((IRS, F_SYN | F_ACK | ecn), ack, (60_000, 0), None, b"abc");
-        b.take_with_ce(&A_TO_B, &seg, Syns::Taken, 3, 2);
+        b.take(&A_TO_B, &seg, Syns::Taken, 3, 2, 0);
         assert_eq!(received(&b), b"abc");
         let sent = drain(&mut b, 1_000);
         assert_eq!(sent.len(), 1);
@@ -174,7 +181,7 @@ fn a_congestion_mark_on_its_text_is_echoed_while_ecn_is_agreed() {
             assert_eq!(sent.flags & F_ECE, echo, "control bits {ecn:#x}");
             let ours = sent.sequence.wrapping_add(100);
             let next = segment((IRS + 4 + round, F_ACK), ours, (60_000, 0), None, b"d");
-            b.take_with_ce(&A_TO_B, &next, Syns::Taken, 3, 1_000);
+            b.take(&A_TO_B, &next, Syns::Taken, 3, 1_000, 0);
         }
     }
 }
@@ -187,7 +194,7 @@ fn its_octets_and_fin_come_after_the_syn() {
     let ack = reply.fields.sequence.wrapping_add(1);
     let flags = F_SYN | F_ACK | F_FIN;
     let seg = segment((IRS, flags), ack, (60_000, 0), None, b"abc");
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2, 0);
     assert_eq!(received(&b), b"abc");
     let sent = drain(&mut b, 1_000);
     assert_eq!(sent.len(), 1);
@@ -206,7 +213,7 @@ fn its_timestamp_is_echoed() {
     let ack = reply.fields.sequence.wrapping_add(1);
     let stamps = stamp(150, own.value);
     let seg = segment((IRS, F_SYN | F_ACK), ack, (60_000, 0), stamps, b"abc");
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2, 0);
     let sent = drain(&mut b, 1_000);
     assert_eq!(sent.len(), 1);
     let answer = read(&sent[0]);
@@ -224,7 +231,7 @@ fn its_urgent_pointer_counts_from_the_syn() {
         let ack = reply.fields.sequence.wrapping_add(1);
         let flags = flags | F_ACK | F_URG;
         let seg = segment((sequence, flags), ack, (400, urgent), None, b"abcdef");
-        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2, 0);
         let mut told = Vec::new();
         while let Pulled::Up(notice) = b.pull_report() {
             if let Notice::Report(TcpRowReport {
@@ -251,7 +258,7 @@ fn the_syn_again_with_text_past_the_window_is_answered_again() {
         let (mut b, reply) = half_open(4_096, 0, None);
         let iss = reply.fields.sequence;
         let again = segment((IRS, F_SYN | more), 0, (400, 2), None, &[7; 5_000]);
-        let _ = b.take(&A_TO_B, &again, Syns::Taken, 0, 1_000);
+        let _ = b.take(&A_TO_B, &again, Syns::Taken, 0, 1_000, 0);
         let sent = drain(&mut b, 1_000);
         assert_eq!(sent.len(), 1, "control bits {more:#x}");
         let second = read(&sent[0]).fields;
@@ -263,7 +270,7 @@ fn the_syn_again_with_text_past_the_window_is_answered_again() {
             None,
             b"abc",
         );
-        let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_001);
+        let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_001, 0);
         assert_eq!(received(&b), b"abc", "control bits {more:#x}");
     }
 }
@@ -274,7 +281,7 @@ fn its_text_past_the_window_is_cut() {
     let (mut b, reply) = half_open(4_096, 0, None);
     let ack = reply.fields.sequence.wrapping_add(1);
     let seg = segment((IRS, F_SYN | F_ACK), ack, (400, 0), None, &[7; 5_000]);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2, 0);
     assert_eq!(received(&b), [7; 4_096]);
 }
 
@@ -286,9 +293,16 @@ fn a_syn_before_the_peers_own_counts_as_its_new_text() {
     let (mut b, reply) = half_open(4_096, 0, None);
     let ack = reply.fields.sequence.wrapping_add(1);
     let older = |flags, ack| segment((IRS - 3, flags), ack, (400, 0), None, b"0123456789");
-    let _ = b.take(&A_TO_B, &older(F_SYN, 0), Syns::Taken, 0, 1_000);
+    let _ = b.take(&A_TO_B, &older(F_SYN, 0), Syns::Taken, 0, 1_000, 0);
     assert_eq!(drain(&mut b, 1_000).len(), 0);
-    let _ = b.take(&A_TO_B, &older(F_SYN | F_ACK, ack), Syns::Taken, 0, 1_001);
+    let _ = b.take(
+        &A_TO_B,
+        &older(F_SYN | F_ACK, ack),
+        Syns::Taken,
+        0,
+        1_001,
+        0,
+    );
     assert_eq!(received(&b), b"3456789");
 }
 
@@ -301,7 +315,7 @@ fn a_bare_one_gets_an_ack_and_opens_nothing() {
         let (mut b, reply) = half_open(4_096, 0, None);
         let ours = reply.fields.sequence.wrapping_add(1);
         let old = segment((sequence, F_SYN | F_ACK), ours, (60_000, 0), None, &[]);
-        let _ = b.take(&A_TO_B, &old, Syns::Taken, 0, 600);
+        let _ = b.take(&A_TO_B, &old, Syns::Taken, 0, 600, 0);
         assert_eq!(b.row_state(0), Some(TcpState::SynReceived));
         let sent = drain(&mut b, 600);
         assert_eq!(sent.len(), 1);
@@ -309,7 +323,7 @@ fn a_bare_one_gets_an_ack_and_opens_nothing() {
         assert_eq!(answer.flags, F_ACK);
         assert_eq!((answer.sequence, answer.acknowledgment), (ours, IRS + 1));
         let good = segment((IRS + 1, F_ACK), ours, (60_000, 0), None, &[]);
-        let _ = b.take(&A_TO_B, &good, Syns::Taken, 0, 601);
+        let _ = b.take(&A_TO_B, &good, Syns::Taken, 0, 601, 0);
         assert_eq!(b.row_state(0), Some(TcpState::Established));
     }
 }
@@ -322,7 +336,7 @@ fn one_before_the_peers_own_brings_its_fin() {
     let ours = reply.fields.sequence.wrapping_add(1);
     let flags = F_SYN | F_ACK | F_FIN;
     let old = segment((IRS - 3, flags), ours, (60_000, 0), None, b"abc");
-    let _ = b.take(&A_TO_B, &old, Syns::Taken, 0, 600);
+    let _ = b.take(&A_TO_B, &old, Syns::Taken, 0, 600, 0);
     assert_eq!(b.row_state(0), Some(TcpState::CloseWait));
     assert_eq!(received(&b), b"");
     let sent = drain(&mut b, 600);
@@ -344,7 +358,10 @@ fn a_syn_again_with_text_gets_its_cookie_again() {
     };
     let mut cookie = |now, text: &[u8]| {
         let syn = other(IRS, F_SYN, 0, text);
-        assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, now), Arrived::Cookie);
+        assert_eq!(
+            b.take(&A_TO_B, &syn, Syns::Taken, 0, now, 0),
+            Arrived::Cookie
+        );
         let sent = drain(&mut b, now);
         assert_eq!(sent.len(), 1);
         read(&sent[0]).fields.sequence
@@ -355,7 +372,10 @@ fn a_syn_again_with_text_gets_its_cookie_again() {
     let ack = first.wrapping_add(1);
     for (now, text) in [(4, &b""[..]), (5, b"abc")] {
         let seg = other(IRS + 1, F_ACK, ack, text);
-        assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 0, now), Arrived::Row(1));
+        assert_eq!(
+            b.take(&A_TO_B, &seg, Syns::Taken, 0, now, 0),
+            Arrived::Row(1)
+        );
         let _ = drain(&mut b, now);
     }
     assert_eq!(b.row_unread(1), 3);
@@ -374,9 +394,9 @@ fn the_syn_again_after_a_simultaneous_open_gets_an_ack() {
     let _ = b.connect(0, ends, 1).expect("a free place");
     let iss = read(&drain(&mut b, 1)[0]).fields.sequence;
     let syn = |text: &[u8]| segment((IRS, F_SYN), 0, (400, 0), None, text);
-    let _ = b.take(&A_TO_B, &syn(&[]), Syns::Taken, 0, 2);
+    let _ = b.take(&A_TO_B, &syn(&[]), Syns::Taken, 0, 2, 0);
     assert_eq!(read(&drain(&mut b, 2)[0]).fields.flags, F_SYN | F_ACK);
-    let _ = b.take(&A_TO_B, &syn(b"abc"), Syns::Taken, 0, 1_000);
+    let _ = b.take(&A_TO_B, &syn(b"abc"), Syns::Taken, 0, 1_000, 0);
     let sent = drain(&mut b, 1_000);
     assert_eq!(sent.len(), 1);
     assert_eq!(read(&sent[0]).fields.flags & (F_ACK | F_RST), F_ACK);
@@ -387,7 +407,7 @@ fn the_syn_again_after_a_simultaneous_open_gets_an_ack() {
         None,
         b"abc",
     );
-    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_001);
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_001, 0);
     assert_eq!(received(&b), b"abc");
 }
 
@@ -425,7 +445,7 @@ fn the_syn_again_without_ecn_turns_ecn_off() {
         for more in again {
             now += 1_000;
             let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), None, &[]);
-            let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, now);
+            let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, now, 0);
         }
         let echo = if on { F_ECE } else { 0 };
         assert_eq!(
@@ -435,7 +455,7 @@ fn the_syn_again_without_ecn_turns_ecn_off() {
         );
         let ack = reply.fields.sequence.wrapping_add(1);
         let seg = segment((IRS + 1, F_ACK), ack, (60_000 >> 7, 0), None, &[]);
-        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, now + 1);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, now + 1, 0);
         assert_eq!(row_send(&mut b, 0, b"abc"), Ok(3));
         let sent = with_ecn_field(&mut b, now + 1);
         assert_eq!(sent.len(), 1);
@@ -453,19 +473,19 @@ fn the_syn_again_without_ecn_counts_when_it_gets_no_answer_of_its_own() {
     row_set(&mut b, 0, TcpSetting::Ecn(true));
     for more in [setup, 0] {
         let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), None, &[]);
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1, 0);
     }
     assert_eq!(with_ecn_field(&mut b, 1), [(F_SYN | F_ACK, false, 0)]);
 
     let (mut b, reply) = half_open(4_096, setup, None);
     for (now, more) in [(1_001, setup), (1_002, 0)] {
         let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), None, &[]);
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, now);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, now, 0);
         let _ = drain(&mut b, now);
     }
     let ack = reply.fields.sequence.wrapping_add(1);
     let seg = segment((IRS + 1, F_ACK), ack, (60_000 >> 7, 0), None, &[]);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1_003);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1_003, 0);
     assert_eq!(row_send(&mut b, 0, b"abc"), Ok(3));
     let sent = with_ecn_field(&mut b, 1_003);
     assert_eq!(sent.len(), 1);

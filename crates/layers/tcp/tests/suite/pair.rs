@@ -97,6 +97,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                 Syns::Taken,
                 0,
                 now,
+                0,
             );
             moved = true;
             count += 1;
@@ -118,6 +119,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                 Syns::Taken,
                 0,
                 now,
+                0,
             );
             moved = true;
             count += 1;
@@ -327,7 +329,7 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
         let mut packet = [0; 21];
         packet[20] = 9;
         assert!(segment::write(&net, &header, &[], 20, &mut packet));
-        a.take(&net, &packet, Syns::Taken, 0, 11);
+        a.take(&net, &packet, Syns::Taken, 0, 11, 0);
     }
     assert_eq!(a.rows[0].early.len, 4);
     let (len, _) = crate::common::pull(&mut a, &mut out, 12).unwrap();
@@ -380,7 +382,8 @@ fn segment_for_no_connection_is_reset() {
             &out[..w.0],
             Syns::Taken,
             0,
-            1
+            1,
+            0
         ),
         Arrived::Closed
     );
@@ -394,6 +397,7 @@ fn segment_for_no_connection_is_reset() {
         Syns::Taken,
         0,
         1,
+        0,
     );
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
@@ -430,9 +434,9 @@ fn early_text_is_held_until_the_gap_fills() {
         source: A,
         destination: B,
     };
-    b.take(&up, &out2[..n2], Syns::Taken, 0, 2);
+    b.take(&up, &out2[..n2], Syns::Taken, 0, 2, 0);
     assert_eq!(b.rows[0].readable().0.len(), 0);
-    b.take(&up, &out1[..n1], Syns::Taken, 0, 2);
+    b.take(&up, &out1[..n1], Syns::Taken, 0, 2, 0);
     let (x, y) = b.rows[0].readable();
     assert_eq!(x.len() + y.len(), 200);
     assert!(x[..100].iter().all(|&o| o == 1) && x[100..].iter().all(|&o| o == 2));
@@ -454,21 +458,21 @@ fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     let mut out = vec![0u8; 1600];
     crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
     let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
-    b.take(&up, &out[..n], Syns::Taken, 0, 2);
+    b.take(&up, &out[..n], Syns::Taken, 0, 2, 0);
     assert!(
         crate::common::pull(&mut b, &mut out, 2).is_none(),
         "the ACK waits"
     );
     crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
     let (n, _) = crate::common::pull(&mut a, &mut out, 3).unwrap();
-    b.take(&up, &out[..n], Syns::Taken, 0, 3);
+    b.take(&up, &out[..n], Syns::Taken, 0, 3, 0);
     assert!(
         crate::common::pull(&mut b, &mut out, 3).is_some(),
         "the second segment is acknowledged at once"
     );
     crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
     let (n, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
-    b.take(&up, &out[..n], Syns::Taken, 0, 4);
+    b.take(&up, &out[..n], Syns::Taken, 0, 4, 0);
     assert!(crate::common::pull(&mut b, &mut out, 4).is_none());
     assert!(
         crate::common::pull(&mut b, &mut out, 14).is_some(),
@@ -510,7 +514,7 @@ fn isn_is_clock_plus_keyed_function() {
         source: A,
         destination: B,
     };
-    let _ = b.take(&net, &out[..len], Syns::Taken, 0, 9);
+    let _ = b.take(&net, &out[..len], Syns::Taken, 0, 9, 0);
     let (len, _) = crate::common::pull(&mut b, &mut out, 9).unwrap();
     let back = Ends {
         network: Network::V4 {
@@ -560,11 +564,11 @@ fn window_scale_in_effect_only_if_both_sent_it() {
     let syn = fictionet_proto_tcp::segment::decode(&ends.network, &out[..n]).unwrap();
     let offered = syn.options.window_scale.expect("the SYN offers a shift");
     assert!(offered > 0);
-    let _ = b.take(&ends.network, &out[..n], Syns::Taken, 0, 1);
+    let _ = b.take(&ends.network, &out[..n], Syns::Taken, 0, 1, 0);
     let (n, _) = crate::common::pull(&mut b, &mut out, 1).unwrap();
     let syn_ack = fictionet_proto_tcp::segment::decode(&back, &out[..n]).unwrap();
     assert_eq!(syn_ack.options.window_scale, Some(0));
-    let _ = a.take(&back, &out[..n], Syns::Taken, 0, 1);
+    let _ = a.take(&back, &out[..n], Syns::Taken, 0, 1, 0);
     settle(&mut a, &mut b, 1);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.agreed.send_shift, offered);
@@ -597,13 +601,13 @@ fn nagle_holds_the_short_rest() {
         source: A,
         destination: B,
     };
-    let _ = b.take(&source, &out[..n], Syns::Taken, 0, 2);
+    let _ = b.take(&source, &out[..n], Syns::Taken, 0, 2, 0);
     let (n, _) = crate::common::pull(&mut b, &mut out, 2).unwrap();
     let back = Network::V4 {
         source: B,
         destination: A,
     };
-    let _ = a.take(&back, &out[..n], Syns::Taken, 0, 2);
+    let _ = a.take(&back, &out[..n], Syns::Taken, 0, 2, 0);
     let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     assert_eq!(n, 20 + 12, "the rest, once the first is acknowledged");
 }
@@ -667,13 +671,13 @@ fn ack_after_timeout_covers_what_was_sent() {
     for _ in 0..3 {
         crate::common::row_send(&mut a, 0, &[5; 100]).unwrap();
         let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
-        b.take(&up, &out[..n], Syns::Taken, 0, 2);
+        b.take(&up, &out[..n], Syns::Taken, 0, 2, 0);
     }
     let (n, _) = crate::common::pull(&mut b, &mut out, 2).unwrap();
     let ack = out[..n].to_vec();
     let wake = a.earliest();
     a.fire_timers(wake);
-    a.take(&down, &ack, Syns::Taken, 0, wake);
+    a.take(&down, &ack, Syns::Taken, 0, wake, 0);
     assert_eq!(a.rows[0].send_buffer.len, 0, "all 300 octets acknowledged");
     assert_eq!(
         a.rows[0].incarnation.send.una,
@@ -743,12 +747,12 @@ fn fin_again_restarts_time_wait() {
     let mut out = vec![0u8; 1600];
     let (n, _) = crate::common::pull(&mut b, &mut out, 4).unwrap();
     let fin = out[..n].to_vec();
-    a.take(&down, &fin, Syns::Taken, 0, 4);
+    a.take(&down, &fin, Syns::Taken, 0, 4, 0);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     let (m, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
-    b.take(&up, &out[..m], Syns::Taken, 0, 4);
+    b.take(&up, &out[..m], Syns::Taken, 0, 4, 0);
     let later = 4 + 200_000;
-    a.take(&down, &fin, Syns::Taken, 0, later);
+    a.take(&down, &fin, Syns::Taken, 0, later, 0);
     assert!(
         crate::common::pull(&mut a, &mut out, later).is_some(),
         "the FIN is acknowledged"
@@ -839,9 +843,15 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
     let mut syn = vec![0u8; 1600];
     let (n, up) = crate::common::pull(&mut c, &mut syn, 2).unwrap();
     for _ in 0..RESETS {
-        assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 0, 2), Arrived::Closed);
+        assert_eq!(
+            b.take(&up, &syn[..n], Syns::Taken, 0, 2, 0),
+            Arrived::Closed
+        );
     }
-    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 0, 2), Arrived::Untaken);
+    assert_eq!(
+        b.take(&up, &syn[..n], Syns::Taken, 0, 2, 0),
+        Arrived::Untaken
+    );
     row_set(
         &mut a,
         0,
@@ -850,7 +860,10 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
     crate::common::row_send(&mut a, 0, &[3; 50]).unwrap();
     let mut text = vec![0u8; 1600];
     let (m, up2) = crate::common::pull(&mut a, &mut text, 2).unwrap();
-    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 0, 2), Arrived::Row(0));
+    assert_eq!(
+        b.take(&up2, &text[..m], Syns::Taken, 0, 2, 0),
+        Arrived::Row(0)
+    );
     assert_eq!(
         b.rows[0].readable().0.len(),
         50,
@@ -862,7 +875,10 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
         20,
         "a reset goes"
     );
-    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 0, 2), Arrived::Closed);
+    assert_eq!(
+        b.take(&up, &syn[..n], Syns::Taken, 0, 2, 0),
+        Arrived::Closed
+    );
 }
 
 /// A SYN IP's facts have TCP ignore is dropped before any row sees it, with
@@ -886,7 +902,7 @@ fn syn_ignored_by_the_address_rules_changes_nothing() {
     let mut syn = vec![0u8; 1600];
     let (n, up) = crate::common::pull(&mut a, &mut syn, 1).unwrap();
     assert_eq!(
-        b.take(&up, &syn[..n], Syns::Ignored, 0, 1),
+        b.take(&up, &syn[..n], Syns::Ignored, 0, 1, 0),
         Arrived::Ignored
     );
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
@@ -895,7 +911,10 @@ fn syn_ignored_by_the_address_rules_changes_nothing() {
         crate::common::pull(&mut b, &mut out, 1).is_none(),
         "no reply"
     );
-    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 0, 1), Arrived::Row(0));
+    assert_eq!(
+        b.take(&up, &syn[..n], Syns::Taken, 0, 1, 0),
+        Arrived::Row(0)
+    );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 }
 
@@ -1337,7 +1356,7 @@ fn resets_owed_fill_the_owed_arena() {
         } else {
             Arrived::Untaken
         };
-        assert_eq!(small.take(&net, &out[..len], Syns::Taken, 0, 0), want);
+        assert_eq!(small.take(&net, &out[..len], Syns::Taken, 0, 0, 0), want);
     }
     let mut sent = 0;
     while crate::common::pull(&mut small, &mut out, 0).is_some() {
@@ -1501,15 +1520,15 @@ fn non_timestamp_rtt_and_karn() {
 
     // Step handshake with 500 ms RTT: Timestamps are OFF by default on both ends.
     let (n, net) = crate::common::pull(&mut a, &mut out, 0).unwrap();
-    b.take(&net, &out[..n], Syns::Taken, 0, 250);
+    b.take(&net, &out[..n], Syns::Taken, 0, 250, 0);
     assert!(
         matches!(b.rows[0].incarnation.agreed.stamps, Stamps::Off),
         "Timestamps must be OFF by default"
     );
     let (n, net) = crate::common::pull(&mut b, &mut out, 250).unwrap();
-    a.take(&net, &out[..n], Syns::Taken, 0, 500);
+    a.take(&net, &out[..n], Syns::Taken, 0, 500, 0);
     let (n, net) = crate::common::pull(&mut a, &mut out, 500).unwrap();
-    b.take(&net, &out[..n], Syns::Taken, 0, 750);
+    b.take(&net, &out[..n], Syns::Taken, 0, 750, 0);
 
     assert!(
         matches!(a.rows[0].incarnation.agreed.stamps, Stamps::Off),
@@ -1525,9 +1544,9 @@ fn non_timestamp_rtt_and_karn() {
     // Send data at t=800, ACK at t=1800 (1000 ms RTT) -> RTO updates.
     crate::common::row_send(&mut a, 0, &[1u8; 16]).unwrap();
     let (n, net) = crate::common::pull(&mut a, &mut out, 800).unwrap();
-    b.take(&net, &out[..n], Syns::Taken, 0, 1_300);
+    b.take(&net, &out[..n], Syns::Taken, 0, 1_300, 0);
     let (n, net) = crate::common::pull(&mut b, &mut out, 1_300).unwrap();
-    a.take(&net, &out[..n], Syns::Taken, 0, 1_800);
+    a.take(&net, &out[..n], Syns::Taken, 0, 1_800, 0);
     let rto_after_data = a.rows[0].rto_ms();
     assert_ne!(
         rto_after_data, rto_after_syn,
@@ -1541,9 +1560,9 @@ fn non_timestamp_rtt_and_karn() {
     a.fire_timers(retransmit_at);
     let rto_backed_off = a.rows[0].rto_ms();
     let (n, net) = crate::common::pull(&mut a, &mut out, retransmit_at).unwrap();
-    b.take(&net, &out[..n], Syns::Taken, 0, retransmit_at + 10);
+    b.take(&net, &out[..n], Syns::Taken, 0, retransmit_at + 10, 0);
     let (n, net) = crate::common::pull(&mut b, &mut out, retransmit_at + 10).unwrap();
-    a.take(&net, &out[..n], Syns::Taken, 0, retransmit_at + 50);
+    a.take(&net, &out[..n], Syns::Taken, 0, retransmit_at + 50, 0);
     assert_eq!(
         a.rows[0].rto_ms(),
         rto_backed_off,
@@ -1618,7 +1637,7 @@ fn upward_pull_urgent_and_normal_close() {
         0,
         "URG flag must be set on outgoing urgent segment"
     );
-    b.take(&net, &out[..n], Syns::Taken, 0, 2);
+    b.take(&net, &out[..n], Syns::Taken, 0, 2, 0);
 
     // Peer `b` surfaces upward TcpReport::Urgent through Takes::pull.
     let mut got_urgent = false;
@@ -1741,7 +1760,7 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     b2.connect(0, rev_ends, 5_000).unwrap();
     b2.rows[0].seat_iss(wire(a.rows[0].incarnation.recv.next).wrapping_add(100));
     let (n, net) = crate::common::pull(&mut b2, &mut out, 5_000).unwrap();
-    a.take(&net, &out[..n], Syns::Taken, 0, 5_000);
+    a.take(&net, &out[..n], Syns::Taken, 0, 5_000, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         a.rows[1].incarnation.state,
@@ -1918,6 +1937,7 @@ fn receive_lifecycle_segment(listener: &mut Host, now: u64, sequence: u32, flags
             Syns::Taken,
             0,
             now,
+            0
         ),
         Arrived::Row(0)
     );
@@ -2001,7 +2021,7 @@ fn sack_and_ecn_end_to_end() {
     let mut out = vec![0u8; 1600];
     let _dropped = crate::common::pull(&mut a, &mut out, 10).unwrap();
     let (n2, net2) = crate::common::pull(&mut a, &mut out, 10).unwrap();
-    b.take_with_ce(&net2, &out[..n2], Syns::Taken, 3, 15);
+    b.take(&net2, &out[..n2], Syns::Taken, 3, 15, 0);
     assert_eq!(b.rows[0].early.len, 1, "out-of-order block queued");
     assert!(
         b.rows[0].incarnation.ecn.ece_owed,
@@ -2012,7 +2032,7 @@ fn sack_and_ecn_end_to_end() {
     let (ack_len, ack_net) = crate::common::pull(&mut b, &mut out, 15).unwrap();
     assert_ne!(out[13] & 0x40, 0, "ECE flag must be set on ACK");
     let cwnd_before = a.rows[0].incarnation.congestion.cwnd;
-    a.take(&ack_net, &out[..ack_len], Syns::Taken, 0, 20);
+    a.take(&ack_net, &out[..ack_len], Syns::Taken, 0, 20, 0);
     assert_eq!(a.rows[0].sacked.len, 1, "sender must record SACKed range");
     assert!(
         a.rows[0].incarnation.congestion.cwnd < cwnd_before,
@@ -2121,7 +2141,7 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
     let (_a, mut b, segments) = pair_with_segments(64, 81);
     let next = b.rows[0].incarnation.recv.next;
     for k in 0..40 {
-        b.take(&up, &segments[2 * k + 1], Syns::Taken, 0, 3);
+        b.take(&up, &segments[2 * k + 1], Syns::Taken, 0, 3, 0);
         assert_eq!(b.rows[0].early.len, k + 1, "run {k} is kept");
     }
     assert_eq!(
@@ -2143,7 +2163,7 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         (prev, prev.wrapping_add(20)),
         "most recently reported second"
     );
-    b.take(&up, &segments[0], Syns::Taken, 0, 4);
+    b.take(&up, &segments[0], Syns::Taken, 0, 4, 0);
     assert_eq!(
         b.rows[0].incarnation.recv.next,
         next + 40,
@@ -2154,11 +2174,11 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
     let (_a, mut b, segments) = pair_with_segments(4, 11);
     let next = b.rows[0].incarnation.recv.next;
     for k in 0..4 {
-        b.take(&up, &segments[2 * k + 1], Syns::Taken, 0, 3);
+        b.take(&up, &segments[2 * k + 1], Syns::Taken, 0, 3, 0);
     }
     assert_eq!(b.rows[0].early.len, 4);
     let four: Vec<Run> = b.rows[0].early.rows[..4].to_vec();
-    b.take(&up, &segments[9], Syns::Taken, 0, 3);
+    b.take(&up, &segments[9], Syns::Taken, 0, 3, 0);
     assert_eq!(b.rows[0].early.len, 4, "the fifth run is not held");
     assert_eq!(
         &b.rows[0].early.rows[..4],
@@ -2178,7 +2198,7 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         (latest, latest.wrapping_add(20)),
         "RFC 2018 §4: the first SACK block reports the latest segment held"
     );
-    b.take(&up, &segments[2], Syns::Taken, 0, 4);
+    b.take(&up, &segments[2], Syns::Taken, 0, 4, 0);
     assert_eq!(b.rows[0].early.len, 3, "text joining two runs is taken");
     let run = b.rows[0].early.rows[0];
     assert_eq!((run.start, run.end), (next + 20, next + 80));
@@ -2252,7 +2272,7 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
         if sent == 2 || sent == 5 {
             continue;
         }
-        let _ = b.take(&up, &out[..n], Syns::Taken, 0, now);
+        let _ = b.take(&up, &out[..n], Syns::Taken, 0, now, 0);
         while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
             acks.push(ack[..m].to_vec());
         }
@@ -2267,12 +2287,12 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
     let mut again = Vec::new();
     let mut at = 0;
     while at < acks.len() {
-        let _ = a.take(&down, &acks[at], Syns::Taken, 0, now);
+        let _ = a.take(&down, &acks[at], Syns::Taken, 0, now, 0);
         at += 1;
         while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
             let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
             again.push(seq);
-            let _ = b.take(&up, &out[..n], Syns::Taken, 0, now);
+            let _ = b.take(&up, &out[..n], Syns::Taken, 0, now, 0);
             while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
                 acks.push(ack[..m].to_vec());
             }
@@ -2370,9 +2390,9 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
             held = out[..n].to_vec();
             continue;
         }
-        let _ = b.take(&up, &out[..n], Syns::Taken, 0, now);
+        let _ = b.take(&up, &out[..n], Syns::Taken, 0, now, 0);
         if sent == 6 {
-            let _ = b.take(&up, &held, Syns::Taken, 0, now);
+            let _ = b.take(&up, &held, Syns::Taken, 0, now, 0);
         }
         while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
             acks.push(ack[..m].to_vec());
@@ -2386,7 +2406,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
     let mut again = Vec::new();
     let mut at = 0;
     while at < 4 {
-        let _ = a.take(&down, &acks[at], Syns::Taken, 0, now);
+        let _ = a.take(&down, &acks[at], Syns::Taken, 0, now, 0);
         at += 1;
     }
     assert!(matches!(
@@ -2396,7 +2416,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
     let ssthresh = a.rows[0].incarnation.congestion.ssthresh;
     while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
         again.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
-        let _ = b.take(&up, &out[..n], Syns::Taken, 0, now);
+        let _ = b.take(&up, &out[..n], Syns::Taken, 0, now, 0);
         while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
             acks.push(ack[..m].to_vec());
         }
@@ -2405,7 +2425,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
 
     // The rest are partial acknowledgments, then the full one.
     while at < acks.len() {
-        let _ = a.take(&down, &acks[at], Syns::Taken, 0, now);
+        let _ = a.take(&down, &acks[at], Syns::Taken, 0, now, 0);
         at += 1;
         assert!(
             a.rows[0].incarnation.send.una > max
@@ -2418,7 +2438,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
                 seq.wrapping_sub(first) >= 12 * mss as u32,
                 "no segment goes again on a partial acknowledgment"
             );
-            let _ = b.take(&up, &out[..n], Syns::Taken, 0, now);
+            let _ = b.take(&up, &out[..n], Syns::Taken, 0, now, 0);
             while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
                 acks.push(ack[..m].to_vec());
             }
@@ -2513,7 +2533,7 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
     let mut bad = out[..len].to_vec();
     bad[len - 1] ^= 0x80;
     assert!(matches!(
-        b.take(&net, &bad, Syns::Taken, 0, 10),
+        b.take(&net, &bad, Syns::Taken, 0, 10, 0),
         Arrived::Dropped
     ));
     assert_eq!(b.rows[0].incarnation.recv.next, recv_next_before);
@@ -2524,7 +2544,7 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
     // Delivering the uncorrupted segment overwrites the speculative free tail
     // and commits exact payload bytes.
     assert!(matches!(
-        b.take(&net, &out[..len], Syns::Taken, 0, 10),
+        b.take(&net, &out[..len], Syns::Taken, 0, 10, 0),
         Arrived::Row(0)
     ));
     assert_eq!(b.rows[0].recv_buffer.len, payload.len());
@@ -2538,12 +2558,12 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
     let mut bad_ack = out[..ack_len].to_vec();
     bad_ack[17] ^= 1;
     assert!(matches!(
-        a.take(&ack_net, &bad_ack, Syns::Taken, 0, 10),
+        a.take(&ack_net, &bad_ack, Syns::Taken, 0, 10, 0),
         Arrived::Dropped
     ));
     assert_eq!(a.rows[0].incarnation.send.una, una_before);
     assert!(matches!(
-        a.take(&ack_net, &out[..ack_len], Syns::Taken, 0, 10),
+        a.take(&ack_net, &out[..ack_len], Syns::Taken, 0, 10, 0),
         Arrived::Row(0)
     ));
     assert_eq!(
@@ -2594,7 +2614,7 @@ fn timestamps_opt_in_and_default_off() {
     let mut out = vec![0u8; 1600];
     let (n, net) = crate::common::pull(&mut a, &mut out, 10).unwrap();
     assert_eq!(n, 32 + 5, "32-byte header with Timestamps option");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 15);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, 15, 0);
     assert_eq!(
         b.rows[0].incarnation.ts_recent,
         10u32.wrapping_add(a.rows[0].incarnation.send_cold.ts_offset)
@@ -2746,14 +2766,14 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     // The first original segment arrives late; its ACK moves SND.UNA to an
     // octet the timer's retransmission carried.
     let late = first.unwrap();
-    let _ = b.take(&up, &late, Syns::Taken, 0, rto_at);
+    let _ = b.take(&up, &late, Syns::Taken, 0, rto_at, 0);
     let mut acked = false;
     let mut ack = vec![0u8; 1600];
     for t in [rto_at, rto_at + 500] {
         b.fire_timers(t);
         while let Some((m, net)) = crate::common::pull(&mut b, &mut ack, t) {
             assert_eq!(net, down);
-            let _ = a.take(&down, &ack[..m], Syns::Taken, 0, t);
+            let _ = a.take(&down, &ack[..m], Syns::Taken, 0, t, 0);
             acked = true;
         }
         if acked {
@@ -2856,12 +2876,12 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         loop {
             let mut moved = false;
             while let Some((n, net)) = crate::common::pull(a, &mut out, now) {
-                let _ = b.take(&net, &out[..n], Syns::Taken, 0, now);
+                let _ = b.take(&net, &out[..n], Syns::Taken, 0, now, 0);
                 moved = true;
                 count += 1;
             }
             while let Some((n, net)) = crate::common::pull(b, &mut out, now) {
-                let _ = a.take(&net, &out[..n], Syns::Taken, 0, now);
+                let _ = a.take(&net, &out[..n], Syns::Taken, 0, now, 0);
                 moved = true;
                 count += 1;
             }
@@ -3055,7 +3075,7 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
         &[9],
         &mut packet,
     );
-    a.take(&down, &packet[..len], Syns::Taken, 0, now);
+    a.take(&down, &packet[..len], Syns::Taken, 0, now, 0);
     assert_eq!(a.rows[0].early.len, 1);
     while crate::common::pull(&mut a, &mut out, now).is_some() {}
 
@@ -3099,7 +3119,7 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
         &[],
         &mut packet,
     );
-    a.take(&down, &packet[..len], Syns::Taken, 0, rto_at + 1);
+    a.take(&down, &packet[..len], Syns::Taken, 0, rto_at + 1, 0);
     assert_eq!(a.rows[0].incarnation.send.una, refused_end);
     while crate::common::pull(&mut a, &mut out, rto_at + 1).is_some() {}
 

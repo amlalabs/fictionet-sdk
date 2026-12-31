@@ -31,11 +31,11 @@ fn settle<M: Memory, N: Memory>(q: &mut Tcp<M>, h: &mut Tcp<N>, now: u64) {
     for _ in 0..10_000 {
         let mut moved = false;
         while let Some((n, _)) = pull(q, &mut out, now) {
-            let _ = h.take(&A_TO_B, &out[..n], Syns::Taken, 0, now);
+            let _ = h.take(&A_TO_B, &out[..n], Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some((n, _)) = pull(h, &mut out, now) {
-            let _ = q.take(&B_TO_A, &out[..n], Syns::Taken, 0, now);
+            let _ = q.take(&B_TO_A, &out[..n], Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {
@@ -58,7 +58,7 @@ fn send<M: Memory, N: Memory>(
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
     while let Some((n, _)) = pull(q, &mut out, now) {
-        got.push(h.take(&A_TO_B, &out[..n], Syns::Taken, 0, now));
+        got.push(h.take(&A_TO_B, &out[..n], Syns::Taken, 0, now, 0));
     }
     settle(q, h, now);
     got
@@ -235,7 +235,7 @@ fn a_stale_entry_never_takes_a_segment() {
     assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
     let segment =
         crate::common::pure_ack(&A_TO_B, &q, q.rows[0].incarnation.recv.next, 1000, F_ACK);
-    let _ = h.take(&A_TO_B, &segment, Syns::Taken, 0, 4);
+    let _ = h.take(&A_TO_B, &segment, Syns::Taken, 0, 4, 0);
     assert_eq!(state(&h, 3), State::Listen);
     let (n, _) = pull(&mut h, &mut out, 4).expect("the LISTEN rule owes a reset");
     let sent = &out[..n];
@@ -503,7 +503,7 @@ impl Drive {
                 )
             })
             .collect();
-        let got = self.h.take(&net, bytes, Syns::Taken, 0, self.now);
+        let got = self.h.take(&net, bytes, Syns::Taken, 0, self.now, 0);
         self.seen.segments += 1;
         if let Arrived::Row(x) = got {
             self.seen.rows_taken += 1;
@@ -511,7 +511,7 @@ impl Drive {
                 // The one way a row other than the scan's takes a segment:
                 // the scan's row had a timer due at the segment's time,
                 // `tick_row_for_take` ran it and closed the row, and the
-                // scan again named a listener (`take_general`).
+                // scan again named a listener (`take_general_looked`).
                 let at = want.expect("a row took a segment the scan found no row for");
                 let after = |at: usize| self.h.rows.row(at).expect("a row");
                 assert!(

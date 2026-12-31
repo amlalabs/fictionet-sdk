@@ -105,7 +105,7 @@ fn opened() -> Host {
     let syn = segment::decode(&UP, &out[..n]).unwrap();
     let iss = syn.fields.sequence;
     let syn_ack = from_peer(1000, iss.wrapping_add(1), 0x12, 65535);
-    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1);
+    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     a
 }

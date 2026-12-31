@@ -95,7 +95,7 @@ fn syn_received(seed: u32) -> (Host, u32, u32) {
     a.connect(0, A_ENDS, 1).unwrap();
     let syn_a = drain(&mut a, 1);
     assert_eq!(syn_a.len(), 1);
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
         b.rows[0].incarnation.agreed.sack,
@@ -119,7 +119,7 @@ fn fw1_after_text(seed: u32, covers_syn: bool) -> (Host, u32, u32, Shown) {
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     let ack = iss.wrapping_add(u32::from(covers_syn));
     let seg = text_from_a(rcv_nxt.wrapping_add(10), ack, F_ACK, &[7u8; 5]);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1, 0);
     row(&b, "after ooo text");
     let r = b.rows[0].incarnation;
     assert_eq!(r.state, State::FinWait1);
@@ -162,7 +162,7 @@ fn fin_wait_1_ooo_text() {
 fn syn_received_ooo_text() {
     let (mut b, iss, rcv_nxt) = syn_received(63);
     let seg = text_from_a(rcv_nxt.wrapping_add(10), iss, F_ACK, &[7u8; 5]);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1, 0);
     row(&b, "after ooo text");
     let out = drain(&mut b, 1);
     let shown = show("answer", &out);
@@ -179,7 +179,7 @@ fn syn_received_ooo_text() {
 fn closing_ooo_text() {
     let (mut b, iss, rcv_nxt, _) = fw1_after_text(65, true);
     let fin = text_from_a(rcv_nxt, iss.wrapping_add(1), F_ACK | F_FIN, &[]);
-    let _ = b.take(&A_TO_B, &fin, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &fin, Syns::Taken, 0, 1, 0);
     row(&b, "after peer fin");
     assert_eq!(b.rows[0].incarnation.state, State::Closing);
     assert_eq!(b.rows[0].early.len, 0, "the run past the FIN is dropped");
@@ -216,7 +216,7 @@ fn syn_received_holds_no_run() {
     let header = segment::encode(&A_TO_B, &syn, &[7u8; 5]).expect("fits");
     let mut seg = header.bytes[..header.len as usize].to_vec();
     seg.extend_from_slice(&[7u8; 5]);
-    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1, 0);
     row(&b, "after syn with text");
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
@@ -240,7 +240,7 @@ fn syn_received_holds_no_run() {
             &[7u8; 5],
         ),
     ] {
-        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 1, 0);
         row(&b, "after arrival");
         assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
         assert_eq!(b.rows[0].early.len, 0, "SYN-RECEIVED holds no run");

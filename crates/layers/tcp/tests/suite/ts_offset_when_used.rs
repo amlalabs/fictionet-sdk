@@ -58,7 +58,7 @@ fn hash_of(h: &crate::common::Host) -> u32 {
 fn syn(a: &mut crate::common::Host, b: &mut crate::common::Host, now: u64) {
     let mut out = vec![0u8; 1600];
     let (n, net) = crate::common::pull(a, &mut out, now).expect("the SYN");
-    let _ = b.take(&net, &out[..n], Syns::Taken, 0, now);
+    let _ = b.take(&net, &out[..n], Syns::Taken, 0, now, 0);
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn run_random(runs: u64) -> Seen {
                     if let Some((n, net)) = crate::common::pull(&mut hosts[from], &mut out, now) {
                         let bytes = out[..n].to_vec();
                         if draw(8) != 0 {
-                            let _ = hosts[1 - from].take(&net, &bytes, Syns::Taken, 0, now);
+                            let _ = hosts[1 - from].take(&net, &bytes, Syns::Taken, 0, now, 0);
                             check(&hosts[1 - from], step * 10 + 1);
                             note(&hosts[1 - from], &mut states[1 - from], &mut seen);
                         }

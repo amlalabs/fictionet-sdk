@@ -92,7 +92,7 @@ fn from_b(
         n,
         &mut out[..n + text.len()]
     ));
-    a.take(&BA, &out[..n + text.len()], Syns::Taken, 0, now);
+    a.take(&BA, &out[..n + text.len()], Syns::Taken, 0, now, 0);
 }
 
 /// A held sender keeps its data end at or below the reduction marker.

@@ -253,7 +253,7 @@ fn run(s: Setup) {
         while i < ab.len() {
             if ab[i].at <= now {
                 let p = ab.remove(i);
-                b.take_with_ce(&AB, &p.bytes, Syns::Taken, if p.ce { 3 } else { 0 }, now);
+                b.take(&AB, &p.bytes, Syns::Taken, if p.ce { 3 } else { 0 }, now, 0);
             } else {
                 i += 1;
             }
@@ -278,7 +278,7 @@ fn run(s: Setup) {
                     Vec::new()
                 };
                 let ece = flags_of(&p.bytes) & ECE != 0;
-                a.take(&BA, &p.bytes, Syns::Taken, 0, now);
+                a.take(&BA, &p.bytes, Syns::Taken, 0, now, 0);
                 let row = &a.rows[0];
                 let after = row.incarnation.congestion;
                 if row.incarnation.send_cold.limited_credit > credit {
@@ -494,7 +494,7 @@ mod scripted {
         o.mss = Some(SMSS as u16);
         o.sack_permitted = Permitted::Yes;
         let syn_ack = from_peer(iss, 1, SYN | ACK, &[], o);
-        a.take(&PEER, &syn_ack, Syns::Taken, 0, 10);
+        a.take(&PEER, &syn_ack, Syns::Taken, 0, 10, 0);
         assert_eq!(a.rows[0].incarnation.state, State::Established);
         while pull(&mut a, iss, 10).is_some() {}
         assert_eq!(a.rows[0].incarnation.congestion.mss, SMSS);
@@ -507,7 +507,7 @@ mod scripted {
             base += SMSS;
             now += 10;
             let ack = from_peer(iss, base, ACK, &[], Summary::absent());
-            a.take(&PEER, &ack, Syns::Taken, 0, now);
+            a.take(&PEER, &ack, Syns::Taken, 0, now, 0);
         }
         assert_eq!(a.rows[0].incarnation.congestion.cwnd, 9 * SMSS);
         crate::common::row_send(&mut a, 0, &[2u8; 9 * SMSS as usize]).unwrap();
@@ -540,7 +540,7 @@ mod scripted {
     /// The duplicate ACK of `base` from the peer with `sack` blocks.
     fn dup(a: &mut Host, iss: u32, base: u64, sack: &[(u64, u64)], now: u64) {
         let s = from_peer(iss, base, ACK, sack, Summary::absent());
-        a.take(&PEER, &s, Syns::Taken, 0, now);
+        a.take(&PEER, &s, Syns::Taken, 0, now, 0);
     }
 
     /// RFC 6675 section 5, step (C): in loss recovery new data goes only
@@ -599,7 +599,7 @@ mod scripted {
         let mut o = Summary::absent();
         o.mss = Some(SMSS as u16);
         let syn_ack = from_peer(iss, 1, SYN | ACK, &[], o);
-        a.take(&PEER, &syn_ack, Syns::Taken, 0, 10);
+        a.take(&PEER, &syn_ack, Syns::Taken, 0, 10, 0);
         assert_eq!(a.rows[0].incarnation.state, State::Established);
         while pull(&mut a, iss, 10).is_some() {}
         a.rows[0].settings.algorithm = algorithm;
@@ -618,6 +618,7 @@ mod scripted {
             Syns::Taken,
             0,
             now,
+            0,
         );
         a.rows[0].incarnation.congestion.cwnd = 8 * SMSS;
         a.rows[0].incarnation.congestion.ssthresh = 2 * SMSS;
@@ -632,7 +633,7 @@ mod scripted {
         dup(&mut a, iss, base, &[], now);
         dup(&mut a, iss, base, &[], now);
         let s = from_peer(iss, base, ACK | ECE, &[], Summary::absent());
-        a.take(&PEER, &s, Syns::Taken, 0, now);
+        a.take(&PEER, &s, Syns::Taken, 0, now, 0);
         let c = a.rows[0].incarnation.congestion;
         assert_eq!(c.recovery, Recovery::Fast);
         assert_eq!(c.ssthresh, 2 * SMSS);

@@ -52,9 +52,23 @@ fn cookie_out() -> (Host, u32) {
     let mut host = made(2, 2048, 9);
     host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
-    let _ = host.take(&A_TO_B, &to_port(10000, 100, 0, F_SYN), Syns::Taken, 0, 0);
+    let _ = host.take(
+        &A_TO_B,
+        &to_port(10000, 100, 0, F_SYN),
+        Syns::Taken,
+        0,
+        0,
+        0,
+    );
     drain(&mut host, 0);
-    let got = host.take(&A_TO_B, &to_port(10001, 200, 0, F_SYN), Syns::Taken, 0, 1);
+    let got = host.take(
+        &A_TO_B,
+        &to_port(10001, 200, 0, F_SYN),
+        Syns::Taken,
+        0,
+        1,
+        0,
+    );
     assert_eq!(got, Arrived::Cookie);
     let [(iss, _)] = drain(&mut host, 1)[..] else {
         panic!("one cookie SYN,ACK");
@@ -68,7 +82,7 @@ fn a_probe_at_the_irs_confirms_the_cookie() {
     let (mut host, iss) = cookie_out();
     let probe = to_port(10001, 200, iss.wrapping_add(1), F_ACK);
     assert_eq!(
-        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2),
+        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2, 0),
         Arrived::Row(1)
     );
     assert_ne!(host.rows[1].incarnation.state, State::Listen);
@@ -80,7 +94,10 @@ fn a_probe_at_the_irs_confirms_the_cookie() {
 fn an_ack_at_the_irs_plus_one_confirms_the_cookie() {
     let (mut host, iss) = cookie_out();
     let ack = to_port(10001, 201, iss.wrapping_add(1), F_ACK);
-    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 0, 2), Arrived::Row(1));
+    assert_eq!(
+        host.take(&A_TO_B, &ack, Syns::Taken, 0, 2, 0),
+        Arrived::Row(1)
+    );
     assert_eq!(host.rows[1].incarnation.state, State::Established);
 }
 
@@ -88,7 +105,7 @@ fn an_ack_at_the_irs_plus_one_confirms_the_cookie() {
 fn an_ack_two_past_the_irs_does_not() {
     let (mut host, iss) = cookie_out();
     let ack = to_port(10001, 202, iss.wrapping_add(1), F_ACK);
-    let _ = host.take(&A_TO_B, &ack, Syns::Taken, 0, 2);
+    let _ = host.take(&A_TO_B, &ack, Syns::Taken, 0, 2, 0);
     assert_eq!(host.rows[1].incarnation.state, State::Listen);
 }
 
@@ -97,7 +114,7 @@ fn a_seated_probe_resends_syn_ack_at_rto_and_returns_to_listen_at_r2() {
     let (mut host, iss) = cookie_out();
     let probe = to_port(10001, 200, iss.wrapping_add(1), F_ACK);
     assert_eq!(
-        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2),
+        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2, 0),
         Arrived::Row(1)
     );
     assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
@@ -142,7 +159,7 @@ fn a_seated_probe_honors_user_timeout() {
     host.rows[1].set_user_timeout(500);
     let probe = to_port(10001, 200, iss.wrapping_add(1), F_ACK);
     assert_eq!(
-        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2),
+        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2, 0),
         Arrived::Row(1)
     );
     assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
@@ -180,7 +197,14 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
     // 1. Row 1 reaches Established on port 80.
     host.listen(1, 80, Bound::Any).unwrap();
     assert_eq!(
-        host.take(&A_TO_B, &to_port(10002, 500, 0, F_SYN), Syns::Taken, 0, 0),
+        host.take(
+            &A_TO_B,
+            &to_port(10002, 500, 0, F_SYN),
+            Syns::Taken,
+            0,
+            0,
+            0
+        ),
         Arrived::Row(1)
     );
     let [(iss1, flags1)] = drain(&mut host, 0)[..] else {
@@ -193,7 +217,8 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
             &to_port(10002, 501, iss1.wrapping_add(1), F_ACK),
             Syns::Taken,
             0,
-            1
+            1,
+            0
         ),
         Arrived::Row(1)
     );
@@ -221,7 +246,8 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
                 &to_port(10002, 501, ack_first, F_ACK),
                 Syns::Taken,
                 0,
-                t
+                t,
+                0
             ),
             Arrived::Row(1)
         );
@@ -238,16 +264,37 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
     // 3. Peer resets the connection (close_row leaves resend stale), drain the
     // Reset report, emit a cookie on port 80, and re-listen on slot 1.
     assert_eq!(
-        host.take(&A_TO_B, &to_port(10002, 501, 0, F_RST), Syns::Taken, 0, 6),
+        host.take(
+            &A_TO_B,
+            &to_port(10002, 501, 0, F_RST),
+            Syns::Taken,
+            0,
+            6,
+            0
+        ),
         Arrived::Row(1)
     );
     assert_eq!(host.rows[1].incarnation.state, State::Closed);
     while let Pulled::Up(_) = Takes::pull(&mut host, 6) {}
 
     host.listen(0, 80, Bound::Any).unwrap();
-    let _ = host.take(&A_TO_B, &to_port(10000, 100, 0, F_SYN), Syns::Taken, 0, 7);
+    let _ = host.take(
+        &A_TO_B,
+        &to_port(10000, 100, 0, F_SYN),
+        Syns::Taken,
+        0,
+        7,
+        0,
+    );
     drain(&mut host, 7);
-    let got = host.take(&A_TO_B, &to_port(10001, 200, 0, F_SYN), Syns::Taken, 0, 8);
+    let got = host.take(
+        &A_TO_B,
+        &to_port(10001, 200, 0, F_SYN),
+        Syns::Taken,
+        0,
+        8,
+        0,
+    );
     assert_eq!(got, Arrived::Cookie);
     let [(iss, _)] = drain(&mut host, 8)[..] else {
         panic!("one cookie SYN,ACK");
@@ -261,7 +308,7 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
     // SYN, no RST, no spurious fast-retransmit before RTO).
     let probe = to_port(10001, 200, iss.wrapping_add(1), F_ACK);
     assert_eq!(
-        host.take(&A_TO_B, &probe, Syns::Taken, 0, 9),
+        host.take(&A_TO_B, &probe, Syns::Taken, 0, 9, 0),
         Arrived::Row(1)
     );
     assert_eq!(host.rows[1].incarnation.state, State::SynReceived);

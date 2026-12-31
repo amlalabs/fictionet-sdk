@@ -51,7 +51,7 @@ fn fin_wait_1_answers_an_owed_ack_with_a_syn_ack() {
     a.connect(0, A_ENDS, 1).unwrap();
     let syn_a = drain(&mut a, 1);
     assert_eq!(syn_a.len(), 1);
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let first = drain(&mut b, 1);
     dump("syn-ack", &first);
@@ -74,7 +74,7 @@ fn fin_wait_1_answers_an_owed_ack_with_a_syn_ack() {
     // A's SYN again, at B's retransmission time: not acceptable, an ACK owed.
     let rto_at = b.rows[0].incarnation.timers.retransmit;
     println!("rto_at={rto_at}");
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, rto_at);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, rto_at, 0);
     let r2 = b.rows[0].incarnation;
     println!(
         "after: state={:?} ack_owed={} next={} max={} iss={}",
@@ -136,7 +136,7 @@ fn crossing_syn_past_r2_is_answered_by_its_syn_ack() {
     assert!(at < r.timers.retransmit);
     assert!(r.retrans.retransmissions > 3);
     // B's SYN crosses: SYN-RECEIVED, <SYN,ACK> owed at ISS.
-    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 0, at);
+    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 0, at, 0);
     let r = a.rows[0].incarnation;
     println!(
         "crossed: state={:?} next={} max={} iss={} ack_owed={} retransmissions={}",
@@ -186,11 +186,11 @@ fn syn_ack_at_the_syn_timeout_is_answered_at_snd_max() {
     a.connect(0, A_ENDS, 1).unwrap();
     let syn_a = drain(&mut a, 1);
     let iss = seq_of(&syn_a[0]);
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 1, 0);
     let synack = drain(&mut b, 1);
     assert_eq!(synack.len(), 1);
     let rto_at = a.rows[0].incarnation.timers.retransmit;
-    let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, 0, rto_at);
+    let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, 0, rto_at, 0);
     let r = a.rows[0].incarnation;
     println!(
         "state={:?} next={} max={} una={} iss={} ack_owed={}",

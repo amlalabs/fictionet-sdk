@@ -71,11 +71,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     for _ in 0..10_000 {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now, 0);
             moved = true;
         }
         if !moved {
@@ -138,7 +138,7 @@ fn closing_pair() -> (Host, Host, Vec<Vec<u8>>, u64) {
     let from_b = drain(&mut b, t);
     assert!(!from_b.is_empty(), "B's FIN");
     for s in &from_b {
-        let _ = a.take(&B_TO_A, s, Syns::Taken, 0, t);
+        let _ = a.take(&B_TO_A, s, Syns::Taken, 0, t, 0);
     }
     let r = &a.rows[0].incarnation;
     assert_eq!(r.state, State::Closing);
@@ -175,7 +175,7 @@ fn class_e_duplicate_keeps_the_congestion_values() {
     let before = cong(&a);
     let una = a.rows[0].incarnation.send.una;
     let dup = ack_from_b(&a, una);
-    let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, t, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Closing);
     assert_eq!(a.rows[0].incarnation.send.una, una);
     assert_eq!(cong(&a), before);
@@ -187,7 +187,7 @@ fn class_f_old_ack_keeps_the_congestion_values() {
     let before = cong(&a);
     let una = a.rows[0].incarnation.send.una;
     let old = ack_from_b(&a, una - 100);
-    let _ = a.take(&B_TO_A, &old, Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, &old, Syns::Taken, 0, t, 0);
     assert_eq!(a.rows[0].incarnation.state, State::Closing);
     assert_eq!(a.rows[0].incarnation.send.una, una);
     assert_eq!(cong(&a), before);
@@ -199,7 +199,7 @@ fn class_a_advancing_ack_cuts_nothing() {
     let (cwnd, _, _) = cong(&a);
     let una = a.rows[0].incarnation.send.una;
     let adv = ack_from_b(&a, una + 1460);
-    let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t, 0);
     let r = &a.rows[0].incarnation;
     assert_eq!(r.state, State::Closing);
     assert_eq!(r.send.una, una + 1460);
@@ -214,14 +214,14 @@ fn class_e3_third_duplicate_enters_fast_recovery_in_closing() {
     // duplicate ACKs at A's SND.UNA.
     let mut dups = Vec::new();
     for s in &segs[1..] {
-        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, t);
+        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, t, 0);
         dups.extend(drain(&mut b, t));
     }
     assert!(dups.len() >= 3, "B's duplicate ACKs: {}", dups.len());
     let una = a.rows[0].incarnation.send.una;
     let mut entered = false;
     for d in &dups {
-        let _ = a.take(&B_TO_A, d, Syns::Taken, 0, t);
+        let _ = a.take(&B_TO_A, d, Syns::Taken, 0, t, 0);
         let r = &a.rows[0].incarnation;
         assert_eq!(r.send.una, una);
         if r.congestion.recovery == Recovery::Fast {
@@ -244,7 +244,7 @@ fn class_a_karn_marker_cleared_only_when_covered() {
     let ack = una + 1;
     assert!(ack < karn.seq, "the marker is the first segment");
     let adv = ack_from_b(&a, ack);
-    let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t, 0);
     let r = &a.rows[0].incarnation;
     assert_eq!(r.state, State::Closing);
     assert_eq!(r.send.una, ack);
@@ -264,7 +264,7 @@ fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
     let mss = a.rows[0].incarnation.congestion.mss;
     let una = a.rows[0].incarnation.send.una;
     let adv = ack_from_b(&a, una + 1460);
-    let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t);
+    let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t, 0);
     let r = &a.rows[0].incarnation;
     assert_eq!(r.state, State::Closing);
     assert_eq!(r.congestion.recovery, Recovery::None);
@@ -292,7 +292,7 @@ fn class_a_cubic_avoidance_ack_stays_within_the_log_bounds() {
         let before = a.rows[0].incarnation.congestion;
         let una = a.rows[0].incarnation.send.una;
         let adv = ack_from_b(&a, una + mss);
-        let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t + 10 * k);
+        let _ = a.take(&B_TO_A, &adv, Syns::Taken, 0, t + 10 * k, 0);
         let r = &a.rows[0].incarnation;
         assert_eq!(r.state, State::Closing);
         let after = r.congestion;

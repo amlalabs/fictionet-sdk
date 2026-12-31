@@ -40,7 +40,7 @@ fn fw1_iss(o: Opts, rto: bool) -> (Host, u64) {
         if !o.sack {
             s = strip_sack_permitted(&A_TO_B, &s);
         }
-        let _ = b.take(&A_TO_B, &s, fictionet_layer_tcp::Syns::Taken, 0, 1);
+        let _ = b.take(&A_TO_B, &s, fictionet_layer_tcp::Syns::Taken, 0, 1, 0);
     }
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut b, 1);
@@ -101,11 +101,18 @@ fn fw1_iss_text_joining_a_kept_fin() {
                 };
                 let now = t + 1;
                 let foreign = to_b(&b, 10, iss, F_ACK | F_FIN, &[5u8; 10]);
-                let _ = b.take(&A_TO_B, &foreign, fictionet_layer_tcp::Syns::Taken, 0, now);
+                let _ = b.take(
+                    &A_TO_B,
+                    &foreign,
+                    fictionet_layer_tcp::Syns::Taken,
+                    0,
+                    now,
+                    0,
+                );
                 let kept = b.rows[0].incarnation.recv_cold.early_fin;
                 assert_eq!(kept, u64::MAX, "an ACK that misses our SYN keeps no FIN");
                 let held = to_b(&b, 10, iss + 1, F_ACK | F_FIN, &[5u8; 10]);
-                let _ = b.take(&A_TO_B, &held, fictionet_layer_tcp::Syns::Taken, 0, now);
+                let _ = b.take(&A_TO_B, &held, fictionet_layer_tcp::Syns::Taken, 0, now, 0);
                 let r1 = b.rows[0].incarnation;
                 let l = format!("{o:?} rto {rto} at {at}");
                 assert_eq!(r1.state, State::FinWait1, "{l}: still FIN-WAIT-1");
@@ -120,7 +127,7 @@ fn fw1_iss_text_joining_a_kept_fin() {
                     _ => iss + 2,
                 };
                 let seg = to_b(&b, 0, ack, F_ACK, &[3u8; 10]);
-                let _ = b.take(&A_TO_B, &seg, fictionet_layer_tcp::Syns::Taken, 0, now);
+                let _ = b.take(&A_TO_B, &seg, fictionet_layer_tcp::Syns::Taken, 0, now, 0);
                 let r = b.rows[0].incarnation;
                 reached.insert(at);
                 if at <= 1 {

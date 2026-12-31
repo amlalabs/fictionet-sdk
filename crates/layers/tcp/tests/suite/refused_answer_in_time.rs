@@ -79,7 +79,7 @@ impl Run {
         let (mut a, mut b) = pair(opts, seed as u32);
         assert_eq!(row_send(&mut b, 0, &[1]), Ok(1));
         let like = drain(&mut b, 1).remove(0);
-        let _ = a.take(&B_TO_A, &like, Syns::Taken, 0, 1);
+        let _ = a.take(&B_TO_A, &like, Syns::Taken, 0, 1, 0);
         let acked = drain(&mut a, 301);
         let last = acked.last().expect("the ACK of the first octet");
         let at = stamp_at(&like);
@@ -114,7 +114,7 @@ impl Run {
         s[8..12].copy_from_slice(&self.sent_to.to_be_bytes());
         s[13] = flags;
         fix(&B_TO_A, &mut s);
-        let _ = self.a.take(&B_TO_A, &s, Syns::Taken, 0, self.now);
+        let _ = self.a.take(&B_TO_A, &s, Syns::Taken, 0, self.now, 0);
         self.did.push(format!(
             "{} took {seq} {flags:#x} {} octets, TSval {value}, now {:?}",
             self.now,

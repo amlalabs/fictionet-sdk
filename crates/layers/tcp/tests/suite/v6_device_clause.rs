@@ -106,7 +106,7 @@ fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
     host.set_device_mtu(mtu);
     host.listen(0, 80, Bound::Any).unwrap();
     let peer = back(network);
-    let _ = host.take_with_mtu(
+    let _ = host.take(
         &peer,
         &bytes(peer, seg(10000, 80, 100, 0, F_SYN)),
         Syns::Taken,
@@ -124,6 +124,7 @@ fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
         Syns::Taken,
         0,
         1,
+        0,
     );
     check(&host, mtu, &what, v6_rows);
     let _ = host.take(
@@ -132,6 +133,7 @@ fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
         Syns::Taken,
         0,
         2,
+        0,
     );
     check(&host, mtu, &what, v6_rows);
     while drain(&mut host, 3).is_some() {
@@ -175,6 +177,7 @@ fn active(network: Network, mtu: u32, crossing: bool, v6_rows: &mut usize) {
         Syns::Taken,
         0,
         1,
+        0,
     );
     check(&host, mtu, &what, v6_rows);
     while drain(&mut host, 2).is_some() {
@@ -208,7 +211,7 @@ fn an_ipv6_syn_below_1280_seats_an_ipv6_row() {
     host.set_device_mtu(mtu);
     host.listen(0, 80, Bound::Any).unwrap();
     let peer = back(V6);
-    let _ = host.take_with_mtu(
+    let _ = host.take(
         &peer,
         &bytes(peer, seg(10000, 80, 100, 0, F_SYN)),
         Syns::Taken,

@@ -123,6 +123,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         Syns::Taken,
         0,
         10,
+        0,
     );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     while pull(&mut a, iss, 10).is_some() {}
@@ -141,6 +142,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         Syns::Taken,
         0,
         now,
+        0,
     );
     a.rows[0].incarnation.congestion.cwnd = cwnd0;
     a.rows[0].incarnation.congestion.ssthresh = ssthresh0;
@@ -166,6 +168,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
             Syns::Taken,
             0,
             now,
+            0,
         );
     }
     let before = &a.rows[0].incarnation;
@@ -182,6 +185,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         Syns::Taken,
         0,
         now,
+        0,
     );
     let c = a.rows[0].incarnation.congestion;
     let cubic = matches!(algorithm, Algorithm::Cubic);
@@ -263,6 +267,7 @@ fn quiet_fast(algorithm: Algorithm) {
         Syns::Taken,
         0,
         10,
+        0,
     );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     while pull(&mut a, iss, 10).is_some() {}
@@ -281,6 +286,7 @@ fn quiet_fast(algorithm: Algorithm) {
         Syns::Taken,
         0,
         now,
+        0,
     );
     a.rows[0].incarnation.congestion.cwnd = 10 * SMSS;
     crate::common::row_send(&mut a, 0, &vec![2u8; (10 * SMSS) as usize]).unwrap();
@@ -293,6 +299,7 @@ fn quiet_fast(algorithm: Algorithm) {
             Syns::Taken,
             0,
             now,
+            0,
         );
     }
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
@@ -319,7 +326,7 @@ fn quiet_fast(algorithm: Algorithm) {
         )
         .expect("fits");
         let seg = sum.bytes[..sum.len as usize].to_vec();
-        a.take(&PEER, &seg, Syns::Taken, 0, now);
+        a.take(&PEER, &seg, Syns::Taken, 0, now, 0);
         while pull(&mut a, iss, now).is_some() {}
         let after = a.rows[0].incarnation.congestion;
         println!(
