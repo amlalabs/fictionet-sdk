@@ -46,6 +46,8 @@ public import FictionetEngineHttp1.Groups.connection_Rules_send_request
 public import FictionetEngineHttp1.Groups.connection_Rules_request_sent
 public import FictionetEngineHttp1.Groups.connection_Rules_interim_received
 public import FictionetEngineHttp1.Groups.connection_Rules_final_received
+public import FictionetEngineHttp1.Groups.date_digit
+public import FictionetEngineHttp1.Groups.date_http_date
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_at
 public import FictionetEngineHttp1.Groups.fields_part
@@ -112,6 +114,8 @@ public import FictionetEngineHttp1.Groups.Http1_response
 public import FictionetEngineHttp1.Groups.Http1_fields
 public import FictionetEngineHttp1.Groups.Http1_field
 public import FictionetEngineHttp1.Groups.Http1_octets
+public import FictionetEngineHttp1.Groups.Http1_value_span_loop
+public import FictionetEngineHttp1.Groups.Http1_field_value
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 public import FictionetEngineHttp1.Groups.Http1_admits
@@ -233,6 +237,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_start_request_body
 public import FictionetEngineHttp1.Groups.rules_Http1_client_request
 public import FictionetEngineHttp1.Groups.rules_Http1_command
 public import FictionetEngineHttp1.Groups.rules_fields_room_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_response_length
 public import FictionetEngineHttp1.Groups.rules_Http1_short_room
 public import FictionetEngineHttp1.Groups.Http1_take_above
 public import FictionetEngineHttp1.Groups.Http1_step
