@@ -203,6 +203,10 @@ private theorem sent_numbered {iR iM eR eM} {old row : conn.Conn Bf Rn} {built t
     («fictionet_layer_tcp.output.Conn.sent» (seat := { (default : Seat) with sends := True }) sent trivial).number
   ⟨number.listens, numbered_stays number id numbered⟩
 
+private theorem DialsMarked.of_grow_sent (laws : TcpStorageLaws mem) (marked : DialsMarked mem s) {chosen : Prepared}
+    (run : Tcp.grow_sent mem s chosen = ok s') : DialsMarked mem s' :=
+  marked.of_kept (.of_grow_sent laws run) (by rw [TcpEffect.Tcp.grow_sent_rest mem run])
+
 /-- The segment that `prepare` chose goes. -/
 private theorem DialsMarked.of_emit (marked : DialsMarked mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
@@ -211,8 +215,10 @@ private theorem DialsMarked.of_emit (marked : DialsMarked mem s)
     (len : out.length = hd.len.val) (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) :
     DialsMarked mem s' := by
   have ⟨_, _, base, _⟩ := rel
-  refine marked.of_rows (congrArg Prod.snd (TcpEffect.PathLesson.emit_keeps_aside mem run)).trans fun i row slot => ?_
-  obtain ⟨old, prior, rfl | ⟨chosen, _, sent⟩⟩ := (RowsRel.of_emit_sent base.toRel prep len run).back i row slot
+  obtain ⟨_, run, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  refine DialsMarked.of_grow_sent laws ?_ grow
+  refine marked.of_rows (congrArg Prod.snd (TcpEffect.PathLesson.write_chosen_keeps_aside mem run)).trans fun i row slot => ?_
+  obtain ⟨old, prior, rfl | ⟨chosen, _, sent⟩⟩ := (RowsRel.of_written base.toRel prep len run).back i row slot
   · exact ⟨_, prior, .refl _⟩
   · have numbered := prepared_numbered rel prep marked chosen prior
     have made := sent_numbered sent numbered
@@ -226,14 +232,16 @@ private theorem DialsMarked.of_unsent (marked : DialsMarked mem s)
     {why : fictionet_interface_datagrams.SendRefusal} (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     DialsMarked mem s' := by
   have numbered {i row} := prepared_numbered (i := i) (row := row) rel prep marked
+  obtain ⟨_, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine DialsMarked.of_grow_sent laws ?_ grow
   by_cases off : TcpEffect.PutsOff s why
-  · exact marked.of_deferred laws (fun _ _ => numbered) ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)
+  · exact marked.of_deferred laws (fun _ _ => numbered) ((TcpEffect.Tcp.refused_puts_off off).symm.trans run)
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prep.symm.trans again)
-  refine marked.of_rows (congrArg Prod.snd (TcpEffect.PathLesson.unsent_keeps_aside mem run)).trans fun i row slot => ?_
+  refine marked.of_rows (congrArg Prod.snd (TcpEffect.PathLesson.refused_keeps_aside mem run)).trans fun i row slot => ?_
   obtain ⟨old, prior, rfl | ⟨_, limited⟩ | ⟨chosen, _, _, sent, rfl⟩⟩ :=
-    (RowsRel.of_unsent_sent off base.toRel prep chose.toRel run).back i row slot
+    (RowsRel.of_refused off base.toRel prep chose.toRel run).back i row slot
   · exact ⟨_, prior, .refl _⟩
   · have kept := limit_segment_kept (seat := default) limited
     exact ⟨old, prior, .of_kept (seat := default) kept.number kept.mark id id⟩

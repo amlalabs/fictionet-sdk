@@ -33,17 +33,17 @@ private theorem flight.Flight.sized_len {self r : flight.Flight E} {c : Nat}
 
 theorem flight.Flight.retransmitted.work (self : flight.Flight E) (start «end» una : Std.U64) :
     Bounded (flight.Flight.retransmitted i1 i2 self start «end» una)
-      (106 + seq.max64.cost + flight.Flight.initialize_capacity.cost +
+      (138 + seq.max64.cost + flight.Flight.initialize_capacity.cost +
         2 * flight.Flight.clear_groups.cost +
         2 * flight.Flight.cancel_retry.cost + 3 * flight.PacketRun.single.cost +
         2 * flight.Flight.group.cost + 2 * flight.PacketRun.packet.cost +
-        28 * self.len.val) := by
+        22 * self.len.val) := by
   have sized := @flight.Flight.sized_len E i1 i2
   have discarded := flight.Flight.discard_acked_groups_len i1 i2
-  have discarded_log : ∀ (f : flight.Flight E) (una : Std.U64) (r : flight.Flight E) (c : Nat),
+  have search_after : ∀ (f : flight.Flight E) (una : Std.U64) (r : flight.Flight E) (c : Nat),
       (flight.Flight.discard_acked_groups i1 i2 f una).run = ok (r, c) →
-      Nat.log2 r.len.val ≤ r.len.val :=
-    fun _ _ _ _ _ => Nat.log2_le_self _
+      5 * Nat.log2 r.len.val ≤ r.len.val + 8 :=
+    fun _ _ r _ _ => flight.search_le_walk r.len.val
   have five := @flight.five_parts
   unfold flight.Flight.retransmitted
   bound_done

@@ -56,5 +56,7 @@ structure memory.Memory (Self : Type _) (Self_Buffer : Type _) (Self_Runs :
     Owed)
   coreconvertAsMutSelf_OwedSliceOwedInst : core.convert.AsMut Self_Owed (Slice
     Owed)
+  more_sent : Self_Rows → Std.Usize → Result ((Option Self_Runs) ×
+    Self_Rows)
 
 end fictionet_layer_tcp

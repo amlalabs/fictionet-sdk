@@ -1,10 +1,11 @@
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Flight.SmallestMss
+import TcpLayer.Effect.Flight.SmallestPathMss
 
 /-! # The sizes TCP picks when the user gives none
 
-The one place proofs read `memory::runs_for`, `flight::flight_runs_for`, and `RESETS`. And the mark of what waits is a mark. -/
+The one place proofs read `memory::runs_for`, `flight::flight_runs_for`, `flight::first_flight_runs_for`, and `RESETS`. And the mark of what waits is a mark. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,6 +38,30 @@ theorem flight_runs_for_val (b : Usize) :
   obtain ⟨runs, h5, h5v⟩ := Library.ok_of_spec
     (Usize.mul_spec (x := 2#usize) (y := places) (by scalar_tac))
   exact ⟨runs, h5, by rw [h5v, h4v]; rfl⟩
+
+/-- `first_flight_runs_for(b)` is `2 * (b / 501 + 7)`: two runs for each packet longer than any path asks to have cut
+that the buffer holds, for two more, and for the five that one segment may add; or `flight_runs_for(b)`, where that is
+less. -/
+theorem first_flight_runs_for_val (b : Usize) : ∃ f, fictionet_layer_tcp.flight.first_flight_runs_for b = ok f ∧
+    f.val = min (2 * (b.val / 501 + 7)) (2 * (b.val / 17 + 2)) := by
+  obtain ⟨most, mostRun, mostIs⟩ := flight_runs_for_val b
+  have cast : (UScalar.cast UScalarTy.Usize 500#u64).val = 500 := by
+    simp only [UScalar.cast_val_eq, UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  obtain ⟨long, longRun, longIs⟩ := Library.add_ok (UScalar.cast UScalarTy.Usize 500#u64) 1#usize (by scalar_tac)
+  replace longIs : long.val = 501 := by scalar_tac
+  obtain ⟨packets, packetsRun, packetsIs⟩ := Library.ok_of_spec (Usize.div_spec b (y := long) (by omega))
+  obtain ⟨held, heldRun, heldIs⟩ := Library.add_ok packets 2#usize (by scalar_tac)
+  obtain ⟨places, placesRun, placesIs⟩ := Library.add_ok held flight.MOST_ADDED (by unfold flight.MOST_ADDED; scalar_tac)
+  obtain ⟨first, firstRun, firstIs⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := places) (by
+    unfold flight.MOST_ADDED at placesIs; scalar_tac))
+  replace firstIs : first.val = 2 * (b.val / 501 + 7) := by
+    rw [firstIs, placesIs, heldIs, packetsIs, longIs]; unfold flight.MOST_ADDED; rfl
+  simp only [flight.first_flight_runs_for, TcpEffect.flight_smallest_path_mss_eq, lift, longRun, packetsRun, heldRun, placesRun,
+    firstRun, mostRun, bind_ok]
+  split
+  · exact ⟨first, rfl, by scalar_tac⟩
+  · exact ⟨most, rfl, by scalar_tac⟩
 
 end TcpTop
 

@@ -61,7 +61,7 @@ Proves:
   and `Tcp.new`.
 * `tcp_new_inv`: for EVERY configuration `config`, arenas `arenas`, and ISN key
   `key` accepted by `Tcp.new mem config arenas key = ok (some s₀)`, under ONLY
-  the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`), `TcpTopRel` holds
+  the laws of the memory (`TcpStorageLaws`), `TcpTopRel` holds
   at `(s₀, [], [])`.
 -/
 

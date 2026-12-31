@@ -94,7 +94,9 @@
 //!   Dropping the handle does not close the socket. [`Net::close`] does.
 //! - **You choose the buffers.** Each call that opens a socket is told how large
 //!   its buffers are, and takes their memory then. A [`poll`](Net::poll) takes
-//!   none. The memory comes from the global allocator, from
+//!   memory only for a TCP connection with many small packets on their way, up to
+//!   twice as many octets as its send buffer has, and goes on without if it is
+//!   refused. The memory comes from the global allocator, from
 //!   [one of yours](Builder::allocator), or from [an array](guide::no_heap), and
 //!   running out is an error, not a panic.
 //!

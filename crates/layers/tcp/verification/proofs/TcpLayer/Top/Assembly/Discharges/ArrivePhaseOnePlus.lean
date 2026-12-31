@@ -707,21 +707,11 @@ theorem arrive_taken_or_left_of_leaves
 For every call but RECEIVE, which reads the names the host gave (`TcpLayerTopJoin.ReceiveMeets`). -/
 theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize)
-    (arriveLeaves : ArriveMatchedLeaves mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
-    (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu) :
+    (arriveLeaves : ArriveMatchedLeaves mem laws config key cookieKey deviceMtu)
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu)
+    (p4 : Phase4TimersPlus mem laws config key cookieKey deviceMtu) :
     MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -752,10 +742,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+        (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
         (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   classical
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by

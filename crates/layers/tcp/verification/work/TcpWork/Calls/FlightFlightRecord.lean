@@ -18,7 +18,7 @@ variable {E : Type _}
 
 theorem flight.Flight.record.work (self : flight.Flight E) (start «end» una sent_at : Std.U64) :
     Bounded (flight.Flight.record i1 i2 self start «end» una sent_at)
-      (18 + flight.Flight.initialize_capacity.cost + 9 * self.len.val) := by
+      (34 + flight.Flight.initialize_capacity.cost + 15 * self.len.val) := by
   unfold flight.Flight.record
   bound_done
 

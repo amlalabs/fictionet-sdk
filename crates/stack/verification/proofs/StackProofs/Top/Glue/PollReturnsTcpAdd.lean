@@ -63,11 +63,11 @@ private theorem name_returns (counted : TcpEntriesCounted p.tcp table)
 /-- A free row is given memory, or none, and then a name. -/
 private theorem given_returns (memory_ : TcpTableLive p m table) (counted : TcpEntriesCounted p.tcp table)
     (free : sockets.tcp.TcpSockets.free p.tcp table at_ = ok true) (buffers : sockets.layout.TcpBuffers) :
-    ∃ places given rows, sockets.layout.TcpPlaces.of buffers = ok places ∧
+    ∃ places given rows, sockets.layout.TcpPlaces.at_open buffers = ok places ∧
       p.tcp.row_memory table.host.rows places = ok (given, rows) ∧ ∀ new, given = some new →
         ∃ did next, fictionet_layer_tcp.Tcp.refit p.tcp.fictionet_layer_tcpmemoryMemoryInst { table.host with rows } at_ new =
           ok (did, next) ∧ ∃ r, sockets.tcp.TcpSockets.name p.tcp { table with host := next } at_ = ok r := by
-  obtain ⟨_, _, places, -⟩ := StackEffect.tcpPlaces_of buffers
+  obtain ⟨_, _, places, -⟩ := StackEffect.tcpPlaces_at_open buffers
   obtain ⟨given, rows, brought, same, has, -⟩ := p.storage.tcpMemory.rowMemory table.host.rows _
   refine ⟨_, given, rows, places, brought, fun new is => ?_⟩
   have live : TcpTableLive p m { table with host := { table.host with rows } } :=

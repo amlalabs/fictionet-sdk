@@ -89,7 +89,7 @@ theorem sent_ok_resolution_failed (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The terminal refused SEND writes back the ordinary refused segment
 with its waiter cleared and its local soft error and report marked. -/
-theorem unsent_unreachable_row (mem : memory.Memory M Bf Rn Rw Ow)
+theorem refused_unreachable_run (mem : memory.Memory M Bf Rn Rw Ow)
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {at_ cnt next : Usize} {row after : conn.Conn Bf Rn}
     (selected : s.prepared = .Row at_)
@@ -106,7 +106,7 @@ theorem unsent_unreachable_row (mem : memory.Memory M Bf Rn Rw Ow)
     let final := TcpEffect.failedResolutionRow
       (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s.built.plan) after)
     ∃ out,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now
+      TcpEffect.Tcp.refusedChosen mem s now
         .AddressUnreachable6 = ok out ∧
       out = { s with
         rows := out.rows
@@ -142,7 +142,7 @@ theorem unsent_unreachable_row (mem : memory.Memory M Bf Rn Rw Ow)
   have run := unsent_chosen_row mem (s := middle) (now := now) selected clockAt editMarked
     rowNow nativeSent afterCount increment
   rw [show middle.built = s.built from rfl, sameRow] at run
-  refine ⟨_, (TcpEffect.Tcp.layer_unsent_unreachable_row mem s now selected edit).trans run, rfl,
+  refine ⟨_, (TcpEffect.Tcp.refused_unreachable_row mem s now selected edit).trans run, rfl,
     putRefl.1.trans (midCount.trans count), fun j => ?_⟩
   rw [putRefl.2]
   by_cases here : j = at_
@@ -150,6 +150,6 @@ theorem unsent_unreachable_row (mem : memory.Memory M Bf Rn Rw Ow)
   · simpa only [ite_eq_right here] using midRows j
 
 #print axioms sent_ok_resolution_failed
-#print axioms unsent_unreachable_row
+#print axioms refused_unreachable_run
 
 end TcpLayerTopAssemblyDischarges

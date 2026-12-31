@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 public import FictionetLayerTcp.Groups.Tcp_unsent_chosen
 public import FictionetLayerTcp.Groups.Tcp_too_large_chosen
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
+public import FictionetLayerTcp.Groups.Tcp_grow_sent
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,47 +39,53 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  match why with
-  | fictionet_interface_datagrams.SendRefusal.Arguments =>
-    let b ← Tcp.prepared_is_row memoryMemoryInst self
-    if b
-    then Tcp.deferred_chosen memoryMemoryInst self now
-    else Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.NoRoute =>
-    let b ← Tcp.prepared_is_row memoryMemoryInst self
-    if b
-    then Tcp.deferred_chosen memoryMemoryInst self now
-    else Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
-    Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
-  | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
-    Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
-    let (t, p, b) ←
-      match self.prepared with
-      | Prepared.Nothing => ok (self.rows, Prepared.Nothing, self.reports_owed)
-      | Prepared.Reset => ok (self.rows, Prepared.Reset, self.reports_owed)
-      | Prepared.Row row =>
-        do
-        let (o, row_mut_back) ←
-          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-            self.rows row
-        let (t1, b1) ←
-          match o with
-          | none => let t2 := row_mut_back none
-                    ok (t2, self.reports_owed)
-          | some conn =>
-            do
-            let conn1 ←
-              icmp.Conn.resolution_failed_v6
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-            let t2 := row_mut_back (some conn1)
-            ok (t2, self.reports_owed || conn1.reports.pending)
-        ok (t1, self.prepared, b1)
-    Tcp.unsent_chosen memoryMemoryInst
-      { self with rows := t, prepared := p, reports_owed := b } now
+  let self1 ←
+    match why with
+    | fictionet_interface_datagrams.SendRefusal.Arguments =>
+      do
+      let b ← Tcp.prepared_is_row memoryMemoryInst self
+      if b
+      then Tcp.deferred_chosen memoryMemoryInst self now
+      else Tcp.unsent_chosen memoryMemoryInst self now
+    | fictionet_interface_datagrams.SendRefusal.NoRoute =>
+      do
+      let b ← Tcp.prepared_is_row memoryMemoryInst self
+      if b
+      then Tcp.deferred_chosen memoryMemoryInst self now
+      else Tcp.unsent_chosen memoryMemoryInst self now
+    | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
+      Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
+    | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
+      Tcp.unsent_chosen memoryMemoryInst self now
+    | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+      do
+      let (t, p, b) ←
+        match self.prepared with
+        | Prepared.Nothing =>
+          ok (self.rows, Prepared.Nothing, self.reports_owed)
+        | Prepared.Reset => ok (self.rows, Prepared.Reset, self.reports_owed)
+        | Prepared.Row row =>
+          do
+          let (o, row_mut_back) ←
+            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+              self.rows row
+          let (t1, b1) ←
+            match o with
+            | none => let t2 := row_mut_back none
+                      ok (t2, self.reports_owed)
+            | some conn =>
+              do
+              let conn1 ←
+                icmp.Conn.resolution_failed_v6
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
+              let t2 := row_mut_back (some conn1)
+              ok (t2, self.reports_owed || conn1.reports.pending)
+          ok (t1, self.prepared, b1)
+      Tcp.unsent_chosen memoryMemoryInst
+        { self with rows := t, prepared := p, reports_owed := b } now
+  Tcp.grow_sent memoryMemoryInst self1 self.prepared
 
 end fictionet_layer_tcp

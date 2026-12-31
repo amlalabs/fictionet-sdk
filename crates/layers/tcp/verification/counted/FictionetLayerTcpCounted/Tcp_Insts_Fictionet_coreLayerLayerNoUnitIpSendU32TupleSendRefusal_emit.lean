@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 import all FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerTcpCounted.Tcp_grow_sent
 public import FictionetLayerTcpCounted.Tcp_write_chosen
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -25,7 +26,9 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
     (Slice Std.U8))
   := counted_do
   _root_.Counted.tick.{0}
-  Tcp.write_chosen memoryMemoryInst self now out
+  let (self1, out1) ← Tcp.write_chosen memoryMemoryInst self now out
+  let self2 ← Tcp.grow_sent memoryMemoryInst self1 self.prepared
+  _root_.Counted.C.pure (self2, out1)
 
 theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -35,6 +38,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.u
   (now : Std.U64) (out : Slice Std.U8)  :
     Up (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit memoryMemoryInst self now out) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit memoryMemoryInst self now out) := by
   have := @fictionet_layer_tcp.Counted.Tcp.write_chosen.up
+  have := @fictionet_layer_tcp.Counted.Tcp.grow_sent.up
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   count_walk
 
@@ -46,6 +50,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.d
   (now : Std.U64) (out : Slice Std.U8)  :
     Down (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit memoryMemoryInst self now out) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit memoryMemoryInst self now out) := by
   have := @fictionet_layer_tcp.Counted.Tcp.write_chosen.down
+  have := @fictionet_layer_tcp.Counted.Tcp.grow_sent.down
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   count_walk
 

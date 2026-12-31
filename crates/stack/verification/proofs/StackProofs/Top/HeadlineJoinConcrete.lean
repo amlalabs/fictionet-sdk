@@ -115,8 +115,7 @@ theorem iface_reach_joined_open_api_borrowed
     borrowIpStorageLaws.pmtu4 borrowIpStorageLaws.pmtu6
     ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     borrowTcpMemory
-    borrowTcpStorageLaws.buf borrowTcpStorageLaws.runs
-    borrowTcpStorageLaws.rows borrowTcpStorageLaws.owed
+    borrowTcpStorageLaws
     tcpCfg tcpArenas tcpKey cookieKey
     (borrowUdpMemory boot)
     (borrowUdpStorageLaws boot).metas (borrowUdpStorageLaws boot).payload
@@ -216,8 +215,7 @@ theorem stack_reach_joined_open_api_borrowed
     borrowIpStorageLaws.pmtu4 borrowIpStorageLaws.pmtu6
     ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     borrowTcpMemory
-    borrowTcpStorageLaws.buf borrowTcpStorageLaws.runs
-    borrowTcpStorageLaws.rows borrowTcpStorageLaws.owed
+    borrowTcpStorageLaws
     tcpCfg tcpArenas tcpKey cookieKey
     (borrowUdpMemory boot)
     (borrowUdpStorageLaws boot).metas (borrowUdpStorageLaws boot).payload
@@ -317,8 +315,7 @@ theorem iface_reach_joined_open_api_vec
     vecIpStorageLaws.pmtu4 vecIpStorageLaws.pmtu6
     ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     vecTcpMemory
-    vecTcpStorageLaws.buf vecTcpStorageLaws.runs
-    vecTcpStorageLaws.rows vecTcpStorageLaws.owed
+    vecTcpStorageLaws
     tcpCfg tcpArenas tcpKey cookieKey
     (vecUdpMemory boot)
     (vecUdpStorageLaws boot).metas (vecUdpStorageLaws boot).payload
@@ -418,8 +415,7 @@ theorem stack_reach_joined_open_api_vec
     vecIpStorageLaws.pmtu4 vecIpStorageLaws.pmtu6
     ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     vecTcpMemory
-    vecTcpStorageLaws.buf vecTcpStorageLaws.runs
-    vecTcpStorageLaws.rows vecTcpStorageLaws.owed
+    vecTcpStorageLaws
     tcpCfg tcpArenas tcpKey cookieKey
     (vecUdpMemory boot)
     (vecUdpStorageLaws boot).metas (vecUdpStorageLaws boot).payload

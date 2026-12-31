@@ -50,7 +50,8 @@ impl TcpBuffers {
 
     /// How many bytes the socket holds until the other side has confirmed them.
     /// The default is 65,536, and there is no least size. It takes about three
-    /// times as much memory.
+    /// times as much memory. On a heap it takes little more than this at first, and
+    /// up to three times as much with many small packets on their way.
     pub const fn send_bytes(mut self, bytes: usize) -> Self {
         self.send_bytes = bytes;
         self
@@ -181,6 +182,17 @@ impl TcpPlaces {
             scoreboard: fictionet_layer_tcp::runs_for(buffers.send_bytes),
             flights: fictionet_layer_tcp::flight_runs_for(buffers.send_bytes),
         }
+    }
+
+    /// The places that a row takes for a socket with `buffers` when it opens: as
+    /// [`of`](Self::of), but its table of sent packets is a
+    /// first one, which grows
+    /// ([`Memory::more_sent`](fictionet_layer_tcp::Memory::more_sent)).
+    #[must_use]
+    pub const fn at_open(buffers: &TcpBuffers) -> Self {
+        let mut places = Self::of(buffers);
+        places.flights = fictionet_layer_tcp::first_flight_runs_for(buffers.send_bytes);
+        places
     }
 }
 

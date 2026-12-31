@@ -5,7 +5,8 @@
  * One fnet_net_t holds the interface and every socket. Its memory is the
  * program's: either one block handed in once (fnet_new), with which nothing
  * is ever allocated, or blocks from the program's allocator (fnet_create),
- * asked for when the network is made and when a socket opens. The
+ * asked for when the network is made, when a socket opens and, for a TCP
+ * connection with many small packets on their way, in fnet_poll. The
  * program owns the clock and the loop: fnet_poll takes the frames the device received and sends
  * the frames owed, and the program reads its sockets after each poll.
  * No callback is stored for a socket: lwIP's tcp_accept, tcp_recv,
@@ -274,7 +275,9 @@ fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
 
 /* A network on memory from *allocator, writing it in *net. It has places for
  * the sockets of *capacity (NULL: none yet) and makes more when they are
- * needed; a socket takes its buffers when it opens. After an open that is
+ * needed; a socket takes its buffers when it opens. fnet_poll asks for more
+ * only for a TCP connection with many small packets on their way, and goes on
+ * without when it is refused. After an open that is
  * refused every socket is as it was, and a table that grew for it stays grown.
  *
  * FNET_ERR_ALLOCATION when a block of this call is refused, and then the

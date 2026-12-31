@@ -26,7 +26,8 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.PreparedSend
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
 import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeBurstLt
-import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.LayerThenGrows
+import TcpLayer.Lemmas.Timers.Burst.Grown
 import TcpLayer.Effect.Tcp.PutsOff
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
@@ -61,7 +62,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
+/-- A segment written lowers the burst. -/
+theorem prepare_write_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -70,9 +72,8 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (hlen : out.length = hd.len.val)
-    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    (hemit : Tcp.write_chosen mem s' now out = ok (s'', out')) :
     retryBurst mem s'' < retryBurst mem s := by
-  change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
   · exact (retryBurst_lt_of_burst mem
@@ -88,7 +89,8 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
           selected keepSlot (by obtain ⟨_, _, rows', _, _⟩ := nextRel.witness; exact (rows'.1.slot_wf at_ row keepSlot).planning.bounds) sent))
       hemit).trans_le bound
 
-theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
+/-- A segment refused and lost lowers the burst. -/
+theorem prepare_refused_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -97,9 +99,8 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (lost : ¬ TcpEffect.PutsOff s' f)
-    (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
+    (run : TcpEffect.Tcp.refusedChosen mem s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
-  have run := (TcpEffect.Tcp.layer_unsent_eq mem s' now f).symm.trans hunsent
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   have rowSent : ∀ {at_ : Usize} {row : conn.Conn Bf Rn}, s'.prepared = .Row at_ → SlotSome mem s' at_ row →
       PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -117,7 +118,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
   cases f with
   | Arguments | NoRoute | LocalNetwork =>
     replace run : Tcp.unsent_chosen mem s' now = ok s'' := by
-      dsimp only at run
+      dsimp only [TcpEffect.Tcp.refusedChosen] at run
       first
       | exact run
       | split at run <;> first | exact run | exact (lost ⟨⟨_, ‹_›⟩, by simp⟩).elim
@@ -130,8 +131,8 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
   | AddressUnreachable6 =>
     rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
     · have refused : Tcp.unsent_chosen mem s' now = ok s'' :=
-        (TcpEffect.Tcp.layer_unsent_not_row mem s' now .AddressUnreachable6
-          (fun _ same => by rw [reset] at same; cases same)).symm.trans hunsent
+        (TcpEffect.Tcp.refused_not_row mem s' now .AddressUnreachable6
+          (fun _ same => by rw [reset] at same; cases same)).symm.trans run
       exact (retryBurst_lt_of_burst mem
         (unsent_chosen_reset_progress mem s' s'' now reset refused).burst_lt).trans_le bound
     · obtain ⟨n, counted, index, observed⟩ := present
@@ -143,7 +144,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
           rows := put (some failed)
           reports_owed := s'.reports_owed || failed.reports.pending }
       have refused : Tcp.unsent_chosen mem marked now = ok s'' :=
-        (TcpEffect.Tcp.layer_unsent_unreachable_row mem s' now selected edit).symm.trans hunsent
+        (TcpEffect.Tcp.refused_unreachable_row mem s' now selected edit).symm.trans run
       obtain ⟨countBack, readBack⟩ := laws.rows.2.1 s'.rows at_ row put edit failed
       have atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row marked.rows at_ =
           ok (some failed) := by
@@ -192,6 +193,38 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
           | repair work mss shrinks => exact .repair work mss shrinks)
         (by obtain ⟨_, _, rows', _, _⟩ := nextRel.witness
             exact (rows'.1.slot_wf at_ row ⟨n, counted, index, observed⟩).planning.bounds) run) bound
+
+/-- `emit` lowers the burst. -/
+theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (out out' : Slice U8)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (nextRel : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (hlen : out.length = hd.len.val)
+    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    retryBurst mem s'' < retryBurst mem s := by
+  obtain ⟨_, write, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp hemit
+  rw [TcpLayerFlight.grow_sent_retryBurst laws grow]
+  exact prepare_write_burst_lt now hd out out' hRel hprep nextRel hlen write
+
+/-- `unsent` lowers the burst when it loses the segment. -/
+theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (f : fictionet_interface_datagrams.SendRefusal)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (nextRel : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (lost : ¬ TcpEffect.PutsOff s' f)
+    (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
+    retryBurst mem s'' < retryBurst mem s := by
+  obtain ⟨_, refuse, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp hunsent
+  rw [TcpLayerFlight.grow_sent_retryBurst laws grow]
+  exact prepare_refused_burst_lt now hd f hRel hprep nextRel lost refuse
 
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt

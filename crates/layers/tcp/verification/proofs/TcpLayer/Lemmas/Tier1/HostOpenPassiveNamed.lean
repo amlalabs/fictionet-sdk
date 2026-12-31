@@ -72,13 +72,7 @@ theorem flush_closed_row {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageL
     simp
 
 theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (atIdx : Usize) (port : U16)
     (tbound : fictionet_interface_streams.tcp.TcpBound) (c : conn.Conn Bf Rn)
     (memory : Tcp.has_memory mem s atIdx = ok true)
@@ -90,7 +84,6 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ g s', Tcp.host_open_passive mem s atIdx port tbound =
         ok (.Named { row := atIdx, generation := g }, s') ∧
       g.val = s.generation.val + 1 := by
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have view := (owedLaw laws).as_ref s.owed
   obtain ⟨startLt, capOk⟩ := ring _ view
   -- What `row_reusable` answering `true` says of the row and the host.
@@ -108,7 +101,7 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
   -- The next generation, the slot written back, and the row's own OPEN.
   obtain ⟨g, next, gVal⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (g := s1.generation)
     (by rw [sameGen]; exact notMax)
-  obtain ⟨o1, back1, read1, slot1⟩ := hRows.1 s1.rows atIdx
+  obtain ⟨o1, back1, read1, slot1⟩ := laws.rows.1 s1.rows atIdx
   rw [slot1Read] at read1
   obtain rfl := TcpLayerScoreboard.ok_inj read1
   obtain ⟨b, readBound⟩ := TcpLayerHostOpenPassive.bound_of_ok tbound

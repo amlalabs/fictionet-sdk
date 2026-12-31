@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.SetDeviceMtu
@@ -14,6 +14,7 @@ import TcpLayer.Top.Join.Learned
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionPrepare
+import TcpLayer.Top.Join.RowsGrown
 import TcpLayer.Top.Join.RowsKeptResolution
 import TcpLayer.Top.Join.SentHolder
 
@@ -123,9 +124,8 @@ theorem RunsKept.of_unsent_chosen (laws : TcpStorageLaws mem) {now : U64}
       obtain rfl := Library.ok_inj refused
       exact .of_write laws select rows { HeldFront.of_sent sent with }
 
-theorem RunsKept.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Slice U8}
-    (run : (tcpTakes mem).LayerInst.emit before now out = ok (after, out')) : RunsKept mem before after := by
-  change Tcp.write_chosen mem before now out = ok (after, out') at run
+theorem RunsKept.of_written (laws : TcpStorageLaws mem) {now : U64} {out out' : Slice U8}
+    (run : Tcp.write_chosen mem before now out = ok (after, out')) : RunsKept mem before after := by
   rw [TcpEffect.Tcp.write_chosen_eq] at run
   obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
   refine (RunsKept.of_step_clock clock).trans ?_
@@ -160,15 +160,19 @@ theorem RunsKept.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Sli
       · obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
         exact (RowsKept.of_same_back laws select rows).fronts
 
+theorem RunsKept.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Slice U8}
+    (run : (tcpTakes mem).LayerInst.emit before now out = ok (after, out')) : RunsKept mem before after := by
+  obtain ⟨_, write, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  exact (RunsKept.of_written laws write).trans (RowsKept.of_grow_sent laws grow).fronts
+
 theorem RunsKept.of_deferred (laws : TcpStorageLaws mem) {now : U64}
     (run : (tcpTakes mem).LayerInst.deferred before now = ok after) : RunsKept mem before after :=
   ((RowsKept.refl before).of_deferred laws run).fronts
 
-theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
+theorem RunsKept.of_refused (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
-    (run : (tcpTakes mem).LayerInst.unsent before now why = ok after) : RunsKept mem before after := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem before now why = _ at run
-  rw [TcpEffect.Tcp.layer_unsent_eq] at run
+    (run : TcpEffect.Tcp.refusedChosen mem before now why = ok after) : RunsKept mem before after := by
+  unfold TcpEffect.Tcp.refusedChosen at run
   cases why with
   | Arguments | NoRoute =>
     dsimp only at run
@@ -219,6 +223,12 @@ theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
           obtain rfl := Library.ok_inj run
           exact (RunsKept.of_write laws select rfl same).trans (.of_step_clock clock)
         · exact (RunsKept.of_write laws select rfl same).trans (.of_unsent_chosen laws run)
+
+theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
+    {why : fictionet_interface_datagrams.SendRefusal}
+    (run : (tcpTakes mem).LayerInst.unsent before now why = ok after) : RunsKept mem before after := by
+  obtain ⟨_, refuse, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  exact (RunsKept.of_refused laws refuse).trans (RowsKept.of_grow_sent laws grow).fronts
 
 theorem RunsKept.of_marked (laws : TcpStorageLaws mem) {token : U128}
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok after) : RunsKept mem before after :=

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.TcpPrepare
-import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Output.Write
@@ -88,7 +88,7 @@ private theorem conn_write_length {Bf E : Type} {iR : core.convert.AsRef Bf (Sli
 theorem tcp_emit_length {mem : memory.Memory T B G C O} {host next : Tcp T B G C O} {now : U64}
     {body wire : Slice U8} (emitted : (tcpLayer mem).emit host now body = ok (next, wire)) :
     wire.length = body.length := by
-  change Tcp.write_chosen mem host now body = _ at emitted
+  obtain ⟨_, emitted, _⟩ := TcpEffect.Tcp.layer_emit_ok.mp emitted
   rw [TcpEffect.Tcp.write_chosen_eq] at emitted
   obtain ⟨⟨_, clocked⟩, _, emitted⟩ := Library.bind_ok_inv emitted
   simp only [uncurry_apply_pair] at emitted

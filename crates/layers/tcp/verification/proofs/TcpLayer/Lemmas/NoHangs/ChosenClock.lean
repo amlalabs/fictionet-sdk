@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.LayerDeferred
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.TooLargeChosen
@@ -113,7 +113,10 @@ reduces the chosen row's segment size. -/
 theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_interface_datagrams.SendRefusal}
     (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f = ok s') :
     s'.clock.val = max (callTime now) s.clock.val := by
-  have run := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
+  obtain ⟨refused, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp e
+  rw [TcpEffect.Tcp.grow_sent_rest mem grow]
+  change refused.clock.val = _
+  unfold TcpEffect.Tcp.refusedChosen at run
   cases f with
   | Arguments | NoRoute =>
     dsimp only at run
@@ -126,6 +129,5 @@ theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_inter
     obtain ⟨⟨rows, prepared, reports⟩, _, finish⟩ := Library.bind_ok_inv run
     exact unsent_chosen_clock mem
       (s := { s with rows, prepared, reports_owed := reports }) finish
-
 
 end TcpLayerNoHangs

@@ -1,8 +1,7 @@
 import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.LayerDeferred
-import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.LayerUnblocked
-import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.LessonWalk
 import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.PullReport
@@ -52,10 +51,12 @@ private theorem write_reset_keeps_aside {out out' : Slice U8} (run : Tcp.write_r
        obtain ⟨rfl, -⟩ := result
        rfl)
 
-/-- `emit` preserves the pending path lesson. -/
-theorem emit_keeps_aside {out out' : Slice U8}
-    (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.emit s now out = ok (t, out')) : aside t = aside s := by
-  replace run := (Tcp.layer_emit_eq mem s now out).symm.trans run
+private theorem grow_sent_keeps_aside {chosen : Prepared} (run : Tcp.grow_sent mem s chosen = ok t) :
+    aside t = aside s := by
+  rw [Tcp.grow_sent_rest mem run]
+
+theorem write_chosen_keeps_aside {out out' : Slice U8}
+    (run : Tcp.write_chosen mem s now out = ok (t, out')) : aside t = aside s := by
   rw [Tcp.write_chosen_eq] at run
   obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
   rw [← step_clock_keeps_aside mem clock]
@@ -65,6 +66,12 @@ theorem emit_keeps_aside {out out' : Slice U8}
        rfl)
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound; split_pairs
        rw [← write_reset_keeps_aside mem call]))
+
+/-- `emit` preserves the pending path lesson. -/
+theorem emit_keeps_aside {out out' : Slice U8}
+    (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.emit s now out = ok (t, out')) : aside t = aside s := by
+  obtain ⟨_, write, grow⟩ := Tcp.layer_emit_ok.mp run
+  exact (grow_sent_keeps_aside mem grow).trans (write_chosen_keeps_aside mem write)
 
 private theorem unsent_chosen_keeps_aside (run : Tcp.unsent_chosen mem s now = ok t) :
     aside t = aside s := by
@@ -108,10 +115,9 @@ theorem deferred_keeps_aside (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.defe
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound; split_pairs
        rw [← take_owed_keeps_aside mem call]))
 
-/-- `unsent` preserves the pending path lesson. -/
-theorem unsent_keeps_aside {why : TcpLayerTopInv.Nr}
-    (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unsent s now why = ok t) : aside t = aside s := by
-  replace run := (Tcp.layer_unsent_eq mem s now why).symm.trans run
+theorem refused_keeps_aside {why : TcpLayerTopInv.Nr} (run : Tcp.refusedChosen mem s now why = ok t) :
+    aside t = aside s := by
+  unfold Tcp.refusedChosen at run
   cases why with
   | TooLarge => exact too_large_chosen_keeps_aside mem run
   | Arguments | NoRoute =>
@@ -124,6 +130,12 @@ theorem unsent_keeps_aside {why : TcpLayerTopInv.Nr}
     obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     exact (unsent_chosen_keeps_aside mem run).trans rfl
+
+/-- `unsent` preserves the pending path lesson. -/
+theorem unsent_keeps_aside {why : TcpLayerTopInv.Nr}
+    (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unsent s now why = ok t) : aside t = aside s := by
+  obtain ⟨_, refuse, grow⟩ := Tcp.layer_unsent_ok.mp run
+  exact (grow_sent_keeps_aside mem grow).trans (refused_keeps_aside mem refuse)
 
 /-- `unblocked` preserves the pending path lesson. -/
 theorem unblocked_keeps_aside (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unblocked s = ok t) :

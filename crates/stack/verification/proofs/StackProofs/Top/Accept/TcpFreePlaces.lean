@@ -57,7 +57,7 @@ theorem StandsWith.new_memory {call : PublicCall p before after} {calls : List (
     rw [atOpen] at atOpen_
     obtain ⟨memory, came⟩ := has.brings sized atOpen_ made
     obtain ⟨e, member, fitted⟩ := onRecord.fits _ _ came
-    obtain ⟨_, _, places, -⟩ := StackEffect.tcpPlaces_of buffers
+    obtain ⟨_, _, places, -⟩ := StackEffect.tcpPlaces_at_open buffers
     exact ⟨fitted_inside (List.mem_append_right _ member) (u32_cast_usize_val h.row ▸ fitted), _, _, places, rfl⟩
   | false =>
     rw [atOpen] at atOpen_

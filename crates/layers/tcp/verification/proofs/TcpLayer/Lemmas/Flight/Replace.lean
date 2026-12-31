@@ -42,7 +42,7 @@ theorem packet_run_single_total (start end_ : U64) {maxBound textBound : Nat}
       fun _ => ⟨rfl, rfl, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega,
         hplenv ▸ Nat.dvd_refl _, hmax, htext⟩⟩
 
-private theorem flight_count_non_empty_total (parts : Slice flight.PacketRun) :
+theorem flight_count_non_empty_total (parts : Slice flight.PacketRun) :
     ∃ cnt : Usize, flight.count_non_empty parts = ok cnt ∧
       cnt.val = (nonEmptyParts parts.val).length := by
   have h1u : (1#usize).val = 1 := rfl
@@ -404,7 +404,7 @@ private theorem reload_tail {f : flight.Flight E} {arena : E} (is_some : f.arena
     simp only [← vsub', List.set_getElem_self]
 
 /-- The parts in the place of the groups `first..after_`, where they have one. -/
-private theorem replace_written {f : flight.Flight E} {arena : E} (is_some : f.arena = some arena)
+theorem replace_written {f : flight.Flight E} {arena : E} (is_some : f.arena = some arena)
     (half : f.capacity.val = (lw.view arena).length / 2) (hhead : f.head.val < f.capacity.val)
     (fits : f.len.val ≤ f.capacity.val) {first after_ count removed base room : Usize}
     {parts : Slice flight.PacketRun} (vcount : count.val = (nonEmptyParts parts.val).length)
@@ -414,7 +414,7 @@ private theorem replace_written {f : flight.Flight E} {arena : E} (is_some : f.a
       FlightCapWf lw f' ∧ (f'.len.val = 0 → f'.tail.packet_len.val = 0) ∧
       1 < (lw.view arena).length ∧ (∃ arena', f'.arena = some arena' ∧
         (lw.view arena').length = (lw.view arena).length) ∧
-      ((f'.len.val = 0 ∧ f'.retry_end = 0#u64 ∧ f'.pending_packet_end = 0#u64) ∨
+      ((count > room ∧ f'.len.val = 0 ∧ f'.retry_end = 0#u64 ∧ f'.pending_packet_end = 0#u64) ∨
         (f'.retry_at = f.retry_at ∧ f'.retry_end = f.retry_end ∧
           f'.pending_packet_end = f.pending_packet_end ∧
           flightGroups lw f' = (flightGroups lw f).take first.val ++ nonEmptyParts parts.val ++
@@ -422,7 +422,7 @@ private theorem replace_written {f : flight.Flight E} {arena : E} (is_some : f.a
   have some_place : 1 < (lw.view arena).length := by omega
   by_cases over : count > room
   · exact ⟨_, .overflow over, .of_room is_some half hhead (by simp), fun _ => rfl, some_place,
-      ⟨arena, is_some, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩⟩
+      ⟨arena, is_some, rfl⟩, Or.inl ⟨over, rfl, rfl, rfl⟩⟩
   · have enough : count.val ≤ room.val := Nat.le_of_not_lt over
     have bound := usize_le_max f.capacity
     obtain ⟨newLen, hnew, vnew⟩ := Library.usize_add_ok base count (by omega)
@@ -449,13 +449,52 @@ private theorem replace_written {f : flight.Flight E} {arena : E} (is_some : f.a
       ← vcount, show newLen.val - (first.val + count.val) = f.len.val - after_.val by omega, behind,
       List.drop_take]
 
+/-- `after` is `before` without some groups outside `first..after_`: `gone` of them were before
+`first`. -/
+private structure Freed (lw : PoolProofs.Lawful eR eM) (before after : flight.Flight E)
+    (first after_ gone : Nat) : Prop where
+  arena : ∀ a, before.arena = some a → ∃ a', after.arena = some a' ∧
+    (lw.view a').length = (lw.view a).length
+  len : after.len.val ≤ before.len.val
+  head : after.head = before.head
+  capacity : after.capacity = before.capacity
+  retry_at : after.retry_at = before.retry_at
+  retry_end : after.retry_end = before.retry_end
+  pending : after.pending_packet_end = before.pending_packet_end
+  kept : KeptOf first after_ gone (flightGroups lw before) (flightGroups lw after)
+
+private theorem free_room {f : flight.Flight E} {arena : E} {first after_ size : Usize}
+    {end_ : Result Usize} (small : U64) (is_some : f.arena = some arena)
+    (half : f.capacity.val = (lw.view arena).length / 2) (hhead : f.head.val < f.capacity.val)
+    (fits : f.len.val ≤ f.capacity.val) (order : first.val ≤ after_.val)
+    (inside : after_.val ≤ f.len.val) (hend : end_ = ok after_)
+    (some_group : f.capacity.val < size.val → 0 < f.len.val) :
+    ∃ (f' : flight.Flight E) (first' : Usize) (gone : Nat),
+      FreeRoom eR eM f first end_ size small (f', first') ∧ first'.val + gone = first.val ∧
+      Freed lw f f' first.val after_.val gone := by
+  by_cases over : size > f.capacity
+  · have gt : f.capacity.val < size.val := over
+    obtain ⟨excess, hexcess, _⟩ := Library.sub_ok size f.capacity (by omega)
+    obtain ⟨before, len, arena', tail, hdrop, size', less, kept⟩ :=
+      flight_drop_small_total (eR := eR) (eM := eM) is_some half hhead (some_group gt) fits excess
+        first after_ small order
+    have count := kept
+    obtain ⟨_, _, _, _, _, count⟩ := count
+    rw [flightGroups_length] at count
+    obtain ⟨first', hfirst, vfirst⟩ := Library.sub_ok first before (by omega)
+    exact ⟨_, first', before.val, .drop over hexcess hend hdrop hfirst, by omega,
+      fun a same => ⟨arena', rfl, by rw [size', Option.some.inj (is_some.symm.trans same)]⟩,
+      less, rfl, rfl, rfl, rfl, rfl, kept⟩
+  · exact ⟨f, first, 0, .keep over, rfl, fun a same => ⟨a, same, rfl⟩, le_rfl, rfl, rfl, rfl, rfl, rfl,
+      .refl order _⟩
+
 theorem flight_replace_groups_total {f : flight.Flight E} {iss una maxBound textBound : Nat}
     (hwf : FlightWf lw f iss una maxBound textBound) (some_place : f.capacity ≠ 0#usize)
     (half : ∀ a, f.arena = some a → f.capacity.val = (lw.view a).length / 2)
     (first after_ : Usize) (parts : Slice flight.PacketRun)
     (hfa : first.val ≤ after_.val) (haf : after_.val ≤ f.len.val)
     (few : parts.val.length ≤ 5)
-    (alone : f.len.val = 0 → (nonEmptyParts parts.val).length ≤ 1)
+    (alone : first = after_ → (nonEmptyParts parts.val).length ≤ 1)
     (hparts_wf : ∀ p ∈ nonEmptyParts parts.val,
       PacketGroupWf (p.start.val, p.end.val, p.packet_len.val) maxBound textBound)
     (hparts_sorted : (nonEmptyParts parts.val).Pairwise (fun a b => a.end.val ≤ b.start.val))
@@ -485,67 +524,65 @@ theorem flight_replace_groups_total {f : flight.Flight E} {iss una maxBound text
   have wide : (lw.view arena).length ≤ Usize.max := by scalar_tac
   have large : 5 ≤ Usize.max / 2 := by scalar_tac
   obtain ⟨count, hcount, vcount⟩ := flight_count_non_empty_total parts
+  have alone' : first.val = after_.val → count.val ≤ 1 := fun same =>
+    vcount ▸ alone (UScalar.eq_of_val_eq same)
   have few' : count.val ≤ 5 := vcount ▸ (List.length_filter_le _ _).trans few
   obtain ⟨removed, hremoved, vremoved⟩ := Library.sub_ok after_ first hfa
   obtain ⟨rest, hrest, vrest⟩ := Library.sub_ok f.len removed (by omega)
   obtain ⟨size, hsize, vsize⟩ := Library.usize_add_ok rest count (by omega)
-  obtain ⟨f1, first1, arena1, free, is_some1, size1, fits1, same, kept⟩ :
-      ∃ (f1 : flight.Flight E) (first1 : Usize) (arena1 : E),
-        FreeRoom eR eM f first after_ size (f1, first1) ∧ f1.arena = some arena1 ∧
-        (lw.view arena1).length = (lw.view arena).length ∧ f1.len.val ≤ f.capacity.val ∧
-        (f1.head = f.head ∧ f1.capacity = f.capacity ∧ f1.retry_at = f.retry_at ∧
-          f1.retry_end = f.retry_end ∧ f1.pending_packet_end = f.pending_packet_end) ∧
-        ∃ low high, low.Sublist ((flightGroups lw f).take first.val) ∧
-          high.Sublist ((flightGroups lw f).drop after_.val) ∧ low.length = first1.val ∧
-          flightGroups lw f1 =
-            low ++ ((flightGroups lw f).take after_.val).drop first.val ++ high := by
-    by_cases over : size > f.capacity
-    · have gt : f.capacity.val < size.val := over
-      obtain ⟨excess, hexcess, _⟩ := Library.sub_ok size f.capacity (by omega)
-      obtain ⟨before, len, arena1, tail, hdrop, size1, less, low, high, hlow, hhigh, groups, count1⟩ :=
-        flight_drop_small_total (eR := eR) (eM := eM) is_some half' hhead (by omega) fits excess
-          first after_ hfa
-      rw [flightGroups_length] at count1
-      obtain ⟨first1, hfirst1, vfirst1⟩ := Library.sub_ok first before (by omega)
-      exact ⟨_, first1, arena1, .drop over hexcess hdrop hfirst1, rfl, size1,
-        by dsimp only; omega, ⟨rfl, rfl, rfl, rfl, rfl⟩, low, high, hlow, hhigh, by omega, groups⟩
-    · refine ⟨f, first, arena, .keep over, is_some, rfl, fits, ⟨rfl, rfl, rfl, rfl, rfl⟩,
-        _, _, List.Sublist.refl _, List.Sublist.refl _, by simp; omega, ?_⟩
-      conv_lhs => rw [← List.take_append_drop after_.val (flightGroups lw f),
-        ← List.take_append_drop first.val ((flightGroups lw f).take after_.val), List.take_take,
-        Nat.min_eq_left hfa]
-  obtain ⟨head1, cap1, at1, end1, pend1⟩ := same
-  obtain ⟨low, high, hlow, hhigh, vlow, groups1⟩ := kept
+  have bound := usize_le_max f.capacity
+  obtain ⟨f1, first1, gone, free, vfirst1, freed⟩ := free_room (eR := eR) (eM := eM) (size := size)
+    16#u64 is_some half' hhead fits hfa haf rfl (by omega)
+  obtain ⟨arena1, is_some1, size1⟩ := freed.arena arena is_some
   have mid : (((flightGroups lw f).take after_.val).drop first.val).length = removed.val := by
     simp; omega
-  have len1 : f1.len.val = first1.val + removed.val + high.length := by
-    have := congrArg List.length groups1
+  have len1 : first1.val + removed.val ≤ f1.len.val := by
+    obtain ⟨low, high, _, _, groups, count⟩ := freed.kept
+    have := congrArg List.length groups
+    simp only [flightGroups_length, List.length_append, mid] at this count
+    omega
+  have fits1 := freed.len
+  obtain ⟨end1, hend1, vend1⟩ := Library.usize_add_ok first1 removed (by omega)
+  obtain ⟨rest1, hrest1, vrest1⟩ := Library.sub_ok f1.len removed (by omega)
+  obtain ⟨more, hmore, vmore⟩ := Library.usize_add_ok rest1 count (by omega)
+  obtain ⟨f2, first2, gone2, free2, vfirst2, freed2⟩ := free_room (eR := eR) (eM := eM) (first := first1)
+    (size := more) 500#u64 is_some1 (by rw [freed.capacity, size1]; exact half')
+    (by rw [freed.head, freed.capacity]; exact hhead) (by rw [freed.capacity]; omega)
+    (by omega) (by omega) hend1 (by rw [freed.capacity]; omega)
+  obtain ⟨arena2, is_some2, size2⟩ := freed2.arena arena1 is_some1
+  obtain ⟨low, high, hlow, hhigh, groups2, count2⟩ := freed.kept.trans hfa (by simpa using haf)
+    (by convert freed2.kept using 1 <;> omega)
+  have vlow : low.length = first2.val := by rw [flightGroups_length] at count2; omega
+  have len2 : f2.len.val = first2.val + removed.val + high.length := by
+    have := congrArg List.length groups2
     simpa only [flightGroups_length, List.length_append, vlow, mid] using this
-  have bound := usize_le_max f.capacity
-  obtain ⟨after1, hafter1, vafter1⟩ := Library.usize_add_ok first1 removed (by omega)
-  obtain ⟨base, hbase, vbase⟩ := Library.sub_ok f1.len removed (by omega)
-  obtain ⟨room, hroom, vroom⟩ := Library.sub_ok f1.capacity base (by rw [cap1]; omega)
+  have cap2 := freed2.capacity.trans freed.capacity
+  have fits2 := freed2.len
+  have end2 := freed2.retry_end.trans freed.retry_end
+  obtain ⟨after1, hafter1, vafter1⟩ := Library.usize_add_ok first2 removed (by omega)
+  obtain ⟨base, hbase, vbase⟩ := Library.sub_ok f2.len removed (by omega)
+  obtain ⟨room, hroom, vroom⟩ := Library.sub_ok f2.capacity base (by rw [cap2]; omega)
   obtain ⟨f', written, cap', empty', wide', ⟨arena', is_some', size'⟩, result⟩ :=
-    replace_written (eM := eM) (parts := parts) is_some1 (by rw [cap1, size1]; exact half')
-      (by rw [head1, cap1]; exact hhead) (by rw [cap1]; exact fits1) vcount (by omega) vafter1
+    replace_written (eM := eM) (parts := parts) is_some2 (by rw [cap2, size2, size1]; exact half')
+      (by rw [freed2.head, freed.head, cap2]; exact hhead) (by rw [cap2]; omega) vcount (by omega) vafter1
       vbase vroom
   have stores : FlightStoresFin lw f' := by
     simp only [FlightStoresFin, is_some']; omega
   refine ⟨f', (flight_replace_groups_effect eR eM f first after_ parts f').mpr
-    ⟨hcount, hremoved, hrest, hsize, free, hafter1, hbase, hroom, written⟩, ?_⟩
-  rcases result with cleared | ⟨at', end', pend', groups'⟩
+    ⟨hcount, hremoved, hrest, hsize, free, hrest1, hmore, free2, hafter1, hbase, hroom, written⟩, ?_⟩
+  rcases result with ⟨_, cleared⟩ | ⟨at', end', pend', groups'⟩
   · have none : flightGroups lw f' = [] := List.length_eq_zero_iff.mp (by simpa using cleared.1)
     exact ⟨.of_groups cap' empty' (by simp [none]) (by simp [none]) (by rw [cleared.2.1]; simp)
       (by rw [cleared.2.1]; simp) (fun _ => stores), Or.inl cleared⟩
   · have before : (low ++ ((flightGroups lw f).take after_.val).drop first.val ++ high).take
-        first1.val = low := by
+        first2.val = low := by
       rw [List.append_assoc, ← vlow, List.take_left]
     have behind : (low ++ ((flightGroups lw f).take after_.val).drop first.val ++ high).drop
         after1.val = high := by
       rw [show after1.val =
         (low ++ ((flightGroups lw f).take after_.val).drop first.val).length by
           rw [List.length_append, vlow, mid, vafter1], List.drop_left]
-    rw [groups1, before, behind] at groups'
+    rw [groups2, before, behind] at groups'
     have fromLow {g : flight.PacketRun} (h : g ∈ low) :
         ∃ k, k < first.val ∧ flightRunAt lw f k = g := by
       obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (hlow.subset h)
@@ -554,9 +591,10 @@ theorem flight_replace_groups_total {f : flight.Flight E} {iss una maxBound text
         ∃ k, after_.val ≤ k ∧ k < f.len.val ∧ flightRunAt lw f k = g := by
       obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (hhigh.subset h)
       exact ⟨after_.val + k, by omega, by simp at hk; omega, by simp [flightGroups]⟩
-    refine ⟨.of_groups cap' empty' (fun g h => ?_) ?_ (by rw [end', end1]; exact hwf.retry_end_le)
-      (by rw [end', end1]; exact hwf.retry_after_syn) (fun _ => stores),
-      Or.inr ⟨at'.trans at1, end'.trans end1, pend'.trans pend1, fun i hi => ?_⟩⟩
+    refine ⟨.of_groups cap' empty' (fun g h => ?_) ?_ (by rw [end', end2]; exact hwf.retry_end_le)
+      (by rw [end', end2]; exact hwf.retry_after_syn) (fun _ => stores),
+      Or.inr ⟨at'.trans (freed2.retry_at.trans freed.retry_at), end'.trans end2,
+        pend'.trans (freed2.pending.trans freed.pending), fun i hi => ?_⟩⟩
     · rw [groups', List.mem_append, List.mem_append] at h
       rcases h with (old | new) | old
       · obtain ⟨k, hk, rfl⟩ := fromLow old

@@ -240,7 +240,15 @@ refused, the answer is `BuildError::Allocation`, and every block has gone back.
 The network keeps the allocator, for its tables of TCP and UDP sockets. A table
 grows when a socket is opened and there is no place for it. That heap too may refuse
 any request, and the table then holds what it held. A socket takes the memory for
-its buffers when it is opened, and gives it back when its place is free again.
+its buffers when it is opened, and gives it back when its place is free again. A
+connection with many small packets on their way asks for a larger table of them when
+it sends. When that is refused, it keeps the table it has, with every packet in it
+([`grow_sent_refused`](../crates/layers/tcp/verification/proofs/TcpLayer/Lemmas/Flight/GrowRefused.lean)).
+On memory that gives every larger table, each segment and the growth after it leave the
+packets and send times that a table of the full size has
+([`KeepsUp.sent`](../crates/layers/tcp/verification/proofs/TcpLayer/Lemmas/Flight/AlikeGrown.lean)).
+One thing is tested and not proved: that a table which never gets more memory keeps
+every packet that may have to go again for a smaller path MTU.
 `listen`, `connect` and `bind_udp` answer `Full` only when that heap refused them or
 when the table has 4,294,967,296 places, and `listen` also when TCP has given out its
 2^64 - 1 names for connections. In lent memory nothing is asked for later: `Full`

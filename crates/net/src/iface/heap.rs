@@ -7,7 +7,8 @@ use fictionet_block::{Block, Boxed, Filling, Table};
 /// Gives blocks of memory, or refuses, and takes them back.
 ///
 /// A set asks for its memory through this trait only, when it is made, when a
-/// table grows and when a socket is opened, so that it is the same code for
+/// table grows, a connection's table of sent packets among them, and when a socket
+/// is opened, so that it is the same code for
 /// every allocator.
 pub trait Heap<A: Allocator> {
     /// Whether it has memory to give after the set is made.

@@ -16,30 +16,6 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-/-- The rows after a row is written back through `row_mut` with a row whose
-flight table and scoreboard are no larger keep the bounds of the rows before. -/
-theorem rows_written_le {M Buffer Runs Rows Owed : Type}
-    {mem : memory.Memory M Buffer Runs Rows Owed}
-    (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {table : Rows} {at_ : Std.Usize} {row : conn.Conn Buffer Runs}
-    {back : Option (conn.Conn Buffer Runs) → Rows}
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut table at_ =
-      ok (some row, back))
-    (written : conn.Conn Buffer Runs) (size : conn.Conn Buffer Runs → Nat) {K : Nat}
-    (bound : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i =
-      ok (some conn) → size conn ≤ K)
-    (kept : size written ≤ size row) :
-    ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some written)) i =
-      ok (some conn) → size conn ≤ K := by
-  intro i conn hrow
-  rw [((law.2.1 table at_ row back read written).2 i)] at hrow
-  by_cases hi : i = at_
-  · simp only [hi, ↓reduceIte, ok.injEq, Option.some.injEq] at hrow
-    subst hrow
-    exact Nat.le_trans kept (bound at_ row (rows_row_of_row_mut law read))
-  · simp only [hi, ↓reduceIte] at hrow
-    exact bound i conn hrow
-
 theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -53,7 +29,7 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
     (now : Std.U64) (limit : icmp.Limit) :
     Bounded (Tcp.too_large_chosen mem self now limit)
       (9002 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost +
-        icmp.Conn.limit_segment.cost + 42 * F + 5 * R) := by
+        icmp.Conn.limit_segment.cost + 44 * F + 5 * R) := by
   unfold Counted.Bounded
   intro r c h
   unfold Tcp.too_large_chosen at h
@@ -92,8 +68,8 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
         dsimp only at h8
         have := (Counted.run_pure_value_ok h8).2
         omega
-      · have hF' := rows_written_le law read conn1 (fun x => x.flight.len.val) hF flight.le
-        have hR' := rows_written_le law read conn1 (fun x => x.sacked.len.val) hR sacked.le
+      · have hF' := rows_written_le law read conn1 (fun x => x.flight.len.val) hF flight.le.trans
+        have hR' := rows_written_le law read conn1 (fun x => x.sacked.len.val) hR sacked.le.trans
         have := (unsent { self with rows := back (some conn1) } hF' hR' hO now).run_le h6
         omega
 

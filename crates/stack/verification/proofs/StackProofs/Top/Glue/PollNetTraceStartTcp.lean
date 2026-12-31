@@ -59,8 +59,7 @@ theorem initial_socket_set_tcp_at_mtu
   have hostZero := (installs_cookie_key_keeps_device_mtu_zero zero install).1
   have normalized : fictionet_layer_tcp.Tcp.set_device_mtu Mem tcpHost mtu =
       ok { tcpHost with device_mtu := mtu } := rfl
-  have live := (tcp_new_open_resolution_with_settle_start laws.buf laws.runs laws.rows
-    laws.owed newTcp install normalized (Or.inr mtuRange)).2.2
+  have live := (tcp_new_open_resolution_with_settle_start laws newTcp install normalized (Or.inr mtuRange)).2.2
   exact ⟨hostZero, live, .start live (.of_installed laws newTcp install)⟩
 
 end

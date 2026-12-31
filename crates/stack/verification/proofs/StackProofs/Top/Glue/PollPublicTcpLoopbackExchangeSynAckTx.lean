@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Flight.NoText
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckHelpers
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
+import TcpLayer.Top.Calls.EmitFixed
 
 /-! # Bare-IP loopback TCP SYN-ACK prepare, emit, and post-SYN-ACK quiet step
 
@@ -615,7 +616,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
             hIdxHdr (by rw [hWriteText0]; exact hBegSyn))
           (by rw [hBack1]; exact .empty_text hWriteText0 hIdxSeal hSealCall)
       refine ⟨sealed, ?_, hSealedLen, hEncBytes⟩
-      rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
+      refine TcpTop.emit_fixed vecTcpStorageLaws (fun _ _ => rfl) ?_ (.inl rfl)
+      rw [TcpEffect.Tcp.write_chosen_eq]
       apply thenOk2 (loopback_step_clock_zero hostPrep hostClock)
       dsimp only [hostPrep]
       apply thenOk2 (loopback_vec_row_mut (loopbackSynTable serverSynRcvd clientRow extra) 0#usize)

@@ -62,7 +62,7 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   have quiet := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel.toRel hprep
   -- The rest keeps the invariant, so the rows it leaves have plans.
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    mem laws.buf laws.runs laws.rows laws.owed config key
+    mem laws config key
   obtain ⟨_, _, _, hprep', rel1, _⟩ := hm.prepare now rel
   rw [hprep] at hprep'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hprep')

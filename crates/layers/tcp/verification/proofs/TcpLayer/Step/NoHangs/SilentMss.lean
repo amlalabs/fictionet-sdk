@@ -3,7 +3,10 @@ import TcpLayer.Lemmas.NoHangs.Mss.Deferred
 import TcpLayer.Lemmas.NoHangs.Mss.Unsent
 import TcpLayer.Lemmas.NoHangs.Mss.Lowered
 import TcpLayer.Lemmas.NoHangs.Mss.Prepare
-import TcpLayer.Step.NoHangs.Unsent
+import TcpLayer.Effect.Tcp.LayerThenGrows
+import TcpLayer.Lemmas.NoHangs.GrownWork
+import TcpLayer.Lemmas.NoHangs.PrepareSilent
+import TcpLayer.Lemmas.NoHangs.UnsentMove
 import TcpLayer.Step.NoHangs.Deferred
 
 /-! # Silent moves lower `nhSilentMss`
@@ -42,9 +45,11 @@ theorem unsent_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsE
     nhSilentMss mem now s' < nhSilentMss mem now s := by
   have kept := prepare_mssLeft_le now rel hprep
   have quiet := prepare_silent_le now early rel hprep
-  rcases unsent_move_silent_lt now early rel hprep nextRel hunsent with lt |
+  obtain ⟨_, refuse, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp hunsent
+  rw [grow_sent_silentMss laws now grow]
+  rcases refused_move_silent_lt now early rel hprep nextRel refuse with lt |
       ⟨_, _, _, selected, lowered⟩
-  · have moved := unsent_mssLeft_le now rel hprep nextRel hunsent
+  · have moved := refused_mssLeft_le now rel hprep nextRel refuse
     unfold nhSilentMss
     omega
   · have step := lowered_silentMss_lt now rel hprep nextRel selected lowered

@@ -5,6 +5,7 @@ import all FictionetLayerTcp.Groups.flight_Flight_append_group
 public import FictionetLayerTcpCounted.flight_Flight_discard_acked_groups_loop
 public import FictionetLayerTcpCounted.flight_Flight_drop_small_loop
 public import FictionetLayerTcpCounted.flight_Flight_initialize_capacity
+public import FictionetLayerTcpCounted.flight_SMALLEST_PATH_MSS
 public import FictionetLayerTcpCounted.flight_index
 public import FictionetLayerTcpCounted.flight_store
 public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
@@ -45,28 +46,39 @@ def flight.Flight.append_group
       counted_do
       let (_, self4) ←
         flight.Flight.drop_small coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2 1#usize self2.len self2.len
+          coreconvertAsMutESliceRunInst self2 1#usize self2.len self2.len i
       _root_.Counted.C.pure self4
     else _root_.Counted.C.pure self2
-  if self3.len = self3.capacity
-  then _root_.Counted.C.pure self3
+  let i1 ← flight.SMALLEST_PATH_MSS
+  let self4 ←
+    if ((self3.len = self3.capacity) && (self3.capacity != 0#usize)) &&
+      (packet.packet_len > i1)
+    then
+      counted_do
+      let (_, self5) ←
+        flight.Flight.drop_small coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self3 1#usize self3.len self3.len i1
+      _root_.Counted.C.pure self5
+    else _root_.Counted.C.pure self3
+  if self4.len = self4.capacity
+  then _root_.Counted.C.pure self4
   else
     let o ←
-      if self3.len != 0#usize
+      if self4.len != 0#usize
       then
-        match self3.arena with
+        match self4.arena with
         | none => _root_.Counted.C.pure none
         | some arena =>
           counted_do
-          let i1 ← _root_.Counted.lift (self3.len - 1#usize)
-          let last ← flight.index self3.head self3.capacity i1
+          let i2 ← _root_.Counted.lift (self4.len - 1#usize)
+          let last ← flight.index self4.head self4.capacity i2
           let (s, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutESliceRunInst.as_mut arena)
-          let s1 ← flight.store s last self3.tail
+          let s1 ← flight.store s last self4.tail
           let arena1 := as_mut_back s1
           _root_.Counted.C.pure (some arena1)
-      else _root_.Counted.C.pure self3.arena
-    let i1 ← _root_.Counted.lift (self3.len + 1#usize)
-    _root_.Counted.C.pure { self3 with arena := o, len := i1, tail := packet }
+      else _root_.Counted.C.pure self4.arena
+    let i2 ← _root_.Counted.lift (self4.len + 1#usize)
+    _root_.Counted.C.pure { self4 with arena := o, len := i2, tail := packet }
 
 theorem flight.Flight.append_group.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -78,6 +90,7 @@ theorem flight.Flight.append_group.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.discard_acked_groups.up
   have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.drop_small.up
+  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_PATH_MSS.up
   have := @fictionet_layer_tcp.Counted.flight.index.up
   have := @fictionet_layer_tcp.Counted.flight.store.up
   unfold fictionet_layer_tcp.flight.Flight.append_group flight.Flight.append_group
@@ -93,6 +106,7 @@ theorem flight.Flight.append_group.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.discard_acked_groups.down
   have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.drop_small.down
+  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_PATH_MSS.down
   have := @fictionet_layer_tcp.Counted.flight.index.down
   have := @fictionet_layer_tcp.Counted.flight.store.down
   unfold fictionet_layer_tcp.flight.Flight.append_group flight.Flight.append_group

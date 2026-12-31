@@ -30,7 +30,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
-/-- `Layer.unsent` on a chosen row keeps `TcpTopInvPlus` when the refusal puts the segment off. -/
+/-- A refusal of a chosen row's segment keeps `TcpTopInvPlus` when the refusal puts the segment off. -/
 theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (at_ : Usize)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -38,7 +38,7 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) {f : Nr}
     (waits : TcpEffect.PutsOff s' f) {row : conn.Conn Bf Rn} (slot : SlotSome mem s' at_ row) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
+    ∃ s'' es', TcpEffect.Tcp.refusedChosen mem s' now f = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
@@ -68,7 +68,7 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
   have atCall : s''.clock.val = r.clock (l ++ es) now := by
     rw [clock]; exact TcpLayerTopTimersReset.effNow_eq_clock now H'.clock_inv
   rw [atCall] at atRefusal onRefusal
-  exact ⟨s'', _ ++ [_], (TcpEffect.Tcp.layer_unsent_puts_off waits).trans run,
+  exact ⟨s'', _ ++ [_], (TcpEffect.Tcp.refused_puts_off waits).trans run,
     List.append_assoc _ _ _ ▸ kept, fun e member => (List.mem_append.mp member).elim (atTime e) (atRefusal e),
     fun recoverable => List.append_assoc _ _ _ ▸ onRefusal (onTime recoverable), ⟨row, slot, .inl ⟨_, slot', wait⟩⟩,
     due.append (by simp [LossesDue, LossDue]), fun skips =>

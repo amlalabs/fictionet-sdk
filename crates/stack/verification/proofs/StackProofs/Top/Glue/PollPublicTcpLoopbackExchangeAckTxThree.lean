@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckIngressThree
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
+import TcpLayer.Top.Calls.EmitFixed
 
 /-! # Native pure ACK emission in the three-slot bare-IP fixture -/
 
@@ -226,7 +227,8 @@ theorem bare_ip_loopback_three_tcp_ack_tx
     intro out hOutLen
     obtain ⟨out', hWr, hOut'Len, hEncBytes⟩ := hWrite out hOutLen
     refine ⟨out', ?_, hOut'Len, hEncBytes⟩
-    rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
+    refine TcpTop.emit_fixed vecTcpStorageLaws (fun _ _ => rfl) ?_ (.inl rfl)
+    rw [TcpEffect.Tcp.write_chosen_eq]
     apply thenOk2 (loopback_step_clock_zero hostPrep hHost0Clk)
     dsimp only [hostPrep, host0]
     apply thenOk2 (loopback_vec_row_mut (loopbackThreeTcpRows p2.synAckTx.serverAfter clientEstab f.closedRow) 1#usize)

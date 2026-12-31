@@ -137,7 +137,8 @@ pub unsafe extern "C" fn fnet_new(
 /// at `now_us`. Writes the network in `*net`.
 ///
 /// More places are made when they are needed, and a socket takes its buffers
-/// when it opens. `FNET_ERR_ALLOCATION` when the allocator refuses a block of
+/// when it opens. A poll asks only for a TCP connection with many small packets
+/// on their way, and goes on without when it is refused. `FNET_ERR_ALLOCATION` when the allocator refuses a block of
 /// this call: the others have gone back to it then.
 ///
 /// # Safety

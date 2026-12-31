@@ -1,9 +1,9 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Owe
+import TcpLayer.Lemmas.NoHangs.Fixed.Grown
 import TcpLayer.Effect.RowKept.Output.Sent
 import TcpLayer.Effect.RowKept.Output.RefusedAfterSent
 import TcpLayer.Effect.RowKept.Icmp.LimitSegment
-import TcpLayer.Effect.Tcp.LayerEmit
-import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.TooLargeChosen
@@ -16,7 +16,8 @@ import TcpLayer.Effect.Tcp.WriteResetFrame
 
 `emit` writes what `prepare` chose, and `unsent` drops it where the layer below will never take it: the
 row chosen is written back where `row_mut` read it, or the chosen reset leaves the owed arena
-(`take_owed`). Each keeps what a kept host and a reset taken keep. -/
+(`take_owed`). Then the chosen row's table of sent packets may grow. Each keeps what a kept host and a
+reset taken keep. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,7 +140,8 @@ theorem emit_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
     (taken : s.prepared = .Reset → ∀ {clock o b},
       Tcp.take_owed mem { s with clock } = ok (o, b) → K { s with clock } → K b)
     (p : K s) (e : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) : K s' := by
-  have e' := (TcpEffect.Tcp.layer_emit_eq mem s now out).symm.trans e
+  obtain ⟨written, e', grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp e
+  refine frame (.of_grow_sent laws grow) ?_
   rw [TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok,
     TcpLayerStepClock.stepped_eq] at e'
   have p1 : K { s with clock := TcpLayerStepClock.effNow s now } :=
@@ -184,14 +186,20 @@ theorem emit_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
        exact frame ((HostKept.refl s1).of_frame hc) p1)
 
 /-- **The trait's `unsent` keeps it**, or puts the row's segment off where it has no
-route, as `deferred` does. -/
+route, as `deferred` does, and then grows its table. -/
 theorem unsent_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
     (taken : s.prepared = .Reset → ∀ {clock o b},
       Tcp.take_owed mem { s with clock } = ok (o, b) → K { s with clock } → K b)
     (p : K s) (e : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
-    K s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ s.prepared ≠ .Reset ∧ Tcp.deferred_chosen mem s now = ok s' := by
-  have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now why).symm.trans e
+    K s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ s.prepared ≠ .Reset ∧
+      ∃ off, Tcp.deferred_chosen mem s now = ok off ∧ HostKept mem scope off s' := by
+  obtain ⟨refused, e', grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp e
+  have grown : HostKept mem scope refused s' := .of_grow_sent laws grow
+  suffices kept : K refused ∨ (why = .Arguments ∨ why = .NoRoute) ∧ s.prepared ≠ .Reset ∧
+      Tcp.deferred_chosen mem s now = ok refused from
+    kept.imp (frame grown) fun ⟨off, row, put⟩ => ⟨off, row, refused, put, grown⟩
+  unfold TcpEffect.Tcp.refusedChosen at e'
   cases why with
   | TooLarge limit => exact .inl (too_large_chosen_keeps frame sends laws taken p e')
   | LocalNetwork => exact .inl (unsent_chosen_keeps frame sends laws taken p e')

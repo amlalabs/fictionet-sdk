@@ -29,7 +29,7 @@ inductive TcpRowCalls (tcp : sockets.TcpMemory TM TE B G C O) (buffers : sockets
   /-- The row keeps what it has, or no row got any. -/
   | none {found} (stays : tcp.AT_OPEN = ok true → found = none) : TcpRowCalls tcp buffers found []
   /-- The settlement of a row, with memory of the size asked for. -/
-  | settled {at_ places} {did : Bool} (gives : tcp.AT_OPEN = ok true) (asked : sockets.layout.TcpPlaces.of buffers = ok places) :
+  | settled {at_ places} {did : Bool} (gives : tcp.AT_OPEN = ok true) (asked : sockets.layout.TcpPlaces.at_open buffers = ok places) :
       TcpRowCalls tcp buffers (if did then some at_ else none)
         [(.inr (.inl (at_, some (memoryPlaces places))), .inr (.inl did))]
 
@@ -37,7 +37,7 @@ variable (tcp) in
 /-- The host calls that give the row at `at_` memory of the size asked for, read off the path of `fitted_row`: none where
 the storage refuses it. -/
 def tcpFitCalls (table : TcpSocks) (buffers : sockets.layout.TcpBuffers) (at_ : Usize) : Result (List (TcpSettleCall × TcpSettleAnswer)) := do
-  let places ← sockets.layout.TcpPlaces.of buffers
+  let places ← sockets.layout.TcpPlaces.at_open buffers
   let (memory, rows) ← tcp.row_memory table.host.rows places
   match memory with
   | none => ok []
@@ -62,7 +62,7 @@ def tcpAddCalls (table : TcpSocks) (buffers : sockets.layout.TcpBuffers) : Resul
 
 theorem TcpRowFitted.calls (memory : TcpMemoryLaws tcp) {larger : TcpSocks} {at_ places found host}
     (gives : tcp.AT_OPEN = ok true) {opens : Usize → Prop} (open_ : opens at_)
-    (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+    (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
     (fitted : TcpRowFitted tcp larger.host at_ places found host) :
     ∃ calls, tcpFitCalls tcp larger buffers at_ = ok calls ∧ TcpRowCalls tcp buffers found calls ∧
       TcpTableRanCalls tcp laws mtu opens larger calls { larger with host } := by

@@ -8,7 +8,9 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.Run
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.LowersPath
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.PathCong
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Lemmas.Flight.GrownCalls
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import TcpLayer.Lemmas.Timers.RowUnsent.ResolutionReport
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
@@ -31,7 +33,8 @@ queues its report if enabled. A size refusal goes to `too_large_chosen`, which r
   no path limit of the log, and as `pathLimited … true` when it does
   (`lost_unsent_step`, `sizeCallsLost`).
 
-A wait that the refusal ends is told in the log by the segment (`SegmentTold`). -/
+A wait that the refusal ends is told in the log by the segment (`SegmentTold`). The growth of the row's
+table after it keeps all of this (`grow_sent_keeps_plus`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,6 +48,7 @@ open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
 open TcpLayerTopTimersRowUnsentCond (LossesDue SegmentTold SentIn)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
+open TcpLayerFlight (grow_sent_keeps_plus)
 
 set_option autoImplicit false
 
@@ -64,7 +68,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr)
     (waits : ¬ TcpEffect.PutsOff s' f) :
-    ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
+    ∃ s'' es', TcpEffect.Tcp.refusedChosen mem s' now f = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
@@ -138,7 +142,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_ref j =
         if j = at_ then ok (some (TcpLayerSentFrame.setPath pm row))
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) →
-      (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem { s' with rows := t_ref } now →
+      TcpEffect.Tcp.refusedChosen mem s' now f = Tcp.unsent_chosen mem { s' with rows := t_ref } now →
       (∀ (r : conn.Conn Bf Rn) (inc2 : Inc Msg),
         RowPathCong deviceMtu r inc2 → HasFourTuple r.state →
         r.ends = row.ends → r.agreed = row.agreed → r.congestion.mss = row.congestion.mss →
@@ -151,7 +155,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
           (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
         sizeRefusalOk (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
           (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true)) →
-      ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
+      ∃ s'' es', TcpEffect.Tcp.refusedChosen mem s' now f = ok s'' ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
           (h ++ [.down (.request hd.requested), .unsent f]) ∧
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
@@ -214,10 +218,10 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     obtain rfl := (ok_inj hread₀).symm
     obtain ⟨tCount, tRow⟩ := laws.rows.2.1 s'.rows at_ row back₀ hmut₀
       (TcpLayerSentFrame.setPath pm row)
-    have heq : (tcpTakes mem).LayerInst.unsent s' now (.TooLarge limit) =
+    have heq : TcpEffect.Tcp.refusedChosen mem s' now (.TooLarge limit) =
         Tcp.unsent_chosen mem { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) }
           now := by
-      change Tcp.too_large_chosen mem s' now (.Segment limit) = _
+      show Tcp.too_large_chosen mem s' now (.Segment limit) = _
       rw [TcpEffect.Tcp.too_large_chosen_eq]
       change (match s'.prepared with | _ => _) = _
       rw [selected]
@@ -311,7 +315,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     have oldSettings : plainRow.settings = row.settings := plain.core.settings_eq
     have reportRead : marked.reports = (TcpEffect.failedResolutionRow row).reports := by
       simp only [marked, TcpEffect.failedResolutionRow, oldReports, oldSettings]
-    obtain ⟨out, run, outFields, outCount, outRows⟩ := unsent_unreachable_row mem laws.rows
+    obtain ⟨out, run, outFields, outCount, outRows⟩ := refused_unreachable_run mem laws.rows
       selected clockAt hr_at hrow_now0 hcnt hnext sent plain.core.reports_eq
       (congrArg conn.Settings.reports plain.core.settings_eq)
     let actual : Tcp M Bf Rn Rw Ow := { ordinary with
@@ -410,7 +414,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j =
         if j = at_ then ok (some (TcpLayerSentFrame.setPath row.send_cold.path_mss row))
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j) ∧
-      (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem { s' with rows := t } now := by
+      TcpEffect.Tcp.refusedChosen mem s' now f = Tcp.unsent_chosen mem { s' with rows := t } now := by
     cases f with
     | TooLarge limit =>
       obtain ⟨o₀, back₀, hread₀, hmut₀⟩ := laws.rows.1 s'.rows at_
@@ -418,7 +422,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       obtain rfl := (ok_inj hread₀).symm
       obtain ⟨tc, tr⟩ := laws.rows.2.1 s'.rows at_ row back₀ hmut₀ row
       refine ⟨back₀ (some row), tc, tr, ?_⟩
-      change Tcp.too_large_chosen mem s' now (.Segment limit) = _
+      show Tcp.too_large_chosen mem s' now (.Segment limit) = _
       rw [TcpEffect.Tcp.too_large_chosen_eq]
       change (match s'.prepared with | _ => _) = _
       rw [selected]
@@ -441,6 +445,26 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         exact ⟨rfl, TcpLayerSizeRefusal.lowersPath_small _ cs₀ _ _ _ limit.val (smallLimit limit rfl)⟩
       | _ => trivial)
 
+/-- A refusal of the segment of `Prepared.Row at_` keeps `TcpTopInvPlus`, a wait that it ends is told, and what it loses was
+due. -/
+theorem timer_row_refused_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ s'' es', TcpEffect.Tcp.refusedChosen mem s' now f = ok s'' ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
+        (h ++ [.down (.request hd.requested), .unsent f]) ∧
+      r.At (r.clock (l ++ es) now) es' ∧
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
+      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+  by_cases waits : TcpEffect.PutsOff s' f
+  · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
+    exact put_off_step now hd at_ H prep selected H' waits slot
+  exact lost_told now hd at_ H prep selected H' f waits
+
 /-- `Layer.unsent` on `Prepared.Row at_` keeps `TcpTopInvPlus`, a wait that it ends is told, and what it loses was
 due. -/
 theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -456,10 +480,10 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
       SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
-  by_cases waits : TcpEffect.PutsOff s' f
-  · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
-    exact put_off_step now hd at_ H prep selected H' waits slot
-  exact lost_told now hd at_ H prep selected H' f waits
+  intro r
+  obtain ⟨_, es', refuse, kept, atTime, onTime, told, rest⟩ := timer_row_refused_told now hd at_ H prep selected H' f
+  obtain ⟨after, grow, grown, kept⟩ := grow_sent_keeps_plus kept s'.prepared
+  exact ⟨after, es', TcpEffect.Tcp.layer_unsent_ok.mpr ⟨_, refuse, grow⟩, kept, atTime, onTime, told.grown grown, rest⟩
 
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
 theorem timer_row_unsent_plus_of_minimal :

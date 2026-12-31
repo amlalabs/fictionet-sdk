@@ -32,7 +32,7 @@ theorem add_tcp_fits (gives : p.tcp.AT_OPEN = ok true) (sized : TcpTableSized p.
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (brought.symm.trans came)
         have fit := TcpLayerTopJoin.lengthsFit_some.mp (TcpLayerTopJoin.settleWith_fits
           (memoryOf := fun _ => some memory) (sizes := some (memoryPlaces places)) ⟨_, rfl, has _ rfl⟩ refit)
-        obtain ⟨_, _, again, -⟩ := tcpPlaces_of buffers
+        obtain ⟨_, _, again, -⟩ := tcpPlaces_at_open buffers
         cases Library.ok_inj (asked.symm.trans again)
         rw [TcpMisfit, not_or, Nat.not_lt, Nat.not_lt]
         exact fit

@@ -2,7 +2,7 @@ import FictionetStack
 import Library
 import TcpLayer.Top.Limits
 
-/-! # `TcpPlaces::of`: the places of a row on the buffers asked for -/
+/-! # `TcpPlaces::of` and `TcpPlaces::at_open`: the places of a row on the buffers asked for -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -18,5 +18,16 @@ theorem tcpPlaces_of (asked : sockets.layout.TcpBuffers) : ∃ scoreboard flight
   obtain ⟨flights, flightsRun, flightsIs⟩ := TcpTop.flight_runs_for_val asked.send_bytes
   refine ⟨scoreboard, flights, ?_, scoreboardIs, flightsIs⟩
   simp only [sockets.layout.TcpPlaces.of, scoreboardRun, flightsRun, bind_ok]
+
+/-- What a row takes at an open. Its first table of sent packets is no longer than the one of `tcpPlaces_of`. -/
+theorem tcpPlaces_at_open (asked : sockets.layout.TcpBuffers) : ∃ scoreboard flights,
+    sockets.layout.TcpPlaces.at_open asked =
+        ok ⟨asked.receive_bytes, asked.send_bytes, asked.early_runs, scoreboard, flights⟩ ∧
+      scoreboard.val = asked.send_bytes.val / 1072 + 1 ∧
+      flights.val = min (2 * (asked.send_bytes.val / 501 + 7)) (2 * (asked.send_bytes.val / 17 + 2)) := by
+  obtain ⟨scoreboard, _, ofRun, scoreboardIs, -⟩ := tcpPlaces_of asked
+  obtain ⟨flights, flightsRun, flightsIs⟩ := TcpTop.first_flight_runs_for_val asked.send_bytes
+  refine ⟨scoreboard, flights, ?_, scoreboardIs, flightsIs⟩
+  simp only [sockets.layout.TcpPlaces.at_open, ofRun, flightsRun, bind_ok]
 
 end StackEffect

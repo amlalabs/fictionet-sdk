@@ -1,5 +1,7 @@
 import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionHost.Frame
+import TcpLayer.Effect.Tcp.LayerThenGrows
+import TcpLayer.Top.Join.RowsGrown
 import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
@@ -37,6 +39,12 @@ theorem SegmentDone.trans {B E : Type} {chosen : Prepared} {i : Usize} {a b c : 
       (fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, mark.trans none_⟩)
   · exact .inr ⟨here, first.held.trans held, none_⟩
 
+private theorem RowsRel.then_grown {picked chosen : Prepared} {before middle after : Tcp M Bf Rn Rw Ow}
+    (first : RowsRel mem (SegmentDone chosen) before middle) (laws : TcpStorageLaws mem)
+    (run : Tcp.grow_sent mem middle picked = ok after) : RowsRel mem (SegmentDone chosen) before after :=
+  first.comp (.of_grow_sent laws run) fun _ _ _ _ early ⟨_, _, _, same⟩ =>
+    early.trans (.inl (same ▸ ⟨.of_rehoused, rfl⟩))
+
 theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow}
     (rows : RowsRel mem (SegmentDone chosen) before after) : WaiterKept mem before after := by
   intro i row present marked
@@ -44,8 +52,8 @@ theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow
   · exact ⟨old, slot, same.generation, mark⟩
   · exact (marked gone).elim
 
-/-- An emit of the segment that `prepare` chose at the same time leaves each row, but `sent` writes the row of that segment. -/
-theorem RowsRel.of_emit_sent
+/-- The write of the segment that `prepare` chose at the same time leaves each row, but `sent` writes the row of that segment. -/
+theorem RowsRel.of_written
     {config : TcpHostConfig} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
@@ -55,12 +63,11 @@ theorem RowsRel.of_emit_sent
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (len : out.length = hd.len.val)
-    (run : (tcpTakes mem).LayerInst.emit prepared now out = ok (after, out')) :
+    (run : Tcp.write_chosen mem prepared now out = ok (after, out')) :
     RowsRel mem (fun i old row => row = old ∨ prepared.prepared = .Row i ∧ ∃ time,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock time old)
         prepared.built time = ok row) prepared after := by
-  change Tcp.write_chosen mem prepared now out = ok (after, out') at run
   obtain ⟨_, _, chosen⟩ := prepare_retry_flight_spec now rel prep
   rcases chosen hd rfl with reset | ⟨i, row, selected, present, ready⟩
   · exact .of_rows (fun _ _ => .inl rfl) (write_chosen_reset_progress mem prepared after now out out' reset run).rows
@@ -84,8 +91,10 @@ theorem RowsRel.of_emit
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (len : out.length = hd.len.val)
     (run : (tcpTakes mem).LayerInst.emit prepared now out = ok (after, out')) :
-    RowsRel mem (SegmentDone prepared.prepared) prepared after :=
-  (RowsRel.of_emit_sent rel prep len run).mono fun _ _ _ => .imp (fun same => same ▸ ⟨.refl _, rfl⟩)
+    RowsRel mem (SegmentDone prepared.prepared) prepared after := by
+  obtain ⟨_, write, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  refine RowsRel.then_grown ?_ laws grow
+  exact (RowsRel.of_written rel prep len write).mono fun _ _ _ => .imp (fun same => same ▸ ⟨.refl _, rfl⟩)
     fun ⟨selected, _, sent⟩ =>
       ⟨selected, { (HeldFront.of_sent sent).toHeldAs with }, TcpLayerSentFrame.sent_ends_wait sent⟩
 
@@ -137,16 +146,16 @@ variable {config : TcpHostConfig} {key : Array U8 32#usize} {cookieKey : Option 
   {why : fictionet_interface_datagrams.SendRefusal}
 
 /-- The rows after a refusal that loses the segment that `prepare` chose at the same time. -/
-theorem RowsRel.of_unsent_sent (lost : ¬ TcpEffect.PutsOff prepared why)
+theorem RowsRel.of_refused (lost : ¬ TcpEffect.PutsOff prepared why)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (nextRel : TcpTopRel mem laws config key cookieKey deviceMtu prepared (events ++ suffix) history)
-    (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
+    (run : TcpEffect.Tcp.refusedChosen mem prepared now why = ok after) :
     RowsRel mem (RefusedSent mem prepared) prepared after := by
   obtain ⟨_, _, readChosen⟩ := prepare_retry_flight_spec now rel prep
   rcases readChosen hd rfl with reset | ⟨i, row, selected, present, ready⟩
   · have native : Tcp.unsent_chosen mem prepared now = ok after :=
-      (TcpEffect.Tcp.layer_unsent_not_row mem prepared now why fun _ row => nomatch reset.symm.trans row).symm.trans run
+      (TcpEffect.Tcp.refused_not_row mem prepared now why fun _ row => nomatch reset.symm.trans row).symm.trans run
     exact .of_rows (fun _ _ => .inl rfl) (unsent_chosen_reset_progress mem prepared after now reset native).rows
   have rowNow := (TcpLayerTopTimersRowEmit.ChosenRow.of_prepare now hd i rel prep selected nextRel row present).rowNow
   have settled := (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).1
@@ -170,9 +179,8 @@ theorem RowsRel.of_unsent_sent (lost : ¬ TcpEffect.PutsOff prepared why)
         rows := back (some (marks.row row))
         reports_owed := prepared.reports_owed || (TcpEffect.failedResolutionRow row).reports.pending })
       selected rfl settled rowNow observed (marked marks).1 (marked marks).2
-      ((TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run)
+      ((TcpEffect.Tcp.refused_unreachable_row mem prepared now selected edit).symm.trans run)
   | TooLarge limit =>
-    change Tcp.too_large_chosen mem prepared now (.Segment limit) = ok after at run
     obtain ⟨checked, limitRun, _, action⟩ := too_large_chosen_row_readback selected edit run
     split at action
     · obtain ⟨⟨_, _⟩, clock, action⟩ := Library.bind_ok_inv action
@@ -206,10 +214,12 @@ theorem RowsRel.of_unsent
     (nextRel : TcpTopRel mem laws config key cookieKey deviceMtu prepared (events ++ suffix) history)
     (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
     RowsRel mem (SegmentDone prepared.prepared) prepared after := by
+  obtain ⟨_, refuse, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine RowsRel.then_grown ?_ laws grow
   by_cases waits : TcpEffect.PutsOff prepared why
   · exact (RowsRel.of_prepared_deferred rel prep
-      ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans run)).mono fun _ _ _ => .inl
-  · exact (RowsRel.of_unsent_sent waits rel prep nextRel run).mono fun _ _ _ => RefusedSent.refused
+      ((TcpEffect.Tcp.refused_puts_off waits).symm.trans refuse)).mono fun _ _ _ => .inl
+  · exact (RowsRel.of_refused waits rel prep nextRel refuse).mono fun _ _ _ => RefusedSent.refused
 
 end refused
 

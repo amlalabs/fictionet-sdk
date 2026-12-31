@@ -184,7 +184,8 @@ theorem of_emit {out out' : Slice U8} (run : (tcpTakes mem).LayerInst.emit s now
 theorem of_unsent (counted : Counted mem s) {why} (run : (tcpTakes mem).LayerInst.unsent s now why = ok s')
     (sends : scope.sends := by trivial) : NumbersKept mem scope s s' :=
   (unsent_keeps (K := NumbersKept mem scope s) (scope := scope) (fun kept before => before.trans (.of_kept kept))
-    sends laws (fun _ {_ _ _} take kept => kept.taken take) (.refl _) run).elim id fun put => .of_deferred laws counted put.2.2
+    sends laws (fun _ {_ _ _} take kept => kept.taken take) (.refl _) run).elim id 
+    fun ⟨_, _, _, put, grown⟩ => (NumbersKept.of_deferred laws counted put).trans (.of_kept grown)
 
 end NumbersKept
 

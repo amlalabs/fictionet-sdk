@@ -361,18 +361,23 @@ theorem flight_retransmitted_total {E : Type _}
           pending_packet_end := retransPendingEnd f2.pending_packet_end start end_ }
       have hwf2p : FlightWf lw f2p iss una maxBound textBound :=
         hwf2.of_marks hwf2.retry_end_le hwf2.retry_after_syn hwf2.fin_storage
-      have alone : f2p.len.val = 0 → (nonEmptyParts parts.val).length ≤ 1 := by
-        intro zero
-        have noFirst : ¬ first < f2.len := by change ¬ first.val < f2p.len.val; omega
-        have noLast : ¬ last < f2.len := by change ¬ last.val < f2p.len.val; omega
-        have pref_empty : (pref, pref_tail) = (flight.PacketRun.EMPTY, flight.PacketRun.EMPTY) := by
-          cases hPref with
-          | past_end => rfl
-          | no_split lt | split lt => exact (noFirst lt).elim
+      have alone : first = after_ → (nonEmptyParts parts.val).length ≤ 1 := by
+        intro none
         have suff_empty : (suff, suff_head) = (flight.PacketRun.EMPTY, flight.PacketRun.EMPTY) := by
           cases hSuff with
-          | past_end => rfl
-          | no_split lt | split lt => exact (noLast lt).elim
+          | past_end | no_split => rfl
+          | split _ _ _ _ _ next =>
+            have past : after_.val = last.val + 1 := Library.add_val next
+            have := congrArg UScalar.val none
+            omega
+        have pref_empty : (pref, pref_tail) = (flight.PacketRun.EMPTY, flight.PacketRun.EMPTY) := by
+          cases hPref with
+          | past_end | no_split => rfl
+          | split lt found before =>
+            have low := hright_end first.val (by rw [none]) lt
+            obtain rfl := Library.ok_inj ((flight_group_ok hwf2.cap first lt).symm.trans found)
+            have before' : (flightGroupAt lw f2 first.val).1 < start.val := before
+            omega
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj pref_empty
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj suff_empty
         rw [hparts_val]

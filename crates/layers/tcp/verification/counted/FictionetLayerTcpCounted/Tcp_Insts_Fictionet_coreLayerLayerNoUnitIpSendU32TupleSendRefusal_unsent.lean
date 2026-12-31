@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 import all FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerTcpCounted.Tcp_deferred_chosen
+public import FictionetLayerTcpCounted.Tcp_grow_sent
 public import FictionetLayerTcpCounted.Tcp_prepared_is_row
 public import FictionetLayerTcpCounted.Tcp_too_large_chosen
 public import FictionetLayerTcpCounted.Tcp_unsent_chosen
@@ -28,48 +29,54 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   C (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := counted_do
   _root_.Counted.tick.{0}
-  match why with
-  | fictionet_interface_datagrams.SendRefusal.Arguments =>
-    let b ← Tcp.prepared_is_row memoryMemoryInst self
-    if b
-    then Tcp.deferred_chosen memoryMemoryInst self now
-    else Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.NoRoute =>
-    let b ← Tcp.prepared_is_row memoryMemoryInst self
-    if b
-    then Tcp.deferred_chosen memoryMemoryInst self now
-    else Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
-    Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
-  | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
-    Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
-    let (t, p, b) ←
-      match self.prepared with
-      | Prepared.Nothing => _root_.Counted.C.pure (self.rows, Prepared.Nothing, self.reports_owed)
-      | Prepared.Reset => _root_.Counted.C.pure (self.rows, Prepared.Reset, self.reports_owed)
-      | Prepared.Row row =>
-        counted_do
-        let (o, row_mut_back) ←
-          _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-            self.rows row)
-        let (t1, b1) ←
-          match o with
-          | none => let t2 := row_mut_back none
-                    _root_.Counted.C.pure (t2, self.reports_owed)
-          | some conn =>
-            counted_do
-            let conn1 ←
-              icmp.Conn.resolution_failed_v6
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-            let t2 := row_mut_back (some conn1)
-            _root_.Counted.C.pure (t2, self.reports_owed || conn1.reports.pending)
-        _root_.Counted.C.pure (t1, self.prepared, b1)
-    Tcp.unsent_chosen memoryMemoryInst
-      { self with rows := t, prepared := p, reports_owed := b } now
+  let self1 ←
+    match why with
+    | fictionet_interface_datagrams.SendRefusal.Arguments =>
+      counted_do
+      let b ← Tcp.prepared_is_row memoryMemoryInst self
+      if b
+      then Tcp.deferred_chosen memoryMemoryInst self now
+      else Tcp.unsent_chosen memoryMemoryInst self now
+    | fictionet_interface_datagrams.SendRefusal.NoRoute =>
+      counted_do
+      let b ← Tcp.prepared_is_row memoryMemoryInst self
+      if b
+      then Tcp.deferred_chosen memoryMemoryInst self now
+      else Tcp.unsent_chosen memoryMemoryInst self now
+    | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
+      Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
+    | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
+      Tcp.unsent_chosen memoryMemoryInst self now
+    | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+      counted_do
+      let (t, p, b) ←
+        match self.prepared with
+        | Prepared.Nothing =>
+          _root_.Counted.C.pure (self.rows, Prepared.Nothing, self.reports_owed)
+        | Prepared.Reset => _root_.Counted.C.pure (self.rows, Prepared.Reset, self.reports_owed)
+        | Prepared.Row row =>
+          counted_do
+          let (o, row_mut_back) ←
+            _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+              self.rows row)
+          let (t1, b1) ←
+            match o with
+            | none => let t2 := row_mut_back none
+                      _root_.Counted.C.pure (t2, self.reports_owed)
+            | some conn =>
+              counted_do
+              let conn1 ←
+                icmp.Conn.resolution_failed_v6
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
+              let t2 := row_mut_back (some conn1)
+              _root_.Counted.C.pure (t2, self.reports_owed || conn1.reports.pending)
+          _root_.Counted.C.pure (t1, self.prepared, b1)
+      Tcp.unsent_chosen memoryMemoryInst
+        { self with rows := t, prepared := p, reports_owed := b } now
+  Tcp.grow_sent memoryMemoryInst self1 self.prepared
 
 theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -83,6 +90,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.up
   have := @fictionet_layer_tcp.Counted.Tcp.too_large_chosen.up
   have := @fictionet_layer_tcp.Counted.icmp.Conn.resolution_failed_v6.up
+  have := @fictionet_layer_tcp.Counted.Tcp.grow_sent.up
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   count_walk
 
@@ -98,6 +106,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.down
   have := @fictionet_layer_tcp.Counted.Tcp.too_large_chosen.down
   have := @fictionet_layer_tcp.Counted.icmp.Conn.resolution_failed_v6.down
+  have := @fictionet_layer_tcp.Counted.Tcp.grow_sent.down
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   count_walk
 

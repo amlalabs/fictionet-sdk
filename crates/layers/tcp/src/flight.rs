@@ -10,6 +10,14 @@ pub const SMALLEST_MSS: u64 = crate::icmp::MTU_MIN_V4 as u64
     - fictionet_proto_tcp::segment::FIXED_LEN as u64
     - crate::arrive::TIMESTAMPS_LEN;
 
+/// The least send MSS that a path MTU notice leaves, with timestamps. A packet
+/// of at most this length is never sent again for a smaller path.
+const SMALLEST_PATH_MSS: u64 = crate::icmp::floored_path_mss(0) - crate::arrive::TIMESTAMPS_LEN;
+
+/// The most groups that one segment adds: a resend that cuts a packet out of a
+/// group leaves up to four more, and new text behind it is another.
+const MOST_ADDED: usize = 5;
+
 /// The send time of a packet of which an octet went more than once: Karn's
 /// algorithm takes no round trip from it (RFC 6298 section 3).
 pub const RESENT: u64 = u64::MAX;
@@ -164,6 +172,12 @@ impl<E> Flight<E> {
             > path_mss
     }
 
+    /// Whether the next segment may need a place that the table does not have.
+    #[inline]
+    pub const fn is_short(&self) -> bool {
+        self.capacity - self.len < MOST_ADDED
+    }
+
     pub const fn retries_fin(&self) -> bool {
         self.retry_fin
     }
@@ -252,6 +266,44 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
     }
 
+    /// The runs to ask for when the table is short: twice what it has, and at
+    /// most `most`. `None` when it has so many.
+    pub const fn more_runs(&self, most: usize) -> Option<usize> {
+        let held = self.capacity;
+        if held >= most / 2 {
+            None
+        } else if held > most / 4 {
+            Some(most)
+        } else {
+            Some(4 * held)
+        }
+    }
+
+    /// Moves the table to `larger`, with every group, and drops the arena it had.
+    /// An arena that has no more places is dropped instead.
+    #[cold]
+    #[inline(never)]
+    pub fn move_to(&mut self, larger: E) {
+        let mut larger = larger;
+        let capacity = larger.as_ref().len() / 2;
+        if capacity <= self.capacity {
+            return;
+        }
+        if let Some(arena) = &self.arena {
+            let groups = arena.as_ref();
+            let places = larger.as_mut();
+            let mut at = 0;
+            while at < self.len {
+                let group = load(groups, index(self.head, self.capacity, at));
+                store(places, at, group);
+                at += 1;
+            }
+            self.arena = Some(larger);
+            self.head = 0;
+            self.capacity = capacity;
+        }
+    }
+
     pub fn record_fin(&mut self, packet_len: u64, repaired: bool, resent: bool) {
         if self.capacity == usize::MAX {
             self.initialize_capacity();
@@ -287,7 +339,8 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     }
 
     /// In a full table, a packet that a smaller path MTU can make too large
-    /// takes the place of one that always fits.
+    /// takes the place of one that always fits: of one that fits every path, or
+    /// else of one that fits every path a notice tells of.
     #[cold]
     #[inline(never)]
     fn append_group(&mut self, packet: PacketRun, una: u64) {
@@ -296,7 +349,13 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
         self.discard_acked_groups(una);
         if (self.len == self.capacity) & (self.capacity != 0) & (packet.packet_len > SMALLEST_MSS) {
-            self.drop_small(1, self.len, self.len);
+            self.drop_small(1, self.len, self.len, SMALLEST_MSS);
+        }
+        if (self.len == self.capacity)
+            & (self.capacity != 0)
+            & (packet.packet_len > SMALLEST_PATH_MSS)
+        {
+            self.drop_small(1, self.len, self.len, SMALLEST_PATH_MSS);
         }
         if self.len == self.capacity {
             return;
@@ -311,11 +370,11 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         self.len += 1;
     }
 
-    /// Drops the oldest `count` groups of packets that fit every path, or all
+    /// Drops the oldest `count` groups of packets of at most `small` octets, or all
     /// there are, outside the groups `first..after` and but for the suffix a
     /// path retry still has to send. Answers how many of them were before
     /// `first`.
-    fn drop_small(&mut self, count: usize, first: usize, after: usize) -> usize {
+    fn drop_small(&mut self, count: usize, first: usize, after: usize, small: u64) -> usize {
         let mut kept = 0;
         let mut before = 0;
         if let Some(arena) = &mut self.arena {
@@ -329,9 +388,8 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             while at < self.len {
                 let group = load(groups, index(self.head, self.capacity, at));
                 let outside = (at < first) | (after <= at);
-                let small =
-                    (group.packet_len <= SMALLEST_MSS) & (group.end != self.pending_packet_end);
-                if (at - kept < count) & outside & small {
+                let fits = (group.packet_len <= small) & (group.end != self.pending_packet_end);
+                if (at - kept < count) & outside & fits {
                     if at < first {
                         before += 1;
                     }
@@ -625,7 +683,11 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         let mut first = first;
         if self.len - removed + count > self.capacity {
             let excess = self.len - removed + count - self.capacity;
-            first -= self.drop_small(excess, first, after);
+            first -= self.drop_small(excess, first, after, SMALLEST_MSS);
+        }
+        if self.len - removed + count > self.capacity {
+            let excess = self.len - removed + count - self.capacity;
+            first -= self.drop_small(excess, first, first + removed, SMALLEST_PATH_MSS);
         }
         let after = first + removed;
         let base = self.len - removed;
@@ -665,6 +727,19 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
 #[must_use]
 pub const fn flight_runs_for(bytes: usize) -> usize {
     2 * (bytes / (SMALLEST_MSS as usize + 1) + 2)
+}
+
+/// Runs for a table that grows, for a send buffer of `bytes` octets.
+///
+/// There are places for each packet that a notice of a smaller path MTU can make
+/// too large, for a partially acknowledged first packet, for a pending
+/// retransmission suffix and for what a resend cuts: about a sixteenth of an octet
+/// for each octet of the buffer, and never more than [`flight_runs_for`].
+#[must_use]
+pub const fn first_flight_runs_for(bytes: usize) -> usize {
+    let first = 2 * (bytes / (SMALLEST_PATH_MSS as usize + 1) + 2 + MOST_ADDED);
+    let most = flight_runs_for(bytes);
+    if first < most { first } else { most }
 }
 
 #[cfg(test)]
@@ -1351,5 +1426,193 @@ mod tests {
         // The run must reach the cases the checks are about.
         assert!(cuts_armed > 1000 && repairs > 1000 && partial_repairs > 100);
         assert!(fins_recorded > 1000);
+    }
+
+    /// The groups of `flight` and its marks.
+    fn holds(flight: &Flight<Vec<Run>>) -> (Vec<[u64; 4]>, [u64; 6]) {
+        let groups = (0..flight.len).map(|at| flight.group(at));
+        let marks = [
+            flight.retry_at,
+            flight.retry_end,
+            flight.pending_packet_end,
+            flight.fin_packet_len,
+            u64::from(flight.fin_resent),
+            u64::from(flight.retry_fin),
+        ];
+        let numbers = |g: PacketRun| [g.start, g.end, g.packet_len, g.sent_at];
+        (groups.map(numbers).collect(), marks)
+    }
+
+    /// A table that grows, one of the full size and one whose growth is always
+    /// refused, for a send buffer of `bytes` octets.
+    struct Tables {
+        flights: [Flight<Vec<Run>>; 3],
+        bytes: usize,
+        una: u64,
+        max: u64,
+        mss: u64,
+        grown: u64,
+        repairs: u64,
+        /// Repairs that left the third table with fewer packets than the others.
+        fewer: u64,
+    }
+
+    impl Tables {
+        fn new(bytes: usize, mss: u64) -> Self {
+            let [first, full] = [first_flight_runs_for(bytes), flight_runs_for(bytes)];
+            Self {
+                flights: [first, full, first].map(|runs| Flight::new(Some(vec![Run::EMPTY; runs]))),
+                bytes,
+                una: 100,
+                max: 100,
+                mss,
+                grown: 0,
+                repairs: 0,
+                fewer: 0,
+            }
+        }
+
+        /// Asks for more places as the row does after a segment.
+        fn grow(&mut self) {
+            let flight = &mut self.flights[0];
+            if flight.is_short()
+                && let Some(runs) = flight.more_runs(flight_runs_for(self.bytes))
+            {
+                let had = holds(flight);
+                flight.move_to(vec![Run::EMPTY; runs]);
+                *flight = flight.clone();
+                assert_eq!(holds(flight), had, "a larger table has every packet");
+                self.grown += 1;
+            }
+        }
+
+        fn send(&mut self, len: u64, now: u64) {
+            self.grow();
+            for f in &mut self.flights {
+                f.record(self.max, self.max + len, self.una, now);
+            }
+            self.max += len;
+        }
+
+        fn resend(&mut self, start: u64, end: u64) {
+            self.grow();
+            for f in &mut self.flights {
+                f.retransmitted(start, end, self.una);
+            }
+        }
+
+        /// A notice of a smaller path.
+        fn cut(&mut self, mss: u64) {
+            self.mss = mss;
+            for f in &mut self.flights {
+                f.begin_retry(self.una, self.max, mss, false);
+            }
+        }
+
+        /// The next packet that the path has no room for.
+        fn oversized(&self, table: usize) -> Option<Run> {
+            let f = &self.flights[table];
+            f.has_retry()
+                .then(|| f.oversized(f.retry_at(), self.una, self.mss))
+                .flatten()
+        }
+
+        fn repair(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            let packet = self.oversized(1);
+            assert_eq!(self.oversized(2), packet, "without growth, the same repair");
+            let Some(packet) = packet else {
+                return;
+            };
+            self.grow();
+            let text = min64(1 + next(packet.end - packet.start), self.mss);
+            for f in &mut self.flights {
+                f.repaired(self.una, packet.start, packet.start + text, self.mss);
+            }
+            self.repairs += 1;
+            self.fewer += u64::from(self.flights[2].len < self.flights[1].len);
+        }
+
+        fn step(&mut self, next: &mut impl FnMut(u64) -> u64, now: u64, small: u64) {
+            let room = self.bytes as u64 - (self.max - self.una);
+            let out = self.max - self.una;
+            match next(10) {
+                0..=5 if room > 0 => {
+                    let most = if next(3) < small { 40 } else { self.mss };
+                    self.send(min64(1 + next(min64(most, self.mss)), room), now);
+                }
+                6 if out > 0 => {
+                    self.una += 1 + next(out);
+                    for f in &mut self.flights {
+                        f.acknowledge(self.una);
+                    }
+                }
+                7 if out > 0 && self.mss > SMALLEST_PATH_MSS => {
+                    self.cut(SMALLEST_PATH_MSS + next(self.mss - SMALLEST_PATH_MSS));
+                }
+                8 if out > 0 && next(4) == 0 => {
+                    let start = self.una + next(out);
+                    self.resend(start, min64(start + 1 + next(self.mss), self.max));
+                }
+                _ => self.repair(next),
+            }
+        }
+    }
+
+    /// Without growth, a table at its first size keeps the packets that the path
+    /// has no room for, also when it holds a partially acknowledged packet and the
+    /// rest of one that was sent again in part, and a resend cuts a group into
+    /// five.
+    #[test]
+    fn the_first_size_has_places_for_what_a_resend_cuts() {
+        let mut flight = Flight::new(Some(vec![Run::EMPTY; first_flight_runs_for(1157)]));
+        for (start, end) in [(100, 700), (700, 1201), (1201, 1702)] {
+            flight.record(start, end, 100, 1);
+        }
+        for start in [1702, 1753, 1804] {
+            flight.record(start, start + 51, 699, 2);
+        }
+        flight.begin_retry(699, 1855, 500, false);
+        flight.repaired(699, 700, 1200, 500);
+        flight.retransmitted(1770, 1787, 699);
+        for (start, end) in [(1200, 1201), (1201, 1702)] {
+            assert_eq!(flight.oversized(start, 699, 500), Some(Run { start, end }));
+        }
+    }
+
+    /// Random sends, ACKs, path cuts, repairs and timer resends. After every step
+    /// the table that grows holds what the one of the full size does and gives the
+    /// same send times. The table that never grows still repairs what they do.
+    #[test]
+    fn a_table_that_grows_holds_what_the_largest_one_does() {
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |bound: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % bound
+        };
+        let (mut grown, mut repairs, mut fewer) = (0, 0, 0);
+        for round in 0..3000 {
+            let bytes = 40 + next([100, 2000, 20_000][round % 3]) as usize;
+            let small = next(3);
+            let mut tables = Tables::new(bytes, [30, 600, 1460][round / 3 % 3]);
+            let mut now = 0;
+            for _ in 0..400 {
+                now += next(2);
+                tables.step(&mut next, now, small);
+                assert_eq!(holds(&tables.flights[0]), holds(&tables.flights[1]));
+                let ack = tables.una + next(tables.max - tables.una + 1);
+                let times =
+                    [0, 1].map(|at| tables.flights[at].sent_once(tables.una, ack, u64::MAX));
+                assert_eq!(times[0], times[1]);
+            }
+            grown += tables.grown;
+            repairs += tables.repairs;
+            fewer += tables.fewer;
+        }
+        assert!(
+            grown > 1000 && repairs > 1000 && fewer > 100,
+            "{grown} {repairs} {fewer}"
+        );
     }
 }

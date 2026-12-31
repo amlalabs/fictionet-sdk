@@ -28,8 +28,8 @@ theorem flight.Flight.replace_packet.work {E : Type _}
     (self : flight.Flight E) (offset : Std.Usize) (group : flight.PacketRun)
     (packet repaired : assemble.Run) (una : Std.U64) :
     Bounded (flight.Flight.replace_packet i1 i2 self offset group packet repaired una)
-      (53 + seq.max64.cost + 2 * flight.PacketRun.single.cost + flight.Flight.clear_groups.cost +
-        flight.Flight.cancel_retry.cost + 11 * self.len.val) := by
+      (69 + seq.max64.cost + 2 * flight.PacketRun.single.cost + flight.Flight.clear_groups.cost +
+        flight.Flight.cancel_retry.cost + 17 * self.len.val) := by
   have five := @flight.five_parts
   unfold flight.Flight.replace_packet
   bound_done

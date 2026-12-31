@@ -25,16 +25,16 @@ variable {E : Type _}
 
 theorem flight.Flight.repaired.work (self : flight.Flight E) (una start «end» mss : Std.U64) :
     Bounded (flight.Flight.repaired i1 i2 self una start «end» mss)
-      (182 + flight.Flight.group.cost + flight.PacketRun.packet.cost + flight.SMALLEST_MSS.cost +
+      (320 + flight.Flight.group.cost + flight.PacketRun.packet.cost + flight.SMALLEST_MSS.cost +
         seq.max64.cost + 2 * flight.PacketRun.single.cost + flight.Flight.clear_groups.cost +
-        2 * flight.Flight.cancel_retry.cost + 33 * self.len.val) := by
-  have hlog := Nat.log2_le_self self.len.val
+        2 * flight.Flight.cancel_retry.cost + 29 * self.len.val) := by
+  have search := flight.search_le_walk self.len.val
   have replaced := flight.Flight.replace_packet_len i1 i2
-  have replaced_log : ∀ (f : flight.Flight E) (offset : Std.Usize) (group : flight.PacketRun)
+  have search_after : ∀ (f : flight.Flight E) (offset : Std.Usize) (group : flight.PacketRun)
       (packet repaired : assemble.Run) (una : Std.U64) (r : flight.Flight E) (c : Nat),
       (flight.Flight.replace_packet i1 i2 f offset group packet repaired una).run = ok (r, c) →
-      Nat.log2 r.len.val ≤ r.len.val :=
-    fun _ _ _ _ _ _ _ _ _ => Nat.log2_le_self _
+      5 * Nat.log2 r.len.val ≤ r.len.val + 8 :=
+    fun _ _ _ _ _ _ r _ _ => flight.search_le_walk r.len.val
   unfold flight.Flight.repaired
   bound_done_split
 

@@ -3,12 +3,14 @@ import Library
 import FictionetLayerTcp.Groups.flight_Flight_append_group
 import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
 import TcpLayer.Effect.Flight.SmallestMss
+import TcpLayer.Effect.Flight.SmallestPathMss
 
 /-! # `Flight::append_group`, the one place proofs read it
 
 Appends the group `packet`: resolves `capacity`, discards acknowledged groups,
 makes room in a full table when a smaller path MTU can make `packet` too large
-(`MakeRoom`), stores the previous `tail` in the arena, and sets `tail` and `len`.
+(`MakeRoom`, first by a packet that fits every path, then by one that fits every
+path a notice tells of), stores the previous `tail` in the arena, and sets `tail` and `len`.
 A table that stays full is left as it is.
 
 `flight_append_group_effect` states a run as `AppendGroupRun`. This is the
@@ -21,20 +23,21 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- Whether `append_group` drops a small group for `packet`. -/
-def makesRoom {E : Type _} (self : flight.Flight E) (packet : flight.PacketRun) : Bool :=
-  ((self.len = self.capacity) && (self.capacity != 0#usize)) && (packet.packet_len > 16#u64)
+/-- Whether `append_group` drops a group of packets of at most `small` octets for `packet`. -/
+def makesRoom {E : Type _} (self : flight.Flight E) (packet : flight.PacketRun) (small : U64) : Bool :=
+  ((self.len = self.capacity) && (self.capacity != 0#usize)) && (packet.packet_len > small)
 
 /-- The room `append_group` makes in a full table. -/
 inductive MakeRoom {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self : flight.Flight E) (packet : flight.PacketRun) : flight.Flight E → Prop
+    (self : flight.Flight E) (packet : flight.PacketRun) (small : U64) : flight.Flight E → Prop
   | drop {before : Usize} {out : flight.Flight E}
-      (makes : makesRoom self packet = true)
-      (drop_ok : flight.Flight.drop_small eR eM self 1#usize self.len self.len = ok (before, out)) :
-      MakeRoom eR eM self packet out
-  | keep (keeps : makesRoom self packet = false) : MakeRoom eR eM self packet self
+      (makes : makesRoom self packet small = true)
+      (drop_ok : flight.Flight.drop_small eR eM self 1#usize self.len self.len small =
+        ok (before, out)) :
+      MakeRoom eR eM self packet small out
+  | keep (keeps : makesRoom self packet small = false) : MakeRoom eR eM self packet small self
 
 /-- The previous `tail` stored in the arena. -/
 inductive SpillTail {E : Type _} (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -58,30 +61,32 @@ inductive AppendGroupRun {E : Type _}
     (eM : core.convert.AsMut E (Slice assemble.Run))
     (self : flight.Flight E) (packet : flight.PacketRun) (una : U64) : flight.Flight E → Prop
   /-- The table stays full: `packet` gets no place. -/
-  | full {self1 self2 self3 : flight.Flight E}
+  | full {self1 self2 self3 self4 : flight.Flight E}
       (cap_step : EnsureCapacity eR eM self self1)
       (discard_ok : flight.Flight.discard_acked_groups eR eM self1 una = ok self2)
-      (room : MakeRoom eR eM self2 packet self3)
-      (is_full : self3.len = self3.capacity) :
-      AppendGroupRun eR eM self packet una self3
+      (room : MakeRoom eR eM self2 packet 16#u64 self3)
+      (more_room : MakeRoom eR eM self3 packet 500#u64 self4)
+      (is_full : self4.len = self4.capacity) :
+      AppendGroupRun eR eM self packet una self4
   /-- `packet` is the new `tail`. -/
-  | added {self1 self2 self3 : flight.Flight E} {arena : Option E} {len1 : Usize}
+  | added {self1 self2 self3 self4 : flight.Flight E} {arena : Option E} {len1 : Usize}
       (cap_step : EnsureCapacity eR eM self self1)
       (discard_ok : flight.Flight.discard_acked_groups eR eM self1 una = ok self2)
-      (room : MakeRoom eR eM self2 packet self3)
-      (not_full : self3.len ≠ self3.capacity)
-      (spill : SpillTail eM self3 arena)
-      (add_ok : self3.len + 1#usize = ok len1) :
-      AppendGroupRun eR eM self packet una { self3 with arena, len := len1, tail := packet }
+      (room : MakeRoom eR eM self2 packet 16#u64 self3)
+      (more_room : MakeRoom eR eM self3 packet 500#u64 self4)
+      (not_full : self4.len ≠ self4.capacity)
+      (spill : SpillTail eM self4 arena)
+      (add_ok : self4.len + 1#usize = ok len1) :
+      AppendGroupRun eR eM self packet una { self4 with arena, len := len1, tail := packet }
 
 private theorem make_room_iff {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self out : flight.Flight E) (packet : flight.PacketRun) :
-    (if makesRoom self packet = true then do
-        let (_, self1) ← flight.Flight.drop_small eR eM self 1#usize self.len self.len
+    (self out : flight.Flight E) (packet : flight.PacketRun) (small : U64) :
+    (if makesRoom self packet small = true then do
+        let (_, self1) ← flight.Flight.drop_small eR eM self 1#usize self.len self.len small
         ok self1
-      else ok self) = ok out ↔ MakeRoom eR eM self packet out := by
+      else ok self) = ok out ↔ MakeRoom eR eM self packet small out := by
   constructor
   · intro h
     split at h
@@ -146,34 +151,38 @@ theorem flight_append_group_effect {E : Type _}
     flight.Flight.append_group eR eM self packet una = ok out ↔
       AppendGroupRun eR eM self packet una out := by
   unfold flight.Flight.append_group
-  simp only [flight_smallest_mss_eq, bind_ok]
+  simp only [flight_smallest_mss_eq, flight_smallest_path_mss_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨self1, hcap, h⟩ := Library.bind_ok_inv h
     have cap := (ensure_flight_capacity_effect eR eM self self1).mp hcap
     obtain ⟨self2, hdisc, h⟩ := Library.bind_ok_inv h
     obtain ⟨self3, hroom, h⟩ := Library.bind_ok_inv h
-    have room := (make_room_iff eR eM self2 self3 packet).mp hroom
+    have room := (make_room_iff eR eM self2 self3 packet _).mp hroom
+    obtain ⟨self4, hmore, h⟩ := Library.bind_ok_inv h
+    have more := (make_room_iff eR eM self3 self4 packet _).mp hmore
     split at h
     · next full =>
       obtain rfl := Library.ok_inj h
-      exact .full cap hdisc room full
+      exact .full cap hdisc room more full
     · next free =>
       obtain ⟨arena, hspill, h⟩ := Library.bind_ok_inv h
       obtain ⟨len1, hadd, h⟩ := Library.bind_ok_inv h
       obtain rfl := Library.ok_inj h
-      exact .added cap hdisc room free ((spill_tail_iff eM self3 arena).mp hspill) hadd
+      exact .added cap hdisc room more free ((spill_tail_iff eM self4 arena).mp hspill) hadd
   · intro run
     match run with
-    | .full cap hdisc room full =>
+    | .full cap hdisc room more full =>
       refine Library.bind_eq_ok.mpr ⟨_, (ensure_flight_capacity_effect eR eM self _).mpr cap,
         Library.bind_eq_ok.mpr ⟨_, hdisc, Library.bind_eq_ok.mpr
-          ⟨_, (make_room_iff eR eM _ _ packet).mpr room, ?_⟩⟩⟩
+          ⟨_, (make_room_iff eR eM _ _ packet _).mpr room, Library.bind_eq_ok.mpr
+            ⟨_, (make_room_iff eR eM _ _ packet _).mpr more, ?_⟩⟩⟩⟩
       rw [ite_eq_left full]
-    | .added cap hdisc room free spill hadd =>
+    | .added cap hdisc room more free spill hadd =>
       refine Library.bind_eq_ok.mpr ⟨_, (ensure_flight_capacity_effect eR eM self _).mpr cap,
         Library.bind_eq_ok.mpr ⟨_, hdisc, Library.bind_eq_ok.mpr
-          ⟨_, (make_room_iff eR eM _ _ packet).mpr room, ?_⟩⟩⟩
+          ⟨_, (make_room_iff eR eM _ _ packet _).mpr room, Library.bind_eq_ok.mpr
+            ⟨_, (make_room_iff eR eM _ _ packet _).mpr more, ?_⟩⟩⟩⟩
       rw [ite_eq_right free]
       exact Library.bind_eq_ok.mpr ⟨_, (spill_tail_iff eM _ _).mpr spill, by rw [hadd, bind_ok]⟩
 

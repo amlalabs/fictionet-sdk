@@ -29,7 +29,7 @@ theorem tcp_unsent_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {
     (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why)
       (unsentBound ((owedLaw laws).view s.owed).length F R) := by
-  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work mem laws.rows s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
+  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work mem laws s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
     (owed_places_mut laws s.owed) now why).mono ?_
   unfold unsentBound
   bound_le

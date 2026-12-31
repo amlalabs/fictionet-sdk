@@ -22,7 +22,7 @@ variable {p : PublicProfile} {before after : p.State}
 inductive MemoryFrom (call : PublicCall p before after) (slot : Nat) (memory : RowPlaces) : Prop
   | fresh {h : sockets.TcpHandle} {buffers : sockets.layout.TcpBuffers} {places : sockets.layout.TcpPlaces}
       (made : (shownBy call).newTcp = some h) (row : h.row.val = slot) (wanted : tcpBuffersAsked (shownBy call) = some buffers)
-      (asked : sockets.layout.TcpPlaces.of buffers = ok places) (is : memory = memoryPlaces places)
+      (asked : sockets.layout.TcpPlaces.at_open buffers = ok places) (is : memory = memoryPlaces places)
   | gone {h : sockets.TcpHandle} (left : (shownBy call).goneTcp = some h) (row : h.row.val = slot) (none_ : ¬ memory.HasMemory)
   | left {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry} (up : call.handsUp = true)
       (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)

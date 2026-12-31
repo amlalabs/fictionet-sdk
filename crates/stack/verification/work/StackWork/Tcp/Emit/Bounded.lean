@@ -32,7 +32,7 @@ theorem tcp_emit_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
     (now : U64) (out : Slice U8) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out)
       (emitBound ((owedLaw laws).view s.owed).length F R E out.length) := by
-  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem laws.rows s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
+  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem laws s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
     (read_early_le inv hn hE) (owed_places_mut laws s.owed) now out).mono ?_
   unfold emitBound
   bound_le

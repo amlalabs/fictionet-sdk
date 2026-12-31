@@ -29,7 +29,7 @@ inductive TcpRowGiven (tcp : sockets.TcpMemory TM TE B G C O) (larger : Table) (
   | full (gives : tcp.AT_OPEN = ok true) : TcpRowGiven tcp larger buffers none larger
   | fitted {at_ places found host} (gives : tcp.AT_OPEN = ok true)
       (free : sockets.tcp.TcpSockets.free tcp larger at_ = ok true)
-      (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+      (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (fitted : TcpRowFitted tcp larger.host at_ places found host) : TcpRowGiven tcp larger buffers found { larger with host }
 
 /-- The entries are as `add` found them, but for the row it took. -/

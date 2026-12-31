@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Calls.TakeSegSpec.Dispatch
 import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Lemmas.Queue.ChooseFirst
 import TcpLayer.Lemmas.Queue.QueuedBytes
@@ -362,8 +363,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopTimersReset.send_of_owed_fields o _
         ((TcpLayerTopInv.wireLen_le o).trans (by decide)) ip hip).2.2.1, rfl,
       { s2 with prepared := .Nothing }, out', r, ?_, rfl, encodes, resets, cookie⟩
-    show Tcp.write_chosen mem chosen now out = _
-    rw [TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_of_le mem chosen now
+    rw [TcpEffect.Tcp.layer_emit_not_row out (by simp [chosen]), TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_of_le mem chosen now
       (by show _ ≤ (TcpLayerStepClock.effNow s now).val
           rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_left _ _), bind_ok]
     simp only [uncurry_apply_pair, chosen, write, bind_ok]

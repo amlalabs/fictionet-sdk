@@ -71,6 +71,8 @@ import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Flight.GrownCalls
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Lemmas.Sack.SkipsReported
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
@@ -104,8 +106,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
-/-- `Layer.emit` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
-theorem timer_row_emit_told
+/-- The segment of `Prepared.Row at_` written keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
+theorem timer_row_written_told
     (res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu)
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -115,9 +117,8 @@ theorem timer_row_emit_told
     (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (out : Slice U8) (hout : out.length = hd.len.val) :
-    let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+    ∃ s'' out' es', Tcp.write_chosen mem s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
@@ -708,6 +709,33 @@ theorem timer_row_emit_told
     by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
     ⟨row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩,
     .of_slot hStep hR hR' hRows hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl)⟩
+
+/-- `Layer.emit` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
+theorem timer_row_emit_told
+    (res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu)
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (out : Slice U8) (hout : out.length = hd.len.val) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
+        (h ++ [.down (.unit hd.requested out'.val)]) ∧
+      r.At (r.clock (l ++ es) now) es' ∧
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+      TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' ∧
+      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
+  intro m r
+  obtain ⟨_, out', es', write, len, kept, atTime, onTime, told, skips⟩ :=
+    timer_row_written_told res now hd at_ H prep selected H' out hout
+  obtain ⟨after, grow, grown, kept⟩ := TcpLayerFlight.grow_sent_keeps_plus kept s'.prepared
+  exact ⟨after, out', es', TcpEffect.Tcp.layer_emit_ok.mpr ⟨_, write, grow⟩, len, kept, atTime, onTime,
+    told.grown grown, skips⟩
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_`. -/
 def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

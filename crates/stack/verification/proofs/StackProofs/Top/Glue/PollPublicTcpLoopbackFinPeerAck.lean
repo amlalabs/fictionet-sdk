@@ -207,7 +207,7 @@ theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTc
   subst seq'
   subst ack'
   exact ⟨out', loopback_echo_six_bytes_host_emit chosen row (loopbackPureAckSentRow row) slot next out out'
-    clock rfl lookup fields.now write sent increment, writtenLen, encoded⟩
+    clock rfl lookup fields.now write sent increment (.inl rfl), writtenLen, encoded⟩
 
 /-- Prepare and emit the exact reached row's 20-byte pure ACK with native
 round-robin writeback. The same native selected row determines all wire bytes. -/

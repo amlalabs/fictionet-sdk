@@ -165,7 +165,7 @@ theorem loopback_echo_data_host_readback
   subst pos'
   subst ack'
   exact ⟨out', loopback_echo_six_bytes_host_emit chosen queued sent slot next out out' clock rfl lookup
-    fields.now write record increment, emittedLen, encoded⟩
+    fields.now write record increment (.inr sentTable.1.cap), emittedLen, encoded⟩
 
 /-- The selected row's exact native initial-window plan and emission describe the
 same prepared host and send buffer. The scheduler takes the actual selected-row

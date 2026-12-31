@@ -56,29 +56,18 @@ the empty-trace relation at that key and has a cleared flight store in each
 seated row. -/
 theorem tcp_new_inv_keyed_with_planning_flight
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key cookieKey deviceMtu
+    TcpTopRel mem laws (tcpHostConfig mem config arenas.rows) key cookieKey deviceMtu
         { s₀ with cookies := tcpCodecs cookieKey, device_mtu := deviceMtu } [] [] ∧
-      RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
+      RowsPlanningFlightWf laws s₀ ∧ s₀.cookies = none ∧
       s₀.cookieSentAt = none ∧ s₀.device_mtu = 0#u32 ∧
       (∀ i row, SlotSome mem s₀ i row →
-        InitialRowFacts ⟨hBuf, hRuns, hRows, hOwed⟩
+        InitialRowFacts laws
           ((tcpHostConfig mem config arenas.rows).places (slotRecordId i row)) row) := by
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
   let host := tcpHostConfig mem config arenas.rows
   let lwO := owedLaw laws
@@ -97,7 +86,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
     rw [← Slice.len_val]
     exact owedRoom
   have hfit_all := buffers_fit_spec lwB hcnt hbfit
-  obtain ⟨hcnt', hreset_all⟩ := reset_rows_spec hRows hcnt hreset
+  obtain ⟨hcnt', hreset_all⟩ := reset_rows_spec laws.rows hcnt hreset
   -- Extract per-row facts for every present slot of `s₀`.
   have hrow_facts : ∀ i row' (t : Tcp M Bf Rn Rw Ow),
       SlotSome mem t i row' → t.rows = rows' → InitialRowFacts laws (host.places (slotRecordId i row')) row' := by
@@ -192,7 +181,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
       { count_ok := ⟨cnt, hcnt', hcnt_ge, fun i past g => by
           change rowPlaces mem arenas.rows (nameRow _) = _
           rw [TcpLayerTopJoin.tcpNameId_row]
-          exact rowPlaces_of_none (hRows.2.2.1 arenas.rows cnt i hcnt past)⟩
+          exact rowPlaces_of_none (laws.rows.2.2.1 arenas.rows cnt i hcnt past)⟩
         names_given := fun _ hm => by simp [toHostLog, names] at hm
         gen_given := fun gave => (gave rfl).elim
         rows := fun i row hslot => (hrow_facts i row _ hslot rfl).rowClauses
@@ -281,24 +270,14 @@ theorem tcp_new_inv_keyed_with_planning_flight
 a cleared flight store in each seated row. -/
 theorem tcp_new_inv_with_planning_flight
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] ∧
-      RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
+    TcpTopRel mem laws (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] ∧
+      RowsPlanningFlightWf laws s₀ := by
   obtain ⟨host, flight, noCodec, -, zeroMtu, -⟩ :=
-    tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start none 0#u32 (Or.inl rfl)
+    tcp_new_inv_keyed_with_planning_flight mem laws config arenas key s₀ start none 0#u32 (Or.inl rfl)
   have same : { s₀ with cookies := tcpCodecs none, device_mtu := 0#u32 } = s₀ := by
     rw [tcpCodecs_none, ← noCodec, ← zeroMtu]
   rw [same] at host
@@ -306,48 +285,28 @@ theorem tcp_new_inv_with_planning_flight
 
 theorem tcp_new_inv_with_flight
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] ∧
-      RowsFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
+    TcpTopRel mem laws (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] ∧
+      RowsFlightWf laws s₀ := by
   obtain ⟨host, flight⟩ :=
-    tcp_new_inv_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
+    tcp_new_inv_with_planning_flight mem laws config arenas key s₀ start
   exact ⟨host, flight.bounds⟩
 
 /-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
-by `Tcp.new`, under ONLY the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`),
+by `Tcp.new`, under ONLY the laws of the memory (`TcpStorageLaws`),
 the constructed host `s₀` satisfies `TcpTopRel` on the empty log `[]` and empty
 history `[]`. -/
 theorem tcp_new_inv
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] := by
-  obtain ⟨host, _⟩ := tcp_new_inv_with_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
+    TcpTopRel mem laws (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] := by
+  obtain ⟨host, _⟩ := tcp_new_inv_with_flight mem laws config arenas key s₀ start
   exact host
 
 #print axioms tcp_new_inv

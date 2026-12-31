@@ -44,7 +44,7 @@ takes its memory at an open. -/
 structure FreshMemory (tcp : sockets.TcpMemory TM TE B G C O) (asked : Option sockets.layout.TcpBuffers) (calls : HostCalls)
     (fresh : Option sockets.TcpHandle) : Prop where
   forFresh : ∀ at_ memory, MemoryCame calls at_ memory → tcp.AT_OPEN = ok true ∧ ∃ h buffers places, fresh = some h ∧
-    at_ = UScalar.cast .Usize h.row ∧ asked = some buffers ∧ sockets.layout.TcpPlaces.of buffers = ok places ∧ memory = memoryPlaces places
+    at_ = UScalar.cast .Usize h.row ∧ asked = some buffers ∧ sockets.layout.TcpPlaces.at_open buffers = ok places ∧ memory = memoryPlaces places
   brings : tcp.AT_OPEN = ok true → ∀ h, fresh = some h → ∃ memory, MemoryCame calls (UScalar.cast .Usize h.row) memory
 
 theorem BringNone.unasked (none_ : BringNone calls) : FreshMemory tcp asked calls none :=

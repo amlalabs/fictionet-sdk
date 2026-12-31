@@ -141,7 +141,7 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
   obtain rfl := ok_inj (actual.symm.trans native)
   exact ⟨core, post⟩
 
-/-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
+/-- Unconditional concrete execution of `Tcp.write_chosen mem s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
 theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
@@ -154,7 +154,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
     (hout : out.length = hd.len.val) :
     ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
-      (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
+      Tcp.write_chosen mem s' now out = ok (s'', out') ∧
       out'.length = hd.len.val ∧
       SlotSome mem s' at_ row ∧
       SlotSome mem s'' at_ row' ∧
@@ -221,8 +221,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
   let turn' : Usize := if next_turn < cnt then next_turn else 0#usize
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back0 (some row'), turn := turn', prepared := .Nothing }
-  have hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') := by
-    change Tcp.write_chosen mem s' now out = ok (s'', out')
+  have hemit : Tcp.write_chosen mem s' now out = ok (s'', out') := by
     simp only [TcpEffect.Tcp.write_chosen_eq]
     rw [step_clock_eq, bind_ok]
     simp only [uncurry_apply_pair, hstep_s', selected, heff_eq]

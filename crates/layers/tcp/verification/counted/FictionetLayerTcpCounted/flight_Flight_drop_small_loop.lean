@@ -5,7 +5,6 @@ import all FictionetLayerTcp.Groups.flight_Flight_drop_small_loop
 public import FictionetLayerTcpCounted.flight_index
 public import FictionetLayerTcpCounted.flight_load
 public import FictionetLayerTcpCounted.flight_store
-public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,8 +20,8 @@ namespace fictionet_layer_tcp.Counted
 def flight.Flight.drop_small_loop
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (pr : flight.PacketRun)
   (i3 : Std.U64) (count : Std.Usize) (first : Std.Usize) (after1 : Std.Usize)
-  (kept : Std.Usize) (before : Std.Usize) (groups : Slice assemble.Run)
-  («at» : Std.Usize) :
+  (small : Std.U64) (kept : Std.Usize) (before : Std.Usize)
+  (groups : Slice assemble.Run) («at» : Std.Usize) :
   C (flight.PacketRun × Std.Usize × Std.Usize × (Slice assemble.Run))
   := counted_do
   if «at» < i2
@@ -30,25 +29,24 @@ def flight.Flight.drop_small_loop
     _root_.Counted.tick.{0}
     let i4 ← flight.index i1 i «at»
     let group ← flight.load groups i4
-    let i5 ← flight.SMALLEST_MSS
-    let i6 ← _root_.Counted.lift («at» - kept)
+    let i5 ← _root_.Counted.lift («at» - kept)
     let (pr1, kept1, before1, groups1) ←
-      if ((i6 < count) && ((«at» < first) || (after1 <= «at»))) &&
-        ((group.packet_len <= i5) && (group.end != i3))
+      if ((i5 < count) && ((«at» < first) || (after1 <= «at»))) &&
+        ((group.packet_len <= small) && (group.end != i3))
       then
         counted_do
-        let i7 ← if «at» < first
+        let i6 ← if «at» < first
                    then before + 1#usize
                    else _root_.Counted.C.pure before
-        _root_.Counted.C.pure (pr, kept, i7, groups)
+        _root_.Counted.C.pure (pr, kept, i6, groups)
       else
         counted_do
-        let i7 ← flight.index i1 i kept
-        let groups2 ← flight.store groups i7 group
+        let i6 ← flight.index i1 i kept
+        let groups2 ← flight.store groups i6 group
         let kept2 ← _root_.Counted.lift (kept + 1#usize)
         _root_.Counted.C.pure (group, kept2, before, groups2)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    flight.Flight.drop_small_loop i i1 i2 pr1 i3 count first after1 kept1
+    flight.Flight.drop_small_loop i i1 i2 pr1 i3 count first after1 small kept1
       before1 groups1 at1
   else _root_.Counted.C.pure (pr, kept, before, groups)
 partial_fixpoint
@@ -57,7 +55,7 @@ def flight.Flight.drop_small
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (count : Std.Usize)
-  (first : Std.Usize) (after1 : Std.Usize) :
+  (first : Std.Usize) (after1 : Std.Usize) (small : Std.U64) :
   C (Std.Usize × (flight.Flight E))
   := counted_do
   _root_.Counted.tick.{0}
@@ -70,25 +68,24 @@ def flight.Flight.drop_small
     let groups1 ← flight.store groups i1 self.tail
     let (pr, kept, before, groups2) ←
       flight.Flight.drop_small_loop self.capacity self.head self.len 
-        self.tail self.pending_packet_end count first after1 0#usize 0#usize
-        groups1 0#usize
+        self.tail self.pending_packet_end count first after1 small 0#usize
+        0#usize groups1 0#usize
     let arena1 := as_mut_back groups2
     _root_.Counted.C.pure (before, { self with arena := (some arena1), len := kept, tail := pr })
 
 theorem flight.Flight.drop_small_loop.up
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (pr : flight.PacketRun)
   (i3 : Std.U64) (count : Std.Usize) (first : Std.Usize) (after1 : Std.Usize)
-  (kept : Std.Usize) (before : Std.Usize) (groups : Slice assemble.Run)
-  («at» : Std.Usize)  :
-    Up (fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at») (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at») := by
+  (small : Std.U64) (kept : Std.Usize) (before : Std.Usize)
+  (groups : Slice assemble.Run) («at» : Std.Usize)  :
+    Up (fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at») (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at») := by
   have := @fictionet_layer_tcp.Counted.flight.index.up
   have := @fictionet_layer_tcp.Counted.flight.load.up
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.up
   have := @fictionet_layer_tcp.Counted.flight.store.up
   apply (up_iff_okThen _ _).mpr
   revert pr kept before groups «at»
   apply fictionet_layer_tcp.flight.Flight.drop_small_loop.fixpoint_induct (motive := fun countedF => ∀ pr kept before groups «at»,
-    OkThen (countedF pr kept before groups «at») (fun countedR => ∃ countedC, (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at»).run = ok (countedR, countedC)))
+    OkThen (countedF pr kept before groups «at») (fun countedR => ∃ countedC, (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at»).run = ok (countedR, countedC)))
   · (iterate 4 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -102,17 +99,16 @@ theorem flight.Flight.drop_small_loop.up
 theorem flight.Flight.drop_small_loop.down
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (pr : flight.PacketRun)
   (i3 : Std.U64) (count : Std.Usize) (first : Std.Usize) (after1 : Std.Usize)
-  (kept : Std.Usize) (before : Std.Usize) (groups : Slice assemble.Run)
-  («at» : Std.Usize)  :
-    Down (fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at») (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at») := by
+  (small : Std.U64) (kept : Std.Usize) (before : Std.Usize)
+  (groups : Slice assemble.Run) («at» : Std.Usize)  :
+    Down (fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at») (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at») := by
   have := @fictionet_layer_tcp.Counted.flight.index.down
   have := @fictionet_layer_tcp.Counted.flight.load.down
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.down
   have := @fictionet_layer_tcp.Counted.flight.store.down
   apply (down_iff_okThen _ _).mpr
   revert pr kept before groups «at»
   apply flight.Flight.drop_small_loop.fixpoint_induct (motive := fun countedG => ∀ pr kept before groups «at»,
-    OkThen (countedG pr kept before groups «at»).run (fun countedP => fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at» = ok countedP.1))
+    OkThen (countedG pr kept before groups «at»).run (fun countedP => fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at» = ok countedP.1))
   · (iterate 4 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -126,17 +122,17 @@ theorem flight.Flight.drop_small_loop.down
 theorem flight.Flight.drop_small_loop.erase
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (pr : flight.PacketRun)
   (i3 : Std.U64) (count : Std.Usize) (first : Std.Usize) (after1 : Std.Usize)
-  (kept : Std.Usize) (before : Std.Usize) (groups : Slice assemble.Run)
-  («at» : Std.Usize)  :
-    Erases (fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at») (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 kept before groups «at») :=
-  Erases.of (flight.Flight.drop_small_loop.up i i1 i2 pr i3 count first after1 kept before groups «at») (flight.Flight.drop_small_loop.down i i1 i2 pr i3 count first after1 kept before groups «at»)
+  (small : Std.U64) (kept : Std.Usize) (before : Std.Usize)
+  (groups : Slice assemble.Run) («at» : Std.Usize)  :
+    Erases (fictionet_layer_tcp.flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at») (flight.Flight.drop_small_loop i i1 i2 pr i3 count first after1 small kept before groups «at») :=
+  Erases.of (flight.Flight.drop_small_loop.up i i1 i2 pr i3 count first after1 small kept before groups «at») (flight.Flight.drop_small_loop.down i i1 i2 pr i3 count first after1 small kept before groups «at»)
 
 theorem flight.Flight.drop_small.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (count : Std.Usize)
-  (first : Std.Usize) (after1 : Std.Usize)  :
-    Up (fictionet_layer_tcp.flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) (flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) := by
+  (first : Std.Usize) (after1 : Std.Usize) (small : Std.U64)  :
+    Up (fictionet_layer_tcp.flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) (flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) := by
   have := @fictionet_layer_tcp.Counted.flight.index.up
   have := @fictionet_layer_tcp.Counted.flight.store.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.drop_small_loop.up
@@ -147,8 +143,8 @@ theorem flight.Flight.drop_small.down
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (count : Std.Usize)
-  (first : Std.Usize) (after1 : Std.Usize)  :
-    Down (fictionet_layer_tcp.flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) (flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) := by
+  (first : Std.Usize) (after1 : Std.Usize) (small : Std.U64)  :
+    Down (fictionet_layer_tcp.flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) (flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) := by
   have := @fictionet_layer_tcp.Counted.flight.index.down
   have := @fictionet_layer_tcp.Counted.flight.store.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.drop_small_loop.down
@@ -159,8 +155,8 @@ theorem flight.Flight.drop_small.erase
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (count : Std.Usize)
-  (first : Std.Usize) (after1 : Std.Usize)  :
-    Erases (fictionet_layer_tcp.flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) (flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) :=
-  Erases.of (flight.Flight.drop_small.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1) (flight.Flight.drop_small.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1)
+  (first : Std.Usize) (after1 : Std.Usize) (small : Std.U64)  :
+    Erases (fictionet_layer_tcp.flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) (flight.Flight.drop_small coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) :=
+  Erases.of (flight.Flight.drop_small.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small) (flight.Flight.drop_small.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count first after1 small)
 
 end fictionet_layer_tcp.Counted

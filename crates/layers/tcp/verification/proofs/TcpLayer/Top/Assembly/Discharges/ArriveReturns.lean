@@ -181,7 +181,7 @@ theorem tcp_arrive_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
     ∃ a s', (tcpTakes mem).arrive s now b = ok (a, s') := by
   by_cases evidence : tcpArrivalEvidence deviceMtu b
   · have meets := tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-      mem laws.buf laws.runs laws.rows laws.owed config key
+      mem laws config key
     obtain ⟨a, s', run, _⟩ := meets.arrive now b inv evidence
     exact ⟨a, s', run⟩
   · exact tcp_arrive_returns_off_device inv now b evidence

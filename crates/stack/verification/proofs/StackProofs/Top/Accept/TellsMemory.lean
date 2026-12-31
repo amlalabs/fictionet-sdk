@@ -27,7 +27,7 @@ def MemoryTold (s : Settings) (log : List TcpLayerTopJoin.TcpSettleEv) (told : P
   ∀ e ∈ log, ∀ slot memory, e.fitted slot = some memory → s.tcpAtOpen = true ∧
     (¬ memory.HasMemory ∧ (∀ h ∈ told.tcps, h.row.val ≠ slot) ∧ (call.goneTcp = none → setsTcpClock call = true) ∨
       (∃ h, call.newTcp = some h ∧ h.row.val = slot) ∧ ∃ buffers places,
-        tcpBuffersAsked call = some buffers ∧ sockets.layout.TcpPlaces.of buffers = ok places ∧ memory = memoryPlaces places)
+        tcpBuffersAsked call = some buffers ∧ sockets.layout.TcpPlaces.at_open buffers = ok places ∧ memory = memoryPlaces places)
 
 theorem TellsOne.memory_told (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (said : step.call = shownBy call) (atOpen : p.tcp.AT_OPEN = ok s.tcpAtOpen)

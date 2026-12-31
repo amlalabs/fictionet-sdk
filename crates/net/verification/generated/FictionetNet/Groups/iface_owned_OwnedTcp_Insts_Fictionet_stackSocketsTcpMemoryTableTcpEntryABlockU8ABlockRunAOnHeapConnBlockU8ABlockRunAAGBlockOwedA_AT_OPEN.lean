@@ -60,7 +60,7 @@ def
     heapHeapInst
   fictionet_layer_tcpmemoryMemoryInst :=
     iface.owned.OwnedTcp.Insts.Fictionet_layer_tcpMemoryMemoryBlockU8ABlockRunAOnHeapConnBlockU8ABlockRunAAGBlockOwedA
-    A G
+    heapHeapInst
   coreconvertAsRefSelf_EntriesSliceTcpEntryInst :=
     fictionet_block.table.Table.Insts.CoreConvertAsRefSlice
     fictionet_stack.sockets.TcpEntry A

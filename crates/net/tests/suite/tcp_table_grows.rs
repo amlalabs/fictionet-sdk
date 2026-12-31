@@ -1,5 +1,5 @@
 //! On a heap, TCP sockets are not limited in number: a call that opens one
-//! takes more memory when the table is full, and a poll takes none.
+//! takes more memory when the table is full, and a poll makes no table larger.
 
 use std::net::Ipv4Addr;
 

@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.Flight.NoText
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeThreeSchedule
 import TcpLayer.Effect.Tcp.LayerPrepare
-import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Top.Calls.EmitFixed
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.PlanRow
@@ -674,7 +674,8 @@ theorem bare_ip_loopback_native_syn_tx
             hIdxHdr (by rw [hWriteText0]; exact hBegSyn))
           (by rw [hBack1]; exact .empty_text hWriteText0 hIdxSeal hSealCall)
       refine ⟨sealed, ?_, hSealedLen, hEncBytes⟩
-      rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
+      refine TcpTop.emit_fixed vecTcpStorageLaws (fun _ _ => rfl) ?_ (.inl rfl)
+      rw [TcpEffect.Tcp.write_chosen_eq]
       apply thenOk2 (loopback_step_clock_zero hostPrep hostClock)
       dsimp only [hostPrep]
       apply thenOk2 (loopback_vec_row_mut (loopbackSynTable listenRow rowSeated extra) 1#usize)

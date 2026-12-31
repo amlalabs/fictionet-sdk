@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.GrowSent
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Effect.Tcp.ResolutionFailure
@@ -15,14 +16,13 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- With no row chosen, `unsent` is `unsent_chosen` whatever the refusal. -/
-theorem Tcp.layer_unsent_not_row
+/-- With no row chosen, a refusal is `unsent_chosen` whatever it says. -/
+theorem Tcp.refused_not_row
     {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (why : fictionet_interface_datagrams.SendRefusal)
     (notRow : ∀ r, s.prepared ≠ .Row r) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why =
-      Tcp.unsent_chosen mem s now := by
-  rw [Tcp.layer_unsent_eq]
+    Tcp.refusedChosen mem s now why = Tcp.unsent_chosen mem s now := by
+  unfold Tcp.refusedChosen
   cases why with
   | LocalNetwork => rfl
   | Arguments | NoRoute =>
@@ -44,21 +44,29 @@ theorem Tcp.layer_unsent_not_row
     | Nothing | Reset => rfl
     | Row r => exact absurd prepared (notRow r)
 
+/-- With no row chosen, `unsent` is `unsent_chosen` whatever the refusal. -/
+theorem Tcp.layer_unsent_not_row
+    {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (now : U64) (why : fictionet_interface_datagrams.SendRefusal)
+    (notRow : ∀ r, s.prepared ≠ .Row r) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why =
+      Tcp.unsent_chosen mem s now := by
+  simp only [Tcp.layer_unsent_eq, Tcp.refused_not_row mem s now why notRow, Tcp.grow_sent_none mem _ notRow]
+  exact Std.bind_pure _
+
 /-- A terminal IPv6 refusal records the failure on the actual selected row
 before sending it down the same refusal path as the other terminal outcomes. -/
-theorem Tcp.layer_unsent_unreachable_row
+theorem Tcp.refused_unreachable_row
     {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn} {put : Option (conn.Conn Bf Rn) → Rw}
     (selected : s.prepared = .Row i)
     (edit : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
       ok (some row, put)) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now
-        .AddressUnreachable6 =
+    Tcp.refusedChosen mem s now .AddressUnreachable6 =
       Tcp.unsent_chosen mem
         { s with
           rows := put (some (failedResolutionRow row))
           reports_owed := s.reports_owed || (failedResolutionRow row).reports.pending } now := by
-  rw [Tcp.layer_unsent_eq]
-  simp only [selected, edit, conn_resolution_failed_v6_eq, Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [Tcp.refusedChosen, selected, edit, conn_resolution_failed_v6_eq, Std.bind_ok, Std.uncurry_apply_pair]
 
 end TcpEffect

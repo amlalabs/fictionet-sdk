@@ -104,8 +104,7 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, -, -, none_⟩ := choose_len_facts mem laws.rows s _ now none count counted far
     (prepare_none_inv mem laws.rows s _ now count counted far quiet)
   obtain ⟨-, owed, putOff, -, -⟩ := none_ rfl
-  obtain ⟨_, _, _, again, after, _⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs laws.rows
-    laws.owed (config.after log) key).prepare now base.1
+  obtain ⟨_, _, _, again, after, _⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws (config.after log) key).prepare now base.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (quiet.symm.trans again)
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
   refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed, putOff,

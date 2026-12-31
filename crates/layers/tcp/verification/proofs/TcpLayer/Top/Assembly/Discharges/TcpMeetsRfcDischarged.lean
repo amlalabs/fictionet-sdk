@@ -266,17 +266,7 @@ bridges the driven stack takes of TCP) can be stated and used. It is of every ca
 and over the form with every name settled; `tcp_meets_rfc_strict` is of all calls. -/
 theorem tcp_meets_rfc_plus
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize) :
     MeetsRfc
       (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
@@ -308,9 +298,9 @@ theorem tcp_meets_rfc_plus
       TcpProtoSpec.maxIpPayload
       TcpProtoSpec.HostCalls.tcpBack
       (fun _ _ => True)
-        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+        (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
         (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) :=
-  tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed config key
+  tcp_meets_rfc_plus_of_matched_arrive_leaves mem laws config key
     arriveMatchedLeaves tickDeferredReceiptPlus phaseFourTimersPlus
 
 /-- **The TCP host meets its RFC spec, RECEIVE included, with no name settled but those `settled`
@@ -324,7 +314,7 @@ theorem tcp_meets_rfc_strict (laws : TcpStorageLaws mem) (config : TcpHostConfig
       (TcpLayerTopJoin.WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu))
       (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) :=
   TcpLayerTopJoin.meets_strict (laws := laws) (fun rel => rel.toRel) lasting
-    (tcp_meets_rfc_plus mem laws.buf laws.runs laws.rows laws.owed config key)
+    (tcp_meets_rfc_plus mem laws config key)
     TcpLayerTopJoin.receive_meets
 
 end CanonicalTopTheorem

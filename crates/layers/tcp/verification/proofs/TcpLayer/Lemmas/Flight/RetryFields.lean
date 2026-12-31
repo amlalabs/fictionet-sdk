@@ -44,9 +44,9 @@ theorem flight_replace_groups_retry_fields {E : Type _}
     {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun}
     (h : flight.Flight.replace_groups eR eM f first after_ parts = ok out) :
     (out.retry_end = f.retry_end ∧ out.retry_at = f.retry_at) ∨ out.retry_end = 0#u64 := by
-  obtain ⟨_, _, _, _, free, _, _, _, written⟩ :=
+  obtain ⟨_, _, _, _, free, _, _, more, _, _, _, written⟩ :=
     (flight_replace_groups_effect eR eM f first after_ parts out).mp h
-  have kept := free.retry_fields
+  have kept := free.retry_fields.trans more.retry_fields
   cases written with
   | overflow => exact Or.inr rfl
   | no_arena => exact Or.inl ⟨kept.upper, kept.cursor⟩
@@ -191,10 +191,11 @@ theorem flight_retransmitted_retry_past {E : Type _}
 private theorem drop_small_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f : flight.Flight E} {count first after_ : Usize} {out : Usize × flight.Flight E}
-    (h : flight.Flight.drop_small eR eM f count first after_ = ok out) :
+    {f : flight.Flight E} {count first after_ : Usize} {small : U64}
+    {out : Usize × flight.Flight E}
+    (h : flight.Flight.drop_small eR eM f count first after_ small = ok out) :
     FlightRetryFields f out.2 := by
-  cases (flight_drop_small_effect eR eM f count first after_ out).mp h <;> exact ⟨rfl, rfl, rfl⟩
+  cases (flight_drop_small_effect eR eM f count first after_ small out).mp h <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem flight_record_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -202,8 +203,8 @@ theorem flight_record_retry_fields {E : Type _}
     {f out : flight.Flight E} {start «end» una sentAt : U64}
     (h : flight.Flight.record eR eM f start «end» una sentAt = ok out) :
     FlightRetryFields f out := by
-  have room {g g' : flight.Flight E} {packet : flight.PacketRun}
-      (run : MakeRoom eR eM g packet g') : FlightRetryFields g g' := by
+  have room {g g' : flight.Flight E} {packet : flight.PacketRun} {small : U64}
+      (run : MakeRoom eR eM g packet small g') : FlightRetryFields g g' := by
     cases run with
     | drop _ dropped => exact drop_small_retry_fields dropped
     | keep => exact ⟨rfl, rfl, rfl⟩
@@ -211,8 +212,9 @@ theorem flight_record_retry_fields {E : Type _}
   | extend => exact ⟨rfl, rfl, rfl⟩
   | append _ _ appended =>
     cases (flight_append_group_effect eR eM f _ una out).mp appended with
-    | full capacity discard made | added capacity discard made =>
-      have kept := (capacity.retry_fields.trans (discard_acked_retry_fields discard)).trans (room made)
+    | full capacity discard made more | added capacity discard made more =>
+      have kept := ((capacity.retry_fields.trans (discard_acked_retry_fields discard)).trans
+        (room made)).trans (room more)
       exact ⟨kept.upper, kept.cursor, kept.fin⟩
 
 /-- The data history written after a send keeps the path repair work. -/

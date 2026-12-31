@@ -60,14 +60,14 @@ private theorem new_rows (fresh : NewMemory later limits g memory) {at_ : Usize}
   exact new_row_memory_has _
 
 /-- Each row of the new TCP layer has memory, or none on a heap with memory to give later. -/
-private theorem new_tcp_memory (fresh : NewMemory later limits g memory) {config owed key cookieKey made host}
+private theorem new_tcp_memory (grows : Grows later) (fresh : NewMemory later limits g memory) {config owed key cookieKey made host}
     (new : fictionet_layer_tcp.Tcp.new (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst config
       { rows := memory.tcp_rows, owed } key = ok (some made))
     (installed : TcpLayerTopStart.InstallsCookieKey (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst made host cookieKey)
     (i : Usize) (inside : i.val < memory.tcp_rows.table.written.slice.length) :
     ∃ atOpen, (ownedTcp later).AT_OPEN = ok atOpen ∧
       fictionet_layer_tcp.Tcp.has_memory (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst host i = ok !atOpen := by
-  have laws := owned_tcp_lawful later
+  have laws := owned_tcp_lawful grows
   have read := (on_heap_row memory.tcp_rows i).trans (congrArg ok (List.getElem?_eq_getElem inside))
   obtain ⟨_, _, start, has⟩ := new_rows fresh read
   obtain ⟨whether, answers, tells⟩ := tcp_new_has_memory laws new installed i
@@ -132,8 +132,8 @@ private theorem new_udp_fits (valid : Valid (sizesOf limits)) {row : HeapUdpRow}
 
 /-- **`set_of` answers on new heap memory for any limits the layers take**: a socket set exactly when the rows can be
 numbered. For any other, `Builder::layout` refuses first. -/
-theorem set_of_answers (acquire : Bool) {need : sockets.layout.SocketLayout} (fresh : NewMemory later limits g memory)
-    (valid : Valid (sizesOf limits)) (tcp : need.tcp.val = (eachOf limits.tcp).length)
+theorem set_of_answers (acquire : Bool) (grows : Grows later) {need : sockets.layout.SocketLayout}
+    (fresh : NewMemory later limits g memory) (valid : Valid (sizesOf limits)) (tcp : need.tcp.val = (eachOf limits.tcp).length)
     (udp : need.udp.val = (eachOf limits.udp).length) (keys : fictionet_net.iface.build.SetKeys) :
     ∃ made, fictionet_net.iface.build.set_of (ownedTcp later) (ownedUdp acquire later) (sizesOf limits) need memory keys =
         ok made ∧ (made.isSome ↔ RowsNumbered limits) := by
@@ -151,7 +151,7 @@ theorem set_of_answers (acquire : Bool) {need : sockets.layout.SocketLayout} (fr
   rw [← tcp, ← udp]
   let tcpMem := (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst
   let udpMem := (ownedUdp acquire later).fictionet_layer_udpmemoryMemoryInst
-  obtain ⟨tcpMade, tcpRun, tcpSome, tcpRows⟩ := tcp_new_answers (mem := tcpMem) (owned_tcp_lawful later)
+  obtain ⟨tcpMade, tcpRun, tcpSome, tcpRows⟩ := tcp_new_answers (mem := tcpMem) (owned_tcp_lawful grows)
     (TcpTop.blanket_counts _ _ (on_heap_lawful _ _ _)) rfl rfl (config := ⟨need.tcp, limits.resets⟩) (rows := tcpRows)
     (fun _ member => new_tcp_half valid (asked_of newTcp member)) tcpLength
     ((on_heap_count _).trans (congrArg ok (UScalar.eq_of_val_eq ((Slice.len_val _).trans tcpLength)))) (on_heap_row _) keys.isn.seed
@@ -161,7 +161,7 @@ theorem set_of_answers (acquire : Bool) {need : sockets.layout.SocketLayout} (fr
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff] at tcpSome ⊢
     exact fun numbered => tcpSome ⟨valid.1, numbered.2.2⟩
   | some tcp =>
-  have tcpFree := TcpLayerTopStart.tcp_new_not_in_use _ (owned_tcp_lawful later).rows tcpRun
+  have tcpFree := TcpLayerTopStart.tcp_new_not_in_use _ (owned_tcp_lawful grows).rows tcpRun
   obtain ⟨host, installed, hostRows, hostFree⟩ : ∃ host,
       TcpLayerTopStart.InstallsCookieKey tcpMem tcp host (keys.cookie.map (·.seed)) ∧
       host.rows = tcp.rows ∧ fictionet_layer_tcp.stream.Tcp.in_use tcpMem host = ok false := by
@@ -180,7 +180,7 @@ theorem set_of_answers (acquire : Bool) {need : sockets.layout.SocketLayout} (fr
     0#u32 (tcp := host) (udp := udp) (hostRows ▸ tcpRows tcp rfl)
     (table_as_mut ⟨SameVec.same sockets.TcpEntry.EMPTY need.tcp, need.tcp⟩) rfl udpRows
     (table_as_mut ⟨SameVec.same sockets.UdpEntry.EMPTY need.udp, need.udp⟩) rfl hostFree udpFree
-    (fun i inside => new_tcp_memory new_ tcpRun installed i (inside.trans_eq tcpLength.symm))
+    (fun i inside => new_tcp_memory grows new_ tcpRun installed i (inside.trans_eq tcpLength.symm))
     (fun i inside => new_udp_memory new_ valid udpRun i (inside.trans_eq udpLength.symm))
   split at meaning
   next small =>

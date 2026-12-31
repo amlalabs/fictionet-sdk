@@ -47,7 +47,7 @@ inductive TcpRowFound (tcp : sockets.TcpMemory TM TE B G C O) (before : Table)
   | free {rows at_ places found host} (gives : tcp.AT_OPEN = ok true)
       (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
       (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok (some at_))
-      (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+      (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (fitted : TcpRowFitted tcp before.host at_ places found host) : TcpRowFound tcp before buffers before found { before with host }
   /-- None was, and the table did not grow. -/
   | full {rows after} (gives : tcp.AT_OPEN = ok true)
@@ -59,7 +59,7 @@ inductive TcpRowFound (tcp : sockets.TcpMemory TM TE B G C O) (before : Table)
       (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
       (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok none)
       (grew : sockets.tcp.TcpSockets.grow tcp before = ok (true, larger))
-      (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+      (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (fitted : TcpRowFitted tcp larger.host rows places found host) : TcpRowFound tcp before buffers larger found { larger with host }
 
 private theorem fitted_ran {table : Table} {at_ : Usize} {places : sockets.layout.TcpPlaces} {found} {after : Table}

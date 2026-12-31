@@ -52,6 +52,30 @@ theorem KeptOf.sublist {first after_ gone : Nat} {groups kept : List flight.Pack
   conv_rhs => rw [split]
   exact (hlow.append (List.Sublist.refl _)).append hhigh
 
+theorem KeptOf.refl {first after_ : Nat} (order : first ≤ after_) (groups : List flight.PacketRun) :
+    KeptOf first after_ 0 groups groups := by
+  refine ⟨_, _, .refl _, .refl _, ?_, by simp [Nat.min_comm]⟩
+  conv_lhs => rw [← List.take_append_drop after_ groups,
+    ← List.take_append_drop first (groups.take after_), List.take_take, Nat.min_eq_left order]
+
+/-- The groups that a drop keeps in any case are now `gone` places nearer; a second drop keeps
+them too. -/
+theorem KeptOf.trans {first after_ gone more : Nat} {groups mid kept : List flight.PacketRun}
+    (h : KeptOf first after_ gone groups mid) (order : first ≤ after_) (inside : after_ ≤ groups.length)
+    (h' : KeptOf (first - gone) (after_ - gone) more mid kept) :
+    KeptOf first after_ (gone + more) groups kept := by
+  obtain ⟨low, high, hlow, hhigh, rfl, count⟩ := h
+  obtain ⟨low', high', hlow', hhigh', rfl, count'⟩ := h'
+  have size : low.length = first - gone := by omega
+  have middle : ((groups.take after_).drop first).length = after_ - first := by simp; omega
+  have front : (low ++ (groups.take after_).drop first).length = after_ - gone := by
+    rw [List.length_append, middle]; omega
+  rw [List.append_assoc, ← size, List.take_left] at hlow'
+  rw [← front, List.drop_left] at hhigh'
+  refine ⟨low', high', hlow'.trans hlow, hhigh'.trans hhigh, ?_, ?_⟩
+  · rw [← front, List.take_left, ← size, List.drop_left]
+  · rw [List.length_append, front] at count'; omega
+
 /-- One more group, dropped. -/
 private theorem KeptOf.drop {first after_ gone : Nat} {groups kept : List flight.PacketRun}
     (h : KeptOf first after_ gone groups kept) (g : flight.PacketRun)
@@ -98,7 +122,8 @@ private theorem KeptOf.keep {first after_ gone : Nat} {groups kept : List flight
 
 /-- The rounds of `drop_small` from group `at_` on, with `ring` the groups before the first
 round. -/
-private theorem drop_small_rounds {head capacity len count first after_ : Usize} {pending : U64}
+private theorem drop_small_rounds {head capacity len count first after_ : Usize}
+    {small pending : U64}
     {runs0 : Slice assemble.Run} (hhead : head.val < capacity.val)
     (room : 2 * capacity.val ≤ runs0.length) (fits : len.val ≤ capacity.val)
     (order : first.val ≤ after_.val) (ring : List flight.PacketRun) (full : ring.length = capacity.val) :
@@ -110,7 +135,7 @@ private theorem drop_small_rounds {head capacity len count first after_ : Usize}
         ((ringOf runs head.val capacity.val).take kept.val) →
       (0 < kept.val → (ringOf runs head.val capacity.val)[kept.val - 1]? = some tail) →
       ∃ (tail' : flight.PacketRun) (kept' before' : Usize) (runs' : Slice assemble.Run),
-        Loop.LoopFold len (DropSmallStep head capacity pending count first after_) at_
+        Loop.LoopFold len (DropSmallStep head capacity pending count first after_ small) at_
           (tail, kept, before, runs) (tail', kept', before', runs') ∧
         runs'.length = runs0.length ∧ kept'.val ≤ len.val ∧
         KeptOf first.val after_.val before'.val (ring.take len.val)
@@ -141,7 +166,7 @@ private theorem drop_small_rounds {head capacity len count first after_ : Usize}
       have grown : ring.take next.val = ring.take at_.val ++ [ring[at_.val]] := by
         rw [vnext', List.take_succ_eq_append_getElem inRing]
       have size : (ring.take at_.val).length = at_.val := by simp; omega
-      cases drops : dropsGroup count first after_ pending at_ gone ring[at_.val] with
+      cases drops : dropsGroup count first after_ small pending at_ gone ring[at_.val] with
       | true =>
         have outside : at_.val < first.val ∨ after_.val ≤ at_.val := by
           simp only [dropsGroup, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at drops
@@ -190,9 +215,9 @@ theorem flight_drop_small_total {f : flight.Flight E} {arena : E}
     (is_some : f.arena = some arena) (half : f.capacity.val = (lw.view arena).length / 2)
     (hhead : f.head.val < f.capacity.val) (some_group : 0 < f.len.val)
     (fits : f.len.val ≤ f.capacity.val)
-    (count first after_ : Usize) (order : first.val ≤ after_.val) :
+    (count first after_ : Usize) (small : U64) (order : first.val ≤ after_.val) :
     ∃ (before len : Usize) (arena' : E) (tail : flight.PacketRun),
-      flight.Flight.drop_small eR eM f count first after_ =
+      flight.Flight.drop_small eR eM f count first after_ small =
         ok (before, { f with arena := some arena', len, tail }) ∧
       (lw.view arena').length = (lw.view arena).length ∧ len.val ≤ f.len.val ∧
       KeptOf first.val after_.val before.val (flightGroups lw f)
@@ -203,13 +228,13 @@ theorem flight_drop_small_total {f : flight.Flight E} {arena : E}
   obtain ⟨last, runs1, hlast, hspill, size1, ring1⟩ := ring_store (runs := lw.view arena)
     (offset := lastOff) f.tail hhead (by omega) (by omega)
   obtain ⟨tail, kept, before, runs2, rounds, size2, less, now, atEnd⟩ :=
-    drop_small_rounds (count := count) (pending := f.pending_packet_end) (runs0 := lw.view arena)
+    drop_small_rounds (count := count) (small := small) (pending := f.pending_packet_end) (runs0 := lw.view arena)
       (len := f.len) hhead (by omega) fits order (ringOf runs1 f.head.val f.capacity.val) (by simp)
       f.len.val 0#usize 0#usize 0#usize f.tail runs1 (by simp) (by simp) size1 (by simp) (by simp)
       rfl ⟨[], [], by simp, by simp, by simp, by simp⟩ (by simp)
   have view2 := hback runs2 size2
   refine ⟨before, kept, back runs2, tail,
-    (flight_drop_small_effect eR eM f count first after_ _).mpr
+    (flight_drop_small_effect eR eM f count first after_ small _).mpr
       (.dropped is_some hmut hsub hlast hspill rounds), by rw [view2, size2], less, ?_⟩
   rw [flightGroups_spilled is_some fits, ← vsub', ← ring1]
   convert now using 1

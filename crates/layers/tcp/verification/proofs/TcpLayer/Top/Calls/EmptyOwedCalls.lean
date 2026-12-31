@@ -381,15 +381,26 @@ theorem NotPreparedFrom.of_waiting_for_v6 (laws : TcpStorageLaws mem)
   · exact .inl (endsEq ▸ tosEq ▸ hP)
   · dsimp only at gen; rw [← gen]; exact .inr (hNP.of_waiting_for_v6 laws run)
 
+theorem OwedFromPutOff.of_grow_sent (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s) {chosen : Prepared}
+    (run : Tcp.grow_sent mem s chosen = ok next) : OwedFromPutOff mem t P mid next := by
+  have rows := RowsRel.of_grow_sent laws run
+  have rest := TcpEffect.Tcp.grow_sent_rest mem run
+  refine ⟨kept.early, by rw [rest]; exact kept.clock, counted_of_sameCount kept rows.count,
+    openRows_step kept (fun _ => .of_grow_sent laws run) (fun _ quiet => quiet.of_grow_sent laws run),
+    rowResets_of_rowsRel kept rows fun _ _ _ ⟨_, _, _, same⟩ => .inl (same ▸ rfl), ?_⟩
+  rw [rest]
+  exact kept.ring
+
 theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     (notPrep : NotPreparedFrom mem P s)
     (past : s.prepared = .Reset → mid.owed_len.val ≤ (TcpEffect.chosenOwed s).val) {now : U64} (by_ : callTime now ≤ t)
         {out out' : Slice U8}
     (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : OwedFromPutOff mem t P mid next := by
+  obtain ⟨written, run, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  refine OwedFromPutOff.of_grow_sent laws ?_ grow
   have orig := run
   obtain ⟨nm, hQ, hNP⟩ := dummy_quiet (mem := mem) kept.clock
-  have hClock : next.clock.val ≤ t := (hQ.of_emit laws hNP by_ orig).1
-  change Tcp.write_chosen mem s now out = ok (next, out') at run
+  have hClock : written.clock.val ≤ t := (hQ.of_written laws hNP by_ orig).1
   rw [TcpEffect.Tcp.write_chosen_eq] at run
   obtain ⟨⟨_, clocked⟩, clockRun, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (clockRun.symm.trans (TcpLayerStepClock.step_clock_eq mem s now)))
@@ -402,11 +413,11 @@ theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
       mid.owed_len.val ≤ (TcpEffect.chosenOwed (stepped s now)).val := by
     rw [stepped_eq]; exact past
   have ⟨hCount, hResets, hRing⟩ :
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count written.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (stepped s now).rows ∧
-      (∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem next i row →
+      (∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem written i row →
         row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) ∨ FullRing mem mid) ∧
-      RingFrom mem P mid next := by
+      RingFrom mem P mid written := by
     split at run
     · obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
       exact ⟨rfl, hClk.rowResets, hClk.ring⟩
@@ -425,7 +436,7 @@ theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      have ⟨rowsAre, ring⟩ : next.rows = table ∧ RingFrom mem P mid next := by
+      have ⟨rowsAre, ring⟩ : written.rows = table ∧ RingFrom mem P mid written := by
         split at run <;> (obtain ⟨rfl, _⟩ := Library.ok_pair_inj run; exact ⟨rfl, hClk.ring⟩)
       cases slot with
       | none =>
@@ -448,8 +459,8 @@ theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
           exact ⟨(congrArg _ rowsAre).trans (laws.rows.2.1 _ j row back hMut row).1,
             rowResets_of_write_slot laws hClk hMut rowsAre (.inl rfl), ring⟩
   exact ⟨kept.early, hClock, counted_of_sameCount hClk hCount,
-    openRows_step_notPrep kept notPrep (fun _ => SameRowEnds.of_emit laws orig)
-      (fun _ h hN => h.of_emit laws hN by_ orig),
+    openRows_step_notPrep kept notPrep (fun _ => SameRowEnds.of_written laws orig)
+      (fun _ h hN => h.of_written laws hN by_ orig),
     hResets, hRing⟩
 
 theorem OwedFromPutOff.of_deferred (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
@@ -512,17 +523,7 @@ private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFr
   have orig := run
   have hClock : next.clock.val ≤ t := by
     obtain ⟨nm, hQ, hNP⟩ := dummy_quiet (mem := mem) kept.clock
-    exact (hQ.of_unsent laws hNP by_ (why := .LocalNetwork) (by
-      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now .LocalNetwork = ok next
-      rw [TcpEffect.Tcp.layer_unsent_eq]; exact orig)).1
-  have hEnds : ∀ nm, SameRowEnds mem nm s next := fun nm =>
-    SameRowEnds.of_unsent laws (why := .LocalNetwork) (by
-      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now .LocalNetwork = ok next
-      rw [TcpEffect.Tcp.layer_unsent_eq]; exact orig)
-  have hQuiet : ∀ nm, QuietUnput mem t nm s → NotPreparedFor mem nm s → QuietUnput mem t nm next := fun nm hQ hNP =>
-    hQ.of_unsent laws hNP by_ (why := .LocalNetwork) (by
-      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now .LocalNetwork = ok next
-      rw [TcpEffect.Tcp.layer_unsent_eq]; exact orig)
+    exact (hQ.of_unsent_chosen laws hNP by_ orig).1
   rw [TcpEffect.Tcp.unsent_chosen_eq] at run
   obtain ⟨⟨_, clocked⟩, clockRun, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (clockRun.symm.trans (TcpLayerStepClock.step_clock_eq mem s now)))
@@ -575,15 +576,17 @@ private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFr
           rowResets_of_write_slot laws hClk hMut rowsAre (.inl hR),
           ring⟩
   exact ⟨kept.early, hClock, counted_of_sameCount hClk hCount,
-    openRows_step_notPrep kept notPrep hEnds hQuiet, hResets, hRing⟩
+    openRows_step_notPrep kept notPrep (fun _ => .of_unsent_chosen laws orig)
+      (fun _ quiet notPrep => quiet.of_unsent_chosen laws notPrep by_ orig), hResets, hRing⟩
 
 theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     (notPrep : NotPreparedFrom mem P s)
     (past : s.prepared = .Reset → mid.owed_len.val ≤ (TcpEffect.chosenOwed s).val) {now : U64} (by_ : callTime now ≤ t)
     {why : fictionet_interface_datagrams.SendRefusal}
     (run : (tcpTakes mem).LayerInst.unsent s now why = ok next) : OwedFromPutOff mem t P mid next := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok next at run
-  rw [TcpEffect.Tcp.layer_unsent_eq] at run
+  obtain ⟨_, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine OwedFromPutOff.of_grow_sent laws ?_ grow
+  unfold TcpEffect.Tcp.refusedChosen at run
   cases why with
   | Arguments | NoRoute =>
     dsimp only at run

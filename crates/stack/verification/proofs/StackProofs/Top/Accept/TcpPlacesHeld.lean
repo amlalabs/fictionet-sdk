@@ -73,9 +73,9 @@ private theorem TcpRowsFilled.placed {set : p.Sockets} (filled : TcpRowsFilled p
 
 /-- Memory that is taken at an open has a place for reported text, whatever buffers were asked for. -/
 private theorem asked_memory {buffers : sockets.layout.TcpBuffers} {places : sockets.layout.TcpPlaces}
-    (asked : sockets.layout.TcpPlaces.of buffers = ok places) :
+    (asked : sockets.layout.TcpPlaces.at_open buffers = ok places) :
     (StackEffect.StorageSliceVec.memoryPlaces places).HasMemory := by
-  obtain ⟨_, _, is, some_, -⟩ := StackEffect.tcpPlaces_of buffers
+  obtain ⟨_, _, is, some_, -⟩ := StackEffect.tcpPlaces_at_open buffers
   cases Library.ok_inj (is.symm.trans asked)
   exact .inr (.inr (by scalar_tac))
 

@@ -91,8 +91,7 @@ theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpB
       | true =>
         obtain ⟨row', read', more, quiet, fits⟩ := iff_.mp rfl
         obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
-        obtain ⟨g, _, given, -⟩ := TcpLayerTier1.host_open_passive_named mem laws.buf laws.runs laws.rows
-          laws.owed s at_ port bound row memory read state reuse (fun places view => by
+        obtain ⟨g, _, given, -⟩ := TcpLayerTier1.host_open_passive_named mem laws s at_ port bound row memory read state reuse (fun places view => by
             rw [(owedLaw laws).as_ref] at view
             obtain rfl := ok_inj view
             exact ⟨startLt, capOk⟩)

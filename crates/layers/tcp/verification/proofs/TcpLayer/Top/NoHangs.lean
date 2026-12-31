@@ -6,7 +6,6 @@ import TcpLayer.Step.NoHangs.RankStep
 import TcpLayer.Step.NoHangs.RankRest
 import TcpLayer.Step.NoHangs.PullNotTaken
 import TcpLayer.Step.NoHangs.Emit
-import TcpLayer.Step.NoHangs.Unsent
 import TcpLayer.Top.NoHangs.UnsentWork
 import TcpLayer.Step.NoHangs.Deferred
 import TcpLayer.Step.NoHangs.SilentMss
@@ -74,17 +73,7 @@ instance: a relation `s₂` is related by, TCP meeting its RFC spec on it (as
 `Machines.Calls.NoHangs` with `tcpTicks mem s₂` silent moves. -/
 theorem tcp_no_hangs
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
@@ -130,10 +119,9 @@ theorem tcp_no_hangs
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
         (fun s => ∃ l h, Rel s l h) (tcpTicks mem s₂) := by
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let places := tcpHostConfig mem config arenas.rows
   have hm0 := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    mem hBuf hRuns hRows hOwed places key
+    mem laws places key
   let Named := TcpLayerTopJoin.WithNames mem (fun _ _ => False)
     (TcpTopInvPlus mem laws places key cookieKey deviceMtu)
   have strict := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_strict (cookieKey := cookieKey)
@@ -142,8 +130,8 @@ theorem tcp_no_hangs
     (fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q)).of_sub
       fun ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩)
   refine ⟨fun s l h => Named s l h ∧ Fixed mem s₂ s,
-    ⟨⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-      start cookieKey deviceMtu installed s₂ onDevice range, .of_new hRows start installed onDevice⟩,
+    ⟨⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws config arenas key s₀ s₁
+      start cookieKey deviceMtu installed s₂ onDevice range, .of_new laws.rows start installed onDevice⟩,
       .refl s₂⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},

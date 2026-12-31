@@ -73,7 +73,7 @@ private theorem on_cases (grows : Grows later) (capable : driver.capabilities de
   · refine absurd ⟨new_link_memory_room newLink places, suits, packets, ?_⟩ refused
     exact newIp.suits (by omega) octets (by unfold usedMtu StackDifftest.heldMtu; omega)
       (by unfold usedMtu StackDifftest.heldMtu; omega)
-  obtain ⟨made, setRun, some_⟩ := set_of_answers acquire fresh valid tcp udp (keysOf b)
+  obtain ⟨made, setRun, some_⟩ := set_of_answers acquire grows fresh valid tcp udp (keysOf b)
   unfold fictionet_net.net.builder.Builder.on
   rw [← LinkMemory.owned_is_translated B, ← IpMemory.owned_is_translated B]
   simp only [sizes_run, interfaced, result_branch_ok, bind_ok, uncurry_apply_pair]

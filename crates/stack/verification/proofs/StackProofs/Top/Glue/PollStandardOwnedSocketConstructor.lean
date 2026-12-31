@@ -482,8 +482,7 @@ theorem StandardOwnedSocketStart.before_sync {id : U32} {tcpKey udpKey : Array U
   obtain ⟨row, tcp, sized, udp, makeTcp, _, sizeCall, makeUdp, made, _, _, _, _, _, _, _,
     source4, source6, idle⟩ := start
   obtain ⟨_, _, _, _, mtu, _⟩ := TcpLayerTopStart.tcp_new_inv_keyed_with_planning_flight
-    vecTcpMemory vecTcpStorageLaws.buf vecTcpStorageLaws.runs vecTcpStorageLaws.rows
-    vecTcpStorageLaws.owed tcpCfg _ tcpKey tcp makeTcp none 0#u32 (Or.inl rfl)
+    vecTcpMemory vecTcpStorageLaws tcpCfg _ tcpKey tcp makeTcp none 0#u32 (Or.inl rfl)
   have same : { tcp with device_mtu := 0#u32 } = tcp := by rw [← mtu]
   have put := Library.ok_inj sizeCall
   change { tcp with device_mtu := 0#u32 } = sized at put

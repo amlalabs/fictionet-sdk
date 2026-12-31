@@ -34,11 +34,15 @@ pub type OwnedUdpRow<A> = fictionet_layer_udp::Socket<Block<Meta, A>, Block<u8, 
 /// from which more of them come.
 pub struct OwnedTcp<A = DefaultAllocator, G = HeapOf<A>>(PhantomData<(A, G)>);
 
-impl<A: Allocator, G> fictionet_layer_tcp::Memory for OwnedTcp<A, G> {
+impl<A: Allocator, G: Heap<A>> fictionet_layer_tcp::Memory for OwnedTcp<A, G> {
     type Buffer = Block<u8, A>;
     type Runs = Block<Run, A>;
     type Rows = OnHeap<OwnedTcpRow<A>, A, G>;
     type Owed = Block<Owed, A>;
+
+    fn more_sent(rows: &mut Self::Rows, runs: usize) -> Option<Self::Runs> {
+        rows.heap.places(runs, Run::EMPTY)
+    }
 }
 
 impl<A: Allocator, G: Heap<A>> TcpMemory for OwnedTcp<A, G> {

@@ -24,7 +24,7 @@ def ListenerMemory (s : Settings) (asked : Option sockets.layout.TcpBuffers) (g 
     Prop :=
   ∃ given, now.tcpRows = given ++ g.tcpRows ∧ ∀ e ∈ more.tcpLog, ∀ row memory, e.fitted row = some memory →
     s.tcpAtOpen = true ∧ (∃ new ∈ given, new.val = row) ∧
-      ∃ buffers places, asked = some buffers ∧ sockets.layout.TcpPlaces.of buffers = ok places ∧ memory = memoryPlaces places
+      ∃ buffers places, asked = some buffers ∧ sockets.layout.TcpPlaces.at_open buffers = ok places ∧ memory = memoryPlaces places
 
 theorem ListenerMemory.start : ListenerMemory s asked g {} g := ⟨[], rfl, fun _ here => absurd here List.not_mem_nil⟩
 

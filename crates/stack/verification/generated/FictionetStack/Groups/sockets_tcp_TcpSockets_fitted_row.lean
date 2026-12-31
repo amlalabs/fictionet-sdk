@@ -7,7 +7,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 public import FictionetStack.Groups.sockets_layout_TcpBuffers
-public import FictionetStack.Groups.sockets_layout_TcpPlaces_of
+public import FictionetStack.Groups.sockets_layout_TcpPlaces_at_open
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_row_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_grow
 public section
@@ -51,7 +51,7 @@ def sockets.tcp.TcpSockets.fitted_row
     let (b, self1) ← sockets.tcp.TcpSockets.grow TcpMemoryInst self
     if b
     then
-      let places ← sockets.layout.TcpPlaces.of buffers
+      let places ← sockets.layout.TcpPlaces.at_open buffers
       let (t, memory_mut_back) ←
         fictionet_layer_tcp.Tcp.memory_mut
           TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host
@@ -70,7 +70,7 @@ def sockets.tcp.TcpSockets.fitted_row
         else ok (none, { self1 with host := t3 })
     else ok (none, self1)
   | some «at» =>
-    let places ← sockets.layout.TcpPlaces.of buffers
+    let places ← sockets.layout.TcpPlaces.at_open buffers
     let (t, memory_mut_back) ←
       fictionet_layer_tcp.Tcp.memory_mut
         TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host

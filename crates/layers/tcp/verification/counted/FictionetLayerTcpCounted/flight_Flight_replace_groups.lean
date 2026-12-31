@@ -5,12 +5,14 @@ import all FictionetLayerTcp.Groups.flight_Flight_replace_groups
 public import FictionetLayerTcpCounted.flight_Flight_cancel_retry
 public import FictionetLayerTcpCounted.flight_Flight_clear_groups
 public import FictionetLayerTcpCounted.flight_Flight_drop_small_loop
+public import FictionetLayerTcpCounted.flight_SMALLEST_PATH_MSS
 public import FictionetLayerTcpCounted.flight_count_non_empty_loop
 public import FictionetLayerTcpCounted.flight_index
 public import FictionetLayerTcpCounted.flight_load
 public import FictionetLayerTcpCounted.flight_shift_groups_loop0
 public import FictionetLayerTcpCounted.flight_store
 public import FictionetLayerTcpCounted.flight_write_parts_loop
+public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,48 +43,65 @@ def flight.Flight.replace_groups
       counted_do
       let i2 ← _root_.Counted.lift (i + count)
       let excess ← _root_.Counted.lift (i2 - self.capacity)
-      let (i3, self2) ←
+      let i3 ← flight.SMALLEST_MSS
+      let (i4, self2) ←
         flight.Flight.drop_small coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self excess first after1
-      let first2 ← _root_.Counted.lift (first - i3)
+          coreconvertAsMutESliceRunInst self excess first after1 i3
+      let first2 ← _root_.Counted.lift (first - i4)
       _root_.Counted.C.pure (self2, first2)
     else _root_.Counted.C.pure (self, first)
-  let after2 ← _root_.Counted.lift (first1 + removed)
-  let base ← _root_.Counted.lift (self1.len - removed)
-  let i2 ← _root_.Counted.lift (self1.capacity - base)
-  if count > i2
+  let i2 ← _root_.Counted.lift (self1.len - removed)
+  let i3 ← _root_.Counted.lift (i2 + count)
+  let (self2, first2) ←
+    if i3 > self1.capacity
+    then
+      counted_do
+      let i4 ← _root_.Counted.lift (i2 + count)
+      let excess ← _root_.Counted.lift (i4 - self1.capacity)
+      let i5 ← _root_.Counted.lift (first1 + removed)
+      let i6 ← flight.SMALLEST_PATH_MSS
+      let (i7, self3) ←
+        flight.Flight.drop_small coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1 excess first1 i5 i6
+      let first3 ← _root_.Counted.lift (first1 - i7)
+      _root_.Counted.C.pure (self3, first3)
+    else _root_.Counted.C.pure (self1, first1)
+  let after2 ← _root_.Counted.lift (first2 + removed)
+  let base ← _root_.Counted.lift (self2.len - removed)
+  let i4 ← _root_.Counted.lift (self2.capacity - base)
+  if count > i4
   then
-    let self2 ← flight.Flight.clear_groups self1
-    flight.Flight.cancel_retry self2
+    let self3 ← flight.Flight.clear_groups self2
+    flight.Flight.cancel_retry self3
   else
     let new_len ← _root_.Counted.lift (base + count)
-    match self1.arena with
-    | none => _root_.Counted.C.pure self1
+    match self2.arena with
+    | none => _root_.Counted.C.pure self2
     | some arena =>
       let (groups, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutESliceRunInst.as_mut arena)
       let groups1 ←
-        if self1.len != 0#usize
+        if self2.len != 0#usize
         then
           counted_do
-          let i3 ← _root_.Counted.lift (self1.len - 1#usize)
-          let i4 ← flight.index self1.head self1.capacity i3
-          flight.store groups i4 self1.tail
+          let i5 ← _root_.Counted.lift (self2.len - 1#usize)
+          let i6 ← flight.index self2.head self2.capacity i5
+          flight.store groups i6 self2.tail
         else _root_.Counted.C.pure groups
       let groups2 ←
-        flight.shift_groups groups1 self1.head self1.capacity self1.len after2
+        flight.shift_groups groups1 self2.head self2.capacity self2.len after2
           count removed
       let groups3 ←
-        flight.write_parts groups2 self1.head self1.capacity first1 parts
+        flight.write_parts groups2 self2.head self2.capacity first2 parts
       if new_len = 0#usize
       then
         let arena1 := as_mut_back groups3
-        flight.Flight.clear_groups { self1 with arena := (some arena1) }
+        flight.Flight.clear_groups { self2 with arena := (some arena1) }
       else
-        let i3 ← _root_.Counted.lift (new_len - 1#usize)
-        let i4 ← flight.index self1.head self1.capacity i3
-        let pr ← flight.load groups3 i4
+        let i5 ← _root_.Counted.lift (new_len - 1#usize)
+        let i6 ← flight.index self2.head self2.capacity i5
+        let pr ← flight.load groups3 i6
         let arena1 := as_mut_back groups3
-        _root_.Counted.C.pure { self1 with arena := (some arena1), len := new_len, tail := pr }
+        _root_.Counted.C.pure { self2 with arena := (some arena1), len := new_len, tail := pr }
 
 theorem flight.Flight.replace_groups.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -91,7 +110,9 @@ theorem flight.Flight.replace_groups.up
   (after1 : Std.Usize) (parts : Slice flight.PacketRun)  :
     Up (fictionet_layer_tcp.flight.Flight.replace_groups coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self first after1 parts) (flight.Flight.replace_groups coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self first after1 parts) := by
   have := @fictionet_layer_tcp.Counted.flight.count_non_empty.up
+  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.drop_small.up
+  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_PATH_MSS.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.clear_groups.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.cancel_retry.up
   have := @fictionet_layer_tcp.Counted.flight.index.up
@@ -109,7 +130,9 @@ theorem flight.Flight.replace_groups.down
   (after1 : Std.Usize) (parts : Slice flight.PacketRun)  :
     Down (fictionet_layer_tcp.flight.Flight.replace_groups coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self first after1 parts) (flight.Flight.replace_groups coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self first after1 parts) := by
   have := @fictionet_layer_tcp.Counted.flight.count_non_empty.down
+  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.drop_small.down
+  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_PATH_MSS.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.clear_groups.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.cancel_retry.down
   have := @fictionet_layer_tcp.Counted.flight.index.down

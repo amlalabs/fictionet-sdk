@@ -123,7 +123,7 @@ theorem tcp_new_initial_fields
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
-    (hTRows : RowsLawful rowOps)
+    (rows : RowsLawful rowOps)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost) :
@@ -137,8 +137,8 @@ theorem tcp_new_initial_fields
     ∃ count, (rowOps).count tcpHost.rows = ok count ∧
       ∀ (i : Usize) row, i < count → (rowOps).row tcpHost.rows i = ok (some row) →
         row.owes = false ∧ row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
-  have new := TcpTop.new_is hTRows startTcp
-  obtain ⟨count, -, counted, -⟩ := TcpTop.new_rows_count_kept hTRows startTcp
+  have new := TcpTop.new_is rows startTcp
+  obtain ⟨count, -, counted, -⟩ := TcpTop.new_rows_count_kept rows startTcp
   have hDev : tcpHost = { tcp₁ with device_mtu := deviceMtu } := by
     unfold fictionet_layer_tcp.Tcp.set_device_mtu at onDevice
     exact (Library.ok_inj onDevice).symm
@@ -169,13 +169,7 @@ theorem tcp_new_initial_fields
 /-- Initial TCP open-resolution-with-settle invariant from `Tcp::new`, optional
 cookie key installation, and `Tcp::set_device_mtu`. -/
 theorem tcp_new_open_resolution_with_settle_start
-    (hTBuf : SliceLawful (Tcp).coreconvertAsRefSelf_BufferSliceU8Inst
-      (Tcp).coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hTRuns : SliceLawful (Tcp).coreconvertAsRefSelf_RunsSliceRunInst
-      (Tcp).coreconvertAsMutSelf_RunsSliceRunInst)
-    (hTRows : RowsLawful rowOps)
-    (hTOwed : SliceLawful (Tcp).coreconvertAsRefSelf_OwedSliceOwedInst
-      (Tcp).coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws Tcp)
     {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
@@ -184,16 +178,14 @@ theorem tcp_new_open_resolution_with_settle_start
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
     (mtuRange : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
-    let laws : TcpLayerTopInv.TcpStorageLaws Tcp := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
     TcpLayerTopRowsInvPlus.TcpTopInvPlus Tcp laws (TcpProtoSpec.HostCalls.tcpHostConfig Tcp tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu tcpHost [] [] ∧
     TcpLayerTop.RowsUntagged Tcp tcpHost.rows ∧
     TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp laws (TcpProtoSpec.HostCalls.tcpHostConfig Tcp tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
       tcpHost [] [] := by
-  intro laws
-  have hTop := TcpLayerTopStart.tcp_new_inv_plus_keyed Tcp hTBuf hTRuns hTRows hTOwed
-    tcpCfg tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed tcpHost onDevice mtuRange
+  have hTop := TcpLayerTopStart.tcp_new_inv_plus_keyed Tcp laws tcpCfg
+    tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed tcpHost onDevice mtuRange
   have hUntag := (TcpLayerTopJoin.RowsUntagged.on_cookie_key
-    (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice
+    (TcpLayerTop.RowsUntagged.of_new laws.rows startTcp) installed).on_device onDevice
   exact ⟨hTop, hUntag, TcpLayerTopJoin.OpenResolutionRelWithSettle.start hTop hUntag⟩
 
 /-- Convert standard `RowsLawful` into `UdpLayerSim.RowsOk`. -/

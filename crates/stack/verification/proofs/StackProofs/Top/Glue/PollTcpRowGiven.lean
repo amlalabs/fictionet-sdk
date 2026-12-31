@@ -84,7 +84,7 @@ theorem _root_.StackEffect.TcpRowGiven.only_rows (given : TcpRowGiven p.tcp larg
 
 /-- Where a row takes its memory at an open, it has what was asked for after it. -/
 theorem _root_.StackEffect.TcpRowGiven.memory (given : TcpRowGiven p.tcp larger buffers (some at_) fitted)
-    (gives : p.tcp.AT_OPEN = ok true) : ∃ places, sockets.layout.TcpPlaces.of buffers = ok places ∧
+    (gives : p.tcp.AT_OPEN = ok true) : ∃ places, sockets.layout.TcpPlaces.at_open buffers = ok places ∧
       rowPlaces Mem fitted.host.rows at_.val = memoryPlaces places := by
   generalize is : some at_ = found at given
   cases given with
@@ -112,7 +112,7 @@ theorem _root_.StackEffect.TcpRowGiven.has_memory (given : TcpRowGiven p.tcp lar
       (rowPlaces Mem larger.host.rows i.val).HasMemory) : (rowPlaces Mem fitted.host.rows at_.val).HasMemory := by
   by_cases gives : p.tcp.AT_OPEN = ok true
   · obtain ⟨_, asked, is⟩ := given.memory live numbered gives
-    obtain ⟨_, _, again, scoreboard, -⟩ := StackEffect.tcpPlaces_of buffers
+    obtain ⟨_, _, again, scoreboard, -⟩ := StackEffect.tcpPlaces_at_open buffers
     cases Library.ok_inj (asked.symm.trans again)
     exact is ▸ .inr (.inr ((Nat.succ_pos _).trans_eq scoreboard.symm))
   · cases given with

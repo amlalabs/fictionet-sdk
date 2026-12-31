@@ -162,7 +162,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
   unsent _ p e :=
     (unsent_keeps (K := Fixed mem _) (scope := .any) (fun kept p => p.kept kept) trivial laws
       (fun _ {_ _ _} take p => take_owed_fixed laws p take) p e).elim id
-      (deferred_fixed laws p ·.2.2)
+      fun ⟨_, _, _, run, kept⟩ => (deferred_fixed laws p ((TcpEffect.Tcp.layer_deferred_eq ..).trans run)).kept kept
   deferred _ p e := deferred_fixed laws p e
   unblocked := fun ⟨_, _, rel⟩ p e =>
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness

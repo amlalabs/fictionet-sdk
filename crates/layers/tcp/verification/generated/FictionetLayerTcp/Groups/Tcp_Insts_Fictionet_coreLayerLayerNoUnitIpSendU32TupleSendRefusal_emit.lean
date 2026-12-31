@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_write_chosen
+public import FictionetLayerTcp.Groups.Tcp_grow_sent
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,6 +34,8 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
     (Slice Std.U8))
   := do
-  Tcp.write_chosen memoryMemoryInst self now out
+  let (self1, out1) ← Tcp.write_chosen memoryMemoryInst self now out
+  let self2 ← Tcp.grow_sent memoryMemoryInst self1 self.prepared
+  ok (self2, out1)
 
 end fictionet_layer_tcp

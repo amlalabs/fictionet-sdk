@@ -166,16 +166,18 @@ def readRecvAtBound (L : Nat) : Nat := 2 * L + 40
 reset taken from the ring's `O` places, or the row's segment with its SACK blocks (the `E` early runs) and its
 text copied from the send buffer, then the row updated as sent: a
 retransmission or repair in the flight table (its `F` groups), a resend
-checked against the scoreboard (its `R` runs), the new text recorded. -/
-def emitBound (O F R E L : Nat) : Nat := 21000 + 6 * O + 42 * F + 5 * R + 8 * E + 100 * L
+checked against the scoreboard (its `R` runs), the new text recorded, and the
+table moved where it grows. -/
+def emitBound (O F R E L : Nat) : Nat := 21000 + 6 * O + 49 * F + 5 * R + 8 * E + 100 * L
 
 /-- `unsent`: the segment `prepare` chose dropped: an owed reset taken from
-the ring's `O` places, or the row updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
-def unsentBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 5 * R
+the ring's `O` places, or the row updated as if sent (its `F` flight groups, its `R` SACKed runs) and
+refused, and the table moved where it grows. -/
+def unsentBound (O F R : Nat) : Nat := 10000 + 6 * O + 49 * F + 5 * R
 
 /-- `Tcp.too_large_chosen`: the chosen row's segment size lowered to the
 path's, then, unless that shrank it, the segment dropped as unsent. -/
-def tooLargeChosenBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 5 * R
+def tooLargeChosenBound (O F R : Nat) : Nat := 10000 + 6 * O + 44 * F + 5 * R
 
 /-! ## Prepare lane -/
 

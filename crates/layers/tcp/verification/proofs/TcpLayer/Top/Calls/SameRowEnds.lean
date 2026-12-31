@@ -730,9 +730,12 @@ theorem SameRowEnds.of_waiting_for_v6 (laws : TcpStorageLaws mem) {token : U128}
   sameRowEnds_of_rowsRel
     (RowsRel.of_marked (R := StepEnds) laws (fun _ => .refl _) (fun _ => .of_same) run)
 
-theorem SameRowEnds.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Slice U8}
-    (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : SameRowEnds mem nm s next := by
-  change Tcp.write_chosen mem s now out = ok (next, out') at run
+theorem SameRowEnds.of_grow_sent (laws : TcpStorageLaws mem) {chosen : Prepared}
+    (run : Tcp.grow_sent mem s chosen = ok next) : SameRowEnds mem nm s next :=
+  sameRowEnds_of_rowsRel ((RowsRel.of_grow_sent laws run).mono fun _ _ _ ⟨_, _, _, same⟩ => same ▸ .of_same)
+
+theorem SameRowEnds.of_written (laws : TcpStorageLaws mem) {now : U64} {out out' : Slice U8}
+    (run : Tcp.write_chosen mem s now out = ok (next, out')) : SameRowEnds mem nm s next := by
   rw [TcpEffect.Tcp.write_chosen_eq] at run
   obtain ⟨⟨_, clocked⟩, clockRun, run⟩ := Library.bind_ok_inv run
   have eqClock := rows_of_step_clock clockRun
@@ -772,6 +775,11 @@ theorem SameRowEnds.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : 
         exact sameRowEnds_of_write_slot laws hMut hRows (sent_step_ends hSent).of_trans_left
       · obtain ⟨rfl, _⟩ := Library.ok_pair_inj hWrite
         exact sameRowEnds_of_write_slot laws hMut hRows (.refl row)
+
+theorem SameRowEnds.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Slice U8}
+    (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : SameRowEnds mem nm s next := by
+  obtain ⟨_, write, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  exact (SameRowEnds.of_written laws write).trans (.of_grow_sent laws grow)
 
 theorem SameRowEnds.of_deferred (laws : TcpStorageLaws mem) {now : U64}
     (run : (tcpTakes mem).LayerInst.deferred s now = ok next) : SameRowEnds mem nm s next :=
@@ -835,7 +843,7 @@ theorem SameRowEnds.of_run_timers (laws : TcpStorageLaws mem) {now : U64}
         exact .refl ticked
     exact hTickStep.trans hEndStep
 
-private theorem of_unsent_chosen_ends (laws : TcpStorageLaws mem) {now : U64}
+theorem SameRowEnds.of_unsent_chosen (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.unsent_chosen mem s now = ok next) : SameRowEnds mem nm s next := by
   rw [TcpEffect.Tcp.unsent_chosen_eq] at run
   obtain ⟨⟨_, clocked⟩, clockRun, run⟩ := Library.bind_ok_inv run
@@ -876,23 +884,24 @@ private theorem of_unsent_chosen_ends (laws : TcpStorageLaws mem) {now : U64}
 theorem SameRowEnds.of_unsent (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
     (run : (tcpTakes mem).LayerInst.unsent s now why = ok next) : SameRowEnds mem nm s next := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok next at run
-  rw [TcpEffect.Tcp.layer_unsent_eq] at run
+  obtain ⟨_, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine SameRowEnds.trans ?_ (.of_grow_sent laws grow)
+  unfold TcpEffect.Tcp.refusedChosen at run
   cases why with
   | Arguments | NoRoute =>
     dsimp only at run
     split at run
     · exact SameRowEnds.of_deferred laws run
-    all_goals exact of_unsent_chosen_ends laws run
+    all_goals exact SameRowEnds.of_unsent_chosen laws run
   | LocalNetwork =>
     dsimp only at run
-    exact of_unsent_chosen_ends laws run
+    exact SameRowEnds.of_unsent_chosen laws run
   | TooLarge _ =>
     dsimp only at run
     rw [TcpEffect.Tcp.too_large_chosen_eq] at run
     split at run
-    · exact of_unsent_chosen_ends laws run
-    · exact of_unsent_chosen_ends laws run
+    · exact SameRowEnds.of_unsent_chosen laws run
+    · exact SameRowEnds.of_unsent_chosen laws run
     · obtain ⟨⟨slot, back⟩, hMut, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       cases slot with
@@ -901,7 +910,7 @@ theorem SameRowEnds.of_unsent (laws : TcpStorageLaws mem) {now : U64}
         have h1 : SameRowEnds mem nm s { s with rows := back none } :=
           sameRowEnds_of_rows (congrArg _ hSame)
             (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row) hSame)
-        exact h1.trans (of_unsent_chosen_ends laws run)
+        exact h1.trans (SameRowEnds.of_unsent_chosen laws run)
       | some row =>
         obtain ⟨conn1, hLim, run⟩ := Library.bind_ok_inv run
         obtain ⟨sm, cg, pm, ow, rfl, -⟩ := TcpLayerTopTimersBurst.segment_limit_written hLim
@@ -913,7 +922,7 @@ theorem SameRowEnds.of_unsent (laws : TcpStorageLaws mem) {now : U64}
           exact (sameRowEnds_of_write_slot laws hMut rfl hStep).trans
             (sameRowEnds_of_rows (congrArg _ eqClock)
               (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row) eqClock))
-        · exact (sameRowEnds_of_write_slot laws hMut rfl hStep).trans (of_unsent_chosen_ends laws run)
+        · exact (sameRowEnds_of_write_slot laws hMut rfl hStep).trans (SameRowEnds.of_unsent_chosen laws run)
   | AddressUnreachable6 =>
     dsimp only at run
     obtain ⟨⟨table, prep, rep⟩, hMark, run⟩ := Library.bind_ok_inv run
@@ -940,6 +949,6 @@ theorem SameRowEnds.of_unsent (laws : TcpStorageLaws mem) {now : U64}
           obtain rfl := Library.ok_inj hFail
           exact sameRowEnds_of_write_slot laws hMut rfl (by
             unfold TcpEffect.failedResolutionRow; exact .of_same)
-    exact h1.trans (of_unsent_chosen_ends laws run)
+    exact h1.trans (SameRowEnds.of_unsent_chosen laws run)
 
 end TcpTop

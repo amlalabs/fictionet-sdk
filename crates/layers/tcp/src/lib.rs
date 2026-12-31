@@ -75,7 +75,7 @@ pub(crate) use conn::{
 };
 #[cfg(test)]
 pub(crate) use conn::{Ecn, Nagle, Settings};
-pub use flight::flight_runs_for;
+pub use flight::{first_flight_runs_for, flight_runs_for};
 pub(crate) use icmp::Effect;
 pub use memory::{Arenas, BufferSizes, Config, EARLY_RUNS, MAX_HALF, Memory, RowMemory, runs_for};
 #[cfg(test)]
@@ -3247,6 +3247,37 @@ impl<M: Memory> Tcp<M> {
         true
     }
 
+    /// After a segment of the row `chosen` names: when the row's table of sent
+    /// packets may have no place for the next one, asks for a larger one
+    /// ([`Memory::more_sent`]). If the memory is refused, the row keeps the table
+    /// it has.
+    #[inline]
+    fn grow_sent(&mut self, chosen: Prepared) {
+        if self.built.plan.text != 0
+            && let Prepared::Row(at) = chosen
+            && let Some(row) = self.rows.row(at)
+            && row.flight.is_short()
+        {
+            self.move_sent(at);
+        }
+    }
+
+    /// Moves the sent packets of the row at `at` to a larger table, if there is
+    /// one.
+    #[cold]
+    #[inline(never)]
+    fn move_sent(&mut self, at: usize) {
+        if let Some(row) = self.rows.row(at)
+            && let Some(runs) = row
+                .flight
+                .more_runs(flight_runs_for(row.send_buffer.capacity()))
+            && let Some(larger) = M::more_sent(&mut self.rows, runs)
+            && let Some(row) = self.rows.row_mut(at)
+        {
+            row.flight.move_to(larger);
+        }
+    }
+
     #[inline]
     fn host_send(&mut self, now: u64, name: TcpName, count: usize, urgent: bool) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {
@@ -4327,7 +4358,9 @@ impl<M: Memory> Layer for Tcp<M> {
 
     #[inline]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
+        let chosen = self.prepared;
         self.write_chosen(now, out);
+        self.grow_sent(chosen);
     }
 
     /// A carrier size refusal supplies the segment budget including TCP
@@ -4337,6 +4370,7 @@ impl<M: Memory> Layer for Tcp<M> {
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, why: SendRefusal) {
+        let chosen = self.prepared;
         match why {
             SendRefusal::TooLarge(limit) => self.too_large_chosen(now, icmp::Limit::Segment(limit)),
             SendRefusal::Arguments | SendRefusal::NoRoute if self.prepared_is_row() => {
@@ -4355,6 +4389,7 @@ impl<M: Memory> Layer for Tcp<M> {
                 self.unsent_chosen(now);
             }
         }
+        self.grow_sent(chosen);
     }
 
     #[cold]

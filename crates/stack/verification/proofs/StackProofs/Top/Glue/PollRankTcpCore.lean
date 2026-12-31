@@ -217,7 +217,7 @@ private theorem tcp_prepare_inv {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
     ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h := by
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
+    (deviceMtu := deviceMtu) mem laws config key
   obtain ⟨o', s'', es, e', rel', _⟩ := hm.prepare now rel
   rw [hprep] at e'
   simp only [ok.injEq, Prod.mk.injEq] at e'
@@ -295,7 +295,7 @@ theorem tcp_emit_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
   obtain ⟨l, h, rel⟩ := live
   obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
+    (deviceMtu := deviceMtu) mem laws config key
   have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.emit hprep hlen hemit)
   exact ⟨tcpEgressWork_lt_of_burst mem
     (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' rel.toRel hprep rel₁
@@ -312,7 +312,7 @@ theorem tcp_unsent_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
   obtain ⟨l, h, rel⟩ := live
   obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
+    (deviceMtu := deviceMtu) mem laws config key
   have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.unsent hprep hunsent)
   exact ⟨(unsent_workLt now rel hprep rel₁ hunsent).elim (tcpEgressWork_lt_of_burst mem)
     fun ⟨le, lt⟩ => tcpEgressWork_lt_of_tailHead mem le lt, hkeep⟩
@@ -328,7 +328,7 @@ theorem tcp_deferred_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
       TcpLive mem laws config key cookieKey deviceMtu s' := by
   obtain ⟨l, h, rel⟩ := live
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
+    (deviceMtu := deviceMtu) mem laws config key
   have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.deferred hprep hdef)
   refine ⟨?_, hkeep⟩
   by_cases ceil : s₁.prepared = .Reset ∧ ¬ (effNow s₁ now).val < seq.FAR.val - 1

@@ -68,12 +68,13 @@ theorem flight_discard_fin_fields {before after : flight.Flight E} {una : U64}
   | no_arena => exact ⟨rfl, rfl, id⟩
   | trim => exact ⟨rfl, rfl, id⟩
 
-private theorem free_fin_fields {before after : flight.Flight E} {first after_ size first1 : Usize}
-    (free : FreeRoom eR eM before first after_ size (after, first1)) :
+private theorem free_fin_fields {before after : flight.Flight E} {first size first1 : Usize}
+    {after_ : Result Usize} {small : U64}
+    (free : FreeRoom eR eM before first after_ size small (after, first1)) :
     FlightFinFields before after := by
   cases free with
-  | drop _ _ dropped =>
-    cases (flight_drop_small_effect eR eM before _ first after_ _).mp dropped <;>
+  | drop _ _ _ dropped =>
+    cases (flight_drop_small_effect eR eM before _ first _ small _).mp dropped <;>
       exact ⟨rfl, rfl, id⟩
   | keep => exact .refl _
 
@@ -81,9 +82,9 @@ theorem flight_replace_groups_fin_fields {before after : flight.Flight E} {first
     {parts : Slice flight.PacketRun}
     (run : flight.Flight.replace_groups eR eM before first after_ parts = ok after) :
     FlightFinFields before after := by
-  obtain ⟨_, _, _, _, free, _, _, _, written⟩ :=
+  obtain ⟨_, _, _, _, free, _, _, more, _, _, _, written⟩ :=
     (flight_replace_groups_effect eR eM before first after_ parts after).mp run
-  refine (free_fin_fields free).trans ?_
+  refine ((free_fin_fields free).trans (free_fin_fields more)).trans ?_
   cases written with
   | overflow => exact ⟨rfl, rfl, fun pending => nomatch pending⟩
   | no_arena => exact .refl _
@@ -142,16 +143,18 @@ theorem flight_record_fin_fields {before after : flight.Flight E} {start finish 
   | extend => exact ⟨rfl, rfl, id⟩
   | append _ _ appended =>
     have grown {middle final : flight.Flight E} {packet : flight.PacketRun}
-        (room : MakeRoom eR eM middle packet final) : FlightFinFields middle final := by
+        {small : U64} (room : MakeRoom eR eM middle packet small final) : FlightFinFields middle final := by
       cases room with
       | drop _ dropped =>
-        cases (flight_drop_small_effect eR eM middle _ _ _ _).mp dropped <;> exact ⟨rfl, rfl, id⟩
+        cases (flight_drop_small_effect eR eM middle _ _ _ _ _).mp dropped <;> exact ⟨rfl, rfl, id⟩
       | keep => exact .refl _
     cases (flight_append_group_effect eR eM before _ una after).mp appended with
-    | full capacity discard room =>
-      exact ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans (grown room)
-    | added capacity discard room =>
-      have kept := ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans (grown room)
+    | full capacity discard room more =>
+      exact ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans
+        ((grown room).trans (grown more))
+    | added capacity discard room more =>
+      have kept := ((ensure_fin_fields capacity).trans (flight_discard_fin_fields discard)).trans
+        ((grown room).trans (grown more))
       exact ⟨kept.length, kept.resent, kept.pending⟩
 
 /-- The repair or resend stage of `Conn::sent` keeps the FIN fields. -/

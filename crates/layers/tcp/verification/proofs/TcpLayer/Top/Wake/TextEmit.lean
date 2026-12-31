@@ -24,17 +24,25 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s₀ s s' : Tcp M Bf Rn Rw Ow} {l l' es : List TcpSettleEv} {h h₁ h' : List LayerEvSettle} {now : U64} {nm since : Nat}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
 
+private theorem resting_then_grown {middle : Tcp M Bf Rn Rw Ow} {chosen : Prepared}
+    (first : RowsRel mem (fun _ => Resting) s middle) (laws : TcpStorageLaws mem)
+    (run : Tcp.grow_sent mem middle chosen = ok s') : RowsRel mem (fun _ => Resting) s s' :=
+  first.comp (.of_grow_sent laws run) fun _ _ _ _ rests ⟨_, _, _, same⟩ => rests.trans
+    (SameSend.resting (same ▸ { kept := fun _ waits => waits.of_frame id }))
+
 /-- `emit`, which writes the segment that `prepare` chose at the same time, keeps the time of each row. -/
 private theorem emit_rows (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s)) {out out' : Slice U8}
     (len : out.length = hd.len.val) (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) :
     RowsRel mem (fun _ => Resting) s s' := by
+  obtain ⟨middle, run, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  refine resting_then_grown ?_ laws grow
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans prep)
   obtain ⟨-, -, readChosen⟩ := TcpLayerTopTimersBurstHost.prepare_retry_flight_spec now base.toRel prep
   rcases readChosen hd rfl with reset | ⟨at_, _, selected, -, -⟩
-  · exact .of_rows (fun _ => .refl) (TcpLayerTopTimersBurst.write_chosen_reset_progress mem _ s' now out out' reset run).rows
+  · exact .of_rows (fun _ => .refl) (TcpLayerTopTimersBurst.write_chosen_reset_progress mem _ middle now out out' reset run).rows
   obtain ⟨_, _, _, _, native, -, present, present', count, others, -, sent, -⟩ :=
     TcpLayerTopTimersRowEmit.emit_row_exec_spec now hd at_ out base.toRel prep selected chose.toRel len
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans run)
@@ -90,12 +98,14 @@ private theorem unsent_rows (rel : TcpRel mem laws config key cookieKey deviceMt
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     {why : fictionet_interface_datagrams.SendRefusal} (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     RowsRel mem (fun _ => Resting) s s' := by
+  obtain ⟨_, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine resting_then_grown ?_ laws grow
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prep.symm.trans again)
   by_cases off : TcpEffect.PutsOff s why
-  · exact deferred_rows laws chose.toRel.clock_inv.row_now_le ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)
-  have refused := RowsRel.of_unsent_sent off base.toRel prep chose.toRel run
+  · exact deferred_rows laws chose.toRel.clock_inv.row_now_le ((TcpEffect.Tcp.refused_puts_off off).symm.trans run)
+  have refused := RowsRel.of_refused off base.toRel prep chose.toRel run
   have one {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem s i old) (shape : RefusedSent mem s i old row) :
       Resting old row := by
     rcases shape with rfl | ⟨_, limited⟩ | ⟨selected, marks, sent, native, rfl⟩

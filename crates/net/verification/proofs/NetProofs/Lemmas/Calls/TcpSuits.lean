@@ -60,7 +60,7 @@ theorem add_tcp_picks (kept : PublicTcpTableKept p n.sockets.tcp) (filled : TcpR
   · obtain ⟨_, asked, has⟩ := given.memory (reached.tcpLive.grown grown)
       (kept.toTcpRowsNumbered.grown p.storage.tcpLayer p.storage.tcpEntries grown) gives
     refine ⟨fun keeps => (nomatch Library.ok_inj (gives.symm.trans keeps)), fun _ => ⟨_, asked, has⟩, ?_⟩
-    obtain ⟨_, _, again, -⟩ := tcpPlaces_of buffers
+    obtain ⟨_, _, again, -⟩ := tcpPlaces_at_open buffers
     cases Library.ok_inj (asked.symm.trans again)
     rw [has]
     exact ⟨le_rfl, le_rfl⟩

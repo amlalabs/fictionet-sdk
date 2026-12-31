@@ -42,12 +42,19 @@ private theorem SegmentStep.of_sent {iR iM eR eM} {i : Usize} {old row : conn.Co
   · exact same.symm
   all_goals simp [is] at early
 
+private theorem SegmentStep.then_grown {middle : Tcp M Bf Rn Rw Ow} {chosen : Prepared}
+    (first : RowsRel mem (SegmentStep s) s middle) (laws : TcpStorageLaws mem)
+    (run : Tcp.grow_sent mem middle chosen = ok s') : RowsRel mem (SegmentStep s) s s' :=
+  first.comp (.of_grow_sent laws run) fun _ _ _ _ step ⟨_, _, _, same⟩ => same ▸ ⟨step.still, step.sent, step.number⟩
+
 /-- The segment that `prepare` chose goes. -/
 theorem SegmentStep.of_emit (base : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₀ l h)
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s)) {out out' : Slice U8}
     (len : out.length = hd.len.val) (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) :
-    RowsRel mem (SegmentStep s) s s' :=
-  (RowsRel.of_emit_sent base.toRel prep len run).mono fun _ _ _ step => by
+    RowsRel mem (SegmentStep s) s s' := by
+  obtain ⟨_, write, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  refine SegmentStep.then_grown ?_ laws grow
+  exact (RowsRel.of_written base.toRel prep len write).mono fun _ _ _ step => by
     rcases step with rfl | ⟨chosen, _, sent⟩
     · exact .refl _ _
     · have step := SegmentStep.of_sent chosen sent
@@ -66,11 +73,13 @@ theorem SegmentStep.of_unsent (base : TcpTopInvPlus mem laws config key cookieKe
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     {why : fictionet_interface_datagrams.SendRefusal} (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     RowsRel mem (SegmentStep s) s s' := by
+  obtain ⟨_, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine SegmentStep.then_grown ?_ laws grow
   by_cases off : TcpEffect.PutsOff s why
-  · exact SegmentStep.of_deferred laws ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)
+  · exact SegmentStep.of_deferred laws ((TcpEffect.Tcp.refused_puts_off off).symm.trans run)
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prep.symm.trans again)
-  refine (RowsRel.of_unsent_sent off base.toRel prep chose.toRel run).mono fun _ _ _ step => ?_
+  refine (RowsRel.of_refused off base.toRel prep chose.toRel run).mono fun _ _ _ step => ?_
   rcases step with rfl | ⟨_, limited⟩ | ⟨chosen, _, _, sent, rfl⟩
   · exact .refl _ _
   · obtain ⟨_, _, _, _, rfl, _⟩ := TcpLayerTopTimersBurst.segment_limit_written limited

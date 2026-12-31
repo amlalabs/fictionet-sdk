@@ -20,27 +20,21 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-  (hBuf : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
-    mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-  (hRuns : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst)
-  (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-  (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-    mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+  (laws : TcpStorageLaws mem)
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
-    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
+    (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (now : U64) (below : Bl) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {R E F : Nat}
     (hR : ∀ i row, SlotSome mem s i row →
-      ((runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view row.sacked.rows).length ≤ R)
+      ((runsLaw laws).view row.sacked.rows).length ≤ R)
     (hE : ∀ i row, SlotSome mem s i row →
-      ((runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view row.early.rows).length ≤ E)
+      ((runsLaw laws).view row.early.rows).length ≤ E)
     (hF : ∀ i row, SlotSome mem s i row →
-      flightPlaces (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) row.flight ≤ F)
+      flightPlaces (runsLaw laws) row.flight ≤ F)
     (S V : Nat) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now below).run = ok (out, w) ∧

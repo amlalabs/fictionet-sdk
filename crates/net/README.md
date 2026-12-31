@@ -30,7 +30,8 @@ network without a heap.
   `Net::builder(hardware, secrets).build(..)` takes them from the global
   allocator or from the one you give to `.allocator(..)`, when the socket opens,
   and gives them back when it has ended. A refused request is an error, and what
-  was granted goes back. `Net::builder_in(hardware, secrets, limits).build_in(..)`
+  was granted goes back. A poll asks only for a TCP connection with many small
+  packets on their way, and goes on without if it is refused. `Net::builder_in(hardware, secrets, limits).build_in(..)`
   allocates nothing: its sockets are in an array of `limits.memory_bytes()`
   octets, in a `static` or on the stack, and `Limits` says how many of each size
   there are.

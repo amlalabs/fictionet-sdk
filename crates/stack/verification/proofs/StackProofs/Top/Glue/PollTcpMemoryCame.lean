@@ -75,7 +75,7 @@ theorem PublicCall.TcpCallsOf.came (has : call.TcpCallsOf calls)
     p.tcp.AT_OPEN = ok true ∧
       ((∃ h, (shownBy call).goneTcp = some h ∧ at_ = UScalar.cast .Usize h.row ∧ ¬ memory.HasMemory) ∨
         ∃ h buffers places, (shownBy call).newTcp = some h ∧ at_ = UScalar.cast .Usize h.row ∧
-          tcpBuffersAsked (shownBy call) = some buffers ∧ sockets.layout.TcpPlaces.of buffers = ok places ∧ memory = memoryPlaces places) := by
+          tcpBuffersAsked (shownBy call) = some buffers ∧ sockets.layout.TcpPlaces.at_open buffers = ok places ∧ memory = memoryPlaces places) := by
   cases gone : (shownBy call).goneTcp with
   | none => exact ((has.fresh_memory sized gone).forFresh at_ memory came).imp_right .inr
   | some h =>

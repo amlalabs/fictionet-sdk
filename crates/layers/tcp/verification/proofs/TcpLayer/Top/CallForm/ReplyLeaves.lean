@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Tcp.LayerDeferred
-import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteChosen
@@ -37,7 +37,7 @@ theorem emit_closed (ring : OwedRing lw s) (chosen : ChosenReply lw s o)
   obtain ⟨_, _, _, take, taken⟩ := TcpEffect.Tcp.take_owed_spec ring chosen.below chosen.read
   obtain ⟨out', write, size, octets⟩ := write_reset_closed reset take room
   refine ⟨_, out', ?_, ⟨_, _, _, taken, rfl⟩, size, octets⟩
-  rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_eq,
+  rw [TcpEffect.Tcp.layer_emit_not_row out (by simp [prepared]), TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_eq,
     stepped_settled settled, bind_ok]
   simp only [uncurry_apply_pair, prepared, write, bind_ok]
 

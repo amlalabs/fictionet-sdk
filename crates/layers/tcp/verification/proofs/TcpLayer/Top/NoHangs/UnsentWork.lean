@@ -1,11 +1,13 @@
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Lemmas.NoHangs.Deferred.Ceiling
+import TcpLayer.Lemmas.NoHangs.GrownWork
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
 import TcpLayer.Step.NoHangs.Deferred
 
 /-! # `unsent` lowers the work left
 
 A segment `prepare` answered and the layer below can never send lowers `retryBurst`
-(`prepare_unsent_burst_lt`), and so the work left (`WorkLt`). A segment put off (`PutsOff`) lowers it as
+(`prepare_refused_burst_lt`), and so the work left (`WorkLt`). A segment put off (`PutsOff`) lowers it as
 `deferred` does. A segment put off lowers it whatever the clock says (`put_off_workLt`). -/
 
 open Aeneas Aeneas.Std Result
@@ -34,13 +36,15 @@ theorem unsent_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hunsent : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
     WorkLt mem s' s := by
+  obtain ⟨_, refuse, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp hunsent
+  refine WorkLt.of_grow_sent laws grow ?_
   by_cases waits : TcpEffect.PutsOff s₁ f
   · exact deferred_workLt now rel hprep nextRel
-      ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans hunsent) fun reset => by
+      ((TcpEffect.Tcp.refused_puts_off waits).symm.trans refuse) fun reset => by
         obtain ⟨⟨_, row⟩, _⟩ := waits
         rw [reset] at row; cases row
   · exact .inl
-      (TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f rel.toRel hprep nextRel waits hunsent)
+      (TcpLayerTopTimersBurstHost.prepare_refused_burst_lt now hd f rel.toRel hprep nextRel waits refuse)
 
 /-- **A segment put off lowers the work left**, at the clock's ceiling too, where a reset is given up. -/
 theorem put_off_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)

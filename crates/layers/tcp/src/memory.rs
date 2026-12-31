@@ -1,9 +1,11 @@
 //! The host's memory: one type parameter, `M: Memory`, names every arena.
 //!
 //! The caller makes each arena once and hands them to
-//! [`Tcp::new`](crate::Tcp::new) as [`Arenas`]. The host allocates nothing
-//! after: the connection rows and their buffers, and the resets it owes,
-//! live in the caller's memory for the host's whole life. A segment's text
+//! [`Tcp::new`](crate::Tcp::new) as [`Arenas`]. After that it asks
+//! for memory only through [`Memory::more_sent`], for a row's table of sent
+//! packets, and goes on without if there is none. The connection rows and their
+//! buffers, and the resets it owes, live in the caller's memory for the host's
+//! whole life. A segment's text
 //! is read where it lies in the frame and copied once, into the receive
 //! buffer of its row, because the row keeps it; a segment sent is written
 //! straight into the caller's frame from the send buffer.
@@ -40,6 +42,22 @@ pub trait Memory: Sized {
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
+
+    /// A table of `runs` runs for the packets that one row has sent, from what
+    /// `rows` keep to grow from; `None` when it is refused. By default there is
+    /// none: each row keeps the table it was given.
+    ///
+    /// The host asks for it after a segment with text, when the row's table may
+    /// have no place for the next one. The rows and their memory stay as they are.
+    ///
+    /// When it is refused, the row keeps its table and asks again after the next
+    /// such segment. A full table gives up the packets that fit every path first: their
+    /// round trip is then not measured after a resend. With as many runs as
+    /// [`first_flight_runs_for`](crate::first_flight_runs_for) says, it keeps each
+    /// packet that has to go again for a smaller path MTU.
+    fn more_sent(_rows: &mut Self::Rows, _runs: usize) -> Option<Self::Runs> {
+        None
+    }
 }
 
 /// The limits the user sets. The sizes are not among them: a connection's
@@ -108,7 +126,9 @@ pub struct RowMemory<B, E> {
     pub early: E,
     /// The scoreboard ([`runs_for`]).
     pub scoreboard: E,
-    /// The boundaries of the packets sent ([`flight_runs_for`](crate::flight_runs_for)).
+    /// The boundaries of the packets sent: [`flight_runs_for`](crate::flight_runs_for)
+    /// runs, or, for a table that grows,
+    /// [`first_flight_runs_for`](crate::first_flight_runs_for).
     pub flights: E,
 }
 

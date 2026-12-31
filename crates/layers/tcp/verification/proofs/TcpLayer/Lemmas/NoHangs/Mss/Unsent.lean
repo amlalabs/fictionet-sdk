@@ -12,9 +12,9 @@ import TcpLayer.Effect.Tcp.PutsOff
 import TcpLayer.Lemmas.NoHangs.Mss.Deferred
 import TcpLayer.Effect.Icmp.LimitSegmentFrame
 
-/-! # `unsent` does not raise `mssLeft`
+/-! # A refused segment does not raise `mssLeft`
 
-`unsent_mssLeft_le`: `Tcp::unsent_chosen` (lib.rs) on a chosen reset keeps
+`refused_mssLeft_le`: `Tcp::unsent_chosen` (lib.rs) on a chosen reset keeps
 the rows (`unsent_chosen_reset_fields`); on a chosen row it writes back that
 row as `sent` and `refused_after_sent` leave it: its send MSS kept
 (`SentCorePreserved.agreed_eq`), its state kept or moved on to one with its
@@ -40,18 +40,18 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
-/-- `unsent` keeps every connected row's send MSS, or lowers it, and connects no row. -/
-theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
+/-- A refusal keeps every connected row's send MSS, or lowers it, and connects no row. -/
+theorem refused_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {f : fictionet_interface_datagrams.SendRefusal}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
-    (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
+    (hmove : TcpEffect.Tcp.refusedChosen mem s₁ now f = ok s') :
     mssLeft mem s' ≤ mssLeft mem s₁ := by
   by_cases waits : TcpEffect.PutsOff s₁ f
-  · exact deferred_mssLeft_le now rel hprep ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans hmove)
+  · exact deferred_mssLeft_le now rel hprep ((TcpEffect.Tcp.refused_puts_off waits).symm.trans hmove)
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
@@ -60,7 +60,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
   rw [mssLeft_eq, mssLeft_eq]
   rcases chosen len rfl with hreset | ⟨at_, _, selected, _⟩
   · have run : Tcp.unsent_chosen mem s₁ now = ok s' :=
-      (TcpEffect.Tcp.layer_unsent_not_row mem s₁ now f
+      (TcpEffect.Tcp.refused_not_row mem s₁ now f
         (fun r hr => by rw [hreset] at hr; cases hr)).symm.trans hmove
     obtain ⟨hrows, -⟩ := unsent_chosen_reset_fields mem s₁ s' now hreset run
     unfold mssBudget
@@ -71,11 +71,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
     obtain ⟨n, hcnt1, hlt, hrow⟩ := slotC
     by_cases large : ∃ limit, f = .TooLarge limit
     · obtain ⟨limit, rfl⟩ := large
-      have refused : Tcp.too_large_chosen mem s₁ now (.Segment limit) = ok s' := by
-        change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now
-          (.TooLarge limit) = ok s' at hmove
-        rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
-        exact hmove
+      have refused : Tcp.too_large_chosen mem s₁ now (.Segment limit) = ok s' := hmove
       obtain ⟨found, back, rowRead, mutRead⟩ := laws.rows.1 s₁.rows at_
       obtain rfl : found = some c := ok_inj (rowRead.symm.trans hrow)
       obtain ⟨checked, limited, _, taken⟩ := too_large_chosen_row_readback selected mutRead refused
@@ -141,7 +137,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
             rows := put (some failed)
             reports_owed := s₁.reports_owed || failed.reports.pending }
         have refused : Tcp.unsent_chosen mem marked now = ok s' :=
-          (TcpEffect.Tcp.layer_unsent_unreachable_row mem s₁ now selected edit).symm.trans hmove
+          (TcpEffect.Tcp.refused_unreachable_row mem s₁ now selected edit).symm.trans hmove
         obtain ⟨countMarked, readMarked⟩ := laws.rows.2.1 s₁.rows at_ c put edit failed
         have atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row marked.rows at_ =
             ok (some failed) := by
@@ -170,9 +166,6 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
             rw [ite_eq_right other, readMarked j]; simp [other])
         omega
       · have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
-          change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now
-            f = ok s' at hmove
-          rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
           cases f with
           | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
           | AddressUnreachable6 => exact absurd rfl unreachable

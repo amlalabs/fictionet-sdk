@@ -95,7 +95,7 @@ theorem tcp_starts (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
       have untagged : TcpLayerTop.RowsUntagged mem s₁.rows :=
         rowsSame ▸ TcpLayerTop.RowsUntagged.of_new laws.rows made
       exact OpenResolutionRelWithSettle.start (laws := laws)
-        (TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws.buf laws.runs laws.rows laws.owed c.config
+        (TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws c.config
           c.arenas c.key s₀ s₁ made c.cookieKey c.deviceMtu.val installed _ placed
           c.deviceMtu.property)
         (untagged.on_device placed)

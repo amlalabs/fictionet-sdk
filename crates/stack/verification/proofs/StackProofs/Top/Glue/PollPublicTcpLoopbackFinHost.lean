@@ -294,7 +294,7 @@ theorem loopback_native_client_fin_host_of_choice (host : AppVecTcpHost) (server
   subst seq'
   subst ack'
   have emit := loopback_echo_six_bytes_host_emit chosen client sent 1#usize 2#usize out out'
-    clock rfl clientAt fields.now write send (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
+    clock rfl clientAt fields.now write send (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) (.inl rfl)
   refine ⟨out', ?_, writtenLen, encoded⟩
   have table : chosen.rows = loopbackTcpRowsOf server client extra := rows
   dsimp only at emit

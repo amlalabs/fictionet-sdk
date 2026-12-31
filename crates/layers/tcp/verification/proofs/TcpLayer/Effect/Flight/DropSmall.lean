@@ -1,12 +1,11 @@
 import FictionetLayerTcp.Groups.flight_Flight_drop_small_loop
 import CoreProofs.Lemmas.Loop.For
 import Library
-import TcpLayer.Effect.Flight.SmallestMss
 
 /-! # `Flight::drop_small`, the one place proofs read it
 
-Makes room in the table: the oldest `count` groups of packets that fit every
-path go, outside the groups `first..after` and but for the one that ends at the
+Makes room in the table: the oldest `count` groups of packets of at most
+`small` octets go, outside the groups `first..after` and but for the one that ends at the
 pending mark. The other groups close up in order.
 
 `flight_drop_small_effect` states a run as `DropSmallRun`, a fold of
@@ -21,43 +20,43 @@ set_option autoImplicit false
 namespace TcpEffect
 
 /-- Whether `drop_small` drops the group at `at_`, after `gone` groups before it went. -/
-def dropsGroup (count first after_ : Usize) (pending : U64) (at_ gone : Usize)
+def dropsGroup (count first after_ : Usize) (small pending : U64) (at_ gone : Usize)
     (group : flight.PacketRun) : Bool :=
   ((gone < count) && ((at_ < first) || (after_ <= at_))) &&
-    ((group.packet_len <= 16#u64) && (group.end != pending))
+    ((group.packet_len <= small) && (group.end != pending))
 
 /-- The tail, the groups kept, those dropped before `first`, and the runs. -/
 abbrev DropSmallState := flight.PacketRun × Usize × Usize × Slice assemble.Run
 
 /-- One round of `drop_small_loop` at the group `at_`. -/
-inductive DropSmallStep (head capacity : Usize) (pending : U64) (count first after_ : Usize) :
-    Usize → DropSmallState → DropSmallState → Prop
+inductive DropSmallStep (head capacity : Usize) (pending : U64) (count first after_ : Usize)
+    (small : U64) : Usize → DropSmallState → DropSmallState → Prop
   | drop {at_ place gone kept before before' : Usize} {tail group : flight.PacketRun}
       {groups : Slice assemble.Run}
       (place_ok : flight.index head capacity at_ = ok place)
       (load_ok : flight.load groups place = ok group)
       (gone_ok : at_ - kept = ok gone)
-      (drops : dropsGroup count first after_ pending at_ gone group = true)
+      (drops : dropsGroup count first after_ small pending at_ gone group = true)
       (before_ok : (if at_ < first then before + 1#usize else ok before) = ok before') :
-      DropSmallStep head capacity pending count first after_ at_
+      DropSmallStep head capacity pending count first after_ small at_
         (tail, kept, before, groups) (tail, kept, before', groups)
   | keep {at_ place gone kept kept' before dest : Usize} {tail group : flight.PacketRun}
       {groups groups' : Slice assemble.Run}
       (place_ok : flight.index head capacity at_ = ok place)
       (load_ok : flight.load groups place = ok group)
       (gone_ok : at_ - kept = ok gone)
-      (stays : dropsGroup count first after_ pending at_ gone group = false)
+      (stays : dropsGroup count first after_ small pending at_ gone group = false)
       (dest_ok : flight.index head capacity kept = ok dest)
       (store_ok : flight.store groups dest group = ok groups')
       (kept_ok : kept + 1#usize = ok kept') :
-      DropSmallStep head capacity pending count first after_ at_
+      DropSmallStep head capacity pending count first after_ small at_
         (tail, kept, before, groups) (group, kept', before, groups')
 
 /-- What a run of `Flight::drop_small` answers. -/
 inductive DropSmallRun {E : Type _} (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self : flight.Flight E) (count first after_ : Usize) : Usize × flight.Flight E → Prop
+    (self : flight.Flight E) (count first after_ : Usize) (small : U64) : Usize × flight.Flight E → Prop
   | no_arena (is_none : self.arena = none) :
-      DropSmallRun eM self count first after_ (0#usize, { self with len := 0#usize })
+      DropSmallRun eM self count first after_ small (0#usize, { self with len := 0#usize })
   | dropped {arena : E} {groups groups1 groups2 : Slice assemble.Run}
       {back : Slice assemble.Run → E} {lastOff last kept before : Usize} {tail : flight.PacketRun}
       (is_some : self.arena = some arena)
@@ -66,19 +65,19 @@ inductive DropSmallRun {E : Type _} (eM : core.convert.AsMut E (Slice assemble.R
       (last_ok : flight.index self.head self.capacity lastOff = ok last)
       (spill_ok : flight.store groups last self.tail = ok groups1)
       (loop_run : Loop.LoopFold self.len
-        (DropSmallStep self.head self.capacity self.pending_packet_end count first after_)
+        (DropSmallStep self.head self.capacity self.pending_packet_end count first after_ small)
         0#usize (self.tail, 0#usize, 0#usize, groups1) (tail, kept, before, groups2)) :
-      DropSmallRun eM self count first after_
+      DropSmallRun eM self count first after_ small
         (before, { self with arena := some (back groups2), len := kept, tail := tail })
 
 private theorem drop_small_loop_iff (head capacity len : Usize) (pending : U64)
-    (count first after_ : Usize) :
+    (count first after_ : Usize) (small : U64) :
     ∀ at_ (st out : DropSmallState),
-      flight.Flight.drop_small_loop capacity head len st.1 pending count first after_ st.2.1
+      flight.Flight.drop_small_loop capacity head len st.1 pending count first after_ small st.2.1
           st.2.2.1 st.2.2.2 at_ = ok out ↔
-        Loop.LoopFold len (DropSmallStep head capacity pending count first after_) at_ st out := by
+        Loop.LoopFold len (DropSmallStep head capacity pending count first after_ small) at_ st out := by
   apply Loop.loopFold_iff (fun (st : DropSmallState) at_ =>
-    flight.Flight.drop_small_loop capacity head len st.1 pending count first after_ st.2.1
+    flight.Flight.drop_small_loop capacity head len st.1 pending count first after_ small st.2.1
       st.2.2.1 st.2.2.2 at_)
   · rintro ⟨tail, kept, before, groups⟩ at_ out over
     have ended : ¬ at_ < len := over
@@ -88,7 +87,7 @@ private theorem drop_small_loop_iff (head capacity len : Usize) (pending : U64)
   · rintro ⟨tail, kept, before, groups⟩ at_ next out more nextOk
     have more' : at_ < len := more
     conv_lhs => unfold flight.Flight.drop_small_loop
-    simp only [more', ↓reduceIte, flight_smallest_mss_eq, bind_ok]
+    simp only [more', ↓reduceIte]
     constructor
     · intro h
       obtain ⟨place, hplace, h⟩ := Library.bind_ok_inv h
@@ -98,7 +97,7 @@ private theorem drop_small_loop_iff (head capacity len : Usize) (pending : U64)
       obtain ⟨next', hnext, rest⟩ := Library.bind_ok_inv h
       obtain rfl := Library.ok_inj (nextOk.symm.trans hnext)
       refine ⟨st, ?_, rest⟩
-      cases drops : dropsGroup count first after_ pending at_ gone group with
+      cases drops : dropsGroup count first after_ small pending at_ gone group with
       | true =>
         rw [ite_eq_left (by simpa only [dropsGroup] using drops)] at body
         obtain ⟨before', hbefore, body⟩ := Library.bind_ok_inv body
@@ -128,9 +127,9 @@ private theorem drop_small_loop_iff (head capacity len : Usize) (pending : U64)
 theorem flight_drop_small_effect {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self : flight.Flight E) (count first after_ : Usize) (out : Usize × flight.Flight E) :
-    flight.Flight.drop_small eR eM self count first after_ = ok out ↔
-      DropSmallRun eM self count first after_ out := by
+    (self : flight.Flight E) (count first after_ : Usize) (small : U64) (out : Usize × flight.Flight E) :
+    flight.Flight.drop_small eR eM self count first after_ small = ok out ↔
+      DropSmallRun eM self count first after_ small out := by
   unfold flight.Flight.drop_small
   constructor
   · intro h
@@ -139,7 +138,7 @@ theorem flight_drop_small_effect {E : Type _}
       simp only [ha] at h
       obtain rfl := Library.ok_inj h
       simpa only [ha] using DropSmallRun.no_arena (eM := eM) (count := count) (first := first)
-        (after_ := after_) ha
+        (after_ := after_) (small := small) ha
     | some arena =>
       simp only [ha] at h
       obtain ⟨⟨groups, back⟩, hmut, h⟩ := Library.bind_ok_inv h
@@ -149,14 +148,14 @@ theorem flight_drop_small_effect {E : Type _}
       obtain ⟨⟨tail, kept, before, groups2⟩, hloop, h⟩ := Library.bind_ok_inv h
       obtain rfl := Library.ok_inj h
       exact .dropped ha hmut hsub hlast hspill ((drop_small_loop_iff self.head self.capacity self.len
-        self.pending_packet_end count first after_ 0#usize (self.tail, 0#usize, 0#usize, groups1)
+        self.pending_packet_end count first after_ small 0#usize (self.tail, 0#usize, 0#usize, groups1)
         _).mp hloop)
   · intro run
     match run with
     | .no_arena ha => simp only [ha]
     | .dropped (groups1 := groups1) ha hmut hsub hlast hspill hloop =>
       have loop := (drop_small_loop_iff self.head self.capacity self.len self.pending_packet_end
-        count first after_ 0#usize (self.tail, 0#usize, 0#usize, groups1) _).mpr hloop
+        count first after_ small 0#usize (self.tail, 0#usize, 0#usize, groups1) _).mpr hloop
       simp only [ha, hmut, bind_ok, uncurry_apply_pair, hsub, hlast, hspill, loop]
 
 end TcpEffect

@@ -7,6 +7,8 @@ public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
 public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.flight_index
 public import FictionetLayerTcp.Groups.flight_load
+public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
+public import FictionetLayerTcp.Groups.flight_SMALLEST_PATH_MSS
 public import FictionetLayerTcp.Groups.flight_store
 public import FictionetLayerTcp.Groups.flight_count_non_empty_loop
 public import FictionetLayerTcp.Groups.flight_shift_groups_loop0
@@ -48,47 +50,64 @@ def flight.Flight.replace_groups
       do
       let i2 ← i + count
       let excess ← i2 - self.capacity
-      let (i3, self2) ←
+      let i3 ← flight.SMALLEST_MSS
+      let (i4, self2) ←
         flight.Flight.drop_small coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self excess first after1
-      let first2 ← first - i3
+          coreconvertAsMutESliceRunInst self excess first after1 i3
+      let first2 ← first - i4
       ok (self2, first2)
     else ok (self, first)
-  let after2 ← first1 + removed
-  let base ← self1.len - removed
-  let i2 ← self1.capacity - base
-  if count > i2
+  let i2 ← self1.len - removed
+  let i3 ← i2 + count
+  let (self2, first2) ←
+    if i3 > self1.capacity
+    then
+      do
+      let i4 ← i2 + count
+      let excess ← i4 - self1.capacity
+      let i5 ← first1 + removed
+      let i6 ← flight.SMALLEST_PATH_MSS
+      let (i7, self3) ←
+        flight.Flight.drop_small coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1 excess first1 i5 i6
+      let first3 ← first1 - i7
+      ok (self3, first3)
+    else ok (self1, first1)
+  let after2 ← first2 + removed
+  let base ← self2.len - removed
+  let i4 ← self2.capacity - base
+  if count > i4
   then
-    let self2 ← flight.Flight.clear_groups self1
-    flight.Flight.cancel_retry self2
+    let self3 ← flight.Flight.clear_groups self2
+    flight.Flight.cancel_retry self3
   else
     let new_len ← base + count
-    match self1.arena with
-    | none => ok self1
+    match self2.arena with
+    | none => ok self2
     | some arena =>
       let (groups, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut arena
       let groups1 ←
-        if self1.len != 0#usize
+        if self2.len != 0#usize
         then
           do
-          let i3 ← self1.len - 1#usize
-          let i4 ← flight.index self1.head self1.capacity i3
-          flight.store groups i4 self1.tail
+          let i5 ← self2.len - 1#usize
+          let i6 ← flight.index self2.head self2.capacity i5
+          flight.store groups i6 self2.tail
         else ok groups
       let groups2 ←
-        flight.shift_groups groups1 self1.head self1.capacity self1.len after2
+        flight.shift_groups groups1 self2.head self2.capacity self2.len after2
           count removed
       let groups3 ←
-        flight.write_parts groups2 self1.head self1.capacity first1 parts
+        flight.write_parts groups2 self2.head self2.capacity first2 parts
       if new_len = 0#usize
       then
         let arena1 := as_mut_back groups3
-        flight.Flight.clear_groups { self1 with arena := (some arena1) }
+        flight.Flight.clear_groups { self2 with arena := (some arena1) }
       else
-        let i3 ← new_len - 1#usize
-        let i4 ← flight.index self1.head self1.capacity i3
-        let pr ← flight.load groups3 i4
+        let i5 ← new_len - 1#usize
+        let i6 ← flight.index self2.head self2.capacity i5
+        let pr ← flight.load groups3 i6
         let arena1 := as_mut_back groups3
-        ok { self1 with arena := (some arena1), len := new_len, tail := pr }
+        ok { self2 with arena := (some arena1), len := new_len, tail := pr }
 
 end fictionet_layer_tcp

@@ -38,4 +38,18 @@ theorem flight.Flight.oversized.work {E : Type _}
   unfold flight.Flight.oversized
   bound_done
 
+/-- A search takes few rounds next to a walk of the groups. -/
+theorem flight.search_le_walk (n : Nat) : 5 * Nat.log2 n ≤ n + 8 := by
+  have power : ∀ k, 5 * (k + 3) ≤ 2 ^ (k + 3) + 8 := fun k => by
+    induction k with
+    | zero => decide
+    | succ k known => rw [show k + 1 + 3 = k + 3 + 1 from rfl, Nat.pow_succ]; omega
+  rcases Nat.eq_zero_or_pos n with rfl | positive
+  · decide
+  · have reached := Nat.log2_self_le (Nat.ne_of_gt positive)
+    generalize Nat.log2 n = k at reached ⊢
+    match k, reached with
+    | 0, reached | 1, reached | 2, reached => omega
+    | k + 3, reached => exact (power k).trans (Nat.add_le_add_right reached 8)
+
 end fictionet_layer_tcp.Counted

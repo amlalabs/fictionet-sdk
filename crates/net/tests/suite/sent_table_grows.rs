@@ -152,7 +152,7 @@ struct Seen {
 /// Sends the client's writes over a link to the server and polls both networks
 /// every millisecond. `$each` runs after each one.
 macro_rules! run {
-    ($nets:expr, $traffic:expr, $opened:expr, $each:expr) => {{
+    ($nets:expr, $traffic:expr, $opened:block, $each:block) => {{
         let (mut nets, traffic): (_, Traffic) = ($nets, $traffic);
         let mut state = traffic.seed;
         let mut next = move |bound: u64| {
@@ -181,7 +181,7 @@ macro_rules! run {
                 options,
             )
             .expect("a connection");
-        $opened;
+        $opened
         let mut server = None;
         let mut octet = 0u8;
         let mut ms = 0;
@@ -221,7 +221,7 @@ macro_rules! run {
                 }
             }
             seen.polls.push([0, 1].map(|at| nets[at].poll_at(now)));
-            $each;
+            $each
             ms += 1;
         }
         assert!(nets[0].tcp(&client).status().expect("open").may_send);
@@ -240,7 +240,7 @@ fn in_arrays(traffic: Traffic) -> Seen {
             .build_in(memory, &mut End::default(), Instant::ZERO)
             .expect("a network")
     });
-    run!(nets, traffic, (), ()).0
+    run!(nets, traffic, {}, {}).0
 }
 
 /// What the memory of the client did in a run on a heap.
@@ -275,7 +275,7 @@ fn on_heaps(traffic: Traffic, opened: impl Fn(&Ledger)) -> (Seen, Memory) {
             asked = ledger.asked();
             opened(ledger);
         },
-        most = most.max(ledger.octets() - first)
+        { most = most.max(ledger.octets() - first) }
     );
     let asked = ledger.asked() - asked;
     nets[0].abort(client).expect("it was open");

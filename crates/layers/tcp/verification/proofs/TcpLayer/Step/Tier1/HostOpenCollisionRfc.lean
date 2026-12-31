@@ -172,6 +172,20 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_icmp m v6 q total ihl pos eff e hv ht hc hsoft hpos ⟨hlo, hhi⟩ h_icmp
 
+/-- `mem`, but it gives no larger table of sent packets. An OPEN asks for none, so it does the same. -/
+private def still (mem : memory.Memory M Bf Rn Rw Ow) : memory.Memory M Bf Rn Rw Ow :=
+  { mem with more_sent := fun rows _ => ok (none, rows) }
+
+private theorem still_laws (mem : memory.Memory M Bf Rn Rw Ow)
+    (buf : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (runs : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (owed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst) : TcpLayerTopInv.TcpStorageLaws (still mem) :=
+  ⟨buf, runs, rows, owed, fun table _ => ⟨none, table, rfl, .refl _ table⟩⟩
+
 /-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42) and RFC 793 §2.7 ("several pending
 passive OPENs (recorded in TCBs) with the same local socket"). A row may have no
 memory for a connection (`Tcp.has_memory`):
@@ -246,13 +260,13 @@ theorem host_open_collision_rfc
         Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) mtu =
           ok (.Refused .InsufficientResources, s)) := by
   refine ⟨?_, ?_, fun buf runs rows owed =>
-      have sizes := TcpLayerTopStart.memoryHas_placesOf ⟨buf, runs, rows, owed⟩ rowAt
+      have sizes := TcpLayerTopStart.memoryHas_placesOf (still_laws mem buf runs rows owed) rowAt
       have ⟨filled, told, whether⟩ := TcpEffect.Tcp.has_memory_some hat sizes
       ⟨filled, _, told, sizes, whether⟩,
     fun none_ => ⟨(TcpLayerHostOpenPassive.host_open_passive_effect mem s atIdx port tbound _ _).mpr (.unfilled none_),
       fun mtu => ?_⟩⟩
   · intro hBuf hRuns hRows hOwed closed reusable ring memory
-    exact host_open_passive_named mem hBuf hRuns hRows hOwed s atIdx port tbound rowAt memory hat closed
+    exact host_open_passive_named (still mem) (still_laws mem hBuf hRuns hRows hOwed) s atIdx port tbound rowAt memory hat closed
       reusable ring
   · intro hrows hex
     have hcc : Tcp.connect_conflicts mem s atIdx ends = ok true := by

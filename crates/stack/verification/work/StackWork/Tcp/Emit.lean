@@ -30,8 +30,7 @@ theorem tcp_emit_work (laws : TcpStorageLaws mem) {s : fictionet_layer_tcp.Tcp M
     (hE : ∀ i row, SlotSome mem s' i row → ((runsLaw laws).view row.early.rows).length ≤ E) :
     ∃ out' w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s' now out).run = ok (out', w) ∧
       w ≤ emitBound ((owedLaw laws).view s'.owed).length F R E out.length := by
-  have meets := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs
-    laws.rows laws.owed config key (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+  have meets := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws config key (cookieKey := cookieKey) (deviceMtu := deviceMtu)
   obtain ⟨o, s₁, es, run, kept, -, chosen, -⟩ := meets.prepare now inv
   have same := run.symm.trans prepared
   simp only [ok.injEq, Prod.mk.injEq] at same

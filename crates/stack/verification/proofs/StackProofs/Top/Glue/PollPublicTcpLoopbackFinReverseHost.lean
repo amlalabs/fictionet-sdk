@@ -150,7 +150,7 @@ theorem loopback_native_reverse_fin_host_with_readback
   subst seq'
   subst ack'
   have emit := loopback_echo_six_bytes_host_emit chosen server sent 0#usize 1#usize out out'
-    clock rfl serverAt ready.now write send (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
+    clock rfl serverAt ready.now write send (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) (.inl rfl)
   refine ⟨out', ?_, writtenLen, encoded⟩
   have table : chosen.rows = loopbackTcpRowsOf server client extra := rows
   dsimp only at emit

@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.HostSackedSkip
+import TcpLayer.Effect.Tcp.LayerThenGrows
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Lemmas.Queue.WithCookieSentAt
 import TcpLayer.Lemmas.Queue.WriteOwed
@@ -67,7 +68,7 @@ theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U
   refine ⟨_, out', _, ?_, size, written (reply := reply)
     (left := { s with owed := owed, owed_start := start, owed_len := len, clock := effNow s now })
     kept, atTime, onTime, by cases entry <;> rfl⟩
-  show Tcp.write_chosen mem s now out = _
+  refine (TcpEffect.Tcp.layer_emit_not_row out (by simp [selected])).trans ?_
   have prepared : (stepped s now).prepared = .Reset := by rw [stepped_eq]; exact selected
   rw [TcpEffect.Tcp.write_chosen_eq, step_clock_eq, bind_ok]
   simp only [uncurry_apply_pair, prepared, write, bind_ok]

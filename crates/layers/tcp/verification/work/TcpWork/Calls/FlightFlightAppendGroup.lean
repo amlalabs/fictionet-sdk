@@ -5,8 +5,8 @@ import FictionetLayerTcpCounted.flight_Flight_append_group
 
 /-! # Work of `flight.Flight.append_group`
 
-The acknowledged groups dropped (`discard_acked_groups`), a small one of a
-full table (`drop_small`), then one group written: the table grows by at most
+The acknowledged groups dropped (`discard_acked_groups`), small ones of a
+full table (`drop_small`, twice at most), then one group written: the table grows by at most
 one group. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -22,9 +22,10 @@ variable {E : Type _}
 theorem flight.Flight.append_group.work (self : flight.Flight E) (packet : flight.PacketRun)
     (una : Std.U64) :
     Bounded (flight.Flight.append_group i1 i2 self packet una)
-      (17 + flight.Flight.initialize_capacity.cost + 9 * self.len.val) := by
+      (33 + flight.Flight.initialize_capacity.cost + 15 * self.len.val) := by
   have initialized := @flight.Flight.initialize_capacity_len E i1 i2
   have discarded := @flight.Flight.discard_acked_groups_len E i1 i2
+  have dropped := @flight.Flight.drop_small_len E i1 i2
   unfold flight.Flight.append_group
   bound_done_split
 

@@ -138,6 +138,8 @@ def borrowTcpMemory :
     core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _)
   coreconvertAsMutSelf_OwedSliceOwedInst :=
     core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)
+  more_sent := fictionet_layer_tcp.memory.Memory.more_sent.default Unit (Slice U8)
+    (Slice fictionet_layer_tcp.assemble.Run) (Slice fictionet_layer_tcp.Owed)
 
 /-- Borrowed `&mut [T]` UDP layer `memory.Memory` matching
 `BorrowUdp<'a, ACQUIRE>`. -/
@@ -214,6 +216,7 @@ theorem borrowTcpStorageLaws : TcpLayerTopInv.TcpStorageLaws borrowTcpMemory whe
   runs := sliceLawful_mutSlice _
   rows := rowsLawful_mutSlice _
   owed := sliceLawful_mutSlice _
+  more rows _ := ⟨none, rows, rfl, .refl _ rows⟩
 
 theorem borrowTcpPlacesLawful :
     PlacesLawful borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst :=
@@ -309,6 +312,8 @@ def vecTcpMemory :
       (alloc.vec.Vec.Insts.CoreConvertAsMutSlice _)
   coreconvertAsRefSelf_OwedSliceOwedInst := alloc.vec.Vec.Insts.CoreConvertAsRefSlice _
   coreconvertAsMutSelf_OwedSliceOwedInst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
+  more_sent := fictionet_layer_tcp.memory.Memory.more_sent.default Unit (alloc.vec.Vec U8)
+    (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec fictionet_layer_tcp.Owed)
 
 /-- Owned `Vec<T>` UDP layer `memory.Memory` matching `OwnedUdp<ACQUIRE>`. -/
 def vecUdpMemory (boot : fictionet_layer_udp.Bootstrap) :
@@ -379,6 +384,7 @@ theorem vecTcpStorageLaws : TcpLayerTopInv.TcpStorageLaws vecTcpMemory where
   runs := sliceLawful_vec _
   rows := rowsLawful_vec _
   owed := sliceLawful_vec _
+  more rows _ := ⟨none, rows, rfl, .refl _ rows⟩
 
 theorem vecTcpPlacesLawful :
     PlacesLawful vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst :=

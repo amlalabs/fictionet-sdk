@@ -29,13 +29,14 @@ that a network gets its memory when it is made.
 - **Each socket has its own memory.** Each call that opens a socket takes the
   sizes of its buffers, where lwIP has `TCP_WND` and `TCP_SND_BUF` for all.
   `fnet_create` takes the blocks from the program's own `alloc`, `realloc` and
-  `free`, as with `MEM_LIBC_MALLOC`: a socket's buffers when it opens, and more
-  places for sockets when they are needed. `fnet_capacity_t` makes places from
+  `free`, as with `MEM_LIBC_MALLOC`: a socket's buffers when it opens, more
+  places for sockets when they are needed, and more places for sent packets when
+  a TCP connection has many small ones on their way. `fnet_capacity_t` makes places from
   the start. With `fnet_new` nothing is allocated, as with lwIP's static pools:
   `fnet_limits_t` says how many sockets there are of which sizes, and
   `fnet_layout` how many octets they take (any alignment). A socket that is
   opened takes the smallest free one that is large enough. There is no `pbuf`
-  pool and no `MEMP_NUM_*`, and no packet allocates. A listener takes a TCP
+  pool and no `MEMP_NUM_*`, and no packet is allocated. A listener takes a TCP
   socket for each client of its backlog: a server with one listener, a backlog
   of 1 and four open connections needs five.
 - **Packets have a size too.** `packet_bytes` of `fnet_capacity_t` and

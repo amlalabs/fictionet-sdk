@@ -1,7 +1,9 @@
 import BlockProofs.Storage
+import NetProofs.Acceptance.Heap
 import NetProofs.Lemmas.Calls.Base
 import NetProofs.Lemmas.Calls.TableSlices
 import StackProofs.Lemmas.StackStorageSliceVec
+import TcpLayer.Top.Clone
 
 /-! # Net's heap memory keeps the laws the stack proofs ask for
 
@@ -37,11 +39,17 @@ abbrev ownedUdp {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.
 
 variable {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.Heap G A)
 
-theorem owned_tcp_lawful : TcpLayerTopInv.TcpStorageLaws (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst where
+variable {later} in
+/-- The heap may refuse more places for sent packets, at any request. -/
+theorem owned_tcp_lawful (grows : NetAccept.Grows later) :
+    TcpLayerTopInv.TcpStorageLaws (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst where
   buf := block_lawful _ _
   runs := block_lawful _ _
   rows := rowsLawful_blanket _ _ (on_heap_lawful _ _ _) (on_heap_keeps _ _ _)
   owed := block_lawful _ _
+  more rows runs :=
+    have ⟨answer, heap, asked, _⟩ := grows.places _ TcpClone.run_copies rows.heap runs fictionet_layer_tcp.assemble.Run.EMPTY
+    ⟨answer, { rows with heap }, Library.bind_eq_ok.mpr ⟨_, asked, rfl⟩, rfl, fun _ => rfl⟩
 
 /-- A socket takes its memory when it opens exactly on a heap that may be asked later. -/
 theorem owned_tcp_at_open : (ownedTcp later).AT_OPEN = later.LATER := by

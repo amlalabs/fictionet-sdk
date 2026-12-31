@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_index
 public import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
+public import FictionetLayerTcp.Groups.flight_SMALLEST_PATH_MSS
 public import FictionetLayerTcp.Groups.flight_store
 public import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
 public import FictionetLayerTcp.Groups.flight_Flight_drop_small_loop
@@ -52,27 +53,38 @@ def flight.Flight.append_group
       do
       let (_, self4) ←
         flight.Flight.drop_small coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2 1#usize self2.len self2.len
+          coreconvertAsMutESliceRunInst self2 1#usize self2.len self2.len i
       ok self4
     else ok self2
-  if self3.len = self3.capacity
-  then ok self3
+  let i1 ← flight.SMALLEST_PATH_MSS
+  let self4 ←
+    if ((self3.len = self3.capacity) && (self3.capacity != 0#usize)) &&
+      (packet.packet_len > i1)
+    then
+      do
+      let (_, self5) ←
+        flight.Flight.drop_small coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self3 1#usize self3.len self3.len i1
+      ok self5
+    else ok self3
+  if self4.len = self4.capacity
+  then ok self4
   else
     let o ←
-      if self3.len != 0#usize
+      if self4.len != 0#usize
       then
-        match self3.arena with
+        match self4.arena with
         | none => ok none
         | some arena =>
           do
-          let i1 ← self3.len - 1#usize
-          let last ← flight.index self3.head self3.capacity i1
+          let i2 ← self4.len - 1#usize
+          let last ← flight.index self4.head self4.capacity i2
           let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut arena
-          let s1 ← flight.store s last self3.tail
+          let s1 ← flight.store s last self4.tail
           let arena1 := as_mut_back s1
           ok (some arena1)
-      else ok self3.arena
-    let i1 ← self3.len + 1#usize
-    ok { self3 with arena := o, len := i1, tail := packet }
+      else ok self4.arena
+    let i2 ← self4.len + 1#usize
+    ok { self4 with arena := o, len := i2, tail := packet }
 
 end fictionet_layer_tcp

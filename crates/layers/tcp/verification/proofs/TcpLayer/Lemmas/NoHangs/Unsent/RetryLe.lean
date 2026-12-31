@@ -71,9 +71,9 @@ theorem replace_groups_kept {E : Type _}
     {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun}
     (h : flight.Flight.replace_groups eR eM f first after_ parts = ok out) :
     RetryKept f out := by
-  obtain ⟨_, _, _, _, free, _, _, _, written⟩ :=
+  obtain ⟨_, _, _, _, free, _, _, more, _, _, _, written⟩ :=
     (flight_replace_groups_effect eR eM f first after_ parts out).mp h
-  have kept := free.retry_fields
+  have kept := free.retry_fields.trans more.retry_fields
   cases written with
   | overflow => exact Or.inr rfl
   | no_arena => exact Or.inl kept

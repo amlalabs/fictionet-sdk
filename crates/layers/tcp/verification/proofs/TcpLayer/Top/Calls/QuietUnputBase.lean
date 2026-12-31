@@ -496,12 +496,18 @@ theorem NotPreparedFor.of_waiting_for_v6 (laws : TcpStorageLaws mem)
   · exact notPrep row prior gen open_
   · exact notPrep old prior gen open_
 
-/-- Emitting a segment prepared for another row keeps a quiet connection quiet. -/
-theorem QuietUnput.of_emit (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
+/-- A quiet connection is quiet when a table of sent packets grew. -/
+theorem QuietUnput.of_grow_sent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s) {chosen : Prepared}
+    (run : Tcp.grow_sent mem s chosen = ok next) : QuietUnput mem t nm next := by
+  refine ⟨by rw [TcpEffect.Tcp.grow_sent_rest mem run]; exact quiet.1, fun row slot gen open_ => ?_⟩
+  obtain ⟨old, prior, _, _, _, rfl⟩ := (RowsRel.of_grow_sent laws run).back _ row slot
+  exact quiet.2 old prior gen open_
+
+/-- Writing a segment prepared for another row keeps a quiet connection quiet. -/
+theorem QuietUnput.of_written (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
     (notPrep : NotPreparedFor mem nm s) {now : U64} (by_ : callTime now ≤ t) {out out' : Slice U8}
-    (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : QuietUnput mem t nm next := by
-  have kept := (RunsKept.of_emit laws run).holders
-  change Tcp.write_chosen mem s now out = ok (next, out') at run
+    (run : Tcp.write_chosen mem s now out = ok (next, out')) : QuietUnput mem t nm next := by
+  have kept := (RunsKept.of_written laws run).holders
   rw [TcpEffect.Tcp.write_chosen_eq] at run
   obtain ⟨⟨_, clocked⟩, clockRun, run⟩ := Library.bind_ok_inv run
   obtain ⟨hq, _⟩ := of_step_clock quiet by_ clockRun
@@ -552,6 +558,13 @@ theorem QuietUnput.of_emit (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t
           obtain ⟨sameCount, reads⟩ := laws.rows.2.1 clocked.rows j row back hMut row
           exact quiet_of_same_slot hq (shape.1 ▸ hq.1) (shape.2 ▸ sameCount)
             (shape.2 ▸ (reads nm.row).trans (ite_eq_right (Ne.symm here)))
+
+/-- Emitting a segment prepared for another row keeps a quiet connection quiet. -/
+theorem QuietUnput.of_emit (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
+    (notPrep : NotPreparedFor mem nm s) {now : U64} (by_ : callTime now ≤ t) {out out' : Slice U8}
+    (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : QuietUnput mem t nm next := by
+  obtain ⟨_, write, grow⟩ := TcpEffect.Tcp.layer_emit_ok.mp run
+  exact (quiet.of_written laws notPrep by_ write).of_grow_sent laws grow
 
 /-- Deferring a segment prepared for another row keeps a quiet connection quiet. -/
 theorem QuietUnput.of_deferred (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
@@ -611,7 +624,7 @@ theorem QuietUnput.of_deferred (laws : TcpStorageLaws mem) (quiet : QuietUnput m
         exact quiet_of_same_slot hq (shape.1 ▸ hq.1) (shape.2 ▸ sameCount)
           (shape.2 ▸ (reads nm.row).trans (ite_eq_right (Ne.symm here)))
 
-private theorem of_unsent_chosen (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
+theorem QuietUnput.of_unsent_chosen (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
     (notPrep : NotPreparedFor mem nm s) {now : U64} (by_ : callTime now ≤ t)
     (run : Tcp.unsent_chosen mem s now = ok next) : QuietUnput mem t nm next := by
   have kept := (RunsKept.of_unsent_chosen laws run).holders
@@ -664,30 +677,31 @@ theorem QuietUnput.of_unsent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
     (notPrep : NotPreparedFor mem nm s) {now : U64} (by_ : callTime now ≤ t)
     {why : fictionet_interface_datagrams.SendRefusal}
     (run : (tcpTakes mem).LayerInst.unsent s now why = ok next) : QuietUnput mem t nm next := by
-  have kept := (RunsKept.of_unsent laws run).holders
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok next at run
-  rw [TcpEffect.Tcp.layer_unsent_eq] at run
+  obtain ⟨refused, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp run
+  refine QuietUnput.of_grow_sent laws ?_ grow
+  have kept := (RunsKept.of_refused laws run).holders
+  unfold TcpEffect.Tcp.refusedChosen at run
   cases why with
   | Arguments | NoRoute =>
     dsimp only at run
     split at run
     · exact quiet.of_deferred laws notPrep by_ run
-    all_goals exact of_unsent_chosen laws quiet notPrep by_ run
+    all_goals exact quiet.of_unsent_chosen laws notPrep by_ run
   | LocalNetwork =>
     dsimp only at run
-    exact of_unsent_chosen laws quiet notPrep by_ run
+    exact quiet.of_unsent_chosen laws notPrep by_ run
   | TooLarge _ =>
     dsimp only at run
     rw [TcpEffect.Tcp.too_large_chosen_eq] at run
     split at run
-    · exact of_unsent_chosen laws quiet notPrep by_ run
-    · exact of_unsent_chosen laws quiet notPrep by_ run
+    · exact quiet.of_unsent_chosen laws notPrep by_ run
+    · exact quiet.of_unsent_chosen laws notPrep by_ run
     · rename_i j hPrep
       obtain ⟨⟨slot, back⟩, hMut, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       by_cases here : j = nm.row
       · subst here
-        have clockAfter : next.clock.val ≤ t := by
+        have clockAfter : refused.clock.val ≤ t := by
           cases slot with
           | none =>
             rw [TcpEffect.Tcp.unsent_chosen_eq] at run
@@ -758,7 +772,7 @@ theorem QuietUnput.of_unsent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
               notPrep row ⟨n, (congrArg mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count hSame).symm.trans counted,
                 inside, (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row)
                   hSame).symm.trans read⟩ gen open_
-          exact of_unsent_chosen laws hq1 hNp1 by_ run
+          exact hq1.of_unsent_chosen laws hNp1 by_ run
         | some row =>
           obtain ⟨conn1, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows j row back hMut conn1
@@ -776,7 +790,7 @@ theorem QuietUnput.of_unsent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
               fun found ⟨n, counted, inside, read⟩ gen open_ =>
                 notPrep found ⟨n, sameCount.symm.trans counted, inside,
                   ((reads nm.row).trans (ite_eq_right (Ne.symm here))).symm.trans read⟩ gen open_
-            exact of_unsent_chosen laws hq1 hNp1 by_ run
+            exact hq1.of_unsent_chosen laws hNp1 by_ run
   | AddressUnreachable6 =>
     dsimp only at run
     obtain ⟨⟨table, prep, rep⟩, hMark, run⟩ := Library.bind_ok_inv run
@@ -839,6 +853,6 @@ theorem QuietUnput.of_unsent (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
             exact ⟨hOwes ▸ owes, hMask ▸ clear, hWake ▸ wake⟩
           · obtain ⟨old, prior, gO, oO, -⟩ := slotBack found slot gen open_
             exact notPrep old prior gO oO
-    exact of_unsent_chosen laws hq1.1 hq1.2 by_ run
+    exact hq1.1.of_unsent_chosen laws hq1.2 by_ run
 
 end TcpTop

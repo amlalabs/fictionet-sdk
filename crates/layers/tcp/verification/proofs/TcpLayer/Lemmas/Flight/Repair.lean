@@ -184,7 +184,8 @@ theorem flight_replace_packet_total {E : Type _}
   obtain ⟨f', hrep, hwf', origin⟩ := flight_replace_groups_total hwf
     (fun zero => by rw [zero] at hcap_pos; exact Nat.lt_irrefl 0 hcap_pos)
     (fun a ha => by rw [is_some] at ha; obtain rfl := Option.some.inj ha; exact half)
-    offset after_ parts (by omega) (by omega) (Nat.le_refl 5) (fun zero => by omega) hpwf_all hpw_sorted hparts_iss hleft hright
+    offset after_ parts (by omega) (by omega) (Nat.le_refl 5)
+    (fun same => by have := congrArg UScalar.val same; omega) hpwf_all hpw_sorted hparts_iss hleft hright
   refine ⟨f', (flight_replace_packet_effect eR eM f offset group packet repaired una_ f').mpr
     (.mk hkept_ok hpt_step hsent hpend hafter hrep), hwf', ?_, ?_, ?_, ?_⟩
   · intro i pos present

@@ -4,13 +4,13 @@ import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.AddressesOf
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSpec
 import TcpLayer.Effect.Tcp.LayerPrepare
-import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Top.Calls.EmitFixed
 import TcpLayer.Effect.Tcp.WriteChosen
 
 /-! # Native layer preparation and emission of the selected six-byte data segment -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
-open StackEffect.StorageSliceVec TcpEffect
+open StackEffect.StorageSliceVec TcpEffect TcpLayerTopInv
 
 set_option autoImplicit false
 
@@ -113,7 +113,8 @@ theorem loopback_echo_six_bytes_host_emit
     (lookup : chosen.rows.slice.val[slot.val]? = some row) (now : row.now = 0#u64)
     (write : output.Conn.write bRef bMut eRef eMut row chosen.built out = ok (true, out'))
     (record : output.Conn.sent bRef bMut eRef eMut row chosen.built 0#u64 = ok sent)
-    (increment : slot + 1#usize = ok next) :
+    (increment : slot + 1#usize = ok next)
+    (table : chosen.built.plan.text = 0#u64 ∨ FlightCapWf (runsLaw vecTcpStorageLaws) sent.flight) :
     let rows := alloc.vec.Vec.mk (chosen.rows.slice.set_opt slot (some sent))
     let turn := if next < rows.slice.len then next else 0#usize
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
@@ -122,15 +123,22 @@ theorem loopback_echo_six_bytes_host_emit
   let turn := if next < rows.slice.len then next else 0#usize
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
     ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out')
-  rw [Tcp.layer_emit_eq, Tcp.write_chosen_eq]
-  apply bindPairOk (loopback_step_clock_zero chosen clock)
-  dsimp only
-  rw [prepared]
-  dsimp only
   have read : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut chosen.rows slot =
       ok (some row, fun nextRow => alloc.vec.Vec.mk (chosen.rows.slice.set_opt slot nextRow)) :=
     (loopback_vec_row_mut chosen.rows slot).trans
       (congrArg (fun found => ok (found, fun nextRow => alloc.vec.Vec.mk (chosen.rows.slice.set_opt slot nextRow))) lookup)
+  have seated : tcpRows.row rows slot = ok (some sent) := by
+    simpa using (vecTcpStorageLaws.write_row_mut chosen.rows slot row _ read sent).2 slot
+  refine TcpTop.emit_fixed vecTcpStorageLaws (fun _ _ => rfl) ?_ (table.imp id fun fits i found picked here => ?_)
+  rotate_left
+  · obtain rfl := Prepared.Row.inj (prepared.symm.trans picked)
+    obtain rfl := Option.some.inj (Library.ok_inj (seated.symm.trans here))
+    exact fits
+  rw [Tcp.write_chosen_eq]
+  apply bindPairOk (loopback_step_clock_zero chosen clock)
+  dsimp only
+  rw [prepared]
+  dsimp only
   rw [read, Std.bind_ok, Std.uncurry_apply_pair]
   have written : (do
         let (ok_, emitted) ← output.Conn.write bRef bMut eRef eMut row chosen.built out

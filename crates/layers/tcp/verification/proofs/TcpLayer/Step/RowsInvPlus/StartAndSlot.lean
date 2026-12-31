@@ -92,25 +92,15 @@ theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
 
 /-- **The start, carried.** -/
 theorem tcp_new_inv_plus
-    (hBuf : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (hRuns : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hRows : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hOwed : Machines.Storage.SliceLawful
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (laws : TcpStorageLaws mem)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] :=
+    TcpTopInvPlus mem laws (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] :=
   TcpTopInvPlus.ofRel
-    (TcpLayerTopStart.tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start)
+    (TcpLayerTopStart.tcp_new_inv mem laws config arenas key s₀ start)
     (fun _ _ rows => recordsInv_of_empty rows
-      (TcpLayerTopStart.tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config
+      (TcpLayerTopStart.tcp_new_inv_keyed_with_planning_flight mem laws config
         arenas key s₀ start none 0#u32 (Or.inl rfl)).2.2.2.2.2)
 
 /-- **The one-slot step, carried** (`TcpLayerTopFrameHostRows.rowsInv_after`). -/

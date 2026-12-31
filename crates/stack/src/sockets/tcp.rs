@@ -875,7 +875,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             None if self.grow() => rows,
             None => return None,
         };
-        let places = TcpPlaces::of(buffers);
+        let places = TcpPlaces::at_open(buffers);
         if let Some(memory) = TM::row_memory(self.host.memory_mut(), &places)
             && self.host.refit(at, memory)
         {

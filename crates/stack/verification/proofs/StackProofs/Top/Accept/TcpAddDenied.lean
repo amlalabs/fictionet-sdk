@@ -20,19 +20,19 @@ inductive TcpAddDenied (before after : p.TcpTable) (buffers : sockets.layout.Tcp
   | place (none_ : ∀ at_, ¬ TcpRowSuits p.tcp before ⟨0#usize, 0#usize⟩ at_) (no : TcpStorageDenies before after .place)
   | unnamed (none_ : ∀ at_, ¬ TcpRowSuits p.tcp before ⟨0#usize, 0#usize⟩ at_) {rows : Usize}
       (counted : sockets.tcp.TcpSockets.rows p.tcp before = ok rows) (many : U32.max < rows.val)
-  | memory {places : sockets.layout.TcpPlaces} (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+  | memory {places : sockets.layout.TcpPlaces} (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (no : TcpStorageDenies before after (.buffers places))
   | misfit (long : TcpMisfit buffers)
 
 private theorem unfit_denied {before after : p.TcpTable} {buffers : sockets.layout.TcpBuffers}
     {places : sockets.layout.TcpPlaces} {rows : p.C}
-    (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+    (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
     (unfit : p.tcp.row_memory rows places = ok (none, after.host.rows) ∨
       ¬ TcpLayerTopJoin.LengthsFit (some (memoryPlaces places)))
     (denied : p.tcp.row_memory rows places = ok (none, after.host.rows) →
       TcpStorageDenies before after (.buffers places)) : TcpAddDenied before after buffers := by
   refine unfit.elim (fun refused => .memory asked (denied refused)) fun long => .misfit ?_
-  obtain ⟨_, _, again, -⟩ := StackEffect.tcpPlaces_of buffers
+  obtain ⟨_, _, again, -⟩ := StackEffect.tcpPlaces_at_open buffers
   cases Library.ok_inj (asked.symm.trans again)
   by_contra short
   rw [TcpMisfit, not_or, Nat.not_lt, Nat.not_lt] at short

@@ -23,7 +23,8 @@
 //!   network needs; `fnet_new(memory, size, ..)` makes the network on them
 //!   (any alignment). Nothing is allocated, then or later. Or
 //!   `fnet_create(&allocator, ..)` takes every block from the program's
-//!   `alloc` ([`allocator::CAllocator`]), and a socket's when it opens. They
+//!   `alloc` ([`allocator::CAllocator`]), and a socket's when it opens. A poll
+//!   asks only for a TCP connection with many small packets on their way. They
 //!   go back through its `free`, those of a socket once it is closed and done,
 //!   the rest in `fnet_destroy`.
 //! - **Polling.** `fnet_poll(net, &device, now_us, &changed)` takes every

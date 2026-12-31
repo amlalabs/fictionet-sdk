@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened
 
 /-! # The `TcpTopInvPlus` step of a size refusal that lowers the send MSS
 
-The case `pathLimited … (lost := false)` of `Layer.unsent` on a chosen row:
+The case `pathLimited … (lost := false)` of a refusal on a chosen row:
 `limit_segment (Limit::Segment limit)` lowers the row's send MSS, the chosen
 segment is cleared and the clock is stepped; nothing is sent. The statement is
 the `TooLarge` instance of `TimerRowUnsentPlus` with that native outcome. The
@@ -74,9 +74,8 @@ theorem size_refusal_send_lowered_step
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (.Segment limit) 0#u16 0#u16 = ok w)
     (lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss) :
-    let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ s'' es', m.LayerInst.unsent s' now (.TooLarge limit) = ok s'' ∧
+    ∃ s'' es', TcpEffect.Tcp.refusedChosen mem s' now (.TooLarge limit) = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
@@ -84,12 +83,12 @@ theorem size_refusal_send_lowered_step
       (∃ next, SlotSome mem s'' at_ next ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6) ∧
       TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
       TcpLayerTopRowsInvPlus.SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
-  intro m r
+  intro r
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s'.rows at_
   rw [hr_at] at hread_mut
   obtain rfl := (TcpLayerScoreboard.ok_inj hread_mut).symm
-  have run := unsent_too_large_lowered mem s' now limit at_ row w back selected hmut hrun lowered
+  have run := refused_too_large_lowered mem s' now limit at_ row w back selected hmut hrun lowered
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s'.rows at_ row back hmut w
   have rel := H.toRel
   have rel' := H'.toRel
@@ -104,9 +103,7 @@ theorem size_refusal_send_lowered_step
     have v := congrArg UScalar.val heff_eq
     rw [TcpLayerStepClock.effNow_val] at v
     omega
-  have hunsent : m.LayerInst.unsent s' now (.TooLarge limit) = ok s'' := by
-    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now
-      (.TooLarge limit) = ok s''
+  have refused : TcpEffect.Tcp.refusedChosen mem s' now (.TooLarge limit) = ok s'' := by
     rw [run, TcpLayerStepClock.step_clock_of_le mem s'' now clockAt, bind_ok]
     rfl
   have hr''_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows at_ =
@@ -531,7 +528,7 @@ theorem size_refusal_send_lowered_step
       (sizeNext_proto inc t limit.val current) rfl (le_refl _) (le_refl _)
       (fun n present => (TcpLayerTopFrameHost.names_after step n).mp present)
       hPlus''.toRel hR'' hRows''
-  exact ⟨s'', es', hunsent, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
+  exact ⟨s'', es', refused, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
     ⟨w, hslot'', by rw [rowShape]⟩, fun e here => by
       obtain rfl | here := List.mem_cons.mp here
       · trivial

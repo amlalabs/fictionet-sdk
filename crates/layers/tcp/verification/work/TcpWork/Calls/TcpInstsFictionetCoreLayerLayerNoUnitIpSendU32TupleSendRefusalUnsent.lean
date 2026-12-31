@@ -1,11 +1,14 @@
 import TcpWork.Calls.TcpDeferred
+import TcpWork.Calls.TcpGrowSent
 import TcpWork.Calls.TcpTooLargeChosen
+import TcpWork.Keeps.ChosenPackets
 import TcpLayer.Effect.Tcp.ResolutionFailure
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 
 /-! # Work of the layer's `unsent`
 
-The call and `Tcp.unsent_chosen`. -/
+The call, the step by the refusal, and `Tcp.grow_sent` on a row that the step gave at most six groups
+more. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -15,7 +18,7 @@ namespace fictionet_layer_tcp.Counted
 
 theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
-    (law : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws mem)
     (self : Tcp M Buffer Runs Rows Owed) {F R O : Nat}
     (hF : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.flight.len.val ≤ F)
@@ -25,87 +28,95 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
       places.length ≤ O)
     (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
     Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem self now why)
-      (9003 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost + icmp.Conn.limit_segment.cost +
-        icmp.Conn.resolution_failed_v6.cost + 1 + 42 * F + 5 * R) := by
-  have chosen := Tcp.unsent_chosen.work mem law self hF hR hO now
-  have deferral := Tcp.deferred_chosen.work mem self hO now
-  cases why <;> unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-  case AddressUnreachable6 =>
-    unfold Counted.Bounded
-    intro out cost result
-    obtain ⟨_, firstCost, remainingCost, tick, rest, costEq⟩ :=
-      Counted.run_bind_inv_explicit result
-    have tickCost := Counted.Bounded.tick.run_le tick
-    dsimp only at rest
-    obtain ⟨⟨table, prepared, owed⟩, readCost, sendCost, read, sent, remainingEq⟩ :=
-      Counted.run_bind_inv_explicit rest
-    let next : Tcp M Buffer Runs Rows Owed :=
-      { self with rows := table, prepared, reports_owed := owed }
-    have useChosen (flight : ∀ i conn,
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some conn) →
-          conn.flight.len.val ≤ F) (sacked : ∀ i conn,
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some conn) →
-          conn.sacked.len.val ≤ R) :
-        sendCost ≤ 9000 + Tcp.step_clock.cost + 6 * O +
-          output.Conn.refused_after_sent.cost + 42 * F + 5 * R :=
-      (Tcp.unsent_chosen.work mem law next flight sacked hO now).run_le sent
+      (9050 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost + icmp.Conn.limit_segment.cost +
+        icmp.Conn.resolution_failed_v6.cost + flight.Flight.is_short.cost + ring.Ring.capacity.cost +
+        flight.flight_runs_for.cost + flight.Flight.more_runs.cost + 49 * F + 5 * R) := by
+  unfold Counted.Bounded
+  intro r c h
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent at h
+  obtain ⟨_, _, _, tick, h, _⟩ := Counted.run_bind_inv_explicit h
+  dsimp only at h
+  obtain ⟨refused, cost, _, step, grew, _⟩ := Counted.run_bind_inv_explicit h
+  have := Counted.Bounded.tick.run_le tick
+  suffices work : cost ≤ 9002 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost +
+      icmp.Conn.limit_segment.cost + icmp.Conn.resolution_failed_v6.cost + 44 * F + 5 * R ∧
+      PacketsLe mem refused.rows (F + 6) by
+    have := (Tcp.grow_sent.work laws work.2 self.prepared).run_le grew
+    omega
+  have chosen : ∀ {s : Tcp M Buffer Runs Rows Owed} {next cost}, PacketsLe mem s.rows F →
+      (∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
+        ok (some conn) → conn.sacked.len.val ≤ R) → s.owed = self.owed →
+      (Tcp.unsent_chosen mem s now).run = ok (next, cost) →
+      cost ≤ 9000 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost + 44 * F + 5 * R ∧
+        PacketsLe mem next.rows (F + 6) := fun flight sacked same run =>
+    ⟨(Tcp.unsent_chosen.work mem laws.rows _ flight sacked (same ▸ hO) now).run_le run,
+      unsent_chosen_packets laws.rows flight ((Tcp.unsent_chosen.erase mem _ now _).mpr ⟨_, run⟩)⟩
+  cases why with
+  | LocalNetwork =>
+    have := chosen hF hR rfl step
+    exact ⟨by omega, this.2⟩
+  | TooLarge limit =>
+    have := (Tcp.too_large_chosen.work mem laws.rows self hF hR hO now _).run_le step
+    exact ⟨by omega, too_large_chosen_packets laws.rows hF ((Tcp.too_large_chosen.erase mem self now _ _).mpr ⟨_, step⟩)⟩
+  | Arguments | NoRoute =>
+    obtain ⟨_, _, _, isRow, step, _⟩ := Counted.run_bind_inv_explicit step
+    have := ((Tcp.prepared_is_row.bounded mem self).mono (by decide : _ ≤ 1)).run_le isRow
+    rcases Counted.run_ite_inv step with ⟨-, step⟩ | ⟨-, step⟩
+    · have := (Tcp.deferred_chosen.work mem self hO now).run_le step
+      exact ⟨by omega, (deferred_chosen_packets laws.rows hF ((Tcp.deferred_chosen.erase mem self now _).mpr ⟨_, step⟩)).more 6⟩
+    · have := chosen hF hR rfl step
+      exact ⟨by omega, this.2⟩
+  | AddressUnreachable6 =>
+    obtain ⟨⟨table, prepared, owed⟩, _, _, read, sent, _⟩ := Counted.run_bind_inv_explicit step
+    dsimp only at sent
+    have chosen {next cost} := @chosen { self with rows := table, prepared, reports_owed := owed } next cost
+    dsimp only at chosen
     split at read
-    · obtain ⟨same, zero⟩ := Counted.run_pure_value_ok read
+    · obtain ⟨same, _⟩ := Counted.run_pure_value_ok read
       simp only [Prod.mk.injEq] at same
       obtain ⟨rfl, _, _⟩ := same
-      have bound := useChosen hF hR
-      omega
-    · obtain ⟨same, zero⟩ := Counted.run_pure_value_ok read
+      have := chosen hF hR rfl sent
+      exact ⟨by omega, this.2⟩
+    · obtain ⟨same, _⟩ := Counted.run_pure_value_ok read
       simp only [Prod.mk.injEq] at same
       obtain ⟨rfl, _, _⟩ := same
-      have bound := useChosen hF hR
-      omega
-    · rename_i i _
-      obtain ⟨⟨slot, write⟩, slotCost, updateCost, accessed, updated, readEq⟩ :=
-        Counted.run_bind_inv_explicit read
-      have slotWork := (Counted.Bounded.storage _).run_le accessed
+      have := chosen hF hR rfl sent
+      exact ⟨by omega, this.2⟩
+    · obtain ⟨⟨slot, write⟩, _, _, accessed, updated, _⟩ := Counted.run_bind_inv_explicit read
+      have := (Counted.Bounded.storage _).run_le accessed
       have native := Counted.run_storage_ok accessed
       cases slot with
       | none =>
         dsimp only at updated
-        obtain ⟨⟨_, _⟩, idleCost, writeCost, idle, written, updateEq⟩ :=
-          Counted.run_bind_inv_explicit updated
-        obtain ⟨sameIdle, zeroIdle⟩ := Counted.run_pure_value_ok idle
+        obtain ⟨⟨_, _⟩, _, _, idle, written, _⟩ := Counted.run_bind_inv_explicit updated
+        obtain ⟨sameIdle, _⟩ := Counted.run_pure_value_ok idle
         obtain ⟨writeRows, markOwed⟩ := Prod.mk.inj sameIdle
         rw [writeRows, markOwed] at written
-        obtain ⟨same, zeroWrite⟩ := Counted.run_pure_value_ok written
+        obtain ⟨same, _⟩ := Counted.run_pure_value_ok written
         simp only [Prod.mk.injEq] at same
         obtain ⟨rfl, _, _⟩ := same
-        have kept := law.2.2.2 self.rows i write native
-        have bound := useChosen (by simpa only [kept] using hF) (by simpa only [kept] using hR)
-        omega
+        have kept := laws.rows.2.2.2 self.rows _ write native
+        have := chosen (by simpa only [kept] using hF) (by simpa only [kept] using hR) rfl sent
+        exact ⟨by omega, this.2⟩
       | some conn =>
         dsimp only at updated
-        obtain ⟨⟨table', owed'⟩, reportCost, writeCost, reported, written, updateEq⟩ :=
-          Counted.run_bind_inv_explicit updated
-        obtain ⟨value, failureCost, frameCost, failure, framed, reportEq⟩ :=
-          Counted.run_bind_inv_explicit reported
-        have failureWork := (icmp.Conn.resolution_failed_v6.bounded _ _ _ _ conn).run_le failure
-        have down := icmp.Conn.resolution_failed_v6.down
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst conn
-        unfold Counted.Down at down
-        have nativeFailure := down _ _ failure
+        obtain ⟨⟨_, _⟩, _, _, reported, written, _⟩ := Counted.run_bind_inv_explicit updated
+        obtain ⟨value, _, _, failure, framed, _⟩ := Counted.run_bind_inv_explicit reported
+        have := (icmp.Conn.resolution_failed_v6.bounded _ _ _ _ conn).run_le failure
+        have nativeFailure := (icmp.Conn.resolution_failed_v6.erase _ _ _ _ conn _).mpr ⟨_, failure⟩
         rw [TcpEffect.conn_resolution_failed_v6_eq mem] at nativeFailure
         obtain rfl := (Library.ok_inj nativeFailure).symm
-        obtain ⟨sameFrame, zeroFrame⟩ := Counted.run_pure_value_ok framed
+        obtain ⟨sameFrame, _⟩ := Counted.run_pure_value_ok framed
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj sameFrame
-        obtain ⟨same, zeroWrite⟩ := Counted.run_pure_value_ok written
+        obtain ⟨same, _⟩ := Counted.run_pure_value_ok written
         simp only [Prod.mk.injEq] at same
         obtain ⟨rfl, _, _⟩ := same
         have flight : (TcpEffect.failedResolutionRow conn).flight.len.val ≤ conn.flight.len.val := by
           cases report : conn.settings.reports <;> simp [TcpEffect.failedResolutionRow, report]
         have sacked : (TcpEffect.failedResolutionRow conn).sacked.len.val ≤ conn.sacked.len.val := by
           cases report : conn.settings.reports <;> simp [TcpEffect.failedResolutionRow, report]
-        have bound := useChosen (rows_written_le law native _ (fun row => row.flight.len.val) hF flight)
-          (rows_written_le law native _ (fun row => row.sacked.len.val) hR sacked)
-        omega
-
-  all_goals bound_done
+        have := chosen (rows_written_le laws.rows native _ (fun row => row.flight.len.val) hF flight.trans)
+          (rows_written_le laws.rows native _ (fun row => row.sacked.len.val) hR sacked.trans) rfl sent
+        exact ⟨by omega, this.2⟩
 
 end fictionet_layer_tcp.Counted

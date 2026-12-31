@@ -3,13 +3,16 @@ import TcpLayer.Effect.Flight.DropSmall
 import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Flight.ClearGroups
+import TcpLayer.Effect.Flight.SmallestMss
+import TcpLayer.Effect.Flight.SmallestPathMss
 import Library
 
 /-! # `Flight::replace_groups`, the one place proofs read it
 
 Replaces the groups `first..after_` with the non-empty elements of `parts`.
-When the table is too small, `drop_small` first makes room (`FreeRoom`); when
-that is not enough, all groups go and the retry with them. Otherwise `tail` is
+When the table is too small, `drop_small` first makes room (`FreeRoom`), by the
+groups of packets that fit every path and then by those that fit every path a
+notice tells of; when that is not enough, all groups go and the retry with them. Otherwise `tail` is
 stored, the suffix moves, `parts` are written and `tail` is loaded again.
 
 `flight_replace_groups_effect` states a run as `ReplaceGroupsRun`. This is the
@@ -22,27 +25,30 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- The room `replace_groups` makes, and the place of the first group replaced. -/
+/-- The room `replace_groups` makes by packets of at most `small` octets, and the place of the first group replaced. -/
 inductive FreeRoom {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self : flight.Flight E) (first after_ size : Usize) : flight.Flight E × Usize → Prop
-  | drop {excess before first1 : Usize} {out : flight.Flight E}
+    (self : flight.Flight E) (first : Usize) (after_ : Result Usize) (size : Usize) (small : U64) :
+    flight.Flight E × Usize → Prop
+  | drop {excess end_ before first1 : Usize} {out : flight.Flight E}
       (over : size > self.capacity)
       (excess_ok : size - self.capacity = ok excess)
-      (drop_ok : flight.Flight.drop_small eR eM self excess first after_ = ok (before, out))
+      (after_ok : after_ = ok end_)
+      (drop_ok : flight.Flight.drop_small eR eM self excess first end_ small = ok (before, out))
       (first_ok : first - before = ok first1) :
-      FreeRoom eR eM self first after_ size (out, first1)
-  | keep (fits : ¬ size > self.capacity) : FreeRoom eR eM self first after_ size (self, first)
+      FreeRoom eR eM self first after_ size small (out, first1)
+  | keep (fits : ¬ size > self.capacity) :
+      FreeRoom eR eM self first after_ size small (self, first)
 
 /-- Making room keeps the path retry. -/
 theorem FreeRoom.retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {self self1 : flight.Flight E} {first after_ size first1 : Usize}
-    (free : FreeRoom eR eM self first after_ size (self1, first1)) : FlightRetryFields self self1 := by
+    {self self1 : flight.Flight E} {first size first1 : Usize} {after_ : Result Usize} {small : U64}
+    (free : FreeRoom eR eM self first after_ size small (self1, first1)) : FlightRetryFields self self1 := by
   cases free with
-  | drop _ _ drop_ok =>
-    cases (flight_drop_small_effect eR eM self _ first after_ _).mp drop_ok <;> exact ⟨rfl, rfl, rfl⟩
+  | drop _ _ _ drop_ok =>
+    cases (flight_drop_small_effect eR eM self _ first _ small _).mp drop_ok <;> exact ⟨rfl, rfl, rfl⟩
   | keep => exact ⟨rfl, rfl, rfl⟩
 
 /-- `tail` stored among the runs `groups`. -/
@@ -97,53 +103,59 @@ inductive ReplaceWritten {E : Type _} (eM : core.convert.AsMut E (Slice assemble
       ReplaceWritten eM self first after_ count removed base room parts out
 
 /-- What a run of `Flight::replace_groups` answers. `count` parts take the place of `removed`
-groups at `first1` in the table `self1`. -/
+groups at `first2` in the table `self2`. -/
 inductive ReplaceGroupsRun {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
     (self : flight.Flight E) (first after_ : Usize)
     (parts : Slice flight.PacketRun) : flight.Flight E → Prop
-  | mk {count removed rest size first1 after1 base room : Usize} {self1 out : flight.Flight E}
+  | mk {count removed rest size first1 rest1 size1 first2 after2 base room : Usize}
+      {self1 self2 out : flight.Flight E}
       (count_ok : flight.count_non_empty parts = ok count)
       (removed_ok : after_ - first = ok removed)
       (rest_ok : self.len - removed = ok rest)
       (size_ok : rest + count = ok size)
-      (free : FreeRoom eR eM self first after_ size (self1, first1))
-      (after_ok : first1 + removed = ok after1)
-      (base_ok : self1.len - removed = ok base)
-      (room_ok : self1.capacity - base = ok room)
-      (written : ReplaceWritten eM self1 first1 after1 count removed base room parts out) :
+      (free : FreeRoom eR eM self first (ok after_) size 16#u64 (self1, first1))
+      (rest1_ok : self1.len - removed = ok rest1)
+      (size1_ok : rest1 + count = ok size1)
+      (more : FreeRoom eR eM self1 first1 (first1 + removed) size1 500#u64 (self2, first2))
+      (after_ok : first2 + removed = ok after2)
+      (base_ok : self2.len - removed = ok base)
+      (room_ok : self2.capacity - base = ok room)
+      (written : ReplaceWritten eM self2 first2 after2 count removed base room parts out) :
       ReplaceGroupsRun eR eM self first after_ parts out
 
 private theorem free_room_iff {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self : flight.Flight E) (first after_ rest count size : Usize)
+    (self : flight.Flight E) (first rest count size : Usize) (after_ : Result Usize) (small : U64)
     (size_ok : rest + count = ok size) (out : flight.Flight E × Usize) :
     (if size > self.capacity then do
         let i2 ← rest + count
         let excess ← i2 - self.capacity
-        let (i3, self2) ← flight.Flight.drop_small eR eM self excess first after_
+        let end_ ← after_
+        let (i3, self2) ← flight.Flight.drop_small eR eM self excess first end_ small
         let first2 ← first - i3
         ok (self2, first2)
-      else ok (self, first)) = ok out ↔ FreeRoom eR eM self first after_ size out := by
+      else ok (self, first)) = ok out ↔ FreeRoom eR eM self first after_ size small out := by
   constructor
   · intro h
     split at h
     · next over =>
       rw [size_ok, bind_ok] at h
       obtain ⟨excess, hexcess, h⟩ := Library.bind_ok_inv h
+      obtain ⟨end_, hend, h⟩ := Library.bind_ok_inv h
       obtain ⟨⟨before, self2⟩, hdrop, h⟩ := Library.bind_ok_inv h
       obtain ⟨first1, hfirst, h⟩ := Library.bind_ok_inv h
       obtain rfl := Library.ok_inj h
-      exact .drop over hexcess hdrop hfirst
+      exact .drop over hexcess hend hdrop hfirst
     · next fits =>
       obtain rfl := Library.ok_inj h
       exact .keep fits
   · intro run
     cases run with
-    | drop over hexcess hdrop hfirst =>
-      simp only [over, ↓reduceIte, size_ok, bind_ok, hexcess, hdrop, uncurry_apply_pair, hfirst]
+    | drop over hexcess hend hdrop hfirst =>
+      simp only [over, ↓reduceIte, size_ok, bind_ok, hexcess, hend, hdrop, uncurry_apply_pair, hfirst]
     | keep fits => simp only [fits, ↓reduceIte]
 
 private theorem spill_runs_iff {E : Type _} (self : flight.Flight E)
@@ -205,6 +217,7 @@ theorem flight_replace_groups_effect {E : Type _}
     flight.Flight.replace_groups eR eM self first after_ parts = ok out ↔
       ReplaceGroupsRun eR eM self first after_ parts out := by
   unfold flight.Flight.replace_groups
+  simp only [flight_smallest_mss_eq, flight_smallest_path_mss_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨count, hcount, h⟩ := Library.bind_ok_inv h
@@ -212,11 +225,15 @@ theorem flight_replace_groups_effect {E : Type _}
     obtain ⟨rest, hrest, h⟩ := Library.bind_ok_inv h
     obtain ⟨size, hsize, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨self1, first1⟩, hfree, h⟩ := Library.bind_ok_inv h
-    obtain ⟨after1, hafter, h⟩ := Library.bind_ok_inv h
+    obtain ⟨rest1, hrest1, h⟩ := Library.bind_ok_inv h
+    obtain ⟨size1, hsize1, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨self2, first2⟩, hmore, h⟩ := Library.bind_ok_inv h
+    obtain ⟨after2, hafter, h⟩ := Library.bind_ok_inv h
     obtain ⟨base, hbase, h⟩ := Library.bind_ok_inv h
     obtain ⟨room, hroom, h⟩ := Library.bind_ok_inv h
-    refine .mk hcount hremoved hrest hsize ((free_room_iff eR eM self first after_ rest count size
-      hsize _).mp hfree) hafter hbase hroom ?_
+    refine .mk hcount hremoved hrest hsize ((free_room_iff eR eM self first rest count size
+      (ok after_) _ hsize _).mp (by simpa only [bind_ok] using hfree)) hrest1 hsize1 ((free_room_iff eR eM self1 first1 rest1 count
+      size1 (first1 + removed) _ hsize1 _).mp hmore) hafter hbase hroom ?_
     split at h
     · next over =>
       rw [flight_clear_groups_eq, bind_ok, flight_cancel_retry_eq] at h
@@ -224,7 +241,7 @@ theorem flight_replace_groups_effect {E : Type _}
       exact .overflow over
     · next fits =>
       obtain ⟨newLen, hnew, h⟩ := Library.bind_ok_inv h
-      cases ha : self1.arena with
+      cases ha : self2.arena with
       | none =>
         simp only [ha] at h
         obtain rfl := Library.ok_inj h
@@ -235,13 +252,18 @@ theorem flight_replace_groups_effect {E : Type _}
         obtain ⟨groups1, hspill, h⟩ := Library.bind_ok_inv h
         obtain ⟨groups2, hshift, h⟩ := Library.bind_ok_inv h
         obtain ⟨groups3, hwrite, h⟩ := Library.bind_ok_inv h
-        exact .written fits hnew ha hmut ((spill_runs_iff self1 groups groups1).mp hspill) hshift
-          hwrite ((reload_tail_iff { self1 with arena := some (back groups3) } groups3 newLen
+        exact .written fits hnew ha hmut ((spill_runs_iff self2 groups groups1).mp hspill) hshift
+          hwrite ((reload_tail_iff { self2 with arena := some (back groups3) } groups3 newLen
             out).mp h)
-  · rintro @⟨count, removed, rest, size, first1, after1, base, room, self1, _, hcount, hremoved, hrest, hsize, free, hafter, hbase, hroom, written⟩
+  · rintro @⟨count, removed, rest, size, first1, rest1, size1, first2, after2, base, room, self1,
+      self2, _, hcount, hremoved, hrest, hsize, free, hrest1, hsize1, more, hafter, hbase, hroom, written⟩
     rw [hcount, bind_ok, hremoved, bind_ok, hrest, bind_ok]
     refine Library.bind_eq_ok.mpr ⟨_, hsize, Library.bind_eq_ok.mpr
-      ⟨_, (free_room_iff eR eM self first after_ _ _ _ hsize _).mpr free, ?_⟩⟩
+      ⟨(self1, first1), by simpa only [bind_ok] using
+        (free_room_iff eR eM self first _ _ _ (ok after_) _ hsize _).mpr free, ?_⟩⟩
+    rw [uncurry_apply_pair, hrest1, bind_ok]
+    refine Library.bind_eq_ok.mpr ⟨_, hsize1, Library.bind_eq_ok.mpr
+      ⟨_, (free_room_iff eR eM self1 first1 _ _ _ (first1 + removed) _ hsize1 _).mpr more, ?_⟩⟩
     simp only [uncurry_apply_pair, hafter, bind_ok, hbase, hroom]
     cases written with
     | overflow over =>
@@ -252,7 +274,7 @@ theorem flight_replace_groups_effect {E : Type _}
       simp only [fits, ↓reduceIte, hnew, bind_ok, ha, hmut, uncurry_apply_pair]
       refine Library.bind_eq_ok.mpr ⟨groups1, (spill_runs_iff _ groups groups1).mpr spill, ?_⟩
       rw [hshift, bind_ok, hwrite, bind_ok]
-      exact (reload_tail_iff { self1 with arena := some (back groups3) } groups3 newLen out).mpr
+      exact (reload_tail_iff { self2 with arena := some (back groups3) } groups3 newLen out).mpr
         reload
 
 end TcpEffect

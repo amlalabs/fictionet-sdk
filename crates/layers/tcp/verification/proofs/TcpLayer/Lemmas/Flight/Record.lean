@@ -64,12 +64,35 @@ private structure SomeOf (lw : PoolProofs.Lawful eR eM) (f f' : flight.Flight E)
   pending : f'.pending_packet_end = f.pending_packet_end
   fin_storage : f'.fin_packet_len ≠ 0#u64 ∨ f'.retry_fin = true → FlightStoresFin lw f'
 
+/-- `append_group` makes room, or leaves the table as it is. -/
+private theorem make_room {f g : flight.Flight E} (some_ : SomeOf lw f g) (packet : flight.PacketRun)
+    (small : U64) : ∃ g', MakeRoom eR eM g packet small g' ∧ SomeOf lw f g' := by
+  cases makes : makesRoom g packet small with
+  | false => exact ⟨g, .keep makes, some_⟩
+  | true =>
+    have full := makes
+    simp only [makesRoom, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at full
+    have some_place : 0 < g.capacity.val :=
+      Nat.pos_of_ne_zero fun zero => full.1.2 (UScalar.eq_of_val_eq zero)
+    have same : g.len.val = g.capacity.val := congrArg UScalar.val full.1.1
+    obtain ⟨a, is_some, half, _, hhead, fits⟩ := some_.cap.arena_of_pos (by omega)
+    obtain ⟨before, len, a', tail, hdrop, size, less, kept⟩ :=
+      flight_drop_small_total (eR := eR) (eM := eM) is_some half hhead (by omega) fits
+        1#usize g.len g.len small (Nat.le_refl _)
+    exact ⟨_, .drop makes hdrop, .of_room rfl (by rw [size]; exact half) hhead (by dsimp only; omega),
+      (kept.sublist (Nat.le_refl _)).trans some_.groups,
+      fun full' zero => by dsimp only at full' zero; omega,
+      fun _ h => by obtain rfl := Option.some.inj h; rw [size]; exact half,
+      some_.retry_at, some_.retry_end, some_.pending, fun _ => by
+        change 1 < (lw.view a').length; omega⟩
+
 /-- `append_group` up to the place it looks for: capacity, acknowledged groups, small groups. -/
 private theorem append_room {f : flight.Flight E} (hwf : FlightWf lw f iss una maxBound textBound)
     (packet : flight.PacketRun) (una_ : U64) :
-    ∃ f1 f2 f3 : flight.Flight E, EnsureCapacity eR eM f f1 ∧
-      flight.Flight.discard_acked_groups eR eM f1 una_ = ok f2 ∧ MakeRoom eR eM f2 packet f3 ∧
-      SomeOf lw f f3 := by
+    ∃ f1 f2 f3 f4 : flight.Flight E, EnsureCapacity eR eM f f1 ∧
+      flight.Flight.discard_acked_groups eR eM f1 una_ = ok f2 ∧
+      MakeRoom eR eM f2 packet 16#u64 f3 ∧ MakeRoom eR eM f3 packet 500#u64 f4 ∧
+      SomeOf lw f f4 := by
   obtain ⟨f1, hcap, wf1, len1, _, _, _, at1, end1, pend1, groups1, half1⟩ :=
     flight_ensure_capacity_total hwf
   obtain ⟨f2, hdiscard, wf2, cap2, arena2, at2, end2, pend2, less2, groups2⟩ :=
@@ -85,28 +108,14 @@ private theorem append_room {f : flight.Flight E} (hwf : FlightWf lw f iss una m
         groups2 i hi]
       exact groups1 _ (by omega)
     exact this ▸ List.drop_sublist _ _
-  cases makes : makesRoom f2 packet with
-  | false =>
-    exact ⟨f1, f2, f2, hcap, hdiscard, .keep makes, wf2.cap, part2, fun _ => wf2.empty_tail, half2,
-      at2.trans at1, end2.trans end1, pend2.trans pend1, wf2.fin_storage⟩
-  | true =>
-    simp only [makesRoom, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at makes
-    have some_place : 0 < f2.capacity.val :=
-      Nat.pos_of_ne_zero fun zero => makes.1.2 (UScalar.eq_of_val_eq zero)
-    have full : f2.len.val = f2.capacity.val := congrArg UScalar.val makes.1.1
-    obtain ⟨a, is_some, half, _, hhead, fits⟩ := wf2.cap.arena_of_pos (by omega)
-    obtain ⟨before, len, a', tail, hdrop, size, less, kept⟩ :=
-      flight_drop_small_total (eR := eR) (eM := eM) is_some half hhead (by omega) fits
-        1#usize f2.len f2.len (Nat.le_refl _)
-    exact ⟨f1, f2, _, hcap, hdiscard, .drop (by simpa [makesRoom] using makes) hdrop,
-      .of_room rfl (by rw [size]; exact half) hhead (by dsimp only; omega),
-      (kept.sublist (Nat.le_refl _)).trans part2, fun full' zero => by dsimp only at full' zero; omega,
-      fun _ h => by obtain rfl := Option.some.inj h; rw [size]; exact half,
-      at2.trans at1, end2.trans end1, pend2.trans pend1, fun _ => by
-        change 1 < (lw.view a').length; omega⟩
+  obtain ⟨f3, room, some3⟩ := make_room (eR := eR) (eM := eM) ⟨wf2.cap, part2,
+    fun _ => wf2.empty_tail, half2, at2.trans at1, end2.trans end1, pend2.trans pend1,
+    wf2.fin_storage⟩ packet 16#u64
+  obtain ⟨f4, more, some4⟩ := make_room (eR := eR) (eM := eM) some3 packet 500#u64
+  exact ⟨f1, f2, f3, f4, hcap, hdiscard, room, more, some4⟩
 
 /-- `tail` stored in the arena and `packet` put behind it. -/
-private theorem spill_append {f : flight.Flight E} (cap : FlightCapWf lw f)
+theorem spill_append {f : flight.Flight E} (cap : FlightCapWf lw f)
     (half : ∀ a, f.arena = some a → f.capacity.val = (lw.view a).length / 2)
     (not_full : f.len.val < f.capacity.val) (packet : flight.PacketRun) {len : Usize}
     (vlen : len.val = f.len.val + 1) :
@@ -154,10 +163,10 @@ theorem flight_append_group_total {f : flight.Flight E}
     (hiss : iss < packet.start.val) :
     ∃ f' : flight.Flight E, flight.Flight.append_group eR eM f packet una_ = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧ FlightRecordPost lw f f' packet := by
-  obtain ⟨f1, f2, f3, hcap, hdiscard, room, some3⟩ := append_room hwf packet una_
+  obtain ⟨f1, f2, _, f3, hcap, hdiscard, room, more, some3⟩ := append_room hwf packet una_
   by_cases full : f3.len = f3.capacity
   · exact ⟨f3, (flight_append_group_effect eR eM f packet una_ f3).mpr
-        (.full hcap hdiscard room full),
+        (.full hcap hdiscard room more full),
       .of_groups some3.cap (some3.empty_tail (congrArg UScalar.val full))
         (fun _ h => hwf.each (some3.groups.subset h)) (hwf.ordered.sublist some3.groups)
         (some3.retry_end ▸ hwf.retry_end_le) (some3.retry_end ▸ hwf.retry_after_syn)
@@ -171,7 +180,7 @@ theorem flight_append_group_total {f : flight.Flight E}
     obtain ⟨arena, spill, half, hhead, groups⟩ :=
       spill_append some3.cap some3.half lt packet (by simpa using vlen)
     refine ⟨_, (flight_append_group_effect eR eM f packet una_ _).mpr
-        (.added hcap hdiscard room full spill hlen),
+        (.added hcap hdiscard room more full spill hlen),
       .of_groups (.of_room rfl half hhead (by dsimp only; simp at vlen; omega))
         (fun zero => by dsimp only at zero; simp at vlen; omega) (fun g h => ?_) ?_
         (some3.retry_end ▸ hwf.retry_end_le) (some3.retry_end ▸ hwf.retry_after_syn)

@@ -20,17 +20,17 @@ use crate::{Arenas, Bound, Conn, Ends, NO_RESET, Run, State, Syns, Tcp};
 
 /// `emitBound O F R E L`.
 fn emit_bound(o: usize, f: usize, r: usize, e: usize, l: usize) -> usize {
-    EMIT + 6 * o + 42 * f + 5 * r + 8 * e + 100 * l
+    EMIT + 6 * o + 49 * f + 5 * r + 8 * e + 100 * l
 }
 
 /// `unsentBound O F R`.
 fn unsent_bound(o: usize, f: usize, r: usize) -> usize {
-    UNSENT + 6 * o + 42 * f + 5 * r
+    UNSENT + 6 * o + 49 * f + 5 * r
 }
 
 /// `tooLargeChosenBound O F R`.
 fn too_large_chosen_bound(o: usize, f: usize, r: usize) -> usize {
-    TOO_LARGE + 6 * o + 42 * f + 5 * r
+    TOO_LARGE + 6 * o + 44 * f + 5 * r
 }
 
 const EMIT: usize = 21000;

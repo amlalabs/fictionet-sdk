@@ -160,7 +160,7 @@ theorem loopback_echo_ack_host {window : U16} (host : AppVecTcpHost) (row : Loop
   subst seq'
   subst ack'
   exact ⟨out', loopback_echo_six_bytes_host_emit chosen row (loopbackPureAckSentRow row) slot next out out'
-    clock rfl lookup fields.now write sent increment, writtenLen, encoded⟩
+    clock rfl lookup fields.now write sent increment (.inl rfl), writtenLen, encoded⟩
 
 #print axioms loopback_echo_ack_host
 

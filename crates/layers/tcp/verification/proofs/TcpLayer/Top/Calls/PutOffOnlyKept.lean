@@ -128,9 +128,9 @@ theorem unsent {who network tos} (offers : Offers mem now who network tos s) {wh
     (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     PutOffOnly mem t Q s' :=
   (unsent_keeps (scope := .any) (fun kept put => put.kept kept) trivial laws (fun reset {_ _ _} => taken offers reset) put run).elim id
-    fun ⟨none_, row, put_⟩ =>
-    TcpLayerLetGo.deferred_chosen_put_off laws put offers
-      (fun past => holds none_ past (offers.of_row row)) put_
+    fun ⟨none_, row, _, put_, grown⟩ =>
+    (TcpLayerLetGo.deferred_chosen_put_off laws put offers
+      (fun past => holds none_ past (offers.of_row row)) put_).kept grown
 
 /-- The table with a row written back. -/
 private theorem written {row row' : conn.Conn Bf Rn} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw} {untimed : Bool}
