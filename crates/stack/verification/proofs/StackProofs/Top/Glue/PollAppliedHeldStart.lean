@@ -61,7 +61,11 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
     configured6 := by
       rw [ipConfiguredCidrs6, ← IpLayerTop.configuredOf_cidrs, ← ip.six.configured]
       simp [IpLayerBuild.initialWholeState, RfcFormIpReading.ipSixOf, requested6, StackEffect.noAddressing]
-    gateway4 := by simp [liveGateway4, ip.cfgEq, initStackIpConfig, StackEffect.noAddressing, given.Routing.NONE]
+    gateways := by
+      have six : IpLayerSend.routerOf _ = none := ip.six.gateway.symm
+      refine Prod.ext (by simp [givenGateways, ip.cfgEq, initStackIpConfig, StackEffect.noAddressing, given.Routing.NONE])
+        (UScalar.eq_of_val_eq ?_)
+      simpa [IpLayerSend.routerOf, givenGateways, StackEffect.noAddressing, given.Routing.NONE] using six
     context := .new new
     addresses := by rw [facts.addressingNone]
     routing := fun _ => by rw [facts.addressingNone]

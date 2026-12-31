@@ -1,7 +1,7 @@
 import UdpLayer.Top.MatchedLists
-import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.NamedHeld
+import StackProofs.Top.Accept.RowWrote
 import StackProofs.Top.Accept.StationsFront
 import StackProofs.Top.Accept.StationsOwnFrame
 import StackProofs.Top.Accept.StationsRedirect
@@ -35,14 +35,9 @@ theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items
     {turn : p.TransportTurn} (starts : TurnStarts after.ifaceState turn) {dev : p.D} {at_ : PublicModel p}
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_) :
     HasSettings turn.iface.stack (heldBy step.addressing false) g.routes := by
-  have given := (PublicCall.given_after call).2
-  have same : after.ifaceState.cx.given_routes.list = g.routes := by
-    rw [given, ← c.stood.with_.settings.given.routes]
-    cases call <;> first | rfl | cases polls
-  have context : turn.iface.cx = after.ifaceState.cx := congrArg (·.1) starts.apart
-  have clear : turn.iface.changed = false := (congrArg (·.2.1) starts.apart).trans starts.settled
-  have has := reached.lower.hasSettings clear
-  rwa [context, same, ← c.ran.shown.addressing_eq] at has
+  have has := reached.lower.hasSettings ((congrArg (·.2.1) starts.apart).trans starts.settled)
+  rwa [c.routes_kept polls starts, show turn.iface.cx = after.ifaceState.cx from congrArg (·.1) starts.apart,
+    ← c.ran.shown.addressing_eq] at has
 
 /-- The pairs that Link was told by the time of a step that can write are those of the text. -/
 theorem CallRan.heard (c : CallRan o s n call m next seen entries calls items g r step) {rows : List (PublicStepRow p)}
@@ -75,7 +70,8 @@ private theorem CallRan.left_row (c : CallRan o s n call m next seen entries cal
     have starts := listed.turn_starts (List.mem_map_of_mem inside) states
     obtain ⟨_, at_⟩ := stands.starts turn states
     have alone : ipCallsWriting [by_] = [by_] := ipCallsFraming_alone by_wrote.1
-    obtain ⟨other, none_⟩ | ⟨_, f, sends, front, four, carries⟩ := LowerProduced.sent made (by rw [alone]; simp) at_.lower.called
+    obtain ⟨⟨other, -⟩, none_⟩ | ⟨_, f, sends, ⟨-, -, front⟩, -, four, carries⟩ :=
+      LowerProduced.sent made (by rw [alone]; simp) at_.lower.called
       (at_.lower.medium.trans medium) (at_.lower.hasSettings ((congrArg (·.2.1) starts.apart).trans starts.settled)).broadcasts
       (fun _ member live => c.heard listed inside first follows states (at_.row_named medium member live)) at_.front
     · rw [alone] at none_
@@ -160,29 +156,6 @@ theorem CallRan.left (c : CallRan o s n call m next seen entries calls items g r
   rw [lastOwn, steps.models.sent]
   exact c.left_after ethernet listed steps.models (List.append_nil _).symm (steps_wrote listed c.ran)
 
-private theorem flat_split {α β γ : Type} {f : α → List β} {R : β → γ → Prop} {l : List α} (most : ∀ a ∈ l, (f a).length ≤ 1)
-    {before after : List γ} {c : γ} (all : List.Forall₂ R (l.flatMap f) (before ++ c :: after)) :
-    ∃ a x b y, l = a ++ x :: b ∧ f x = [y] ∧ R y c ∧ List.Forall₂ R (a.flatMap f) before := by
-  induction l generalizing before with
-  | nil => cases before <;> cases all
-  | cons x rest ih =>
-    rw [List.flatMap_cons] at all
-    match is : f x with
-    | [] =>
-      rw [is, List.nil_append] at all
-      obtain ⟨a, x', b, y, rfl, one, rel, first⟩ := ih (fun a inside => most a (.tail _ inside)) all
-      exact ⟨x :: a, x', b, y, rfl, one, rel, by rwa [List.flatMap_cons, is, List.nil_append]⟩
-    | [y] =>
-      rw [is, List.singleton_append] at all
-      cases before with
-      | nil => cases all with | cons rel _ => exact ⟨[], x, rest, y, rfl, is, rel, .nil⟩
-      | cons w before =>
-        cases all with
-        | cons one all =>
-          obtain ⟨a, x', b, y', rfl, here, rel, first⟩ := ih (fun a inside => most a (.tail _ inside)) all
-          exact ⟨x :: a, x', b, y', rfl, here, rel, by rw [List.flatMap_cons, is, List.singleton_append]; exact .cons one first⟩
-    | _ :: _ :: _ => have := most x (.head _); rw [is] at this; simp at this
-
 /-- **On Ethernet, with no Redirect, an IPv4 frame that a poll writes from an address of the interface goes to the right
 station.** `owes`: at each step that can write, the message that IP writes next has the hop the routes gave. -/
 theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step)
@@ -197,18 +170,11 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     {sent : List (List U8)} {frame : List U8} {later : List (List U8)} (wrote : step.wrote = sent ++ frame :: later)
     (ipv4 : word frame 12 = 0x0800) (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst) :
     RightStation g step sent frame := by
-  obtain ⟨rows, listed, steps⟩ := c.ordered.valid.ipSteps
-  obtain ⟨_, _, _, _, walk⟩ := PublicCall.walked call listed
-  have went := steps_wrote listed c.ran
-  rw [wrote, stepsWriting, List.flatMap_map] at went
-  obtain ⟨a, row, b, by_, rfl, one, ⟨_, _, by_wrote, rfl⟩, before_⟩ := flat_split (fun row inside => by
-    simpa [ipCallsFraming] using (List.length_filter_le ..).trans (walk.1.single row.step (List.mem_map_of_mem inside))) went
+  obtain ⟨_, a, row, b, _, by_, _, listed, steps, rfl, by_wrote, rfl, before_⟩ := c.row_wrote wrote
   have inside : row ∈ a ++ row :: b := by simp
-  obtain ⟨by_, among, rfl⟩ := List.mem_map.mp (one ▸ List.mem_singleton.mpr rfl : by_ ∈ _)
-  have left := c.left_after (c.stood.with_.holds.medium ▸ ethernet) listed steps.models rfl
-    (by rw [stepsWriting, List.flatMap_map]; exact before_)
-  rw [← steps.models.sent_before] at left
-  obtain ⟨stands, part, _, within, follows, -⟩ := rows_stand steps.models row inside
+  have left := c.left_after (c.stood.with_.holds.medium ▸ ethernet) listed steps rfl before_
+  rw [← steps.sent_before] at left
+  obtain ⟨stands, part, _, within, follows, -⟩ := rows_stand steps row inside
   have first := (List.prefix_append ..).trans within
   have medium : row.before.base.medium = .Ethernet := by
     rw [follows.base, ← c.stood.with_.holds.medium]; exact ethernet
@@ -226,12 +192,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     obtain ⟨-, clock, link, -⟩ := stands.transport turn kind
     have starts := listed.turn_starts (List.mem_map_of_mem inside) states
     obtain ⟨_, called⟩ := at_.lower.called.told
-    obtain ⟨_, clocked, now, -⟩ := c.ran.shown.device
-    obtain rfl : after.ifaceState.now = _ := Library.ok_inj clocked
-    have ticks := StackAcceptJoin.last_now_eq_msOf at_.lower.maxTime at_.lower.timeRead
-    rw [show turn.iface.now = after.ifaceState.now from congrArg (·.2.2) starts.apart, ← now] at ticks
-    have soon : step.now.toNat / 1000 < U64.max - 1 := by rw [now]; scalar_tac
-    rw [msOf, Nat.min_eq_left soon.le] at ticks
+    obtain ⟨ticks, soon⟩ := c.now_at starts at_
     rw [row.before.base.linkRel, medium] at link
     exact frame.station at_ (at_.lower.medium.trans medium)
       (PublicReached.no_redirect at_ medium fun _ there =>

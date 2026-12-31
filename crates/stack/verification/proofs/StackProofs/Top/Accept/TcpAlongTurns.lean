@@ -50,7 +50,8 @@ private theorem _root_.StackGlue.Poll.EgressTcpPolled.stood {face face' : p.Ifac
 private theorem stood_walk {isIp : Bool} {now : time.Instant} : EgressWalk p isIp now (Stood p) where
   trans first second := ⟨second.1.trans first.1, fun bound =>
     (first.2 bound).trans (first.1 ▸ second.2 (first.1.symm ▸ bound))⟩
-  moved clock host := ⟨clock, fun _ => by dsimp only; rw [host]; exact ⟨.refl _, fun _ => .refl _⟩⟩
+  counted host := ⟨rfl, fun _ => by dsimp only; rw [host]; exact ⟨.refl _, fun _ => .refl _⟩⟩
+  lower_step ran := ⟨lower_step_keeps_last_now ran, fun _ => ⟨.refl _, fun _ => .refl _⟩⟩
   settles ran := (ran.tcp_polled p.storage.tcpLayer.rows).stood
   tcp_step ran := let polled := tcp_step_polled p.storage.tcpLayer.rows ran
     ⟨polled.clock, fun bound => (polled.tcp bound).stood⟩

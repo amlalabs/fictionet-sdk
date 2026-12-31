@@ -93,6 +93,7 @@ theorem ListenerTold.shows (stands : Stands codeOffsets s n i ss g r) (at_ : AtI
     stale := fun _ _ here => by rw [ended] at here; cases here
     messages := fun yes => by rw [quiet.1] at yes; cases yes
     stations := fun _ _ _ _ _ here => absurd (wrote.symm.trans here) (by simp)
+    stations6 := fun _ _ _ _ here => absurd (wrote.symm.trans here) (by simp)
     refusedOwn := fun _ _ _ => by rw [link]; exact List.not_mem_nil
     places := .inl (by rw [Records.udpMade, udpRun]; rfl)
     tcpPlaces := ran.places

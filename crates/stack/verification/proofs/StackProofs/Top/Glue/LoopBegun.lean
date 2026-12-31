@@ -55,7 +55,12 @@ theorem public_ (begun : LoopBegun p before timestamp isIp udpEmpty received now
 theorem pulled (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
     LinkPulled start.ifaceState :=
   have ⟨_, _, _, pulled, _⟩ := begun.at_ reached
-  pulled.2
+  pulled.2.1
+
+theorem calm (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
+    PublicCalm m.base start.ifaceState :=
+  have ⟨_, base, _, pulled, _⟩ := begun.at_ reached
+  base ▸ pulled.2.2
 
 /-- UDP owes no refusal to a socket there. -/
 theorem told (begun : LoopBegun p before timestamp isIp udpEmpty received now start) :

@@ -31,6 +31,7 @@ import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Accept.MessagesAnswered
 import StackProofs.Top.Accept.SourcesShown
+import StackProofs.Top.Accept.StationsCall6
 import StackProofs.Top.Accept.StationsOwes
 import StackProofs.Top.Accept.WakeSpaced
 
@@ -137,6 +138,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
       c.stood.with_.settings.given c.stood.with_.names c.stood.stations.named ip idle whole
   stations := c.stationsRight
+  stations6 := c.stationsRight6
   refusedOwn := fun _ => run_refusedOwn c.stood.with_.reached c.ordered.valid c.there items
   places := c.makesPlace
   tcpPlaces := c.makesTcpPlace tells

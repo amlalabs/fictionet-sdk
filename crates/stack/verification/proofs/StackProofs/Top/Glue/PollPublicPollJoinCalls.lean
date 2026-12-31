@@ -142,7 +142,7 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
         (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
         fun x y a b => ⟨_, _, x, y, .acquiring other boot (prepared_of_parts test sync refresh), a, b, rfl⟩).thenNone
           fun _ _ at_ rests => (public_prepare_ran laws (state := ⟨iface, before.dev, pulled⟩) prepare at_).weaken
-            (fun _ h => h) fun _ _ _ synced => ⟨synced, rests.2⟩
+            (fun _ h => h) fun _ base _ synced => ⟨synced, rests.2.1, base ▸ rests.2.2⟩
 
 /-- The native steps of `poll_egress`, with its device calls and its list of the steps of IP. Its answer tells
 of what the transports heard. -/
@@ -202,9 +202,9 @@ theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPoll
         (clockedSockets before.sockets before.ifaceState.stack.last_now before.ifaceState.clockMicros)) sync m' at').weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, still.trans h.2.1⟩
   have pulled := heard.then (e₂ := fun last => (PublicPulled p ((before.withIface next).withSockets told) last ∧
       PublicUnasked m last) ∧ PublicReceived m last)
-    (fun m' at' here => (laws.pullPhase pull m' at' here.1).weaken (fun _ h => h) fun _ _ _ h =>
+    (fun m' at' here => (laws.pullPhase pull m' at' here.1).weaken (fun _ h => h) fun _ base _ h =>
       have all := here.2.received.trans h.2
-      ⟨⟨⟨h.1, at'.pull_phase_places pull⟩, all.unasked⟩, all⟩) device
+      ⟨⟨⟨h.1, at'.pull_phase_places pull, base ▸ at'.pull_phase_calm pull⟩, all.unasked⟩, all⟩) device
   exact PublicPollRan.still_ at_ pulled chain made.idle ⟨synced, syncs, made⟩ (fun _ _ h => h) made.others
 
 #print axioms public_told_ran

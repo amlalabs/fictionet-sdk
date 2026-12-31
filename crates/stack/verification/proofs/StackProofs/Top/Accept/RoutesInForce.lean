@@ -1,4 +1,5 @@
 import IpLayer.Top.Given.Routing
+import StackProofs.Top.Accept.Cidr6Read
 import StackProofs.Top.Accept.StationsNextHop
 import StackProofs.Top.Glue.PollDeferredRouteConfig
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -27,6 +28,18 @@ theorem _root_.StackGlue.Poll.PublicLowerReached.routes_in_force {p : PublicProf
   have table : i.cx.asked.routing = routingOf i.cx :=
     Library.ok_inj (i.cx.asked_routed.symm.trans (IpGiven.given_routes_routing_spec _ _))
   rw [← table, held.addressing_of_clear clear]
-  exact ⟨held.addrs4, rows, held.gateway4⟩
+  exact ⟨held.addrs4, rows, congrArg Prod.fst held.gateways⟩
+
+/-- The same for IPv6: the networks on the link are those of the addresses configured. -/
+theorem _root_.StackGlue.Poll.PublicLowerReached.routes6_in_force {p : PublicProfile} {i : p.Iface} {m : PublicModel p}
+    (lower : PublicLowerReached p i m) (clear : i.changed = false) :
+    IpLayerHost.configuredCidrs i.stack.ip.host.six = requested6 i.cx.asked ∧
+      liveRoutes6 i.stack.ip = IpGiven.rowsOf6 (routingOf i.cx) ∧ i.stack.ip.host.six.gateway = (routingOf i.cx).gateway6 := by
+  have held := lower.held
+  have rows := (InstalledRoutesFrom.requested lower.installed (congrArg Prod.snd lower.table_limits)).2
+  have table : i.cx.asked.routing = routingOf i.cx :=
+    Library.ok_inj (i.cx.asked_routed.symm.trans (IpGiven.given_routes_routing_spec _ _))
+  rw [← table, held.addressing_of_clear clear]
+  exact ⟨List.map_injective_iff.mpr cidr6Of_injective held.configured6, rows, congrArg Prod.snd held.gateways⟩
 
 end StackAccept

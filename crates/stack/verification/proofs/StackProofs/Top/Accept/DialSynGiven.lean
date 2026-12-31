@@ -17,7 +17,7 @@ import TcpLayer.Top.Join.SegmentGiven
 /-! # A SYN in a frame is one that TCP gave IP
 
 A frame that a call writes is Link's own, a message of IP's own, or that of a unit of a transport. Link's own is of ARP
-or of Neighbor Discovery (`emit_not_ipv4`, `emit_not_tcp6`), and there is none on bare IP. A message that IP owes is not
+or of Neighbor Discovery (`emit_not_ipv4`, `emit_next6`), and there is none on bare IP. A message that IP owes is not
 one of TCP (`ipNativeRoutedRuns_notTcp`). So the SYN is in a unit of TCP (`gave_syn`), and since IP has no header for a
 destination in 0/8 or 127/8, the flow does not go to one. -/
 
@@ -94,7 +94,7 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
         split_ifs at names
         · obtain ⟨typed, -, named, -⟩ := names
           rw [packetIn, octet_drop] at named
-          exact emit_not_tcp6 prep emit (is ▸ typed) (is ▸ named)
+          rcases emit_next6 prep emit (is ▸ typed) with next | next <;> cases (is ▸ named).symm.trans next
         · exact emit_not_ipv4 prep emit (is ▸ names.1)
   | @ip write ready plan room written framed wire_ prepared _ used fits ran _ _ header carries _ is =>
     obtain ⟨_, planned, ip, clock, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
@@ -107,7 +107,7 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
     obtain ⟨f, plain, -, bytes, -⟩ := atEnd.next_owed
       (fun f first => IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit f (List.mem_of_mem_head? first))
-      (fun call _ _ _ => call.frameFrom_notTcp _ _) (.of_prepare ipRan) (asked.trans size) ran
+      (fun call _ _ _ => (call.frameFrom_ofNeither _ _).notTcp) (.of_prepare ipRan) (asked.trans size) ran
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
       rw [header, prepare_lower_keeps_medium prepared]
       cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]

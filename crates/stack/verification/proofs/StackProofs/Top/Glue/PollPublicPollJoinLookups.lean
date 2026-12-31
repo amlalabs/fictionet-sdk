@@ -50,7 +50,7 @@ private theorem ip_told {ip : StackEffect.StackIp p.ip} (lookups : Lookups)
     sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [host])
     installed := at_.lower.installed.of_same (by
       change SameSettled _ ip; unfold SameSettled; rw [host]; exact .refl _), owed := ⟨rfl⟩
-    held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, host]) (by simp only [liveGateway4, host])
+    held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, host]) (by simp only [givenGateways, host])
       (configured6 := by simp only [ipConfiguredCidrs6, host])
     arp := at_.lower.arp.frame rfl (List.append_nil _) rfl }
   simp only [PublicModel.lowerWent, List.append_nil]

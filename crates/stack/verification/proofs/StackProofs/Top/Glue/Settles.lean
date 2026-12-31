@@ -53,7 +53,7 @@ theorem Settles.start (lower : PublicLowerReached p i m)
   have reached := (Nat.min_le_left i.stack.last_now.val (U64.max - 1)).trans none_.1
   refine ⟨?_, .refl _, rfl, rfl⟩
   cases medium : i.stack.link.medium with
-  | Ip => exact .of_bare (lower.bare_link medium).quiet medium lower.called room reached none_.idle owes
+  | Ip => exact .of_bare (lower.bare_link medium).quiet medium lower.called room reached owes
   | Ethernet => exact .of_start (reached_ethernet lower none_.1 medium) lower.called.ready.1 room reached none_.idle owes
 
 variable {start a : stackOn! lm im}

@@ -49,22 +49,25 @@ theorem LinkSent.step {before after : p.State} {call : PublicCall p before after
   refused why frame here := (List.mem_append.mp here).elim (kept.refused why frame)
     (run_refusedOwn reached ordered.valid there items why frame)
 
+/-- The frames that Link made, by its rules, went out in their order. -/
+theorem LinkSent.made {state : p.State} {m : PublicModel p} (kept : LinkSent g r) (reached : PublicReached p state m)
+    (records : RecordsOf n m r) :
+    (((linkRules s).madeDown r.linkLog).filterMap frameMade).Sublist (g.sent.map (·.2.map _root_.Link.ofWire)) := by
+  have read := written_read reached.crossed.lower.lower.down
+  rw [← records.linkEvents, kept.sent, m.base.linkRfc, List.map_map] at read
+  have same : ∀ e, (linkRules s).down (linkEventOf e) = (linkConfigRfc m.base.linkCfg).down e
+    | .normal e => by cases e <;> rfl
+    | .directAddress4 _ | .directSetIpv4Broadcasts _ | .directRequest6 .. | .directSetAddress _ | .directLearn4 .. => rfl
+  rw [show g.sent.map (·.2.map _root_.Link.ofWire) = _ from read, Machines.Rfc.madeDown, Machines.Rfc.madeDown,
+    records.linkLog, List.flatMap_map]
+  simp only [same]
+  exact ((List.drop_sublist ..).flatMap _).filterMap _
+
 /-- Each frame that Link made, by its rules, went out. -/
 theorem LinkSent.went {state : p.State} {m : PublicModel p} (kept : LinkSent g r) (reached : PublicReached p state m)
     (records : RecordsOf n m r) {wire : _root_.Link.Bytes} (made : .frame wire ∈ (linkRules s).madeDown r.linkLog) :
-    ∃ sent ∈ g.sent, sent.2.map _root_.Link.ofWire = wire := by
-  have read := written_read reached.crossed.lower.lower.down
-  rw [← records.linkEvents, kept.sent, m.base.linkRfc] at read
-  obtain ⟨e, on, down⟩ := List.mem_flatMap.mp made
-  rw [records.linkLog] at on
-  obtain ⟨own, at_, rfl⟩ := List.mem_map.mp on
-  have among : wire ∈ ((linkConfigRfc m.base.linkCfg).madeDown m.linkLog).filterMap frameMade := by
-    refine List.mem_filterMap.mpr ⟨.frame wire, List.mem_flatMap.mpr ⟨own, List.mem_of_mem_drop at_, ?_⟩, rfl⟩
-    cases own with
-    | normal ev => cases ev <;> exact down
-    | _ => cases down
-  rw [← read, List.map_map] at among
-  exact List.mem_map.mp among
+    ∃ sent ∈ g.sent, sent.2.map _root_.Link.ofWire = wire :=
+  List.mem_map.mp ((kept.made reached records).subset (List.mem_filterMap.mpr ⟨_, made, rfl⟩))
 
 /-- A request for `hop` that Link made on an Ethernet went out. -/
 theorem LinkSent.asks {state : p.State} {m : PublicModel p} (kept : LinkSent g r) (reached : PublicReached p state m)

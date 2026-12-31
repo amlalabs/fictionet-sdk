@@ -103,13 +103,13 @@ theorem looked_up6 (stood : Stood o s n state m g r) (rest : LowerAtRest state t
   obtain ⟨plain, q, runs, owes⟩ := unasked stood rest ethernet
   obtain ⟨_, runs', looks⟩ := looks
   rw [← (link_once stood runs runs').cache_eq] at looks
-  by_cases counted : Solicited q.state.nd a
+  by_cases counted : 0 < solicits q.state.nd a
   · obtain ⟨ether, _, frame, asks⟩ := solicited_made runs made.refused plain counted
     exact .inl (made.asks stood.with_.reached stood.with_.records stood.with_.holds ether frame (.inr asks))
-  obtain ⟨none_, never⟩ := not_or.mp counted
+  obtain ⟨none_, never⟩ : q.state.nd.sent a = 0 ∧ q.state.nd.nsTimes a = [] := by simpa [solicits] using counted
   have ethernet := stood.with_.holds.medium.trans ethernet
-  refine .inr ((owes a ((asks_first runs made.refused looks).resolve_right none_) (not_not.mp never)).symm.imp ?_ ?_)
-  · exact fun early => .inr ⟨ethernet, q, runs, .inr ⟨a, rfl, looks, not_not.mp none_, early⟩⟩
+  refine .inr ((owes a ((asks_first runs made.refused looks).resolve_right (not_not.mpr none_)) never).symm.imp ?_ ?_)
+  · exact fun early => .inr ⟨ethernet, q, runs, .inr ⟨a, rfl, looks, none_, early⟩⟩
   · exact fun none_ => ⟨ethernet, q, runs, none_⟩
 
 end StackAccept

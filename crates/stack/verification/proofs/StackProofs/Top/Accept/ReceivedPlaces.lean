@@ -30,12 +30,12 @@ theorem normal_of_rule {own : LinkConfigEv} {e : _root_.Link.Calls.Ev} (is : lin
 
 namespace CallRan
 
-/-- The records after the first events `early` of Link in a call: Link's own form reads them, and has in each state of
-its log the neighbors that the rules have. -/
+/-- The records after the first events `early` of Link in a call: Link's own form reads them with the state of Neighbor Discovery
+that the rules have, and has in each state of its log the same neighbors. -/
 theorem link_at (c : CallRan o s n call m next seen entries calls items g r step)
     (split : PublicObservation.linkSteps seen = early ++ rest) {cs : LinkConfigState}
     (runs : Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) (m.linkLog ++ early) cs) :
-    LinkNow s { r with linkLog := r.linkLog ++ early.map linkEventOf } (·.state.nd.cache = cs.state.nd.cache) ∧
+    LinkNow s { r with linkLog := r.linkLog ++ early.map linkEventOf } (·.state.nd = cs.state.nd) ∧
       ∀ q, Machines.Rfc.Runs (· = LinkHost.first s.link) (LinkStep s.link) (r.linkLog ++ early.map linkEventOf) q →
         q.state.nd.cache = cs.state.nd.cache := by
   have stood := c.stood
@@ -51,13 +51,13 @@ theorem link_at (c : CallRan o s n call m next seen entries calls items g r step
     rw [stood.with_.records.linkLog, ← List.map_append, linkEventOf_eq setters]
   rw [← List.take_append_drop n m.linkLog, List.append_assoc] at runs
   obtain ⟨cs', left, same⟩ := ticks_left_out stood.starts.ticks late.left runs
-  replace same : cs'.state.nd.cache = cs.state.nd.cache := by
+  replace same : cs'.state.nd = cs.state.nd := by
     obtain rfl | ⟨-, -, -, -, _, rfl⟩ := same <;> rfl
   rw [← stood.with_.holds.link] at left
   refine ⟨⟨_, public_ ▸ runs_of setters left, same⟩, fun q read => ?_⟩
   rw [public_] at read
   obtain ⟨_, rfl, back⟩ := runs_back left read
-  exact (linkConfigRuns_agree back left).2.cache_eq.trans same
+  exact (linkConfigRuns_agree back left).2.cache_eq.trans (congrArg _ same)
 
 private theorem heard_of (split : PublicObservation.linkSteps seen = es ++ rest) (heard : Heard es x) :
     HeardOf (recordsSeen seen items) x := by
@@ -96,7 +96,7 @@ theorem gave_up_later (c : CallRan o s n call m next seen entries calls items g 
     · exact absurd (((c.link_at is ran).2 q runs).symm ▸ none_) some_
     · obtain ⟨q, reads, same⟩ := (c.link_at (is.trans (List.append_assoc ..)) ran).1
       exact absurd ⟨earlier.map linkEventOf, b, f, t, ip, icmp, destination, os, disable, declined, router, by simp [linkEventOf],
-        sender, q, reads, (congrFun same x).trans none_⟩ away
+        sender, q, reads, (congrFun (congrArg _ same) x).trans none_⟩ away
 
 end CallRan
 

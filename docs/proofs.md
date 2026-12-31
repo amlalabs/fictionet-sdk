@@ -89,9 +89,14 @@ and poll early, late or not at all. After every call:
   on are the ones the device gave and took in that call. On Ethernet, an IPv4
   packet from an address of the interface to a single host goes to a hardware
   address that the program or an ARP packet gave for its next hop, not always the
-  latest one. This holds until an ICMP Redirect comes.
+  latest one. This holds until an ICMP Redirect comes. On Ethernet, an IPv6
+  packet of UDP or TCP from an address of the interface to a single host goes to a
+  hardware address that a valid Neighbor Discovery message gave for its next hop,
+  not always the latest one either.
   [NextHop.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/NextHop.lean)
-  says what the next hop is, and where broadcasts, groups and later fragments go.
+  and
+  [NextHop6.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/NextHop6.lean)
+  say what the next hop is, and where broadcasts, groups and later fragments go.
 - **Nothing due is left undone.** A poll does all that is due, however late it
   comes. It leaves nothing ready to send, unless the device refused a frame.
 - **It asks to be woken in time.** `poll_at` and `poll_delay` name a time that

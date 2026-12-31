@@ -228,8 +228,8 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
     obtain ⟨_, gives', ⟨no, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · cases no
     cases Library.ok_inj (gives.symm.trans gives')
-    obtain ⟨_, _, _, _, _, ⟨⟨-, pulled⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) told.reached tells
-    exact pulled.2
+    obtain ⟨_, _, _, _, _, ⟨⟨-, ⟨-, empty⟩, -⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) told.reached tells
+    exact empty
   · have same : heldBy after.ifaceState.cx.asked true = heldBy before.ifaceState.cx.asked true := by
       rw [call.addresses_after true]
       split

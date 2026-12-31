@@ -77,11 +77,11 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
   case poll timestamp answer ran =>
     obtain ⟨_, _, _, _, entry, loop, -, -, same, -⟩ :=
       (public_poll_run_iff p.driver p.tcp p.udp before after timestamp answer).1 ran
-    obtain ⟨_, _, _, _, _, ⟨-, pulled⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
+    obtain ⟨_, _, _, _, _, ⟨-, pulled, -⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
     exact rests (same ▸ egress_loop_keeps_link link_rests_sends loop (pulled_ pulled))
   case pollEgress ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
-    obtain ⟨_, _, _, _, _, ⟨-, pulled⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
+    obtain ⟨_, _, _, _, _, ⟨-, pulled, -⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
     have settled := egress_loop_keeps_link link_rests_sends run.loop (pulled_ pulled)
     rw [run.final]
     exact rests settled
@@ -95,7 +95,7 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
     obtain ⟨_, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact reached.given_owes_no_report ethernet none_ gives
     · obtain ⟨_, there⟩ := reached.given gives
-      obtain ⟨_, _, _, _, _, ⟨⟨-, at_⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) there tells
+      obtain ⟨_, _, _, _, _, ⟨⟨-, at_, -⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) there tells
       exact rests (pulled_ at_)
   case applyRoutes waits ran =>
     exact reached.configured_owes_no_report ethernet none_ (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1)

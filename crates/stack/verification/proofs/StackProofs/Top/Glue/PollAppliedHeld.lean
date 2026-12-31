@@ -27,12 +27,15 @@ variable {im : IpMemory}
 def ipConfiguredCidrs6 (ip : StackDriven.IpState im) : List (List UInt8 × Nat) :=
   (ip.host.six.addresses.val.take ip.host.six.len.val).map IpLayerSend.cidr6Of
 
+/-- The default gateways that IP was given, of IPv4 and of IPv6. -/
+def givenGateways (ip : StackDriven.IpState im) : U32 × U128 := (ip.host.config.gateway4, ip.host.six.gateway)
+
 /-- The stack and the interface hold the addressing `a` last applied. -/
 structure AppliedHeld (s : ifaceOn! lm im) (a : iface.Addressing) : Prop where
   link : LinkGiven s.stack.link a
   addrs4 : liveAddrs4 s.stack.ip = requested4 a
   configured6 : ipConfiguredCidrs6 s.stack.ip = (requested6 a).map IpLayerSend.cidr6Of
-  gateway4 : liveGateway4 s.stack.ip = a.routing.gateway4
+  gateways : givenGateways s.stack.ip = (a.routing.gateway4, a.routing.gateway6)
   context : AddressesHeld s.cx
   /-- Only the routes shown may be newer. -/
   addresses : s.cx.asked = { a with routing := s.cx.asked.routing }
@@ -69,14 +72,14 @@ theorem AppliedHeld.of_same (held : AppliedHeld before a)
     (addrs6 : ∀ x, x ∈ heldAddrs6 after.stack.link ↔ x ∈ heldAddrs6 before.stack.link := by exact fun _ => .rfl)
     (deviceMtu : after.stack.link.device_mtu = before.stack.link.device_mtu := by rfl)
     (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip := by rfl)
-    (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip := by rfl)
+    (gateways : givenGateways after.stack.ip = givenGateways before.stack.ip := by rfl)
     (context : after.cx = { before.cx with ports := after.cx.ports } := by rfl)
     (changed : after.changed = before.changed := by rfl)
     (configured6 : ipConfiguredCidrs6 after.stack.ip = ipConfiguredCidrs6 before.stack.ip := by rfl) : AppliedHeld after a where
   link := ⟨link4.trans held.link.addrs4, by rw [broadcasts]; exact held.link.broadcasts, fun x => (addrs6 x).trans (held.link.addrs6 x)⟩
   addrs4 := addrs4.trans held.addrs4
   configured6 := configured6.trans held.configured6
-  gateway4 := gateway4.trans held.gateway4
+  gateways := gateways.trans held.gateways
   context := held.context.of_same (congrArg (·.asked) context)
   addresses := by rw [context]; exact held.addresses
   routing := by rw [context, changed]; exact held.routing
@@ -86,11 +89,11 @@ theorem AppliedHeld.of_same (held : AppliedHeld before a)
 /-- Frame lemma: the same of a step that leaves Link as it was. -/
 theorem AppliedHeld.same_link (held : AppliedHeld before a) (link : after.stack.link = before.stack.link)
     (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip := by rfl)
-    (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip := by rfl)
+    (gateways : givenGateways after.stack.ip = givenGateways before.stack.ip := by rfl)
     (context : after.cx = { before.cx with ports := after.cx.ports } := by rfl)
     (changed : after.changed = before.changed := by rfl)
     (configured6 : ipConfiguredCidrs6 after.stack.ip = ipConfiguredCidrs6 before.stack.ip := by rfl) : AppliedHeld after a :=
-  held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateway4 context changed configured6
+  held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateways context changed configured6
 
 /-- The layers hold what an accepted configuration asked for, once the interface shows it. -/
 private theorem of_accepted (ran : Stack.configure lm.mem im.mem before.stack requested.v4 requested.n4 requested.v6 requested.n6
@@ -110,7 +113,7 @@ private theorem of_accepted (ran : Stack.configure lm.mem im.mem before.stack re
       rw [ipConfiguredCidrs6, post.sixAddrsEq, post.sixLenEq, requested6]
       congr 1
       exact List.take_eq_take_iff.mpr (by simp [size])
-    gateway4 := post.gateway4Eq
+    gateways := Prod.ext post.gateway4Eq post.sixGatewayEq
     context
     addresses := by rw [shown]
     routing := fun _ => by rw [shown]

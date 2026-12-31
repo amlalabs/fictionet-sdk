@@ -76,7 +76,7 @@ private theorem poll_requested_tables {im : IpMemory} {ifaceState : ifaceOn! lm 
   exact ⟨held.addrs4.trans (congrArg requested4 shown.symm),
     (IpLayerTop.configuredOf_cidrs _).trans
       (held.configured6.trans (congrArg (fun a => (requested6 a).map IpLayerSend.cidr6Of) shown.symm)),
-    held.gateway4.trans (congrArg (·.routing.gateway4) shown.symm), asked4, asked6⟩
+    (congrArg Prod.fst held.gateways).trans (congrArg (·.routing.gateway4) shown.symm), asked4, asked6⟩
 
 /-- After a poll clears the request, the IP state of the record holds the addresses and full
 static route prefixes shown by the interface. -/

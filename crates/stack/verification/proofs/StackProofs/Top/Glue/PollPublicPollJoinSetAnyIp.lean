@@ -71,7 +71,7 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
     lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, sizesCopied := copiedSizes, medium := ?_, marked, maxTime := ?_
     timeRead := ?_, installed := ?_, owed := ⟨rfl⟩
     called := StackStep.keeps_linkCalled (.untouched link) at_.called
-    held := at_.held.same_link link (by simp only [liveAddrs4, ip]) (by simp only [liveGateway4, ip])
+    held := at_.held.same_link link (by simp only [liveAddrs4, ip]) (by simp only [givenGateways, ip])
       (configured6 := by simp only [ipConfiguredCidrs6, ip])
     arp := at_.arp.frame rfl (List.append_nil _) (congrArg (·.neighbours) link) }
   · simp only [PublicModel.configured, List.append_nil]

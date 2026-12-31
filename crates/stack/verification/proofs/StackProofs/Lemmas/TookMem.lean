@@ -77,6 +77,14 @@ theorem tookBelow_filterMap {C : Type} {f : B → Option C} {g : Took Bl N → O
     | offered b => simp [tookBelow, record b (.head _), ih]
     | _ => simp [tookBelow, List.filterMap_cons, same, ih, none_, other]
 
+/-- Two lists that stand for each other have the same items of one kind, where any two that stand for each other have. -/
+theorem forall₂_filterMap {α β γ : Type} {R : α → β → Prop} {f : α → Option γ} {g : β → Option γ}
+    (same : ∀ x y, R x y → f x = g y) {l₁ : List α} {l₂ : List β} (h : List.Forall₂ R l₁ l₂) :
+    l₁.filterMap f = l₂.filterMap g := by
+  induction h with
+  | nil => rfl
+  | cons r _ ih => rw [List.filterMap_cons, List.filterMap_cons, same _ _ r, ih]
+
 /-- The inputs from above of one kind, in order, where only what was given from above gives them. -/
 theorem tookAbove_filterMap {C : Type} {f : W → Option C} {g : Asked Rq Ur Q → Option C}
     (same : ∀ before x, f (rd.above before x) = g x) (other : rd.released.bind f = none)

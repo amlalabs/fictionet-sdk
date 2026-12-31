@@ -6,6 +6,7 @@ import LinkLayer.Top.PreparedRows
 import LinkLayer.Top.StationKept
 import StackProofs.Top.Accept.StationsRest
 import StackProofs.Top.Accept.StationsTransportFrame
+import StackProofs.Top.Accept.SynInFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
 import StackProofs.Top.Glue.PollNativeOwedPreparedPlan
@@ -89,8 +90,8 @@ private theorem sent_emit {room written : Slice U8} {now : U64} {ip after : Stac
   simp only [ipCallsSent, List.filterMap_cons, List.filterMap_nil, front, Result.match.ok]
   cases head.requested.next_hop <;> rfl
 
-/-- **What a lower step writes on Ethernet** is a frame of Link's own, or carries the message that IP owed first to the station of
-its hop. `owes`: `P` holds of the message that IP writes next. -/
+/-- **What a lower step writes on Ethernet** is a frame of Link's own, of ARP or of Neighbor Discovery, or carries the message that
+IP owed first to the station of its hop. `owes`: `P` holds of the message that IP writes next. -/
 theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ []) (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet)
@@ -99,8 +100,11 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
       (row.address.val, row.link.val) ∈ claimed)
     {P : StackBoundary.Frame → Prop} (owes : ∀ {plan ready}, tx.Stack.prepare_lower lm.mem im.mem s = ok (some (.Ip plan), ready) →
       IpLayerTop.NextOwed (ipMem im) ready.ip P) :
-    word write.operation.emitted.val 12 ≠ 0x0800 ∧ ipCallsSent (ipCallsWriting calls) = [] ∨
+    (word write.operation.emitted.val 12 ≠ 0x0800 ∧ (word write.operation.emitted.val 12 = 0x86DD →
+        octet write.operation.emitted.val 20 = 0 ∨ octet write.operation.emitted.val 20 = 58)) ∧
+        ipCallsSent (ipCallsWriting calls) = [] ∨
       ∃ t f, ipCallsSent (ipCallsWriting calls) = [(t, f)] ∧ P f ∧
+        (∀ i, octet write.operation.emitted.val (14 + i) = byteAt f.bytes i) ∧
         (word write.operation.emitted.val 12 = 0x0800 → f.nextHop.length = 4) ∧
         (f.nextHop.length = 4 → 20 ≤ f.bytes.length → Has f write.operation.emitted.val ∧ ∃ hop : U32, f.nextHop = natBytes 4
             hop.val ∧
@@ -109,7 +113,7 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
   | unwritten _ none_ => exact absurd none_ writes
   | link prepared one _ _ emit _ is =>
     cases prepare_lower_spec prepared with
-    | link _ _ _ prep => exact .inl ⟨fun ipv4 => emit_not_ipv4 prep emit (is ▸ ipv4), by rw [one]; rfl⟩
+    | link _ _ _ prep => exact .inl ⟨is ▸ ⟨emit_not_ipv4 prep emit, emit_next6 prep emit⟩, by rw [one]; rfl⟩
   | @ip write _ plan room written framed wire_ prepared one used fits ran behind wrapped _ carries _ is =>
     obtain ⟨entry, planned, -, -, -, link⟩ := native_prepare_lower_owed_plan_with_entry prepared
     obtain ⟨called, medium, ⟨same, count⟩, rows⟩ := entry_link called (link.imp (·.2) (·.2))
@@ -130,8 +134,12 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
       omega
     have typed : word write.emitted.val 12 = word wire_.val 12 := by
       rw [is, word, word, octet_append _ (by omega), octet_append _ (by omega)]
-    refine .inr ⟨s'.ip.host.now.val, f, ?_, holds, fun ipv4 => ?_, fun four long => ?_⟩
+    have carried : write.emitted.val.drop 14 = written.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 := by
+      rw [is, List.drop_append_of_le_length headerFits, ← offset, carries]
+    refine .inr ⟨s'.ip.host.now.val, f, ?_, holds, fun i => ?_, fun ipv4 => ?_, fun four long => ?_⟩
     · rw [one]; exact sent_emit ((IpLayerTop.Offered.of_prepare ipRan).front StackDriven.ipMem_laws) hop bytes tos
+    · change octet write.emitted.val _ = _
+      rw [← octet_drop, carried, octet_zeros, ← bytes]; exact (byteAt_ipWire ..).symm
     · obtain ⟨to_, isV4⟩ := wrap_ipv4 called medium headed wrapped (typed.symm.trans ipv4)
       rw [← hop, ← request, isV4]
       simp [addrOf]
@@ -140,11 +148,8 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
         cases to_ : plan.request.next_hop with
         | V4 a => exact ⟨a, rfl⟩
         | V6 a => rw [to_] at four; simp [addrOf] at four
-      have carried : ipWire (write.emitted.val.drop 14) =
-          f.bytes ++ ipWire (List.replicate (plan.frame_len.val - plan.total.val) 0#u8) := by
-        rw [is, List.drop_append_of_le_length headerFits, ← offset, carries, ← bytes]; exact wire_append ..
-      refine ⟨⟨long, typed.trans (wrap_ipv4_type called medium headed wrapped isV4), _, carried⟩, core.num.U32.from_be_bytes to_,
-          ?_, ?_⟩
+      refine ⟨⟨long, typed.trans (wrap_ipv4_type called medium headed wrapped isV4), _, by
+        rw [← bytes]; exact (congrArg ipWire carried).trans (wire_append ..)⟩, core.num.U32.from_be_bytes to_, ?_, ?_⟩
       · rw [← hop, ← request, isV4]; exact (u32_from_be_bytes_wire to_).symm
       obtain ⟨_, history⟩ := called.told
       have station := wrap_station history medium isV4 headed (by omega) wrapped
@@ -173,8 +178,8 @@ theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.I
     (own : long write.operation.emitted.val 26 ∈ (heldBy step.addressing false).map Prod.fst)
     (single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14) :
     RightStation g step before write.operation.emitted.val := by
-  obtain ⟨other, -⟩ | ⟨_, f, -, holds, four, carries⟩ := LowerProduced.sent made writes called ethernet settings.broadcasts heard
-      owes
+  obtain ⟨⟨other, -⟩, -⟩ | ⟨_, f, -, holds, -, four, carries⟩ :=
+      LowerProduced.sent made writes called ethernet settings.broadcasts heard owes
   · exact absurd ipv4 other
   obtain ⟨front, right⟩ := holds (four ipv4)
   obtain ⟨has, hop, same, station⟩ := carries (four ipv4) front.long

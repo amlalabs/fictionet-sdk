@@ -40,8 +40,8 @@ theorem addresses_told (standing : Standing n) (ran : nativeNetwork.setIpAddrs p
   obtain ⟨_, gives, ⟨no, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran (took_addrs ran)
   · cases no
   obtain ⟨_, there⟩ := stood.with_.reached.given gives
-  obtain ⟨_, _, _, _, _, ⟨⟨-, pulled⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) there tells
-  exact pulled.2
+  obtain ⟨_, _, _, _, _, ⟨⟨-, ⟨-, empty⟩, -⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) there tells
+  exact empty
 
 #print axioms took_addrs
 #print axioms addresses_shown

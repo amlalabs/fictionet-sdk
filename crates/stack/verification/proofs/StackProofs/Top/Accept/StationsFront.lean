@@ -1,5 +1,6 @@
 import IpLayer.Top.Admission.Words4
 import IpLayer.Top.FrontWritten
+import IpLayer.Top.Runs.NotTcp
 import IpLayer.Top.Runs.OwnProtocol
 import StackProofs.Top.Accept.StationsOwnFrame
 import StackProofs.Top.Control.OwnHops
@@ -118,11 +119,13 @@ theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.front (atSt : IpNativeUnifiedAt 
 
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
-/-- **The message that IP writes next in a reached state.** -/
+/-- **The message that IP writes next in a reached state** goes to a station of its own family and is one of neither transport; to
+an IPv4 station it is a right `Front`. -/
 theorem _root_.StackGlue.Poll.PublicReached.front (reached : PublicReached p state m) {plan ready}
     (prepared : tx.Stack.prepare_lower p.link.mem p.ip.mem state.ifaceState.stack = ok (some (.Ip plan), ready)) :
     NextOwed (StackEffect.Tx.ipMem p.ip) ready.ip
-      fun f => f.nextHop.length = 4 → Front (liveAddrs4 state.ifaceState.stack.ip) (lastOwn m.ipLog) f := by
+      fun f => OwnHop f ∧ OfNeither f.bytes ∧
+        (f.nextHop.length = 4 → Front (liveAddrs4 state.ifaceState.stack.ip) (lastOwn m.ipLog) f) := by
   obtain ⟨_, planned, ip, same, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
   obtain ⟨_, _, ran, -⟩ := planned.headers
   rw [ip, same] at ran
@@ -130,8 +133,11 @@ theorem _root_.StackGlue.Poll.PublicReached.front (reached : PublicReached p sta
   obtain ⟨_, _, _, _, ran', atEnd, -, accounted, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
   cases Library.ok_inj (ran'.symm.trans ran)
   rw [atSt.inv.live.1]
-  exact atEnd.next_owed (atSt.front atEnd (accounted.extends (atSt.control.reasons reached.covered)) nofun)
-    fun call _ reportable _ hop => .of_report reportable ((frameFrom_own call ..).owed4 hop)
+  have run := accounted.extends (atSt.control.reasons reached.covered)
+  exact atEnd.next_owed (fun f first => ⟨(run.own_hops (.start · nofun)).owed f (List.mem_of_mem_head? first),
+      ipNativeRoutedRuns_ofNeither atEnd.runsInit f (List.mem_of_mem_head? first), atSt.front atEnd run nofun f first⟩)
+    fun call _ reportable _ => ⟨frameFrom_own call .., call.frameFrom_ofNeither .., fun hop =>
+      .of_report reportable ((frameFrom_own call ..).owed4 hop)⟩
 
 #print axioms PublicReached.front
 

@@ -53,7 +53,7 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
   refine { at_.lower with
     lower := ?_, ready, sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [fields])
     installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩
-    held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, fields]) (by simp only [liveGateway4, fields])
+    held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, fields]) (by simp only [givenGateways, fields])
       (configured6 := by simp only [ipConfiguredCidrs6, fields])
     arp := at_.lower.arp.frame rfl (List.append_nil _) rfl }
   simp only [PublicModel.lowerWent, List.append_nil]

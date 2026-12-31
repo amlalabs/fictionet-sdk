@@ -68,7 +68,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p
         sizesCopied := stack_copied_sizes copy (m.base.device_mtus at_.lower.lower).1 (m.base.device_mtus at_.lower.lower).2
         medium := ?_, marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
         owed := ?_, called := StackStep.keeps_linkCalled (.untouched link) at_.lower.called
-        held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg liveGateway4 ip)
+        held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg givenGateways ip)
           (configured6 := congrArg ipConfiguredCidrs6 ip)
         arp := at_.lower.arp.frame rfl rfl (congrArg (·.neighbours) link) }
       · rcases at_.lower.lower with staged | aligned

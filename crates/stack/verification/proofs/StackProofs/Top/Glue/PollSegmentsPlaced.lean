@@ -216,13 +216,6 @@ theorem zip_flatMap {α β γ : Type} {f : α → List β} {g : α → List γ} 
     simp only [List.flatMap_cons, List.zip_append (same e List.mem_cons_self),
       ih fun e' later => same e' (List.mem_cons_of_mem _ later)]
 
-theorem forall₂_filterMap {α β γ : Type} {R : α → β → Prop} {f : α → Option γ} {g : β → Option γ}
-    (same : ∀ x y, R x y → f x = g y) {xs : List α} {ys : List β} (read : List.Forall₂ R xs ys) :
-    xs.filterMap f = ys.filterMap g := by
-  induction read with
-  | nil => rfl
-  | cons one _ ih => rw [List.filterMap_cons, List.filterMap_cons, same _ _ one, ih]
-
 /-- **What IP asked of Link and had refused** is on Link's record, for the same hop, size and reason. -/
 theorem link_side {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config} {ipLog : List IpNativeRoutedEv}
     {linkLog : List LinkConfigEv} {ip doneIp : List (Calls.Ev ..)} {link doneLink : List (Calls.Ev ..)} (linked : LinkedRecords link ip)

@@ -123,19 +123,13 @@ section Cools
 
 variable {n n' : NdState} {c : Config} {a b : Ip6} {t til : Nat}
 
-/-- A lookup ends in failure only at the timer after the last solicitation. -/
-private theorem fails_after {en : Option Entry} {ev : Event} (fails : (nudStep en ev).2.contains .addressUnreachable = true) :
-    ∃ k, ev = .retransTimeout k ∧ k ≠ 0 := by
-  unfold nudStep at fails
-  grind [maxMulticastSolicit]
-
 private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev = .retransTimeout k → k = n.sent b)
     (cools : (n.afterNud c t b ev router).failedUntil a = some til) :
     n.failedUntil a = some til ∨ .unreachable a.toList true ∈ (n.afterNud c t b ev router).owedUp ∧ n.sent a ≠ 0 ∧
       til ≤ 2 ^ 64 - 2 := by
   have fails (failed : (nudStep (n.cache b) ev).2.contains .addressUnreachable = true) : n.sent b ≠ 0 := by
-    obtain ⟨k, is, some_⟩ := fails_after failed
-    exact sent k is ▸ some_
+    obtain ⟨k, is, three⟩ := fails_after failed
+    have := sent k is; omega
   have applied : (n.applyNud c.resolutionOwedUp t b ev).failedUntil a = some til → n.failedUntil a = some til ∨
       .unreachable a.toList true ∈ (n.applyNud c.resolutionOwedUp t b ev).owedUp ∧ n.sent a ≠ 0 ∧
         til ≤ 2 ^ 64 - 2 := by
@@ -294,7 +288,8 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
           q' = { q with state } := by first | exact step.2 | exact step
       rcases step_cooled6 stepped (fun why dropped is => none_ why dropped (by grind)) cools with was | ⟨owed, counted⟩
       · exact old was
-      · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly (.inl counted)
+      · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly
+          ((Nat.pos_of_ne_zero counted).trans_le (Nat.le_max_left ..))
         exact ⟨.inl owed, made_more _ ⟨ether, wire, made, .inr asks⟩⟩
     | broadcasts | neighbour | station => cases step; exact old cools
     | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools

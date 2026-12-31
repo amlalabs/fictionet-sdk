@@ -154,10 +154,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
 /-- **`CallShows.stations`** -/
 theorem CallRan.stationsRight (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := fun ethernet plain _ _ _ wrote ipv4 own =>
-  have polls : call.isPoll = true := by
-    cases call <;> first
-      | rfl
-      | rw [(run_lists (rx := []) (tx := []) c.ordered c.ran c.ordered.valid.device).2] at wrote; simp at wrote
+  have polls := c.is_poll (by simp [wrote])
   c.station polls ethernet plain
     (fun starts first follows reached settled _ _ prepared =>
       c.owes polls (c.stood.with_.holds.medium ▸ ethernet) plain starts first follows reached settled prepared) wrote ipv4 own

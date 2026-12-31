@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollNetTraceIpSteps
-import StackProofs.Top.Glue.PollPublicReachedSettingsLinkSend
-import StackProofs.Top.Glue.PollRankLower
+import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 
 /-! # The native states along the steps of the egress loop
 
@@ -26,10 +25,12 @@ abbrev EgressState.held {m : Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemo
 structure EgressWalk (p : PublicProfile) (isIp : Bool) (now : time.Instant)
     (Rel : p.Iface × p.Sockets → p.Iface × p.Sockets → Prop) : Prop where
   trans : ∀ {a b c}, Rel a b → Rel b c → Rel a c
-  /-- A change of the stack at its clock and of the turns that are counted, and one of the sockets that leaves the host
-  of TCP. -/
-  moved : ∀ {face : p.Iface} {stack : stackOn! p.link p.ip} {local_turns : U8} {set set' : p.Sockets},
-    stack.last_now = face.stack.last_now → set'.tcp.host = set.tcp.host → Rel (face, set) ({ face with stack, local_turns }, set')
+  /-- A change of the turns that are counted, and one of the sockets that leaves the host of TCP. -/
+  counted : ∀ {face : p.Iface} {local_turns : U8} {set set' : p.Sockets},
+    set'.tcp.host = set.tcp.host → Rel (face, set) ({ face with local_turns }, set')
+  lower_step : ∀ {face : p.Iface} {stack : stackOn! p.link p.ip} {set : p.Sockets} {dev dev' : p.D} {went : iface.Went},
+    iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver face.stack now dev = ok (went, stack, dev') →
+      Rel (face, set) ({ face with stack }, set)
   /-- What IP owed the host itself, settled at the head of a phase. -/
   settles : ∀ {s settled : p.State}, PhaseSettles p.tcp p.udp s settled → Rel s.held settled.held
   tcp_step : ∀ {s after : p.State} {went : iface.Went},
@@ -54,6 +55,22 @@ structure EgressWalk (p : PublicProfile) (isIp : Bool) (now : time.Instant)
     PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed resume → Rel s.held out.held
   pull : ∀ {face face' : p.Iface} {set set' : p.Sockets} {quiet : Bool},
     iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp face set = ok (quiet, face', set') → Rel (face, set) (face', set')
+
+/-- What the calls that send keep of Link, the loop keeps. -/
+theorem LinkSends.walk {Kept : U64 → p.link.State → Prop} (K : LinkSends Kept) :
+    EgressWalk p isIp now fun a b => Kept a.1.stack.last_now a.1.stack.link → Kept b.1.stack.last_now b.1.stack.link where
+  trans first second := second ∘ first
+  counted _ := id
+  lower_step := K.steps.lower_step (tcp := p.tcp) (udp := p.udp) (isIp := isIp)
+  settles := fun {s _} ⟨settles⟩ => K.steps.settle (isIp := isIp) (driver := p.driver) (now := now) (dev := s.dev) (.of_due settles)
+  tcp_step := K.steps.tcp_step
+  udp_step := K.steps.udp_step
+  tcp_turn := K.steps.tcpTurn
+  udp_turn := K.steps.udpTurn
+  turn := K.steps.turn
+  round := K.steps.round
+  phase := K.steps.phase
+  pull := pull_phase_keeps_link K.pull
 
 /-- No step took a frame. `Rel` holds from `s` to the native states that each step started with, and to those that a
 transport's step returned. -/
@@ -80,7 +97,7 @@ end TurnsAlong
 
 namespace EgressWalk
 
-theorem still (walk : EgressWalk p isIp now Rel) (s : p.Iface × p.Sockets) : Rel s s := walk.moved rfl rfl
+theorem still (walk : EgressWalk p isIp now Rel) (s : p.Iface × p.Sockets) : Rel s s := walk.counted rfl
 
 theorem after (walk : EgressWalk p isIp now Rel) {s start : p.Iface × p.Sockets} (kept : TurnsAlong Rel s steps)
     (before : Rel start s) : TurnsAlong Rel start steps := fun step mem =>
@@ -90,7 +107,12 @@ theorem after (walk : EgressWalk p isIp now Rel) {s start : p.Iface × p.Sockets
 theorem drain (walk : EgressWalk p isIp now Rel) {face : p.Iface} {set : p.Sockets} {stack : stackOn! p.link p.ip} {dev dev' : p.D}
     {before continues changed : Bool}
     (run : LowerDrain p.driver now face.stack dev before stack dev' continues changed) :
-    Rel (face, set) ({ face with stack }, set) := walk.moved (lower_drain_keeps_last_now run) rfl
+    Rel (face, set) ({ face with stack }, set) := by
+  generalize from_ : face.stack = start at run
+  induction run generalizing face with
+  | idle step | retry step | blocked step => subst from_; exact walk.lower_step step
+  | @sent _ mid _ _ _ _ _ _ _ step _ ih | @dropped _ mid _ _ _ _ _ _ _ step _ _ ih =>
+    subst from_; exact walk.trans (walk.lower_step step) (ih (face := { face with stack := mid }) rfl)
 
 theorem rounds (walk : EgressWalk p isIp now Rel) {s out : p.State} {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) s before out changed ended) :
@@ -119,7 +141,7 @@ private theorem LowerSteps.along {s : p.State} (made : LowerSteps p now s steps)
   | @next s _ _ _ _ _ ran _ _ _ ih =>
     exact List.forall_mem_cons.mpr ⟨⟨fun _ _ => by simp, fun turn is => Option.some.inj is ▸ walk.still s.held,
       fun turn is => nomatch (is : none = some turn)⟩,
-      walk.after ih (walk.moved (lower_step_keeps_last_now ran) rfl)⟩
+      walk.after ih (walk.lower_step ran)⟩
 
 private theorem RetrySteps.along {s : p.State} (made : RetrySteps p now s steps) : TurnsAlong Rel s.held steps := by
   have one (after : stackOn! p.link p.ip) (calls) : TurnsAlong Rel s.held [lowerStep p s after calls] :=
@@ -128,7 +150,7 @@ private theorem RetrySteps.along {s : p.State} (made : RetrySteps p now s steps)
   cases made with
   | last => exact one _ _
   | drain ran _ then_ =>
-    exact .append (one _ _) (walk.after (LowerSteps.along walk then_) (walk.moved (lower_step_keeps_last_now ran) rfl))
+    exact .append (one _ _) (walk.after (LowerSteps.along walk then_) (walk.lower_step ran))
 
 private theorem TcpTurnSteps.along {may : Bool} {s : p.State} (made : TcpTurnSteps p isIp now may s steps) :
     TurnsAlong Rel s.held steps := by
@@ -139,7 +161,7 @@ private theorem TcpTurnSteps.along {may : Bool} {s : p.State} (made : TcpTurnSte
   | sent ran _ _ _ _ _ ih =>
     refine List.forall_mem_cons.mpr
       ⟨⟨fun _ _ => by simp, fun turn is => by cases is; exact walk.still _, fun turn is => by cases is; exact walk.tcp_step ran⟩,
-        walk.after ih (walk.trans (walk.tcp_step ran) (walk.moved rfl rfl))⟩
+        walk.after ih (walk.trans (walk.tcp_step ran) (walk.counted rfl))⟩
 
 private theorem UdpTurnSteps.along {due : Bool} {s : p.State} (made : UdpTurnSteps p isIp now due s steps) :
     TurnsAlong Rel s.held steps := by
@@ -172,7 +194,7 @@ private theorem RoundSteps.along {start : p.State} {before : Bool}
   | idle => simp [TurnsAlong]
   | turn _ _ ran made waited =>
     have clocked : Rel start.held
-        (start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }).held := walk.moved rfl rfl
+        (start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }).held := walk.counted rfl
     exact .append (walk.after (made.along walk) clocked) (.when waited fun _ made =>
       walk.after (made.along walk) (walk.trans clocked (walk.turn ran)))
 
@@ -213,7 +235,7 @@ theorem EgressSteps.along {start : p.State} {before : Bool}
     (made : EgressSteps p isIp udpEmpty now start before steps) : TurnsAlong Rel start.held steps := by
   obtain ⟨_, _, _, _, _, _, -, blocking, phase, resumed, rfl⟩ := made
   exact walk.after (.append (phase.along walk) (.when resumed fun _ made =>
-    walk.after (made.along walk) (walk.phase blocking))) (walk.moved (face := start.ifaceState) rfl rfl)
+    walk.after (made.along walk) (walk.phase blocking))) (walk.counted (face := start.ifaceState) rfl)
 
 end
 

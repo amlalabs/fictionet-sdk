@@ -64,7 +64,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
         (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
         fun x y a b => ⟨_, x, y, .acquiring other boot prepare, a, b, rfl⟩).thenNone
           fun _ _ at_ rests => (public_prepare_ran laws (state := ⟨iface, before.dev, pulled⟩) again at_).weaken
-            (fun _ h => h) fun _ _ _ synced => ⟨synced, rests.2⟩
+            (fun _ h => h) fun _ base _ synced => ⟨synced, base ▸ rests.2⟩
   have device : ∀ events : List (PublicDeviceEvent p.D), events = frame.toList.map .received →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceCalls events :=
     fun _ eq => ⟨eff, timed, cfg, acquiring, active, ready, frame, run, eq⟩
@@ -87,7 +87,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
           .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced, .same⟩
       refine ((asked.then (made₂ := PublicNoSteps p) (told := True) (fun _ _ at_ synced => ((PublicPollRan.madeNone at_
         ((laws.finishPoll (before := { ready with dev }) finish rfl _ at_ synced).arrivalMark _)).weaken
-          (d := fun events => events = []) (fun _ quiet => quiet.1) fun _ _ _ _ => rests).tells fun _ => trivial) ?_ ?_
+          (d := fun events => events = []) (fun _ quiet => quiet.1) fun _ _ _ _ => rests.1).tells fun _ => trivial) ?_ ?_
             fun _ => .inr trivial).map (made₁ := PublicNoSteps p)
               fun _ none => by rw [show _ = [] from none]; exact .empty none_).tells fun _ => nofun
       · rintro _ _ rfl rfl; rfl
@@ -125,7 +125,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
           (state := ⟨{ ready.ifaceState with stack := cleared }, released, arrived⟩) pull at_ synced)
           fun _ y a b => ⟨y, b, by rw [a]⟩).thenNone
             fun _ _ at_ rests => (PublicPollRan.madeNone at_ (laws.finishPoll (before := ⟨final, released, pulled⟩)
-              finish rfl _ at_ rests.1)).weaken (fun _ h => h) fun _ _ _ synced => ⟨synced, rests.2⟩
+              finish rfl _ at_ rests.1)).weaken (fun _ h => h) fun _ base _ synced => ⟨synced, base ▸ rests.2⟩
     refine PublicPollMade.tells (told := swept = true) ?_ fun set_ => by simp [set_]
     refine PublicPollMade.weaken (PublicPollMade.then entered (d₂ := fun events => events = [.received taken])
       (made₂ := SingleFrameSteps p acquiring active eff ready) (fun _ _ at_ synced =>
@@ -135,7 +135,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
             ready.sockets, { ready.ifaceState with stack := delivered }, arrived⟩, calls⟩ ::
             (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z) (enters at_ synced.1)
           (fun _ _ at_ synced => PublicPollMade.then (delivers at_ synced) (fun _ _ at_ synced => later at_ synced) ?_ ?_) ?_ ?_)
-      ?_ listed) (fun _ h => h) fun _ _ _ pulled => pulled.2
+      ?_ listed) (fun _ h => h) fun _ _ _ pulled => pulled.2.1
     · rintro _ _ rfl ⟨rfl, _⟩; rfl
     · rintro _ _ rfl ⟨z, a, rfl⟩; exact ⟨z, a, rfl⟩
     · rintro _ _ ⟨rfl, _⟩ rfl; rfl

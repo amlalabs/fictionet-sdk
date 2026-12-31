@@ -72,7 +72,7 @@ private theorem AcceptEnds.cons {before passed rest ready answer} (ends : Accept
 
 /-- What the walk from `here` on came to and told: it is on sockets of `passed` alone, and what it told of them it told at any
 later point of the call that is on none of them. `g₀` and `r` are from before the call. -/
-structure PassedOver (s : Settings) (n : Nat) (i : p.Iface) (began g₀ : Program) (r : Records) (step : Step)
+structure WalkPassed (s : Settings) (n : Nat) (i : p.Iface) (began g₀ : Program) (r : Records) (step : Step)
     (at_ : sockets.ListenEndpoint) (ss last : p.Sockets) (g : Program) (more : Records) (before here : Option sockets.TcpHandle)
     (left : Usize) (refused : Bool) (answer : core.result.Result (Option (Option sockets.TcpHandle × sockets.TcpHandle))
       sockets.listener.AcceptError) (on : sockets.TcpHandle → Prop) (told : Program) (later : Records)
@@ -98,7 +98,7 @@ theorem ListenerAlong.passes (start : ListenerAlong s n i began r step ss₀ g�
     (run : MadeRun p.tcp p.udp at_ ss before here left refused answer last) :
     ∀ {g more}, ListenerAlong s n i began r step ss g more → g.tcps = g₀.tcps → (∀ h ∈ g.tcps, Walked r ss₀ ss g₀ g more h) →
       (∀ h, here = some h → h.tag ≠ 0#u64) → ∃ on told later passed rest ready,
-        PassedOver s n i began g₀ r step at_ ss last g more before here left refused answer on told later passed rest ready := by
+        WalkPassed s n i began g₀ r step at_ ss last g more before here left refused answer on told later passed rest ready := by
   obtain ⟨dev, _, stood₀⟩ := start.stands
   have with₀ := stood₀.with_
   rw [Records.and_nothing] at with₀

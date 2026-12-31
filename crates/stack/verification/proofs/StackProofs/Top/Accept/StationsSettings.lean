@@ -17,7 +17,7 @@ theorem _root_.StackGlue.Poll.PublicLowerReached.hasSettings {p : PublicProfile}
     HasSettings face.stack (heldBy face.cx.asked false) face.cx.given_routes.list := by
   have held := reached.held
   have addresses := held.addrs4
-  have gateway := held.gateway4
+  have gateway := congrArg Prod.fst held.gateways
   have broadcasts := held.link.broadcasts
   have rows := (InstalledRoutesFrom.requested reached.installed (congrArg Prod.snd reached.table_limits)).1
   rw [← held.addressing_of_clear clear] at addresses gateway broadcasts rows
