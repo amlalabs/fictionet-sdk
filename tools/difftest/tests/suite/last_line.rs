@@ -49,6 +49,14 @@ fn ran(pairing: Pairing, who: &[Direction]) -> Cell {
     cell(&scenario(), pairing, &broken_by(who), &options(1))
 }
 
+/// What the last line says of the second judge, after one connection of
+/// Fictionet's.
+const JUDGED: &str = if cfg!(feature = "smollet") {
+    "; second judge: 1 judged to the end, 0 stopped, 0 not read"
+} else {
+    ""
+};
+
 fn difftest(args: &[&str]) -> (String, Output) {
     let ran = Command::new(env!("CARGO_BIN_EXE_difftest"))
         .args(args)
@@ -198,7 +206,7 @@ fn the_command_ends_with_what_fictionet_did() {
     let (line, ran) = difftest(&["--sim-only", "--part", "probes", "--only", only]);
     let text = String::from_utf8(ran.stdout).unwrap();
     assert!(text.contains("== rst-in-window-inexact [smol>ours]"));
-    assert_eq!(line, "Fictionet passed", "{text}");
+    assert_eq!(line, format!("Fictionet passed{JUDGED}"), "{text}");
     assert!(ran.status.success());
 }
 
@@ -211,7 +219,8 @@ fn without_a_guest_the_last_line_says_what_was_compared() {
     let others = stacks.filter(|kind| *kind != Kind::Ours).map(stack_name);
     let others = others.collect::<Vec<_>>().join(", ");
     let what = "only the runs in one process were made";
-    let expected = format!("Fictionet passed; {what}, against {others} (there is no guest)");
+    let expected =
+        format!("Fictionet passed; {what}, against {others} (there is no guest){JUDGED}");
     assert_eq!(line, expected);
     assert!(ran.status.success());
 }

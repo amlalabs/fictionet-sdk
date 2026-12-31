@@ -54,6 +54,11 @@ rattle = []
 # somebody else's native code in this process: run it as a user without
 # rights, with no network and no secrets in reach. Off by default.
 formal-tcpip = ["dep:cc"]
+# The RFC 9293 specification of github.com/ausimian/smollet (commit 6e68b93,
+# MIT) as a second judge of Fictionet's connections (`SMOLLET_SRC` names its
+# source tree; see README.md). Needs the lean and leanc of the repository's
+# lean-toolchain on PATH. Off by default.
+smollet = []
 # smoltcp's main branch (`smoltcp-main` below) as the `smol` stack in place
 # of 0.14.0, to see which of smoltcp's failures its later fixes clear. Off by
 # default; the benches stay on 0.14.0.

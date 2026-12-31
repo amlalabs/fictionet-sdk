@@ -54,6 +54,7 @@ pub mod reassemble;
 pub mod router;
 pub mod run;
 pub mod scenarios;
+pub mod second_judge;
 pub mod sendcases;
 pub mod ssh;
 pub mod stack;

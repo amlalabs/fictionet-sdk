@@ -3,7 +3,7 @@
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
 //!          [--part tcp|probes|send|configs|net|router|dst|long|http|ssh]...
-//!          [--only NAME] [--seed N] [--seeds N]
+//!          [--only NAME] [--seed N] [--seeds N] [--judge-one-in N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
 //!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
 //!          [--plans late-reader|two-falls] [--seed-list N,N,..] [--threads N]
@@ -17,6 +17,9 @@
 //! the guest up by hand (`plain`: as it starts); without it each `dst`
 //! seed draws its setup, and the other parts run on a plain guest.
 //!
+//! `--judge-one-in N` has the second judge (feature `smollet`) read one run
+//! in N; it takes longer than the runs do.
+//!
 //! `cargo xtask difftest` builds the guest and runs this; see README.md.
 
 use std::path::PathBuf;
@@ -26,6 +29,7 @@ use std::time::Instant;
 use fictionet_difftest::http::{outside, tools};
 use fictionet_difftest::linux_setup::LinuxSetup;
 use fictionet_difftest::router;
+use fictionet_difftest::second_judge::{self, Judge, Setup};
 use fictionet_difftest::suite::{self, Kind, Options, Ran, Turns};
 use fictionet_difftest::vm::{Second, VmConfig, kernels};
 use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases, ssh};
@@ -43,6 +47,7 @@ struct Args {
     only: Option<String>,
     seed: u64,
     seeds: u64,
+    judge_one_in: u64,
     tick_us: Option<i64>,
     one_frame_per_poll: bool,
     out: PathBuf,
@@ -87,6 +92,7 @@ fn parse() -> Result<Args, String> {
         only: None,
         seed: 1,
         seeds: 8,
+        judge_one_in: 1,
         tick_us: None,
         one_frame_per_poll: false,
         out: PathBuf::from("target/difftest"),
@@ -125,6 +131,7 @@ fn parse() -> Result<Args, String> {
             "--only" => args.only = Some(value()?),
             "--seed" => args.seed = number(&a, &value()?)?,
             "--seeds" => args.seeds = number(&a, &value()?)?,
+            "--judge-one-in" => args.judge_one_in = number(&a, &value()?)?,
             "--tick-us" => args.tick_us = Some(number(&a, &value()?)?),
             "--one-frame-per-poll" => args.one_frame_per_poll = true,
             "--out" => args.out = PathBuf::from(value()?),
@@ -321,6 +328,17 @@ fn main() -> ExitCode {
     }
     // The one set of turns at the C stacks' libraries for every part.
     let turns = Turns::default();
+    let judge = second_judge::PROGRAM.map(|program| {
+        Judge::new(Setup {
+            program: program.into(),
+            out: args.out.join("second-judge"),
+            without: Vec::new(),
+            one_in: args.judge_one_in,
+        })
+    });
+    let judged = judge
+        .as_ref()
+        .map_or_else(|| turns.clone(), |j| turns.judged(j.clone()));
     let options = Options {
         linux: vm("vm", Second::None, args.linux_setup.clone()),
         threads: args.threads,
@@ -334,7 +352,7 @@ fn main() -> ExitCode {
         tick_us: args.tick_us,
         one_frame_per_poll: args.one_frame_per_poll,
         parts: args.parts.clone(),
-        turns: turns.clone(),
+        turns: judged,
     };
     let part = |name: &str| options.parts.iter().any(|p| p == name);
     let mut cells = Vec::new();
@@ -380,6 +398,12 @@ fn main() -> ExitCode {
     if has_scenarios {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
+    let mut judged = String::new();
+    if let Some(report) = judge.and_then(|j| j.report()) {
+        print!("{}", report.text);
+        judged = format!("; {}", report.summary);
+        parts.push(("second judge", report.ran));
+    }
     if has_scenarios && !args.sim && options.linux.is_none() {
         parts.push(("scenarios", Ran::Not(NO_GUEST.into())));
     }
@@ -411,9 +435,9 @@ fn main() -> ExitCode {
             names.join(", ")
         };
         let what = "only the runs in one process were made";
-        println!("{line}; {what}, against {whom} ({NO_GUEST})");
+        println!("{line}; {what}, against {whom} ({NO_GUEST}){judged}");
     } else {
-        println!("{line}");
+        println!("{line}{judged}");
     }
     if is_passed {
         ExitCode::SUCCESS

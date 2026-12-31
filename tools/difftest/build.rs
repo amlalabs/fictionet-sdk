@@ -23,6 +23,11 @@
 //! With the `formal-tcpip` feature: compiles the single-threaded build of
 //! Formal-TCPIP from the source tree `FORMAL_TCPIP_SRC` names, and the shim
 //! in `formal-tcpip/`, into the binary; `src/formal_tcpip.rs` calls it.
+//!
+//! With the `smollet` feature: compiles the RFC 9293 specification of
+//! smollet from the source tree `SMOLLET_SRC` names, as it stands there, and
+//! the two files in `smollet/` that read a run against it, into a program in
+//! `OUT_DIR`; `src/second_judge.rs` runs it.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LWIP_SRC");
@@ -45,6 +50,92 @@ fn main() {
     println!("cargo:rerun-if-changed=formal-tcpip");
     #[cfg(feature = "formal-tcpip")]
     formal_tcpip();
+    println!("cargo:rerun-if-env-changed=SMOLLET_SRC");
+    println!("cargo:rerun-if-changed=smollet");
+    #[cfg(feature = "smollet")]
+    smollet();
+}
+
+/// The files of smollet's specification, each with its git hash in commit
+/// 6e68b93.
+#[cfg(feature = "smollet")]
+const SPECIFICATION: [(&str, &str); 3] = [
+    ("Smollet/Seq", "42ccde5576a4523df0d5fb23aa1c32800d08c4f8"),
+    ("Smollet/Time", "00a20a3faab1dc71b6143fd0fcd9564bca2103fb"),
+    (
+        "Smollet/Spec/Rfc9293",
+        "a5f15ac806b41991d85af4f72d0495bb5c8baba9",
+    ),
+];
+
+/// Builds the second judge with the Lean toolchain the repository pins.
+///
+/// # Panics
+///
+/// When a file of the specification is not the one of commit 6e68b93.
+#[cfg(feature = "smollet")]
+fn smollet() {
+    use std::path::PathBuf;
+    use std::process::Command;
+    let Some(root) = std::env::var_os("SMOLLET_SRC").map(PathBuf::from) else {
+        panic!("the smollet feature needs SMOLLET_SRC: the source tree of smollet");
+    };
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it"));
+    // In here, elan picks the repository's toolchain.
+    let run = |command: &mut Command| {
+        let output = command
+            .current_dir(&here)
+            .output()
+            .unwrap_or_else(|e| panic!("{command:?}: {e}"));
+        let said = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(
+            output.status.success(),
+            "{command:?}: {said}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        said.trim().to_owned()
+    };
+    for (module, hash) in SPECIFICATION {
+        let source = root.join(module).with_extension("lean");
+        let found = run(Command::new("git")
+            .arg("hash-object")
+            .arg("--no-filters")
+            .arg(&source));
+        assert_eq!(
+            found,
+            hash,
+            "{} is not that of commit 6e68b93",
+            source.display()
+        );
+    }
+    let ours = here.join("smollet");
+    let modules = SPECIFICATION
+        .iter()
+        .map(|(module, _)| (*module, &root))
+        .chain([("Departures", &ours), ("Judge", &ours)]);
+    let lean = out.join("smollet");
+    std::fs::create_dir_all(lean.join("Smollet/Spec")).expect("a folder in OUT_DIR");
+    let program = out.join("second-judge");
+    let mut link = Command::new("leanc");
+    link.args(["-O3", "-DNDEBUG", "-o"]).arg(&program);
+    for (module, folder) in modules {
+        let source = folder.join(module).with_extension("lean");
+        println!("cargo:rerun-if-changed={}", source.display());
+        let c = lean.join(module).with_extension("c");
+        run(Command::new("lean")
+            .env("LEAN_PATH", &lean)
+            .arg("-R")
+            .arg(folder)
+            .arg("-o")
+            .arg(lean.join(module).with_extension("olean"))
+            .arg("-c")
+            .arg(&c)
+            .arg(&source));
+        link.arg(&c);
+    }
+    run(&mut link);
+    println!("cargo:rustc-env=SMOLLET_JUDGE={}", program.display());
 }
 
 /// Compiles Formal-TCPIP: the files of its `CMake` target `tcpip_stack_nosys`

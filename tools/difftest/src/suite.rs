@@ -12,6 +12,7 @@ use crate::link::Direction;
 use crate::monitor::Violation;
 use crate::run::{self, LinuxPeer, Outcome, SimPeer};
 use crate::scenarios::{self, Peers, Scenario, peer_host, subject_host};
+use crate::second_judge::Judge;
 use crate::stack::{HostConfig, Stack};
 use crate::vm::{Vm, VmConfig};
 use crate::wire::{self, Pcap};
@@ -47,9 +48,15 @@ pub enum Kind {
 /// host loads afresh and unloads at its end, so one host of each runs at a
 /// time in the process: a host takes the turn at its library for its life.
 /// Made once by what runs the hosts and handed to every host it makes;
-/// clones share the turns.
+/// clones share the turns, and the second judge of Fictionet's hosts, if any.
 #[derive(Debug, Clone, Default)]
-pub struct Turns(Arc<Libraries>);
+pub struct Turns {
+    libraries: Arc<Libraries>,
+    judge: Option<Judge>,
+    /// The run the hosts are made for, for what the judge says; empty for
+    /// hosts it does not watch.
+    run: String,
+}
 
 /// The libraries a host holds now, and the signal that one was let go.
 #[derive(Debug, Default)]
@@ -59,14 +66,37 @@ struct Libraries {
 }
 
 impl Turns {
+    /// These turns, with `judge` watching every host of Fictionet's that is
+    /// made for a named run ([`Turns::of`]).
+    #[must_use]
+    pub fn judged(&self, judge: Judge) -> Self {
+        Self {
+            judge: Some(judge),
+            ..self.clone()
+        }
+    }
+
+    /// These turns, for the hosts of the run `run`.
+    #[must_use]
+    pub fn of(&self, run: String) -> Self {
+        Self {
+            run,
+            ..self.clone()
+        }
+    }
+
     /// Waits until no host holds the library at `path`, then holds it
     /// until the [`Turn`] is dropped.
     #[must_use]
     pub fn take(&self, path: &'static str) -> Turn {
-        let mut held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self
+            .libraries
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         while held.contains(&path) {
             held = self
-                .0
+                .libraries
                 .let_go
                 .wait(held)
                 .unwrap_or_else(PoisonError::into_inner);
@@ -89,7 +119,7 @@ pub struct Turn {
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        let libraries = &self.turns.0;
+        let libraries = &self.turns.libraries;
         libraries
             .held
             .lock()
@@ -104,11 +134,14 @@ impl Kind {
     /// turn in `turns`.
     #[must_use]
     pub fn make(self, config: &HostConfig, turns: &Turns) -> Box<dyn Stack> {
-        // Only the C stacks take turns.
-        #[cfg(not(any(feature = "lwip", feature = "freertos")))]
-        let _: &Turns = turns;
         match self {
-            Self::Ours => Box::new(ours::Host::new(config, 0)),
+            Self::Ours => {
+                let host = Box::new(ours::Host::new(config, 0));
+                match &turns.judge {
+                    Some(judge) if !turns.run.is_empty() => judge.watch(&turns.run, config, host),
+                    _ => host,
+                }
+            }
             Self::Smol => Box::new(smol::Host::new(config, 0)),
             #[cfg(feature = "lwip")]
             Self::Lwip => Box::new(crate::lwip::Host::new(config, 0, turns)),
@@ -962,9 +995,12 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
                 tcp: scenario.peer_tcp,
                 ..peer_host(seed + 1000 + index as u64)
             };
-            let mut subject = subject_kind.make(&subject_config, &options.turns);
+            let name = format!("{} {} seed {seed}", scenario.name, pairing.heading());
+            let turns = options.turns.of(name.clone());
+            let peer_turns = options.turns.of(format!("{name} the peer"));
+            let mut subject = subject_kind.make(&subject_config, &turns);
             let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
-                let mut peer = SimPeer::new(peer_kind.make(&peer_config, &options.turns));
+                let mut peer = SimPeer::new(peer_kind.make(&peer_config, &peer_turns));
                 run::run(plan, subject, &mut peer)
             };
             rounds(
@@ -1015,9 +1051,11 @@ pub fn run_linux(
     };
     let mut cells = Vec::new();
     for (index, scenario) in wanted(options, all) {
-        let mut subject = pairing
-            .subject()
-            .make(&subject_host(options.seed + index as u64), &options.turns);
+        let name = format!("{} {}", scenario.name, pairing.heading());
+        let mut subject = pairing.subject().make(
+            &subject_host(options.seed + index as u64),
+            &options.turns.of(name),
+        );
         let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
             let mut peer = LinuxPeer::new(&mut vm);
             run::run(plan, subject, &mut peer)

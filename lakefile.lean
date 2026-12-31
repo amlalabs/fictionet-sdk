@@ -1669,6 +1669,12 @@ libraries (`noAxiom`, `noCompilerTrust`; Batteries' `#lint`). -/
   -- A tool, not proofs: the lint's own meta code reads and sets options.
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.meta, true⟩]
 
+-- The difftest's second judge. It imports smollet's specification, which is
+-- outside the repository: `tools/difftest/build.rs` builds it, not `lake build`.
+lean_lib DifftestSecondJudge where
+  srcDir := "tools/difftest/smollet"
+  roots := #[`Departures, `Judge]
+
 lean_lib FictionetLintTest where
   srcDir := "tools/lean/lint/test/generated"
   leanOptions := #[⟨`autoImplicit, false⟩]

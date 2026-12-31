@@ -1364,7 +1364,9 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
         let harness = 45_000 + index as u16;
         let mut config = peer_host(options.seed + 300 + index as u64);
         config.tcp = probe.role.tcp_options();
-        let stack: Box<dyn Stack> = pairing.subject().make(&config, &options.turns);
+        let stack: Box<dyn Stack> = pairing
+            .subject()
+            .make(&config, &options.turns.of(probe.name.into()));
         let mut target = SimTarget::new(stack, probe.role, port, harness);
         let mut ctx = Ctx {
             ours: harness,

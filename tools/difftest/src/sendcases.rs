@@ -3503,7 +3503,9 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                     None => continue,
                 }
             }
-            let mut w = SimWire::new(kind, seed, ports, &case.open, &case.send, &options.turns);
+            let name = format!("{} {} seed {seed}", case.name, pairing.heading());
+            let turns = options.turns.of(name);
+            let mut w = SimWire::new(kind, seed, ports, &case.open, &case.send, &turns);
             let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();
             let mut c = cell(

@@ -6,7 +6,7 @@
 //! - `cargo clippy --workspace --all-targets -- -D warnings`;
 //! - `cargo test --workspace --no-fail-fast`;
 //! - the same clippy and tests with every feature of every crate on, but the
-//!   few that build peers from outside sources (`EXTERNAL_FEATURES`), and
+//!   few that build from outside sources (`EXTERNAL_FEATURES`), and
 //!   clippy of each crate with default features without them (`--lib`);
 //! - `cargo doc --workspace --no-deps`;
 //! - `cargo xtask aeneas --check`: every checked-in translation is what
@@ -55,8 +55,8 @@ pub const USAGE: &str = "cargo xtask verify\n\
         exists runs here, all at once, in parallel, over everything, every time:\n\
         cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
         cargo test --workspace; the same two with every feature of every crate on (but\n\
-        fictionet-net-bench/bench-lwip and fictionet-difftest/lwip, lwip-noassert, freertos, rattle and formal-tcpip, which\n\
-        build peers from sources outside the repository); cargo clippy --no-default-features\n\
+        fictionet-net-bench/bench-lwip and fictionet-difftest/lwip, lwip-noassert, freertos, rattle, formal-tcpip and smollet, which\n\
+        build peers, or a judge, from sources outside the repository); cargo clippy --no-default-features\n\
         --lib of each crate with default features; cargo build -p fictionet\n\
         --no-default-features --target thumbv7em-none-eabihf; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask counted --check; cargo xtask rfc-quotes;\n\
@@ -305,16 +305,18 @@ fn git(root: &Path, arguments: &[&str]) -> String {
     crate::git(root, arguments).unwrap_or_else(|error| format!("unavailable: {error}"))
 }
 
-/// Features no check turns on: each builds a peer from sources outside the
-/// repository: lwIP, FreeRTOS-Plus-TCP, rattle-network and Formal-TCPIP, for the difftest
-/// and a bench.
-const EXTERNAL_FEATURES: [&str; 6] = [
+/// Features no check turns on: each builds from sources outside the
+/// repository: the peers lwIP, FreeRTOS-Plus-TCP, rattle-network and
+/// Formal-TCPIP, for the difftest and a bench, and the difftest's second
+/// judge, from smollet's specification.
+const EXTERNAL_FEATURES: [&str; 7] = [
     "fictionet-net-bench/bench-lwip",
     "fictionet-difftest/lwip",
     "fictionet-difftest/lwip-noassert",
     "fictionet-difftest/freertos",
     "fictionet-difftest/rattle",
     "fictionet-difftest/formal-tcpip",
+    "fictionet-difftest/smollet",
 ];
 
 /// The workspace's features as `cargo metadata` lists them: every feature

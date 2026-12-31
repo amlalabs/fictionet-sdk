@@ -146,6 +146,42 @@ part in `dst`, where a seed may draw it as the simulated peer. `DST_PEER=formal`
 makes it that peer for every seed; `ours`, `smol`, `lwip`, `gvisor` and `rattle`
 name the others.
 
+## A second judge
+
+The feature `smollet` has Fictionet's connections in the parts `tcp`, `probes`,
+`send` and `configs` judged a second time, by the RFC 9293 specification that
+[smollet](https://github.com/ausimian/smollet) states in Lean (commit `6e68b93`,
+MIT). Its three files are compiled as they are from the source tree that
+`SMOLLET_SRC` names; none of them is in this repository. `lean` and `leanc` have
+to be on `PATH`.
+
+```sh
+SMOLLET_SRC=/path/to/smollet cargo run --release -p fictionet-difftest \
+    --features smollet --bin difftest -- --sim-only
+```
+
+It follows a whole connection: the program's calls and what they gave, every
+segment taken and sent, and the state after each step, and refuses the first
+step the RFC does not allow. Where Fictionet departs from the RFC on purpose,
+`smollet/Departures.lean` has the entry of
+[DEVIATIONS.md](../../rfc/tcp/DEVIATIONS.md) by its title, and the run says how
+many connections it read with it. Judging takes longer than the runs do;
+`--judge-one-in N` has one run in N judged, and says how many were left out.
+
+Fictionet may give a connection up only for a cause the record shows: the user
+timeout, R2 or keep-alives without an answer. An out-of-order segment may be
+held or dropped, so a record can be read in many ways. When there are too many
+to follow, the judge stops there and says so. The last line of the run has how
+many connections it judged to the end, stopped in and did not read.
+
+It does not see an answer that never comes, but for the ACK that a segment with
+an old timestamp is owed. It says nothing on SYN cookies, a connection opened
+again from TIME-WAIT, urgent data, SACK or congestion control. The parts `dst`
+and `long`, with many connections on a host, are not judged by it.
+
+The judge proves nothing about Fictionet's stack, and no theorem rests on it. It
+builds only with smollet's sources, so `cargo xtask verify` does not build it.
+
 ## SSH
 
 The part `ssh` puts packets and cryptography below the SSH engine and small

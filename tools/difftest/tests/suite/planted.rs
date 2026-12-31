@@ -18,12 +18,22 @@ pub fn tcp(frame: &[u8]) -> Option<Tcp> {
 
 /// What a planted stack does otherwise than the one it is made of.
 pub trait Fault {
+    /// Changes how the stack makes a socket.
+    fn makes(&self, _options: &mut TcpOptions) {}
     /// Changes a frame before the stack has it. The capture has it as it came.
     fn hears(&mut self, _frame: &mut Vec<u8>) {}
     /// Changes what the stack sends in one poll.
     fn says(&mut self, _sent: &mut Vec<Vec<u8>>) {}
     /// Changes the octets the stack hands to its application.
     fn hands(&mut self, _octets: &mut [u8]) {}
+    /// Changes what a RECEIVE that gave no octets says.
+    fn tells(&self, received: Received) -> Received {
+        received
+    }
+    /// Changes the state the stack says it is in.
+    fn claims(&self, state: TcpState) -> TcpState {
+        state
+    }
     /// Changes when the stack wants to run next.
     fn wakes(&self, at: Option<i64>) -> Option<i64> {
         at
@@ -59,8 +69,13 @@ impl<F: Fault> Stack for Planted<F> {
         let at = self.stack.poll_at(now_us);
         self.fault.wakes(at)
     }
+    fn rx_pending(&self) -> Option<usize> {
+        self.stack.rx_pending()
+    }
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
-        self.stack.tcp_socket(options)
+        let mut options = *options;
+        self.fault.makes(&mut options);
+        self.stack.tcp_socket(&options)
     }
     fn tcp_listen(&mut self, socket: usize, port: u16) -> Result<(), String> {
         self.stack.tcp_listen(socket, port)
@@ -80,8 +95,9 @@ impl<F: Fault> Stack for Planted<F> {
         let received = self.stack.tcp_recv(socket, buffer);
         if let Received::Data(n) = received {
             self.fault.hands(&mut buffer[..n]);
+            return received;
         }
-        received
+        self.fault.tells(received)
     }
     fn tcp_close(&mut self, socket: usize) {
         self.stack.tcp_close(socket);
@@ -93,7 +109,7 @@ impl<F: Fault> Stack for Planted<F> {
         self.stack.tcp_set(socket, setting)
     }
     fn tcp_state(&self, socket: usize) -> TcpState {
-        self.stack.tcp_state(socket)
+        self.fault.claims(self.stack.tcp_state(socket))
     }
     fn tcp_send_queue(&self, socket: usize) -> usize {
         self.stack.tcp_send_queue(socket)

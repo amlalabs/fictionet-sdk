@@ -7,6 +7,8 @@ mod last_line;
 #[cfg(feature = "packetdrill")]
 mod packetdrill;
 mod planted;
+#[cfg(feature = "smollet")]
+mod second_judge;
 mod syn_flood_arp_busy_poll;
 mod thirdparty;
 mod wrong_octet;
