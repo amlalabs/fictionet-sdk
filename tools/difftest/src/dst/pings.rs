@@ -15,6 +15,7 @@ use super::plan::{Net, Rng, Scenario};
 use super::world::Outcome;
 use crate::link::Direction;
 use crate::scenarios::{SUBJECT_MAC, peer_ip, subject_ip};
+use crate::wire::{self, Packet};
 
 /// An Echo Request the network delivers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,13 +258,32 @@ pub(super) fn checks(s: &Scenario, out: &Outcome) -> Vec<Finding> {
     findings
 }
 
-/// Whether the host may have had no room for ping `i`'s fragments.
+/// Whether the host may have given ping `i`'s fragments up: it had no room
+/// for them, or it is Linux and they came too far apart.
 fn lost_in_reassembly(s: &Scenario, out: &Outcome, i: usize, p: &Ping) -> bool {
     if out.real_time {
         super::judge::linux_fragments_full(s, out, p.at, p.v6)
+            || !p.v6 && far_apart(out, Ping::id(s, i) & 0xffff)
     } else {
         may_be_evicted(out, Ping::id(s, i), p.v6)
     }
+}
+
+/// Whether Linux gave up the reassembly of the IPv4 datagram `id`: it does
+/// when `ipfrag_max_dist` (64) or more fragments of other datagrams came from
+/// the same source between two of its own (`ip_fragment.c` `ip_frag_too_far`).
+fn far_apart(out: &Outcome, id: u32) -> bool {
+    let (src, _) = ends(false, false);
+    let came = out.events.iter();
+    let came = came.filter(|e| e.direction == Direction::Out && !e.sent && !e.dropped);
+    let ids: Vec<u32> = came
+        .filter_map(|e| match wire::parse(&e.frame)?.packet {
+            Packet::Ip(ip) if ip.src == src => ip.fragment.map(|(_, _, id)| id),
+            _ => None,
+        })
+        .collect();
+    let mine: Vec<usize> = (0..ids.len()).filter(|&at| ids[at] == id).collect();
+    mine.windows(2).any(|pair| pair[1] - pair[0] > 64)
 }
 
 #[cfg(test)]
