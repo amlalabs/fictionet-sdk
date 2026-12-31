@@ -33,7 +33,7 @@ private theorem addresses_of_added (hlaw : DnsResponderArena.MemoryLawful MI) {p
   exact ⟨inv', (count rows'.built).symm.trans (DnsResponderLookupSets.addresses_of_keep MI hlaw
     (.ofRows inv.good inv.data ⟨rows.built, rows.allFrom, rows.isOpen, rfl⟩) target six cls glue before
     (fun L => L.an.length + L.ns.length = rp.answers.val + rp.authorities.val)
-    (fun L y _ _ => by unfold addrPart; split <;> exact id) (fun _ => count) run rfl L' rows'.built)⟩
+    (fun L y _ => by unfold addrPart; split <;> exact id) (fun _ => count) run rfl L' rows'.built)⟩
 
 theorem addresses_returns (hlaw : DnsResponderArena.MemoryLawful MI) {phase : responder.resolve.Part} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} (inv : Inv MI config held phase s rp) (from_ : Usize) {stop : Usize} (pick : responder.resolve.Pick)
@@ -58,7 +58,8 @@ theorem addresses_returns (hlaw : DnsResponderArena.MemoryLawful MI) {phase : re
       rw [Bool.not_eq_true] at fresh
       subst fresh
       rw [← addrPart_glueOf pick] at before
-      obtain ⟨r, s1, rp1, addresses⟩ := addresses_of_returns hlaw inv target six record.class (glueOf pick) before
+      obtain ⟨_, valid, staged⟩ := target_staged inv here (by omega)
+      obtain ⟨r, s1, rp1, addresses⟩ := addresses_of_returns hlaw inv valid staged six record.class (glueOf pick) before
       cases r with
       | Err => exact ⟨_, _, _, .full here taken looked addresses, nofun⟩
       | Ok =>

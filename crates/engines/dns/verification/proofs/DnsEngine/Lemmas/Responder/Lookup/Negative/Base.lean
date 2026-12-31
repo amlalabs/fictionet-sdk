@@ -799,7 +799,7 @@ theorem addresses_of_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
   | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
     intro hI hph
     cases at_ with
-    | wanted lt read wanted octets view owner usable =>
+    | wanted lt read wanted octets view owner =>
       have _hadd := add_ainv MI hlaw hI part hph hpart i .Own [] lt (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i lt read wanted) add
       obtain ⟨I1, -⟩ := _hadd.on_ok _ rfl
@@ -808,7 +808,7 @@ theorem addresses_of_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
   | @full s s1 rp rp1 i row at_ rrset record add =>
     intro hI hph
     cases at_ with
-    | wanted lt read wanted octets view owner usable =>
+    | wanted lt read wanted octets view owner =>
       have _hadd := add_ainv MI hlaw hI part hph hpart i .Own [] lt (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i lt read wanted) add
       exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun h => by cases h⟩
@@ -820,7 +820,7 @@ theorem addresses_of_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → AInv MI config held (addrPart glue) A s' rp') :=
   addresses_of_walk_ainv MI hlaw t six cls (addrPart glue) (by unfold addrPart; split <;> simp [rank])
-    ph s rp 0#usize r s' rp' hI hph ((DnsEffect.Responder.Resolve.addresses_of_effect MI s rp t six cls glue r s' rp').mp h)
+    ph s rp _ r s' rp' hI hph (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec
 
 /-- `addresses`' walk keeps `AInv`. -/
 theorem addresses_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

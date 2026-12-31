@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.zones_same_name_loop
 public import FictionetEngineDns.Groups.responder_Arenas
-public import FictionetEngineDns.Groups.responder_RecordRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_store_NS
 public import FictionetEngineDns.Groups.responder_store_Server_record
@@ -36,32 +35,31 @@ def responder.resolve.Server.serves_cut_loop
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections) (row : responder.RecordRow)
-  (i : Std.Usize) :
+  Clause0_Octets Clause0_Stage Clause0_Sections) (z : Std.Usize)
+  (x : Slice Std.U8) (a : Std.Usize) (i : Std.Usize) :
   Result Bool
   := do
   if i < self.records_len
   then
     let ns ← responder.store.Server.record MemoryInst self i
-    if (ns.zone = row.zone) && (ns.kind = responder.store.NS)
+    if (ns.zone = z) && (ns.kind = responder.store.NS)
     then
       let o ← responder.store.Server.octets MemoryInst self
-      let b ← zones.same_name o ns.data o row.owner
+      let b ← zones.same_name o ns.data x a
       if b
       then
-        let b1 ←
-          responder.store.Server.is_cut MemoryInst self row.zone o ns.owner
+        let b1 ← responder.store.Server.is_cut MemoryInst self z o ns.owner
         if b1
         then ok true
         else
           let i1 ← i + 1#usize
-          responder.resolve.Server.serves_cut_loop MemoryInst self row i1
+          responder.resolve.Server.serves_cut_loop MemoryInst self z x a i1
       else
         let i1 ← i + 1#usize
-        responder.resolve.Server.serves_cut_loop MemoryInst self row i1
+        responder.resolve.Server.serves_cut_loop MemoryInst self z x a i1
     else
       let i1 ← i + 1#usize
-      responder.resolve.Server.serves_cut_loop MemoryInst self row i1
+      responder.resolve.Server.serves_cut_loop MemoryInst self z x a i1
   else ok false
 partial_fixpoint
 
@@ -75,9 +73,10 @@ def responder.resolve.Server.serves_cut
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections) (row : responder.RecordRow) :
+  Clause0_Octets Clause0_Stage Clause0_Sections) (z : Std.Usize)
+  (x : Slice Std.U8) (a : Std.Usize) :
   Result Bool
   := do
-  responder.resolve.Server.serves_cut_loop MemoryInst self row 0#usize
+  responder.resolve.Server.serves_cut_loop MemoryInst self z x a 0#usize
 
 end fictionet_engine_dns

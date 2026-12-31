@@ -4,6 +4,7 @@ import DnsEngine.Effect.Responder.Resolve.LookedUp
 import DnsEngine.Effect.Responder.Resolve.Target
 import DnsEngine.Lemmas.Names.Anywhere
 import DnsEngine.Lemmas.Responder.Lookup.Returns.ReplyRows
+import DnsEngine.Lemmas.Responder.Lookup.Sets.TargetName
 
 /-! # `looked_up` returns
 
@@ -54,6 +55,19 @@ theorem row_at {phase : responder.resolve.Part} {s : responder.Server M Z R B O 
     obtain ⟨_, labels, -⟩ := labels_returns (.staged flat.name_valid flat.name_at)
     obtain ⟨_, below⟩ := DnsEngineNames.below_returns (x := st) (by omega) found.1 labels
     exact ⟨_, _, .some lt read at_.stage_ref target fun _ => below⟩
+
+/-- A target that a row points at is a valid name in the stage. -/
+theorem target_staged {phase : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    (inv : Inv MI config held phase s rp) {n stop target : Usize} {record : fictionet_proto_dns.dns_message.Record} {six within : Bool}
+    (at_ : Addresses.At MI s stop n record (some (target, six, within))) (inReply : n.val < rp.answers.val + rp.authorities.val) :
+    ∃ host : Dns.Name, host.Valid ∧ DnsResponderLookupExact.StagedName MI s rp target host := by
+  obtain ⟨_, rows⟩ := inv.rows
+  cases at_ with
+  | some _ read view points =>
+    obtain ⟨_, _, read', flat⟩ := reply_row rows.built view (n := n) (.inl inReply)
+    obtain rfl := DnsEffect.Lib.ok_inj (read'.symm.trans read)
+    obtain ⟨host, -, valid, staged⟩ := DnsResponderLookupSets.target_name flat points
+    exact ⟨host, valid, DnsResponderLookupReferral.stagedName_of MI view staged⟩
 
 theorem looked_up_returns {phase : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (inv : Inv MI config held phase s rp) (from_ : Usize) {stop : Usize} (inReply : stop.val ≤ rp.answers.val + rp.authorities.val)

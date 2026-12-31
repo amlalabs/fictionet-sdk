@@ -301,7 +301,7 @@ theorem addresses_of_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
   | present at_ rrset record inReply step rest ih => exact ih ph hI hph hS
   | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
     cases at_ with
-    | wanted lt read wanted octets view owner usable =>
+    | wanted lt read wanted octets view owner =>
       have _hadd := add_inv MI hlaw hI part hph i .Own [] lt (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i lt read wanted) add
       have hm1 := _hadd.moves
@@ -332,8 +332,8 @@ theorem addresses_of_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     r = .Ok () → QK MI s' rp' (addrPart glue) A N G held :=
   addresses_of_walk_q MI hlaw t six cls _ (by unfold addrPart; split <;> simp [rank]) A N G ph s rp
-    0#usize r s' rp' hI hph hq
-    ((DnsEffect.Responder.Resolve.addresses_of_effect MI s rp t six cls glue r s' rp').mp h)
+    _ r s' rp' hI hph hq
+    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec
 
 /-- `addresses_q`'s walk from row `n`. -/
 theorem addresses_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

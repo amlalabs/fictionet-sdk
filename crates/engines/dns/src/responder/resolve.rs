@@ -908,7 +908,7 @@ impl<M: Memory> Server<M> {
     }
 
     /// The A (and with `six`, AAAA) records held for the name at `t` in the
-    /// stage, in class `class`, that their zone may use (`usable`).
+    /// stage, in class `class`, when their zone may use them (`usable`).
     fn addresses_of(
         &mut self,
         reply: &mut Reply,
@@ -917,15 +917,16 @@ impl<M: Memory> Server<M> {
         class: u16,
         glue: bool,
     ) -> Result<(), Full> {
+        if !self.usable(t, class) {
+            return Ok(());
+        }
         let part = if glue { Part::Glue } else { Part::Extra };
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
             let wanted = (row.kind == A) | (six & (row.kind == AAAA));
             if wanted & (row.class == class) {
-                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), t)
-                    && self.usable(&row)
-                {
+                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), t) {
                     if !self.rrset_in_reply(reply, &row) & !self.record_in_reply(reply, &row) {
                         self.add(reply, part, i, Owner::Own)?;
                     }
@@ -936,23 +937,28 @@ impl<M: Memory> Server<M> {
         Ok(())
     }
 
-    /// Whether zone row `row`, an address record, may be sent: it is above
-    /// its zone's cuts, or a name server of a cut has it. Any other address
-    /// at or below a cut is the child zone's (RFC 2181 section 6.1).
-    fn usable(&self, row: &RecordRow) -> bool {
-        self.cut_of(row.zone, self.octets(), row.owner).is_none() || self.serves_cut(row)
+    /// Whether the addresses held for the name at `t` in the stage, in class
+    /// `class`, may be sent. All of them are in one zone, the closest to the
+    /// name. The name is above that zone's cuts, or a name server of a cut has
+    /// it. Any other address at or below a cut is the child zone's (RFC 2181
+    /// section 6.1).
+    fn usable(&self, t: usize, class: u16) -> bool {
+        let x = self.arenas.stage.as_ref();
+        match self.best_zone(x, t, class) {
+            Some(z) => self.cut_of(z, x, t).is_none() || self.serves_cut(z, x, t),
+            None => false,
+        }
     }
 
-    /// Whether an NS record at one of the zone's cuts names the owner of
-    /// zone row `row`.
-    fn serves_cut(&self, row: &RecordRow) -> bool {
+    /// Whether an NS record at one of zone `z`'s cuts names the host at `a` in
+    /// `x`.
+    fn serves_cut(&self, z: usize, x: &[u8], a: usize) -> bool {
         let mut i = 0;
         while i < self.records_len {
             let ns = self.record(i);
-            if (ns.zone == row.zone) & (ns.kind == NS) {
+            if (ns.zone == z) & (ns.kind == NS) {
                 let o = self.octets();
-                if zones::same_name(o, ns.data, o, row.owner) && self.is_cut(row.zone, o, ns.owner)
-                {
+                if zones::same_name(o, ns.data, x, a) && self.is_cut(z, o, ns.owner) {
                     return true;
                 }
             }

@@ -633,7 +633,7 @@ theorem addresses_of_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     Moves MI k s rp s' rp' :=
   addresses_of_walk_moves MI hlaw k L
-    ((DnsEffect.Responder.Resolve.addresses_of_effect MI s rp t six cls glue r s' rp').mp h) hk hL
+    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec hk hL
 
 /-- The walk of `addresses` adds the addresses of the targets of its rows. -/
 theorem addresses_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

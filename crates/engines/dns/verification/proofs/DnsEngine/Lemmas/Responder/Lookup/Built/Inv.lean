@@ -362,7 +362,7 @@ theorem addresses_of_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     (h : responder.resolve.Server.addresses_of MI s rp t six cls glue = ok (r, s', rp')) :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (addrPart glue) s' rp') :=
   addresses_of_walk_inv MI hlaw
-    ((DnsEffect.Responder.Resolve.addresses_of_effect MI s rp t six cls glue r s' rp').mp h) ph hI hph
+    (DnsEffect.Responder.Resolve.addresses_of_walk MI s rp t six cls glue r s' rp' h).choose_spec ph hI hph
 
 /-- The section a pass of `addresses` adds to. -/
 def pickPart (pick : responder.resolve.Pick) : responder.resolve.Part :=

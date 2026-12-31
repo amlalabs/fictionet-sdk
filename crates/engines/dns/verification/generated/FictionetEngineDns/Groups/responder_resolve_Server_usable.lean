@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
-public import FictionetEngineDns.Groups.responder_RecordRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_Server_cut_of_loop
+public import FictionetEngineDns.Groups.responder_store_Server_best_zone_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_serves_cut_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,14 +32,20 @@ def responder.resolve.Server.usable
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections) (row : responder.RecordRow) :
+  Clause0_Octets Clause0_Stage Clause0_Sections) (t : Std.Usize)
+  («class» : Std.U16) :
   Result Bool
   := do
-  let s ← responder.store.Server.octets MemoryInst self
-  let o ← responder.store.Server.cut_of MemoryInst self row.zone s row.owner
-  let b := core.option.Option.is_none o
-  if b
-  then ok true
-  else responder.resolve.Server.serves_cut MemoryInst self row
+  let x ←
+    MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
+  let o ← responder.store.Server.best_zone MemoryInst self x t «class»
+  match o with
+  | none => ok false
+  | some z =>
+    let o1 ← responder.store.Server.cut_of MemoryInst self z x t
+    let b := core.option.Option.is_none o1
+    if b
+    then ok true
+    else responder.resolve.Server.serves_cut MemoryInst self z x t
 
 end fictionet_engine_dns

@@ -57,10 +57,10 @@ theorem Saying.addAddress (law : DnsResponderArena.MemoryLawful MI) {L : Secs}
   · refine .on ⟨moves, addressData_keeps moves.keeps (L.add part y) ▸ next, ?_, ?_⟩ <;> rcases additional with rfl | rfl <;> rfl
   · exact .full due many
 
-/-- The addresses of `host` that the server may use are demanded beside `records`. -/
+/-- The addresses held for `host` are demanded beside `records`. -/
 def Owes (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (demand : Demand) (records : List Dns.RR) (six : Bool) (cls : U16)
     (host : Dns.Name) : Prop :=
-  ∀ y, UsableNow MI s y → AddrOf six cls host y → demand.additional records y
+  ∀ y ∈ (dataOf MI s).held, AddrOf six cls host y → demand.additional records y
 
 theorem addresses_of_walk_full (law : DnsResponderArena.MemoryLawful MI) {t : Usize} {six : Bool} {cls : U16} {host : Dns.Name}
     (valid : host.Valid) (additional : part = .Glue ∨ part = .Extra) {i : Usize} {r : core.result.Result Unit responder.resolve.Full}
@@ -79,16 +79,12 @@ theorem addresses_of_walk_full (law : DnsResponderArena.MemoryLawful MI) {t : Us
       Comes most demand (fun _ => ∃ y, Beside MI config most demand part extra L s rp s1 rp1 (L.add part y)) r := by
     obtain ⟨inUse, y, read, rowOk⟩ := row_view MI law (saying.good.toW MI none) i at_.lt
     obtain rfl := DnsEffect.Lib.ok_inj (at_.read.symm.trans read)
-    have usable : UsableNow MI s y := by
-      cases at_ with
-      | wanted _ _ wanted _ _ _ usable =>
-        exact (usable_rfc MI law saying.good inUse rowOk (address_of_wanted rowOk.rr wanted) usable).mp rfl
     have new : ∀ x ∈ L.an ++ (L.gl ++ L.ex), ¬ Dns.SameRR x y := fun x mem same => by
       rcases List.mem_append.mp mem with mem | mem
       · exact DnsResponderLookupRRSets.rrset_in_reply_false MI law saying.good saying.built _ rowOk rrset x mem same.1
       · exact record_in_reply_false MI law saying.good saying.built _ rowOk record x mem same
     rcases saying.addAddress law few le_rfl additional read rowOk (List.getElem_mem inUse) at_.lt
-      (owes y usable (addrOf_of_at MI law saying.good valid staged at_ inUse rowOk.rr)) new add with next | ⟨due, many⟩
+      (owes y (held_of_row MI s i.val inUse rowOk.rr) (addrOf_of_at MI law saying.good valid staged at_ inUse rowOk.rr)) new add with next | ⟨due, many⟩
     exacts [.on ⟨y, next⟩, .full due many]
   induction walk generalizing L with
   | done => exact .on ⟨L, .refl MI _ _ le_rfl, saying, rfl, rfl⟩
@@ -100,7 +96,7 @@ theorem addresses_of_walk_full (law : DnsResponderArena.MemoryLawful MI) {t : Us
       obtain ⟨y, one⟩ := one
       have keeps := one.moves.keeps
       rcases ih (L.add part y) one.saying ((keeps_rows MI keeps).2.1 ▸ few) (staged.moves MI law one.moves)
-        (by unfold Owes; rw [usableNow_keeps keeps, one.answer, one.authority]; exact owes) with ⟨L', two⟩ | ⟨due, many⟩
+        (by unfold Owes; rw [keeps.frame.data, one.answer, one.authority]; exact owes) with ⟨L', two⟩ | ⟨due, many⟩
       exacts [.on ⟨L', one.trans two⟩, .full due many]
   | full at_ rrset record add =>
     cases next saying few staged owes at_ rrset record add with
@@ -131,10 +127,15 @@ theorem addresses_full (law : DnsResponderArena.MemoryLawful MI) {start stop : U
     | some _ _ view target =>
       obtain rfl := DnsEffect.Lib.ok_inj (built.stage_ref.symm.trans view)
       obtain ⟨host, asks, valid, staged⟩ := target_name flat target
-      have walk := (addresses_of_effect ..).mp run
+      have staged := stagedName_of MI built.stage_ref staged
+      cases (addresses_of_effect ..).mp run with
+      | unusable => exact .on ⟨L, .refl MI _ _ le_rfl, saying, rfl, rfl⟩
+      | walk isUsable walk =>
       rw [show partOf (glueOf pick) = pickPart pick by cases pick <;> rfl] at walk
-      refine addresses_of_walk_full law valid (pickPart_cases pick) walk L saying few (stagedName_of MI built.stage_ref staged) ?_
-      intro y usable ⟨type, cls, owner⟩
+      refine addresses_of_walk_full law valid (pickPart_cases pick) walk L saying few staged ?_
+      intro y held addr
+      have usable := (usable_rfc MI law saying.good valid staged isUsable held addr).mp rfl
+      obtain ⟨type, cls, owner⟩ := addr
       exact addresses _ (fun x mem => (List.mem_append.mp mem).imp (saying.due.answer x) (saying.due.authority x)) _
         (List.getElem_mem inSecs) host six
         asks y usable owner (Fin.ext (cls.trans flat.class_eq.symm)) type

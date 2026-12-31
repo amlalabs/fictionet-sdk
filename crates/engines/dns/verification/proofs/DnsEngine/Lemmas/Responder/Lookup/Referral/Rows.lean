@@ -351,7 +351,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         simp [DnsEffect.Responder.Resolve.takenB, hkind] at taken <;> simp [taken]
     have hm := stagedName_of MI hb.stage_ref hatd
     obtain ⟨hs1, hI1⟩ := addresses_of_walk_ref MI hlaw htv (by rw [hgp]; exact hpart)
-      ((DnsEffect.Responder.Resolve.addresses_of_effect MI _ _ _ _ _ _ _ _ _).mp addrs) L hS
+      (DnsEffect.Responder.Resolve.addresses_of_walk MI _ _ _ _ _ _ _ _ _ addrs).choose_spec L hS
       (by rw [hgp]; exact ho) hm
     obtain ⟨L1, S1, ho1, hg1⟩ := hI1 rfl
     rw [hgp] at ho1 hg1
@@ -386,7 +386,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     rw [hxr, show Dns.flatRData (.ns tn) = tn.flat from rfl] at hatd
     have hm := stagedName_of MI hb.stage_ref hatd
     obtain ⟨hs1, -⟩ := addresses_of_walk_ref MI hlaw htv (by rw [hgp]; exact hpart)
-      ((DnsEffect.Responder.Resolve.addresses_of_effect MI _ _ _ _ _ _ _ _ _).mp addrs) L hS
+      (DnsEffect.Responder.Resolve.addresses_of_walk MI _ _ _ _ _ _ _ _ _ addrs).choose_spec L hS
       (by rw [hgp]; exact ho) hm
     exact ⟨hs1, fun h => by cases h⟩
 
