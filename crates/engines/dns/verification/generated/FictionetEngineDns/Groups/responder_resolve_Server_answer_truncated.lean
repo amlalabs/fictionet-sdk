@@ -41,7 +41,18 @@ def responder.resolve.Server.answer_truncated
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
   := do
-  responder.resolve.Server.reply_to MemoryInst self responder.Transport.Udp
-    responder.Truncate.Always query out ask
+  let (outcome, self1, out1) ←
+    responder.resolve.Server.reply_to MemoryInst self responder.Transport.Udp
+      responder.Truncate.Always query out ask
+  let length ←
+    match outcome with
+    | responder.Outcome.Dropped => ok 0#usize
+    | responder.Outcome.NoRoom length1 => ok length1
+    | responder.Outcome.Reply length1 => ok length1
+    | responder.Outcome.Missing _ => ok 0#usize
+  let i := Slice.len query
+  if length > i
+  then ok (responder.Outcome.Dropped, self1, out1)
+  else ok (outcome, self1, out1)
 
 end fictionet_engine_dns

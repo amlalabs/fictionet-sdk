@@ -214,8 +214,21 @@ impl<M: Memory> Server<M> {
     /// reply that response rate limiting sends in place of a full one
     /// (BIND's `slip`), so that a client whose address was spoofed can still
     /// ask again over TCP.
+    ///
+    /// The reply is never longer than `query`, so no client can make the server
+    /// send another host more than came in. A message that ends inside its
+    /// OPT record has less of it than the reply must have, and gets no reply
+    /// ([`Outcome::Dropped`]).
     pub fn answer_truncated(&mut self, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
-        self.reply_to(Transport::Udp, Truncate::Always, query, out, ask)
+        let outcome = self.reply_to(Transport::Udp, Truncate::Always, query, out, ask);
+        let length = match outcome {
+            Outcome::Reply { length } | Outcome::NoRoom { length } => length,
+            _ => 0,
+        };
+        if length > query.len() {
+            return Outcome::Dropped;
+        }
+        outcome
     }
 
     /// A query with an OPCODE other than QUERY: NOTIMP, or BADVERS for a

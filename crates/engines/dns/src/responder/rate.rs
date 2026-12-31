@@ -15,7 +15,7 @@
 //!
 //! So the replies sent to one prefix in any `t` seconds are at most
 //! `responses_per_second * (t + 1)` full ones, and the slipped ones are no
-//! longer than their queries' header, question and OPT record.
+//! longer than their queries.
 //!
 //! [`Server::answer_truncated`]: super::Server::answer_truncated
 //!
