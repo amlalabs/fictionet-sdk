@@ -5,6 +5,9 @@ import all FictionetLayerLink.Groups.discovery_Link_unsendable6
 public import FictionetLayerLinkCounted.discovery_Link_forget6
 public import FictionetLayerLinkCounted.discovery_Link_no_source_place
 public import FictionetLayerLinkCounted.discovery_Link_ns_ready
+public import FictionetLayerLinkCounted.discovery_unsendable_base
+public import FictionetLayerLinkCounted.discovery_unsendable_wait
+public import FictionetLayerLinkCounted.elapsed
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -38,20 +41,28 @@ def discovery.Link.unsendable6
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
       self.nd.cache)
   let n ← _root_.Counted.lift (Slice.index_usize s place)
-  let (s1, b) ←
+  let wait ← discovery.unsendable_wait self.nd.retrans_ms
+  let b ← nd.Nd.has_tentative memoryMemoryInst self.nd
+  let due ←
+    if b
+    then
+      counted_do
+      let i ← discovery.unsendable_base n
+      let b1 ← elapsed now i wait
+      let b2 ←
+        discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
+      _root_.Counted.C.pure (b1 && b2)
+    else discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
+  let b1 ←
     match n.want_ns with
-    | nd.Solicit.Nothing => _root_.Counted.C.pure (nd.Solicit.Nothing, true)
-    | nd.Solicit.Multicast => _root_.Counted.C.pure (nd.Solicit.Multicast, false)
-    | nd.Solicit.Unicast => _root_.Counted.C.pure (nd.Solicit.Unicast, false)
+    | nd.Solicit.Nothing => _root_.Counted.C.pure true
+    | nd.Solicit.Multicast => _root_.Counted.C.pure false
+    | nd.Solicit.Unicast => _root_.Counted.C.pure false
   let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
-  let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
-  let b2 ← discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
-  if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2
+  if ((¬ b1) && (i = 0#u128)) && due
   then
-    let (b3, self1) ←
-      discovery.Link.no_source_place memoryMemoryInst self
-        { n with want_ns := s1 }
-    if b3
+    let (b2, self1) ← discovery.Link.no_source_place memoryMemoryInst self n
+    if b2
     then discovery.Link.forget6 memoryMemoryInst self1 place
     else _root_.Counted.C.pure self1
   else _root_.Counted.C.pure self
@@ -67,9 +78,12 @@ theorem discovery.Link.unsendable6.up
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize)  :
     Up (fictionet_layer_link.discovery.Link.unsendable6 memoryMemoryInst self now place) (discovery.Link.unsendable6 memoryMemoryInst self now place) := by
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
+  have := @fictionet_layer_link.Counted.discovery.unsendable_wait.up
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.up
+  have := @fictionet_layer_link.Counted.discovery.unsendable_base.up
+  have := @fictionet_layer_link.Counted.elapsed.up
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.up
+  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.discovery.Link.no_source_place.up
   have := @fictionet_layer_link.Counted.discovery.Link.forget6.up
   unfold fictionet_layer_link.discovery.Link.unsendable6 discovery.Link.unsendable6
@@ -86,9 +100,12 @@ theorem discovery.Link.unsendable6.down
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize)  :
     Down (fictionet_layer_link.discovery.Link.unsendable6 memoryMemoryInst self now place) (discovery.Link.unsendable6 memoryMemoryInst self now place) := by
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
+  have := @fictionet_layer_link.Counted.discovery.unsendable_wait.down
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.down
+  have := @fictionet_layer_link.Counted.discovery.unsendable_base.down
+  have := @fictionet_layer_link.Counted.elapsed.down
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.down
+  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.discovery.Link.no_source_place.down
   have := @fictionet_layer_link.Counted.discovery.Link.forget6.down
   unfold fictionet_layer_link.discovery.Link.unsendable6 discovery.Link.unsendable6

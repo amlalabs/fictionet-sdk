@@ -75,8 +75,11 @@ public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.discovery_active_at
+public import FictionetLayerLink.Groups.discovery_unsendable_base
+public import FictionetLayerLink.Groups.discovery_unsendable_wait
 public import FictionetLayerLink.Groups.when_ready_at
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready_at
+public import FictionetLayerLink.Groups.discovery_Link_unsendable_tentative_at
 public import FictionetLayerLink.Groups.discovery_Link_ns_due
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Nd_place_loop

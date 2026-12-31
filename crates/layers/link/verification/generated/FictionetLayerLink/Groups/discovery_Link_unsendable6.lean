@@ -4,8 +4,11 @@ public import Aeneas
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
+public import FictionetLayerLink.Groups.discovery_unsendable_base
+public import FictionetLayerLink.Groups.discovery_unsendable_wait
 public import FictionetLayerLink.Groups.discovery_Link_forget6
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public import FictionetLayerLink.Groups.discovery_Link_no_source_place
@@ -46,20 +49,28 @@ def discovery.Link.unsendable6
     memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
       self.nd.cache
   let n ← Slice.index_usize s place
-  let (s1, b) ←
+  let wait ← discovery.unsendable_wait self.nd.retrans_ms
+  let b ← nd.Nd.has_tentative memoryMemoryInst self.nd
+  let due ←
+    if b
+    then
+      do
+      let i ← discovery.unsendable_base n
+      let b1 ← elapsed now i wait
+      let b2 ←
+        discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
+      ok (b1 && b2)
+    else discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
+  let b1 ←
     match n.want_ns with
-    | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
-    | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
-    | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
+    | nd.Solicit.Nothing => ok true
+    | nd.Solicit.Multicast => ok false
+    | nd.Solicit.Unicast => ok false
   let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
-  let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
-  let b2 ← discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
-  if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2
+  if ((¬ b1) && (i = 0#u128)) && due
   then
-    let (b3, self1) ←
-      discovery.Link.no_source_place memoryMemoryInst self
-        { n with want_ns := s1 }
-    if b3
+    let (b2, self1) ← discovery.Link.no_source_place memoryMemoryInst self n
+    if b2
     then discovery.Link.forget6 memoryMemoryInst self1 place
     else ok self1
   else ok self

@@ -37,7 +37,7 @@ def nd.Nd.assigned_source_loop
       | nd.OwnState.Tentative => ok false
       | nd.OwnState.Assigned => ok true
       | nd.OwnState.Duplicate => ok false
-    if b
+    if b && (¬ o.anycast)
     then ok o.address
     else let at1 ← «at» + 1#usize
          nd.Nd.assigned_source_loop owned at1

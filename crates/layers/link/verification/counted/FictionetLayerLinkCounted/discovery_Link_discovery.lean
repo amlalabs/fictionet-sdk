@@ -65,7 +65,11 @@ def discovery.Link.discovery
             then
               counted_do
               let i ← _root_.Counted.lift (Slice.index_usize p envelope.start)
-              _root_.Counted.C.pure (decide (i = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION))
+              match i with
+              | 133#uscalar => _root_.Counted.C.pure true
+              | 135#uscalar => _root_.Counted.C.pure true
+              | 136#uscalar => _root_.Counted.C.pure true
+              | _ => _root_.Counted.C.pure false
             else _root_.Counted.C.pure false
           _root_.Counted.C.pure (envelope, b2)
         else _root_.Counted.C.pure (envelope, false)

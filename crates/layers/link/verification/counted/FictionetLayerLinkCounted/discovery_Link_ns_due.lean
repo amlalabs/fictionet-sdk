@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_ns_due
 import all FictionetLayerLink.Groups.discovery_Link_ns_due
 public import FictionetLayerLinkCounted.discovery_Link_ns_ready_at
+public import FictionetLayerLinkCounted.discovery_Link_unsendable_tentative_at
 public import FictionetLayerLinkCounted.discovery_active_at
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
@@ -34,7 +35,9 @@ def discovery.Link.ns_due
   let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
   let b ← nd.Nd.has_tentative memoryMemoryInst self.nd
   if (i = 0#u128) && b
-  then _root_.Counted.C.pure core.num.U64.MAX
+  then
+    let i1 ← discovery.Link.unsendable_tentative_at memoryMemoryInst self n
+    discovery.active_at i1
   else
     let i1 ←
       discovery.Link.ns_ready_at memoryMemoryInst self n.ns_spaced_from
@@ -53,8 +56,9 @@ theorem discovery.Link.ns_due.up
     Up (fictionet_layer_link.discovery.Link.ns_due memoryMemoryInst self n) (discovery.Link.ns_due memoryMemoryInst self n) := by
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.up
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.up
+  have := @fictionet_layer_link.Counted.discovery.Link.unsendable_tentative_at.up
   have := @fictionet_layer_link.Counted.discovery.active_at.up
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.up
   unfold fictionet_layer_link.discovery.Link.ns_due discovery.Link.ns_due
   count_walk
 
@@ -71,8 +75,9 @@ theorem discovery.Link.ns_due.down
     Down (fictionet_layer_link.discovery.Link.ns_due memoryMemoryInst self n) (discovery.Link.ns_due memoryMemoryInst self n) := by
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.down
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.down
+  have := @fictionet_layer_link.Counted.discovery.Link.unsendable_tentative_at.down
   have := @fictionet_layer_link.Counted.discovery.active_at.down
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.down
   unfold fictionet_layer_link.discovery.Link.ns_due discovery.Link.ns_due
   count_walk
 

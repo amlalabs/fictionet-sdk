@@ -29,7 +29,7 @@ def nd.Nd.assigned_source_loop
       | nd.OwnState.Tentative => _root_.Counted.C.pure false
       | nd.OwnState.Assigned => _root_.Counted.C.pure true
       | nd.OwnState.Duplicate => _root_.Counted.C.pure false
-    if b
+    if b && (¬ o.anycast)
     then _root_.Counted.C.pure o.address
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          nd.Nd.assigned_source_loop owned at1

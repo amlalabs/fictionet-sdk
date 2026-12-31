@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_Role
-public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
 public import FictionetLayerLink.Groups.ndwire_read_as_loop
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
 public import FictionetLayerLink.Groups.Kept
@@ -75,7 +74,11 @@ def discovery.Link.discovery
             then
               do
               let i ← Slice.index_usize p envelope.start
-              ok (i = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION)
+              match i with
+              | 133#uscalar => ok true
+              | 135#uscalar => ok true
+              | 136#uscalar => ok true
+              | _ => ok false
             else ok false
           ok (envelope, b2)
         else ok (envelope, false)

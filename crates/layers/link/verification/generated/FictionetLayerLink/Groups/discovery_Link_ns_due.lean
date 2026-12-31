@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready_at
+public import FictionetLayerLink.Groups.discovery_Link_unsendable_tentative_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,7 +43,9 @@ def discovery.Link.ns_due
   let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
   let b ← nd.Nd.has_tentative memoryMemoryInst self.nd
   if (i = 0#u128) && b
-  then ok core.num.U64.MAX
+  then
+    let i1 ← discovery.Link.unsendable_tentative_at memoryMemoryInst self n
+    discovery.active_at i1
   else
     let i1 ←
       discovery.Link.ns_ready_at memoryMemoryInst self n.ns_spaced_from
