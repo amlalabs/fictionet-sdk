@@ -320,6 +320,8 @@ public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_quoted
+public import FictionetLayerIp.Groups.v6_quotes_reply
+public import FictionetLayerIp.Groups.v6_echo_path
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_icmp

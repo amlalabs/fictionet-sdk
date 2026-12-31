@@ -383,7 +383,6 @@ fn icmp<'a, M: Memory>(
     let Tail::Upper { at, .. } = h.tail else {
         return Arrival::Done;
     };
-    let _ = now;
     let Some(message) = message_of(&h, at, d) else {
         return Arrival::Done;
     };
@@ -394,16 +393,50 @@ fn icmp<'a, M: Memory>(
     if !error_kind(message) {
         return Arrival::Done;
     }
-    if let icmp::Message::V6PacketTooBig { mtu } = message
-        && (mtu as usize) < MTU_MIN
-    {
-        return Arrival::Done;
+    if let icmp::Message::V6PacketTooBig { mtu } = message {
+        if (mtu as usize) < MTU_MIN {
+            return Arrival::Done;
+        }
+        echo_path(host, now, &h, at, d, mtu);
     }
-    // A Packet Too Big changes the path only once the transport the quote
-    // names has taken it ([`Ip::path_too_big`]).
+    // A transport still has to accept feedback about its own packets.
     match quoted(&h, at, fragments, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
+    }
+}
+
+/// The two places this host sends an Echo Reply header, directly after
+/// the IPv6 header or in the first fragment. The quote and the original
+/// payload must both reach the end of the eight-octet header.
+const fn quotes_reply(q: &[u8], original: &ipv6::Fixed) -> bool {
+    if original.next_header == 44 {
+        let Some(fragment) = ipv6::fragment_at(q, HEADER) else {
+            return false;
+        };
+        return q.len() >= 56
+            && original.payload_length >= 16
+            && fragment.next_header == ICMP6
+            && fragment.offset == 0
+            && q[48] == 129
+            && q[49] == 0;
+    }
+    q.len() >= 48
+        && original.payload_length >= 8
+        && original.next_header == ICMP6
+        && q[40] == 129
+        && q[41] == 0
+}
+
+/// IP handles a Packet Too Big about an Echo Reply itself (RFC 8201
+/// section 4). Check the source against the addresses held now.
+fn echo_path<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8], mtu: u32) {
+    let q = &d[at + 8..h.end];
+    if let Some(original) = ipv6::fixed(q)
+        && quotes_reply(q, &original)
+        && host.own6(original.source)
+    {
+        host.too_big6(now, original.destination, mtu);
     }
 }
 
@@ -814,14 +847,17 @@ fn reassembled<'a, M: Memory>(
 }
 
 /// A reassembled `ICMPv6` message in the packet `d` to this node that goes
-/// to no transport, its header at `at`: an Echo Request answered as `icmp`
-/// answers one, anything else dropped (a Packet Too Big no transport took
-/// changes no path).
+/// to no transport. Answer an Echo Request or learn the path of an Echo
+/// Reply at completion, when the entire message can be checked.
 fn echo_whole<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8]) {
-    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d)
-        && host.room_for_answer(now)
-    {
-        echo(host, h, at, request, d);
+    match message_of(h, at, d) {
+        Some(icmp::Message::V6EchoRequest { echo: request, .. }) if host.room_for_answer(now) => {
+            echo(host, h, at, request, d);
+        }
+        Some(icmp::Message::V6PacketTooBig { mtu }) if mtu as usize >= MTU_MIN => {
+            echo_path(host, now, h, at, d, mtu);
+        }
+        _ => {}
     }
 }
 

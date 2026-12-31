@@ -332,6 +332,7 @@ public import FictionetLayerIpCounted.v6_completed_loop
 public import FictionetLayerIpCounted.v6_cut
 public import FictionetLayerIpCounted.v6_deliver
 public import FictionetLayerIpCounted.v6_echo
+public import FictionetLayerIpCounted.v6_echo_path
 public import FictionetLayerIpCounted.v6_echo_whole
 public import FictionetLayerIpCounted.v6_ends
 public import FictionetLayerIpCounted.v6_error_kind
@@ -347,6 +348,7 @@ public import FictionetLayerIpCounted.v6_nested
 public import FictionetLayerIpCounted.v6_packet_payload_len_loop
 public import FictionetLayerIpCounted.v6_problem_of
 public import FictionetLayerIpCounted.v6_quoted
+public import FictionetLayerIpCounted.v6_quotes_reply
 public import FictionetLayerIpCounted.v6_reassembled
 public import FictionetLayerIpCounted.v6_refused
 public import FictionetLayerIpCounted.v6_send

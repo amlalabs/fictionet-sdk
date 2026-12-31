@@ -15,6 +15,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIp.Groups.v6_quoted
+public import FictionetLayerIp.Groups.v6_echo_path
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
 public section
@@ -186,10 +187,12 @@ def v6.icmp
             if i < v6.MTU_MIN
             then ok (fictionet_core.layer.Arrival.Done, host)
             else
+              let host1 ←
+                v6.echo_path memoryMemoryInst host now h «at» d mtu
               let o1 ← v6.quoted h «at» fragments d
               match o1 with
-              | none => ok (fictionet_core.layer.Arrival.Done, host)
-              | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+              | none => ok (fictionet_core.layer.Arrival.Done, host1)
+              | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
           let b ← v6.error_kind message

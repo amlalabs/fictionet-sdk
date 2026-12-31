@@ -4,6 +4,7 @@ public import FictionetLayerIp.Groups.v6_echo_whole
 import all FictionetLayerIp.Groups.v6_echo_whole
 public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.v6_echo
+public import FictionetLayerIpCounted.v6_echo_path
 public import FictionetLayerIpCounted.v6_message_of
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -53,7 +54,11 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4InformationReply _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => _root_.Counted.C.pure host
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
+      let i ← _root_.Counted.lift (lift (UScalar.cast .Usize mtu))
+      if i >= v6.MTU_MIN
+      then v6.echo_path memoryMemoryInst host now h «at» d mtu
+      else _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
@@ -81,6 +86,7 @@ theorem v6.echo_whole.up
    :
     Up (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) := by
   have := @fictionet_layer_ip.Counted.v6.message_of.up
+  have := @fictionet_layer_ip.Counted.v6.echo_path.up
   have := @fictionet_layer_ip.Counted.Host.room_for_answer.up
   have := @fictionet_layer_ip.Counted.v6.echo.up
   unfold fictionet_layer_ip.v6.echo_whole v6.echo_whole
@@ -102,6 +108,7 @@ theorem v6.echo_whole.down
    :
     Down (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) := by
   have := @fictionet_layer_ip.Counted.v6.message_of.down
+  have := @fictionet_layer_ip.Counted.v6.echo_path.down
   have := @fictionet_layer_ip.Counted.Host.room_for_answer.down
   have := @fictionet_layer_ip.Counted.v6.echo.down
   unfold fictionet_layer_ip.v6.echo_whole v6.echo_whole

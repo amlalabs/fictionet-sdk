@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v6_icmp
 import all FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIpCounted.v6_echo
+public import FictionetLayerIpCounted.v6_echo_path
 public import FictionetLayerIpCounted.v6_error_kind
 public import FictionetLayerIpCounted.v6_message_of
 public import FictionetLayerIpCounted.v6_quoted
@@ -170,10 +171,12 @@ def v6.icmp
             if i < v6.MTU_MIN
             then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
             else
+              let host1 ←
+                v6.echo_path memoryMemoryInst host now h «at» d mtu
               let o1 ← v6.quoted h «at» fragments d
               match o1 with
-              | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
-              | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+              | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
+              | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host1)
           else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
           let b ← v6.error_kind message
@@ -249,6 +252,7 @@ theorem v6.icmp.up
   have := @fictionet_layer_ip.Counted.v6.message_of.up
   have := @fictionet_layer_ip.Counted.v6.error_kind.up
   have := @fictionet_layer_ip.Counted.v6.quoted.up
+  have := @fictionet_layer_ip.Counted.v6.echo_path.up
   have := @fictionet_layer_ip.Counted.v6.echo.up
   unfold fictionet_layer_ip.v6.icmp v6.icmp
   count_walk
@@ -271,6 +275,7 @@ theorem v6.icmp.down
   have := @fictionet_layer_ip.Counted.v6.message_of.down
   have := @fictionet_layer_ip.Counted.v6.error_kind.down
   have := @fictionet_layer_ip.Counted.v6.quoted.down
+  have := @fictionet_layer_ip.Counted.v6.echo_path.down
   have := @fictionet_layer_ip.Counted.v6.echo.down
   unfold fictionet_layer_ip.v6.icmp v6.icmp
   count_walk

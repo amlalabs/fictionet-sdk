@@ -994,8 +994,8 @@ impl<M: Memory> Host<M> {
     }
 
     /// A Packet Too Big reporting `mtu`, at least the IPv6 minimum link MTU,
-    /// came at `now` about a packet this node sent to `destination`, and a
-    /// transport took it: the PMTU of its path becomes the reported MTU
+    /// came at `now` about a packet to `destination`. A transport took it or
+    /// IP recognized a quote of a local Echo Reply. The PMTU becomes the reported MTU
     /// when that is less, and the time is kept (RFC 8201 section 4: "When
     /// a node receives a Packet Too Big message, it must reduce its
     /// estimate of the PMTU for the relevant path, based on the value of
@@ -3000,7 +3000,7 @@ impl<M: Memory> Ip<M> {
     /// `tcp_v6_err`); for UDP, one a socket of the host sent
     /// (`__udp4_lib_err`, `__udp6_lib_err`). The path MTU is lowered then,
     /// and only then (`tcp_v4_mtu_reduced`, `ipv4_sk_update_pmtu`,
-    /// `ip6_sk_update_pmtu`): an error no transport takes changes no path.
+    /// `ip6_sk_update_pmtu`). IP itself handles IPv6 Echo Reply reports.
     #[cold]
     #[inline(never)]
     pub fn path_too_big(&mut self, now: u64, t: TooBig) {

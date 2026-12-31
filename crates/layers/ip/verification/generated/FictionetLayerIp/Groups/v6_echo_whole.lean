@@ -5,8 +5,10 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_room_for_answer
 public import FictionetLayerIp.Groups.v6_echo
+public import FictionetLayerIp.Groups.v6_echo_path
 public import FictionetLayerIp.Groups.v6_message_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,7 +64,11 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => ok host
     | fictionet_proto_ip.icmp.Message.V4InformationReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok host
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
+      let i ← lift (UScalar.cast .Usize mtu)
+      if i >= v6.MTU_MIN
+      then v6.echo_path memoryMemoryInst host now h «at» d mtu
+      else ok host
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
