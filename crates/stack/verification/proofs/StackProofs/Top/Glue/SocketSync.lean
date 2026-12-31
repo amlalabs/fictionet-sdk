@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import Library
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
+import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
 import StackProofs.Effect.Stack.Addresses
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.Sources
@@ -31,6 +32,15 @@ local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
 abbrev syncedUdp (s : ifaceOn! lm im) (u : UdpState) (addrs : Addr) : UdpState :=
   { u with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs }
 
+/-- No socket acquires an address when the flag says so, whatever the memory allows. -/
+theorem has_ipv4_bootstrap_unflagged {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ss : Socks} {allowed : fictionet_layer_udp.Bootstrap}
+    (allows : udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok allowed)
+    (off : facade.has_aux_flag ss.config_gen = ok false) :
+    sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp ss = ok false := by
+  unfold sockets.upper.SocketSet.has_ipv4_bootstrap
+  cases allowed <;> simp [allows, off]
+
 /-- One sync from `ss` to `next`: the address list it stored, UDP after its check of the sources,
 whether a socket still acquires an address, and the generation that keeps that flag. -/
 structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -39,7 +49,7 @@ structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
   stored : udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs
   checks : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
     (syncedUdp s ss.udp.udp addrs) = ok checked
-  flag : facade.has_aux_flag ss.config_gen = ok acquiring
+  flag : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp ss = ok acquiring
   keeps : facade.aux_gen_set s.stack.config_gen acquiring = ok generation
   unblocked : sockets.upper.SocketSet.unblocked_cold tcp udp
     { ss with
@@ -93,12 +103,15 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
     obtain ⟨generation, set, run⟩ := Library.bind_ok_inv run
     exact ⟨addrs, checked, acquiring, generation, addresses, check, flag, set, run⟩
   · rintro ⟨addrs, checked, acquiring, generation, sync⟩
+    have flag := sync.flag
+    unfold sockets.upper.SocketSet.has_ipv4_bootstrap at flag
     unfold iface.InterfaceOf.sync_sockets_slow sockets.upper.SocketSet.has_ipv4_bootstrap
     rw [StackEffect.sources_eq, Std.bind_ok, StackEffect.addresses_eq, Std.bind_ok, sync.copied, Std.bind_ok,
-      TcpDeviceMtu.tcp_set_device_mtu_eq.mpr rfl, Std.bind_ok, sync.flag, Std.bind_ok, StackEffect.config_gen_eq,
+      TcpDeviceMtu.tcp_set_device_mtu_eq.mpr rfl, Std.bind_ok, flag, Std.bind_ok, StackEffect.config_gen_eq,
       Std.bind_ok, sync.keeps, Std.bind_ok]
     exact sync.unblocked
 
+#print axioms has_ipv4_bootstrap_unflagged
 #print axioms copy_to_udp_iff
 #print axioms sync_sockets_slow_iff
 

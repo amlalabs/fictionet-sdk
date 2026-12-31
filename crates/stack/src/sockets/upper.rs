@@ -4,6 +4,7 @@
 use fictionet_core::layer::{Arrival, Layer, Learns, PairRefusal, Routed, Takes};
 use fictionet_interface_datagrams::{Specific, TooBig, Up, Upward};
 use fictionet_interface_datagrams_with_ports::FromUdp;
+use fictionet_layer_udp::Bootstrap;
 
 use super::tcp::forget_rooms;
 use super::{SocketSet, TcpMemory, UdpError, UdpMemory};
@@ -11,10 +12,12 @@ use crate::facade::{aux_gen_set, has_aux_flag, select_transport_wake};
 use crate::{IpAbove, IpRefusal, Upper};
 
 impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
-    /// Whether the set may have a UDP binding acquiring IPv4.
+    /// Whether the set may have a UDP binding acquiring IPv4. None may in
+    /// memory whose `BOOTSTRAP` is `Off`, and the polls for one are then not in
+    /// the program.
     #[inline]
     pub(crate) const fn has_ipv4_bootstrap(&self) -> bool {
-        has_aux_flag(self.config_gen)
+        matches!(UM::BOOTSTRAP, Bootstrap::Acquiring) && has_aux_flag(self.config_gen)
     }
 
     /// Refreshes IPv4 acquisition after a binding may have changed.

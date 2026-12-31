@@ -33,8 +33,8 @@ structure SyncSocketsSlowReturn
     tcp.fictionet_layer_tcpmemoryMemoryInst
     { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } = ok ss'.tcp.host
   deviceMtu : ss'.tcp.host.device_mtu = s.cx.device_ip_mtu
-  /-- The generation is the stack's, with the auxiliary flag `ss` had. -/
-  generation : ∃ flag, facade.has_aux_flag ss.config_gen = ok flag ∧
+  /-- The generation is the stack's, and keeps whether a socket of `ss` acquires an address. -/
+  generation : ∃ flag, sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp ss = ok flag ∧
     facade.aux_gen_set s.stack.config_gen flag = ok ss'.config_gen
 
 private theorem tcp_unblocked_device_mtu

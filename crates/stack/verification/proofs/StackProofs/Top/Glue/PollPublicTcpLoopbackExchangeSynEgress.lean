@@ -204,7 +204,8 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     have hBne : ((0#u64 : U64) != f.iface1.stack.config_gen) = true := by
       simp [bne_iff_ne, Ne.symm hGenNe0]
     rw [ite_eq_left hBne]
-    apply thenOk (tcp_loopback_has_aux_flag_false_of_clear 0#u64 (by decide))
+    apply thenOk (has_ipv4_bootstrap_unflagged rfl
+      (tcp_loopback_has_aux_flag_false_of_clear _ (by rw [opened.configGenEq]; decide)))
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk hSyncCall
     apply thenOk3 hPull

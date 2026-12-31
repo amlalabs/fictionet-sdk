@@ -113,7 +113,7 @@ theorem borrow_cold_sync_sockets_slow
   refine sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, false, _,
     { stored := rfl
       checks := by unfold syncedUdp; rw [cfg.sourcesEq]; exact hChkSources
-      flag := by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
+      flag := has_ipv4_bootstrap_unflagged rfl (by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero)
       keeps := cfg.configGenNoAux
       unblocked := ?_ }⟩
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input

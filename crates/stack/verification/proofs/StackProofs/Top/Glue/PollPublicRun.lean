@@ -147,7 +147,6 @@ private theorem poll_finish (start : State) (timestamp : time.Instant) :
      simp only [StackEffect.config_gen_eq, Std.bind_ok]
      split
      · rw [Std.bind_assoc]
-       simp only [sockets.upper.SocketSet.has_ipv4_bootstrap]
        congr 1
        funext bootstrap
        cases bootstrap

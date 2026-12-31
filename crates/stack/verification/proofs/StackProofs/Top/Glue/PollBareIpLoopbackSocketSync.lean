@@ -81,7 +81,7 @@ theorem bare_ip_loopback_sync_pair {im : IpMemory} (s : ifaceOn! lm im) (ss : Ap
   exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, false, generation,
     { stored := rfl
       checks := by unfold syncedUdp; rw [sources]; exact run
-      flag := bootOff
+      flag := has_ipv4_bootstrap_unflagged rfl bootOff
       keeps
       unblocked := by rw [frame]; exact owned_unblocked_cold _ tcpCold udpCold }⟩
 

@@ -109,12 +109,12 @@ theorem needs_config_sync_returns (mine theirs : U64) : ∃ needs, facade.needs_
   simp only [bit, lift, Std.bind_ok]
   exact ⟨_, rfl⟩
 
-theorem has_ipv4_bootstrap_returns (ss : p.Sockets) :
+theorem PollTables.has_ipv4_bootstrap_returns {read : p.Sockets} (tables : PollTables p m read) (ss : p.Sockets) :
     ∃ has, sockets.upper.SocketSet.has_ipv4_bootstrap p.tcp p.udp ss = ok has := by
   obtain ⟨_, bit⟩ := aux_bit
+  obtain ⟨allowed, allows, _⟩ := tables.udp.bootstrap
   unfold sockets.upper.SocketSet.has_ipv4_bootstrap facade.has_aux_flag
-  simp only [bit, lift, Std.bind_ok]
-  exact ⟨_, rfl⟩
+  cases allowed <;> simp [allows, bit, lift]
 
 theorem aux_gen_set_returns (generation : U64) (has : Bool) : ∃ next, facade.aux_gen_set generation has = ok next := by
   obtain ⟨_, bit⟩ := aux_bit
@@ -145,7 +145,7 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
     ∃ next, iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
   obtain ⟨_, copy, table⟩ := copy_to_udp_returns tables.udp set s
   obtain ⟨kept, checked, keeps, checks, rfl⟩ := copy_to_udp_iff.1 copy
-  obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
+  obtain ⟨flag, flags⟩ := tables.has_ipv4_bootstrap_returns ss
   obtain ⟨generation, generations⟩ := aux_gen_set_returns s.stack.config_gen flag
   obtain ⟨next, unblocks, after⟩ := PollTables.unblocked (p := p) (m := m) (ss := { ss with
     tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }

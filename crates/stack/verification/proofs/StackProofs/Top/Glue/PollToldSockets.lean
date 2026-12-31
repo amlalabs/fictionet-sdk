@@ -97,15 +97,23 @@ theorem set_ip_addrs_first {cidrs : Slice fictionet_core.addresses.Cidr}
   unfold iface.InterfaceOf.set_ip_addrs
   simp [gives, tell_ip_addrs_eq, syncs, pull]
 
+/-- No socket acquires an address at the first sync. -/
+theorem first_sync_unflagged (fresh : ss.config_gen = 0#u64)
+    (sync : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok told) :
+    sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp ss = ok false := by
+  obtain ⟨_, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
+  have flag := parts.flag
+  unfold sockets.upper.SocketSet.has_ipv4_bootstrap at flag
+  obtain ⟨_, allows, _⟩ := Library.bind_ok_inv flag
+  exact has_ipv4_bootstrap_unflagged allows (by simp [fresh, facade.has_aux_flag, aux_gen_bit_ok, lift])
+
 /-- The first sync leaves the set with the interface's generation, and leaves TCP's clock. -/
 theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
     (sync : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok told) :
     told.config_gen = s.stack.config_gen ∧ told.tcp.now = ss.tcp.now ∧
       told.tcp.host.micros = ss.tcp.host.micros := by
   obtain ⟨_, _, acquiring, generation, parts⟩ := sync_sockets_slow_iff.1 sync
-  obtain rfl : false = acquiring := Library.ok_inj (by
-    rw [← parts.flag, fresh]
-    simp [facade.has_aux_flag, aux_gen_bit_ok, lift])
+  obtain rfl := Library.ok_inj ((first_sync_unflagged fresh sync).symm.trans parts.flag)
   obtain ⟨_, _, unblocks, -, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
   obtain ⟨_, keeps, off⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
   obtain rfl := Library.ok_inj (keeps.symm.trans parts.keeps)
@@ -121,21 +129,20 @@ theorem poll_after_sync {dev : device.Device D} {now : time.Instant} {d : D} (cl
   have still := advance_time_still clock
   obtain ⟨current, clocked, fine⟩ :=
       first_sync_current (ss := clockedSockets ss s.stack.last_now s.clockMicros) fresh marked sync
-  have bootOff : facade.has_aux_flag ss.config_gen = ok false := by
-    rw [fresh]
-    simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
+  have unflagged := first_sync_unflagged (ss := clockedSockets ss s.stack.last_now s.clockMicros) fresh sync
   have apart : (ss.config_gen != s.stack.config_gen) = true := bne_iff_ne.mpr (fresh ▸ Ne.symm marked.1)
   have routes : (if s.changed then iface.InterfaceOf.routes_due lm.mem im.mem s else ok s) = ok s := by simp [unchanged]
   have medium (ip : Bool) : iface.InterfaceOf.poll_medium ip lm.mem im.mem dev tcp udp s now d ss =
       iface.InterfaceOf.poll_medium ip lm.mem im.mem dev tcp udp s now d told := by
     rw [poll_medium_dispatch ip dev tcp udp s s s now now d ss still routes,
       poll_medium_dispatch ip dev tcp udp s s s now now d told still routes]
-    simp only [apart, ↓reduceIte, bootOff, Std.bind_ok, Bool.false_eq_true, sync, current,
+    simp only [apart, ↓reduceIte, unflagged, Std.bind_ok, Bool.false_eq_true, sync, current,
       bne_self_eq_false, clockedSockets_self told clocked fine]
   rw [poll_dispatch, poll_dispatch, medium true, medium false]
 
 #print axioms sync_other_table
 #print axioms set_ip_addrs_other_clock
+#print axioms first_sync_unflagged
 #print axioms first_sync_current
 #print axioms set_ip_addrs_first
 #print axioms poll_after_sync

@@ -263,7 +263,7 @@ theorem poll_medium_eq
       let self2 ← if self1.changed then iface.InterfaceOf.routes_due lm.mem im.mem self1 else ok self1
       if ss.config_gen != self2.stack.config_gen
       then do
-        let b ← facade.has_aux_flag ss.config_gen
+        let b ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp (clockedSockets ss self1.stack.last_now self1.clockMicros)
         if b
         then iface.InterfaceOf.acquisition_poll lm.mem im.mem dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
         else do
@@ -281,7 +281,7 @@ theorem poll_medium_eq
           iface.ingress.InterfaceOf.receive_frames IS_IP false lm.mem im.mem dev tcp udp self3 eff d ss1
         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp self4 ss2
         iface.InterfaceOf.finish_frame_cycle IS_IP lm.mem im.mem dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
-  unfold iface.InterfaceOf.poll_medium sockets.upper.SocketSet.has_ipv4_bootstrap
+  unfold iface.InterfaceOf.poll_medium
   rw [advance_clocks_eq]
   rw [Std.bind_assoc]
   congr 1
@@ -304,7 +304,7 @@ theorem poll_medium_dispatch
     iface.InterfaceOf.poll_medium IS_IP lm.mem im.mem dev tcp udp self timestamp d ss =
       (if ss.config_gen != self2.stack.config_gen
        then do
-         let b ← facade.has_aux_flag ss.config_gen
+         let b ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp (clockedSockets ss self1.stack.last_now self1.clockMicros)
          if b
          then iface.InterfaceOf.acquisition_poll lm.mem im.mem dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
          else do
