@@ -306,3 +306,26 @@ fn a_refused_reservation_leaves_the_one_before() {
     on_each!(TWO, a_refused_reserve_keeps_the_one_before);
     on_each!(TWO, an_unbound_socket_has_no_room);
 }
+
+fn cancel_reservation<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut w: World<TM, UM, LM, IM>,
+) {
+    w.meet();
+    let s = w.bind(PORT);
+    let to = w.to_peer();
+    let mut u = w.net.udp_mut(&s);
+    u.reserve(4, to).unwrap().copy_from_slice(b"sent");
+    u.commit().unwrap();
+    u.reserve(4, to).unwrap().copy_from_slice(b"lost");
+    u.cancel().unwrap();
+    assert_eq!(u.commit(), Err(UdpSendError::InvalidCount));
+    u.reserve(4, to).unwrap().copy_from_slice(b"next");
+    u.commit().unwrap();
+    w.run(20);
+    assert_eq!(w.sent, [(PORT, b"sent".to_vec()), (PORT, b"next".to_vec())]);
+}
+
+#[test]
+fn cancel_discards_only_the_pending_datagram() {
+    on_each!(ONE, cancel_reservation);
+}
