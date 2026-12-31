@@ -54,11 +54,15 @@ def View.Discovery (p : Nat) (me : Octets) (type flags : Nat) (a options src dst
     Icmp true type 0 (Wire.byte flags :: Wire.beBytes 3 0) (a ++ options) src dst message ∧
     f = ether mac me 0x86dd ++ header6 0 message.length 255 src dst ++ message ++ padding (54 + message.length)
 
-/-- `f` asks who has the address `a`. -/
+/-- `f` asks who has the address `a`. For IPv6 Neighbor Solicitation, the source address must be a configured
+unicast address of port `p` that has neither failed Duplicate Address Detection nor is still under test (RFC 4861
+section 7.2.2, RFC 4862 section 5.4.2; anycast addresses are excluded from `v.own p`). -/
 inductive View.Question (p : Nat) (me a : Octets) : Octets → Prop where
   | arp {own : Octets} (mine : own ∈ v.own p) (four : own.length = 4 ∧ a.length = 4) :
       View.Question p me a (ether broadcast me 0x0806 ++ arp 1 me own (Wire.beBytes 6 0) a ++ padding 42)
-  | solicit {own dst f : Octets} (mine : own ∈ v.own p) (dest : dst = a ∨ dst = solicitedNode a)
+  | solicit {own dst f : Octets} (mine : own ∈ v.own p)
+      (usable : (p, own) ∉ v.failed ∧ v.underTest p own = false)
+      (dest : dst = a ∨ dst = solicitedNode a)
       (written : v.Discovery p me 135 0 a (ownOption 1 me) own dst f) : View.Question p me a f
 
 /-- `f` asks whether another machine has the port's own address `a` (RFC 4862 section 5.4.2). It may carry a nonce (RFC
