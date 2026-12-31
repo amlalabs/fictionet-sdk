@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
-public import FictionetCodec.Groups.checksum_sum_le
+public import FictionetCodec.Groups.checksum_USE_WIDENED
 public import FictionetCodec.Groups.checksum_BLOCK_BYTES
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -3,12 +3,13 @@ import FictionetCodecCounted.checksum_le_word
 import CoreProofs.Lemmas.Loop.For
 import CodecWork.Chunks
 import FictionetCodecCounted.checksum_sum_le_halves_loop0
+import FictionetCodecCounted.checksum_sum_le_widened_loop0
 
 /-! # Rounds of the checksum loops
 
-`add_words_loop` adds one eight-octet word a round, `count` rounds;
-`sum_le_halves_loop0` one word of the chunks, `sum_le_halves_loop1` one
-pair. -/
+`add_words_loop` adds one eight-octet word per round. The halves loop
+takes two steps per eight octets and the widened loop one per four.
+Both finish with three steps per remaining pair. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -38,34 +39,44 @@ theorem checksum.sum_le_halves_loop0_rounds_le :
     ∀ (words : core.slice.iter.ChunksExact U8) (full high : U64),
     Bounded (checksum.sum_le_halves_loop0 words full high) (words.chunks.length * 2) := by
   intro words
-  generalize hk : words.chunks.length = k
-  induction k using Nat.strong_induction_on generalizing words with
-  | _ k ih =>
-  intro full high
-  subst hk
-  have IH : ∀ w f h, w.chunks.length < words.chunks.length →
-      Bounded (checksum.sum_le_halves_loop0 w f h) (w.chunks.length * 2) :=
-    fun w f h hl => ih _ hl w rfl f h
-  have hcount := @CodecWork.chunks_next_count U8
-  clear ih
-  rw [checksum.sum_le_halves_loop0]
-  bound_done
+  induction words using CodecWork.chunks_induction with
+  | step words ih =>
+    intro full high
+    have hcount := @CodecWork.chunks_next_count U8
+    rw [checksum.sum_le_halves_loop0]
+    bound_done
+
+theorem checksum.sum_le_widened_loop0_rounds_le :
+    ∀ (quads : core.slice.iter.ChunksExact U8) (sum : U64),
+    Bounded (checksum.sum_le_widened_loop0 quads sum) quads.chunks.length := by
+  intro quads
+  induction quads using CodecWork.chunks_induction with
+  | step quads ih =>
+    intro sum
+    have hcount := @CodecWork.chunks_next_count U8
+    rw [checksum.sum_le_widened_loop0]
+    bound_done_split
 
 theorem checksum.sum_le_halves_loop1_rounds_le :
     ∀ (pairs : core.slice.iter.ChunksExact U8) (sum : U64),
     Bounded (checksum.sum_le_halves_loop1 pairs sum) (pairs.chunks.length * 3) := by
   intro pairs
-  generalize hk : pairs.chunks.length = k
-  induction k using Nat.strong_induction_on generalizing pairs with
-  | _ k ih =>
-  intro sum
-  subst hk
-  have IH : ∀ p s, p.chunks.length < pairs.chunks.length →
-      Bounded (checksum.sum_le_halves_loop1 p s) (p.chunks.length * 3) :=
-    fun p s hl => ih _ hl p rfl s
-  have hcount := @CodecWork.chunks_next_count U8
-  clear ih
-  rw [checksum.sum_le_halves_loop1]
-  bound_done
+  induction pairs using CodecWork.chunks_induction with
+  | step pairs ih =>
+    intro sum
+    have hcount := @CodecWork.chunks_next_count U8
+    rw [checksum.sum_le_halves_loop1]
+    bound_done
+
+theorem checksum.sum_le_widened_loop1_rounds_le :
+    ∀ (pairs : core.slice.iter.ChunksExact U8) (sum : U64),
+    Bounded (checksum.sum_le_widened_loop1 pairs sum) (pairs.chunks.length * 3) := by
+  intro pairs
+  induction pairs using CodecWork.chunks_induction with
+  | step pairs ih =>
+    intro sum
+    have hcount := @CodecWork.chunks_next_count U8
+    rw [checksum.sum_le_widened_loop1]
+    bound_done
 
 end fictionet_codec.Counted

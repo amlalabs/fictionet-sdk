@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_byte_in
-public import FictionetCodec.Groups.checksum_le_quad
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,9 +30,15 @@ def checksum.sum_le_widened_loop0
   match o with
   | none => ok (quads1, sum)
   | some quad =>
-    let i ← checksum.le_quad quad
-    let sum1 ← lift (core.num.U64.wrapping_add sum i)
-    checksum.sum_le_widened_loop0 quads1 sum1
+    let r ←
+      core.array.TryFromArrayCopySlice.try_from 4#usize core.marker.CopyU8 quad
+    match r with
+    | core.result.Result.Ok word =>
+      let i ← lift (core.num.U32.from_le_bytes word)
+      let i1 ← lift (core.convert.num.FromU64U32.from i)
+      let sum1 ← lift (core.num.U64.wrapping_add sum i1)
+      checksum.sum_le_widened_loop0 quads1 sum1
+    | core.result.Result.Err _ => checksum.sum_le_widened_loop0 quads1 sum
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::sum_le_widened]: loop 1:

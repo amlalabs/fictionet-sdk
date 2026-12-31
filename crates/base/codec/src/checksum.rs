@@ -402,30 +402,30 @@ fn total_blocks(bytes: &[u8]) -> u64 {
     total
 }
 
-/// The sum of the little-endian 16-bit words of a block of at most 2^30
-/// bytes, an odd last byte left out. It is below 2^61.
-///
-/// Each architecture takes the loop its vector unit runs fastest; both are
-/// compiled, translated and proved, and `cfg!` picks one.
+// Naming the choice keeps both loops in the translation.
+const USE_WIDENED: bool = cfg!(target_arch = "aarch64");
+
+/// For at most 2^30 bytes, return a value below 2^61 that folds like the
+/// sum of the little-endian 16-bit words. Ignore an odd last byte.
 #[inline]
 fn sum_le(bytes: &[u8]) -> u64 {
-    if cfg!(target_arch = "aarch64") {
+    if USE_WIDENED {
         sum_le_widened(bytes)
     } else {
         sum_le_halves(bytes)
     }
 }
 
-/// Four bytes at a time as a 32-bit word added into a 64-bit sum: on
-/// aarch64 one widening add (`uaddw`) per four lanes, the form Apple's
-/// cores run fastest.
+/// Read each word here for one counted step per four bytes and `uaddw` on `aarch64`.
 #[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
 #[inline]
 fn sum_le_widened(bytes: &[u8]) -> u64 {
     let mut quads = bytes.chunks_exact(4);
     let mut sum = 0u64;
     while let Some(quad) = quads.next() {
-        sum = sum.wrapping_add(le_quad(quad));
+        if let Ok(word) = <[u8; 4]>::try_from(quad) {
+            sum = sum.wrapping_add(u64::from(u32::from_le_bytes(word)));
+        }
     }
     let mut pairs = quads.remainder().chunks_exact(2);
     while let Some(pair) = pairs.next() {

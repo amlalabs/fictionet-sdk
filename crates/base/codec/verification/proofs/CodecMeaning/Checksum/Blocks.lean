@@ -182,7 +182,7 @@ theorem flatten_length (cs : List (Slice U8)) (n : Nat) (h : ∀ x ∈ cs, x.val
     rw [h c (by simp), ih (fun x hx => h x (by simp [hx]))]
     ring
 
-/-- `sum_le` adds the little-endian 16-bit words of up to 2^30 bytes,
+/-- `sum_le_halves` adds the little-endian 16-bit words of up to 2^30 bytes,
 an odd last byte left out, into a number that folds as their sum does. -/
 theorem sum_le_halves_spec (bytes : Slice U8) (h : bytes.val.length ≤ 1073741824) :
     checksum.sum_le_halves bytes ⦃ s =>
@@ -279,18 +279,22 @@ theorem u32_from_le_bytes (a : Array U8 4#usize) :
   dsimp only
   rw [BitVec.toNat_cast, fromLEBytes_toNat, leBits_map]
 
+private theorem read_quad (quad : Slice U8) (h : quad.val.length = 4) :
+    ∃ word : Array U8 4#usize,
+      core.array.TryFromArrayCopySlice.try_from 4#usize core.marker.CopyU8 quad = ok (.Ok word) ∧
+      (core.convert.num.FromU64U32.from (core.num.U32.from_le_bytes word)).val = leNat quad.val := by
+  have hfl : quad.length = (4#usize : Usize).val := by simpa [Slice.length] using h
+  simp only [core.array.TryFromArrayCopySlice.try_from, hfl, ↓reduceDIte]
+  refine ⟨_, rfl, ?_⟩
+  rw [core.convert.num.FromU64U32.from_val_eq, u32_from_le_bytes]
+  simp
+
 /-- `le_quad` reads four bytes as one little-endian number. -/
 theorem le_quad_spec (quad : Slice U8) (h : quad.val.length = 4) :
     checksum.le_quad quad ⦃ x => x.val = leNat quad.val ⦄ := by
-  have hfl : quad.length = (4#usize : Usize).val := by simpa [Slice.length] using h
-  have htry : ∃ arr : Array U8 4#usize,
-      core.array.TryFromArrayCopySlice.try_from 4#usize core.marker.CopyU8 quad = ok (.Ok arr) ∧
-      arr.val = quad.val := by
-    simp only [core.array.TryFromArrayCopySlice.try_from, hfl, ↓reduceDIte]
-    exact ⟨_, rfl, by simp⟩
-  obtain ⟨arr, htr, hval⟩ := htry
-  have hok := CodecEffect.le_quad_of_run (.ok htr)
-  rw [hok, WP.spec_ok, core.convert.num.FromU64U32.from_val_eq, u32_from_le_bytes, hval]
+  obtain ⟨word, htr, hval⟩ := read_quad quad h
+  rw [CodecEffect.le_quad_of_run (.ok htr), WP.spec_ok]
+  exact hval
 
 /-- Four bytes read as one little-endian number fold as their two
 little-endian 16-bit words do. -/
@@ -363,8 +367,9 @@ theorem sum_le_widened_loop0_spec (qs : List (Slice U8)) (rem : Slice U8) (sum :
     simp only [core.slice.iter.IteratorChunksExact.next, bind_ok]
     have hq : q.val.length = 4 := h4 q (by simp)
     have hv := leNat_four_lt q.val hq
-    step with le_quad_spec q hq as ⟨v, hv1⟩
-    simp only [lift, bind_ok]
+    obtain ⟨word, htr, hv1⟩ := read_quad q hq
+    let v := core.convert.num.FromU64U32.from (core.num.U32.from_le_bytes word)
+    simp only [uncurry_apply_pair, htr, lift, bind_ok]
     have hu : UScalar.size UScalarTy.U64 = 18446744073709551616 := by scalar_tac
     simp only [List.length_cons] at hb
     have hw : (core.num.U64.wrapping_add sum v).val = sum.val + leNat q.val := by
@@ -446,15 +451,16 @@ theorem sum_le_widened_spec (bytes : Slice U8) (h : bytes.val.length ≤ 1073741
   rw [hcomp]
   exact foldCarries_add_congr hfold rfl
 
-/-- `sum_le` takes the loop of the architecture it is compiled for, and
-both loops meet the same specification: `sum_le_halves_spec` and
-`sum_le_widened_spec`. -/
+/-- Either choice of loop gives the same folded sum and keeps the raw sum below 2^61. -/
 theorem sum_le_spec (bytes : Slice U8) (h : bytes.val.length ≤ 1073741824) :
     checksum.sum_le bytes ⦃ s =>
       foldCarries s.val = foldCarries (leSum (evenPart bytes.val)) ∧
         s.val < 2305843009213693952 ⦄ := by
   rw [CodecEffect.sum_le_eq]
-  exact sum_le_halves_spec bytes h
+  generalize checksum.USE_WIDENED = wide
+  cases wide
+  · exact sum_le_halves_spec bytes h
+  · exact sum_le_widened_spec bytes h
 
 /-! ## Any number of bytes -/
 
@@ -476,8 +482,7 @@ theorem total_blocks_loop_run_spec (bs : List (Slice U8)) (rem : Slice U8) (tota
     have hnext := Library.chunks_exact_next_cons
       ({ chunks := b :: bs, remainder := rem } : core.slice.iter.ChunksExact U8) b bs rfl
     have hl : b.val.length = 1073741824 := hb b (by simp)
-    obtain ⟨s, hso, hs, _⟩ := ok_of_spec (sum_le_halves_spec b (by omega))
-    have hrs := CodecEffect.sum_le_halves_to_run hso
+    obtain ⟨s, hso, hs, _⟩ := ok_of_spec (sum_le_spec b (by omega))
     have hf := fold_to_16_spec s
     rw [CodecEffect.fold_to_16_eq, WP.spec_ok] at hf
     have hc := core.convert.num.FromU64U16.from_val_eq (CodecEffect.foldTo16Value s)
@@ -487,7 +492,7 @@ theorem total_blocks_loop_run_spec (bs : List (Slice U8)) (rem : Slice U8) (tota
       (U64.add_spec (x := total)
         (y := core.convert.num.FromU64U16.from (CodecEffect.foldTo16Value s)) (by scalar_tac))
     obtain ⟨t, hrest, h1, h2⟩ := ih t1 (fun x hx => hb x (by simp [hx])) (by rw [ht1, hc]; omega)
-    refine ⟨t, .step hnext (.mk hrs ht1ok) hrest, ?_,
+    refine ⟨t, .step hnext (.mk hso ht1ok) hrest, ?_,
       by rw [ht1, hc] at h2; simp only [List.length_cons]; omega⟩
     rw [h1, ht1, hc, hf, List.map_cons, List.sum_cons, ← Nat.add_assoc]
     refine foldCarries_add_congr (foldCarries_add_congr rfl ?_) rfl
@@ -517,10 +522,9 @@ theorem total_blocks_spec (bytes : Slice U8) :
   have hlen2 : (bs.map Slice.val).flatten.length + rem.val.length = bytes.val.length := by
     rw [← List.length_append, hflat]
   have hn : bs.length < 17179869184 := by omega
-  obtain ⟨s, hso, hs, hslt⟩ := ok_of_spec (sum_le_halves_spec rem (by omega))
-  have hrr := CodecEffect.sum_le_halves_to_run hso
+  obtain ⟨s, hso, hs, hslt⟩ := ok_of_spec (sum_le_spec rem (by omega))
   obtain ⟨t, hloop, h1, h2⟩ := total_blocks_loop_run_spec bs rem s hb (by omega)
-  have hok := CodecEffect.total_blocks_of_run (.mk hw hremok hrr hloop)
+  have hok := CodecEffect.total_blocks_of_run (.mk hw hremok hso hloop)
   rw [hok, WP.spec_ok]
   refine ⟨?_, by omega⟩
   have heven : ∀ x ∈ bs.map Slice.val, x.length % 2 = 0 := fun x hx => by

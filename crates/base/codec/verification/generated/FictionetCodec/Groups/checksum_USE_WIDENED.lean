@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_sum_le_halves_loop0
+public import FictionetCodec.Groups.checksum_sum_le_widened_loop0
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,9 +20,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
+/-- [fictionet_codec::checksum::USE_WIDENED]
+    Source: 'crates/base/codec/src/checksum.rs' -/
+@[global_simps, irreducible] def checksum.USE_WIDENED : Bool := false
+
 /-- [fictionet_codec::checksum::sum_le]:
     Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.sum_le (bytes : Slice Std.U8) : Result Std.U64 := do
-  checksum.sum_le_halves bytes
+  if checksum.USE_WIDENED
+  then checksum.sum_le_widened bytes
+  else checksum.sum_le_halves bytes
 
 end fictionet_codec

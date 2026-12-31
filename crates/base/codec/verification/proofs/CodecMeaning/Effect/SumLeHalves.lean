@@ -112,7 +112,7 @@ private theorem sum_le_halves_loop0_of_run {words : core.slice.iter.ChunksExact 
   (sum_le_halves_loop0_iff words full high ({ words with chunks := [] }, out.1, out.2)).mpr
     ⟨rfl, run⟩
 
-private theorem sum_le_halves_loop0_to_run {words : core.slice.iter.ChunksExact U8} {full high : U64}
+theorem sum_le_halves_loop0_to_run {words : core.slice.iter.ChunksExact U8} {full high : U64}
     {out : core.slice.iter.ChunksExact U8 × U64 × U64}
     (h : checksum.sum_le_halves_loop0 words full high = ok out) :
     out.1 = { words with chunks := [] } ∧

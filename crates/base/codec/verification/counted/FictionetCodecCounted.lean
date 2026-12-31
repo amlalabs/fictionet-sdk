@@ -9,6 +9,7 @@ public import FictionetCodecCounted.checksum_Internet_take
 public import FictionetCodecCounted.checksum_Internet_take_long
 public import FictionetCodecCounted.checksum_Internet_value
 public import FictionetCodecCounted.checksum_Run
+public import FictionetCodecCounted.checksum_USE_WIDENED
 public import FictionetCodecCounted.checksum_add
 public import FictionetCodecCounted.checksum_add_carry
 public import FictionetCodecCounted.checksum_add_wide
@@ -27,8 +28,8 @@ public import FictionetCodecCounted.checksum_le_quad
 public import FictionetCodecCounted.checksum_le_word
 public import FictionetCodecCounted.checksum_le_word_at
 public import FictionetCodecCounted.checksum_span_at
-public import FictionetCodecCounted.checksum_sum_le
 public import FictionetCodecCounted.checksum_sum_le_halves_loop0
+public import FictionetCodecCounted.checksum_sum_le_widened_loop0
 public import FictionetCodecCounted.checksum_sum_rest
 public import FictionetCodecCounted.checksum_sum_short
 public import FictionetCodecCounted.checksum_sum_tail

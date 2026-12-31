@@ -2,7 +2,6 @@ module
 
 public import FictionetCodec.Groups.checksum_total_blocks_loop
 public import CodecMeaning.Effect.SumLe
-public import CodecMeaning.Effect.SumLeHalves
 public import CodecMeaning.Effect.FoldTo16
 public import CoreProofs.Lemmas.Loop.Chunks
 import Library
@@ -31,7 +30,7 @@ namespace CodecEffect
 /-- One body step of `total_blocks`'s loop over full blocks. -/
 inductive TotalBlocksStep (block : Slice U8) (total : U64) : U64 → Prop
   | mk {raw total1 : U64}
-      (sum : SumLeHalvesRun block raw)
+      (sum : checksum.sum_le block = ok raw)
       (add : total + core.convert.num.FromU64U16.from (foldTo16Value raw) = ok total1) :
       TotalBlocksStep block total total1
 
@@ -49,7 +48,7 @@ private theorem total_blocks_step_eval {block : Slice U8} {total total1 : U64} {
       f t1) = f total1 := by
   match h with
   | .mk (sum := hsum) (add := hadd) =>
-    rw [sum_le_eq, sum_le_halves_of_run hsum, bind_ok, fold_to_16_eq, bind_ok]
+    rw [hsum, bind_ok, fold_to_16_eq, bind_ok]
     simp only [lift, bind_ok]
     rw [hadd, bind_ok]
 
@@ -67,12 +66,10 @@ private theorem total_blocks_loop_iff (blocks : core.slice.iter.ChunksExact U8) 
     constructor
     · intro h
       obtain ⟨raw, hsum, h1⟩ := Library.bind_ok_inv h
-      rw [sum_le_eq] at hsum
-      have hrs := sum_le_halves_to_run hsum
       rw [fold_to_16_eq, bind_ok] at h1
       simp only [lift, bind_ok] at h1
       obtain ⟨total1, hadd, h3⟩ := Library.bind_ok_inv h1
-      exact ⟨total1, .mk hrs hadd, h3⟩
+      exact ⟨total1, .mk hsum hadd, h3⟩
     · intro hstep
       exact hstep.elim fun _ h1 => Eq.trans (total_blocks_step_eval h1.1) h1.2
 
@@ -85,7 +82,7 @@ inductive TotalBlocksRun (bytes : Slice U8) : U64 → Prop
   | mk {blocks : core.slice.iter.ChunksExact U8} {rem : Slice U8} {total0 out : U64}
       (chunks : core.slice.Slice.chunks_exact bytes checksum.BLOCK_BYTES = ok blocks)
       (remainder : core.slice.iter.ChunksExact.getRemainder blocks = ok rem)
-      (remSum : SumLeHalvesRun rem total0)
+      (remSum : checksum.sum_le rem = ok total0)
       (loop : TotalBlocksLoopRun blocks total0 out) :
       TotalBlocksRun bytes out
 
@@ -96,17 +93,15 @@ theorem total_blocks_to_run {bytes : Slice U8} {out : U64}
   obtain ⟨blocks, hc, h1⟩ := Library.bind_ok_inv h
   obtain ⟨rem, hr, h2⟩ := Library.bind_ok_inv h1
   obtain ⟨total0, hsum, h3⟩ := Library.bind_ok_inv h2
-  rw [sum_le_eq] at hsum
-  have hrs := sum_le_halves_to_run hsum
   have hrl := (total_blocks_loop_iff blocks total0 out).mp h3
-  exact .mk hc hr hrs hrl
+  exact .mk hc hr hsum hrl
 
 theorem total_blocks_of_run {bytes : Slice U8} {out : U64}
     (run : TotalBlocksRun bytes out) : checksum.total_blocks bytes = ok out := by
   unfold checksum.total_blocks
   match run with
   | .mk (chunks := hc) (remainder := hr) (remSum := hsum) (loop := hloop) =>
-    rw [hc, bind_ok, hr, bind_ok, sum_le_eq, sum_le_halves_of_run hsum, bind_ok]
+    rw [hc, bind_ok, hr, bind_ok, hsum, bind_ok]
     exact total_blocks_loop_of_run hloop
 
 /-- `checksum::total_blocks` returns `out` if and only if a `TotalBlocksRun`

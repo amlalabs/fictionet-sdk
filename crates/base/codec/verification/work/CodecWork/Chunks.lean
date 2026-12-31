@@ -11,6 +11,11 @@ open Aeneas Aeneas.Std Result
 
 namespace CodecWork
 
+theorem chunks_induction {T : Type} {P : core.slice.iter.ChunksExact T → Prop}
+    (it : core.slice.iter.ChunksExact T)
+    (step : ∀ it, (∀ rest, rest.chunks.length < it.chunks.length → P rest) → P it) : P it :=
+  (measure (fun it : core.slice.iter.ChunksExact T => it.chunks.length)).wf.induction it step
+
 theorem toChunksExact_spec {α : Type _} {n : Nat} (hn : 0 < n) :
     ∀ l : List α, (List.toChunksExact n hn l).1.length * n +
       (List.toChunksExact n hn l).2.length = l.length ∧

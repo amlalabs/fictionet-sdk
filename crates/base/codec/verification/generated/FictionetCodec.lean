@@ -108,9 +108,8 @@ public import FictionetCodec.Groups.checksum_swapped
 public import FictionetCodec.Groups.checksum_byte_in
 public import FictionetCodec.Groups.checksum_le_word
 public import FictionetCodec.Groups.checksum_sum_le_halves_loop0
-public import FictionetCodec.Groups.checksum_le_quad
 public import FictionetCodec.Groups.checksum_sum_le_widened_loop0
-public import FictionetCodec.Groups.checksum_sum_le
+public import FictionetCodec.Groups.checksum_USE_WIDENED
 public import FictionetCodec.Groups.checksum_BLOCK_BYTES
 public import FictionetCodec.Groups.checksum_total_blocks_loop
 public import FictionetCodec.Groups.checksum_span_at
@@ -118,6 +117,7 @@ public import FictionetCodec.Groups.checksum_le_word_at
 public import FictionetCodec.Groups.checksum_add_carry
 public import FictionetCodec.Groups.checksum_with_carry
 public import FictionetCodec.Groups.checksum_add_words_loop
+public import FictionetCodec.Groups.checksum_le_quad
 public import FictionetCodec.Groups.checksum_add_wide
 public import FictionetCodec.Groups.checksum_le_pair
 public import FictionetCodec.Groups.checksum_sum_tail

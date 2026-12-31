@@ -2,8 +2,8 @@
 module
 public import FictionetCodec.Groups.checksum_total_blocks_loop
 import all FictionetCodec.Groups.checksum_total_blocks_loop
+public import FictionetCodecCounted.checksum_USE_WIDENED
 public import FictionetCodecCounted.checksum_fold_to_16
-public import FictionetCodecCounted.checksum_sum_le
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
