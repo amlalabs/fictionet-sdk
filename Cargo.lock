@@ -1741,6 +1741,7 @@ dependencies = [
  "fictionet-web-app-common",
  "libm",
  "nix",
+ "once_cell",
  "serde",
  "serde_json",
  "tappers",

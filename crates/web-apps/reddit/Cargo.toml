@@ -31,3 +31,6 @@ tappers = "0.4"
 [[bench]]
 name = "pages"
 harness = false
+
+[target.'cfg(target_has_atomic = "ptr")'.dependencies]
+once_cell = { version = "1", default-features = false, features = ["alloc"] }

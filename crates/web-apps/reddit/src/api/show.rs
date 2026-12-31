@@ -463,12 +463,7 @@ impl Show<'_> {
         for post in self.site.posts().iter().filter(|p| p.author == user.name) {
             karma.entry(&post.community).or_default().0 += post.votes.karma(&user.name);
         }
-        for comment in self
-            .site
-            .comments()
-            .iter()
-            .filter(|c| c.author == user.name)
-        {
+        for comment in self.site.comments.iter().filter(|c| c.author == user.name) {
             if let Some(post) = self.site.post(comment.post) {
                 karma.entry(&post.community).or_default().1 += comment.votes.karma(&user.name);
             }

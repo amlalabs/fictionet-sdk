@@ -287,6 +287,7 @@ mod accounts;
 mod act;
 mod action;
 mod api;
+mod comments;
 mod find;
 mod index;
 mod limit;
@@ -364,7 +365,7 @@ pub struct Reddit {
     users: Shared<Vec<User>>,
     communities: Shared<Vec<Community>>,
     posts: Shared<Vec<Post>>,
-    comments: Shared<Vec<Comment>>,
+    comments: comments::Comments,
     messages: Shared<Vec<Message>>,
     conversations: Shared<Vec<Conversation>>,
     /// The programs that can use the API.
@@ -404,10 +405,12 @@ impl Reddit {
     }
 
     /// The comments on all posts: those of the [`Start`], post by post, then
-    /// the others as they were made.
+    /// the others as they were made. This builds a contiguous slice once
+    /// after a change. Use [`Self::comment`] for one or [`Reader::thread`]
+    /// for a discussion without building it.
     #[must_use]
     pub fn comments(&self) -> &[Comment] {
-        &self.comments
+        self.comments.as_slice()
     }
 
     /// The private messages of all accounts, in the order they were sent.

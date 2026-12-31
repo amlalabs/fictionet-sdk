@@ -151,3 +151,38 @@ fn feeds_follow_votes_pins_hides_and_new_posts_after_a_fork() {
     .unwrap();
     assert_eq!(first(&fork, "ann"), Id::Post(0));
 }
+
+#[test]
+fn a_vote_on_one_comment_keeps_the_other_discussions_shared() {
+    let mut site = site();
+    for _ in 0..300 {
+        site.act(
+            "ann",
+            NOW,
+            Action::Comment {
+                parent: Id::Post(0),
+                text: "Hello".into(),
+            },
+        )
+        .unwrap();
+    }
+    let mut fork = site.clone();
+    assert_eq!(site.comments().len(), 303);
+    let last = Id::Comment(302);
+    fork.act(
+        "sam",
+        NOW,
+        Action::Vote {
+            id: last,
+            up: Some(true),
+        },
+    )
+    .unwrap();
+    assert!(std::ptr::eq(
+        site.comment(Id::Comment(0)).unwrap(),
+        fork.comment(Id::Comment(0)).unwrap()
+    ));
+    assert_eq!(fork.comments()[302].votes.of("sam"), Some(true));
+    assert_eq!(site.comments()[302].votes.of("sam"), None);
+    assert_eq!(fork.comments()[302], *fork.comment(last).unwrap());
+}
