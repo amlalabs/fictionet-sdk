@@ -134,7 +134,7 @@ pub fn initial_window_max(lo: u64, hi: u64) -> u64 {
         .unwrap_or(0)
 }
 
-const fn seq_lt(a: u32, b: u32) -> bool {
+pub(crate) const fn seq_lt(a: u32, b: u32) -> bool {
     (a.wrapping_sub(b) as i32) < 0
 }
 
