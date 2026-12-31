@@ -5,7 +5,6 @@ use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
-use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::{Ordering, Reverse};
@@ -14,8 +13,8 @@ use crate::model::{confidence, controversy, hot, named_in, rising};
 use crate::moderate::may;
 use crate::web::must_log_in;
 use crate::{
-    Changes, Comment, Community, Content, DELETED, GUEST, Id, Message, Mistake, Permit, Post,
-    Reddit, User, Votes,
+    Changes, Comment, Community, Content, DELETED, Discussion, GUEST, Id, Message, Mistake, Page,
+    Permit, Post, Reddit, Search, User, Votes,
 };
 use fictionet_web_app_common::{Form, Url};
 
@@ -57,7 +56,7 @@ impl Sort {
     }
 
     /// The order of `a` and `b`, by their votes and when they were made.
-    fn order(self, (a, made_a): (&Votes, i64), (b, made_b): (&Votes, i64)) -> Ordering {
+    pub(crate) fn order(self, (a, made_a): (&Votes, i64), (b, made_b): (&Votes, i64)) -> Ordering {
         let by = |worth: fn(u32, u32, i64) -> f64| {
             let worth = |votes: &Votes, made| worth(votes.ups(), votes.downs(), made);
             worth(b, made_b).total_cmp(&worth(a, made_a))
@@ -75,10 +74,15 @@ impl Sort {
 /// The order of comments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommentSort {
+    /// By confidence in the share of upvotes.
     Best,
+    /// Highest score first.
     Top,
+    /// Newest first.
     New,
+    /// Most divided vote first.
     Controversial,
+    /// Oldest first.
     Old,
 }
 
@@ -122,7 +126,7 @@ pub enum Place<'a> {
 
 impl Place<'_> {
     /// Whether what is in the community `name` is here.
-    fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         match self {
             Self::Front | Self::All | Self::Popular => true,
             Self::Community(community) => community.name == name,
@@ -175,34 +179,37 @@ impl Thing<'_> {
 /// One page of a list.
 #[derive(Debug)]
 pub struct Listing<'a> {
-    pub(crate) things: Vec<Thing<'a>>,
+    /// The items, in display order.
+    pub things: Vec<Thing<'a>>,
     /// What to ask the next page with, as `?after=`. `None` on the last.
-    pub(crate) after: Option<Id>,
+    pub after: Option<Id>,
     /// What to ask the page before with, as `?before=`. `None` on the first.
-    pub(crate) before: Option<Id>,
+    pub before: Option<Id>,
 }
 
 /// A comment with what was replied to it.
 #[derive(Debug)]
 pub struct Thread<'a> {
     /// As the reader is shown it.
-    pub(crate) comment: Cow<'a, Comment>,
+    pub comment: Cow<'a, Comment>,
     /// Its level on the page, from 0.
-    pub(crate) depth: usize,
-    pub(crate) replies: Replies<'a>,
+    pub depth: usize,
+    /// The comments answering this one.
+    pub replies: Replies<'a>,
 }
 
 /// What answers one post or one comment.
 #[derive(Debug, Default)]
 pub struct Replies<'a> {
-    pub(crate) shown: Vec<Thread<'a>>,
+    /// Comments on this page.
+    pub shown: Vec<Thread<'a>>,
     /// The answers that this page has no room for.
-    pub(crate) left: Vec<Id>,
+    pub left: Vec<Id>,
     /// How many comments those are, with all that is below them.
-    pub(crate) count: usize,
+    pub count: usize,
     /// Whether they are left out because they are too deep, so that the page of
     /// the comment above has them.
-    pub(crate) deep: bool,
+    pub deep: bool,
 }
 
 /// How much of a post or a comment a reader is shown.
@@ -313,13 +320,10 @@ impl Reddit {
         url: &Url,
     ) -> Result<View<'a>, Mistake> {
         let query = &url.query;
+        let view = self.read_as((reader != GUEST).then_some(reader), now)?;
         let feed = |place, sort: Sort| {
-            let mut posts = self.feed(reader, &place, sort);
-            if sort.has_span() {
-                let since = since(now, query)?;
-                posts.retain(|post| self.date_at(now, post.created) >= since);
-            }
-            let list = listing(posts.into_iter().map(Thing::Post).collect(), query)?;
+            let since = sort.has_span().then(|| since(now, query)).transpose()?;
+            let list = view.feed(&place, sort, since, page(query)?)?;
             Ok(View::Posts { place, sort, list })
         };
         let mail = |title, chosen: fn(&Self, &User, Thing<'_>) -> bool| {
@@ -341,7 +345,22 @@ impl Reddit {
                     query.0.insert(name.to_owned(), value.to_owned());
                 }
             }
-            let list = listing(self.search(reader, now, &query)?, &query)?;
+            let community = self.scope(&query).map(|c| c.name.as_str());
+            let scope = match query.get("type") {
+                "communities" | "sr" => Search::Communities,
+                "people" | "user" => Search::People,
+                "comments" => Search::Comments { community },
+                _ => Search::Posts {
+                    community,
+                    sort: Sort::read(query.get("sort")).unwrap_or(Sort::Top),
+                },
+            };
+            let list = view.search(
+                query.get("q"),
+                scope,
+                Some(since(now, &query)?),
+                page(&query)?,
+            )?;
             Ok(View::Search { list })
         };
         let parts = url.parts();
@@ -351,11 +370,11 @@ impl Reddit {
             ["comments"] => self.latest(reader, &Place::All, query),
             ["r", name, "comments"] => self.latest(reader, &self.place(reader, name)?, query),
             ["comments", post] | ["r", _, "comments", post] | ["r", _, "comments", post, _] => {
-                self.discussion(reader, post, None, query)
+                discussion(view, post, None, query)
             }
-            ["comments", post, _] => self.discussion(reader, post, None, query),
+            ["comments", post, _] => discussion(view, post, None, query),
             ["comments", post, _, comment] | ["r", _, "comments", post, _, comment] => {
-                self.discussion(reader, post, Some(comment), query)
+                discussion(view, post, Some(comment), query)
             }
             ["user" | "u", name] => self.wrote(reader, now, name, UserPart::Overview, query),
             ["user" | "u", name, part] if let Some(part) = UserPart::read(part) => {
@@ -399,7 +418,7 @@ impl Reddit {
             ["subreddits", "search"] => search("communities", None),
             ["users", "search"] => search("people", None),
             ["message", "inbox"] => {
-                let list = listing(self.inbox(self.itself(reader)?), query)?;
+                let list = view.inbox(page(query)?)?;
                 Ok(View::Inbox { list })
             }
             ["message", "sent"] => {
@@ -641,28 +660,7 @@ impl Reddit {
     /// was deleted or removed, or what `reader` hid.
     #[must_use]
     pub fn feed(&self, reader: &str, place: &Place<'_>, sort: Sort) -> Vec<&Post> {
-        let joined = self
-            .communities
-            .iter()
-            .filter(|c| c.members.contains(reader));
-        let joined: BTreeSet<_> = joined.map(|c| c.name.as_str()).collect();
-        let hidden = self.user(reader).map_or(&[][..], |user| &user.hidden);
-        let posts = self
-            .feed_of_all(reader)
-            .filter(|post| !hidden.contains(&post.id));
-        let posts = posts.filter(|post| match place {
-            Place::Front => joined.is_empty() || joined.contains(post.community.as_str()),
-            place => place.has(&post.community),
-        });
-        let mut posts: Vec<_> = posts.collect();
-        let first =
-            |post: &Post| post.pinned && sort == Sort::Hot && matches!(place, Place::Community(_));
-        posts.sort_by(|a, b| {
-            let order = sort.order((&a.votes, a.created), (&b.votes, b.created));
-            let order = first(b).cmp(&first(a)).then(order);
-            order.then((b.created, b.id).cmp(&(a.created, a.id)))
-        });
-        posts
+        self.ranked(reader, place, sort).collect()
     }
 
     /// The posts that are neither deleted nor removed, where `reader` can see
@@ -740,63 +738,6 @@ impl Reddit {
             .flatten()
     }
 
-    /// What has every word of the field `q` of `query`: posts, the most liked
-    /// first, or with `type` communities, comments or people.
-    fn search(&self, reader: &str, now: i64, query: &Form) -> Result<Vec<Thing<'_>>, Mistake> {
-        let since = since(now, query)?;
-        let words = query.get("q").split_whitespace();
-        let words: Vec<_> = words.map(str::to_lowercase).collect();
-        // A word is found where a word begins, and in a name anywhere.
-        let found = |name: &str, texts: &[&str]| {
-            let name = name.to_lowercase();
-            let text = texts.join("\n").to_lowercase();
-            let begins = |word: &String| {
-                let mut places = text.match_indices(word.as_str());
-                places.any(|(at, _)| !text[..at].ends_with(char::is_alphanumeric))
-            };
-            let all = words.iter().all(|word| name.contains(word) || begins(word));
-            !words.is_empty() && all
-        };
-        let place = self.scope(query).map_or(Place::All, Place::Community);
-        Ok(match query.get("type") {
-            "communities" | "sr" => {
-                let communities = self.largest(reader).into_iter();
-                let communities =
-                    communities.filter(|c| found(&c.name, &[&c.title, &c.public_description]));
-                communities.map(Thing::Community).collect()
-            }
-            "people" | "user" => {
-                let users = self.users.iter().filter(|user| found(&user.name, &[]));
-                users.map(Thing::User).collect()
-            }
-            "comments" => {
-                let comments = self.comments.iter().filter(|comment| {
-                    let post = self.post(comment.post);
-                    let inside = post.is_some_and(|post| place.has(&post.community));
-                    let shown = self.shown(reader, comment.id) == Shown::Whole;
-                    let shown = shown && self.date_at(now, comment.created) >= since;
-                    inside && shown && found("", &[&comment.text])
-                });
-                newest(comments.map(Thing::Comment).collect())
-            }
-            _ => {
-                let sort = Sort::read(query.get("sort")).unwrap_or(Sort::Top);
-                let posts = self.feed(reader, &place, sort).into_iter();
-                let posts = posts.filter(|post| {
-                    if self.date_at(now, post.created) < since {
-                        return false;
-                    }
-                    let text = match &post.content {
-                        Content::Text(text) | Content::Link(text) => text,
-                        Content::Picture(_) => "",
-                    };
-                    found(&post.community, &[&post.title, text])
-                });
-                posts.map(Thing::Post).collect()
-            }
-        })
-    }
-
     /// The communities that `reader` can see, the largest first.
     pub(crate) fn largest(&self, reader: &str) -> Vec<&Community> {
         let communities = self.communities.iter();
@@ -809,23 +750,19 @@ impl Reddit {
 
     /// The post whose id is `post`, with its comments, or with the comment
     /// `only` and its replies.
-    fn discussion(
+    pub(crate) fn discussion(
         &self,
         reader: &str,
-        post: &str,
-        only: Option<&str>,
-        query: &Form,
-    ) -> Result<View<'_>, Mistake> {
-        let named = Id::read(&format!("t3_{post}"));
-        let found = named.and_then(|id| self.post(id));
-        let post = found.ok_or_else(|| not_there("there is no post", "t3_", post))?;
+        post: Id,
+        only: Option<Id>,
+        sort: CommentSort,
+        depth: usize,
+        limit: Option<usize>,
+    ) -> Result<Discussion<'_>, Mistake> {
+        let post = self
+            .post(post)
+            .ok_or_else(|| Mistake::missing(format!("there is no post {post}")))?;
         self.open_to(reader, &post.community)?;
-        let sort = match query.get("sort") {
-            "" | "confidence" | "qa" | "random" | "live" => CommentSort::Best,
-            name => named_in(&CommentSort::ALL, name)
-                .ok_or_else(|| Mistake::bad("sort is best, top, new, controversial or old"))?,
-        };
-
         let mut comments: Vec<_> = self.on_post(post.id).collect();
         let best = |comment: &Comment| confidence(comment.votes.ups(), comment.votes.downs());
         let divides = |comment: &Comment| controversy(comment.votes.ups(), comment.votes.downs());
@@ -839,14 +776,16 @@ impl Reddit {
             };
             order.then((a.created, a.id).cmp(&(b.created, b.id)))
         });
-        let only = match only {
-            None => None,
-            Some(id) => {
-                let named = Id::read(&format!("t1_{id}"));
-                let found = comments.iter().copied().find(|c| Some(c.id) == named);
-                Some(found.ok_or_else(|| not_there("this post has no comment", "t1_", id))?)
-            }
-        };
+        let only =
+            match only {
+                None => None,
+                Some(id) => {
+                    let found = self.comment(id).filter(|c| c.post == post.id);
+                    Some(found.ok_or_else(|| {
+                        Mistake::missing(format!("this post has no comment {id}"))
+                    })?)
+                }
+            };
         // A deleted comment stays only for what answers it. An answer has a
         // later place than what it answers, so the last are looked at first.
         let mut answered = BTreeSet::new();
@@ -866,22 +805,48 @@ impl Reddit {
         if let Some(comment) = only {
             replies.insert(post.id, vec![comment]);
         }
-        let number = |name: &str| query.get(name).parse::<usize>().ok();
-        let levels = number("depth").filter(|&depth| depth > 0);
-        let limit = number("limit").filter(|&limit| limit > 0);
         let tree = Tree {
-            levels: levels.map_or(DEPTH, |depth| depth.min(DEPTH)),
+            levels: if depth == 0 { DEPTH } else { depth.min(DEPTH) },
             room: limit.map(|limit| first_of(limit, post.id, &replies)),
             replies,
         };
         let threads = tree.below(post.id, 0, &|comment| self.comment_for(reader, comment));
-        Ok(View::Comments {
-            post: Box::new(self.post_for(reader, post)),
-            sort,
+        Ok(Discussion {
+            post: self.post_for(reader, post),
             threads,
-            only: only.is_some(),
         })
     }
+}
+
+fn discussion<'a>(
+    view: crate::Reader<'a>,
+    post: &str,
+    only: Option<&str>,
+    query: &Form,
+) -> Result<View<'a>, Mistake> {
+    let id = Id::read(&format!("t3_{post}"))
+        .ok_or_else(|| not_there("there is no post", "t3_", post))?;
+    let only = only
+        .map(|comment| {
+            Id::read(&format!("t1_{comment}"))
+                .ok_or_else(|| not_there("this post has no comment", "t1_", comment))
+        })
+        .transpose()?;
+    let sort = match query.get("sort") {
+        "" | "confidence" | "qa" | "random" | "live" => CommentSort::Best,
+        name => named_in(&CommentSort::ALL, name)
+            .ok_or_else(|| Mistake::bad("sort is best, top, new, controversial or old"))?,
+    };
+    let number = |name: &str| query.get(name).parse::<usize>().ok();
+    let depth = number("depth").unwrap_or(DEPTH);
+    let limit = number("limit").filter(|&limit| limit > 0);
+    let Discussion { post, threads } = view.thread(id, only, sort, depth, limit)?;
+    Ok(View::Comments {
+        post: Box::new(post),
+        sort,
+        threads,
+        only: only.is_some(),
+    })
 }
 
 /// That a path has an `id` that is `not` there. Lists have ids only with
@@ -916,34 +881,24 @@ pub fn page_size(query: &Form) -> usize {
 
 /// The page of `things` that `query` asks for with `limit`, and `after` or
 /// `before`. As on Reddit, a limit that is none is as good as none.
-pub fn listing<'a>(mut things: Vec<Thing<'a>>, query: &Form) -> Result<Listing<'a>, Mistake> {
-    let limit = page_size(query);
-    let place = |name: &str| {
-        let named = query.get(name);
-        if named.is_empty() {
+pub fn listing<'a>(things: Vec<Thing<'a>>, query: &Form) -> Result<Listing<'a>, Mistake> {
+    page(query)?.list(things)
+}
+
+fn page(query: &Form) -> Result<Page, Mistake> {
+    let cursor = |name| {
+        let raw = query.get(name);
+        if raw.is_empty() {
             return Ok(None);
         }
-        let id = Id::read(named);
-        let place = things.iter().position(|thing| Some(thing.id()) == id);
-        let place = place.ok_or_else(|| {
-            Mistake::bad(format!(
-                "nothing in this list is named {named}, as {name} says"
-            ))
-        });
-        place.map(Some)
+        Id::read(raw)
+            .map(Some)
+            .ok_or_else(|| crate::read::missing(name, &raw))
     };
-    let (start, end) = match (place("after")?, place("before")?) {
-        (Some(after), _) => (after + 1, things.len().min(after + 1 + limit)),
-        (None, Some(before)) => (before.saturating_sub(limit), before),
-        (None, None) => (0, things.len().min(limit)),
-    };
-    let more = end < things.len();
-    things.truncate(end);
-    things.drain(..start);
-    Ok(Listing {
-        after: things.last().filter(|_| more).map(|thing| thing.id()),
-        before: things.first().filter(|_| start > 0).map(|thing| thing.id()),
-        things,
+    Ok(Page {
+        limit: page_size(query),
+        after: cursor("after")?,
+        before: cursor("before")?,
     })
 }
 

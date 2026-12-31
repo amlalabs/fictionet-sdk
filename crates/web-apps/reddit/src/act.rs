@@ -47,6 +47,7 @@ impl Reddit {
             return Ok(None);
         }
         let made = self.carry_out(&user, time, &action)?;
+        self.rank_change(&action, made);
         self.events.push(Event { user, time, action });
         Ok(made)
     }
@@ -295,6 +296,7 @@ impl Reddit {
         for created in users.chain(made) {
             *created = created.saturating_add(time);
         }
+        self.ranks = crate::ranking::Ranking::build(&self.posts).into();
     }
 
     /// Puts a post of `author` in the community `sr`.

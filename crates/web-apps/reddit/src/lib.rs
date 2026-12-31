@@ -297,6 +297,8 @@ mod moderate;
 mod oauth;
 mod pages;
 mod pictures;
+mod ranking;
+mod read;
 mod reply;
 mod shared;
 mod start;
@@ -312,7 +314,7 @@ use accounts::Token;
 pub use accounts::{App, AppKind, Scope, Scopes};
 pub use action::{Action, Event};
 use fictionet_web_app_common::is_site;
-pub use find::{Place, Sort, Thing};
+pub use find::{CommentSort, Listing, Place, Replies, Sort, Thing, Thread};
 use limit::Limit;
 pub use mail::{Conversation, Entry, Mail, MailChange, Step, Voice};
 pub use mistake::{Fault, Mistake};
@@ -320,6 +322,7 @@ pub use model::{
     Changes, Comment, Community, CommunityKind, Content, Id, Label, Message, Moderator, Permit,
     Permits, Post, User, Votes,
 };
+pub use read::{Discussion, Page, Reader, Search};
 pub use start::{NewComment, NewCommunity, NewMessage, NewPost, NewUser, NewWikiPage, Start};
 pub use tools::{Call, call, tools};
 pub use wiki::{Revision, Wiki, WikiChange, WikiLevel, WikiMode, WikiPage};
@@ -357,6 +360,7 @@ fn bare<'a>(name: &'a str, prefix: &str) -> &'a str {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reddit {
     index: index::Index,
+    ranks: Shared<ranking::Ranking>,
     users: Shared<Vec<User>>,
     communities: Shared<Vec<Community>>,
     posts: Shared<Vec<Post>>,

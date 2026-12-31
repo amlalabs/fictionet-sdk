@@ -292,6 +292,8 @@ impl Reddit {
         site.index.loaded();
         if let Some(time) = start.time {
             site.begin(time);
+        } else {
+            site.ranks = crate::ranking::Ranking::build(&site.posts).into();
         }
         for event in start.history {
             site.act(&event.user, event.time, event.action)?;
