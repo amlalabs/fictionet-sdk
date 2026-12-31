@@ -3,7 +3,9 @@ module
 public import FictionetRouter.Groups.table_Table_why_not_for_host
 import all FictionetRouter.Groups.table_Table_why_not_for_host
 public import FictionetRouterCounted.header_is_echo_request
+public import FictionetRouterCounted.kinds_is_unicast
 public import FictionetRouterCounted.table_Table_answerer
+public import FictionetRouterCounted.table_Table_broadcast_port_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,15 +36,26 @@ def table.Table.why_not_for_host
     let b ← header.is_echo_request seen
     if b
     then
-      let o ←
-        table.Table.answerer roomRoomPortsPortInst
-          roomRoomRoutesPairUsizeRouteInst self «from» seen
-      match o with
-      | none =>
-        if self.has_net
-        then _root_.Counted.C.pure none
-        else _root_.Counted.C.pure (some (table.Fate.Drop table.End.NoPort))
-      | some me => _root_.Counted.C.pure (some (table.Fate.Answer me))
+      let b1 ← kinds.is_unicast seen.source
+      if b1
+      then
+        let o ←
+          table.Table.broadcast_port roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst self seen.source
+        let b2 := core.option.Option.is_some o
+        if b2
+        then _root_.Counted.C.pure (some (table.Fate.Drop table.End.Unrouted))
+        else
+          let o1 ←
+            table.Table.answerer roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst self «from» seen
+          match o1 with
+          | none =>
+            if self.has_net
+            then _root_.Counted.C.pure none
+            else _root_.Counted.C.pure (some (table.Fate.Drop table.End.NoPort))
+          | some me => _root_.Counted.C.pure (some (table.Fate.Answer me))
+      else _root_.Counted.C.pure (some (table.Fate.Drop table.End.Unrouted))
     else
       if self.has_net
       then _root_.Counted.C.pure none
@@ -56,6 +69,8 @@ theorem table.Table.why_not_for_host.up
   (seen : header.Seen)  :
     Up (fictionet_router.table.Table.why_not_for_host roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made seen) (table.Table.why_not_for_host roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made seen) := by
   have := @fictionet_router.Counted.header.is_echo_request.up
+  have := @fictionet_router.Counted.kinds.is_unicast.up
+  have := @fictionet_router.Counted.table.Table.broadcast_port.up
   have := @fictionet_router.Counted.table.Table.answerer.up
   unfold fictionet_router.table.Table.why_not_for_host table.Table.why_not_for_host
   count_walk
@@ -68,6 +83,8 @@ theorem table.Table.why_not_for_host.down
   (seen : header.Seen)  :
     Down (fictionet_router.table.Table.why_not_for_host roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made seen) (table.Table.why_not_for_host roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made seen) := by
   have := @fictionet_router.Counted.header.is_echo_request.down
+  have := @fictionet_router.Counted.kinds.is_unicast.down
+  have := @fictionet_router.Counted.table.Table.broadcast_port.down
   have := @fictionet_router.Counted.table.Table.answerer.down
   unfold fictionet_router.table.Table.why_not_for_host table.Table.why_not_for_host
   count_walk

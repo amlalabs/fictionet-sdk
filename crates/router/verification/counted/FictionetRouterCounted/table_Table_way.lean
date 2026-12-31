@@ -35,53 +35,48 @@ def table.Table.way
   C table.Way
   := counted_do
   _root_.Counted.tick.{0}
-  let b ← kinds.is_link_local «to»
+  let here ←
+    match «from» with
+    | rules.Origin.Host => _root_.Counted.C.pure table.Way.Never
+    | rules.Origin.Port _ =>
+      if is_made
+      then _root_.Counted.C.pure table.Way.Never
+      else _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)
+  let b ← kinds.is_group «to»
   if b
   then
-    let s ← _root_.Counted.storage (roomRoomPortsPortInst.all self.ports)
-    let b1 ← interface.owns s «from» «to»
-    if b1
-    then _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)
-    else
-      match «from» with
-      | rules.Origin.Host => _root_.Counted.C.pure table.Way.Never
-      | rules.Origin.Port port =>
-        let b2 ← kinds.is_v4 «to»
-        if is_made || (¬ b2)
-        then table.out_of port «to»
-        else _root_.Counted.C.pure table.Way.Never
+    let o ←
+      table.Table.route_for roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst self «to»
+    match o with
+    | none => _root_.Counted.C.pure here
+    | some p =>
+      let (port, route) := p
+      let b1 ← kinds.is_group_of_link «to»
+      let a ← fictionet_core.Counted.addresses.Cidr.impl.address route.cidr
+      let b2 ← kinds.is_group a
+      if (¬ b1) && b2
+      then table.out_of port «to»
+      else _root_.Counted.C.pure here
   else
-    let here ←
-      match «from» with
-      | rules.Origin.Host => _root_.Counted.C.pure table.Way.Never
-      | rules.Origin.Port _ =>
-        if is_made
-        then _root_.Counted.C.pure table.Way.Never
-        else _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)
-    let b1 ← kinds.is_group «to»
+    let b1 ← kinds.is_unicast «to»
     if b1
     then
-      let o ←
-        table.Table.route_for roomRoomPortsPortInst
-          roomRoomRoutesPairUsizeRouteInst self «to»
-      match o with
-      | none => _root_.Counted.C.pure here
-      | some p =>
-        let (port, route) := p
-        let b2 ← kinds.is_group_of_link «to»
-        let a ← fictionet_core.Counted.addresses.Cidr.impl.address route.cidr
-        let b3 ← kinds.is_group a
-        if (¬ b2) && b3
-        then table.out_of port «to»
-        else _root_.Counted.C.pure here
-    else
-      let b2 ← kinds.is_unicast «to»
+      let s ← _root_.Counted.storage (roomRoomPortsPortInst.all self.ports)
+      let b2 ← interface.owns s «from» «to»
       if b2
-      then
-        let s ← _root_.Counted.storage (roomRoomPortsPortInst.all self.ports)
-        let b3 ← interface.owns s «from» «to»
+      then _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)
+      else
+        let b3 ← kinds.is_link_local «to»
         if b3
-        then _root_.Counted.C.pure (table.Way.Hop rules.Hop.Host)
+        then
+          match «from» with
+          | rules.Origin.Host => _root_.Counted.C.pure table.Way.Never
+          | rules.Origin.Port port =>
+            let b4 ← kinds.is_v4 «to»
+            if is_made || (¬ b4)
+            then table.out_of port «to»
+            else _root_.Counted.C.pure table.Way.Never
         else
           let route ←
             table.Table.route_for roomRoomPortsPortInst
@@ -153,7 +148,7 @@ def table.Table.way
                   if port1 = network
                   then _root_.Counted.C.pure here
                   else _root_.Counted.C.pure table.Way.Never
-      else _root_.Counted.C.pure table.Way.Never
+    else _root_.Counted.C.pure table.Way.Never
 
 theorem table.Table.way.up
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
@@ -162,15 +157,15 @@ theorem table.Table.way.up
   (self : table.Table Ports Routes) («from» : rules.Origin) (is_made : Bool)
   («to» : fictionet_core.addresses.Address)  :
     Up (fictionet_router.table.Table.way roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made «to») (table.Table.way roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made «to») := by
-  have := @fictionet_router.Counted.kinds.is_link_local.up
-  have := @fictionet_router.Counted.interface.owns.up
-  have := @fictionet_router.Counted.kinds.is_v4.up
-  have := @fictionet_router.Counted.table.out_of.up
   have := @fictionet_router.Counted.kinds.is_group.up
   have := @fictionet_router.Counted.table.Table.route_for.up
   have := @fictionet_router.Counted.kinds.is_group_of_link.up
   have := @fictionet_core.Counted.addresses.Cidr.impl.address.up
+  have := @fictionet_router.Counted.table.out_of.up
   have := @fictionet_router.Counted.kinds.is_unicast.up
+  have := @fictionet_router.Counted.interface.owns.up
+  have := @fictionet_router.Counted.kinds.is_link_local.up
+  have := @fictionet_router.Counted.kinds.is_v4.up
   have := @fictionet_router.Counted.table.Table.broadcast_port.up
   have := @fictionet_router.Counted.table.Table.network_for.up
   have := @fictionet_core.Counted.addresses.Cidr.impl.length.up
@@ -184,15 +179,15 @@ theorem table.Table.way.down
   (self : table.Table Ports Routes) («from» : rules.Origin) (is_made : Bool)
   («to» : fictionet_core.addresses.Address)  :
     Down (fictionet_router.table.Table.way roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made «to») (table.Table.way roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self «from» is_made «to») := by
-  have := @fictionet_router.Counted.kinds.is_link_local.down
-  have := @fictionet_router.Counted.interface.owns.down
-  have := @fictionet_router.Counted.kinds.is_v4.down
-  have := @fictionet_router.Counted.table.out_of.down
   have := @fictionet_router.Counted.kinds.is_group.down
   have := @fictionet_router.Counted.table.Table.route_for.down
   have := @fictionet_router.Counted.kinds.is_group_of_link.down
   have := @fictionet_core.Counted.addresses.Cidr.impl.address.down
+  have := @fictionet_router.Counted.table.out_of.down
   have := @fictionet_router.Counted.kinds.is_unicast.down
+  have := @fictionet_router.Counted.interface.owns.down
+  have := @fictionet_router.Counted.kinds.is_link_local.down
+  have := @fictionet_router.Counted.kinds.is_v4.down
   have := @fictionet_router.Counted.table.Table.broadcast_port.down
   have := @fictionet_router.Counted.table.Table.network_for.down
   have := @fictionet_core.Counted.addresses.Cidr.impl.length.down

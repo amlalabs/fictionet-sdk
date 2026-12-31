@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetRouter.Groups.header_Seen
+public import FictionetRouter.Groups.kinds_is_unicast
 public import FictionetRouter.Groups.header_is_echo_request
 public import FictionetRouter.Groups.rules_Origin
 public import FictionetRouter.Groups.table_Table
@@ -10,6 +11,7 @@ public import FictionetRouter.Groups.room_sealed_Sealed
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_End
 public import FictionetRouter.Groups.message_Neighbor
+public import FictionetRouter.Groups.table_Table_broadcast_port_loop
 public import FictionetRouter.Groups.table_Table_answerer
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,15 +49,26 @@ def table.Table.why_not_for_host
     let b ← header.is_echo_request seen
     if b
     then
-      let o ←
-        table.Table.answerer roomRoomPortsPortInst
-          roomRoomRoutesPairUsizeRouteInst self «from» seen
-      match o with
-      | none =>
-        if self.has_net
-        then ok none
-        else ok (some (table.Fate.Drop table.End.NoPort))
-      | some me => ok (some (table.Fate.Answer me))
+      let b1 ← kinds.is_unicast seen.source
+      if b1
+      then
+        let o ←
+          table.Table.broadcast_port roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst self seen.source
+        let b2 := core.option.Option.is_some o
+        if b2
+        then ok (some (table.Fate.Drop table.End.Unrouted))
+        else
+          let o1 ←
+            table.Table.answerer roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst self «from» seen
+          match o1 with
+          | none =>
+            if self.has_net
+            then ok none
+            else ok (some (table.Fate.Drop table.End.NoPort))
+          | some me => ok (some (table.Fate.Answer me))
+      else ok (some (table.Fate.Drop table.End.Unrouted))
     else
       if self.has_net
       then ok none

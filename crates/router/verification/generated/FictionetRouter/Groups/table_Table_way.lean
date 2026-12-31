@@ -47,53 +47,48 @@ def table.Table.way
   («to» : fictionet_core.addresses.Address) :
   Result table.Way
   := do
-  let b ← kinds.is_link_local «to»
+  let here ←
+    match «from» with
+    | rules.Origin.Host => ok table.Way.Never
+    | rules.Origin.Port _ =>
+      if is_made
+      then ok table.Way.Never
+      else ok (table.Way.Hop rules.Hop.Host)
+  let b ← kinds.is_group «to»
   if b
   then
-    let s ← roomRoomPortsPortInst.all self.ports
-    let b1 ← interface.owns s «from» «to»
-    if b1
-    then ok (table.Way.Hop rules.Hop.Host)
-    else
-      match «from» with
-      | rules.Origin.Host => ok table.Way.Never
-      | rules.Origin.Port port =>
-        let b2 ← kinds.is_v4 «to»
-        if is_made || (¬ b2)
-        then table.out_of port «to»
-        else ok table.Way.Never
+    let o ←
+      table.Table.route_for roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst self «to»
+    match o with
+    | none => ok here
+    | some p =>
+      let (port, route) := p
+      let b1 ← kinds.is_group_of_link «to»
+      let a ← fictionet_core.addresses.Cidr.impl.address route.cidr
+      let b2 ← kinds.is_group a
+      if (¬ b1) && b2
+      then table.out_of port «to»
+      else ok here
   else
-    let here ←
-      match «from» with
-      | rules.Origin.Host => ok table.Way.Never
-      | rules.Origin.Port _ =>
-        if is_made
-        then ok table.Way.Never
-        else ok (table.Way.Hop rules.Hop.Host)
-    let b1 ← kinds.is_group «to»
+    let b1 ← kinds.is_unicast «to»
     if b1
     then
-      let o ←
-        table.Table.route_for roomRoomPortsPortInst
-          roomRoomRoutesPairUsizeRouteInst self «to»
-      match o with
-      | none => ok here
-      | some p =>
-        let (port, route) := p
-        let b2 ← kinds.is_group_of_link «to»
-        let a ← fictionet_core.addresses.Cidr.impl.address route.cidr
-        let b3 ← kinds.is_group a
-        if (¬ b2) && b3
-        then table.out_of port «to»
-        else ok here
-    else
-      let b2 ← kinds.is_unicast «to»
+      let s ← roomRoomPortsPortInst.all self.ports
+      let b2 ← interface.owns s «from» «to»
       if b2
-      then
-        let s ← roomRoomPortsPortInst.all self.ports
-        let b3 ← interface.owns s «from» «to»
+      then ok (table.Way.Hop rules.Hop.Host)
+      else
+        let b3 ← kinds.is_link_local «to»
         if b3
-        then ok (table.Way.Hop rules.Hop.Host)
+        then
+          match «from» with
+          | rules.Origin.Host => ok table.Way.Never
+          | rules.Origin.Port port =>
+            let b4 ← kinds.is_v4 «to»
+            if is_made || (¬ b4)
+            then table.out_of port «to»
+            else ok table.Way.Never
         else
           let route ←
             table.Table.route_for roomRoomPortsPortInst
@@ -165,6 +160,6 @@ def table.Table.way
                   if port1 = network
                   then ok here
                   else ok table.Way.Never
-      else ok table.Way.Never
+    else ok table.Way.Never
 
 end fictionet_router
