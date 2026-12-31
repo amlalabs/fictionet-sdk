@@ -17,7 +17,7 @@ open DhcpServerEncode
 
 /-- The effect lemma of `reply::siaddr`. -/
 theorem siaddr_eq (c : server.config.Config) (a : server.reply.Answer) :
-    server.reply.siaddr c a = ok (if isNak a then 0#u32 else c.boot_server) := by
+    server.reply.siaddr c a = ok (if isNak a then 0#u32 else c.rules.boot_server) := by
   unfold server.reply.siaddr
   cases a <;> rfl
 

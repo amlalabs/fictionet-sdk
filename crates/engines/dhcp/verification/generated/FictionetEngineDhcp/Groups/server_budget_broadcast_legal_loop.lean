@@ -2,17 +2,12 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_legal_broadcast
-public import FictionetEngineDhcp.Groups.HostContext
-public import FictionetEngineDhcp.Groups.Codes
-public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.server_config_VendorItems
-public import FictionetEngineDhcp.Groups.server_config_Unicast
-public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-public import FictionetEngineDhcp.Groups.server_config_SubnetParam
-public import FictionetEngineDhcp.Groups.server_config_ClassParam
-public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_config_Param
+public import FictionetEngineDhcp.Groups.server_config_KeySpan
+public import FictionetEngineDhcp.Groups.server_config_ClassParamRow
+public import FictionetEngineDhcp.Groups.server_config_SubnetParamRow
+public import FictionetEngineDhcp.Groups.server_config_ParamRow
 public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_config_octets
 public import FictionetEngineDhcp.Groups.server_budget_word
 public import FictionetEngineDhcp.Groups.server_budget_count_all
@@ -38,20 +33,17 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.broadcast_legal_loop
-  (s : Slice server.config.Pool) (s1 : Slice Std.U8)
-  (s2 : Slice server.config.Param) (s3 : Slice server.config.ClientParam)
-  (s4 : Slice server.config.ClassParam) (s5 : Slice server.config.SubnetParam)
-  (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
-  (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
-  (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
-  (i3 : Std.Usize) (pool : Std.Usize) (b : Std.U32) (n : Std.Usize)
-  (ok1 : Bool) (i4 : Std.Usize) :
+  (s : Slice server.config.PoolRow) (s1 : Slice Std.U8)
+  (s2 : Slice server.config.ParamRow) (s3 : Slice server.config.ClientParamRow)
+  (s4 : Slice server.config.ClassParamRow)
+  (s5 : Slice server.config.SubnetParamRow) (r : server.config.Rules)
+  (pool : Std.Usize) (b : Std.U32) (n : Std.Usize) (ok1 : Bool) (i : Std.Usize)
+  :
   Result Bool
   := do
-  if i4 < n
+  if i < n
   then
-    let s8 ←
+    let s6 ←
       server.budget.nth_span
         {
           pools := s,
@@ -60,27 +52,14 @@ def server.budget.broadcast_legal_loop
           clients := s3,
           classes := s4,
           subnets := s5,
-          recognized := c,
-          host := hc,
-          default_lease := d,
-          maximum_lease := d1,
-          lease_requests := lr,
-          offer_hold_ms := i,
-          decline_probation_s := o,
-          unicast := u,
-          boot_server := i1,
-          server_name := s6,
-          boot_file := s7,
-          client_id_bytes_max := i2,
-          vendor_items := vi,
-          hardware_clients_max := i3
-        } pool 1#u8 i4
-    let s9 ← server.config.octets s1 s8
-    let m ← server.budget.word s9
+          rules := r
+        } pool 1#u8 i
+    let s7 ← server.config.octets s1 s6
+    let m ← server.budget.word s7
     let b1 ← fictionet_proto_dhcp.dhcp.legal_broadcast (some m) b
-    let i5 ← i4 + 1#usize
-    server.budget.broadcast_legal_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
-      s6 s7 i2 vi i3 pool b n (ok1 && b1) i5
+    let i1 ← i + 1#usize
+    server.budget.broadcast_legal_loop s s1 s2 s3 s4 s5 r pool b n (ok1 && b1)
+      i1
   else ok ok1
 partial_fixpoint
 
@@ -90,18 +69,14 @@ def server.budget.broadcast_legal
   (config : server.config.Config) (pool : Std.Usize) (b : Std.U32) :
   Result Bool
   := do
-  let p ← Slice.index_usize config.pools pool
-  let b1 ← fictionet_proto_dhcp.dhcp.legal_broadcast (some p.mask) b
+  let pr ← Slice.index_usize config.pools pool
+  let b1 ← fictionet_proto_dhcp.dhcp.legal_broadcast (some pr.mask) b
   if b1
   then
     let n ← server.budget.count_all config pool 1#u8
     server.budget.broadcast_legal_loop config.pools config.values
-      config.explicit config.clients config.classes config.subnets
-      config.recognized config.host config.default_lease config.maximum_lease
-      config.lease_requests config.offer_hold_ms config.decline_probation_s
-      config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max config.vendor_items
-      config.hardware_clients_max pool b n true 0#usize
+      config.explicit config.clients config.classes config.subnets config.rules
+      pool b n true 0#usize
   else ok false
 
 end fictionet_engine_dhcp

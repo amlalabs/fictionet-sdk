@@ -52,10 +52,10 @@ def server.receive.grant
       match o1 with
       | none => ok (none, out1)
       | some n =>
-        let p1 ← Slice.index_usize ctx.config.pools ctx.pool
+        let pr ← Slice.index_usize ctx.config.pools ctx.pool
         let dest ←
           server.reply.destination ctx.config ctx.request answer address
-            p1.server_address
+            pr.server_address
         ok (some (n, dest, p), out1)
   else ok (none, out)
 

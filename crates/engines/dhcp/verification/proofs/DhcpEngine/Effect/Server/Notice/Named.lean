@@ -1,6 +1,6 @@
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `notice::Server::named`, the one place proofs read it
+/-! # `notice::State::named`, the one place proofs read it
 
 `named request`: whether the request names one of the server's own
 addresses as its server identifier (`own_address`); `false` without a valid
@@ -15,14 +15,16 @@ set_option autoImplicit false
 
 namespace DhcpServerNotice
 
-/-- The effect lemma of `notice::Server::named`. -/
-theorem named_eq {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
-    (s : server.Server M B O D Pl J) (r : server.request.Request) :
-    server.notice.Server.named inst s r =
+/-- The effect lemma of `notice::State::named`. -/
+theorem named_eq {M B O D Pl J Po Va Pa Cl Cs Su : Type}
+    (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+        (r : server.request.Request) :
+    server.notice.State.named inst s config r =
       match r.server_id with
-      | .Valid sid => server.config.own_address s.config.pools sid
+      | .Valid sid => server.config.own_address config.pools sid
       | _ => ok false := by
-  unfold server.notice.Server.named
+  unfold server.notice.State.named
   cases r.server_id <;> rfl
 
 end DhcpServerNotice

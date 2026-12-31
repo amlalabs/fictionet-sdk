@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Returns.Milliseconds
 import DhcpEngine.PublicReturns
 import DhcpEngine.Effect.Builder.Checks
 import DhcpEngine.Effect.Returns.BuildIn
@@ -16,7 +17,6 @@ variable {A B M O Q V W S E : Type} {read : core.convert.AsRef B (Slice U8)}
     {cl : core.clone.Clone B} {inst : Memory M B O Q V W S} {source : Entropy E}
 
 local notation "State" => Client B M O Q V W S
-
 
 structure TimesFit (now startTime requestTime : U64) (config : ClientConfig) (backoff : U64) : Prop where
   time : now.val ≤ 2^62
@@ -46,18 +46,6 @@ theorem Bounds.more {c : State} {n k : Nat} (h : Bounds c n) (le : n ≤ k) : Bo
   draws := h.draws.trans (by omega)
   tries := h.tries.trans (by omega)
 
-private theorem ms_checked {t : setup.TimeSpan} {n : U64} (run : t.milliseconds = ok (some n)) :
-    n.val ≤ 2^62 := by
-  simp only [setup.TimeSpan.milliseconds, DhcpEngineClient.limit_eq, bind_ok, lift] at run
-  obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
-  split at run
-  · cases ok_inj run
-  iterate 4 obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
-  split at run
-  · cases ok_inj run
-  obtain rfl := Option.some.inj (ok_inj run)
-  scalar_tac
-
 private theorem waits_checked {b : builder.Builder A} {w : setup.Waits}
     (run : b.checked = ok (.Ok w)) :
     w.collect_ms.val ≤ 2^62 ∧ w.nak_backoff_ms.val ≤ 2^62 := by
@@ -67,7 +55,7 @@ private theorem waits_checked {b : builder.Builder A} {w : setup.Waits}
     · cases ok_inj run
   iterate 4 obtain ⟨_, -, run⟩ := try_ok run
   have waits := waits_ok run
-  exact ⟨ms_checked waits.collect, ms_checked waits.nak_backoff⟩
+  exact ⟨(milliseconds_ok waits.collect).1, (milliseconds_ok waits.nak_backoff).1⟩
 
 private theorem store_times {s : setup.Settings} {w : setup.Waits} {t : U64} {v u : Slice U8}
     {rows rows' : Slice server.config.Span} {cfg : ClientConfig}

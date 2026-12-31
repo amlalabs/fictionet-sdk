@@ -2,11 +2,11 @@ import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Lemmas.Server.Select.Items
 
-/-! # `notice::Server::release`, the one place proofs read it
+/-! # `notice::State::release`, the one place proofs read it
 
 `release request interface`: silent unless option 54 names this server
 (`named`) and the client has a row (`client_row`) whose address is
-'ciaddr' (`receive::Server::row`); then its place is unmarked (`unmark_live`),
+'ciaddr' (`receive::State::row`); then its place is unmarked (`unmark_live`),
 the row's state becomes `Released` (through the bindings arena) and the
 client's held offers go (`forget_offer`), RFC 2131 section 4.3.4.
 
@@ -22,49 +22,51 @@ set_option autoImplicit false
 
 namespace DhcpEffect.Server
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `release`, one constructor per outcome. -/
-inductive ReleaseRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+inductive ReleaseRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (iface : U32) :
-    server.Outcome → server.Server M B O D Pl J → Prop
+    server.Outcome → server.State M B O D Pl J Po Va Pa Cl Cs Su → Prop
   /-- Option 54 does not name this server: silent. -/
-  | unnamed (named : server.notice.Server.named inst s r = ok false) :
-      ReleaseRun inst s r iface .Silent s
+  | unnamed (named : server.notice.State.named inst s config r = ok false) :
+      ReleaseRun inst s config r iface .Silent s
   /-- The client has no row: silent. -/
-  | no_row (named : server.notice.Server.named inst s r = ok true)
-      (row : server.notice.Server.client_row inst s r iface = ok none) :
-      ReleaseRun inst s r iface .Silent s
+  | no_row (named : server.notice.State.named inst s config r = ok true)
+      (row : server.notice.State.client_row inst s config r iface = ok none) :
+      ReleaseRun inst s config r iface .Silent s
   /-- The client's row holds another address: silent. -/
-  | other (named : server.notice.Server.named inst s r = ok true) (j : Usize)
-      (row : server.notice.Server.client_row inst s r iface = ok (some j))
-      (lease : server.Binding) (read : server.receive.Server.row inst s j = ok lease)
+  | other (named : server.notice.State.named inst s config r = ok true) (j : Usize)
+      (row : server.notice.State.client_row inst s config r iface = ok (some j))
+      (lease : server.Binding) (read : server.receive.State.row inst s j = ok lease)
       (differs : num lease.address ≠ r.header.ciaddr) :
-      ReleaseRun inst s r iface .Silent s
+      ReleaseRun inst s config r iface .Silent s
   /-- The client's row holds 'ciaddr': unmarked live, released, and its offers forgotten. -/
-  | released (named : server.notice.Server.named inst s r = ok true) (j : Usize)
-      (row : server.notice.Server.client_row inst s r iface = ok (some j))
-      (lease : server.Binding) (read : server.receive.Server.row inst s j = ok lease)
+  | released (named : server.notice.State.named inst s config r = ok true) (j : Usize)
+      (row : server.notice.State.client_row inst s config r iface = ok (some j))
+      (lease : server.Binding) (read : server.receive.State.row inst s j = ok lease)
       (same : num lease.address = r.header.ciaddr)
-      (s0 : server.Server M B O D Pl J)
-      (unmarked : server.upkeep.Server.unmark_live inst s j = ok s0)
+      (s0 : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+      (unmarked : server.upkeep.State.unmark_live inst s config j = ok s0)
       (sb : Slice server.Binding) (back : Slice server.Binding → B)
-      (view : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s0.arenas.bindings =
+      (view : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s0.bindings =
         ok (sb, back))
       (b : server.Binding) (put : server.Binding → Slice server.Binding)
       (at_ : Slice.index_mut_usize sb j = ok (b, put))
-      (s1 : server.Server M B O D Pl J)
-      (forget : server.acknowledge.Server.forget_offer inst
-        { s0 with arenas := { s0.arenas with bindings := back (put { b with state := .Released }) } }
+      (s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+      (forget : server.acknowledge.State.forget_offer inst
+        { s0 with bindings := back (put { b with state := .Released }) } config
         lease.key = ok s1) :
-      ReleaseRun inst s r iface (.Released (DhcpAddress.addr r.header.ciaddr)) s1
+      ReleaseRun inst s config r iface (.Released (DhcpAddress.addr r.header.ciaddr)) s1
 
-theorem release_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem release_to_run (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
-    (s' : server.Server M B O D Pl J)
-    (h : server.notice.Server.release inst s r iface = ok (o, s')) :
-    ReleaseRun inst s r iface o s' := by
-  unfold server.notice.Server.release at h
+    (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (h : server.notice.State.release inst s config r iface = ok (o, s')) :
+    ReleaseRun inst s config r iface o s' := by
+  unfold server.notice.State.release at h
   simp only [DhcpAddress.to_bits_eq, DhcpAddress.from_bits_eq, bind_ok] at h
   obtain ⟨nb, hnb, h⟩ := bind_ok_iff.1 h
   cases nb
@@ -97,11 +99,13 @@ theorem release_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     obtain ⟨rfl, rfl⟩ := h
     exact .released hnb j hrow lease hl ha s0 hs0 sb back hmut b put hidx s1 hf
 
-theorem release_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem release_of_run (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
-    (s' : server.Server M B O D Pl J) (hr : ReleaseRun inst s r iface o s') :
-    server.notice.Server.release inst s r iface = ok (o, s') := by
-  unfold server.notice.Server.release
+    (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) (hr : ReleaseRun inst s config r iface o s')
+        :
+    server.notice.State.release inst s config r iface = ok (o, s') := by
+  unfold server.notice.State.release
   simp only [DhcpAddress.to_bits_eq, DhcpAddress.from_bits_eq, bind_ok]
   cases hr with
   | unnamed hn => simp only [hn, bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -115,11 +119,13 @@ theorem release_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     rw [hmut, DhcpServerDraft.bind_ok₂, hidx, DhcpServerDraft.bind_ok₂]
     simp only [hf, bind_ok]
 
-/-- The effect lemma of `notice::Server::release`. -/
-theorem release_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `notice::State::release`. -/
+theorem release_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
-    (s' : server.Server M B O D Pl J) :
-    server.notice.Server.release inst s r iface = ok (o, s') ↔ ReleaseRun inst s r iface o s' :=
-  ⟨release_to_run inst s r iface o s', release_of_run inst s r iface o s'⟩
+    (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
+    server.notice.State.release inst s config r iface = ok (o, s') ↔ ReleaseRun inst s config r
+        iface o s' :=
+  ⟨release_to_run inst s config r iface o s', release_of_run inst s config r iface o s'⟩
 
 end DhcpEffect.Server

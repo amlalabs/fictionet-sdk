@@ -17,10 +17,6 @@ set_option autoImplicit false
 
 namespace DhcpServerPicks
 
-/-- The octets of a span. -/
-def spanList (values : List U8) (sp : server.config.Span) : List U8 :=
-  (values.drop sp.start.val).take sp.length.val
-
 /-- The value a pick holds, none for `Nothing`. -/
 def pickBytes (c : server.config.Config) (binding : server.Params) :
     server.select.Pick → Option (List U8)

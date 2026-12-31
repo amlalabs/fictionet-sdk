@@ -18,15 +18,17 @@ set_option autoImplicit false
 
 namespace DhcpServerRetry
 
-variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
+    (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
 
 /-- The scoped key and address used by the offer scan are the ones in
 the database. Failure to find the pair rules out a recorded offer. -/
-theorem no_offer (s : server.Server M B O D Pl J) (inv : Inv inst s.config s)
-    (pool : Usize) (hp : pool.val < s.config.pools.val.length)
+theorem no_offer (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (inv : Inv inst config s)
+    (pool : Usize) (hp : pool.val < config.pools.val.length)
     (key : server.Key) (hk : key.length.val ≤ 255) (q a : U32)
-    (h : server.acknowledge.Server.answered inst s pool key (.Selecting q a) = ok none) :
-    (dbOf inst s).offered (ip a) ≠ some (scopedOf s.config.pools.val pool key) := by
+    (h : server.acknowledge.State.answered inst s pool key (.Selecting q a) = ok none) :
+    (dbOf inst s config).offered (ip a) ≠ some (scopedOf config.pools.val pool key) := by
   cases (DhcpServerAck.answered_effect inst s pool key _ _).mp h with
   | other hn => exact absurd rfl (hn q a)
   | @none_row _ _ rows href hrow =>
@@ -42,7 +44,7 @@ theorem no_offer (s : server.Server M B O D Pl J) (inv : Inv inst s.config s)
       rfl
     intro hit
     change ((offersOf inst s).find? (fun o => ip (num o.address) == ip a)).map
-      (fun o => scopedOf s.config.pools.val o.pool o.key) = some _ at hit
+      (fun o => scopedOf config.pools.val o.pool o.key) = some _ at hit
     obtain ⟨o, ho, hscope⟩ := Option.map_eq_some_iff.mp hit
     have hm := List.mem_of_find?_eq_some ho
     have ha : num o.address = a := (ip_inj _ _).mp (by simpa using List.find?_some ho)
@@ -53,7 +55,7 @@ theorem no_offer (s : server.Server M B O D Pl J) (inv : Inv inst s.config s)
     simp [DhcpServerEffect.offerAt, hpool, ha, hkey] at hn
 
 /-- The binding used to answer a retry and the configuration it protects. -/
-structure Retry (s : server.Server M B O D Pl J) (row : Option Usize) (a : U32)
+structure Retry (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (row : Option Usize) (a : U32)
     (params : server.Params) where
   index : Usize
   binding : server.Binding
@@ -64,23 +66,24 @@ structure Retry (s : server.Server M B O D Pl J) (row : Option Usize) (a : U32)
 
 /-- The check returns in every request form. A successful selecting
 retry has the live row for the address and no configuration conflict. -/
-theorem retry_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (inv : Inv inst s.config s)
+theorem retry_spec (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (inv : Inv inst config s)
     (kind : server.receive.RequestKind) (row : Option Usize)
     (hlen : ∀ j, row = some j → j.val < s.bindings_len.val)
     (prm : server.Params) {p k r j m rx out}
-    (hp : DhcpServerStep.ReplyPremises s.config p k r j m rx out)
+    (hp : DhcpServerStep.ReplyPremises config p k r j m rx out)
     (params : server.Params) (hc : params.count.val ≤ 154)
     (he : ∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) :
-    ∃ v, server.acknowledge.Server.retry_ok inst s kind row
-        (DhcpServerAck.ackContext s.config p k r j prm) params = ok v ∧
+    ∃ v, server.acknowledge.State.retry_ok inst s kind row
+        (DhcpServerAck.ackContext config p k r j prm) params = ok v ∧
       ∀ q a, kind = .Selecting q a → v = true →
         Nonempty (Retry inst s row a params) ∧
         ∀ e ∈ params.entries.val.take params.count.val,
-          DhcpServerSelect.independent s.config m (Dhcp.netOf m rx) params e = true := by
+          DhcpServerSelect.independent config m (Dhcp.netOf m rx) params e = true := by
   rw [DhcpServerAck.retry_ok_eq]
   cases kind with
   | Selecting q a =>
-    obtain ⟨r, hr, hs, -⟩ := live_binding_spec inst laws s inv row hlen a
+    obtain ⟨r, hr, hs, -⟩ := live_binding_spec inst laws s config inv row hlen a
     simp only [hr, bind_ok]
     cases r with
     | none => exact ⟨false, rfl, fun _ _ _ h => by cases h⟩

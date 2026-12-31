@@ -3,9 +3,6 @@ import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Config.OwnAddress
 import DhcpEngine.Effect.Server.Config.PoolOf
-import DhcpEngine.Effect.Server.Config.PoolSound
-import DhcpEngine.Effect.Server.Config.PoolsSound
-import DhcpEngine.Effect.Server.Config.Sound
 
 /-! # The server's pools and the lists its tables are
 
@@ -14,14 +11,11 @@ Facts every method of the server reads its state through:
 * results, arenas (`lawful_view`), addresses (`ip_inj`, `ip_and`);
 * first indices of a list (`FirstFrom`) as `find?`, and `find?` after
   `set` (`find?_set`);
-* the pools of a sound configuration (`config::sound`) have subnet numbers
-  under their masks and pairwise distinct, so a pool row is named by its
-  subnet number (`network_inj`); `pool_of` is `poolAt`, `own_address` is
-  `selfOf`. -/
+* `pool_of` is `poolAt`, `own_address` is `selfOf`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerInv
+open DhcpServerView DhcpServerInv DhcpServerReplyCfg
 
 namespace DhcpServerTable
 /-! ## Results -/
@@ -67,7 +61,8 @@ view. -/
 theorem lawful_view {X T : Type} {r : core.convert.AsRef X (Slice T)}
     {m : core.convert.AsMut X (Slice T)} (hl : Machines.Storage.SliceLawful r m) (x : X) :
     ∃ s back, core.convert.AsRef.as_ref r x = ok s ∧ core.convert.AsMut.as_mut m x = ok (s, back) ∧
-      viewOf r x = s.val ∧ ∀ s' : Slice T, s'.val.length = s.val.length → viewOf r (back s') = s'.val := by
+      viewOf r x = s.val ∧ ∀ s' : Slice T, s'.val.length = s.val.length → viewOf r (back s') =
+          s'.val := by
   obtain ⟨s, back, h1, ⟨h2, h3⟩⟩ := hl x
   exact ⟨s, back, h1, ⟨h2, viewOf_ok h1, fun s' hs' => viewOf_ok (h3 s' hs')⟩⟩
 
@@ -120,7 +115,8 @@ theorem FirstFrom.here {α : Type} {l : List α} {n : Nat} {P : α → Prop} {i 
   ⟨Nat.le_refl _, hn, hl, ⟨hp, fun _ _ h1 h2 => absurd h1 (by omega)⟩⟩
 
 theorem FirstFrom.next {α : Type} {l : List α} {n i : Nat} {P : α → Prop} {o : Option Usize}
-    (hnp : ∀ h : i < l.length, ¬ P l[i]) (hf : FirstFrom l n (i + 1) P o) : FirstFrom l n i P o := by
+    (hnp : ∀ h : i < l.length, ¬ P l[i]) (hf : FirstFrom l n (i + 1) P o) : FirstFrom l n i P o :=
+        by
   cases o with
   | none =>
     intro j hj hij hjn
@@ -233,48 +229,13 @@ theorem FirstFrom.before {α : Type} {l : List α} {n : Nat} {P : α → Prop} {
 
 /-! ## The configuration's pools -/
 
-theorem sound_pools {c : server.config.Config} (h : server.config.sound c = ok true) :
-    ∀ j (hj : j < c.pools.val.length),
-      server.config.pool_sound c.pools.val[j] = ok true ∧
-      ∀ j' (hj' : j' < c.pools.val.length), j < j' →
-        server.config.overlap c.pools.val[j] c.pools.val[j'] = ok false := by
-  intro j hj
-  obtain ⟨h1, h2⟩ := DhcpServerEffect.pools_sound_rows ((DhcpServerEffect.sound_true c).1 h).pools j hj
-  exact ⟨h1, fun j' hj' hjj' => h2 j' hj' hjj'⟩
-
-/-- A sound pool's subnet number is under its mask. -/
-theorem pool_sound_network {p : server.config.Pool} (h : server.config.pool_sound p = ok true) :
-    (p.network &&& p.mask) = p.network :=
-  ((DhcpServerEffect.pool_sound_true p).1 h).network
-
-/-- The subnet numbers of a sound configuration's pools are under their
-masks. -/
-theorem network_masked {c : server.config.Config} (h : server.config.sound c = ok true) (j : Nat)
-    (hj : j < c.pools.val.length) :
-    (c.pools.val[j].network &&& c.pools.val[j].mask) = c.pools.val[j].network :=
-  pool_sound_network (sound_pools h j hj).1
-
-/-- A sound configuration's pools have distinct subnet numbers. -/
-theorem network_inj {c : server.config.Config} (h : server.config.sound c = ok true) {i j : Nat}
-    (hi : i < c.pools.val.length) (hj : j < c.pools.val.length)
-    (he : c.pools.val[i].network = c.pools.val[j].network) : i = j := by
-  have key : ∀ a b (ha : a < c.pools.val.length) (hb : b < c.pools.val.length), a < b →
-      c.pools.val[a].network ≠ c.pools.val[b].network := by
-    intro a b ha hb hab hne
-    have ho := DhcpServerEffect.overlap_false ((sound_pools h a ha).2 b hb hab)
-    have hm := network_masked h b hb
-    exact ho.1 (by rw [hne]; exact hm)
-  rcases Nat.lt_trichotomy i j with hij | hij | hij
-  · exact absurd he (key i j hi hj hij)
-  · exact hij
-  · exact absurd he.symm (key j i hj hi hij)
-
 /-- `pool_of` is `poolAt`: the first pool whose subnet holds the address. -/
-theorem pool_of_spec (pools : Slice server.config.Pool) (x : U32) :
+theorem pool_of_spec (pools : Slice server.config.PoolRow) (x : U32) :
     ∃ o, server.config.pool_of pools x = ok o ∧
       match o with
       | none => poolAt pools.val (ip x) = none
-      | some p => ∃ h : p.val < pools.val.length, poolAt pools.val (ip x) = some pools.val[p.val] := by
+      | some p => ∃ h : p.val < pools.val.length, poolAt pools.val (ip x) = some pools.val[p.val] :=
+          by
   obtain ⟨o, ho, hf⟩ := DhcpServerEffect.pool_of_ok pools x
   refine ⟨o, ho, ?_⟩
   have hpoolAt : poolAt pools.val (ip x) = pools.val.find? (DhcpServerEffect.onPool x) := by
@@ -288,27 +249,28 @@ theorem pool_of_spec (pools : Slice server.config.Pool) (x : U32) :
   | some p => exact ⟨hf.lt, by simp [List.getElem?_eq_getElem hf.lt]⟩
 
 /-- `subnetOf` of an address a pool row holds is that row's subnet number. -/
-theorem subnetOf_of_poolAt {pools : List server.config.Pool} {a : Dhcp.IPv4}
-    {p : server.config.Pool} (h : poolAt pools a = some p) : subnetOf pools a = ip p.network := by
+theorem subnetOf_of_poolAt {pools : List server.config.PoolRow} {a : Dhcp.IPv4}
+    {p : server.config.PoolRow} (h : poolAt pools a = some p) : subnetOf pools a = ip p.network :=
+        by
   simp [subnetOf, h]
 
-theorem subnetOf_of_poolAt_none {pools : List server.config.Pool} {a : Dhcp.IPv4}
+theorem subnetOf_of_poolAt_none {pools : List server.config.PoolRow} {a : Dhcp.IPv4}
     (h : poolAt pools a = none) : subnetOf pools a = a := by
   simp [subnetOf, h]
 
 /-- No pool of a sound configuration has a subnet number `poolAt` misses. -/
-theorem network_off_pools {c : server.config.Config} (h : server.config.sound c = ok true)
+theorem network_off_pools {c : server.config.Config} (h : CfgOk c)
     {a : Dhcp.IPv4} (hn : poolAt c.pools.val a = none) (j : Nat) (hj : j < c.pools.val.length) :
     ip c.pools.val[j].network ≠ a := by
   intro he
   unfold poolAt at hn
   rw [List.find?_eq_none] at hn
   apply hn c.pools.val[j] (List.getElem_mem hj)
-  rw [← he, ← ip_and, network_masked h j hj]
+  rw [← he, ← ip_and, (h.pool hj).network]
   simp
 
 /-- `own_address` is `selfOf`. -/
-theorem own_address_spec (pools : Slice server.config.Pool) (x : U32) :
+theorem own_address_spec (pools : Slice server.config.PoolRow) (x : U32) :
     server.config.own_address pools x = ok (decide (∃ p ∈ pools.val, p.server_address = x)) :=
   DhcpServerEffect.own_address_eq pools x
 

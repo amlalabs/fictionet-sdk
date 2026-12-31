@@ -47,8 +47,14 @@ from there on leaves `x` where `span` says. -/
 structure Wrote (x : List U8) (at_ next : Usize) (span : server.config.Span) (v w : Slice U8) :
     Prop where
   keeps : Keeps at_.val v w
-  after : at_.val ≤ next.val
+  start : span.start = at_
+  ends : next.val = at_.val + x.length
   held : ∀ z, Keeps next.val w z → Held x span z.val
+
+theorem Wrote.after {x : List U8} {at_ next : Usize} {span : server.config.Span} {v w : Slice U8}
+    (wrote : Wrote x at_ next span v w) : at_.val ≤ next.val := by
+  have := wrote.ends
+  omega
 
 /-- One octet written. -/
 theorem update_ok {v w : Slice U8} {i : Usize} {x : U8} (run : Slice.update v i x = ok w) :
@@ -62,12 +68,6 @@ theorem update_ok {v w : Slice U8} {i : Usize} {x : U8} (run : Slice.update v i 
     refine ⟨⟨by simp, fun k hk => ?_⟩, ?_⟩
     · simp [List.getElem?_set_ne (by omega : i.val ≠ k)]
     · simp [inside]
-
-/-- A sum that fits. -/
-theorem add_ok {a b c : Usize} (run : a + b = ok c) : c.val = a.val + b.val := by
-  have := UScalar.add_equiv a b
-  rw [run] at this
-  exact this.2.1
 
 private theorem write_loop_ok (x : Slice U8) (at_ : Usize) (n : Nat) :
     ∀ (v w : Slice U8) (i : Usize), x.val.length - i.val = n →
@@ -89,8 +89,8 @@ private theorem write_loop_ok (x : Slice U8) (at_ : Usize) (n : Nat) :
     obtain ⟨p, place, run⟩ := bind_eq_ok.mp run
     obtain ⟨u, put, run⟩ := bind_eq_ok.mp run
     obtain ⟨j, step, run⟩ := bind_eq_ok.mp run
-    have place := add_ok place
-    have step : j.val = i.val + 1 := add_ok step
+    have place := add_val place
+    have step : j.val = i.val + 1 := add_val step
     obtain ⟨kept, new⟩ := update_ok put
     obtain ⟨later, rest⟩ := ih u w j (by omega) run
     rw [place] at kept new
@@ -108,8 +108,8 @@ theorem write_ok {x v w : Slice U8} {at_ next : Usize} {span : server.config.Spa
   simp only [ok.injEq, Prod.mk.injEq] at run
   obtain ⟨⟨rfl, rfl⟩, rfl⟩ := run
   obtain ⟨kept, new⟩ := write_loop_ok x at_ _ v u 0#usize rfl loop
-  have sum : e.val = at_.val + x.val.length := add_ok sum
-  refine ⟨by simpa using kept, by omega, fun z later => ?_⟩
+  have sum : e.val = at_.val + x.val.length := add_val sum
+  refine ⟨by simpa using kept, rfl, sum, fun z later => ?_⟩
   have get : ∀ k < x.val.length, z.val[at_.val + k]? = x.val[k]? := fun k hk => by
     rw [later.2 _ (by omega), new k (Nat.zero_le k) hk]
   have inside : x.val ≠ [] → at_.val + x.val.length ≤ z.val.length := fun some_ => by
@@ -170,8 +170,8 @@ private theorem write_addresses_loop_ok (x : Slice core.net.ip_addr.Ipv4Addr) (a
     obtain ⟨p, place, run⟩ := bind_eq_ok.mp run
     obtain ⟨⟨⟨s, q⟩, u⟩, write, run⟩ := bind_eq_ok.mp run
     obtain ⟨j, step, run⟩ := bind_eq_ok.mp run
-    have place := add_ok place
-    have step : j.val = i.val + 1 := add_ok step
+    have place := add_val place
+    have step : j.val = i.val + 1 := add_val step
     exact ((Keeps.refl at_.val v).trans (write_ok write).keeps (by omega)).trans
       (ih u w j (by omega) run) le_rfl
 
@@ -193,7 +193,7 @@ theorem write_addresses_ok {x : Option (Slice core.net.ip_addr.Ipv4Addr)} {v w :
     obtain ⟨e, sum, run⟩ := bind_eq_ok.mp run
     simp only [ok.injEq, Prod.mk.injEq] at run
     obtain ⟨⟨-, rfl⟩, rfl⟩ := run
-    have := add_ok sum
+    have := add_val sum
     exact ⟨write_addresses_loop_ok x at_ _ v u 0#usize rfl loop, by omega⟩
 
 private theorem write_codes_loop_ok {T : Type} (coded : setup.Coded T) (x : Slice T)
@@ -215,8 +215,8 @@ private theorem write_codes_loop_ok {T : Type} (coded : setup.Coded T) (x : Slic
     obtain ⟨p, place, run⟩ := bind_eq_ok.mp run
     obtain ⟨u, put, run⟩ := bind_eq_ok.mp run
     obtain ⟨j, step, run⟩ := bind_eq_ok.mp run
-    have place := add_ok place
-    have step : j.val = i.val + 1 := add_ok step
+    have place := add_val place
+    have step : j.val = i.val + 1 := add_val step
     exact ((Keeps.refl at_.val v).trans (update_ok put).1 (by omega)).trans
       (ih u w j (by omega) run) le_rfl
 
@@ -230,7 +230,7 @@ theorem write_codes_ok {T : Type} {coded : setup.Coded T} {x : Slice T} {v w : S
   obtain ⟨e, sum, run⟩ := bind_eq_ok.mp run
   simp only [ok.injEq, Prod.mk.injEq] at run
   obtain ⟨⟨-, rfl⟩, rfl⟩ := run
-  have := add_ok sum
+  have := add_val sum
   exact ⟨write_codes_loop_ok coded x at_ _ v u 0#usize rfl loop, by omega⟩
 
 /-- `setup.write_each`. -/
@@ -254,7 +254,7 @@ theorem write_each_ok {T : Type} {read : core.convert.AsRef T (Slice U8)} {x : S
     simp only [uncurry_apply_pair] at run
     obtain ⟨r, -, run⟩ := bind_eq_ok.mp run
     obtain ⟨j, step, run⟩ := bind_eq_ok.mp run
-    have step : j.val = i.val + 1 := add_ok step
+    have step : j.val = i.val + 1 := add_val step
     have wrote := write_ok write
     exact wrote.keeps.trans (ih (by omega) run) wrote.after
 

@@ -58,7 +58,8 @@ theorem drop_client_offers_spec (rows : Slice server.Offer) (len pool : Usize)
       rows'.val.length = rows.val.length ∧ kept.val ≤ len.val ∧
       rows'.val.take kept.val = (rows.val.take len.val).filter (replacedKept pool key address) := by
   have hkeep := drop_client_offers_keep rows len pool key address hlen hrows hk
-  obtain ⟨⟨kept, rows'⟩, h⟩ := compact_loop_total rows.val len hlen _ (replacedKept pool key address)
+  obtain ⟨⟨kept, rows'⟩, h⟩ := compact_loop_total rows.val len hlen _
+      (replacedKept pool key address)
     hkeep
     (fun j hj => ⟨_, replaced_eq _ pool key address
       (hrows _ (mem_take_at rows.val hj (by omega))) hk⟩)

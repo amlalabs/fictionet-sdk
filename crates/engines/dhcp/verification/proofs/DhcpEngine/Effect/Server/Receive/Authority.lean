@@ -21,12 +21,12 @@ inductive AuthorityRun (c : server.config.Config) (a : U32) : Bool → Prop
   /-- No pool for `a`: no. -/
   | no_pool (pool : server.config.pool_of c.pools a = ok none) : AuthorityRun c a false
   /-- The pool extends leases on its own authority: yes. -/
-  | extends_ {p : Usize} {x : server.config.Pool}
+  | extends_ {p : Usize} {x : server.config.PoolRow}
       (pool : server.config.pool_of c.pools a = ok (some p))
       (read : Slice.index_usize c.pools p = ok x) (auth : x.authority = .Extends) :
       AuthorityRun c a true
   /-- The pool defers to another mechanism: no. -/
-  | defers {p : Usize} {x : server.config.Pool}
+  | defers {p : Usize} {x : server.config.PoolRow}
       (pool : server.config.pool_of c.pools a = ok (some p))
       (read : Slice.index_usize c.pools p = ok x) (auth : x.authority = .Defers) :
       AuthorityRun c a false

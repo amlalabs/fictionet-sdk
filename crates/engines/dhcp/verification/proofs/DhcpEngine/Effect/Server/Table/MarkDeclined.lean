@@ -75,7 +75,8 @@ theorem mark_declined_effect (rows : Slice server.Declined) (len : Usize) (addre
         rw [← ok_inj h]
         exact .restamp i ho hil _ (by rw [hback, hd, Slice.set_val_eq])
       · have hm : Slice.index_mut_usize rows i = fail .arrayOutOfBounds := by
-          simp [Slice.index_mut_usize, Slice.index_usize, List.getElem?_eq_none (show rows.val.length ≤ i.val by
+          simp [Slice.index_mut_usize, Slice.index_usize, List.getElem?_eq_none
+              (show rows.val.length ≤ i.val by
             omega)]
         rw [hm, bind_fail] at h
         simp at h

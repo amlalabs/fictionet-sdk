@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
 public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.builder_Table
-public import FictionetEngineDhcp.Groups.setup_Settings_hardware_octets
+public import FictionetEngineDhcp.Groups.setup_Hardware_length
 public import FictionetEngineDhcp.Groups.MAX_SEND
 public import FictionetEngineDhcp.Groups.builder_lease_octets
 public import FictionetEngineDhcp.Groups.builder_id_octets
@@ -32,7 +32,7 @@ def builder.sends_fit
   (settings : setup.Settings) :
   Result (core.result.Result Unit builder.BuildError)
   := do
-  let i ← setup.Settings.hardware_octets settings
+  let i ← setup.Hardware.length settings.hardware
   let id ← builder.id_octets settings.client_id i
   let lease ← builder.lease_octets settings.requested_lease
   let i1 ← builder.list_octets settings.request_list

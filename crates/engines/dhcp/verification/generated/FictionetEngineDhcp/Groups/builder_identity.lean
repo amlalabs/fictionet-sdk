@@ -6,7 +6,7 @@ public import FictionetEngineDhcp.Groups.builder_CLIENT_ID_LEAST
 public import FictionetEngineDhcp.Groups.ClientId
 public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.builder_Table
-public import FictionetEngineDhcp.Groups.setup_Settings_hardware_octets
+public import FictionetEngineDhcp.Groups.setup_Hardware_length
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,7 +30,7 @@ def builder.identity
   (settings : setup.Settings) :
   Result (core.result.Result Unit builder.BuildError)
   := do
-  let hardware1 ← setup.Settings.hardware_octets settings
+  let hardware1 ← setup.Hardware.length settings.hardware
   if hardware1 > builder.HARDWARE_MOST
   then
     ok (core.result.Result.Err (builder.BuildError.HardwareAddress hardware1

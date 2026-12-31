@@ -1,79 +1,18 @@
 import DhcpEngine.Lemmas.Server.TableR
-import DhcpEngine.Effect.Server.Config.Contiguous
+import DhcpEngine.Lemmas.Server.CfgOk
 
 /-! # Contiguous subnet masks
 
-`config::contiguous` accepts the masks that are ones followed by zeros
-(`contiguous_true`: `2^32 - 2^k`). Two such masks are nested
+A mask is ones followed by zeros (`Contiguous`). Two such masks are nested
 (`nested`), so two subnets that share an address are one inside the
 other (`shared_overlap`), which `config::overlap` detects: the pools of a
-sound configuration share no address. -/
+sound configuration share no address (`on_one_pool`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerTableR
+open DhcpServerTableR DhcpServerReplyCfg
 
 namespace DhcpServerMaskR
-
-/-- `x &&& (x + 1) = 0`: `x` is a run of low ones. -/
-theorem low_ones (x : Nat) (h : x &&& (x + 1) = 0) : ∃ k, x = 2 ^ k - 1 := by
-  induction x using Nat.strong_induction_on with
-  | _ x ih =>
-    rcases Nat.even_or_odd' x with ⟨y, hy | hy⟩
-    · by_cases hy0 : y = 0
-      · exact ⟨0, by subst hy0; simp [hy]⟩
-      · exfalso
-        apply hy0
-        apply Nat.eq_of_testBit_eq
-        intro i
-        have := congrArg (fun n => n.testBit (i + 1)) h
-        simp only [Nat.testBit_and, Nat.zero_testBit] at this
-        have h1 : x / 2 = y := by omega
-        have h2 : (x + 1) / 2 = y := by omega
-        rw [Nat.testBit_succ, Nat.testBit_succ, h1, h2, Bool.and_self] at this
-        rw [this, Nat.zero_testBit]
-    · have hlt : y < x := by omega
-      have hy' : y &&& (y + 1) = 0 := by
-        apply Nat.eq_of_testBit_eq
-        intro i
-        have := congrArg (fun n => n.testBit (i + 1)) h
-        simp only [Nat.testBit_and, Nat.zero_testBit] at this
-        have h1 : x / 2 = y := by omega
-        have h2 : (x + 1) / 2 = y + 1 := by omega
-        rw [Nat.testBit_succ, Nat.testBit_succ, h1, h2] at this
-        rw [Nat.testBit_and, this, Nat.zero_testBit]
-      obtain ⟨k, hk⟩ := ih y hlt hy'
-      refine ⟨k + 1, ?_⟩
-      have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-      rw [Nat.pow_succ]
-      omega
-
-theorem not_val (m : U32) : (~~~m).val = 2 ^ 32 - 1 - m.val := by
-  rw [← UScalar.bv_toNat, UScalar.bv_not, BitVec.toNat_not, UScalar.bv_toNat]
-  rfl
-
-theorem contiguous_true (m : U32) (h : server.config.contiguous m = ok true) :
-    ∃ k, k ≤ 32 ∧ m.val = 2 ^ 32 - 2 ^ k := by
-  simp only [DhcpServerEffect.contiguous_eq, ok.injEq, decide_eq_true_eq] at h
-  have hv := congrArg UScalar.val h
-  rw [UScalar.val_and, core.num.U32.wrapping_add_val_eq, not_val, UScalar.size_def] at hv
-  have e1 : (1#u32).val = 1 := rfl
-  have e0 : (0#u32).val = 0 := rfl
-  have es : (2 : Nat) ^ UScalarTy.U32.numBits = 2 ^ 32 := rfl
-  rw [e1, e0, es] at hv
-  have hm : m.val < 2 ^ 32 := by have := m.hBounds; simpa using this
-  by_cases hm0 : m.val = 0
-  · exact ⟨32, le_refl _, by omega⟩
-  · have hmod : (2 ^ 32 - 1 - m.val + 1) % 2 ^ 32 = 2 ^ 32 - 1 - m.val + 1 :=
-      Nat.mod_eq_of_lt (by omega)
-    rw [hmod] at hv
-    obtain ⟨k, hk⟩ := low_ones _ hv
-    have hk32 : k ≤ 32 := by
-      by_contra hgt
-      have : 2 ^ 33 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
-      omega
-    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    exact ⟨k, hk32, by omega⟩
 
 theorem testBit_mask (k i : Nat) (hk : k ≤ 32) :
     (2 ^ 32 - 2 ^ k).testBit i = decide (k ≤ i ∧ i < 32) := by
@@ -85,11 +24,10 @@ theorem testBit_mask (k i : Nat) (hk : k ≤ 32) :
     simp [hki, this]
   · simp [hki]
 
-theorem nested (m1 m2 : U32) (h1 : server.config.contiguous m1 = ok true)
-    (h2 : server.config.contiguous m2 = ok true) :
+theorem nested (m1 m2 : U32) (h1 : Contiguous m1) (h2 : Contiguous m2) :
     (m1 &&& m2) = m1 ∨ (m1 &&& m2) = m2 := by
-  obtain ⟨a, ha, hav⟩ := contiguous_true m1 h1
-  obtain ⟨b, hb, hbv⟩ := contiguous_true m2 h2
+  obtain ⟨a, ha, hav⟩ := h1
+  obtain ⟨b, hb, hbv⟩ := h2
   rcases Nat.le_total a b with hab | hab
   · right
     apply (UScalar.eq_equiv _ _).2
@@ -122,8 +60,7 @@ theorem and_comm' (x y : U32) : (x &&& y) = (y &&& x) := by
 
 /-- Two subnets under contiguous masks that share the address `a`
 overlap, as `config::overlap` tests. -/
-theorem shared_overlap (pn pm qn qm a : U32) (hp : server.config.contiguous pm = ok true)
-    (hq : server.config.contiguous qm = ok true)
+theorem shared_overlap (pn pm qn qm a : U32) (hp : Contiguous pm) (hq : Contiguous qm)
     (hap : (a &&& pm) = pn) (haq : (a &&& qm) = qn) :
     (pn &&& qm) = qn ∨ (qn &&& pm) = pn := by
   rcases nested pm qm hp hq with h | h
@@ -131,5 +68,21 @@ theorem shared_overlap (pn pm qn qm a : U32) (hp : server.config.contiguous pm =
     rw [← haq, and_assoc', and_comm' qm pm, h, hap]
   · left
     rw [← hap, and_assoc', h, haq]
+
+/-- Pools with an address in common are not disjoint. -/
+theorem not_on_both {p q : server.config.PoolRow} (hp : Contiguous p.mask) (hq : Contiguous q.mask)
+    (hd : Disjoint p q) (a : U32) (hap : (a &&& p.mask) = p.network)
+    (haq : (a &&& q.mask) = q.network) : False :=
+  (shared_overlap _ _ _ _ a hp hq hap haq).elim hd.1 hd.2
+
+/-- No address is on two pools of a sound configuration. -/
+theorem on_one_pool {c : server.config.Config} (h : CfgOk c) {i j : Nat}
+    (hi : i < c.pools.val.length) (hj : j < c.pools.val.length) {a : U32}
+    (hai : (a &&& c.pools.val[i].mask) = c.pools.val[i].network)
+    (haj : (a &&& c.pools.val[j].mask) = c.pools.val[j].network) : i = j := by
+  rcases Nat.lt_trichotomy i j with hij | hij | hij
+  · exact (not_on_both (h.pool hi).mask (h.pool hj).mask (h.disjoint i j hi hj hij) a hai haj).elim
+  · exact hij
+  · exact (not_on_both (h.pool hj).mask (h.pool hi).mask (h.disjoint j i hj hi hij) a haj hai).elim
 
 end DhcpServerMaskR

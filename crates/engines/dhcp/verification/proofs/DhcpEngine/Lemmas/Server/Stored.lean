@@ -23,7 +23,8 @@ def storedOctets (p : server.Params) (e : server.Stored) : List U8 :=
 theorem stored_entries_len (p : server.Params) : p.entries.val.length = 154 := by simp
 
 theorem stored_index (p : server.Params) (i : Usize) (h : i.val < 154) :
-    Array.index_usize p.entries i = ok (p.entries.val[i.val]'(by rw [stored_entries_len]; exact h)) := by
+    Array.index_usize p.entries i = ok (p.entries.val[i.val]'(by rw [stored_entries_len]; exact h))
+        := by
   simp [Array.index_usize, List.getElem?_eq_getElem (show i.val < p.entries.val.length by
     rw [stored_entries_len]; exact h)]
 

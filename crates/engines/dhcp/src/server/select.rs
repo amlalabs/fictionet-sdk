@@ -210,14 +210,14 @@ const fn address_octets(a: u32) -> [u8; 4] {
 /// when the server recognizes the code: the subnet's broadcast address
 /// for option 28 (RFC 1122 section 3.3.6), RFC 1122's default otherwise.
 fn default_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
-    if !config.recognized.has(code) {
+    if !config.rules.recognized.has(code) {
         return Pick::Nothing;
     }
     if code == 28 {
         let p = config.pools[pool];
         return Pick::Default(4, address_octets(broadcast_address(p.network, p.mask)));
     }
-    let (length, bytes) = host_requirement_bytes(&config.host, code);
+    let (length, bytes) = host_requirement_bytes(&config.rules.host, code);
     if length == 0 {
         Pick::Nothing
     } else {

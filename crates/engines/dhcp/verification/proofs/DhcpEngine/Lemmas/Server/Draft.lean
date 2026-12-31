@@ -88,7 +88,8 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
       exact ⟨decide_eq_true (by rw [hw4, hwl]; exact hc2), by omega, by omega⟩
   · rw [decide_eq_false c1] at hp1
     rw [controls_full d d1 answer own hp1]
-    refine ⟨false, d1, rfl, ⟨hd1, fun h => absurd h (by simp), fun hc hu => absurd ⟨by omega, by omega⟩ c1⟩⟩
+    refine ⟨false, d1, rfl, ⟨hd1, fun h => absurd h (by simp), fun hc hu => absurd
+        ⟨by omega, by omega⟩ c1⟩⟩
 
 /-- The 'message' option's text: "NAK" in a DHCPNAK, "OK" otherwise (RFC 2131
 Table 3). -/

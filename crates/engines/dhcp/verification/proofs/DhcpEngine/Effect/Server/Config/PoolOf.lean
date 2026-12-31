@@ -16,10 +16,10 @@ set_option autoImplicit false
 namespace DhcpServerEffect
 
 /-- What `on_pool` answers of pool `p` and the address `a`. -/
-def onPool (a : U32) (p : server.config.Pool) : Bool := decide (a &&& p.mask = p.network)
+def onPool (a : U32) (p : server.config.PoolRow) : Bool := decide (a &&& p.mask = p.network)
 
 /-- `pool_of` answers, and its answer is the first pool row holding `a`. -/
-theorem pool_of_ok (pools : Slice server.config.Pool) (a : U32) :
+theorem pool_of_ok (pools : Slice server.config.PoolRow) (a : U32) :
     ∃ r, server.config.pool_of pools a = ok r ∧ FirstAt pools.val (onPool a) 0 r := by
   have h := find_loop pools.val pools.property (onPool a) (server.config.pool_of_loop pools a)
     (by
@@ -40,7 +40,7 @@ theorem pool_of_ok (pools : Slice server.config.Pool) (a : U32) :
   exact h
 
 /-- The effect lemma of `config::pool_of`. -/
-theorem pool_of_effect (pools : Slice server.config.Pool) (a : U32) (r : Option Usize) :
+theorem pool_of_effect (pools : Slice server.config.PoolRow) (a : U32) (r : Option Usize) :
     server.config.pool_of pools a = ok r ↔ FirstAt pools.val (onPool a) 0 r :=
   find_iff (pool_of_ok pools a) r
 

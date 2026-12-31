@@ -1,7 +1,7 @@
 import DhcpEngine.Lemmas.Server.Budget
 import DhcpEngine.Lemmas.Server.Inform.Facts
 
-/-! # Every DHCPACK to a DHCPINFORM fits (`budget::sizes_fit`)
+/-! # Every DHCPACK to a DHCPINFORM fits (`budget::fits`)
 
 `want_len`: a value the rules choose for a code with no binding is a
 configured value of the code, the pool's mask or its Host Requirements default, so it takes
@@ -27,7 +27,8 @@ theorem cost_ge (c : server.config.Config) (code : U8) (L : Nat)
     (h : L ≤ longestOf c.explicit.val code (·.code) (·.value.length.val) 0 ∨
       L ≤ longestOf c.clients.val code (·.code) (·.value.length.val) 0 ∨
       L ≤ longestOf c.classes.val code (·.code) (·.value.length.val) 0 ∨
-      L ≤ longestOf c.subnets.val code (·.code) (·.value.length.val) (if code = 1#u8 then 5 else 0) ∨
+      L ≤ longestOf c.subnets.val code (·.code) (·.value.length.val) (if code = 1#u8 then 5 else 0)
+          ∨
       L ≤ defLongest c code) (hL : 1 ≤ L) :
     L + 1 ≤ costOf c code := by
   unfold costOf
@@ -55,7 +56,8 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
     have := row_len c.explicit.val code (·.code) (·.value) c.values
       (fun r hr => (hc.explicit r hr).inside) (oct code) rfl _ (fun r h => by simpa using h) x hx
     exact cost_ge c code _ (Or.inl this) (by omega)
-  have hcli : ∀ k x, (specCfg c).perClient k (oct code) = some x → x.length + 2 ≤ costOf c code := by
+  have hcli : ∀ k x, (specCfg c).perClient k (oct code) = some x → x.length + 2 ≤ costOf c code :=
+      by
     intro k x hx
     match k with
     | Dhcp.ClientKey.scoped s key =>
@@ -65,13 +67,15 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
       exact cost_ge c code _ (Or.inr (Or.inl this)) (by omega)
     | Dhcp.ClientKey.clientId _ => simp [specCfg] at hx
     | Dhcp.ClientKey.hw _ _ => simp [specCfg] at hx
-  have hcls : ∀ cls x, (specCfg c).perClass cls (oct code) = some x → x.length + 2 ≤ costOf c code := by
+  have hcls : ∀ cls x, (specCfg c).perClass cls (oct code) = some x → x.length + 2 ≤ costOf c code
+      := by
     intro cls x hx
     have := row_len c.classes.val code (·.code) (·.value) c.values
       (fun r hr => (hc.classes r hr).param.inside) (oct code) rfl _
       (fun r h => by simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.2) x hx
     exact cost_ge c code _ (Or.inr (Or.inr (Or.inl this))) (by omega)
-  have hsub : ∀ s x, (specCfg c).perSubnet s (oct code) = some x → x.length + 2 ≤ costOf c code := by
+  have hsub : ∀ s x, (specCfg c).perSubnet s (oct code) = some x → x.length + 2 ≤ costOf c code :=
+      by
     intro s x hx
     have hL : x.length + 1 ≤ longestOf c.subnets.val code (·.code) (·.value.length.val)
         (if code = 1#u8 then 5 else 0) := by
@@ -87,7 +91,7 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
     unfold Dhcp.ServerConfig.hostReq at hx
     split at hx
     · rename_i hrec
-      have hrec' : codesHas c.recognized (oct code) = true := hrec
+      have hrec' : codesHas c.rules.recognized (oct code) = true := hrec
       simp only [Option.map_eq_some_iff, DhcpHostDefaults.subnetDefault] at hx
       obtain ⟨val, hv, rfl⟩ := hx
       have hdl : val.bytes.length + 1 ≤ defLongest c code := by
@@ -108,7 +112,7 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
           rw [ite_eq_right h28]
           unfold hrLongest
           have hoct : (oct code).toNat = code.val := rfl
-          have hctx : (specCfg c).hostContext = ctxOf c.host := rfl
+          have hctx : (specCfg c).hostContext = ctxOf c.rules.host := rfl
           rw [hoct, hctx] at hv
           rw [hv]
           simp

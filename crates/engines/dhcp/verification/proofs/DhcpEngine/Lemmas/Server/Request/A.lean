@@ -24,49 +24,51 @@ row of a client (`binding_of_spec`, the row `dbOf`'s `binding` reads),
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR DhcpServerConfigR
+open DhcpServerReplyCfg (LeaseOk)
 open DhcpAddress (num)
 
 namespace DhcpServerRequestA
 
-variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
+    (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
 
 /-- The binding arena as `as_ref` shows it. -/
-abbrev viewB (s : server.Server M B O D Pl J) : List server.Binding :=
-  viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings
+abbrev viewB (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) : List server.Binding :=
+  viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings
 
 /-- The offer arena as `as_ref` shows it. -/
-abbrev viewO (s : server.Server M B O D Pl J) : List server.Offer :=
-  viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers
+abbrev viewO (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) : List server.Offer :=
+  viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers
 
 theorem view_of {X T : Type} (r : core.convert.AsRef X (Slice T)) (x : X) (s : Slice T)
     (h : core.convert.AsRef.as_ref r x = ok s) : viewOf r x = s.val := by
   simp only [viewOf, h, Result.match.ok]
 
-theorem bindings_ref (laws : Laws inst) (s : server.Server M B O D Pl J) :
-    ∃ sl, inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sl ∧
+theorem bindings_ref (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
+    ∃ sl, inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.bindings = ok sl ∧
       sl.val = viewB inst s := by
-  obtain ⟨sl, _, h1, ⟨_, _⟩⟩ := laws.bindings s.arenas.bindings
+  obtain ⟨sl, _, h1, ⟨_, _⟩⟩ := laws.bindings s.bindings
   exact ⟨sl, h1, (view_of _ _ _ h1).symm⟩
 
 /-! ## Facts from the invariant -/
 
-theorem rows_ok (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) :
-    RowsOk s.config.pools.val (rowsOf inst s) :=
+theorem rows_ok (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (hI : Inv inst config s) :
+    RowsOk config.pools.val (rowsOf inst s) :=
   fun b hb => ⟨(hI.rows b hb).pool, (hI.rows b hb).key⟩
 
-theorem sound_of (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) : SoundFacts s.config :=
-  sound_facts s.config hI.sound
+theorem db_binding (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (k : Dhcp.ClientKey) :
+    (dbOf inst s config).binding k =
+      ((rowsOf inst s).find? (fun b => keyAt config.pools.val b == k)).map bindingOf := rfl
 
-theorem db_binding (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) :
-    (dbOf inst s).binding k =
-      ((rowsOf inst s).find? (fun b => keyAt s.config.pools.val b == k)).map bindingOf := rfl
-
-theorem db_binding_found (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+theorem db_binding_found (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (hI : Inv inst config s)
     (k : Dhcp.ClientKey) (r : Option Usize)
-    (h : Found (fun b => keyAt s.config.pools.val b == k) (viewB inst s) s.bindings_len.val 0 r) :
-    (r = none → (dbOf inst s).binding k = none) ∧
+    (h : Found (fun b => keyAt config.pools.val b == k) (viewB inst s) s.bindings_len.val 0 r) :
+    (r = none → (dbOf inst s config).binding k = none) ∧
     (∀ j, r = some j → j.val < s.bindings_len.val ∧ ∃ b, (viewB inst s)[j.val]? = some b ∧
-      keyAt s.config.pools.val b = k ∧ (dbOf inst s).binding k = some (bindingOf b)) := by
+      keyAt config.pools.val b = k ∧ (dbOf inst s config).binding k = some (bindingOf b)) := by
   have hf := found_find _ _ _ r hI.blen h
   constructor
   · intro hr
@@ -84,11 +86,12 @@ theorem db_binding_found (s : server.Server M B O D Pl J) (hI : Inv inst s.confi
     rw [hf]
     simp [hb]
 
-theorem db_binding_some (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (b : Dhcp.Binding)
-    (h : (dbOf inst s).binding k = some b) :
-    ∃ row ∈ rowsOf inst s, keyAt s.config.pools.val row = k ∧ bindingOf row = b := by
+theorem db_binding_some (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (k : Dhcp.ClientKey) (b : Dhcp.Binding)
+    (h : (dbOf inst s config).binding k = some b) :
+    ∃ row ∈ rowsOf inst s, keyAt config.pools.val row = k ∧ bindingOf row = b := by
   rw [db_binding] at h
-  cases hf : (rowsOf inst s).find? (fun b => keyAt s.config.pools.val b == k) with
+  cases hf : (rowsOf inst s).find? (fun b => keyAt config.pools.val b == k) with
   | none =>
     rw [hf] at h
     cases h
@@ -99,18 +102,19 @@ theorem db_binding_some (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (b
     have := List.find?_some hf
     simpa using this
 
-theorem db_active_some (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (b : Dhcp.Binding)
-    (now : Nat) (h : (dbOf inst s).active now k = some b) :
-    ∃ row ∈ rowsOf inst s, keyAt s.config.pools.val row = k ∧ bindingOf row = b ∧
+theorem db_active_some (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (k : Dhcp.ClientKey) (b : Dhcp.Binding)
+    (now : Nat) (h : (dbOf inst s config).active now k = some b) :
+    ∃ row ∈ rowsOf inst s, keyAt config.pools.val row = k ∧ bindingOf row = b ∧
       live row now = true := by
   unfold Dhcp.ServerDb.active at h
-  cases hb : (dbOf inst s).binding k with
+  cases hb : (dbOf inst s config).binding k with
   | none =>
     rw [hb] at h
     cases h
   | some b0 =>
     rw [hb] at h
-    obtain ⟨row, hrow, hk, hrb⟩ := db_binding_some inst s k b0 hb
+    obtain ⟨row, hrow, hk, hrb⟩ := db_binding_some inst s config k b0 hb
     subst hrb
     simp only at h
     rw [live_iff] at h
@@ -125,32 +129,34 @@ theorem db_active_some (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (b 
 
 /-! ## Reading the tables -/
 
-theorem binding_of_spec (laws : Laws inst) (s : server.Server M B O D Pl J)
-    (hI : Inv inst s.config s) (pool : Usize) (key : server.Key)
-    (hp : pool.val < s.config.pools.val.length) (hk : key.length.val ≤ 255) :
-    ∃ r, server.receive.Server.binding_of inst s pool key = ok r ∧
-      Found (fun b => keyAt s.config.pools.val b == scopedOf s.config.pools.val pool key)
+theorem binding_of_spec (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config)
+    (hI : Inv inst config s) (pool : Usize) (key : server.Key)
+    (hp : pool.val < config.pools.val.length) (hk : key.length.val ≤ 255) :
+    ∃ r, server.receive.State.binding_of inst s pool key = ok r ∧
+      Found (fun b => keyAt config.pools.val b == scopedOf config.pools.val pool key)
         (viewB inst s) s.bindings_len.val 0 r := by
   obtain ⟨sl, hsl, hv⟩ := bindings_ref inst laws s
   rw [DhcpServerRecv.binding_of_eq inst s pool key sl hsl]
   have hlen : s.bindings_len.val ≤ sl.val.length := by rw [hv]; exact hI.blen
-  have hrows : RowsOk s.config.pools.val (sl.val.take s.bindings_len.val) := by
+  have hrows : RowsOk config.pools.val (sl.val.take s.bindings_len.val) := by
     rw [hv]
-    exact rows_ok inst s hI
-  obtain ⟨r, hr, hf⟩ := binding_for_spec s.config.pools.val (sound_of inst s hI).distinct sl
+    exact rows_ok inst s config hI
+  obtain ⟨r, hr, hf⟩ := binding_for_spec config.pools.val (distinct hI.sound) sl
     s.bindings_len pool key hlen hrows hp hk
   rw [hv] at hf
   exact ⟨r, hr, hf⟩
 
-theorem row_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (j : Usize) (b : server.Binding)
+theorem row_spec (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (j : Usize)
+    (b : server.Binding)
     (hb : (viewB inst s)[j.val]? = some b) :
-    server.receive.Server.row inst s j = ok b := by
+    server.receive.State.row inst s j = ok b := by
   obtain ⟨sl, hsl, hv⟩ := bindings_ref inst laws s
   rw [DhcpServerRecv.row_eq inst s j sl hsl]
   exact index_of sl j b (by rw [hv]; exact hb)
 
-theorem now_s_spec (s : server.Server M B O D Pl J) :
-    ∃ t, server.receive.Server.now_s inst s = ok t ∧ t.val = nowOf s := by
+theorem now_s_spec (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
+    ∃ t, server.receive.State.now_s inst s = ok t ∧ t.val = nowOf s := by
   rw [DhcpServerRecv.now_s_eq]
   obtain ⟨t, ht, hv⟩ := UScalar.div_spec s.now_ms (y := 1000#u64) (by decide)
   exact ⟨t, ht, by rw [hv]; rfl⟩
@@ -163,19 +169,20 @@ theorem prefix_of {T : Type} (sl : Slice T) (len : Usize) (h : len.val ≤ sl.va
   exact ⟨s1, hs1, by simpa using hv⟩
 
 /-- Result of `Server::tables`: the table views and server clock. -/
-structure TablesResult (s : server.Server M B O D Pl J) where
+structure TablesResult (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) where
   tables : server.receive.Tables
-  result : server.receive.Server.tables inst s = ok tables
+  result : server.receive.State.tables inst s = ok tables
   bindings : tables.bindings.val = rowsOf inst s
   offers : tables.offers.val = offersOf inst s
   declined : tables.declined.val = declinedOf inst s
   now_ms : tables.now_ms = s.now_ms
 
-theorem tables_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) :
+theorem tables_spec (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (hI : Inv inst config s) :
     Nonempty (TablesResult inst s) := by
-  obtain ⟨sb, _, hb, ⟨_, _⟩⟩ := laws.bindings s.arenas.bindings
-  obtain ⟨so, _, ho, ⟨_, _⟩⟩ := laws.offers s.arenas.offers
-  obtain ⟨sd, _, hd, ⟨_, _⟩⟩ := laws.declined s.arenas.declined
+  obtain ⟨sb, _, hb, ⟨_, _⟩⟩ := laws.bindings s.bindings
+  obtain ⟨so, _, ho, ⟨_, _⟩⟩ := laws.offers s.offers
+  obtain ⟨sd, _, hd, ⟨_, _⟩⟩ := laws.declined s.declined
   have vb := view_of _ _ _ hb
   have vo := view_of _ _ _ ho
   have vd := view_of _ _ _ hd
@@ -184,7 +191,7 @@ theorem tables_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : In
   obtain ⟨d1, hd1, vd1⟩ := prefix_of sd s.declined_len (by rw [← vd]; exact hI.dlen)
   -- the tables the code builds
   obtain ⟨tbl, hres, htf⟩ : ∃ tbl : server.receive.Tables,
-      server.receive.Server.tables inst s = ok tbl ∧
+      server.receive.State.tables inst s = ok tbl ∧
         (tbl.bindings = b1 ∧ tbl.offers = o1 ∧ tbl.declined = d1 ∧ tbl.now_ms = s.now_ms) := by
     exact ⟨_, DhcpServerRecv.tables_eq inst s hb hb1 ho ho1 hd hd1, rfl, rfl, rfl, rfl⟩
   obtain ⟨hfb, hfo, hfd, hfn⟩ := htf
@@ -197,12 +204,13 @@ theorem tables_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : In
     now_ms := hfn
   }⟩
 
-theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+theorem may_give_spec (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (hI : Inv inst config s)
     (pool : Usize) (key : server.Key) (a : U32)
-    (hp : pool.val < s.config.pools.val.length) (hk : key.length.val ≤ 255)
-    (h : server.receive.Server.may_give inst s pool key a = ok true) :
-    (dbOf inst s).mayGive (nowOf s) (scopedOf s.config.pools.val pool key) (ip a) := by
-  obtain ⟨rt⟩ := tables_spec inst laws s hI
+    (hp : pool.val < config.pools.val.length) (hk : key.length.val ≤ 255)
+    (h : server.receive.State.may_give inst s pool key a = ok true) :
+    (dbOf inst s config).mayGive (nowOf s) (scopedOf config.pools.val pool key) (ip a) := by
+  obtain ⟨rt⟩ := tables_spec inst laws s config hI
   rw [DhcpServerRecv.server_may_give_eq inst s pool key a rt.tables rt.result] at h
   generalize hv : true = v at h
   cases (DhcpServerRecv.may_give_effect _ _ _ _ _).1 h with
@@ -217,9 +225,10 @@ theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : 
     rw [ht1000] at ht1
     have ht1 := DhcpServerEffect.ok_inj ht1
     subst t1
-    obtain ⟨e', he', hno⟩ := bound_elsewhere_spec s.config.pools.val (sound_of inst s hI).distinct
+    obtain ⟨e', he', hno⟩ := bound_elsewhere_spec config.pools.val
+        (distinct hI.sound)
       rt.tables.bindings (Slice.len rt.tables.bindings) pool key a t1000 (le_of_eq (len_eq _))
-      (by simp only [len_eq, List.take_length, rt.bindings]; exact rows_ok inst s hI)
+      (by simp only [len_eq, List.take_length, rt.bindings]; exact rows_ok inst s config hI)
       hp hk
     rw [he] at he'
     have he' := DhcpServerEffect.ok_inj he'
@@ -238,34 +247,35 @@ theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : 
         obtain ⟨_, hj, _⟩ := this
         cases hj
       · intro k' hk' b hb hba
-        obtain ⟨row, hrow, hkrow, ⟨hrb, hlive⟩⟩ := db_active_some inst s k' b (nowOf s) hb
+        obtain ⟨row, hrow, hkrow, ⟨hrb, hlive⟩⟩ := db_active_some inst s config k' b (nowOf s) hb
         simp only [len_eq, List.take_length, rt.bindings] at hno
         subst hrb
         have := hno trivial row hrow (by rw [hnow]; exact hlive)
           ((ip_inj _ _).1 hba)
         exact hk' (hkrow.symm.trans this)
 
-theorem in_range_spec (p : server.config.Pool) (a : U32) :
+theorem in_range_spec (p : server.config.PoolRow) (a : U32) :
     server.receive.in_range p a = ok (decide (p.first.val ≤ a.val ∧ a.val ≤ p.last.val)) := by
   rw [DhcpServerRecv.in_range_eq]
   simp
 
 /-- `grantable`: on the client's subnet, in the pool or the client's live
 lease, and `mayGive`. -/
-theorem grantable_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
-    (pool : Usize) (key : server.Key) (row : Option Usize) (a : U32) (p : server.config.Pool)
-    (hpp : s.config.pools.val[pool.val]? = some p) (hk : key.length.val ≤ 255)
+theorem grantable_spec (laws : Laws inst) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (hI : Inv inst config s)
+    (pool : Usize) (key : server.Key) (row : Option Usize) (a : U32) (p : server.config.PoolRow)
+    (hpp : config.pools.val[pool.val]? = some p) (hk : key.length.val ≤ 255)
     (hrow : ∀ j, row = some j → j.val < (viewB inst s).length)
-    (h : server.receive.Server.grantable inst s pool key row a = ok true) :
+    (h : server.receive.State.grantable inst s config pool key row a = ok true) :
     (a &&& p.mask) = p.network ∧
     ((p.first.val ≤ a.val ∧ a.val ≤ p.last.val) ∨
       ∃ j b, row = some j ∧ (viewB inst s)[j.val]? = some b ∧ live b (nowOf s) = true ∧
         num b.address = a) ∧
-    (dbOf inst s).mayGive (nowOf s) (scopedOf s.config.pools.val pool key) (ip a) := by
-  have hp : pool.val < s.config.pools.val.length := (List.getElem?_eq_some_iff.1 hpp).1
-  have hpool := index_of s.config.pools pool p hpp
+    (dbOf inst s config).mayGive (nowOf s) (scopedOf config.pools.val pool key) (ip a) := by
+  have hp : pool.val < config.pools.val.length := (List.getElem?_eq_some_iff.1 hpp).1
+  have hpool := index_of config.pools pool p hpp
   generalize hv : true = v at h
-  cases (DhcpServerRecv.grantable_effect inst s pool key row a _).1 h with
+  cases (DhcpServerRecv.grantable_effect inst s config pool key row a _).1 h with
   | off_pool _ _ => cases hv
   | new_out _ _ _ => cases hv
   | @new_in p' _ hp' hon hr hm =>
@@ -275,8 +285,9 @@ theorem grantable_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI :
     subst hv
     rw [on_pool_spec] at hon
     rw [in_range_spec] at hr
-    exact ⟨by simpa using DhcpServerEffect.ok_inj hon, Or.inl (by simpa using DhcpServerEffect.ok_inj hr),
-      may_give_spec inst laws s hI pool key a hp hk hm⟩
+    exact ⟨by simpa using DhcpServerEffect.ok_inj hon, Or.inl
+        (by simpa using DhcpServerEffect.ok_inj hr),
+      may_give_spec inst laws s config hI pool key a hp hk hm⟩
   | row_out _ _ _ _ _ _ _ => cases hv
   | @row_in j p' b t act rng _ hp' hon hb ht hact hr hc hm =>
     rw [hpool] at hp'
@@ -299,7 +310,7 @@ theorem grantable_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI :
     subst rng
     rw [on_pool_spec] at hon
     refine ⟨by simpa using DhcpServerEffect.ok_inj hon, ?_,
-      may_give_spec inst laws s hI pool key a hp hk hm⟩
+      may_give_spec inst laws s config hI pool key a hp hk hm⟩
     rw [htv] at hc
     simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hc
     rcases hc with hc | ⟨hl, ha⟩
@@ -339,7 +350,8 @@ theorem duration_opt_lt (m : Dhcp.Message) (n : Nat) (h : m.durationOpt 51 = som
       simp only [Option.some.injEq] at h
       exact of_word_lt _ n h
 
-theorem req_lease_lt (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j) :
+theorem req_lease_lt (r : server.request.Request) (m : Dhcp.Message) {j : List U8}
+    (hr : ReqOf r m j) :
     ∀ n, r.lease = some (.Seconds n) → n.val < 4294967295 := by
   intro n hn
   have h := hr.lease
@@ -347,7 +359,7 @@ theorem req_lease_lt (r : server.request.Request) (m : Dhcp.Message) {j : List U
   exact duration_opt_lt m n.val h
 
 theorem policy_duration_spec (c : server.config.Config) (w : Option Duration)
-    (hd : LeaseOk c.default_lease) (hm : LeaseOk c.maximum_lease)
+    (hd : LeaseOk c.rules.default_lease) (hm : LeaseOk c.rules.maximum_lease)
     (hw : ∀ n, w = some (.Seconds n) → n.val < 4294967295) (d : Duration)
     (h : server.receive.policy_duration c w = ok d) : LeaseOk d := by
   cases (DhcpServerRecv.policy_duration_effect c w d).1 h with

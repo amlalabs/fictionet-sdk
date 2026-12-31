@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Server.Receive.LeaseOf
 import DhcpEngine.Lemmas.Server.Total.Available
 import DhcpEngine.Lemmas.Server.Places.Inv
 import DhcpEngine.Effect.Server.Receive.InRange
@@ -13,26 +14,28 @@ open DhcpAddress (num)
 
 namespace DhcpServerTotalDiscover
 
-variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
+    (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
 
 theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (p : Usize)
-    (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (inv : Inv inst config s) (p : Usize)
+    (hp : p.val < config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
     (asked : Option U32) :
-    ∃ r, server.receive.Server.offer_address inst s p key row asked = ok r := by
-  obtain ⟨ff, hff⟩ := DhcpServerPlacesInv.first_free_inv_total inst laws s p hp inv.placesGeom
+    ∃ r, server.receive.State.offer_address inst s config p key row asked = ok r := by
+  obtain ⟨ff, hff⟩ := DhcpServerPlacesInv.first_free_inv_total inst laws s config p hp
+      inv.placesGeom
   obtain ⟨oo, hoo⟩ := own_offer_total inst laws config s inv p key hk
   have hav := available_total inst laws config s inv p key hk
   have hown_tail : ∃ r,
       (do
-        let o ← server.upkeep.Server.own_offer inst s p key
+        let o ← server.upkeep.State.own_offer inst s p key
         match (generalizing := false) o with
-        | none => server.upkeep.Server.first_free inst s p
+        | none => server.upkeep.State.first_free inst s p
         | some a =>
-          let b ← server.receive.in_range (s.config.pools.val[p.val]'hp) a
-          let b1 ← server.receive.Server.available inst s p key a
-          if b && b1 then ok o else server.upkeep.Server.first_free inst s p) = ok r := by
+          let b ← server.receive.in_range (config.pools.val[p.val]'hp) a
+          let b1 ← server.receive.State.available inst s p key a
+          if b && b1 then ok o else server.upkeep.State.first_free inst s p) = ok r := by
     rw [hoo, bind_ok]
     cases oo with
     | none => exact ⟨ff, hff⟩
@@ -45,36 +48,36 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
   have hasked_tail : ∃ r,
       (match (generalizing := false) asked with
       | none => do
-        let o ← server.upkeep.Server.own_offer inst s p key
+        let o ← server.upkeep.State.own_offer inst s p key
         match (generalizing := false) o with
-        | none => server.upkeep.Server.first_free inst s p
+        | none => server.upkeep.State.first_free inst s p
         | some a =>
-          let b ← server.receive.in_range (s.config.pools.val[p.val]'hp) a
-          let b1 ← server.receive.Server.available inst s p key a
-          if b && b1 then ok o else server.upkeep.Server.first_free inst s p
+          let b ← server.receive.in_range (config.pools.val[p.val]'hp) a
+          let b1 ← server.receive.State.available inst s p key a
+          if b && b1 then ok o else server.upkeep.State.first_free inst s p
       | some a => do
-        let b ← server.receive.in_range (s.config.pools.val[p.val]'hp) a
-        let b1 ← server.receive.Server.available inst s p key a
+        let b ← server.receive.in_range (config.pools.val[p.val]'hp) a
+        let b1 ← server.receive.State.available inst s p key a
         if b && b1 then ok asked
         else do
-          let o ← server.upkeep.Server.own_offer inst s p key
+          let o ← server.upkeep.State.own_offer inst s p key
           match (generalizing := false) o with
-          | none => server.upkeep.Server.first_free inst s p
+          | none => server.upkeep.State.first_free inst s p
           | some a1 =>
-            let b2 ← server.receive.in_range (s.config.pools.val[p.val]'hp) a1
-            let b3 ← server.receive.Server.available inst s p key a1
-            if b2 && b3 then ok o else server.upkeep.Server.first_free inst s p) = ok r := by
+            let b2 ← server.receive.in_range (config.pools.val[p.val]'hp) a1
+            let b3 ← server.receive.State.available inst s p key a1
+            if b2 && b3 then ok o else server.upkeep.State.first_free inst s p) = ok r := by
     cases asked with
     | none => exact hown_tail
     | some a =>
       dsimp only
       obtain ⟨b1, hb1⟩ := hav a
-      have hir := DhcpServerRecv.in_range_eq (s.config.pools.val[p.val]'hp) a
+      have hir := DhcpServerRecv.in_range_eq (config.pools.val[p.val]'hp) a
       rw [hir, bind_ok, hb1, bind_ok]
       split
       · exact ⟨_, rfl⟩
       · exact hown_tail
-  unfold server.receive.Server.offer_address
+  unfold server.receive.State.offer_address
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   rw [DhcpEncode.slice_idx _ _ hp, bind_ok]
   cases row with
@@ -90,20 +93,21 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
       · exact ⟨_, rfl⟩
       · exact hasked_tail
     · obtain ⟨g, hg⟩ := hav (num b.address)
-      have hir := DhcpServerRecv.in_range_eq (s.config.pools.val[p.val]'hp) (num b.address)
+      have hir := DhcpServerRecv.in_range_eq (config.pools.val[p.val]'hp) (num b.address)
       rw [hir, bind_ok, hg, bind_ok]
       split
       · exact ⟨_, rfl⟩
       · exact hasked_tail
 
 theorem hold_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (offer : server.Offer)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (inv : Inv inst config s)
+        (offer : server.Offer)
     (hk : offer.key.length.val ≤ 255) :
-    ∃ r, server.receive.Server.hold inst s offer = ok r := by
-  obtain ⟨p1, hunm, hpg1, hpc1⟩ := DhcpServerPlacesInv.unmark_replaced_inv inst laws s offer
+    ∃ r, server.receive.State.hold inst s config offer = ok r := by
+  obtain ⟨p1, hunm, hpg1, hpc1⟩ := DhcpServerPlacesInv.unmark_replaced_inv inst laws s config offer
     inv.olen (fun o ho => (inv.offers o ho).key) hk inv.placesGeom inv.placesCounts
-  obtain ⟨so, back, href, ⟨hmut, -⟩⟩ := laws.offers s.arenas.offers
-  have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
+  obtain ⟨so, back, href, ⟨hmut, -⟩⟩ := laws.offers s.offers
+  have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers = so.val := by
     simp [viewOf, href]
   have hrows : ∀ o ∈ so.val.take s.offers_len.val, o.key.length.val ≤ 255 := by
     intro o ho
@@ -113,34 +117,36 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
   obtain ⟨res, rows', ht, -⟩ := DhcpServerOfferD.hold_table_spec so s.offers_len offer
     (by rw [← hview]; exact inv.olen) hrows hk
   cases res with
-  | none => exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.refused hunm hmut ht)⟩
+  | none => exact ⟨_, (DhcpServerRecv.hold_effect inst s config offer _).2 (.refused hunm hmut ht)⟩
   | some n =>
     by_cases hlt : s.now_ms < offer.held_until_ms
-    · let sMid : server.Server M B O D Pl J :=
-        { s with offers_len := n, arenas := { s.arenas with offers := back rows', places := p1 } }
-      obtain ⟨p2, hmk, -, -⟩ := DhcpServerPlacesInv.mark_noncount_inv inst laws sMid
+    · let sMid : server.State M B O D Pl J Po Va Pa Cl Cs Su :=
+        { s with offers_len := n, offers := back rows', places := p1 }
+      obtain ⟨p2, hmk, -, -⟩ := DhcpServerPlacesInv.mark_noncount_inv inst laws sMid config
         (num offer.address) .Held (Or.inr (Or.inr (Or.inl rfl)))
         ⟨hpg1.sum, hpg1.len, hpg1.links⟩ ⟨hpc1.recorded, hpc1.live⟩
-      exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.held_marked hunm hmut ht hlt hmk)⟩
-    · exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.held_unmarked hunm hmut ht hlt)⟩
+      exact ⟨_, (DhcpServerRecv.hold_effect inst s config offer _).2
+          (.held_marked hunm hmut ht hlt hmk)⟩
+    · exact ⟨_, (DhcpServerRecv.hold_effect inst s config offer _).2
+        (.held_unmarked hunm hmut ht hlt)⟩
 
 /-- DHCPDISCOVER returns from every invariant state. -/
-theorem discover_total (config : server.config.Config) (s : server.Server M B O D Pl J)
+theorem discover_total (config : server.config.Config)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
     (hpre : Premises inst config s r m out) :
-    ∃ x, server.receive.Server.discover inst s r iface out = ok x := by
+    ∃ x, server.receive.State.discover inst s config r iface out = ok x := by
   have laws := hpre.laws
   have inv := hpre.inv
   have hreq := hpre.req
   have hroom := hpre.out_len
   have hkf := hpre.key_facts
   have hrf := hpre.reqs_facts
-  have hcfg := inv.cfg
-  unfold server.receive.Server.discover
+  unfold server.receive.State.discover
   simp only [DhcpAddress.from_bits_eq, bind_ok]
   obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n :=
     DhcpServerDiscover.net_of_total r iface
-  obtain ⟨po, hpo, hpov, hpol⟩ := pool_of_spec s.config.pools net
+  obtain ⟨po, hpo, hpov, hpol⟩ := pool_of_spec config.pools net
   rw [hnet, bind_ok, hpo, bind_ok]
   cases po with
   | none => exact ⟨_, rfl⟩
@@ -156,20 +162,20 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
     · simp only [Bool.false_eq_true, ↓reduceIte]
       exact ⟨_, rfl⟩
     simp only [↓reduceIte]
-    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
-      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+    have hid : r.client_id.length.val ≤ config.rules.client_id_bytes.val := by
+      have : ¬ config.rules.client_id_bytes.val < r.client_id.length.val := hlong
       omega
     have hidle : r.client_id.length.val ≤ 255 :=
-      le_trans hid (hcfg ▸ (DhcpServerSound.sound_settings _ inv.sound).clientIdMax)
-    obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
+      le_trans hid inv.sound.rules.clientIdBytes
+    obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.joined
     have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
     obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
     have hreqs := hrf jsl hjv
     obtain ⟨hw, hhw, -⟩ := DhcpServerReq.hardware_spec r
-    obtain ⟨so, _, hso, -, -⟩ := laws.offers s.arenas.offers
-    have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
+    obtain ⟨so, _, hso, -, -⟩ := laws.offers s.offers
+    have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers = so.val := by
       simp [viewOf, hso]
-    obtain ⟨qroom, hqroom⟩ := DhcpServerQuota.offers_room_total inst s p key hw so hso
+    obtain ⟨qroom, hqroom⟩ := DhcpServerQuota.offers_room_total inst s config p key hw so hso
       (by rw [← hvo]; exact inv.olen)
       (fun o ho =>
         let ho' := inv.offers o (by simpa [offersOf, hvo] using ho)
@@ -211,14 +217,14 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
         have hprmc := rprm.count_le
         have hprme := rprm.entries_ok
         rw [hlease, bind_ok, hprm, bind_ok]
-        have hprem : Prem s.config p key r jsl m out :=
-          { sound := by rw [hcfg]; exact inv.sound, pool := hp, req := hjv ▸ hreq,
+        have hprem : Prem config p key r jsl m out :=
+          { sound := inv.sound, pool := hp, req := hjv ▸ hreq,
             key := hkeyOf, keyLen := hklen, requests := hreqs, room := hroom }
         -- the selection context the code builds
         generalize hG : server.receive.grant _ .Offer a lease out = G
         obtain ⟨ctx, hG, hcx⟩ : ∃ ctx : server.select.Context,
             server.receive.grant ctx .Offer a lease out = G ∧
-              DhcpServerChoice.CtxIs ctx s.config p key r jsl prm :=
+              DhcpServerChoice.CtxIs ctx config p key r jsl prm :=
             ⟨_, hG, DhcpServerChoice.CtxIs.self _⟩
         subst hG
         obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total (hprem.of_ctx hcx)
@@ -229,19 +235,20 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
         | none => exact ⟨_, rfl⟩
         | some res3 =>
           obtain ⟨len, dest, params⟩ := res3
-          have hset := DhcpServerSound.sound_settings config inv.sound
+          have hset := inv.sound.rules
           obtain ⟨i, hi, -⟩ := Library.ok_of_spec
-            (U64.add_spec (x := s.now_ms) (y := s.config.offer_hold_ms) (by
-              have := inv.now; have := hset.offerHold; rw [hcfg]; scalar_tac))
-          simp only [hi, bind_ok]
+            (U64.add_spec (x := s.now_ms) (y := config.rules.offer_hold_ms) (by
+              have := inv.now; have := hset.offerHold; scalar_tac))
           -- the offer the code holds
+          obtain ⟨kept, hkept, -⟩ := DhcpServerEffect.seconds_of_eq lease
+          simp only [hkept, hi, bind_ok]
           show ∃ x, (do
-              let (b2, self1) ← server.receive.Server.hold inst s _
+              let (b2, self1) ← server.receive.State.hold inst s config _
               if b2 = true then ok (server.Outcome.Reply len dest, self1, out1)
               else ok (server.Outcome.Silent, self1, out1)) = ok x
-          generalize hH : server.receive.Server.hold inst s _ = H
+          generalize hH : server.receive.State.hold inst s config _ = H
           obtain ⟨offer, hH, hok⟩ : ∃ offer : server.Offer,
-              server.receive.Server.hold inst s offer = H ∧ offer.key = key := ⟨_, hH, by rfl⟩
+              server.receive.State.hold inst s config offer = H ∧ offer.key = key := ⟨_, hH, by rfl⟩
           subst hH
           obtain ⟨⟨b1, s1⟩, hh⟩ := hold_total inst laws config s inv offer
             (by rw [hok]; exact hklen)

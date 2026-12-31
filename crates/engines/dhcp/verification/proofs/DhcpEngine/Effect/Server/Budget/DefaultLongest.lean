@@ -22,17 +22,18 @@ namespace DhcpServerBudget
 /-- How `default_longest` answers. -/
 inductive DefaultLongestRun (c : server.config.Config) (code : U8) : Usize → Prop
   /-- A code the server does not recognize. -/
-  | unrecognized (has : Codes.has c.recognized code = ok false) : DefaultLongestRun c code 0#usize
+  | unrecognized (has : Codes.has c.rules.recognized code = ok false) : DefaultLongestRun c code
+      0#usize
   /-- Option 28, recognized: a pool's broadcast address. -/
-  | broadcast (has : Codes.has c.recognized code = ok true) (h28 : code = 28#u8) :
+  | broadcast (has : Codes.has c.rules.recognized code = ok true) (h28 : code = 28#u8) :
       DefaultLongestRun c code 5#usize
   /-- Recognized, with no Host Requirements default. -/
-  | absent (has : Codes.has c.recognized code = ok true) (h28 : code ≠ 28#u8)
-      (a : Array U8 4#usize) (bytes : host_requirement_bytes c.host code = ok (0#usize, a)) :
+  | absent (has : Codes.has c.rules.recognized code = ok true) (h28 : code ≠ 28#u8)
+      (a : Array U8 4#usize) (bytes : host_requirement_bytes c.rules.host code = ok (0#usize, a)) :
       DefaultLongestRun c code 0#usize
   /-- Recognized, with a Host Requirements default of `n` octets. -/
-  | present (has : Codes.has c.recognized code = ok true) (h28 : code ≠ 28#u8) (n : Usize)
-      (a : Array U8 4#usize) (bytes : host_requirement_bytes c.host code = ok (n, a))
+  | present (has : Codes.has c.rules.recognized code = ok true) (h28 : code ≠ 28#u8) (n : Usize)
+      (a : Array U8 4#usize) (bytes : host_requirement_bytes c.rules.host code = ok (n, a))
       (hn : n ≠ 0#usize) (x : Usize) (hx : n + 1#usize = ok x) : DefaultLongestRun c code x
 
 /-- The effect lemma of `budget::default_longest`. -/

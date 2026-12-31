@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_to_bits
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Declined
-public import FictionetEngineDhcp.Groups.server_config_leased_loop
+public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_leased
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +27,7 @@ namespace fictionet_engine_dhcp
 @[rust_loop]
 def server.table.outside_rows_loop
   (rows : Slice server.Declined) (len : Std.Usize)
-  (pools : Slice server.config.Pool) (count : Std.Usize) (i : Std.Usize) :
+  (pools : Slice server.config.PoolRow) (count : Std.Usize) (i : Std.Usize) :
   Result Std.Usize
   := do
   if i < len
@@ -48,7 +48,7 @@ partial_fixpoint
 @[expose, reducible]
 def server.table.outside_rows
   (rows : Slice server.Declined) (len : Std.Usize)
-  (pools : Slice server.config.Pool) :
+  (pools : Slice server.config.PoolRow) :
   Result Std.Usize
   := do
   server.table.outside_rows_loop rows len pools 0#usize 0#usize

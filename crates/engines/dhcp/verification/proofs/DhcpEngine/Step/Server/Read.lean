@@ -57,7 +57,8 @@ theorem decode_hlen {b : Dhcp.Bytes} {rd : Dhcp.Reading} (h : Dhcp.decode b = .o
   obtain ⟨o', hoi', hfi, hsi⟩ := hex
   obtain rfl := Dhcp.overloadIs_unique hoi' hoi
   have hf : DhcpSpecFacts.FixedOk b :=
-    { long := by unfold Dhcp.lenOk at hl; omega, short := h65, op := hop, hlen := h16, cookie := hck }
+    { long := by unfold Dhcp.lenOk at hl; omega, short := h65, op := hop, hlen := h16, cookie := hck
+        }
   have hfs : ∃ fs : Dhcp.AreaScan, DhcpSpecFacts.FileIs b o' fs ∧ fs.insts = fi := by
     unfold DhcpSpecFacts.FileIs
     by_cases hu : Dhcp.usesFile o' = true
@@ -369,11 +370,13 @@ theorem scalars_spec (payload : Slice U8) (m : dhcp.Message) (arena : Slice U8)
   obtain ⟨g1⟩ := gather_spec payload m 54#u8 arena 0#usize hd (by simp; omega)
   have hl1 := g1.arena_len
   have hs1 := g1.span_le
-  obtain ⟨s1, hs1', hr1⟩ := address_spec g1.octets g1.arena' _ 54 rfl g1.opt_eq (by simp at hs1; omega)
+  obtain ⟨s1, hs1', hr1⟩ := address_spec g1.octets g1.arena' _ 54 rfl g1.opt_eq
+      (by simp at hs1; omega)
   obtain ⟨g2⟩ := gather_spec payload m 50#u8 g1.arena' 0#usize hd (by simp; omega)
   have hl2 := g2.arena_len
   have hs2 := g2.span_le
-  obtain ⟨s2, hs2', hr2⟩ := address_spec g2.octets g2.arena' _ 50 rfl g2.opt_eq (by simp at hs2; omega)
+  obtain ⟨s2, hs2', hr2⟩ := address_spec g2.octets g2.arena' _ 50 rfl g2.opt_eq
+      (by simp at hs2; omega)
   obtain ⟨g3⟩ := gather_spec payload m 51#u8 g2.arena' 0#usize hd (by simp; omega)
   have hl3 := g3.arena_len
   have hs3 := g3.span_le

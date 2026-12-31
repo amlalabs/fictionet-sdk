@@ -20,7 +20,8 @@ namespace DhcpServerEffect
 /-- The effect lemma of `table::span_is_key`, for a span inside the arena and
 a key of at most 255 octets. -/
 theorem span_is_key_eq (arena : Slice U8) (sp : server.config.KeySpan) (k : server.Key)
-    (hin : sp.octets.start.val + sp.octets.length.val ≤ arena.val.length) (hk : k.length.val ≤ 255) :
+    (hin : sp.octets.start.val + sp.octets.length.val ≤ arena.val.length) (hk : k.length.val ≤ 255)
+        :
     server.table.span_is_key arena sp k = ok (keySpanOf arena.val sp == keyOf k) := by
   obtain ⟨s, hs, hsv⟩ := octets_eq arena sp.octets hin
   have hkl : k.octets.val.length = 255 := by simp

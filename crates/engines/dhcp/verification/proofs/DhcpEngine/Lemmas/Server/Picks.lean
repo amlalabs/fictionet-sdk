@@ -1,4 +1,4 @@
-import DhcpEngine.Lemmas.Server.Reply.Cfg
+import DhcpEngine.Lemmas.Server.CfgOk
 import DhcpEngine.Lemmas.Server.Reply.Msg
 import DhcpEngine.Effect.Server.Config.Octets
 import DhcpEngine.Effect.Server.Table.SpanIsKey

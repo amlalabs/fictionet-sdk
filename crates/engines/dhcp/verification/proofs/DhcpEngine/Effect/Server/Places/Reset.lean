@@ -94,10 +94,10 @@ private theorem reset_inner_effect (base : Usize) (first last : U32)
         exact hrest
 
 /-- One pool step of `places::reset` at pool index `i`. -/
-inductive ResetPoolStep (pools : Slice server.config.Pool) (heads : Usize)
+inductive ResetPoolStep (pools : Slice server.config.PoolRow) (heads : Usize)
     (hsum : poolSum pools.val ≤ Usize.max) :
     Usize → Slice server.places.Place → Slice server.places.Place → Prop
-  | non_empty {i lastIdx head0 head1 : Usize} {p : server.config.Pool}
+  | non_empty {i lastIdx head0 head1 : Usize} {p : server.config.PoolRow}
       {pl pl1 pl2 pl3 pl4 : Slice server.places.Place}
       (read : Slice.index_usize pools i = ok p)
       (non_empty : p.first.val ≤ p.last.val)
@@ -112,7 +112,7 @@ inductive ResetPoolStep (pools : Slice server.config.Pool) (heads : Usize)
       (reused_idx : head0 + 1#usize = ok head1)
       (reused_cleared : server.places.clear pl3 head1 0#u32 = ok pl4) :
       ResetPoolStep pools heads hsum i pl pl4
-  | empty {i head0 head1 : Usize} {p : server.config.Pool}
+  | empty {i head0 head1 : Usize} {p : server.config.PoolRow}
       {pl pl1 pl2 : Slice server.places.Place}
       (read : Slice.index_usize pools i = ok p)
       (is_empty : ¬ p.first.val ≤ p.last.val)
@@ -122,7 +122,7 @@ inductive ResetPoolStep (pools : Slice server.config.Pool) (heads : Usize)
       (reused_cleared : server.places.clear pl1 head1 0#u32 = ok pl2) :
       ResetPoolStep pools heads hsum i pl pl2
 
-private theorem reset_loop0_effect (pools : Slice server.config.Pool) (heads : Usize)
+private theorem reset_loop0_effect (pools : Slice server.config.PoolRow) (heads : Usize)
     (hsum : poolSum pools.val ≤ Usize.max) :
     ∀ i pl r,
       server.places.reset_loop0 pl pools heads (poolBase pools i.val hsum) i = ok r ↔
@@ -207,7 +207,8 @@ private theorem reset_loop0_effect (pools : Slice server.config.Pool) (heads : U
           exact absurd hne' hemp
     · have hne' : ¬ (p.first.val ≤ p.last.val) := fun h => hne ((UScalar.le_equiv _ _).2 h)
       simp only [p, hne', ↓reduceIte, Nat.add_zero] at hsum_step
-      have hb_eq : poolBase pools i.val hsum = poolBase pools i1.val hsum := UScalar.eq_of_val_eq (by
+      have hb_eq : poolBase pools i.val hsum = poolBase pools i1.val hsum := UScalar.eq_of_val_eq
+          (by
         rw [poolBase_val, poolBase_val, hi1v, hsum_step])
       simp only [hne, ↓reduceIte]
       constructor
@@ -230,7 +231,7 @@ private theorem reset_loop0_effect (pools : Slice server.config.Pool) (heads : U
           exact hrest
 
 /-- The effect lemma of `places::reset`. -/
-theorem reset_effect (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+theorem reset_effect (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (heads : Usize) (hsum : poolSum pools.val ≤ Usize.max) (r : Slice server.places.Place) :
     server.places.reset pl pools heads = ok r ↔
       Loop.LoopFold (Slice.len pools) (ResetPoolStep pools heads hsum) 0#usize pl r := by

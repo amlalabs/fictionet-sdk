@@ -46,7 +46,8 @@ def paramList (ctx : server.select.Context) (lo : Nat) : List (U8 × List U8) :=
 theorem paramList_ge (ctx : server.select.Context) (lo : Nat) (h : lo < 255) :
     paramList ctx lo =
       (if selected (u8of lo) then
-        ((pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo))).map (fun v => (u8of lo, v))).toList
+        ((pickBytes ctx.config ctx.binding (pickOf ctx (u8of lo))).map
+            (fun v => (u8of lo, v))).toList
        else []) ++ paramList ctx (lo + 1) := by
   unfold paramList
   have : 255 - lo = (255 - (lo + 1)) + 1 := by omega
@@ -67,10 +68,7 @@ theorem params_loop_spec (ctx : server.select.Context)
     ∀ n (code : U32) (d : server.select.Draft), 255 - code.val = n → code.val ≤ 255 → DraftOk d →
       ∃ b d', server.select.parameters_loop d ctx.config.pools ctx.config.values
           ctx.config.explicit ctx.config.clients ctx.config.classes ctx.config.subnets
-          ctx.config.recognized ctx.config.host ctx.config.default_lease ctx.config.maximum_lease
-          ctx.config.lease_requests ctx.config.offer_hold_ms ctx.config.decline_probation_s
-          ctx.config.unicast ctx.config.boot_server ctx.config.server_name ctx.config.boot_file
-          ctx.config.client_id_bytes_max ctx.config.vendor_items ctx.config.hardware_clients_max ctx.pool ctx.key ctx.request
+          ctx.config.rules ctx.pool ctx.key ctx.request
           ctx.joined ctx.binding code = ok (b, d') ∧ DraftOk d' ∧
         (b = true → itemsOf d' = itemsOf d ++ paramList ctx code.val) ∧
         (d.count.val + (paramList ctx code.val).length ≤ 160 →
@@ -108,7 +106,8 @@ theorem params_loop_spec (ctx : server.select.Context)
       cases hb1 : rpp.ok_flag with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        refine ⟨false, rpp.draft', rfl, ⟨rpp.draft_ok, fun hb => absurd hb (by simp), fun hfc hfu => ?_⟩⟩
+        refine ⟨false, rpp.draft', rfl, ⟨rpp.draft_ok, fun hb => absurd hb (by simp), fun hfc hfu =>
+            ?_⟩⟩
         exfalso
         cases hv : pickBytes ctx.config ctx.binding pk with
         | none => exact absurd (hb1 ▸ (rpp.when_none hv).1) (by simp)
@@ -121,7 +120,8 @@ theorem params_loop_spec (ctx : server.select.Context)
         rw [hc1, bind_ok]
         obtain ⟨b, d', hl, ⟨hd', hi, hf⟩⟩ := hrest rpp.draft' (by omega) (by omega) rpp.draft_ok
         rw [hc1'] at hi hf
-        refine ⟨b, d', hl, ⟨hd', fun hb => by rw [hi hb, rpp.items_eq hb1, List.append_assoc], fun hfc hfu => ?_⟩⟩
+        refine ⟨b, d', hl, ⟨hd', fun hb => by rw [hi hb, rpp.items_eq hb1, List.append_assoc], fun
+            hfc hfu => ?_⟩⟩
         cases hv : pickBytes ctx.config ctx.binding pk with
         | none =>
           have hd_eq := (rpp.when_none hv).2

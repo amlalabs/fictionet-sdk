@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_config_KeySpan
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_table_span_is_key
 public section
@@ -27,8 +27,8 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[rust_loop]
 def server.select.client_pick_loop
-  (s : Slice Std.U8) (s1 : Slice server.config.ClientParam) (pool : Std.Usize)
-  (key : server.Key) (code : Std.U8) (i : Std.Usize) :
+  (s : Slice Std.U8) (s1 : Slice server.config.ClientParamRow)
+  (pool : Std.Usize) (key : server.Key) (code : Std.U8) (i : Std.Usize) :
   Result server.select.Pick
   := do
   let i1 := Slice.len s1

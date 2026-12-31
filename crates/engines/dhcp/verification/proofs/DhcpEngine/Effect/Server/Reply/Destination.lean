@@ -81,7 +81,7 @@ theorem destination_unicast (c : server.config.Config) (r : server.request.Reque
     (answer : server.reply.Answer) (y own : U32) (ha : answer = .Offer ∨ answer = .Ack)
     (hg : r.header.giaddr = 0#u32) (hc : r.header.ciaddr = 0#u32)
     (hb : server.request.Request.broadcast r = ok false) (h6 : r.header.hlen = 6#u8)
-    (hu : c.unicast = .Possible) :
+    (hu : c.rules.unicasts_unconfigured = true) :
     server.reply.destination c r answer y own = server.reply.to_hardware own r y := by
   unfold server.reply.destination
   simp only [DhcpAddress.from_bits_eq, bind_ok]
@@ -91,7 +91,7 @@ theorem destination_no_unicast (c : server.config.Config) (r : server.request.Re
     (answer : server.reply.Answer) (y own : U32) (ha : answer = .Offer ∨ answer = .Ack)
     (hg : r.header.giaddr = 0#u32) (hc : r.header.ciaddr = 0#u32)
     (hb : server.request.Request.broadcast r = ok false) (h6 : r.header.hlen = 6#u8)
-    (hu : c.unicast = .Impossible) :
+    (hu : c.rules.unicasts_unconfigured = false) :
     server.reply.destination c r answer y own = server.reply.broadcast own := by
   unfold server.reply.destination
   simp only [DhcpAddress.from_bits_eq, bind_ok]
@@ -138,7 +138,7 @@ inductive DestRun (c : server.config.Config) (r : server.request.Request) (y own
       (offerOrAck : answer = .Offer ∨ answer = .Ack) (direct : r.header.giaddr = 0#u32)
       (noClient : r.header.ciaddr = 0#u32)
       (bit : server.request.Request.broadcast r = ok false) (six : r.header.hlen = 6#u8)
-      (possible : c.unicast = .Possible)
+      (possible : c.rules.unicasts_unconfigured = true)
       (dest : server.reply.to_hardware own r y = ok d) :
       DestRun c r y own answer d
   /-- 'hlen' 6 and unicast impossible: the limited broadcast. -/
@@ -146,7 +146,7 @@ inductive DestRun (c : server.config.Config) (r : server.request.Request) (y own
       (offerOrAck : answer = .Offer ∨ answer = .Ack) (direct : r.header.giaddr = 0#u32)
       (noClient : r.header.ciaddr = 0#u32)
       (bit : server.request.Request.broadcast r = ok false) (six : r.header.hlen = 6#u8)
-      (impossible : c.unicast = .Impossible)
+      (impossible : c.rules.unicasts_unconfigured = false)
       (dest : server.reply.broadcast own = ok d) :
       DestRun c r y own answer d
 
@@ -172,11 +172,11 @@ theorem destination_effect (c : server.config.Config) (r : server.request.Reques
     cases hbv : decide (r.header.flags ≥ 32768#u16)
     · rw [hbv] at hb
       by_cases h6 : r.header.hlen = 6#u8
-      · cases hu : c.unicast with
-        | Possible =>
+      · cases hu : c.rules.unicasts_unconfigured with
+        | true =>
           rw [destination_unicast c r answer y own ha hg hc hb h6 hu] at h
           exact .unicast ha hg hc hb h6 hu h
-        | Impossible =>
+        | false =>
           rw [destination_no_unicast c r answer y own ha hg hc hb h6 hu] at h
           exact .no_unicast ha hg hc hb h6 hu h
       · rw [destination_hlen c r answer y own ha hg hc hb h6] at h

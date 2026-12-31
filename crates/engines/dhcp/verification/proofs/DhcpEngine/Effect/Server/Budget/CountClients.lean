@@ -32,7 +32,10 @@ theorem count_clients_eq (c : server.config.Config) (pool : Usize) (code : U8) :
       have hn : ¬ j < Slice.len c.clients := fun h => by have := (len_lt c.clients j).1 h; omega
       rw [server.budget.count_clients_loop]
       simp only [hn, ↓reduceIte])
-    0#usize 0#usize (by simp) (by have h0 : (0#usize : Usize).val = 0 := rfl; have := c.clients.property; omega)
+    0#usize 0#usize (by simp) (by
+      have h0 : (0#usize : Usize).val = 0 := rfl
+      have := c.clients.property
+      omega)
   obtain ⟨x, hx, hxv⟩ := h
   exact ⟨x, hx, by simpa using hxv⟩
 

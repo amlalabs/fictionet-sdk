@@ -132,11 +132,13 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
         change i1.val < (Slice.len v).val; omega
       simp only [h2, ↓reduceIte]
       have hcond : ¬ (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548) := fun h => hr h.2
-      exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_eq_right hcond], fun h => absurd h hcond⟩⟩
+      exact ⟨d, by rw [decide_eq_false hcond], hd,
+          ⟨by rw [ite_eq_right hcond], fun h => absurd h hcond⟩⟩
   · have h1 : d.count >= server.select.ENTRIES_MAX := by
       change server.select.ENTRIES_MAX.val ≤ d.count.val; omega
     simp only [h1, ↓reduceIte]
     have hcond : ¬ (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548) := fun h => hc h.1
-    exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_eq_right hcond], fun h => absurd h hcond⟩⟩
+    exact ⟨d, by rw [decide_eq_false hcond], hd,
+        ⟨by rw [ite_eq_right hcond], fun h => absurd h hcond⟩⟩
 
 end DhcpServerDraft

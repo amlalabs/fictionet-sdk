@@ -31,7 +31,8 @@ theorem hardwareLen_le (r : server.request.Request) : (hardwareLen r).val ≤ 16
   split
   · decide
   · rename_i h
-    have : ¬ 16 < (UScalar.cast .Usize r.header.hlen).val := fun h' => h ((UScalar.lt_equiv _ _).2 h')
+    have : ¬ 16 < (UScalar.cast .Usize r.header.hlen).val := fun h' => h
+        ((UScalar.lt_equiv _ _).2 h')
     omega
 
 /-- Pure model of `request::Request::hardware`. -/

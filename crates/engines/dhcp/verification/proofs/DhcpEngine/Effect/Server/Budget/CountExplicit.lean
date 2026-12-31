@@ -32,7 +32,10 @@ theorem count_explicit_eq (c : server.config.Config) (code : U8) :
       have hn : ¬ j < Slice.len c.explicit := fun h => by have := (len_lt c.explicit j).1 h; omega
       rw [server.budget.count_explicit_loop]
       simp only [hn, ↓reduceIte])
-    0#usize 0#usize (by simp) (by have h0 : (0#usize : Usize).val = 0 := rfl; have := c.explicit.property; omega)
+    0#usize 0#usize (by simp) (by
+      have h0 : (0#usize : Usize).val = 0 := rfl
+      have := c.explicit.property
+      omega)
   obtain ⟨x, hx, hxv⟩ := h
   exact ⟨x, hx, by simpa using hxv⟩
 

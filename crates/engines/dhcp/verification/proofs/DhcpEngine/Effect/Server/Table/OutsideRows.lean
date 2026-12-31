@@ -1,5 +1,5 @@
 import DhcpEngine.Record.Address
-import DhcpEngine.Effect.Server.Config.Leased
+import DhcpEngine.Effect.Server.Config.Leasing
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::outside_rows`, the one place proofs read it
@@ -19,7 +19,7 @@ namespace DhcpServerEffect
 
 /-- The effect lemma of `table::outside_rows`. -/
 theorem outside_rows_eq (rows : Slice server.Declined) (len : Usize)
-    (pools : Slice server.config.Pool) (hlen : len.val ≤ rows.val.length) :
+    (pools : Slice server.config.PoolRow) (hlen : len.val ≤ rows.val.length) :
     ∃ r : Usize, server.table.outside_rows rows len pools = ok r ∧
       r.val = (rows.val.take len.val).countP (fun d => !leasedIn pools.val (num d.address)) := by
   have key : ∀ k (count i : Usize), len.val - i.val = k → i.val ≤ len.val → count.val ≤ i.val →

@@ -23,24 +23,24 @@ namespace DhcpServerSelect
 /-- A run of `default_pick`, one constructor per outcome. -/
 inductive DefaultRun (c : server.config.Config) (pool : Usize) : U8 → server.select.Pick → Prop
   /-- The server does not recognize the code: nothing. -/
-  | unrecognized {code : U8} (has : Codes.has c.recognized code = ok false) :
+  | unrecognized {code : U8} (has : Codes.has c.rules.recognized code = ok false) :
       DefaultRun c pool code .Nothing
   /-- Option 28: the pool's subnet broadcast address. -/
-  | broadcast {p : server.config.Pool} {a : Array U8 4#usize}
-      (has : Codes.has c.recognized 28#u8 = ok true)
+  | broadcast {p : server.config.PoolRow} {a : Array U8 4#usize}
+      (has : Codes.has c.rules.recognized 28#u8 = ok true)
       (row : Slice.index_usize c.pools pool = ok p)
       (octets : server.select.address_octets
         (DhcpEffect.broadcastAddress p.network p.mask) = ok a) :
       DefaultRun c pool 28#u8 (.Default 4#usize a)
   /-- Another code with no Host Requirements default: nothing. -/
   | host_none {code : U8} {bytes : Array U8 4#usize}
-      (has : Codes.has c.recognized code = ok true) (not28 : code ≠ 28#u8)
-      (host : host_requirement_bytes c.host code = ok (0#usize, bytes)) :
+      (has : Codes.has c.rules.recognized code = ok true) (not28 : code ≠ 28#u8)
+      (host : host_requirement_bytes c.rules.host code = ok (0#usize, bytes)) :
       DefaultRun c pool code .Nothing
   /-- Another code: its Host Requirements default. -/
   | host {code : U8} {len : Usize} {bytes : Array U8 4#usize}
-      (has : Codes.has c.recognized code = ok true) (not28 : code ≠ 28#u8)
-      (host : host_requirement_bytes c.host code = ok (len, bytes)) (some_ : len ≠ 0#usize) :
+      (has : Codes.has c.rules.recognized code = ok true) (not28 : code ≠ 28#u8)
+      (host : host_requirement_bytes c.rules.host code = ok (len, bytes)) (some_ : len ≠ 0#usize) :
       DefaultRun c pool code (.Default len bytes)
 
 /-- The effect lemma of `select::default_pick`. -/
@@ -80,13 +80,13 @@ theorem default_pick_effect (c : server.config.Config) (pool : Usize) (code : U8
 
 /-- `default_pick` of a code the server does not recognize: nothing. -/
 theorem default_pick_unrecognized (c : server.config.Config) (pool : Usize) (code : U8)
-    (h : Codes.has c.recognized code = ok false) :
+    (h : Codes.has c.rules.recognized code = ok false) :
     server.select.default_pick c pool code = ok .Nothing :=
   (default_pick_effect c pool code _).mpr (.unrecognized h)
 
 /-- `default_pick` of option 28: the pool's subnet broadcast address. -/
 theorem default_pick_broadcast (c : server.config.Config) (pool : Usize) (a : Array U8 4#usize)
-    (h : Codes.has c.recognized 28#u8 = ok true) (hp : pool.val < c.pools.val.length)
+    (h : Codes.has c.rules.recognized 28#u8 = ok true) (hp : pool.val < c.pools.val.length)
     (ha : server.select.address_octets
       (DhcpEffect.broadcastAddress c.pools.val[pool.val].network c.pools.val[pool.val].mask) =
         ok a) :
@@ -97,8 +97,8 @@ theorem default_pick_broadcast (c : server.config.Config) (pool : Usize) (a : Ar
 Requirements default, nothing when it has no octets. -/
 theorem default_pick_host (c : server.config.Config) (pool : Usize) (code : U8)
     (len : Usize) (bytes : Array U8 4#usize)
-    (h : Codes.has c.recognized code = ok true) (h28 : code ≠ 28#u8)
-    (hb : host_requirement_bytes c.host code = ok (len, bytes)) :
+    (h : Codes.has c.rules.recognized code = ok true) (h28 : code ≠ 28#u8)
+    (hb : host_requirement_bytes c.rules.host code = ok (len, bytes)) :
     server.select.default_pick c pool code =
       ok (if len = 0#usize then .Nothing else .Default len bytes) := by
   by_cases h0 : len = 0#usize

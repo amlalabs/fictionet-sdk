@@ -2,17 +2,17 @@ import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.server_places_Found
 import Library
 import FictionetEngineDhcp.Groups.server_places_mark
-import FictionetEngineDhcp.Groups.server_upkeep_Server_mark
-import FictionetEngineDhcp.Groups.server_upkeep_Server_mark_binding
+import FictionetEngineDhcp.Groups.server_upkeep_State_mark
+import FictionetEngineDhcp.Groups.server_upkeep_State_mark_binding
 
-/-! # `upkeep::Server::mark_binding`, the one place proofs read it
+/-! # `upkeep::State::mark_binding`, the one place proofs read it
 
 `upkeep.Server.mark_binding binding`: marks `binding.address` as `Recorded`
 and, when `binding` is active at `now_s`, also as `Live`.
 
 Form: two outcomes (`live` / `inactive`). `mark_binding_effect` states a run
 as `MarkBindingRun` and is the only proof that unfolds
-`server.upkeep.Server.mark_binding`. -/
+`server.upkeep.State.mark_binding`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -22,26 +22,29 @@ set_option autoImplicit false
 
 namespace DhcpServerUpkeep
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
-/-- A run of `upkeep::Server::mark_binding`. -/
-inductive MarkBindingRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
-    (b : server.Binding) : server.Server M B O D Pl J → Prop
-  | live {s1 s2 : server.Server M B O D Pl J} {now_s : U64}
-      (recorded : server.upkeep.Server.mark inst s (num b.address) .Recorded = ok s1)
-      (clock : server.receive.Server.now_s inst s1 = ok now_s)
+/-- A run of `upkeep::State::mark_binding`. -/
+inductive MarkBindingRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (b : server.Binding) : server.State M B O D Pl J Po Va Pa Cl Cs Su → Prop
+  | live {s1 s2 : server.State M B O D Pl J Po Va Pa Cl Cs Su} {now_s : U64}
+      (recorded : server.upkeep.State.mark inst s config (num b.address) .Recorded = ok s1)
+      (clock : server.receive.State.now_s inst s1 = ok now_s)
       (is_live : server.table.active b now_s = ok true)
-      (marked_live : server.upkeep.Server.mark inst s1 (num b.address) .Live = ok s2) :
-      MarkBindingRun inst s b s2
-  | inactive {s1 : server.Server M B O D Pl J} {now_s : U64}
-      (recorded : server.upkeep.Server.mark inst s (num b.address) .Recorded = ok s1)
-      (clock : server.receive.Server.now_s inst s1 = ok now_s)
+      (marked_live : server.upkeep.State.mark inst s1 config (num b.address) .Live = ok s2) :
+      MarkBindingRun inst s config b s2
+  | inactive {s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su} {now_s : U64}
+      (recorded : server.upkeep.State.mark inst s config (num b.address) .Recorded = ok s1)
+      (clock : server.receive.State.now_s inst s1 = ok now_s)
       (not_live : server.table.active b now_s = ok false) :
-      MarkBindingRun inst s b s1
+      MarkBindingRun inst s config b s1
 
-theorem MarkBindingRun.det {inst : server.Memory M B O D Pl J} {s : server.Server M B O D Pl J}
-    {b : server.Binding} {r1 r2 : server.Server M B O D Pl J}
-    (h1 : MarkBindingRun inst s b r1) (h2 : MarkBindingRun inst s b r2) : r1 = r2 := by
+theorem MarkBindingRun.det {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {s : server.State M B O D Pl J Po Va Pa Cl Cs Su} {config : server.config.Config}
+    {b : server.Binding} {r1 r2 : server.State M B O D Pl J Po Va Pa Cl Cs Su}
+    (h1 : MarkBindingRun inst s config b r1) (h2 : MarkBindingRun inst s config b r2) : r1 = r2 :=
+        by
   match h1, h2 with
   | .live (recorded := rec1) (marked_live := ml1) ..,
     .live (recorded := rec2) (marked_live := ml2) .. =>
@@ -60,11 +63,13 @@ theorem MarkBindingRun.det {inst : server.Memory M B O D Pl J} {s : server.Serve
   | .inactive (recorded := rec1) .., .inactive (recorded := rec2) .. =>
     exact Library.ok_inj (rec1.symm.trans rec2)
 
-/-- The effect lemma of `upkeep::Server::mark_binding`. -/
-theorem mark_binding_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
-    (b : server.Binding) (s' : server.Server M B O D Pl J) :
-    server.upkeep.Server.mark_binding inst s b = ok s' ↔ MarkBindingRun inst s b s' := by
-  unfold server.upkeep.Server.mark_binding
+/-- The effect lemma of `upkeep::State::mark_binding`. -/
+theorem mark_binding_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (b : server.Binding) (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
+    server.upkeep.State.mark_binding inst s config b = ok s' ↔ MarkBindingRun inst s config b s' :=
+        by
+  unfold server.upkeep.State.mark_binding
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h

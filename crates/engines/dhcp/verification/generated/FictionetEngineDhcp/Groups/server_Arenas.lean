@@ -23,11 +23,19 @@ namespace fictionet_engine_dhcp
     Visibility: public -/
 structure server.Arenas (M : Type _) (Clause0_Bindings : Type _)
   (Clause0_Offers : Type _) (Clause0_Declined : Type _) (Clause0_Places :
-  Type _) (Clause0_Joined : Type _) where
+  Type _) (Clause0_Joined : Type _) (Clause0_Pools : Type _) (Clause0_Values :
+  Type _) (Clause0_Parameters : Type _) (Clause0_ClientParameters : Type _)
+  (Clause0_ClassParameters : Type _) (Clause0_SubnetParameters : Type _) where
   bindings : Clause0_Bindings
   offers : Clause0_Offers
   declined : Clause0_Declined
   places : Clause0_Places
   joined : Clause0_Joined
+  pools : Clause0_Pools
+  values : Clause0_Values
+  parameters : Clause0_Parameters
+  client_parameters : Clause0_ClientParameters
+  class_parameters : Clause0_ClassParameters
+  subnet_parameters : Clause0_SubnetParameters
 
 end fictionet_engine_dhcp

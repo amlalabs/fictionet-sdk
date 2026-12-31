@@ -50,7 +50,8 @@ theorem conflicts_eq (a b : server.Params) (sameLease : Bool) (ha : a.count.val 
       rw [server.table.conflicts_loop]
       simp only [hn, ↓reduceIte])
     0#usize
-  have hc : server.table.conflicts a b sameLease = server.table.conflicts_loop a b sameLease 0#usize := rfl
+  have hc : server.table.conflicts a b sameLease = server.table.conflicts_loop a b sameLease 0#usize
+      := rfl
   rw [hc, h]
   rfl
 

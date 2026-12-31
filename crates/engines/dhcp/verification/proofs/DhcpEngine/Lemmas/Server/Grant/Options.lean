@@ -16,7 +16,8 @@ draft's mask. `gItems` are the options before the parameters; `gitems_codes`,
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft DhcpServerEncode DhcpServerReplyMsg DhcpServerChoice DhcpServerParams
+open DhcpServerView DhcpServerDraft DhcpServerEncode DhcpServerReplyMsg DhcpServerChoice
+    DhcpServerParams
   DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose DhcpServerLease
   DhcpServerGrantDest
 
@@ -64,14 +65,16 @@ theorem grant_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
     ∃ b d', server.receive.grant_options d ctx answer gr = ok (b, d') ∧
       DraftOk d' ∧
       (b = true → ∃ w tm a1 b1 o,
-        octs w = DhcpHostDefaults.wordBytes (ip (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address) ∧
+        octs w = DhcpHostDefaults.wordBytes
+            (ip (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address) ∧
         LeaseOk ctx.config binding net m gr.lease tm a1 b1 ∧
         itemsOf d' = itemsOf d ++ gItems answer w gr.lease tm.t1 tm.t2 ctx.request ctx.joined.val ++
           paramList ctx 1 ∧
         server.receive.draft_mask d' = ok o ∧ usable gr.address o = ok true) := by
   unfold server.receive.grant_options
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
-  obtain ⟨b1, d1, hc1, ⟨hd1, hi1, -⟩⟩ := controls_spec d answer (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address hd
+  obtain ⟨b1, d1, hc1, ⟨hd1, hi1, -⟩⟩ := controls_spec d answer
+      (ctx.config.pools.val[ctx.pool.val]'h.pool).server_address hd
   rw [DhcpServerEffect.bind_pair _ b1 d1 _ hc1]
   cases b1
   · exact ⟨false, d1, rfl, ⟨hd1, fun h => by cases h⟩⟩
@@ -83,7 +86,8 @@ theorem grant_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
   · exact ⟨false, d2, rfl, ⟨hd2, fun h => by cases h⟩⟩
   obtain ⟨tm, a1, bb1, ⟨hok, hi2⟩⟩ := hi2 rfl
   simp only [↓reduceIte]
-  obtain ⟨b3, d3, hc3, ⟨hd3, hi3, -⟩⟩ := closing_spec d2 ctx.request ctx.joined answer hd2 h.req.clientIdIn
+  obtain ⟨b3, d3, hc3, ⟨hd3, hi3, -⟩⟩ := closing_spec d2 ctx.request ctx.joined answer hd2
+      h.req.clientIdIn
   rw [DhcpServerEffect.bind_pair _ b3 d3 _ hc3]
   cases b3
   · exact ⟨false, d3, rfl, ⟨hd3, fun h => by cases h⟩⟩

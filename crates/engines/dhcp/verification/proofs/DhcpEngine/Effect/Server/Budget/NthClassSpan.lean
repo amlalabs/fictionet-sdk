@@ -21,13 +21,13 @@ namespace DhcpServerBudget
 theorem nth_class_span_eq (c : server.config.Config) (pool : Usize) (code : U8) (i : Usize) :
     server.budget.nth_class_span c pool code i =
       ok ((((c.classes.val.filter (fun r => r.code == code)).map (·.value)) ++
-        ((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map (·.value)))[i.val]?.getD
+        ((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map
+            (·.value)))[i.val]?.getD
         DhcpBuild.span) := by
   have h := nth_loop c.classes.val c.classes.property (fun r => r.code == code) (·.value)
     (fun k j => server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes
-      c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
-      c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-      c.client_id_bytes_max c.vendor_items c.hardware_clients_max pool code k j)
+      c.subnets c.rules pool code k
+          j)
     (fun k => server.budget.nth_subnet_span c pool code k)
     (by
       intro k j z hj hz

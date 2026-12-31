@@ -1,6 +1,6 @@
 import FictionetEngineDhcp
 
-/-! # `receive::Server::row`, the one place proofs read it
+/-! # `receive::State::row`, the one place proofs read it
 
 `row j`: row `j` of the bindings arena.
 
@@ -14,14 +14,15 @@ set_option autoImplicit false
 
 namespace DhcpServerRecv
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
-/-- The effect lemma of `receive::Server::row`. -/
-theorem row_eq (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (j : Usize)
+/-- The effect lemma of `receive::State::row`. -/
+theorem row_eq (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (j : Usize)
     (sb : Slice server.Binding)
-    (view : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb) :
-    server.receive.Server.row inst s j = Slice.index_usize sb j := by
-  unfold server.receive.Server.row
+    (view : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.bindings = ok sb) :
+    server.receive.State.row inst s j = Slice.index_usize sb j := by
+  unfold server.receive.State.row
   rw [view, bind_ok]
 
 end DhcpServerRecv

@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_from_bits
 public import FictionetEngineDhcp.Groups.Offer
-public import FictionetEngineDhcp.Groups.server_config_Unicast
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_request_Request_broadcast
 public import FictionetEngineDhcp.Groups.server_reply_to_hardware
 public import FictionetEngineDhcp.Groups.server_reply_broadcast
@@ -84,9 +83,8 @@ def server.reply.destination
             if request.header.hlen != 6#u8
             then server.reply.broadcast own
             else
-              match config.unicast with
-              | server.config.Unicast.Possible =>
-                server.reply.to_hardware own request yiaddr
-              | server.config.Unicast.Impossible => server.reply.broadcast own
+              if config.rules.unicasts_unconfigured
+              then server.reply.to_hardware own request yiaddr
+              else server.reply.broadcast own
 
 end fictionet_engine_dhcp

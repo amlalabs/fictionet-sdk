@@ -1,6 +1,6 @@
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `receive::Server::params_of`, the one place proofs read it
+/-! # `receive::State::params_of`, the one place proofs read it
 
 `params_of row`: the parameters the client's row (`Server::row`) records;
 none without a row.
@@ -16,22 +16,24 @@ set_option autoImplicit false
 
 namespace DhcpServerRecv
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `params_of`, one constructor per outcome. -/
-inductive ParamsOfRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
+inductive ParamsOfRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
     Option Usize → server.Params → Prop
   /-- No row: no parameters. -/
   | empty : ParamsOfRun inst s none server.Params.EMPTY
   /-- Row `j`: its parameters. -/
-  | row {j : Usize} {b : server.Binding} (read : server.receive.Server.row inst s j = ok b) :
+  | row {j : Usize} {b : server.Binding} (read : server.receive.State.row inst s j = ok b) :
       ParamsOfRun inst s (some j) b.params
 
-/-- The effect lemma of `receive::Server::params_of`. -/
-theorem params_of_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `receive::State::params_of`. -/
+theorem params_of_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (row : Option Usize) (res : server.Params) :
-    server.receive.Server.params_of inst s row = ok res ↔ ParamsOfRun inst s row res := by
-  unfold server.receive.Server.params_of
+    server.receive.State.params_of inst s row = ok res ↔ ParamsOfRun inst s row res := by
+  unfold server.receive.State.params_of
   constructor
   · intro h
     cases row with

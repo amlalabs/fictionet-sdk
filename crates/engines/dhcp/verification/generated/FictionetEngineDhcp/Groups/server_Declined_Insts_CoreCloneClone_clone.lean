@@ -34,12 +34,4 @@ def server.Declined.Insts.CoreCloneClone : core.clone.Clone server.Declined
   clone := server.Declined.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Declined}]
-    Source: 'crates/engines/dhcp/src/server.rs' -/
-@[expose, reducible]
-def server.Declined.Insts.CoreMarkerCopy : core.marker.Copy server.Declined
-  := {
-  cloneInst := server.Declined.Insts.CoreCloneClone
-}
-
 end fictionet_engine_dhcp

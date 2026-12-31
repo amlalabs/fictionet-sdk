@@ -78,7 +78,8 @@ private theorem loop_eq (k : server.Key) (hk : k.length.val ≤ 255) :
     obtain ⟨q, hq, hqv⟩ := DhcpServerEffect.ok_of_spec
       (U64.rem_spec (x := s) (y := 4294967291#u64) (by simp))
     rw [hq, bind_ok]
-    obtain ⟨i1, hi1, hi1v⟩ := DhcpServerEffect.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by
+    obtain ⟨i1, hi1, hi1v⟩ := DhcpServerEffect.ok_of_spec
+        (Usize.add_spec (x := i) (y := 1#usize) (by
       have := DhcpEncode.usize_max_ge_2_32; scalar_tac))
     rw [hi1, bind_ok]
     have hi1' : i1.val = i.val + 1 := by scalar_tac

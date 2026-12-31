@@ -42,7 +42,7 @@ theorem empty_count : server.Params.EMPTY.count.val = 0 :=
 /-- The selection a DHCPACK to a DHCPINFORM is made from: no binding. -/
 theorem sel_of_premises {c p k r j m rx out} (h : ReplyPremises c p k r j m rx out) :
     Sel c p k r j server.Params.EMPTY m (Dhcp.netOf m rx) none where
-  cfg := cfg_of_sound c h.sound
+  cfg := h.sound
   pool := h.pool
   net := by
     show subnetOf c.pools.val (Dhcp.netOf m rx) = _
@@ -184,7 +184,8 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     rcases ctrl_codes r j.val w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hr <;>
       simp at hr
   have henc_spec :=
-    encode_spec c r j .Inform fx d3 out n d4 out1 hok3 hnd hp.room hreq.prlIn hfxs.overload henc
+    encode_spec c r j .Inform fx d3 out n d4 out1 hp.sound hok3 hnd hp.room hreq.prlIn
+      hfxs.overload henc
   have hn548 := henc_spec.len_le_548
   have hnle := henc_spec.len_le_out
   have hconf := henc_spec.conforms
@@ -192,8 +193,12 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   set b := octs (out1.val.take n.val) with hb
   set mm := replyMsg fx (snameOf c .Inform) (fileOf c .Inform) (itemsOf d3) with hmm
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
-  have hopts : mm.opts = optsOf (ctrlItems r j.val w ++ paramList ctx 1) := by rw [hmm, ← hitems]; rfl
-  have hall : ((ctrlItems r j.val w ++ paramList ctx 1).map Prod.fst).Nodup := by rw [← hitems]; exact hnd
+  have hopts : mm.opts = optsOf (ctrlItems r j.val w ++ paramList ctx 1) := by
+    rw [hmm, ← hitems]
+    rfl
+  have hall : ((ctrlItems r j.val w ++ paramList ctx 1).map Prod.fst).Nodup := by
+    rw [← hitems]
+    exact hnd
   have hbl : b.length = n.val := by simp [hb, octs]; omega
   set want := wantOf c none (Dhcp.netOf m rx) m with hwant
   have h53 : mm.opts 53 = some [oct 5#u8] := by
@@ -303,7 +308,8 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   · refine ⟨hconf, ?_, ?_, ⟨?_, (hbo (.ackInform m) (prl_of hreq) hreq.maxSize).1,
       (hbo (.ackInform m) (prl_of hreq) hreq.maxSize).2, trivial⟩⟩
     · -- ServerSendMust
-      refine ⟨htype, hop, hht, ⟨hhl, hho, hxid, ⟨hse, Or.inr hci', trivial, ⟨Or.inl hres, ?_, hgi, ⟨hch,
+      refine ⟨htype, hop, hht, ⟨hhl, hho, hxid,
+          ⟨hse, Or.inr hci', trivial, ⟨Or.inl hres, ?_, hgi, ⟨hch,
         hmt, ?_, ⟨?_, ⟨_, hsid, pl, ⟨hmem, rfl⟩⟩, trivial⟩⟩⟩⟩⟩⟩
       · simp only [Dhcp.ServerSend.req, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         rw [hbr]; simp

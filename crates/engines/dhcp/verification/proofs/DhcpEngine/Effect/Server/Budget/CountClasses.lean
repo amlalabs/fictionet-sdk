@@ -31,7 +31,10 @@ theorem count_classes_eq (c : server.config.Config) (code : U8) :
       have hn : ¬ j < Slice.len c.classes := fun h => by have := (len_lt c.classes j).1 h; omega
       rw [server.budget.count_classes_loop]
       simp only [hn, ↓reduceIte])
-    0#usize 0#usize (by simp) (by have h0 : (0#usize : Usize).val = 0 := rfl; have := c.classes.property; omega)
+    0#usize 0#usize (by simp) (by
+      have h0 : (0#usize : Usize).val = 0 := rfl
+      have := c.classes.property
+      omega)
   obtain ⟨x, hx, hxv⟩ := h
   exact ⟨x, hx, by simpa using hxv⟩
 

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Codes_has
 public import FictionetEngineDhcp.Groups.host_requirement_bytes
-public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,13 +25,13 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.default_longest
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
-  let b ← Codes.has config.recognized code
+  let b ← Codes.has config.rules.recognized code
   if b
   then
     if code = 28#u8
     then ok 5#usize
     else
-      let (present, _) ← host_requirement_bytes config.host code
+      let (present, _) ← host_requirement_bytes config.rules.host code
       if present = 0#usize
       then ok 0#usize
       else present + 1#usize

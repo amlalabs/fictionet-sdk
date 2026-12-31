@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_to_bits
-public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_table_drop_client_offers_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

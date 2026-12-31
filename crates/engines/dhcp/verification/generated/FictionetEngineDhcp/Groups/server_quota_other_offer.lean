@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Hardware
-public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_table_same_key
 public import FictionetEngineDhcp.Groups.server_quota_same_hardware_loop
 public section

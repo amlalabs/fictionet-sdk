@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace DhcpServerSelect
 
-theorem explicit_pick_loop_eq (s : Slice server.config.Param) (code : U8) :
+theorem explicit_pick_loop_eq (s : Slice server.config.ParamRow) (code : U8) :
     ∀ n (i : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
       server.select.explicit_pick_loop s code i =
         ok (firstPick (s.val.drop i.val) (fun r => r.code == code) (·.value)) := by

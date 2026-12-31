@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.dur_le
-public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,18 +29,18 @@ def server.receive.policy_duration
   Result Duration
   := do
   match wanted with
-  | none => ok config.default_lease
+  | none => ok config.rules.default_lease
   | some w =>
-    match config.lease_requests with
-    | server.config.LeaseRequests.Honored =>
+    if config.rules.honors_requested_lease
+    then
       let b ← server.receive.zero_seconds w
       if b
-      then ok config.default_lease
+      then ok config.rules.default_lease
       else
-        let b1 ← dur_le w config.maximum_lease
+        let b1 ← dur_le w config.rules.maximum_lease
         if b1
         then ok w
-        else ok config.maximum_lease
-    | server.config.LeaseRequests.Ignored => ok config.default_lease
+        else ok config.rules.maximum_lease
+    else ok config.rules.default_lease
 
 end fictionet_engine_dhcp

@@ -22,35 +22,35 @@ set_option autoImplicit false
 namespace DhcpServerPlaces
 
 /-- `poolSum` distributes over list append. -/
-theorem poolSum_append (a b : List server.config.Pool) :
+theorem poolSum_append (a b : List server.config.PoolRow) :
     poolSum (a ++ b) = poolSum a + poolSum b := by
   simp [poolSum, List.map_append, List.sum_append]
 
 /-- `poolSum` of a prefix is at most `poolSum` of the whole list. -/
-theorem poolSum_take_le (l : List server.config.Pool) (i : Nat) :
+theorem poolSum_take_le (l : List server.config.PoolRow) (i : Nat) :
     poolSum (l.take i) ≤ poolSum l := by
   have h := congrArg poolSum (List.take_append_drop i l)
   rw [poolSum_append] at h
   omega
 
 /-- Cumulative address count of the first `i` pools, as a `Usize`. -/
-def poolBase (pools : Slice server.config.Pool) (i : Nat)
+def poolBase (pools : Slice server.config.PoolRow) (i : Nat)
     (hsum : poolSum pools.val ≤ Usize.max) : Usize :=
   UScalar.ofNatCore (poolSum (pools.val.take i)) (by
     have hle := poolSum_take_le pools.val i
     scalar_tac)
 
-theorem poolBase_val (pools : Slice server.config.Pool) (i : Nat)
+theorem poolBase_val (pools : Slice server.config.PoolRow) (i : Nat)
     (hsum : poolSum pools.val ≤ Usize.max) :
     (poolBase pools i hsum).val = poolSum (pools.val.take i) :=
   UScalar.ofNatCore_val_eq _
 
-theorem poolBase_zero (pools : Slice server.config.Pool)
+theorem poolBase_zero (pools : Slice server.config.PoolRow)
     (hsum : poolSum pools.val ≤ Usize.max) :
     poolBase pools 0 hsum = 0#usize :=
   UScalar.eq_of_val_eq (by rw [poolBase_val]; rfl)
 
-theorem poolSum_take_succ (l : List server.config.Pool) (i : Nat) (hi : i < l.length) :
+theorem poolSum_take_succ (l : List server.config.PoolRow) (i : Nat) (hi : i < l.length) :
     poolSum (l.take (i + 1)) = poolSum (l.take i) +
       (if (l[i]'hi).first.val ≤ (l[i]'hi).last.val then
         (l[i]'hi).last.val + 1 - (l[i]'hi).first.val else 0) := by
@@ -58,26 +58,27 @@ theorem poolSum_take_succ (l : List server.config.Pool) (i : Nat) (hi : i < l.le
   simp [poolSum]
 
 /-- Pool `i` matches `a` with result `r`. -/
-inductive FindHit (pools : Slice server.config.Pool) (a : U32)
+inductive FindHit (pools : Slice server.config.PoolRow) (a : U32)
     (hsum : poolSum pools.val ≤ Usize.max) : Usize → Option server.places.Found → Prop
-  | hit {i row : Usize} {p : server.config.Pool}
+  | hit {i row : Usize} {p : server.config.PoolRow}
       (read : Slice.index_usize pools i = ok p)
       (in_range : p.first.val ≤ a.val ∧ a.val ≤ p.last.val)
       (row_val : row.val = (poolBase pools i.val hsum).val + (a.val - p.first.val)) :
       FindHit pools a hsum i (some { pool := i, row := row })
 
 /-- Pool `i` does not match `a`. -/
-inductive FindSkip (pools : Slice server.config.Pool) (a : U32) : Usize → Prop
-  | skip {i : Usize} {p : server.config.Pool}
+inductive FindSkip (pools : Slice server.config.PoolRow) (a : U32) : Usize → Prop
+  | skip {i : Usize} {p : server.config.PoolRow}
       (read : Slice.index_usize pools i = ok p)
       (out_of_range : ¬ (p.first.val ≤ a.val ∧ a.val ≤ p.last.val)) :
       FindSkip pools a i
 
-private theorem find_loop_effect (pools : Slice server.config.Pool) (a : U32)
+private theorem find_loop_effect (pools : Slice server.config.PoolRow) (a : U32)
     (hsum : poolSum pools.val ≤ Usize.max) :
     ∀ start r,
       server.places.find_loop pools a (poolBase pools start.val hsum) start = ok r ↔
-        Loop.LoopFirst (Slice.len pools) (FindSkip pools a) (FindHit pools a hsum) none start r := by
+        Loop.LoopFirst (Slice.len pools) (FindSkip pools a) (FindHit pools a hsum) none start r :=
+            by
   apply Loop.loopSearch_iff
     (fun i => server.places.find_loop pools a (poolBase pools i.val hsum) i)
     (Slice.len pools) (FindSkip pools a) (FindHit pools a hsum) none
@@ -165,7 +166,8 @@ private theorem find_loop_effect (pools : Slice server.config.Pool) (a : U32)
     · have hne' : ¬ (p.first.val ≤ p.last.val) := fun h => hne ((UScalar.le_equiv _ _).2 h)
       simp only [p, hne', ↓reduceIte, Nat.add_zero] at hsum_step
       have hin : ¬ (p.first.val ≤ a.val ∧ a.val ≤ p.last.val) := fun h => hne' (by omega)
-      have hb_eq : poolBase pools i.val hsum = poolBase pools i1.val hsum := UScalar.eq_of_val_eq (by
+      have hb_eq : poolBase pools i.val hsum = poolBase pools i1.val hsum := UScalar.eq_of_val_eq
+          (by
         rw [poolBase_val, poolBase_val, hi1v, hsum_step])
       simp only [hne, ↓reduceIte, hi1, bind_ok, hb_eq]
       constructor
@@ -178,10 +180,11 @@ private theorem find_loop_effect (pools : Slice server.config.Pool) (a : U32)
         · exact h
 
 /-- The effect lemma of `places::find`. -/
-theorem find_effect (pools : Slice server.config.Pool) (a : U32)
+theorem find_effect (pools : Slice server.config.PoolRow) (a : U32)
     (hsum : poolSum pools.val ≤ Usize.max) (r : Option server.places.Found) :
     server.places.find pools a = ok r ↔
-      Loop.LoopFirst (Slice.len pools) (FindSkip pools a) (FindHit pools a hsum) none 0#usize r := by
+      Loop.LoopFirst (Slice.len pools) (FindSkip pools a) (FindHit pools a hsum) none 0#usize r :=
+          by
   unfold server.places.find
   rw [← poolBase_zero pools hsum]
   exact find_loop_effect pools a hsum 0#usize r

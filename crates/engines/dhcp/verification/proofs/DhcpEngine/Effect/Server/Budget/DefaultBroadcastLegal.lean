@@ -21,7 +21,7 @@ namespace DhcpServerBudget
 /-- The effect lemma of `budget::default_broadcast_legal`. -/
 theorem default_broadcast_legal_true (c : server.config.Config) (pool : Usize) :
     server.budget.default_broadcast_legal c pool = ok true ↔
-      ∃ r, Codes.has c.recognized 28#u8 = ok r ∧ (r = true →
+      ∃ r, Codes.has c.rules.recognized 28#u8 = ok r ∧ (r = true →
         ∃ p, Slice.index_usize c.pools pool = ok p ∧
           server.budget.broadcast_legal c pool
             (DhcpEffect.broadcastAddress p.network p.mask) = ok true) := by

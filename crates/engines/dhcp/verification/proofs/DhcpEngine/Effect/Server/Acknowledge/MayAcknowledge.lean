@@ -1,7 +1,7 @@
 import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `acknowledge::Server::may_acknowledge`, the one place proofs read it
+/-! # `acknowledge::State::may_acknowledge`, the one place proofs read it
 
 `may_acknowledge pool key kind`: the form's test of a DHCPREQUEST (RFC
 2131 sections 3.1, 3.2 and 4.3.2). SELECTING: `a` is available to the
@@ -22,61 +22,63 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `may_acknowledge`, one constructor per outcome. -/
-inductive MayAckRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+inductive MayAckRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) : server.receive.RequestKind → Bool → Prop
   /-- SELECTING checks availability before attempting the grant. -/
-  | sel {q a : U32} {p : server.config.Pool} {v : Bool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
-      (available : server.receive.Server.available inst s pool key a = ok v) :
-      MayAckRun inst s pool key (.Selecting q a) v
+  | sel {q a : U32} {p : server.config.PoolRow} {v : Bool}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
+      (available : server.receive.State.available inst s pool key a = ok v) :
+      MayAckRun inst s config pool key (.Selecting q a) v
   /-- INIT-REBOOT, `a` off the pool: no. -/
-  | reboot_off {a : U32} {p : server.config.Pool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+  | reboot_off {a : U32} {p : server.config.PoolRow}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (onPool : server.config.on_pool p a = ok false) :
-      MayAckRun inst s pool key (.Rebooting a) false
+      MayAckRun inst s config pool key (.Rebooting a) false
   /-- INIT-REBOOT, the client has no row: no. -/
-  | reboot_no_row {a : U32} {p : server.config.Pool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+  | reboot_no_row {a : U32} {p : server.config.PoolRow}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (onPool : server.config.on_pool p a = ok true)
-      (binding : server.receive.Server.binding_of inst s pool key = ok none) :
-      MayAckRun inst s pool key (.Rebooting a) false
+      (binding : server.receive.State.binding_of inst s pool key = ok none) :
+      MayAckRun inst s config pool key (.Rebooting a) false
   /-- INIT-REBOOT: whether the client's row holds `a` and `a` is available. -/
-  | reboot_row {a : U32} {p : server.config.Pool} {j : Usize} {b : server.Binding} {v : Bool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+  | reboot_row {a : U32} {p : server.config.PoolRow} {j : Usize} {b : server.Binding} {v : Bool}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (onPool : server.config.on_pool p a = ok true)
-      (binding : server.receive.Server.binding_of inst s pool key = ok (some j))
-      (read : server.receive.Server.row inst s j = ok b)
-      (available : server.receive.Server.available inst s pool key a = ok v) :
-      MayAckRun inst s pool key (.Rebooting a) (decide (num b.address = a) && v)
+      (binding : server.receive.State.binding_of inst s pool key = ok (some j))
+      (read : server.receive.State.row inst s j = ok b)
+      (available : server.receive.State.available inst s pool key a = ok v) :
+      MayAckRun inst s config pool key (.Rebooting a) (decide (num b.address = a) && v)
   /-- RENEWING or REBINDING, `a` off the pool: no. -/
-  | extend_off {a : U32} {p : server.config.Pool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+  | extend_off {a : U32} {p : server.config.PoolRow}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (onPool : server.config.on_pool p a = ok false) :
-      MayAckRun inst s pool key (.Extending a) false
+      MayAckRun inst s config pool key (.Extending a) false
   /-- RENEWING or REBINDING, `a` not `extendable`: no. -/
-  | extend_refused {a : U32} {p : server.config.Pool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+  | extend_refused {a : U32} {p : server.config.PoolRow}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (onPool : server.config.on_pool p a = ok true)
-      (extendable : server.acknowledge.Server.extendable inst s pool key a = ok false) :
-      MayAckRun inst s pool key (.Extending a) false
+      (extendable : server.acknowledge.State.extendable inst s config pool key a = ok false) :
+      MayAckRun inst s config pool key (.Extending a) false
   /-- RENEWING or REBINDING, `a` `extendable`: whether it is available. -/
-  | extend {a : U32} {p : server.config.Pool} {v : Bool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+  | extend {a : U32} {p : server.config.PoolRow} {v : Bool}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (onPool : server.config.on_pool p a = ok true)
-      (extendable : server.acknowledge.Server.extendable inst s pool key a = ok true)
-      (available : server.receive.Server.available inst s pool key a = ok v) :
-      MayAckRun inst s pool key (.Extending a) v
+      (extendable : server.acknowledge.State.extendable inst s config pool key a = ok true)
+      (available : server.receive.State.available inst s pool key a = ok v) :
+      MayAckRun inst s config pool key (.Extending a) v
 
-/-- The effect lemma of `acknowledge::Server::may_acknowledge`. -/
-theorem may_acknowledge_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `acknowledge::State::may_acknowledge`. -/
+theorem may_acknowledge_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) (kind : server.receive.RequestKind)
     (res : Bool) :
-    server.acknowledge.Server.may_acknowledge inst s pool key kind = ok res ↔
-      MayAckRun inst s pool key kind res := by
-  unfold server.acknowledge.Server.may_acknowledge
+    server.acknowledge.State.may_acknowledge inst s config pool key kind = ok res ↔
+      MayAckRun inst s config pool key kind res := by
+  unfold server.acknowledge.State.may_acknowledge
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h

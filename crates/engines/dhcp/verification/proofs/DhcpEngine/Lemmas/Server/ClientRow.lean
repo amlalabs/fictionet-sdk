@@ -20,18 +20,19 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable
 
 namespace DhcpServerNotice
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## The request -/
 
-theorem named_spec (inst : server.Memory M B O D Pl J) {config : server.config.Config}
-    {s : server.Server M B O D Pl J} (hinv : Inv inst config s) (r : server.request.Request) :
-    server.notice.Server.named inst s r =
+theorem named_spec (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (r : server.request.Request) :
+    server.notice.State.named inst s config r =
       ok (match r.server_id with
         | .Valid sid => decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid)
         | _ => false) := by
   rw [named_eq]
-  cases h : r.server_id <;> simp [own_address_self, hinv.cfg]
+  cases h : r.server_id <;> simp [own_address_self]
 
 theorem net_of_spec {r : server.request.Request} {m : Dhcp.Message} {j : List U8}
     (req : ReqOf r m j) (iface : U32) :
@@ -58,11 +59,12 @@ theorem key_scoped (config : server.config.Config) (m : Dhcp.Message) (rx : Dhcp
     (specCfg config).key m rx = .scoped (subnetOf config.pools.val (Dhcp.netOf m rx)) m.key := rfl
 
 /-- No binding row holds a client identifier longer than a key keeps. -/
-theorem binding_none_long {inst : server.Memory M B O D Pl J}
-    {config : server.config.Config} {s : server.Server M B O D Pl J} (hinv : Inv inst config s)
+theorem binding_none_long {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config} {s : server.State M B O D Pl J Po Va Pa Cl Cs Su}
+        (hinv : Inv inst config s)
     (net : Dhcp.IPv4) (y : Dhcp.Bytes) (hy : 255 < y.length) :
-    (dbOf inst s).binding (.scoped net (.clientId y)) = none := by
-  rw [dbOf_binding, hinv.cfg]
+    (dbOf inst s config).binding (.scoped net (.clientId y)) = none := by
+  rw [dbOf_binding]
   unfold bindingIn
   rw [Option.map_eq_none_iff, List.find?_eq_none]
   intro b hb
@@ -79,28 +81,29 @@ theorem binding_none_long {inst : server.Memory M B O D Pl J}
 
 /-- `client_row` finds the first row of the client's binding, the spec's
 `db.binding` of the client's scoped key. -/
-theorem client_row_spec {inst : server.Memory M B O D Pl J}
-    {config : server.config.Config} {s : server.Server M B O D Pl J} (laws : Laws inst)
+theorem client_row_spec {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config} {s : server.State M B O D Pl J Po Va Pa Cl Cs Su}
+        (laws : Laws inst)
     (hinv : Inv inst config s) {r : server.request.Request} {m : Dhcp.Message}
     (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s)) (iface : U32) :
-    ∃ row, server.notice.Server.client_row inst s r iface = ok row ∧
+    ∃ row, server.notice.State.client_row inst s config r iface = ok row ∧
       match row with
-      | none => (dbOf inst s).binding ((specCfg config).key m (ip iface)) = none
+      | none => (dbOf inst s config).binding ((specCfg config).key m (ip iface)) = none
       | some j => ∃ hj : j.val < (rowsOf inst s).length,
           scopedOf config.pools.val (rowsOf inst s)[j.val].pool (rowsOf inst s)[j.val].key =
             (specCfg config).key m (ip iface) ∧
           (∀ x ∈ (rowsOf inst s).take j.val,
             scopedOf config.pools.val x.pool x.key ≠ (specCfg config).key m (ip iface)) ∧
-          (dbOf inst s).binding ((specCfg config).key m (ip iface)) =
+          (dbOf inst s config).binding ((specCfg config).key m (ip iface)) =
             some (bindingOf (rowsOf inst s)[j.val]) := by
   obtain ⟨x, hx, hxn⟩ := net_of_spec req iface
   obtain ⟨o, ho, hpo⟩ := pool_of_spec config.pools x
-  have ho' : server.config.pool_of s.config.pools x = ok o := by rw [hinv.cfg]; exact ho
+  have ho' : server.config.pool_of config.pools x = ok o := ho
   rw [key_scoped, ← hxn]
   cases o with
   | none =>
-    refine ⟨none, client_row_none inst s r iface hx ho', ?_⟩
-    rw [subnetOf_of_poolAt_none hpo, dbOf_binding, hinv.cfg]
+    refine ⟨none, client_row_none inst s config r iface hx ho', ?_⟩
+    rw [subnetOf_of_poolAt_none hpo, dbOf_binding]
     unfold bindingIn
     rw [Option.map_eq_none_iff, List.find?_eq_none]
     intro b hb
@@ -115,7 +118,7 @@ theorem client_row_spec {inst : server.Memory M B O D Pl J}
     have hkmax : server.KEY_BYTES_MAX = 255#usize := DhcpServerEffect.KEY_BYTES_MAX_eq
     by_cases hlong : r.client_id.length > 255#usize
     · have hl : 255 < r.client_id.length.val := hlong
-      refine ⟨none, client_row_long inst s r iface hx ho' (by rw [hkmax]; exact hlong), ?_⟩
+      refine ⟨none, client_row_long inst s config r iface hx ho' (by rw [hkmax]; exact hlong), ?_⟩
       have hpres : r.client_id.present = true := by
         cases hpc : r.client_id.present
         · have := req.clientIdAbsent hpc; omega
@@ -127,52 +130,56 @@ theorem client_row_spec {inst : server.Memory M B O D Pl J}
       have := req.clientIdIn
       simp [octs, valueOf]
       omega
-    · obtain ⟨jsl, back, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
+    · obtain ⟨jsl, back, hjsl, ⟨-, -⟩⟩ := laws.joined s.joined
       have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
-      obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv (by have : ¬ 255 < r.client_id.length.val := hlong; omega)
+      obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv
+          (by have : ¬ 255 < r.client_id.length.val := hlong; omega)
       rw [← hkm]
-      obtain ⟨sb, back, hsb, ⟨-, -, -⟩⟩ := lawful_view laws.bindings s.arenas.bindings
+      obtain ⟨sb, back, hsb, ⟨-, -, -⟩⟩ := lawful_view laws.bindings s.bindings
       obtain ⟨o', hbo, hdb⟩ := binding_for_db hinv hsb hp k hkl
-      exact ⟨o', (client_row_find inst s r iface hx ho' (by rw [hkmax]; exact hlong) hjsl hk
+      exact ⟨o', (client_row_find inst s config r iface hx ho' (by rw [hkmax]; exact hlong) hjsl hk
         hsb).trans hbo, hdb⟩
 
 /-- `row` reads row `j` of the bindings arena. -/
-theorem row_eq {inst : server.Memory M B O D Pl J} {sb : Slice server.Binding}
-    (x : server.Server M B O D Pl J)
+theorem row_eq {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} {sb : Slice server.Binding}
+    (x : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (hx : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-      x.arenas.bindings = ok sb)
+      x.bindings = ok sb)
     (j : Usize) (hj : j.val < sb.val.length) :
-    server.receive.Server.row inst x j = ok sb.val[j.val] := by
+    server.receive.State.row inst x j = ok sb.val[j.val] := by
   rw [DhcpServerRecv.row_eq inst x j sb hx, index_ok sb j hj]
 
 /-- Slice view and write-back handle for a server's bindings arena. -/
-structure BindingsView (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) where
+structure BindingsView (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) where
   slice : Slice server.Binding
   back : Slice server.Binding → B
   as_ref : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-    s.arenas.bindings = ok slice
+    s.bindings = ok slice
   as_mut : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_BindingsSliceBindingInst
-    s.arenas.bindings = ok (slice, back)
-  view : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = slice.val
+    s.bindings = ok (slice, back)
+  view : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings = slice.val
   back_view : ∀ t : Slice server.Binding, t.val.length = slice.val.length →
     viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back t) = t.val
   rows : rowsOf inst s = slice.val.take s.bindings_len.val
   len_le : s.bindings_len.val ≤ slice.val.length
 
 /-- The bindings arena of a state the invariant holds in. -/
-theorem bindings_view {inst : server.Memory M B O D Pl J}
-    {config : server.config.Config} {s : server.Server M B O D Pl J} (laws : Laws inst)
+theorem bindings_view {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config} {s : server.State M B O D Pl J Po Va Pa Cl Cs Su}
+        (laws : Laws inst)
     (hinv : Inv inst config s) :
     Nonempty (BindingsView inst s) := by
-  obtain ⟨sb, back, h1, ⟨h2, h3, h4⟩⟩ := lawful_view laws.bindings s.arenas.bindings
+  obtain ⟨sb, back, h1, ⟨h2, h3, h4⟩⟩ := lawful_view laws.bindings s.bindings
   refine ⟨{
     slice := sb, back := back, as_ref := h1, as_mut := h2, view := h3, back_view := h4,
     rows := by simp only [rowsOf, h3], len_le := ?_
   }⟩
   have := hinv.blen; rwa [h3] at this
 
-theorem now_s_spec (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
-    ∃ ns : U64, server.receive.Server.now_s inst s = ok ns ∧ ns.val = nowOf s := by
+theorem now_s_spec (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
+    ∃ ns : U64, server.receive.State.now_s inst s = ok ns ∧ ns.val = nowOf s := by
   obtain ⟨ns, hns, hnsv⟩ := ok_of_spec (U64.div_spec (x := s.now_ms) (y := 1000#u64) (by decide))
   exact ⟨ns, hns, by rw [hnsv]; rfl⟩
 

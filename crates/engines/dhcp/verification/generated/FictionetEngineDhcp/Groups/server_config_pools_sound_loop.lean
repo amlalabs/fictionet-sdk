@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_config_leased_loop
-public import FictionetEngineDhcp.Groups.server_config_pool_sound
+public import FictionetEngineDhcp.Groups.server_builder_PoolError
+public import FictionetEngineDhcp.Groups.server_config_leasing_loop
 public import FictionetEngineDhcp.Groups.server_config_overlaps_later_loop
+public import FictionetEngineDhcp.Groups.server_config_pool_sound
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,32 +27,42 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.pools_sound_loop
-  (pools : Slice server.config.Pool) (i : Std.Usize) : Result Bool := do
+  (pools : Slice server.config.PoolRow) (i : Std.Usize) :
+  Result (core.result.Result Unit server.builder.BuildError)
+  := do
   let i1 := Slice.len pools
   if i < i1
   then
-    let p ← Slice.index_usize pools i
-    let b ← server.config.pool_sound p
-    if b
-    then
-      let b1 ← server.config.overlaps_later pools i
-      if b1
-      then ok false
-      else
-        let b2 ← server.config.leased pools p.server_address
-        if b2
-        then ok false
-        else let i2 ← i + 1#usize
-             server.config.pools_sound_loop pools i2
-    else ok false
-  else ok true
+    let pr ← Slice.index_usize pools i
+    let r ← server.config.pool_sound pr
+    match r with
+    | core.result.Result.Ok _ =>
+      let o ← server.config.overlaps_later pools i
+      match o with
+      | none =>
+        let o1 ← server.config.leasing pools pr.server_address
+        match o1 with
+        | none =>
+          let i2 ← i + 1#usize
+          server.config.pools_sound_loop pools i2
+        | some pool =>
+          ok (core.result.Result.Err (server.builder.BuildError.Pool pool
+            (server.builder.PoolError.LeasesServerAddress i)))
+      | some pool =>
+        ok (core.result.Result.Err (server.builder.BuildError.Pool i
+          (server.builder.PoolError.Overlaps pool)))
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err (server.builder.BuildError.Pool i error))
+  else ok (core.result.Result.Ok ())
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::pools_sound]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.pools_sound
-  (pools : Slice server.config.Pool) : Result Bool := do
+  (pools : Slice server.config.PoolRow) :
+  Result (core.result.Result Unit server.builder.BuildError)
+  := do
   server.config.pools_sound_loop pools 0#usize
 
 end fictionet_engine_dhcp

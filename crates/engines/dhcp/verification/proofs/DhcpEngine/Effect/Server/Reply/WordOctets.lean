@@ -63,7 +63,8 @@ theorem shifts_eq (a : U32) :
   obtain ⟨r16, h16, h16v⟩ := shr_spec a 16#i32 16 rfl (by scalar_tac) (by scalar_tac)
   obtain ⟨r8, h8, h8v⟩ := shr_spec a 8#i32 8 rfl (by scalar_tac) (by scalar_tac)
   simp only [h24, h16, h8, bind_ok, lift]
-  have c : ∀ (x : U32) (k : Nat), x.val = a.val / 2 ^ k → (UScalar.cast .U8 x : U8) = octetAt a k := by
+  have c : ∀ (x : U32) (k : Nat), x.val = a.val / 2 ^ k → (UScalar.cast .U8 x : U8) = octetAt a k :=
+      by
     intro x k hx
     apply UScalar.eq_of_val_eq
     rw [UScalar.cast_val_eq, hx, octetAt_val]

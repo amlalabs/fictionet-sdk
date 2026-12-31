@@ -117,17 +117,19 @@ theorem written_find_gone {α β : Type _} [DecidableEq β] (f : α → β) {L L
 
 /-! ## The rows after `commit` -/
 
-variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
+    (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
 
-theorem commit_written (s s1 : server.Server M B O D Pl J) (sl : Usize) (nb : server.Binding)
+theorem commit_written (s s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su) (sl : Usize)
+    (nb : server.Binding)
     (hsl : sl.val < (viewB inst s).length)
     (hview : viewB inst s1 = (viewB inst s).set sl.val nb)
     (hle : sl.val ≤ s.bindings_len.val)
     (hlen : s1.bindings_len.val =
       (if sl.val = s.bindings_len.val then s.bindings_len.val + 1 else s.bindings_len.val)) :
     Written (rowsOf inst s) (rowsOf inst s1) sl.val nb := by
-  have hv' : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s1.arenas.bindings =
-      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).set sl.val nb :=
+  have hv' : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s1.bindings =
+      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings).set sl.val nb :=
     hview
   unfold rowsOf
   rw [hv', hlen]
@@ -150,66 +152,69 @@ theorem commit_written (s s1 : server.Server M B O D Pl J) (sl : Usize) (nb : se
 
 /-! ## The database after a commit -/
 
-theorem commit_db (s s1 : server.Server M B O D Pl J) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_db (s s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (hI : Inv inst config s) (sl : Usize)
     (nb : server.Binding) (k : Dhcp.ClientKey)
-    (hW : Written (rowsOf inst s) (rowsOf inst s1) sl.val nb) (hc : s1.config = s.config)
-    (hk : keyAt s.config.pools.val nb = k)
-    (hnew : ∀ (i : Nat) y, i ≠ sl.val → (rowsOf inst s)[i]? = some y → keyAt s.config.pools.val y ≠ k)
+    (hW : Written (rowsOf inst s) (rowsOf inst s1) sl.val nb)
+    (hk : keyAt config.pools.val nb = k)
+    (hnew : ∀ (i : Nat) y, i ≠ sl.val → (rowsOf inst s)[i]? = some y → keyAt config.pools.val y ≠ k)
     (hold : ∀ y, (rowsOf inst s)[sl.val]? = some y →
-      keyAt s.config.pools.val y = k ∨ live y (nowOf s) = false) :
-    (dbOf inst s1).binding k = some (bindingOf nb) ∧
-    ∀ k', k' ≠ k → (dbOf inst s1).binding k' = (dbOf inst s).binding k' ∨
-      ((dbOf inst s).active (nowOf s) k' = none ∧ (dbOf inst s1).binding k' = none) := by
+      keyAt config.pools.val y = k ∨ live y (nowOf s) = false) :
+    (dbOf inst s1 config).binding k = some (bindingOf nb) ∧
+    ∀ k', k' ≠ k → (dbOf inst s1 config).binding k' = (dbOf inst s config).binding k' ∨
+      ((dbOf inst s config).active (nowOf s) k' = none ∧ (dbOf inst s1 config).binding k' = none) :=
+          by
   have hpw := (pairwise_get _ _).1 hI.keys
   constructor
-  · rw [db_binding, hc, written_find_new (keyAt s.config.pools.val) hW k hk hnew]
+  · rw [db_binding, written_find_new (keyAt config.pools.val) hW k hk hnew]
     rfl
   · intro k' hk'
-    by_cases hy : ∃ y, (rowsOf inst s)[sl.val]? = some y ∧ keyAt s.config.pools.val y = k'
+    by_cases hy : ∃ y, (rowsOf inst s)[sl.val]? = some y ∧ keyAt config.pools.val y = k'
     · obtain ⟨y, hy, hyk⟩ := hy
       have hlive : live y (nowOf s) = false := by
         rcases hold y hy with h | h
         · exact absurd (hyk.symm.trans h) hk'
         · exact h
       have hother : ∀ (i : Nat) z, i ≠ sl.val → (rowsOf inst s)[i]? = some z →
-          keyAt s.config.pools.val z ≠ k' := by
+          keyAt config.pools.val z ≠ k' := by
         intro i z hi hz hzk
         rcases Nat.lt_or_gt_of_ne hi with hlt | hgt
         · exact hpw i sl.val z y hlt hz hy (hzk.trans hyk.symm)
         · exact hpw sl.val i y z hgt hy hz (hyk.trans hzk.symm)
-      have hb : (dbOf inst s).binding k' = some (bindingOf y) := by
+      have hb : (dbOf inst s config).binding k' = some (bindingOf y) := by
         rw [db_binding]
         rw [find_eq_of _ _ sl.val y hy (by simp [hyk]) (fun i z hi hz => by
           simp [hother i z (by omega) hz])]
         rfl
       right
       refine ⟨by rw [active_of _ k' y _ hb, hlive]; rfl, ?_⟩
-      rw [db_binding, hc, written_find_gone (keyAt s.config.pools.val) hW k'
+      rw [db_binding, written_find_gone (keyAt config.pools.val) hW k'
         (fun h => hk' (hk.symm.trans h).symm) hother]
       rfl
     · left
-      rw [db_binding, db_binding, hc, written_find_other (keyAt s.config.pools.val) hW k'
+      rw [db_binding, db_binding, written_find_other (keyAt config.pools.val) hW k'
         (fun h => hk' (hk.symm.trans h).symm) (fun y hy' hyk => hy ⟨y, hy', hyk⟩)]
 
 /-- The invariant after a commit and the client's offers let go. -/
-theorem commit_inv (s s2 : server.Server M B O D Pl J) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_inv (s s2 : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (hI : Inv inst config s) (sl : Usize)
     (nb : server.Binding) (q : server.Offer → Bool)
-    (hW : Written (rowsOf inst s) (rowsOf inst s2) sl.val nb) (hc : s2.config = s.config)
-    (hnow : s2.now_ms = s.now_ms) (hdecl : s2.arenas.declined = s.arenas.declined)
+    (hW : Written (rowsOf inst s) (rowsOf inst s2) sl.val nb)
+    (hnow : s2.now_ms = s.now_ms) (hdecl : s2.declined = s.declined)
     (hdl : s2.declined_len = s.declined_len)
-    (hj : s2.arenas.joined = s.arenas.joined) (hm : s2.declined_outside_max = s.declined_outside_max)
+    (hj : s2.joined = s.joined) (hm : s2.declined_outside_max = s.declined_outside_max)
     (hheads : s2.heads = s.heads)
     (hblen : s2.bindings_len.val ≤ (viewB inst s2).length)
     (holen : s2.offers_len.val ≤ (viewO inst s2).length)
     (hoffers : offersOf inst s2 = (offersOf inst s).filter q)
-    (hrow : RowOk s.config (nowOf s) nb)
+    (hrow : RowOk config (nowOf s) nb)
     (hnew : ∀ (i : Nat) y, i ≠ sl.val → (rowsOf inst s)[i]? = some y →
-      keyAt s.config.pools.val y ≠ keyAt s.config.pools.val nb)
-    (hpg : PlacesGeom inst s2) (hpc : PlacesCounts inst s2) :
-    Inv inst s.config s2 := by
+      keyAt config.pools.val y ≠ keyAt config.pools.val nb)
+    (hpg : PlacesGeom inst s2 config) (hpc : PlacesCounts inst s2 config) :
+    Inv inst config s2 := by
   have hnowOf : nowOf s2 = nowOf s := by unfold nowOf; rw [hnow]
   refine DhcpServerInvFrame.inv_frame inst hI
-    [.bindingsLen, .offersLen, .arenasBindings, .arenasOffers, .arenasPlaces]
+    [.bindingsLen, .offersLen, .bindings, .offers, .places]
     (by
       intro p hp
       cases p with
@@ -217,9 +222,8 @@ theorem commit_inv (s s2 : server.Server M B O D Pl J) (hI : Inv inst s.config s
       | declinedLen => exact hdl
       | declinedOutsideMax => exact hm
       | heads => exact hheads
-      | config => exact hc
-      | arenasDeclined => exact hdecl
-      | arenasJoined => exact hj
+      | declined => exact hdecl
+      | joined => exact hj
       | _ => exact absurd (by decide) hp)
     ?_
   intro f hf
@@ -237,7 +241,7 @@ theorem commit_inv (s s2 : server.Server M B O D Pl J) (hI : Inv inst s.config s
     intro o ho
     rw [hoffers] at ho
     exact hI.offers o (List.mem_of_mem_filter ho)
-  | keys => exact written_pairwise (keyAt s.config.pools.val) hW hI.keys hnew
+  | keys => exact written_pairwise (keyAt config.pools.val) hW hI.keys hnew
   | offerAddrs =>
     dsimp only [DhcpServerInvFrame.Fld.holds]
     rw [hoffers]
@@ -248,21 +252,23 @@ theorem commit_inv (s s2 : server.Server M B O D Pl J) (hI : Inv inst s.config s
 
 /-! ## Letting go of offers -/
 
-theorem same_leases (s s1 : server.Server M B O D Pl J)
-    (hb : s1.arenas.bindings = s.arenas.bindings) (hl : s1.bindings_len = s.bindings_len)
-    (hc : s1.config = s.config) (hd : s1.arenas.declined = s.arenas.declined)
+theorem same_leases (s s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config)
+    (hb : s1.bindings = s.bindings) (hl : s1.bindings_len = s.bindings_len)
+    (hd : s1.declined = s.declined)
     (hdl : s1.declined_len = s.declined_len) :
-    (dbOf inst s).sameLeases (dbOf inst s1) := by
-  simp only [Dhcp.ServerDb.sameLeases, dbOf, hb, hl, hc, hd, hdl, and_self]
+    (dbOf inst s config).sameLeases (dbOf inst s1 config) := by
+  simp only [Dhcp.ServerDb.sameLeases, dbOf, hb, hl, hd, hdl, and_self]
 
-theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D Pl J)
-    (hI : Inv inst s.config s) (key : server.Key) (hk : key.length.val ≤ 255)
-    (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
-    Inv inst s.config s1 ∧ s1.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s1) := by
-  have hf := forget_offer_spec inst laws s hI.olen (fun o ho => (hI.offers o ho).key)
+theorem forget_inv (laws : Laws inst) (s s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config)
+    (hI : Inv inst config s) (key : server.Key) (hk : key.length.val ≤ 255)
+    (h : server.acknowledge.State.forget_offer inst s config key = ok s1) :
+    Inv inst config s1 ∧ s1.now_ms = s.now_ms ∧ (dbOf inst s config).sameLeases
+        (dbOf inst s1 config) := by
+  have hf := forget_offer_spec inst laws s config hI.olen (fun o ho => (hI.offers o ho).key)
     hI.placesGeom hI.placesCounts key hk s1 h
   have hnow := hf.now_ms
-  have hc := hf.config
   have hl := hf.bindings_len
   have hdl := hf.declined_len
   have hb := hf.bindings
@@ -273,7 +279,7 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D Pl J)
   have holen := hf.offers_len_le
   have hoffers := hf.offers_eq
   refine ⟨DhcpServerInvFrame.inv_frame inst hI
-      [.offersLen, .arenasOffers, .arenasPlaces]
+      [.offersLen, .offers, .places]
       (by
         intro p hp
         cases p with
@@ -282,10 +288,9 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D Pl J)
         | declinedLen => exact hdl
         | declinedOutsideMax => exact hm
         | heads => exact hhd
-        | config => exact hc
-        | arenasBindings => exact hb
-        | arenasDeclined => exact hd
-        | arenasJoined => exact hj
+        | bindings => exact hb
+        | declined => exact hd
+        | joined => exact hj
         | _ => exact absurd (by decide) hp)
       (by
         intro f hf'
@@ -302,6 +307,6 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D Pl J)
         | placesGeom => exact hf.places_geom
         | placesCounts => exact hf.places_counts
         | _ => exact absurd hf' (by decide)), hnow,
-    same_leases inst s s1 hb hl hc hd hdl⟩
+    same_leases inst s s1 config hb hl hd hdl⟩
 
 end DhcpServerCommitR

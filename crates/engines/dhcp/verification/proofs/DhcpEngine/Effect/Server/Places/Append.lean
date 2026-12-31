@@ -25,7 +25,8 @@ def appended (pl : Slice server.places.Place) (head i : Usize)
   let pl1 := pl.set i { pl.val[i.val]'hi with prev := p.prev }
   let pl2 := pl1.set i { pl1.val[i.val]'(by simpa [pl1, Slice.set_val_eq] using hi) with
     next := head }
-  let pl3 := pl2.set p.prev { pl2.val[p.prev.val]'(by simpa [pl2, pl1, Slice.set_val_eq] using hp) with
+  let pl3 := pl2.set p.prev { pl2.val[p.prev.val]'(by simpa [pl2, pl1, Slice.set_val_eq] using hp)
+      with
     next := i }
   pl3.set head { pl3.val[head.val]'(by simpa [pl3, pl2, pl1, Slice.set_val_eq] using hh) with
     prev := i }

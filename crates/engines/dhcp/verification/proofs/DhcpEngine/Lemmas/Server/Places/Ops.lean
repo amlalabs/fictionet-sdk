@@ -324,7 +324,7 @@ theorem settle_spec {P : Nat → Prop} (pl : Slice server.places.Place) (heads :
 /-! ## `find` model, bounds, and row injectivity -/
 
 /-- Pure model of `places::find` starting at pool index `i` and row offset `base`. -/
-def findAt (pools : List server.config.Pool) (a : U32) (base i : Nat) :
+def findAt (pools : List server.config.PoolRow) (a : U32) (base i : Nat) :
     Option (Nat × Nat) :=
   match pools with
   | [] => none
@@ -337,7 +337,7 @@ def findAt (pools : List server.config.Pool) (a : U32) (base i : Nat) :
     else
       findAt rest a base (i + 1)
 
-theorem findAt_bounds (pools : List server.config.Pool) (a : U32) (base i p r : Nat)
+theorem findAt_bounds (pools : List server.config.PoolRow) (a : U32) (base i p r : Nat)
     (h : findAt pools a base i = some (p, r)) :
     i ≤ p ∧ p < i + pools.length ∧ base ≤ r ∧ r < base + poolSum pools := by
   induction pools generalizing base i with
@@ -360,7 +360,7 @@ theorem findAt_bounds (pools : List server.config.Pool) (a : U32) (base i p r : 
       simp only [List.length_cons, poolSum, List.map_cons, List.sum_cons, ho, ↓reduceIte] at h4 ⊢
       omega
 
-theorem findAt_row_inj (pools : List server.config.Pool) (a₁ a₂ : U32) (base i p₁ p₂ r : Nat)
+theorem findAt_row_inj (pools : List server.config.PoolRow) (a₁ a₂ : U32) (base i p₁ p₂ r : Nat)
     (h1 : findAt pools a₁ base i = some (p₁, r))
     (h2 : findAt pools a₂ base i = some (p₂, r)) : a₁ = a₂ := by
   induction pools generalizing base i with
@@ -387,7 +387,7 @@ theorem findAt_row_inj (pools : List server.config.Pool) (a₁ a₂ : U32) (base
     · simp only [ho, ↓reduceIte] at h1 h2
       exact ih _ _ h1 h2
 
-private theorem findAt_of_skip (pools : List server.config.Pool) (a : U32) (base idx : Nat)
+private theorem findAt_of_skip (pools : List server.config.PoolRow) (a : U32) (base idx : Nat)
     (hskip : ∀ k (hk : k < pools.length),
       ¬ ((pools[k]'hk).first.val ≤ a.val ∧ a.val ≤ (pools[k]'hk).last.val)) :
     findAt pools a base idx = none := by
@@ -403,7 +403,7 @@ private theorem findAt_of_skip (pools : List server.config.Pool) (a : U32) (base
     · rw [ite_eq_right ho]
       exact ih _ _ (fun k hk => hskip (k + 1) (by simpa using hk))
 
-private theorem findAt_of_hit (pools : List server.config.Pool) (a : U32) (base idx m : Nat)
+private theorem findAt_of_hit (pools : List server.config.PoolRow) (a : U32) (base idx m : Nat)
     (hm : m < pools.length)
     (hbef : ∀ k (hk : k < m),
       ¬ ((pools[k]'(by omega)).first.val ≤ a.val ∧ a.val ≤ (pools[k]'(by omega)).last.val))
@@ -437,7 +437,7 @@ private theorem findAt_of_hit (pools : List server.config.Pool) (a : U32) (base 
 
 /-- `find` returns when `poolSum pools ≤ Usize.max`, agrees with `findAt`, and
 places any found `(pool, row)` inside `pools.length` and `poolSum pools`. -/
-theorem find_spec (pools : Slice server.config.Pool) (a : U32)
+theorem find_spec (pools : Slice server.config.PoolRow) (a : U32)
     (hsum : poolSum pools.val ≤ Usize.max) :
     ∃ res, server.places.find pools a = ok res ∧
       (∀ f, res = some f → f.pool.val < pools.val.length ∧ f.row.val < poolSum pools.val) ∧
@@ -509,7 +509,7 @@ theorem find_spec (pools : Slice server.config.Pool) (a : U32)
         exact ⟨by simp, by dsimp only; omega⟩
 
 /-- Two addresses that map to the same row are equal. -/
-theorem find_row_inj (pools : Slice server.config.Pool) (a₁ a₂ : U32)
+theorem find_row_inj (pools : Slice server.config.PoolRow) (a₁ a₂ : U32)
     (f₁ f₂ : server.places.Found) (hsum : poolSum pools.val ≤ Usize.max)
     (h1 : server.places.find pools a₁ = ok (some f₁))
     (h2 : server.places.find pools a₂ = ok (some f₂))
@@ -532,7 +532,7 @@ theorem find_row_inj (pools : Slice server.config.Pool) (a₁ a₂ : U32)
 
 /-- `note` returns whenever `poolSum pools ≤ pl.length` and `BumpOk` holds on
 any matching row, preserving length and links and updating only `a`'s row. -/
-theorem note_spec (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+theorem note_spec (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (a : U32) (m : server.places.Mark)
     (hsum : poolSum pools.val ≤ pl.val.length)
     (hbump : ∀ f, server.places.find pools a = ok (some f) →
@@ -576,7 +576,7 @@ theorem note_spec (pl : Slice server.places.Place) (pools : Slice server.config.
 /-- `mark` returns whenever `poolSum pools ≤ heads`, `heads + 2 * pools.length ≤ pl.length`,
 link closure holds on `P`, and `BumpOk` holds on any matching row. -/
 theorem mark_spec {P : Nat → Prop} (pl : Slice server.places.Place)
-    (pools : Slice server.config.Pool) (heads : Usize) (a : U32) (m : server.places.Mark)
+    (pools : Slice server.config.PoolRow) (heads : Usize) (a : U32) (m : server.places.Mark)
     (hsum : poolSum pools.val ≤ heads.val)
     (hlen : heads.val + 2 * pools.val.length ≤ pl.val.length)
     (hP : ∀ j, P j ↔ j < poolSum pools.val ∨ (heads.val ≤ j ∧ j < heads.val + 2 * pools.val.length))
@@ -716,7 +716,7 @@ private theorem reset_addr_fold_exists (base : Usize) (first last : U32)
       ⟨hclen, fun j h1 h2 => hprev j h1 (by omega), hkeep⟩)
   exact ⟨pl', hfold, hl', hdone, hkeep⟩
 
-private theorem reset_pool_fold_exists (pools : Slice server.config.Pool) (heads : Usize)
+private theorem reset_pool_fold_exists (pools : Slice server.config.PoolRow) (heads : Usize)
     (hsum : poolSum pools.val ≤ Usize.max) (pl : Slice server.places.Place)
     (hsh : poolSum pools.val ≤ heads.val)
     (hlen : heads.val + 2 * pools.val.length ≤ pl.val.length) :
@@ -845,7 +845,7 @@ private theorem reset_pool_fold_exists (pools : Slice server.config.Pool) (heads
   exact ⟨pl', hfold, hl', hdone⟩
 
 /-- `reset` returns and clears every pool row and every pool head row. -/
-theorem reset_spec (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+theorem reset_spec (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (heads : Usize)
     (hsum : poolSum pools.val ≤ heads.val)
     (hlen : heads.val + 2 * pools.val.length ≤ pl.val.length) :
@@ -901,7 +901,7 @@ private theorem link_row_fold_exists {P : Nat → Prop} (heads base pool count :
     (fun _ _ _ h => h)
   exact ⟨pl', hfold, hl', hlk', hc'⟩
 
-private theorem link_pool_fold_exists {P : Nat → Prop} (pools : Slice server.config.Pool)
+private theorem link_pool_fold_exists {P : Nat → Prop} (pools : Slice server.config.PoolRow)
     (heads : Usize) (hsum : poolSum pools.val ≤ Usize.max)
     (hsh : poolSum pools.val ≤ heads.val)
     (hP : ∀ j, P j ↔ j < poolSum pools.val ∨ (heads.val ≤ j ∧ j < heads.val + 2 * pools.val.length))
@@ -961,7 +961,7 @@ private theorem link_pool_fold_exists {P : Nat → Prop} (pools : Slice server.c
 
 /-- `link_all` returns and preserves link closure `P` and all counters. -/
 theorem link_all_spec {P : Nat → Prop} (pl : Slice server.places.Place)
-    (pools : Slice server.config.Pool) (heads : Usize)
+    (pools : Slice server.config.PoolRow) (heads : Usize)
     (hsum : poolSum pools.val ≤ heads.val)
     (hlen : heads.val + 2 * pools.val.length ≤ pl.val.length)
     (hP : ∀ j, P j ↔ j < poolSum pools.val ∨ (heads.val ≤ j ∧ j < heads.val + 2 * pools.val.length))

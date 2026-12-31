@@ -22,7 +22,7 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::overlap]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.overlap
-  (a : server.config.Pool) (b : server.config.Pool) : Result Bool := do
+  (a : server.config.PoolRow) (b : server.config.PoolRow) : Result Bool := do
   let i ← lift (a.network &&& b.mask)
   let i1 ← lift (b.network &&& a.mask)
   ok ((i = b.network) || (i1 = a.network))

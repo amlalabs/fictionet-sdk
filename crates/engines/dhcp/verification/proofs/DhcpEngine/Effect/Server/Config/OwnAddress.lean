@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace DhcpServerEffect
 
 /-- The effect lemma of `config::own_address`. -/
-theorem own_address_eq (pools : Slice server.config.Pool) (a : U32) :
+theorem own_address_eq (pools : Slice server.config.PoolRow) (a : U32) :
     server.config.own_address pools a = ok (decide (∃ p ∈ pools.val, p.server_address = a)) := by
   have h := any_loop pools.val pools.property (fun p => decide (p.server_address = a))
     (server.config.own_address_loop pools a)

@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_config_KeySpan
+public import FictionetEngineDhcp.Groups.server_config_octets
 public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_table_same_kind
-public import FictionetEngineDhcp.Groups.server_config_octets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

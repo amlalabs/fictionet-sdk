@@ -56,8 +56,8 @@ theorem rule_config (s : Dhcp.ServerSend) (hs : ∀ q, s ≠ .nak q) (t : UInt8)
 
 /-! ## No binding: a chosen value is for a carried code -/
 
-theorem paramOk_selected (vals : Slice U8) (code : U8) (sp : server.config.Span)
-    (h : ParamOk vals code sp) : selected code = true := by
+theorem paramOk_selected {c : server.config.Config} (code : U8) (sp : server.config.Span)
+    (h : ParamOk c code sp) : selected code = true := by
   simp [selected, h.config, h.not58, h.not59]
 
 theorem sel_of_oct (code : U8) (t : UInt8) (h : oct code = t) (hs : selected code = true) :
@@ -77,7 +77,8 @@ theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
     obtain ⟨x, hx⟩ := h
     have hp := List.find?_some hx
     simp only [beq_iff_eq] at hp
-    exact sel_of_oct x.code t hp (paramOk_selected _ _ _ (hc.explicit x (List.mem_of_find?_eq_some hx)))
+    exact sel_of_oct x.code t hp (paramOk_selected _ _
+        (hc.explicit x (List.mem_of_find?_eq_some hx)))
   · match key with
     | Dhcp.ClientKey.scoped s key =>
       simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
@@ -85,7 +86,7 @@ theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
       have hp := List.find?_some hx
       simp only [Bool.and_eq_true, beq_iff_eq] at hp
       exact sel_of_oct x.code t hp.2
-        (paramOk_selected _ _ _ (hc.clients x (List.mem_of_find?_eq_some hx)).param)
+        (paramOk_selected _ _ (hc.clients x (List.mem_of_find?_eq_some hx)).param)
     | Dhcp.ClientKey.clientId _ => simp [specCfg] at h
     | Dhcp.ClientKey.hw _ _ => simp [specCfg] at h
   · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
@@ -93,10 +94,10 @@ theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
     have hp := List.find?_some hx
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
     exact sel_of_oct x.code t hp.2
-      (paramOk_selected _ _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).param)
+      (paramOk_selected _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).param)
   · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 h
     rcases DhcpServerHostReq.perSubnet_some hx with ⟨r, hr, -, hcode, -⟩ | ⟨rfl, -⟩
-    · exact sel_of_oct r.code t hcode (paramOk_selected _ _ _ (hc.subnets r hr).param)
+    · exact sel_of_oct r.code t hcode (paramOk_selected _ _ (hc.subnets r hr).param)
     · decide
 
 /-- A Host Requirements default is for a carried code. -/

@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Server.Acknowledge.Commit
 `release_places_inv`: `unmark_live j` followed by marking row `j` released
 returns and preserves `PlacesGeom` and `PlacesCounts`.
 
-`commit_places_inv`: `acknowledge::Server::commit` (both overwriting a row
+`commit_places_inv`: `acknowledge::State::commit` (both overwriting a row
 below `bindings_len` and growing `bindings_len` by one) returns with no
 counter overflow and preserves `PlacesGeom` and `PlacesCounts`. -/
 
@@ -21,24 +21,25 @@ set_option autoImplicit false
 
 namespace DhcpServerPlacesCommit
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- `unmark_live j` returns and decreases `live` at row `j`'s address when row
 `j` is active, preserving `PlacesGeom` and `recorded`. -/
-theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (sb : Slice server.Binding) (pl : Slice server.places.Place)
+theorem unmark_live_step (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+        (sb : Slice server.Binding) (pl : Slice server.places.Place)
     (j : Usize)
-    (hsb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb)
+    (hsb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.bindings = ok sb)
     (hj : j.val < sb.val.length)
-    (hpr : inst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref s.arenas.places = ok pl)
-    (hg : PlacesGeom inst s) :
+    (hpr : inst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref s.places = ok pl)
+    (hg : PlacesGeom inst s config) :
     ∃ p' pl',
-      server.upkeep.Server.unmark_live inst s j =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
+      server.upkeep.State.unmark_live inst s config j =
+        ok { s with places := p' } ∧
       inst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref p' = ok pl' ∧
       ∃ (_hl : pl'.val.length = pl.val.length),
-      PlacesGeom inst { s with arenas := { s.arenas with places := p' } } ∧
-      (∀ a f, server.places.find s.config.pools a = ok (some f) →
+      PlacesGeom inst { s with places := p' } config ∧
+      (∀ a f, server.places.find config.pools a = ok (some f) →
         ∀ (hr' : f.row.val < pl'.val.length),
           (pl'.val[f.row.val]'hr').recorded = (pl.val[f.row.val]'(by omega)).recorded ∧
           (pl'.val[f.row.val]'hr').live.val =
@@ -46,8 +47,9 @@ theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
             then (pl.val[f.row.val]'(by omega)).live.val - 1
             else (pl.val[f.row.val]'(by omega)).live.val) := by
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
-  obtain ⟨ns, hns, hnsv⟩ := DhcpServerEffect.ok_of_spec (U64.div_spec s.now_ms (y := 1000#u64) (by simp))
-  have hnow : server.receive.Server.now_s inst s = ok ns := by
+  obtain ⟨ns, hns, hnsv⟩ := DhcpServerEffect.ok_of_spec
+      (U64.div_spec s.now_ms (y := 1000#u64) (by simp))
+  have hnow : server.receive.State.now_s inst s = ok ns := by
     rw [DhcpServerRecv.now_s_eq]; exact hns
   have hns_val : ns.val = nowOf s := by simpa [nowOf] using hnsv
   set b := sb.val[j.val]'hj
@@ -56,23 +58,25 @@ theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
   cases ha : activeAt b (nowOf s) with
   | false =>
     rw [ha] at hact
-    have hok : server.upkeep.Server.unmark_live inst s j = ok s :=
-      (unmark_live_effect inst s j s).2 (.inactive hsb (DhcpServerEffect.index_ok sb j hj) hnow hact)
-    exact ⟨s.arenas.places, pl, hok, hpr, rfl, hg, fun a f _ _ => by simp [b]⟩
+    have hok : server.upkeep.State.unmark_live inst s config j = ok s :=
+      (unmark_live_effect inst s config j s).2
+          (.inactive hsb (DhcpServerEffect.index_ok sb j hj) hnow hact)
+    exact ⟨s.places, pl, hok, hpr, rfl, hg, fun a f _ _ => by simp [b]⟩
   | true =>
     rw [ha] at hact
-    obtain ⟨pl0, back, href0, hmut0, hback0⟩ := laws.places s.arenas.places
+    obtain ⟨pl0, back, href0, hmut0, hback0⟩ := laws.places s.places
     rw [hpr] at href0; cases ok_inj href0
     obtain ⟨pl', hm', hl', hlk', hc'⟩ :=
-      mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-        pl s.config.pools s.heads (num b.address) .Unlive hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl)
+      mark_spec (P := inPlaces (poolSum config.pools.val) s.heads.val config.pools.val.length)
+        pl config.pools s.heads (num b.address) .Unlive hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl)
         (hvp ▸ hg.links) (fun _ _ _ => trivial)
-    have hmk := mark_eq inst s (num b.address) .Unlive pl pl' back hmut0 hm'
-    have hok : server.upkeep.Server.unmark_live inst s j =
-        ok { s with arenas := { s.arenas with places := back pl' } } :=
-      (unmark_live_effect inst s j _).2 (.live hsb (DhcpServerEffect.index_ok sb j hj) hnow hact hmk)
+    have hmk := mark_eq inst s config (num b.address) .Unlive pl pl' back hmut0 hm'
+    have hok : server.upkeep.State.unmark_live inst s config j =
+        ok { s with places := back pl' } :=
+      (unmark_live_effect inst s config j _).2
+          (.live hsb (DhcpServerEffect.index_ok sb j hj) hnow hact hmk)
     have hpr' := hback0 pl' hl'
-    have hvp' : placesOf inst { s with arenas := { s.arenas with places := back pl' } } = pl'.val :=
+    have hvp' : placesOf inst { s with places := back pl' } = pl'.val :=
       viewOf_of _ _ _ hpr'
     refine ⟨back pl', pl', hok, hpr', hl',
       ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
@@ -87,25 +91,27 @@ theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
 
 /-- `unmark_live j` followed by setting binding row `j` to `Released` returns
 and preserves `PlacesGeom` and `PlacesCounts`. -/
-theorem release_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (j : Usize) (sb : Slice server.Binding)
+theorem release_places_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (j : Usize)
+        (sb : Slice server.Binding)
     (backB : Slice server.Binding → B) (hj : j.val < s.bindings_len.val)
     (hblen : s.bindings_len.val ≤ sb.val.length)
-    (hsb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb)
+    (hsb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.bindings = ok sb)
     (hbackB : ∀ t : Slice server.Binding, t.val.length = sb.val.length →
       inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref (backB t) = ok t)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
     ∃ p',
-      server.upkeep.Server.unmark_live inst s j =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
-      let s' : server.Server M B O D Pl J :=
-        { s with arenas := { s.arenas with
-            bindings := backB (sb.set j { sb.val[j.val]'(by omega) with state := .Released }),
-            places := p' } }
-      PlacesGeom inst s' ∧ PlacesCounts inst s' := by
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
+      server.upkeep.State.unmark_live inst s config j =
+        ok { s with places := p' } ∧
+      let s' : server.State M B O D Pl J Po Va Pa Cl Cs Su :=
+        { s with
+          bindings := backB (sb.set j { sb.val[j.val]'(by omega) with state := .Released })
+          places := p' }
+      PlacesGeom inst s' config ∧ PlacesCounts inst s' config := by
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
   have hjb : j.val < sb.val.length := by omega
-  obtain ⟨p', pl', hok, hpr', hl', hg', hc'⟩ := unmark_live_step inst laws s sb pl j hsb hjb hpr hg
+  obtain ⟨p', pl', hok, hpr', hl', hg', hc'⟩ := unmark_live_step inst laws s config sb pl j hsb hjb
+      hpr hg
   set b := sb.val[j.val]'hjb
   set sb' := sb.set j { b with state := .Released }
   have hsb'len : sb'.val.length = sb.val.length := by simp [sb', Slice.set_val_eq]
@@ -172,29 +178,31 @@ theorem release_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
 `slot < bindings.length`, `PlacesGeom` and `PlacesCounts`, writing `nb` at
 `slot` (growing `bindings_len` when `slot = bindings_len`) and preserving
 `PlacesGeom` and `PlacesCounts`. -/
-theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (slot : Usize) (nb : server.Binding)
+theorem commit_places_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (slot : Usize)
+        (nb : server.Binding)
     (sb : Slice server.Binding) (backB : Slice server.Binding → B)
-    (hsb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb)
-    (hmutB : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s.arenas.bindings = ok (sb, backB))
+    (hsb : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.bindings = ok sb)
+    (hmutB : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut s.bindings = ok (sb, backB))
     (hbackB : ∀ t : Slice server.Binding, t.val.length = sb.val.length →
       inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref (backB t) = ok t)
     (hblen : s.bindings_len.val ≤ sb.val.length)
     (hsl : slot.val ≤ s.bindings_len.val) (hslb : slot.val < sb.val.length)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
     ∃ (p' : Pl) (newLen : Usize),
-      newLen.val = (if slot.val = s.bindings_len.val then s.bindings_len.val + 1 else s.bindings_len.val) ∧
-      server.acknowledge.Server.commit inst s slot nb =
+      newLen.val = (if slot.val = s.bindings_len.val then s.bindings_len.val + 1 else
+          s.bindings_len.val) ∧
+      server.acknowledge.State.commit inst s config slot nb =
         ok { s with
               bindings_len := newLen
-              arenas := { s.arenas with bindings := backB (sb.set slot nb), places := p' } } ∧
+              bindings := backB (sb.set slot nb), places := p' } ∧
       PlacesGeom inst { s with
         bindings_len := newLen
-        arenas := { s.arenas with bindings := backB (sb.set slot nb), places := p' } } ∧
+        bindings := backB (sb.set slot nb), places := p' } config ∧
       PlacesCounts inst { s with
         bindings_len := newLen
-        arenas := { s.arenas with bindings := backB (sb.set slot nb), places := p' } } := by
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
+        bindings := backB (sb.set slot nb), places := p' } config := by
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
   have hmax := sb.property
   obtain ⟨s0, hs0, hs0v⟩ := DhcpServerEffect.ok_of_spec (Slice.update_spec sb slot nb hslb)
@@ -202,17 +210,18 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
   set sb' := sb.set slot nb
   have hsb'len : sb'.val.length = sb.val.length := by simp [sb', Slice.set_val_eq]
   have hsb'ref := hbackB sb' hsb'len
-  obtain ⟨ns, hns, hnsv⟩ := DhcpServerEffect.ok_of_spec (U64.div_spec s.now_ms (y := 1000#u64) (by simp))
+  obtain ⟨ns, hns, hnsv⟩ := DhcpServerEffect.ok_of_spec
+      (U64.div_spec s.now_ms (y := 1000#u64) (by simp))
   have hns_val : ns.val = nowOf s := by simpa [nowOf] using hnsv
   -- Shared helper for the `mark_binding` tail once `sMid` has `PlacesGeom` and counts
   -- bounded by `(countP_new - [a = nb.address])` for recorded and `(countP_new_live - [a = nb.address ∧ active])` for live.
   have htail : ∀ (newLen : Usize) (pMid : Pl) (plMid : Slice server.places.Place),
-      let sMid : server.Server M B O D Pl J :=
-        { s with bindings_len := newLen, arenas := { s.arenas with bindings := backB sb', places := pMid } }
+      let sMid : server.State M B O D Pl J Po Va Pa Cl Cs Su :=
+        { s with bindings_len := newLen, bindings := backB sb', places := pMid }
       inst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref pMid = ok plMid →
       newLen.val ≤ sb'.val.length →
-      PlacesGeom inst sMid →
-      (∀ a f, server.places.find s.config.pools a = ok (some f) →
+      PlacesGeom inst sMid config →
+      (∀ a f, server.places.find config.pools a = ok (some f) →
         ∀ (hr : f.row.val < plMid.val.length),
           (plMid.val[f.row.val]'hr).recorded.val + (if a = num nb.address then 1 else 0) ≤
             (sb'.val.take newLen.val).countP (fun b => decide (num b.address = a)) ∧
@@ -221,15 +230,15 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
             (sb'.val.take newLen.val).countP
               (fun b => decide (num b.address = a) && rowActive b (nowOf s))) →
       ∃ p',
-        server.upkeep.Server.mark_binding inst sMid nb =
-          ok { sMid with arenas := { sMid.arenas with places := p' } } ∧
-        PlacesGeom inst { sMid with arenas := { sMid.arenas with places := p' } } ∧
-        PlacesCounts inst { sMid with arenas := { sMid.arenas with places := p' } } := by
+        server.upkeep.State.mark_binding inst sMid config nb =
+          ok { sMid with places := p' } ∧
+        PlacesGeom inst { sMid with places := p' } config ∧
+        PlacesCounts inst { sMid with places := p' } config := by
     intro newLen pMid plMid sMid hprMid hnewLen hgMid hcntMid
     obtain ⟨pl0, back0, href0, hmut0, hback0⟩ := laws.places pMid
     rw [hprMid] at href0; cases ok_inj href0
     have hvpMid : placesOf inst sMid = plMid.val := viewOf_of _ _ _ hprMid
-    have hbumpR : ∀ f, server.places.find s.config.pools (num nb.address) = ok (some f) →
+    have hbumpR : ∀ f, server.places.find config.pools (num nb.address) = ok (some f) →
         ∀ (hr : f.row.val < plMid.val.length), BumpOk (plMid.val[f.row.val]'hr) .Recorded := by
       intro f hf hr
       have h1 := (hcntMid (num nb.address) f hf hr).1
@@ -243,23 +252,23 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       unfold BumpOk
       scalar_tac
     obtain ⟨pl1, hm1, hl1, hlk1, hc1⟩ :=
-      mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-        plMid s.config.pools s.heads (num nb.address) .Recorded hgMid.sum (hvpMid ▸ hgMid.len)
+      mark_spec (P := inPlaces (poolSum config.pools.val) s.heads.val config.pools.val.length)
+        plMid config.pools s.heads (num nb.address) .Recorded hgMid.sum (hvpMid ▸ hgMid.len)
         (fun _ => Iff.rfl) (hvpMid ▸ hgMid.links) hbumpR
-    have hmk1 := mark_eq inst sMid (num nb.address) .Recorded plMid pl1 back0 hmut0 hm1
+    have hmk1 := mark_eq inst sMid config (num nb.address) .Recorded plMid pl1 back0 hmut0 hm1
     have hpr1 := hback0 pl1 hl1
-    set s1 : server.Server M B O D Pl J :=
-      { sMid with arenas := { sMid.arenas with places := back0 pl1 } }
+    set s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su :=
+      { sMid with places := back0 pl1 }
     have hvp1 : placesOf inst s1 = pl1.val := viewOf_of _ _ _ hpr1
-    have hnow1 : server.receive.Server.now_s inst s1 = ok ns := by
+    have hnow1 : server.receive.State.now_s inst s1 = ok ns := by
       rw [DhcpServerRecv.now_s_eq]; exact hns
     have hact := active_eq nb ns
     rw [hns_val] at hact
     cases ha : activeAt nb (nowOf s) with
     | false =>
       rw [ha] at hact
-      have hmb : server.upkeep.Server.mark_binding inst sMid nb = ok s1 :=
-        (mark_binding_effect inst sMid nb s1).2 (.inactive hmk1 hnow1 hact)
+      have hmb : server.upkeep.State.mark_binding inst sMid config nb = ok s1 :=
+        (mark_binding_effect inst sMid config nb s1).2 (.inactive hmk1 hnow1 hact)
       refine ⟨back0 pl1, hmb,
         ⟨hgMid.sum, by rw [hvp1, hl1, ← hvpMid]; exact hgMid.len, by rw [hvp1]; exact hlk1⟩,
         ⟨?_, ?_⟩⟩
@@ -279,7 +288,8 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         have h0 := (hcntMid a f hf (by omega)).2
         simp only [ha, Bool.false_eq_true, and_false, ↓reduceIte, Nat.add_zero] at h0
         have c1 := hc1 a f hf hr1
-        have hlv : (pl1.val[f.row.val]'hr1).live.val = (plMid.val[f.row.val]'(by omega)).live.val := by
+        have hlv : (pl1.val[f.row.val]'hr1).live.val = (plMid.val[f.row.val]'(by omega)).live.val :=
+            by
           by_cases heq : a = num nb.address
           · simpa [bumpLive] using (c1.2 heq).1
           · exact congrArg UScalar.val (c1.1 heq).1
@@ -288,7 +298,7 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       rw [ha] at hact
       obtain ⟨pl1', back1, href1, hmut1, hback1⟩ := laws.places (back0 pl1)
       rw [hpr1] at href1; cases ok_inj href1
-      have hbumpL : ∀ f, server.places.find s.config.pools (num nb.address) = ok (some f) →
+      have hbumpL : ∀ f, server.places.find config.pools (num nb.address) = ok (some f) →
           ∀ (hr : f.row.val < pl1.val.length), BumpOk (pl1.val[f.row.val]'hr) .Live := by
         intro f hf hr
         have h0 := (hcntMid (num nb.address) f hf (by omega)).2
@@ -304,16 +314,16 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         unfold BumpOk
         scalar_tac
       obtain ⟨pl2, hm2, hl2, hlk2, hc2⟩ :=
-        mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-          pl1 s.config.pools s.heads (num nb.address) .Live
+        mark_spec (P := inPlaces (poolSum config.pools.val) s.heads.val config.pools.val.length)
+          pl1 config.pools s.heads (num nb.address) .Live
             hgMid.sum (by rw [hl1, ← hvpMid]; exact hgMid.len)
           (fun _ => Iff.rfl) hlk1 hbumpL
-      have hmk2 := mark_eq inst s1 (num nb.address) .Live pl1 pl2 back1 hmut1 hm2
+      have hmk2 := mark_eq inst s1 config (num nb.address) .Live pl1 pl2 back1 hmut1 hm2
       have hpr2 := hback1 pl2 hl2
-      have hmb : server.upkeep.Server.mark_binding inst sMid nb =
-          ok { sMid with arenas := { sMid.arenas with places := back1 pl2 } } :=
-        (mark_binding_effect inst sMid nb _).2 (.live hmk1 hnow1 hact hmk2)
-      have hvp2 : placesOf inst { sMid with arenas := { sMid.arenas with places := back1 pl2 } } =
+      have hmb : server.upkeep.State.mark_binding inst sMid config nb =
+          ok { sMid with places := back1 pl2 } :=
+        (mark_binding_effect inst sMid config nb _).2 (.live hmk1 hnow1 hact hmk2)
+      have hvp2 : placesOf inst { sMid with places := back1 pl2 } =
           pl2.val := viewOf_of _ _ _ hpr2
       refine ⟨back1 pl2, hmb,
         ⟨hgMid.sum, by rw [hvp2, hl2, hl1, ← hvpMid]; exact hgMid.len, by rw [hvp2]; exact hlk2⟩,
@@ -346,14 +356,15 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
             simp [heq, n2, n1]
         simp only [ha, and_true] at h0
         simpa [sMid, placesOf, rowsOf, nowOf, viewOf, hpr2, hsb'ref, hlv] using h0
-  have hvb : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val :=
+  have hvb : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings = sb.val :=
     viewOf_of _ _ _ hsb
   by_cases hgrow : slot.val = s.bindings_len.val
   · -- Grow case: `slot = s.bindings_len`
     have hseq : slot = s.bindings_len := UScalar.eq_of_val_eq hgrow
     obtain ⟨n, hn, hnv⟩ := next s.bindings_len (by scalar_tac)
     have htake : sb'.val.take n.val = sb.val.take s.bindings_len.val ++ [nb] := by
-      have h1 : sb'.val.take n.val = sb'.val.take s.bindings_len.val ++ [sb'.val[s.bindings_len.val]'(by omega)] := by
+      have h1 : sb'.val.take n.val = sb'.val.take s.bindings_len.val ++
+          [sb'.val[s.bindings_len.val]'(by omega)] := by
         rw [hnv, List.take_succ_eq_append_getElem (by omega)]
       have h2 : sb'.val.take s.bindings_len.val = sb.val.take s.bindings_len.val := by
         apply List.ext_getElem
@@ -364,13 +375,14 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       have h3 : sb'.val[s.bindings_len.val]'(by omega) = nb := by
         simp [sb', Slice.set_val_eq, ← hgrow]
       rw [h1, h2, h3]
-    obtain ⟨p', hmb, hg', hc'⟩ := htail n s.arenas.places pl hpr (by omega)
+    obtain ⟨p', hmb, hg', hc'⟩ := htail n s.places pl hpr (by omega)
       ⟨hg.sum, hg.len, hg.links⟩ (by
       intro a f hf hr
       have hr0 : f.row.val < (placesOf inst s).length := by rwa [hvp]
       have h0r := hc.recorded a f hf hr0
       have h0l := hc.live a f hf hr0
-      rw [htake, List.countP_append, List.countP_append, List.countP_singleton, List.countP_singleton]
+      rw [htake, List.countP_append, List.countP_append, List.countP_singleton,
+          List.countP_singleton]
       simp only [rowsOf, hvp, hvb] at h0r h0l
       constructor
       · by_cases ha : a = num nb.address
@@ -391,36 +403,37 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
           simp only [ha, hne, decide_false, Bool.false_and, Bool.false_eq_true, false_and,
             ↓reduceIte, Nat.add_zero]
           omega)
-    have hcom : server.acknowledge.Server.commit inst s slot nb =
+    have hcom : server.acknowledge.State.commit inst s config slot nb =
         ok { s with
           bindings_len := n
-          arenas := { s.arenas with bindings := backB sb', places := p' } } :=
-      (DhcpServerAck.commit_effect inst s slot nb _).2 (.grow hseq hmutB hup hn hmb)
+          bindings := backB sb', places := p' } :=
+      (DhcpServerAck.commit_effect inst s config slot nb _).2 (.grow hseq hmutB hup hn hmb)
     exact ⟨p', n, by simp [hgrow, hnv], hcom, hg', hc'⟩
   · -- Overwrite case: `slot < s.bindings_len`
     have hsl_lt : slot < s.bindings_len := (UScalar.lt_equiv _ _).2 (by omega)
     have hsl_ne : slot ≠ s.bindings_len := fun h => hgrow (congrArg UScalar.val h)
     obtain ⟨p1, pl1, hu1, hpr1, hl1, hg1, hcnt1⟩ :=
-      unmark_live_step inst laws s sb pl slot hsb hslb hpr hg
-    set s1 : server.Server M B O D Pl J := { s with arenas := { s.arenas with places := p1 } }
+      unmark_live_step inst laws s config sb pl slot hsb hslb hpr hg
+    set s1 : server.State M B O D Pl J Po Va Pa Cl Cs Su := { s with places := p1 }
     set old := sb.val[slot.val]'hslb
     -- Step 2: `unmark_recorded` on `s1`
     obtain ⟨pl1', back1, href1, hmut1, hback1⟩ := laws.places p1
     rw [hpr1] at href1; cases ok_inj href1
     have hvp1 : placesOf inst s1 = pl1.val := viewOf_of _ _ _ hpr1
     obtain ⟨pl2, hm2, hl2, hlk2, hcnt2⟩ :=
-      mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-        pl1 s.config.pools s.heads (num old.address) .Unrecorded hg1.sum (hvp1 ▸ hg1.len)
+      mark_spec (P := inPlaces (poolSum config.pools.val) s.heads.val config.pools.val.length)
+        pl1 config.pools s.heads (num old.address) .Unrecorded hg1.sum (hvp1 ▸ hg1.len)
         (fun _ => Iff.rfl) (hvp1 ▸ hg1.links) (fun _ _ _ => trivial)
-    have hmk2 := mark_eq inst s1 (num old.address) .Unrecorded pl1 pl2 back1 hmut1 hm2
-    have hu2 : server.upkeep.Server.unmark_recorded inst s1 slot =
-        ok { s1 with arenas := { s1.arenas with places := back1 pl2 } } :=
-      (unmark_recorded_effect inst s1 slot _).2 (.unmarked hsb (DhcpServerEffect.index_ok sb slot hslb) hmk2)
+    have hmk2 := mark_eq inst s1 config (num old.address) .Unrecorded pl1 pl2 back1 hmut1 hm2
+    have hu2 : server.upkeep.State.unmark_recorded inst s1 config slot =
+        ok { s1 with places := back1 pl2 } :=
+      (unmark_recorded_effect inst s1 config slot _).2
+          (.unmarked hsb (DhcpServerEffect.index_ok sb slot hslb) hmk2)
     have hpr2 := hback1 pl2 hl2
     set p2 := back1 pl2
     have hg2 : PlacesGeom inst { s with
         bindings_len := s.bindings_len
-        arenas := { s.arenas with bindings := backB sb', places := p2 } } :=
+        bindings := backB sb', places := p2 } config :=
       ⟨hg.sum, by simp [placesOf, viewOf, hpr2, hl2, hl1, ← hvp]; exact hg.len,
         by simp [placesOf, viewOf, hpr2]; exact hlk2⟩
     have htake : sb'.val.take s.bindings_len.val =
@@ -480,7 +493,8 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
             if a = num old.address ∧ activeAt old (nowOf s) = true
             then (pl.val[f.row.val]'(by omega)).live.val - 1
             else (pl.val[f.row.val]'(by omega)).live.val := by
-          have heq12 : (pl2.val[f.row.val]'hr).live.val = (pl1.val[f.row.val]'(by omega)).live.val := by
+          have heq12 : (pl2.val[f.row.val]'hr).live.val = (pl1.val[f.row.val]'(by omega)).live.val
+              := by
             by_cases ha : a = num old.address
             · simpa [bumpLive] using (c2.2 ha).1
             · exact congrArg UScalar.val (c2.1 ha).1
@@ -511,11 +525,11 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
           try rw [han] at hge
           simp [*, -DhcpAddress.num_inj] at hcpL h0l ⊢
           omega))
-    have hcom : server.acknowledge.Server.commit inst s slot nb =
+    have hcom : server.acknowledge.State.commit inst s config slot nb =
         ok { s with
           bindings_len := s.bindings_len
-          arenas := { s.arenas with bindings := backB sb', places := p' } } :=
-      (DhcpServerAck.commit_effect inst s slot nb _).2
+          bindings := backB sb', places := p' } :=
+      (DhcpServerAck.commit_effect inst s config slot nb _).2
         (.overwrite hsl_lt hu1 hu2 hmutB hup hsl_ne hmb)
     exact ⟨p', s.bindings_len, by simp [hgrow], hcom, hg', hc'⟩
 

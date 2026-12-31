@@ -28,19 +28,9 @@ def independent (c : server.config.Config) (m : Dhcp.Message) (net : Dhcp.IPv4)
 private abbrev scan (ctx : server.select.Context) (recorded : server.Params) :=
   server.select.retry_parameters_loop ctx.config.pools ctx.config.values
     ctx.config.explicit ctx.config.clients ctx.config.classes
-    ctx.config.subnets ctx.config.recognized ctx.config.host
-    ctx.config.default_lease ctx.config.maximum_lease ctx.config.lease_requests
-    ctx.config.offer_hold_ms ctx.config.decline_probation_s ctx.config.unicast
-    ctx.config.boot_server ctx.config.server_name ctx.config.boot_file
-    ctx.config.client_id_bytes_max ctx.config.vendor_items
-    ctx.config.hardware_clients_max recorded ctx.config.pools ctx.config.values
+    ctx.config.subnets ctx.config.rules recorded ctx.config.pools ctx.config.values
     ctx.config.explicit ctx.config.clients ctx.config.classes
-    ctx.config.subnets ctx.config.recognized ctx.config.host
-    ctx.config.default_lease ctx.config.maximum_lease ctx.config.lease_requests
-    ctx.config.offer_hold_ms ctx.config.decline_probation_s ctx.config.unicast
-    ctx.config.boot_server ctx.config.server_name ctx.config.boot_file
-    ctx.config.client_id_bytes_max ctx.config.vendor_items
-    ctx.config.hardware_clients_max ctx.pool ctx.key ctx.request ctx.joined
+    ctx.config.subnets ctx.config.rules ctx.pool ctx.key ctx.request ctx.joined
     server.Params.EMPTY
 
 theorem retry_parameters_eq (ctx : server.select.Context) {m net}
@@ -48,7 +38,8 @@ theorem retry_parameters_eq (ctx : server.select.Context) {m net}
     (params : server.Params) (hc : params.count.val ≤ 154)
     (he : ∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) :
     server.select.retry_parameters ctx params =
-      ok ((params.entries.val.take params.count.val).all (independent ctx.config m net params)) := by
+      ok ((params.entries.val.take params.count.val).all (independent ctx.config m net params)) :=
+          by
   have hl : (params.entries.val.take params.count.val).length = params.count.val := by
     rw [List.length_take, stored_entries_len]
     omega

@@ -4,8 +4,11 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_option_valid
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_config_octets
-public import FictionetEngineDhcp.Groups.server_config_inside
+public import FictionetEngineDhcp.Groups.server_builder_ParameterError
+public import FictionetEngineDhcp.Groups.server_config_vendor_value_sound
+public import FictionetEngineDhcp.Groups.server_config_PARAMETER_MOST
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,24 +29,30 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::param_sound]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.param_sound
-  (arena : Slice Std.U8) (code : Std.U8) (value : server.config.Span) :
-  Result Bool
+  (config : server.config.Config) (code : Std.U8) (value : server.config.Span)
+  :
+  Result (core.result.Result Unit server.builder.ParameterError)
   := do
   let b ← values.configuration_code code
   if b
   then
-    if (code = 58#u8) || (code = 59#u8)
-    then ok false
+    if value.length > server.config.PARAMETER_MOST
+    then
+      ok (core.result.Result.Err (server.builder.ParameterError.Long
+        value.length server.config.PARAMETER_MOST))
     else
-      let b1 ← server.config.inside arena value
+      let value1 ← server.config.octets config.values value
+      let b1 ← fictionet_proto_dhcp.dhcp.option_valid code value1
       if b1
       then
-        if value.length > 255#usize
-        then ok false
+        let b2 ←
+          server.config.vendor_value_sound config.rules.several_vendor_items
+            code value1
+        if b2
+        then ok (core.result.Result.Ok ())
         else
-          let s ← server.config.octets arena value
-          fictionet_proto_dhcp.dhcp.option_valid code s
-      else ok false
-  else ok false
+          ok (core.result.Result.Err server.builder.ParameterError.VendorItems)
+      else ok (core.result.Result.Err server.builder.ParameterError.Value)
+  else ok (core.result.Result.Err server.builder.ParameterError.Code)
 
 end fictionet_engine_dhcp

@@ -52,23 +52,33 @@ impl TimeSpan {
             Some(all as u32)
         }
     }
+
+    /// As a message carries a lease of this span, or the seconds of one that
+    /// ends too late: 0xffffffff means no end (RFC 2132 section 9.2).
+    pub const fn carried(self) -> Result<Duration, u64> {
+        let part = (self.nanoseconds > 0) as u64;
+        let seconds = self.seconds.saturating_add(part);
+        if seconds < u32::MAX as u64 {
+            Ok(Duration::Seconds(seconds as u32))
+        } else {
+            Err(seconds)
+        }
+    }
 }
 
 impl LeaseTime {
-    /// As a message carries it, or the seconds of a lease that ends too late:
-    /// 0xffffffff means no end (RFC 2132 section 9.2).
-    pub(crate) const fn carried(self) -> Result<Duration, u64> {
+    /// The span of a lease that ends.
+    pub(crate) const fn span(self) -> Option<TimeSpan> {
         match self {
-            Self::NoEnd => Ok(Duration::Infinity),
-            Self::Ends(time) => {
-                let part = (time.subsec_nanos() > 0) as u64;
-                let seconds = time.as_secs().saturating_add(part);
-                if seconds < u32::MAX as u64 {
-                    Ok(Duration::Seconds(seconds as u32))
-                } else {
-                    Err(seconds)
-                }
-            }
+            Self::Ends(time) => Some(TimeSpan::of(time)),
+            Self::NoEnd => None,
+        }
+    }
+
+    pub(crate) const fn carried(self) -> Result<Duration, u64> {
+        match self.span() {
+            Some(span) => span.carried(),
+            None => Ok(Duration::Infinity),
         }
     }
 }
@@ -109,16 +119,16 @@ pub(crate) struct Waits {
     pub lease_s: u32,
 }
 
-impl Settings<'_> {
-    /// How long the hardware address is.
-    pub const fn hardware_octets(&self) -> usize {
-        let hardware = self.hardware;
-        match hardware {
+impl Hardware<'_> {
+    pub(crate) const fn length(self) -> usize {
+        match self {
             Hardware::Ethernet(address) => address.len(),
             Hardware::Other { address, .. } => address.len(),
         }
     }
+}
 
+impl Settings<'_> {
     /// The octets [`store`](Self::store) writes. A count that does not fit
     /// ends at the largest one, which no memory has.
     pub const fn octets(&self) -> usize {
@@ -227,7 +237,7 @@ fn address(hardware: Hardware<'_>) -> (u8, u8, [u8; 16]) {
 }
 
 /// Writes `x` to `values` from `at`: where it is, and where the next goes.
-fn write(x: &[u8], values: &mut [u8], at: usize) -> (Span, usize) {
+pub(crate) fn write(x: &[u8], values: &mut [u8], at: usize) -> (Span, usize) {
     let mut i = 0;
     while i < x.len() {
         values[at + i] = x[i];

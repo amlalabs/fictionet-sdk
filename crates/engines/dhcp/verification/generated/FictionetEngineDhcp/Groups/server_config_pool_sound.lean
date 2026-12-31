@@ -5,8 +5,7 @@ public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.usable
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_on_pool
-public import FictionetEngineDhcp.Groups.server_config_contiguous
-public import FictionetEngineDhcp.Groups.server_config_timer_sound
+public import FictionetEngineDhcp.Groups.server_builder_PoolError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,41 +25,32 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::pool_sound]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
-def server.config.pool_sound (pool : server.config.Pool) : Result Bool := do
-  let b ← server.config.contiguous pool.mask
+def server.config.pool_sound
+  (pool : server.config.PoolRow) :
+  Result (core.result.Result Unit server.builder.PoolError)
+  := do
+  let b ← host_address pool.server_address
   if b
   then
-    let i ← lift (pool.network &&& pool.mask)
-    if i != pool.network
-    then ok false
+    if pool.first > pool.last
+    then ok (core.result.Result.Err server.builder.PoolError.Range)
     else
-      let b1 ← host_address pool.server_address
+      let b1 ← server.config.on_pool pool pool.first
       if b1
       then
-        if pool.first > pool.last
-        then ok false
-        else
-          let b2 ← server.config.on_pool pool pool.first
-          if b2
+        let b2 ← server.config.on_pool pool pool.last
+        if b2
+        then
+          let b3 ← usable pool.first (some pool.mask)
+          if b3
           then
-            let b3 ← server.config.on_pool pool pool.last
-            if b3
-            then
-              let b4 ← usable pool.first (some pool.mask)
-              if b4
-              then
-                let b5 ← usable pool.last (some pool.mask)
-                if b5
-                then
-                  let b6 ← server.config.timer_sound pool.renewal_time
-                  if b6
-                  then server.config.timer_sound pool.rebinding_time
-                  else ok false
-                else ok false
-              else ok false
-            else ok false
-          else ok false
-      else ok false
-  else ok false
+            let b4 ← usable pool.last (some pool.mask)
+            if b4
+            then ok (core.result.Result.Ok ())
+            else ok (core.result.Result.Err server.builder.PoolError.Range)
+          else ok (core.result.Result.Err server.builder.PoolError.Range)
+        else ok (core.result.Result.Err server.builder.PoolError.Range)
+      else ok (core.result.Result.Err server.builder.PoolError.Range)
+  else ok (core.result.Result.Err server.builder.PoolError.ServerAddress)
 
 end fictionet_engine_dhcp

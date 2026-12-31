@@ -13,7 +13,7 @@ Bridges `Effect/Server/Places/` and `Effect/Server/Upkeep/` into
 
 * `poolSum_eq_poolCount`: on a sound configuration, disjoint pools have total
   size at most `2^32`, so `poolSum = poolCount`.
-* `build_places_inv`: `Server::new`'s `build_places` establishes `PlacesGeom`
+* `build_places_inv`: `build_in`'s `build_places` establishes `PlacesGeom`
   and `PlacesCounts`.
 * `mark_noncount_inv`: marking `Declined`, `Undeclined`, `Held` or `Unheld`
   preserves `PlacesGeom` and `PlacesCounts`.
@@ -33,12 +33,13 @@ open fictionet_engine_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerEffect DhcpServerPlaces
   DhcpServerUpkeep DhcpServerSound
 open DhcpAddress (num)
+open DhcpServerReplyCfg (CfgOk PoolOk)
 
 set_option autoImplicit false
 
 namespace DhcpServerPlacesInv
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- `rowActive` coincides with `DhcpServerEffect.activeAt`. -/
 theorem rowActive_eq_activeAt (b : server.Binding) (now : Nat) :
@@ -171,20 +172,18 @@ private theorem and_contiguous_eq {m a : U32} {k : Nat} (hk : k ≤ 32)
   simp only [UScalarTy.numBits]
   exact Nat.mod_eq_of_lt hlt
 
-private theorem range_on_pool {p : server.config.Pool} (hp : server.config.pool_sound p = ok true)
+private theorem range_on_pool {p : server.config.PoolRow}
+    (hp : PoolOk p)
     (x : Nat) (h1 : p.first.val ≤ x) (h2 : x ≤ p.last.val) :
     let ax : U32 := UScalar.ofNatCore x (by have := p.last.hBounds; scalar_tac)
     ax &&& p.mask = p.network := by
   intro ax
-  have hpok := pool_sound_ok p hp
-  have hcont : server.config.contiguous p.mask = ok true :=
-    ((DhcpServerEffect.pool_sound_true p).1 hp).contiguous
-  obtain ⟨k, hk, hmv⟩ := DhcpServerMaskR.contiguous_true p.mask hcont
+  obtain ⟨k, hk, hmv⟩ := hp.mask
   have hf := and_contiguous_eq (a := p.first) hk hmv
   have hl := and_contiguous_eq (a := p.last) hk hmv
   have hx := and_contiguous_eq (a := ax) hk hmv
-  rw [hpok.first] at hf
-  rw [hpok.last] at hl
+  rw [hp.first] at hf
+  rw [hp.last] at hl
   have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
   have hax : ax.val = x := UScalar.ofNatCore_val_eq _
   have hd1 : p.first.val / 2 ^ k ≤ ax.val / 2 ^ k := Nat.div_le_div_right (by omega)
@@ -195,26 +194,17 @@ private theorem range_on_pool {p : server.config.Pool} (hp : server.config.pool_
   apply UScalar.eq_of_val_eq
   rw [hx, hxe, ← hf]
 
-private theorem disjoint_ranges {p q : server.config.Pool}
-    (hp : server.config.pool_sound p = ok true) (hq : server.config.pool_sound q = ok true)
-    (hd : Disjoint p q) (x : Nat)
+private theorem disjoint_ranges {p q : server.config.PoolRow}
+    (hp : PoolOk p) (hq : PoolOk q)
+    (hd : DhcpServerReplyCfg.Disjoint p q) (x : Nat)
     (hpx : p.first.val ≤ x ∧ x ≤ p.last.val) (hqx : q.first.val ≤ x ∧ x ≤ q.last.val) : False := by
-  have hp1 := range_on_pool hp x hpx.1 hpx.2
-  have hq1 := range_on_pool hq x hqx.1 hqx.2
-  have hpc : server.config.contiguous p.mask = ok true :=
-    ((DhcpServerEffect.pool_sound_true p).1 hp).contiguous
-  have hqc : server.config.contiguous q.mask = ok true :=
-    ((DhcpServerEffect.pool_sound_true q).1 hq).contiguous
-  have hov := DhcpServerMaskR.shared_overlap p.network p.mask q.network q.mask
-    (UScalar.ofNatCore x (by have := p.last.hBounds; scalar_tac)) hpc hqc hp1 hq1
-  rcases hov with h | h
-  · exact hd.1 h
-  · exact hd.2 h
+  exact DhcpServerMaskR.not_on_both hp.mask hq.mask hd _ (range_on_pool hp x hpx.1 hpx.2)
+    (range_on_pool hq x hqx.1 hqx.2)
 
-private theorem flatMap_range_nodup (pools : List server.config.Pool)
-    (hs : ∀ j (hj : j < pools.length), server.config.pool_sound pools[j] = ok true)
+private theorem flatMap_range_nodup (pools : List server.config.PoolRow)
+    (hs : ∀ j (hj : j < pools.length), PoolOk pools[j])
     (hd : ∀ j k (hj : j < pools.length) (hk : k < pools.length), j < k →
-      Disjoint pools[j] pools[k]) :
+      DhcpServerReplyCfg.Disjoint pools[j] pools[k]) :
     (pools.flatMap (fun p => List.range' p.first.val (p.last.val + 1 - p.first.val))).Nodup := by
   induction pools with
   | nil => simp
@@ -237,26 +227,17 @@ private theorem flatMap_range_nodup (pools : List server.config.Pool)
       have hqk := hs (k + 1) (by simpa using hk)
       have hdj := hd 0 (k + 1) (by simp) (by simpa using hk) (Nat.zero_lt_succ k)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hp0 hqk hdj
-      have hpo := (pool_sound_ok p hp0).order
-      have hqo := (pool_sound_ok ps[k] hqk).order
+      have hpo := hp0.order
+      have hqo := hqk.order
       exact disjoint_ranges hp0 hqk hdj x ⟨by omega, by omega⟩ ⟨by omega, by omega⟩
 
 /-- On a sound configuration, the pools are pairwise disjoint so their total
 address count is at most `2^32` and `poolSum = poolCount`. -/
 theorem poolSum_eq_poolCount (config : server.config.Config)
-    (hs : server.config.sound config = ok true) :
+    (hs : CfgOk config) :
     poolSum config.pools.val = poolCount config.pools.val := by
-  have hps := (sound_parts config hs).1
-  have hrows : ∀ j (hj : j < config.pools.val.length),
-      server.config.pool_sound config.pools.val[j] = ok true :=
-    fun j hj => (pools_sound_rows hps j hj).1
-  have hdisj : ∀ j k (hj : j < config.pools.val.length) (hk : k < config.pools.val.length),
-      j < k → Disjoint config.pools.val[j] config.pools.val[k] :=
-    (sound_pools config hs).2
-  have hord : ∀ p ∈ config.pools.val, p.first.val ≤ p.last.val := by
-    intro p hp
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
-    exact (pool_sound_ok _ (hrows j hj)).order
+  have hord : ∀ p ∈ config.pools.val, p.first.val ≤ p.last.val :=
+    fun p hp => (hs.pools p hp).order
   have heq : poolSum config.pools.val =
       (config.pools.val.map (fun p => p.last.val + 1 - p.first.val)).sum := by
     unfold poolSum
@@ -264,10 +245,11 @@ theorem poolSum_eq_poolCount (config : server.config.Config)
     apply List.map_congr_left
     intro p hp
     simp [hord p hp]
-  set l := config.pools.val.flatMap (fun p => List.range' p.first.val (p.last.val + 1 - p.first.val))
+  set l := config.pools.val.flatMap (fun p => List.range' p.first.val
+      (p.last.val + 1 - p.first.val))
   have hlen : l.length = (config.pools.val.map (fun p => p.last.val + 1 - p.first.val)).sum := by
     simp [l, List.length_flatMap]
-  have hnodup : l.Nodup := flatMap_range_nodup config.pools.val hrows hdisj
+  have hnodup : l.Nodup := flatMap_range_nodup config.pools.val (fun _ hj => hs.pool hj) hs.disjoint
   have hlt : ∀ x ∈ l, x < 2 ^ 32 := by
     intro x hx
     rw [List.mem_flatMap] at hx
@@ -289,32 +271,32 @@ theorem inPlaces_iff (sum heads n j : Nat) :
     inPlaces sum heads n j ↔ j < sum ∨ (heads ≤ j ∧ j < heads + 2 * n) := Iff.rfl
 
 /-- `build_places` establishes `PlacesGeom` and `PlacesCounts`. -/
-theorem build_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s built : server.Server M B O D Pl J)
+theorem build_places_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s built : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (hblen : s.bindings_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).length)
+      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings).length)
     (hdlen : s.declined_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length)
-    (hsum : poolSum s.config.pools.val ≤ s.heads.val)
-    (hlen : s.heads.val + 2 * s.config.pools.val.length ≤ (placesOf inst s).length)
-    (hbp : server.upkeep.Server.build_places inst s = ok built) :
-    (∃ p', built = { s with arenas := { s.arenas with places := p' } }) ∧
-      PlacesGeom inst built ∧ PlacesCounts inst built := by
-  obtain ⟨sb, _, hsb, -, -⟩ := laws.bindings s.arenas.bindings
-  obtain ⟨sd, _, hsd, -, -⟩ := laws.declined s.arenas.declined
-  obtain ⟨pl, _, hpl, -, -⟩ := laws.places s.arenas.places
-  have hvb : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val :=
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.declined).length)
+    (hsum : poolSum config.pools.val ≤ s.heads.val)
+    (hlen : s.heads.val + 2 * config.pools.val.length ≤ (placesOf inst s).length)
+    (hbp : server.upkeep.State.build_places inst s config = ok built) :
+    (∃ p', built = { s with places := p' }) ∧
+      PlacesGeom inst built config ∧ PlacesCounts inst built config := by
+  obtain ⟨sb, _, hsb, -, -⟩ := laws.bindings s.bindings
+  obtain ⟨sd, _, hsd, -, -⟩ := laws.declined s.declined
+  obtain ⟨pl, _, hpl, -, -⟩ := laws.places s.places
+  have hvb : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings = sb.val :=
     viewOf_of _ _ _ hsb
-  have hvd : viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined = sd.val :=
+  have hvd : viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.declined = sd.val :=
     viewOf_of _ _ _ hsd
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpl
   obtain ⟨p', pl', hok, hpr', hl', hlk', hcnt'⟩ :=
-    build_places_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      inst laws.places s sb sd pl hsb (hvb ▸ hblen) hsd (hvd ▸ hdlen) hpl hsum (hvp ▸ hlen)
+    build_places_spec (P := inPlaces (poolSum config.pools.val) s.heads.val config.pools.val.length)
+      inst laws.places s config sb sd pl hsb (hvb ▸ hblen) hsd (hvd ▸ hdlen) hpl hsum (hvp ▸ hlen)
       (fun _ => Iff.rfl)
   rw [hok] at hbp
   cases ok_inj hbp
-  have hvp' : placesOf inst { s with arenas := { s.arenas with places := p' } } = pl'.val :=
+  have hvp' : placesOf inst { s with places := p' } = pl'.val :=
     viewOf_of _ _ _ hpr'
   refine ⟨⟨p', rfl⟩, ⟨hsum, by rw [hvp', hl', ← hvp]; exact hlen, by rw [hvp']; exact hlk'⟩, ?_⟩
   refine ⟨?_, ?_⟩
@@ -336,35 +318,38 @@ theorem build_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
 
 /-- Marking with a non-counter mark (`Declined`, `Undeclined`, `Held`, `Unheld`)
 returns and preserves `PlacesGeom` and `PlacesCounts`. -/
-theorem mark_noncount_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (a : U32) (m : server.places.Mark)
+theorem mark_noncount_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (a : U32)
+        (m : server.places.Mark)
     (hm : m = .Declined ∨ m = .Undeclined ∨ m = .Held ∨ m = .Unheld)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
-    ∃ p', server.upkeep.Server.mark inst s a m =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesGeom inst { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesCounts inst { s with arenas := { s.arenas with places := p' } } := by
-  obtain ⟨pl, back, hpr, hmut, hback⟩ := laws.places s.arenas.places
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
+    ∃ p', server.upkeep.State.mark inst s config a m =
+        ok { s with places := p' } ∧
+      PlacesGeom inst { s with places := p' } config ∧
+      PlacesCounts inst { s with places := p' } config := by
+  obtain ⟨pl, back, hpr, hmut, hback⟩ := laws.places s.places
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
-  have hbump : ∀ f, server.places.find s.config.pools a = ok (some f) →
+  have hbump : ∀ f, server.places.find config.pools a = ok (some f) →
       ∀ (hr : f.row.val < pl.val.length), BumpOk (pl.val[f.row.val]'hr) m := by
     intro _ _ _; rcases hm with rfl | rfl | rfl | rfl <;> trivial
   obtain ⟨pl', hmk, hl', hlk', hcnt'⟩ :=
-    mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      pl s.config.pools s.heads a m hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl) (hvp ▸ hg.links)
+    mark_spec (P := inPlaces (poolSum config.pools.val) s.heads.val config.pools.val.length)
+      pl config.pools s.heads a m hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl) (hvp ▸ hg.links)
       hbump
-  have hres := mark_eq inst s a m pl pl' back hmut hmk
+  have hres := mark_eq inst s config a m pl pl' back hmut hmk
   have hpr' := hback pl' hl'
-  have hvp' : placesOf inst { s with arenas := { s.arenas with places := back pl' } } = pl'.val :=
+  have hvp' : placesOf inst { s with places := back pl' } = pl'.val :=
     viewOf_of _ _ _ hpr'
-  refine ⟨back pl', hres, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
+  refine ⟨back pl', hres, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact
+      hlk'⟩,
     ⟨?_, ?_⟩⟩
   · intro a' f' hf' hr'
     have hr1 : f'.row.val < pl'.val.length := by rwa [hvp'] at hr'
     have hr0 : f'.row.val < (placesOf inst s).length := by rw [hvp]; omega
     have h0 := hc.recorded a' f' hf' hr0
     have c := hcnt' a' f' hf' hr1
-    have heq : (pl'.val[f'.row.val]'hr1).recorded.val = (pl.val[f'.row.val]'(by omega)).recorded.val := by
+    have heq : (pl'.val[f'.row.val]'hr1).recorded.val = (pl.val[f'.row.val]'(by omega)).recorded.val
+        := by
       by_cases ha : a' = a
       · have := (c.2 ha).2
         rcases hm with rfl | rfl | rfl | rfl <;> simpa [bumpRecorded] using this
@@ -383,25 +368,28 @@ theorem mark_noncount_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     simpa [placesOf, viewOf, hpr, hpr', rowsOf, nowOf, heq] using h0
 
 /-- `unmark_ended_offers` returns and preserves `PlacesGeom` and `PlacesCounts`. -/
-theorem unmark_ended_offers_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (now_ms : U64)
+theorem unmark_ended_offers_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (now_ms : U64)
     (holen : s.offers_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).length)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
-    ∃ p', server.upkeep.Server.unmark_ended_offers inst s now_ms =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesGeom inst { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesCounts inst { s with arenas := { s.arenas with places := p' } } := by
-  obtain ⟨so, _, hso, -, -⟩ := laws.offers s.arenas.offers
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
-  have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val :=
+      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers).length)
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
+    ∃ p', server.upkeep.State.unmark_ended_offers inst s config now_ms =
+        ok { s with places := p' } ∧
+      PlacesGeom inst { s with places := p' } config ∧
+      PlacesCounts inst { s with places := p' } config := by
+  obtain ⟨so, _, hso, -, -⟩ := laws.offers s.offers
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
+  have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers = so.val :=
     viewOf_of _ _ _ hso
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
   obtain ⟨p', pl', hok, hpr', hl', hlk', hcnt'⟩ :=
-    unmark_ended_offers_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      inst laws.places s so pl now_ms hso (hvo ▸ holen) hpr hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl)
+    unmark_ended_offers_spec (P := inPlaces (poolSum config.pools.val) s.heads.val
+        config.pools.val.length)
+      inst laws.places s config so pl now_ms hso (hvo ▸ holen) hpr hg.sum (hvp ▸ hg.len) (fun _ =>
+        Iff.rfl)
       (hvp ▸ hg.links)
-  have hvp' : placesOf inst { s with arenas := { s.arenas with places := p' } } = pl'.val :=
+  have hvp' : placesOf inst { s with places := p' } = pl'.val :=
     viewOf_of _ _ _ hpr'
   refine ⟨p', hok, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
     ⟨?_, ?_⟩⟩
@@ -419,26 +407,30 @@ theorem unmark_ended_offers_inv (inst : server.Memory M B O D Pl J) (laws : Laws
     simpa [placesOf, viewOf, hpr, hpr', rowsOf, nowOf, c] using h0
 
 /-- `unmark_probation_over` returns and preserves `PlacesGeom` and `PlacesCounts`. -/
-theorem unmark_probation_over_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (now_s : U64) (prob : Option U64)
+theorem unmark_probation_over_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (now_s : U64)
+        (prob : Option U64)
     (hdlen : s.declined_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length)
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.declined).length)
     (htimes : ∀ d ∈ declinedOf inst s, d.at_s.val ≤ now_s.val)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
-    ∃ p', server.upkeep.Server.unmark_probation_over inst s now_s prob =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesGeom inst { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesCounts inst { s with arenas := { s.arenas with places := p' } } := by
-  obtain ⟨sd, _, hsd, -, -⟩ := laws.declined s.arenas.declined
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
-  have hvd : viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined = sd.val :=
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
+    ∃ p', server.upkeep.State.unmark_probation_over inst s config now_s prob =
+        ok { s with places := p' } ∧
+      PlacesGeom inst { s with places := p' } config ∧
+      PlacesCounts inst { s with places := p' } config := by
+  obtain ⟨sd, _, hsd, -, -⟩ := laws.declined s.declined
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
+  have hvd : viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.declined = sd.val :=
     viewOf_of _ _ _ hsd
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
   obtain ⟨p', pl', hok, hpr', hl', hlk', hcnt'⟩ :=
-    unmark_probation_over_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      inst laws.places s sd pl now_s prob hsd (hvd ▸ hdlen) (by simpa [declinedOf, hvd] using htimes)
+    unmark_probation_over_spec (P := inPlaces (poolSum config.pools.val) s.heads.val
+        config.pools.val.length)
+      inst laws.places s config sd pl now_s prob hsd (hvd ▸ hdlen)
+          (by simpa [declinedOf, hvd] using htimes)
       hpr hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl) (hvp ▸ hg.links)
-  have hvp' : placesOf inst { s with arenas := { s.arenas with places := p' } } = pl'.val :=
+  have hvp' : placesOf inst { s with places := p' } = pl'.val :=
     viewOf_of _ _ _ hpr'
   refine ⟨p', hok, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
     ⟨?_, ?_⟩⟩
@@ -456,27 +448,31 @@ theorem unmark_probation_over_inv (inst : server.Memory M B O D Pl J) (laws : La
     simpa [placesOf, viewOf, hpr, hpr', rowsOf, nowOf, c] using h0
 
 /-- `unmark_key_offers` returns and preserves `PlacesGeom` and `PlacesCounts`. -/
-theorem unmark_key_offers_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (key : server.Key)
+theorem unmark_key_offers_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+        (key : server.Key)
     (holen : s.offers_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).length)
+      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers).length)
     (hkeys : ∀ o ∈ offersOf inst s, o.key.length.val ≤ 255)
     (hk : key.length.val ≤ 255)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
-    ∃ p', server.upkeep.Server.unmark_key_offers inst s key =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesGeom inst { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesCounts inst { s with arenas := { s.arenas with places := p' } } := by
-  obtain ⟨so, _, hso, -, -⟩ := laws.offers s.arenas.offers
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
-  have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val :=
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
+    ∃ p', server.upkeep.State.unmark_key_offers inst s config key =
+        ok { s with places := p' } ∧
+      PlacesGeom inst { s with places := p' } config ∧
+      PlacesCounts inst { s with places := p' } config := by
+  obtain ⟨so, _, hso, -, -⟩ := laws.offers s.offers
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
+  have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers = so.val :=
     viewOf_of _ _ _ hso
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
   obtain ⟨p', pl', hok, hpr', hl', hlk', hcnt'⟩ :=
-    unmark_key_offers_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      inst laws.places s so pl key hso (hvo ▸ holen) (by simpa [offersOf, hvo] using hkeys) hk
+    unmark_key_offers_spec (P := inPlaces (poolSum config.pools.val) s.heads.val
+        config.pools.val.length)
+      inst laws.places s config so pl key hso (hvo ▸ holen) (by simpa [offersOf,
+        hvo] using hkeys) hk
       hpr hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl) (hvp ▸ hg.links)
-  have hvp' : placesOf inst { s with arenas := { s.arenas with places := p' } } = pl'.val :=
+  have hvp' : placesOf inst { s with places := p' } = pl'.val :=
     viewOf_of _ _ _ hpr'
   refine ⟨p', hok, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
     ⟨?_, ?_⟩⟩
@@ -494,27 +490,30 @@ theorem unmark_key_offers_inv (inst : server.Memory M B O D Pl J) (laws : Laws i
     simpa [placesOf, viewOf, hpr, hpr', rowsOf, nowOf, c] using h0
 
 /-- `unmark_replaced` returns and preserves `PlacesGeom` and `PlacesCounts`. -/
-theorem unmark_replaced_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (offer : server.Offer)
+theorem unmark_replaced_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+        (offer : server.Offer)
     (holen : s.offers_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).length)
+      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers).length)
     (hkeys : ∀ o ∈ offersOf inst s, o.key.length.val ≤ 255)
     (hk : offer.key.length.val ≤ 255)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
-    ∃ p', server.upkeep.Server.unmark_replaced inst s offer =
-        ok { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesGeom inst { s with arenas := { s.arenas with places := p' } } ∧
-      PlacesCounts inst { s with arenas := { s.arenas with places := p' } } := by
-  obtain ⟨so, _, hso, -, -⟩ := laws.offers s.arenas.offers
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
-  have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val :=
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
+    ∃ p', server.upkeep.State.unmark_replaced inst s config offer =
+        ok { s with places := p' } ∧
+      PlacesGeom inst { s with places := p' } config ∧
+      PlacesCounts inst { s with places := p' } config := by
+  obtain ⟨so, _, hso, -, -⟩ := laws.offers s.offers
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
+  have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers = so.val :=
     viewOf_of _ _ _ hso
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
   obtain ⟨p', pl', hok, hpr', hl', hlk', hcnt'⟩ :=
-    unmark_replaced_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      inst laws.places s so pl offer hso (hvo ▸ holen) (by simpa [offersOf, hvo] using hkeys) hk
+    unmark_replaced_spec (P := inPlaces (poolSum config.pools.val) s.heads.val
+        config.pools.val.length)
+      inst laws.places s config so pl offer hso (hvo ▸ holen) (by simpa [offersOf,
+        hvo] using hkeys) hk
       hpr hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl) (hvp ▸ hg.links)
-  have hvp' : placesOf inst { s with arenas := { s.arenas with places := p' } } = pl'.val :=
+  have hvp' : placesOf inst { s with places := p' } = pl'.val :=
     viewOf_of _ _ _ hpr'
   refine ⟨p', hok, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
     ⟨?_, ?_⟩⟩
@@ -533,27 +532,29 @@ theorem unmark_replaced_inv (inst : server.Memory M B O D Pl J) (laws : Laws ins
 
 /-- `unmark_expired` returns when advancing the clock from `s.now_ms` to
 `now ≥ s.now_ms`, preserving `PlacesGeom` and updating `PlacesCounts` to `now`. -/
-theorem unmark_expired_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (before_s now now_s : U64)
+theorem unmark_expired_inv (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+        (before_s now now_s : U64)
     (hbef : before_s.val = nowOf s) (hnow : now_s.val = now.val / 1000)
     (hle : before_s.val ≤ now_s.val)
     (hblen : s.bindings_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).length)
-    (hg : PlacesGeom inst s) (hc : PlacesCounts inst s) :
-    ∃ p', server.upkeep.Server.unmark_expired inst { s with now_ms := now } before_s now_s =
-        ok { s with now_ms := now, arenas := { s.arenas with places := p' } } ∧
-      PlacesGeom inst { s with now_ms := now, arenas := { s.arenas with places := p' } } ∧
-      PlacesCounts inst { s with now_ms := now, arenas := { s.arenas with places := p' } } := by
-  obtain ⟨sb, _, hsb, -, -⟩ := laws.bindings s.arenas.bindings
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
-  have hvb : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val :=
+      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings).length)
+    (hg : PlacesGeom inst s config) (hc : PlacesCounts inst s config) :
+    ∃ p', server.upkeep.State.unmark_expired inst { s with now_ms := now } config before_s now_s =
+        ok { s with now_ms := now, places := p' } ∧
+      PlacesGeom inst { s with now_ms := now, places := p' } config ∧
+      PlacesCounts inst { s with now_ms := now, places := p' } config := by
+  obtain ⟨sb, _, hsb, -, -⟩ := laws.bindings s.bindings
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
+  have hvb : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings = sb.val :=
     viewOf_of _ _ _ hsb
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
   obtain ⟨p', pl', hok, hpr', hl', hlk', hcnt'⟩ :=
-    unmark_expired_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-      inst laws.places { s with now_ms := now } sb pl before_s now_s hsb (hvb ▸ hblen) hpr
+    unmark_expired_spec (P := inPlaces (poolSum config.pools.val) s.heads.val
+        config.pools.val.length)
+      inst laws.places { s with now_ms := now } config sb pl before_s now_s hsb (hvb ▸ hblen) hpr
       hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl) (hvp ▸ hg.links)
-  have hvp' : placesOf inst { s with now_ms := now, arenas := { s.arenas with places := p' } } =
+  have hvp' : placesOf inst { s with now_ms := now, places := p' } =
       pl'.val := viewOf_of _ _ _ hpr'
   refine ⟨p', hok, ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
     ⟨?_, ?_⟩⟩
@@ -576,7 +577,8 @@ theorem unmark_expired_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
           (fun b => decide (num b.address = a) && activeAt b before_s.val) := by
         funext b; rw [rowActive_eq_activeAt, ← hbef]
       simpa [placesOf, rowsOf, viewOf, hpr, hsb, heq] using h0
-    have hsplit := countP_activeAt_split (sb.val.take s.bindings_len.val) a before_s.val now_s.val hle
+    have hsplit := countP_activeAt_split (sb.val.take s.bindings_len.val) a before_s.val now_s.val
+        hle
     have hgoal : (pl'.val[f.row.val]'hr1).live.val ≤
         (sb.val.take s.bindings_len.val).countP
           (fun b => decide (num b.address = a) && activeAt b now_s.val) := by omega
@@ -586,15 +588,18 @@ theorem unmark_expired_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
     simpa [placesOf, rowsOf, nowOf, viewOf, hpr', hsb, heq2] using hgoal
 
 /-- `first_free` returns on any state with `PlacesGeom` and `pool < pools.length`. -/
-theorem first_free_inv_total (inst : server.Memory M B O D Pl J) (laws : Laws inst)
-    (s : server.Server M B O D Pl J) (pool : Usize)
-    (hp : pool.val < s.config.pools.val.length) (hg : PlacesGeom inst s) :
-    ∃ r, server.upkeep.Server.first_free inst s pool = ok r := by
-  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.arenas.places
+theorem first_free_inv_total (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (laws : Laws inst)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (pool : Usize)
+    (hp : pool.val < config.pools.val.length) (hg : PlacesGeom inst s config) :
+    ∃ r, server.upkeep.State.first_free inst s pool = ok r := by
+  obtain ⟨pl, _, hpr, -, -⟩ := laws.places s.places
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
-  exact first_free_total (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
+  exact first_free_total (P := inPlaces (poolSum config.pools.val) s.heads.val
+      config.pools.val.length)
     inst s pool pl hpr
-    (fun j hj => by rcases hj with h | ⟨h1, h2⟩ <;> [have := hg.sum; skip] <;> have := hg.len <;> rw [hvp] at this <;> omega)
+    (fun j hj => by rcases hj with h | ⟨h1, h2⟩ <;> [have := hg.sum; skip] <;> have := hg.len <;> rw
+        [hvp] at this <;> omega)
     (Or.inr ⟨by omega, by omega⟩) (Or.inr ⟨by omega, by omega⟩) (hvp ▸ hg.links)
 
 end DhcpServerPlacesInv

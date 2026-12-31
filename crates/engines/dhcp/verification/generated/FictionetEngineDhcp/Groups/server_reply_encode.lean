@@ -5,11 +5,12 @@ public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetProtoDhcp.Groups.dhcp_encode_message
 public import FictionetProtoDhcp.Groups.dhcp_order_reply_options_loop0
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Octets_value
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer
+public import FictionetEngineDhcp.Groups.server_config_octets
 public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -75,9 +76,11 @@ def server.reply.encode
       ok (window2, encoded1)
     else
       do
+      let s3 ← server.config.octets config.values config.rules.server_name
+      let s4 ← server.config.octets config.values config.rules.boot_file
       let (encoded1, window2) ←
-        fictionet_proto_dhcp.dhcp.encode_message fixed config.server_name
-          config.boot_file entries values window
+        fictionet_proto_dhcp.dhcp.encode_message fixed s3 s4 entries values
+          window
       ok (window2, encoded1)
   match encoded with
   | core.result.Result.Ok n =>

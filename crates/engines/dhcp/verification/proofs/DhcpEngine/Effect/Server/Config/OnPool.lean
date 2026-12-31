@@ -15,7 +15,7 @@ set_option autoImplicit false
 namespace DhcpServerEffect
 
 /-- The effect lemma of `config::on_pool`. -/
-theorem on_pool_eq (p : server.config.Pool) (a : U32) :
+theorem on_pool_eq (p : server.config.PoolRow) (a : U32) :
     server.config.on_pool p a = ok (decide (a &&& p.mask = p.network)) := by
   simp only [server.config.on_pool, lift, bind_ok]
 

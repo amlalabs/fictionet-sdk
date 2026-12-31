@@ -55,22 +55,22 @@ private theorem link_all_inner_effect (heads base pool count : Usize) :
         exact hrest
 
 /-- One pool step of `places::link_all` at pool index `i`. -/
-inductive LinkPoolStep (pools : Slice server.config.Pool) (heads : Usize)
+inductive LinkPoolStep (pools : Slice server.config.PoolRow) (heads : Usize)
     (hsum : poolSum pools.val ≤ Usize.max) :
     Usize → Slice server.places.Place → Slice server.places.Place → Prop
-  | non_empty {i count : Usize} {p : server.config.Pool} {pl pl' : Slice server.places.Place}
+  | non_empty {i count : Usize} {p : server.config.PoolRow} {pl pl' : Slice server.places.Place}
       (read : Slice.index_usize pools i = ok p)
       (non_empty : p.first.val ≤ p.last.val)
       (count_val : count.val = p.last.val - p.first.val + 1)
       (rows_settled : Loop.LoopFold count
         (LinkRowStep heads (poolBase pools i.val hsum) i) 0#usize pl pl') :
       LinkPoolStep pools heads hsum i pl pl'
-  | empty {i : Usize} {p : server.config.Pool} {pl : Slice server.places.Place}
+  | empty {i : Usize} {p : server.config.PoolRow} {pl : Slice server.places.Place}
       (read : Slice.index_usize pools i = ok p)
       (is_empty : ¬ p.first.val ≤ p.last.val) :
       LinkPoolStep pools heads hsum i pl pl
 
-private theorem link_all_loop0_effect (pools : Slice server.config.Pool) (heads : Usize)
+private theorem link_all_loop0_effect (pools : Slice server.config.PoolRow) (heads : Usize)
     (hsum : poolSum pools.val ≤ Usize.max) :
     ∀ i pl r,
       server.places.link_all_loop0 pl pools heads (poolBase pools i.val hsum) i = ok r ↔
@@ -120,13 +120,16 @@ private theorem link_all_loop0_effect (pools : Slice server.config.Pool) (heads 
         obtain ⟨pl1, hpl1, h⟩ := Library.bind_eq_ok.1 h
         rw [hb1, bind_ok, hi1, bind_ok, hb1_eq] at h
         exact ⟨pl1, .non_empty hp hne' hcntv'
-          ((link_all_inner_effect heads (poolBase pools i.val hsum) i cnt 0#usize pl pl1).1 hpl1), h⟩
+          ((link_all_inner_effect heads (poolBase pools i.val hsum) i cnt 0#usize pl pl1).1 hpl1),
+              h⟩
       · rintro ⟨pl1, hst, hrest⟩
         match hst with
-        | .non_empty (count := count') (read := hp') (count_val := hcv') (rows_settled := hrows) .. =>
+        | .non_empty (count := count') (read := hp') (count_val := hcv') (rows_settled := hrows) ..
+            =>
           cases Library.ok_inj (hp.symm.trans hp')
           have hceq : cnt = count' := UScalar.eq_of_val_eq (hcntv'.trans hcv'.symm)
-          rw [hceq, (link_all_inner_effect heads (poolBase pools i.val hsum) i count' 0#usize pl pl1).2 hrows,
+          rw [hceq, (link_all_inner_effect heads (poolBase pools i.val hsum) i count' 0#usize pl
+              pl1).2 hrows,
             bind_ok, ← hceq, hb1, bind_ok, hi1, bind_ok, hb1_eq]
           exact hrest
         | .empty (read := hp') (is_empty := hemp) .. =>
@@ -134,7 +137,8 @@ private theorem link_all_loop0_effect (pools : Slice server.config.Pool) (heads 
           exact absurd hne' hemp
     · have hne' : ¬ (p.first.val ≤ p.last.val) := fun h => hne ((UScalar.le_equiv _ _).2 h)
       simp only [p, hne', ↓reduceIte, Nat.add_zero] at hsum_step
-      have hb_eq : poolBase pools i.val hsum = poolBase pools i1.val hsum := UScalar.eq_of_val_eq (by
+      have hb_eq : poolBase pools i.val hsum = poolBase pools i1.val hsum := UScalar.eq_of_val_eq
+          (by
         rw [poolBase_val, poolBase_val, hi1v, hsum_step])
       simp only [hne, ↓reduceIte, hi1, bind_ok, hb_eq]
       constructor
@@ -149,7 +153,7 @@ private theorem link_all_loop0_effect (pools : Slice server.config.Pool) (heads 
           exact hrest
 
 /-- The effect lemma of `places::link_all`. -/
-theorem link_all_effect (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+theorem link_all_effect (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (heads : Usize) (hsum : poolSum pools.val ≤ Usize.max) (r : Slice server.places.Place) :
     server.places.link_all pl pools heads = ok r ↔
       Loop.LoopFold (Slice.len pools) (LinkPoolStep pools heads hsum) 0#usize pl r := by

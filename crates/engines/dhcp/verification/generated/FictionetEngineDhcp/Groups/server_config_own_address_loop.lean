@@ -23,14 +23,14 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.own_address_loop
-  (pools : Slice server.config.Pool) (address : Std.U32) (i : Std.Usize) :
+  (pools : Slice server.config.PoolRow) (address : Std.U32) (i : Std.Usize) :
   Result Bool
   := do
   let i1 := Slice.len pools
   if i < i1
   then
-    let p ← Slice.index_usize pools i
-    if p.server_address = address
+    let pr ← Slice.index_usize pools i
+    if pr.server_address = address
     then ok true
     else let i2 ← i + 1#usize
          server.config.own_address_loop pools address i2
@@ -41,7 +41,7 @@ partial_fixpoint
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.own_address
-  (pools : Slice server.config.Pool) (address : Std.U32) : Result Bool := do
+  (pools : Slice server.config.PoolRow) (address : Std.U32) : Result Bool := do
   server.config.own_address_loop pools address 0#usize
 
 end fictionet_engine_dhcp

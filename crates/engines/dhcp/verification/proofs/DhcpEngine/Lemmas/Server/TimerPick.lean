@@ -57,7 +57,8 @@ theorem timers_ordered_ok (d first second : Duration) :
       (.unordered ha hb (by rw [DhcpEngineValues.lt_t_spec, ho]))⟩
   · obtain ⟨o, hod, -⟩ := DhcpEngineValues.deadline_spec 0#u64 d (by scalar_tac)
     exact ⟨_, (timers_ordered_effect d first second _).2
-      (.ordered ha hb (by rw [DhcpEngineValues.lt_t_spec, ho]) hod (DhcpEngineValues.lt_t_spec b o))⟩
+      (.ordered ha hb (by rw [DhcpEngineValues.lt_t_spec, ho]) hod
+          (DhcpEngineValues.lt_t_spec b o))⟩
 
 /-- Result of `server_timers`: returns two wire-representable `some` timers. -/
 structure ServerTimersOk (d : Duration) (t1 t2 : Option Duration) (word : U32) where
@@ -152,7 +153,8 @@ requested the option. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice DhcpServerRecv
+open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice
+    DhcpServerRecv
   DhcpServerPicks DhcpServerReplyCfg
 
 namespace DhcpServerTimerPick
@@ -315,7 +317,8 @@ from the candidates `select::timer` made (`TimerOk`): a choice that meets
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice DhcpServerRecv
+open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerComputed DhcpServerChoice
+    DhcpServerRecv
   DhcpServerTimerPick DhcpServerChoose
 
 namespace DhcpServerLease
@@ -364,7 +367,7 @@ structure LeaseOk (c : server.config.Config) (binding : Option Dhcp.Binding) (ne
 
 /-- `lease_options`: the lease time and the chosen timers. -/
 theorem lease_options_spec {ctx m net binding} (h : CtxSel ctx m net binding)
-    (d : server.select.Draft) (hd : DraftOk d) (lease : Duration) (pool : server.config.Pool)
+    (d : server.select.Draft) (hd : DraftOk d) (lease : Duration) (pool : server.config.PoolRow)
     (hl : lease ≠ .Seconds 0#u32) (hp1 : WireOpt pool.renewal_time)
     (hp2 : WireOpt pool.rebinding_time) :
     ∃ b d', server.receive.lease_options d ctx lease pool = ok (b, d') ∧

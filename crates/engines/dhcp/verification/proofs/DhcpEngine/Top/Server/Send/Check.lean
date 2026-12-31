@@ -16,7 +16,7 @@ open DhcpEngineRfc DhcpServerCheck
 
 namespace DhcpServerSendCheck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A DHCPOFFER of the message type alone. -/
 def offerBytes : Dhcp.Bytes := Dhcp.Examples.packet [53, 1, 2, 255]
@@ -49,9 +49,10 @@ def dest0 : server.Dest where
 
 /-- The mutant: a `receive` that answers every datagram with the offer of
 the message type alone, changing nothing. -/
-def mutReceive (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+def mutReceive (_inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.Server M B O D Pl J Po Va Pa Cl Cs Su)
     (_payload : Slice U8) (_iface : core.net.ip_addr.Ipv4Addr) (_out : Slice U8) :
-    Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
+    Result (server.Outcome × server.Server M B O D Pl J Po Va Pa Cl Cs Su × Slice U8) :=
   ok (.Reply 244#usize dest0, s, offerWire)
 
 /-- The first step of a run's `ServerRunSendShould`. -/
@@ -86,14 +87,13 @@ theorem message_should (s : Dhcp.ServerSend) (p : Bool)
 breaks the statement on the one-call run from `s0`. -/
 theorem refutes_nomsg : ¬ (srvSendRfc @mutReceive) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
+  have hrun := h mem lawful sample 1000#u64 arenas s0 build_ok 1
     (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false) (fun _ => Slice.new U8)
     (fun _ => DhcpAddress.unspecified) (fun _ => Slice.new U8) (fun _ => .Reply 244#usize dest0)
     (fun _ => offerWire) rfl
     (by intro i _; simp [mutReceive])
   have h0 := run_head _ _ _ _ hrun
-  obtain ⟨_, h1, -⟩ := h0 (DhcpServerChoice.wantOf cfg _ _ _)
-    (fun c => DhcpServerChoice.wantOf_choices cfg _ _ _ c)
+  obtain ⟨_, h1, -⟩ := h0 _ (selects _ _ _)
   have h3 := message_should _ _ (h1.1 56)
   rw [offer_octets] at h3
   revert h3

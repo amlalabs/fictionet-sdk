@@ -15,14 +15,14 @@ use core::net::Ipv4Addr;
 
 use fictionet_proto_dhcp::dhcp;
 
-use super::config::{Authority, Config, LeaseRequests, Pool, on_pool, pool_of};
+use super::config::{Authority, Config, PoolRow, on_pool, pool_of};
 use super::places::Mark;
 use super::reply::{self, Answer, duration_octets};
 use super::request::{Address, Request};
 use super::select::{self, Context, Draft, Timer, config_param};
 use super::table::{self, active, binding_for, bound_elsewhere, declined_row, offered_elsewhere};
 use super::{
-    Binding, Key, Memory, Offer, Outcome, PARAM_BYTES_MAX, PARAMS_MAX, Params, Server, Stored,
+    Binding, Key, Memory, Offer, Outcome, PARAM_BYTES_MAX, PARAMS_MAX, Params, State, Stored,
 };
 use crate::Duration;
 
@@ -105,25 +105,23 @@ const fn zero_seconds(d: Duration) -> bool {
 pub(super) fn policy_duration(config: Config<'_>, wanted: Option<Duration>) -> Duration {
     let w = match wanted {
         Some(w) => w,
-        None => return config.default_lease,
+        None => return config.rules.default_lease,
     };
-    let requests = config.lease_requests;
-    match requests {
-        LeaseRequests::Ignored => return config.default_lease,
-        LeaseRequests::Honored => {}
+    if !config.rules.honors_requested_lease {
+        return config.rules.default_lease;
     }
     if zero_seconds(w) {
-        return config.default_lease;
+        return config.rules.default_lease;
     }
-    if crate::dur_le(w, config.maximum_lease) {
+    if crate::dur_le(w, config.rules.maximum_lease) {
         w
     } else {
-        config.maximum_lease
+        config.rules.maximum_lease
     }
 }
 
 /// `relTo`: the whole seconds from `now_s` to `expires_s`, infinity for an
-/// infinite lease. [`Server::new`] refuses a binding that ends 2^32 - 1
+/// infinite lease. [`Builder::build_in`] refuses a binding that ends 2^32 - 1
 /// seconds or more ahead, and every binding the server writes ends sooner,
 /// so the seconds fit the lease time field.
 pub(super) const fn remaining(now_s: u64, expires_s: Option<u64>) -> Duration {
@@ -142,6 +140,22 @@ pub(super) const fn deadline_s(now_s: u64, d: Duration) -> Option<u64> {
     match d {
         Duration::Seconds(n) => Some(now_s + n as u64),
         Duration::Infinity => None,
+    }
+}
+
+/// A lease as an [`Offer`] keeps it.
+const fn seconds_of(lease: Duration) -> Option<u32> {
+    match lease {
+        Duration::Seconds(n) => Some(n),
+        Duration::Infinity => None,
+    }
+}
+
+/// The lease an [`Offer`] keeps.
+pub(super) const fn lease_of(seconds: Option<u32>) -> Duration {
+    match seconds {
+        Some(n) => Duration::Seconds(n),
+        None => Duration::Infinity,
     }
 }
 
@@ -239,7 +253,7 @@ fn key_word(key: &Key) -> u32 {
 }
 
 /// Whether `a` is one of the addresses pool `p` leases.
-pub(super) const fn in_range(p: &Pool, a: u32) -> bool {
+pub(super) const fn in_range(p: &PoolRow, a: u32) -> bool {
     (p.first <= a) & (a <= p.last)
 }
 
@@ -512,7 +526,7 @@ pub(super) fn choose_timers(lease: Duration, a: Timer, b: Timer) -> Timers {
 
 /// The lease time (51), T1 (58) and T2 (59) of an offer or acknowledgement
 /// of a lease of `d` from pool `pool`.
-fn lease_options(draft: &mut Draft, ctx: Context<'_>, d: Duration, pool: &Pool) -> bool {
+fn lease_options(draft: &mut Draft, ctx: Context<'_>, d: Duration, pool: &PoolRow) -> bool {
     if !draft.push(51, &duration_octets(d)) {
         return false;
     }
@@ -672,7 +686,7 @@ pub(super) fn available(t: Tables<'_>, pool: usize, key: &Key, a: u32) -> bool {
     !offered_elsewhere(t.offers, t.offers.len(), t.now_ms, pool, key, a)
 }
 
-impl<M: Memory> Server<'_, M> {
+impl<M: Memory> State<M> {
     /// The clock in whole seconds.
     pub(super) const fn now_s(&self) -> u64 {
         self.now_ms / 1000
@@ -680,12 +694,12 @@ impl<M: Memory> Server<'_, M> {
 
     /// The binding row of `key` on `pool`.
     pub(super) fn binding_of(&self, pool: usize, key: &Key) -> Option<usize> {
-        binding_for(self.arenas.bindings.as_ref(), self.bindings_len, pool, key)
+        binding_for(self.bindings.as_ref(), self.bindings_len, pool, key)
     }
 
     /// Binding row `row`.
     pub(super) fn row(&self, row: usize) -> Binding {
-        self.arenas.bindings.as_ref()[row]
+        self.bindings.as_ref()[row]
     }
 
     /// `mayGive`: `a` is not marked not available and not leased to a
@@ -704,9 +718,9 @@ impl<M: Memory> Server<'_, M> {
     /// The tables as they are now.
     pub(super) fn tables(&self) -> Tables<'_> {
         Tables {
-            bindings: &self.arenas.bindings.as_ref()[..self.bindings_len],
-            offers: &self.arenas.offers.as_ref()[..self.offers_len],
-            declined: &self.arenas.declined.as_ref()[..self.declined_len],
+            bindings: &self.bindings.as_ref()[..self.bindings_len],
+            offers: &self.offers.as_ref()[..self.offers_len],
+            declined: &self.declined.as_ref()[..self.declined_len],
             now_ms: self.now_ms,
         }
     }
@@ -715,8 +729,15 @@ impl<M: Memory> Server<'_, M> {
     /// (`ServerStep`'s offer test and `AckCommits`): on the client's subnet
     /// (pool `pool`), in the pool or the client's live lease (binding row
     /// `row`), and one the server may give (`mayGive`).
-    pub(super) fn grantable(&self, pool: usize, key: &Key, row: Option<usize>, a: u32) -> bool {
-        let p = self.config.pools[pool];
+    pub(super) fn grantable(
+        &self,
+        config: Config<'_>,
+        pool: usize,
+        key: &Key,
+        row: Option<usize>,
+        a: u32,
+    ) -> bool {
+        let p = config.pools[pool];
         if !on_pool(&p, a) {
             return false;
         }
@@ -754,12 +775,13 @@ impl<M: Memory> Server<'_, M> {
     /// expired.").
     fn offer_address(
         &self,
+        config: Config<'_>,
         pool: usize,
         key: &Key,
         row: Option<usize>,
         asked: Option<u32>,
     ) -> Option<u32> {
-        let p = self.config.pools[pool];
+        let p = config.pools[pool];
         if let Some(j) = row {
             let b = self.row(j);
             let a = b.address.to_bits();
@@ -787,9 +809,14 @@ impl<M: Memory> Server<'_, M> {
     /// `OfferLeaseMust` (RFC 2131 section 4.3.1): the lease the client asks
     /// for under the policy; with none asked for, what is left of its live
     /// lease, else the default lease.
-    fn offer_duration(&self, request: &Request, row: Option<usize>) -> Duration {
+    fn offer_duration(
+        &self,
+        config: Config<'_>,
+        request: &Request,
+        row: Option<usize>,
+    ) -> Duration {
         if let Some(_) = request.lease {
-            return policy_duration(self.config, request.lease);
+            return policy_duration(config, request.lease);
         }
         if let Some(j) = row {
             let b = self.row(j);
@@ -797,33 +824,34 @@ impl<M: Memory> Server<'_, M> {
                 return remaining(self.now_s(), b.expires_s);
             }
         }
-        self.config.default_lease
+        config.rules.default_lease
     }
 
     /// RFC 2131 section 4.3.1: a DHCPOFFER of an address on the client's
     /// subnet, held for the client. Silent for a client identifier longer
-    /// than `client_id_bytes_max`, which no binding keeps (section 4.3.1:
+    /// than `client_id_bytes`, which no binding keeps (section 4.3.1:
     /// the server "may refuse to allocate an address to a particular
     /// client even though free addresses are available").
     pub(super) fn discover(
         &mut self,
+        config: Config<'_>,
         request: &Request,
         interface: u32,
         out: &mut [u8],
     ) -> Outcome {
-        let pool = match pool_of(self.config.pools, net_of(request, interface)) {
+        let pool = match pool_of(config.pools, net_of(request, interface)) {
             Some(p) => p,
             None => return Outcome::Silent,
         };
-        if request.client_id.length > self.config.client_id_bytes_max {
+        if request.client_id.length > config.rules.client_id_bytes {
             return Outcome::Silent;
         }
         if !request.identified() {
             return Outcome::Silent;
         }
-        let key = request.key(self.arenas.joined.as_ref());
+        let key = request.key(self.joined.as_ref());
         let hardware = request.hardware();
-        if !self.offers_room(pool, &key, &hardware) {
+        if !self.offers_room(config, pool, &key, &hardware) {
             return Outcome::Silent;
         }
         let row = self.binding_of(pool, &key);
@@ -833,21 +861,21 @@ impl<M: Memory> Server<'_, M> {
         if let None = self.slot(row) {
             return Outcome::Silent;
         }
-        let address = match self.offer_address(pool, &key, row, request.requested.valid()) {
+        let address = match self.offer_address(config, pool, &key, row, request.requested.valid()) {
             Some(a) => a,
             None => return Outcome::Silent,
         };
-        if !self.grantable(pool, &key, row, address) {
+        if !self.grantable(config, pool, &key, row, address) {
             return Outcome::Silent;
         }
-        let lease = self.offer_duration(request, row);
+        let lease = self.offer_duration(config, request, row);
         let params = self.params_of(row);
         let ctx = Context {
-            config: self.config,
+            config,
             pool,
             key: &key,
             request,
-            joined: self.arenas.joined.as_ref(),
+            joined: self.joined.as_ref(),
             binding: &params,
         };
         let (length, dest, given) = match grant(ctx, Answer::Offer, address, lease, out) {
@@ -860,27 +888,27 @@ impl<M: Memory> Server<'_, M> {
             hardware,
             address: Ipv4Addr::from_bits(address),
             xid: request.header.xid,
-            lease,
+            lease_s: seconds_of(lease),
             params: given,
-            held_until_ms: self.now_ms + self.config.offer_hold_ms,
+            held_until_ms: self.now_ms + config.rules.offer_hold_ms,
         };
         // An offer the server cannot hold is not sent: the DHCPACK to the
         // client's answer needs it (RFC 2131 section 3.1 step 4).
-        if !self.hold(offer) {
+        if !self.hold(config, offer) {
             return Outcome::Silent;
         }
         Outcome::Reply { length, dest }
     }
 
     /// Holds `offer`; `false`, with nothing changed, when there is no room.
-    fn hold(&mut self, offer: Offer) -> bool {
-        self.unmark_replaced(&offer);
+    fn hold(&mut self, config: Config<'_>, offer: Offer) -> bool {
+        self.unmark_replaced(config, &offer);
         let len = self.offers_len;
-        match table::hold(self.arenas.offers.as_mut(), len, offer) {
+        match table::hold(self.offers.as_mut(), len, offer) {
             Some(n) => {
                 self.offers_len = n;
                 if self.now_ms < offer.held_until_ms {
-                    self.mark(offer.address.to_bits(), Mark::Held);
+                    self.mark(config, offer.address.to_bits(), Mark::Held);
                 }
                 true
             }

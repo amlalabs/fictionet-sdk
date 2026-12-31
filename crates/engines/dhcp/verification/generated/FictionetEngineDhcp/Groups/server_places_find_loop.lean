@@ -24,7 +24,7 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[rust_loop]
 def server.places.find_loop
-  (pools : Slice server.config.Pool) (a : Std.U32) (base : Std.Usize)
+  (pools : Slice server.config.PoolRow) (a : Std.U32) (base : Std.Usize)
   (i : Std.Usize) :
   Result (Option server.places.Found)
   := do
@@ -56,7 +56,7 @@ partial_fixpoint
     Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[expose, reducible]
 def server.places.find
-  (pools : Slice server.config.Pool) (a : Std.U32) :
+  (pools : Slice server.config.PoolRow) (a : Std.U32) :
   Result (Option server.places.Found)
   := do
   server.places.find_loop pools a 0#usize 0#usize

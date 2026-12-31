@@ -22,7 +22,7 @@ open DhcpEngineRfc DhcpServerCheck
 
 namespace DhcpServerBothCheck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## The offer without timers and the offer with them -/
 
@@ -109,15 +109,16 @@ theorem full_params (self : Dhcp.IPv4 → Prop) :
   · intro m' _ _ _ _ _ _ _ _ _
     simp [Dhcp.carried]
 
-/-- The server's own address in the configuration `cfg`. -/
-theorem self_cfg : (srvSelf cfg) 0xC0A80001 :=
-  ⟨pool0, by simp [cfg, pools0, Slice.from_val], rfl⟩
+/-- The server's own address in the settings of `sample`. -/
+theorem self_config : (srvSelf sample.settings) 0xC0A80001 :=
+  ⟨pool, by simp [sample, settings], congrArg (UInt32.ofNat ·.val) (DhcpAddress.num_addr _)⟩
 
 theorem full_send_must :
-    Dhcp.ServerSendMust (srvSelf cfg) (.offer Dhcp.Examples.discoverMessage) fullMsg := by
+    Dhcp.ServerSendMust (srvSelf sample.settings) (.offer Dhcp.Examples.discoverMessage) fullMsg :=
+      by
   have hsid : fullMsg.serverId = some 0xC0A80001 := by decide +kernel
   refine ⟨by decide +kernel, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, rfl, trivial, ⟨Or.inl rfl, rfl, rfl,
-    ⟨rfl, by decide +kernel, ?_, ⟨?_, ⟨0xC0A80001, hsid, self_cfg⟩, by decide +kernel⟩⟩⟩⟩⟩⟩
+    ⟨rfl, by decide +kernel, ?_, ⟨?_, ⟨0xC0A80001, hsid, self_config⟩, by decide +kernel⟩⟩⟩⟩⟩⟩
   · intro c
     unfold Dhcp.serverOptionRule Dhcp.Req.mustHold
     split <;> decide +revert +kernel
@@ -158,7 +159,8 @@ theorem full_musts :
 /-- Both timers can be returned for the mutant's offer: `fullMsg` differs
 from it only in its unrequested timers and meets every MUST. -/
 theorem both_possible (want : UInt8 → Option Dhcp.Bytes) (hw : ∀ c, want c = none) :
-    Dhcp.TimersBothPossible (srvSelf cfg) want (.offer Dhcp.Examples.discoverMessage) mutMsg := by
+    Dhcp.TimersBothPossible (srvSelf sample.settings) want (.offer Dhcp.Examples.discoverMessage)
+      mutMsg := by
   have hw' : want = fun _ => none := funext hw
   subst hw'
   obtain ⟨ht, hb, ho, ha⟩ := full_musts
@@ -176,16 +178,15 @@ theorem both_possible (want : UInt8 → Option Dhcp.Bytes) (hw : ∀ c, want c =
 
 theorem discover_type : Dhcp.Examples.discoverMessage.msgType = some .discover := rfl
 
-/-- `cfg` selects nothing for the example DHCPDISCOVER on the interface 0.0.0.0,
+/-- `sample` selects nothing for the example DHCPDISCOVER on the interface 0.0.0.0,
 which no pool serves (a pool's subnet has its mask), from any binding with no
 parameters. -/
 theorem want_none (b : Option Dhcp.Binding) (hb : ∀ x, b = some x → ∀ c, x.params c = none)
     (c : UInt8) :
-    DhcpServerChoice.wantOf cfg b (Dhcp.netOf Dhcp.Examples.discoverMessage 0)
+    DhcpServerChoice.wantOf config b (Dhcp.netOf Dhcp.Examples.discoverMessage 0)
       Dhcp.Examples.discoverMessage c = none := by
-  have hmask : (pools0.val.find? fun p => DhcpServerView.ip p.network ==
-      DhcpServerView.subnetOf pools0.val (Dhcp.netOf Dhcp.Examples.discoverMessage 0)) = none := by
-    rw [pools0_val]
+  have hmask : DhcpServerView.ip poolRow.network ≠
+      DhcpServerView.subnetOf [poolRow] (Dhcp.netOf Dhcp.Examples.discoverMessage 0) := by
     decide +kernel
   unfold DhcpServerChoice.wantOf
   simp only [discover_requests, Bool.false_eq_true, ↓reduceIte]
@@ -193,9 +194,9 @@ theorem want_none (b : Option Dhcp.Binding) (hb : ∀ x, b = some x → ∀ c, x
   have h60 := Dhcp.Run.discover_opts.2.1
   cases b with
   | none =>
-    simp [DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
+    simp [DhcpServerView.specCfg, config, h60, hmask]
   | some x =>
-    simp [Dhcp.Binding.param, hb x rfl c, DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
+    simp [Dhcp.Binding.param, hb x rfl c, DhcpServerView.specCfg, config, h60, hmask]
 
 /-! ## The mutant -/
 
@@ -220,9 +221,10 @@ theorem mut_octets :
 
 /-- The mutant: a `receive` that answers every datagram with the offer
 without timers, changing nothing. -/
-def mutReceive (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+def mutReceive (_inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.Server M B O D Pl J Po Va Pa Cl Cs Su)
     (_payload : Slice U8) (_iface : core.net.ip_addr.Ipv4Addr) (_out : Slice U8) :
-    Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
+    Result (server.Outcome × server.Server M B O D Pl J Po Va Pa Cl Cs Su × Slice U8) :=
   ok (.Reply 260#usize DhcpServerSendCheck.dest0, s, mutWire)
 
 /-- The first step of a run's `ServerRunTimersBoth`. -/
@@ -247,8 +249,8 @@ where an offer with both meets every MUST, breaks the statement on the
 one-call run from `s0`. -/
 theorem refutes_timers : ¬ (srvBothRfc @mutReceive) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
-    new_ok 1 (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false)
+  have hrun := h mem lawful sample 1000#u64 arenas s0 build_ok 1
+    (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false)
     (fun _ => Slice.new U8) (fun _ => DhcpAddress.unspecified) (fun _ => Slice.new U8)
     (fun _ => .Reply 260#usize DhcpServerSendCheck.dest0) (fun _ => mutWire) rfl
     (by intro i _; simp [mutReceive])
@@ -256,16 +258,15 @@ theorem refutes_timers : ¬ (srvBothRfc @mutReceive) := by
   have iface : core.num.U32.from_be_bytes DhcpAddress.unspecified.octets = 0#u32 :=
     DhcpAddress.num_addr 0#u32
   simp only [iface, mut_octets, mut_decode, Slice.new_val, List.map_nil, decode_nil] at h0
-  have h1 := h0 (DhcpServerChoice.wantOf cfg _ _ _)
-    (fun c => DhcpServerChoice.wantOf_choices cfg _ _ _ c)
+  have h1 := h0 _ (selects _ _ _)
   have h2 := h1 (both_possible _ (want_none _ (by
     intro x hx c
     simp only [discover_type] at hx
     obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp hx
-    have hm : b ∈ rows0.val := List.mem_of_mem_take (List.mem_of_find?_eq_some hb)
-    rw [rows0_val, List.mem_singleton] at hm
+    have hm : b ∈ s0.state.bindings.val := List.mem_of_mem_take (List.mem_of_find?_eq_some hb)
+    rw [holds.bindings, List.mem_singleton] at hm
     subst hm
-    have h0 : row0.params.count.val = 0 := rfl
+    have h0 : row0.params.count.val = 0 := by simp [row0, server.Params.EMPTY]
     simp only [h0, List.take_zero, List.find?_nil, Option.map_none])))
   have h3 : Dhcp.TimersBoth mutMsg := h2
   have h58 := h3.1

@@ -21,7 +21,7 @@ open DhcpAddress (num)
 
 namespace DhcpServerAnswered
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- `offer_row` finds, if any, a row of the first `len` holding the offer. -/
 theorem offer_row_spec (rows : Slice server.Offer) (len : Usize) (pool : Usize)
@@ -40,11 +40,12 @@ theorem offer_row_spec (rows : Slice server.Offer) (len : Usize) (pool : Usize)
 /-- `answered`: for a SELECTING request, a held offer of the requested
 address to the client on its pool. None for the
 other forms. -/
-theorem answered_spec (inst : server.Memory M B O D Pl J)
-    (config : server.config.Config) (laws : Laws inst) (s : server.Server M B O D Pl J)
+theorem answered_spec (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (laws : Laws inst)
+        (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (hI : Inv inst config s) (pool : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (kind : server.receive.RequestKind) :
-    ∃ res, server.acknowledge.Server.answered inst s pool key kind = ok res ∧
+    ∃ res, server.acknowledge.State.answered inst s pool key kind = ok res ∧
       ∀ o, res = some o → o ∈ offersOf inst s ∧ o.pool = pool ∧ keyOf o.key = keyOf key ∧
         ∃ q a, kind = .Selecting q a ∧ num o.address = a := by
   cases kind with
@@ -55,8 +56,8 @@ theorem answered_spec (inst : server.Memory M B O D Pl J)
     exact ⟨none, DhcpServerAck.answered_other inst s pool key _ (fun _ _ h => by cases h),
       fun o ho => by cases ho⟩
   | Selecting q a =>
-    obtain ⟨so, back, href, ⟨_, _⟩⟩ := laws.offers s.arenas.offers
-    have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
+    obtain ⟨so, back, href, ⟨_, _⟩⟩ := laws.offers s.offers
+    have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.offers = so.val := by
       simp [viewOf, href]
     have hlen : s.offers_len.val ≤ so.val.length := by rw [← hview]; exact hI.olen
     have hrows : ∀ o ∈ so.val.take s.offers_len.val, o.key.length.val ≤ 255 := by
@@ -73,7 +74,8 @@ theorem answered_spec (inst : server.Memory M B O D Pl J)
       obtain ⟨hj, hjl, hb⟩ := hrv j rfl
       obtain ⟨o1, ho1, ho1v⟩ := Library.ok_of_spec (Slice.index_usize_spec so j hj)
       refine ⟨some o1, by
-        rw [DhcpServerAck.answered_some inst s pool key q a so j href hr hj, ← ho1v], fun o ho => ?_⟩
+        rw [DhcpServerAck.answered_some inst s pool key q a so j href hr hj, ← ho1v], fun o ho =>
+            ?_⟩
       cases ho
       have hb' : DhcpServerEffect.offerAt pool key a o1 = true := by rw [ho1v]; exact hb
       simp only [DhcpServerEffect.offerAt, Bool.and_eq_true, decide_eq_true_eq] at hb'

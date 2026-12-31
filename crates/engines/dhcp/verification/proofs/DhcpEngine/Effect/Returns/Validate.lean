@@ -14,7 +14,7 @@ namespace DhcpReturns
 
 theorem identity_returns (s : setup.Settings) :
     ∃ out, builder.identity s = ok out := by
-  obtain ⟨n, hn, -⟩ := hardware_octets_ok s
+  obtain ⟨n, hn, -⟩ := hardware_length_ok s.hardware
   simp only [builder.identity, hn, bind_ok]
   split
   · exact ⟨_, rfl⟩

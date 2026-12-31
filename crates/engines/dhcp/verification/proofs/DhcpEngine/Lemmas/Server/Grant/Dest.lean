@@ -59,7 +59,8 @@ private theorem take_set_succ {α : Type} (l : List α) (i : Nat) (v : α) (h : 
       rw [List.getElem_append_right (by simp)]
       simp [List.getElem_take]
 
-theorem items_take_succ (d : server.select.Draft) (hd : DraftOk d) (i : Nat) (hi : i < d.count.val) :
+theorem items_take_succ (d : server.select.Draft) (hd : DraftOk d) (i : Nat) (hi : i < d.count.val)
+    :
     (itemsOf d).take (i + 1) = (itemsOf d).take i ++
       [((d.entries.val[i]'(by simp; have := hd.count; omega)).code,
         d.values.val.slice (d.entries.val[i]'(by simp; have := hd.count; omega)).start.val
@@ -340,7 +341,8 @@ theorem draft_mask_spec (d : server.select.Draft) (hd : DraftOk d) :
     show ∃ o, (if e.len = 4#usize then do
           let i ← e.start + 4#usize
           let s ← core.array.Array.index (core.ops.index.IndexSlice
-            (core.slice.index.SliceIndexRangeUsizeSlice U8)) d.values { start := e.start, «end» := i }
+            (core.slice.index.SliceIndexRangeUsizeSlice U8)) d.values
+                { start := e.start, «end» := i }
           let i1 ← values.be32 s 0#usize
           ok (some i1)
         else ok none) = ok o ∧ _
@@ -366,7 +368,8 @@ theorem draft_mask_spec (d : server.select.Draft) (hd : DraftOk d) :
       rw [hopts, hf, Option.map_some, Option.some.injEq, ← hsval] at hv
       subst hv
       simp only [Option.map_some, Option.some.injEq]
-      rw [show octs s.val = DhcpDecode.wire s from rfl, DhcpDecode.word32_wire s 0 (by omega), ip, hwv]
+      rw [show octs s.val = DhcpDecode.wire s from rfl, DhcpDecode.word32_wire s 0 (by omega), ip,
+          hwv]
       rfl
     · simp only [h4, ↓reduceIte]
       refine ⟨none, rfl, ⟨fun _ => rfl, fun v hv hl => ?_⟩⟩
@@ -393,7 +396,8 @@ theorem address_must (b : Dhcp.Bytes) (mm : Dhcp.Message) (hconf : Dhcp.Conforms
       rw [hnone ho]
       simp [Dhcp.Message.addrOpt, Dhcp.Message.value, ho]
     | some v =>
-      obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hk, -⟩⟩⟩⟩⟩⟩⟩⟩ :=
+      obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hk, -⟩⟩⟩⟩⟩⟩⟩⟩
+          :=
         DhcpEncode.conforms_extract b mm hconf
       have hdec := hk 1 (by decide) v .subnetMask ho rfl
       have hl : v.length = 4 := by
@@ -502,9 +506,9 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
       omega
     refine ⟨?_, by rw [hbc]; decide, hbl, hbp⟩
     simp only [specCfg]
-    cases c.unicast <;> simp [hwl, hne]
-  cases hu : c.unicast with
-  | Possible =>
+    cases c.rules.unicasts_unconfigured <;> simp [hwl, hne]
+  cases hu : c.rules.unicasts_unconfigured with
+  | true =>
     obtain ⟨hwd, ha, hhw⟩ := to_hardware_spec own r y hreq.hlenLe
     obtain ⟨a, hdi, hav⟩ := hhw
     rw [destination_unicast c r answer y own hans h1 h2 hb h6 hu, ha]
@@ -517,7 +521,7 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
       Option.some.injEq]
     rw [← List.map_take, hav]
     rfl
-  | Impossible =>
+  | false =>
     rw [destination_no_unicast c r answer y own hans h1 h2 hb h6 hu, hb0]
     refine ⟨_, rfl, hbi.source, hdest _ ?_⟩
     simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]

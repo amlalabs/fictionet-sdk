@@ -188,7 +188,8 @@ structure HeaderFacts (c : server.config.Config) (answer : server.reply.Answer)
   reserved_flags : (replyMsg fx sn fl l).reservedFlags = 0
   yiaddr : (replyMsg fx sn fl l).yiaddr = ip y
   ciaddr : (replyMsg fx sn fl l).ciaddr = (if isAck answer = true then m.ciaddr else 0)
-  siaddr : (replyMsg fx sn fl l).siaddr = (if isNak answer = true then 0 else ip c.boot_server)
+  siaddr : (replyMsg fx sn fl l).siaddr =
+      (if isNak answer = true then 0 else ip c.rules.boot_server)
   broadcast : (replyMsg fx sn fl l).broadcast =
     decide ((isNak answer = true ∧ m.giaddr ≠ 0) ∨ m.broadcast = true)
 
@@ -211,7 +212,8 @@ theorem header_facts (c : server.config.Config) (r : server.request.Request)
     chaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.chaddr, hreq.chaddr]; rfl
     reserved_flags := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.flags]; split <;> rfl
     yiaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.yiaddr]; rfl
-    ciaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.ciaddr, hreq.ciaddr]; split <;> rfl
+    ciaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.ciaddr, hreq.ciaddr]; split <;>
+        rfl
     siaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.siaddr]; split <;> rfl
     broadcast := ?_
   }
@@ -232,7 +234,7 @@ theorem header_facts (c : server.config.Config) (r : server.request.Request)
 /-- What every reply from pool `pl` (the pool of the client's network) to
 `m` meets besides its message: the datagram size, the 576-octet or option 57
 bound, the source address and a reachable server identifier. -/
-theorem common_facts (c : server.config.Config) (pl : server.config.Pool)
+theorem common_facts (c : server.config.Config) (pl : server.config.PoolRow)
     (hmem : pl ∈ c.pools.val) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     (hpoolOf : poolAt c.pools.val (Dhcp.netOf m rx) = some pl)
     (hmax : ∀ n, m.u16Opt 57 = some n → 576 ≤ n.toNat)

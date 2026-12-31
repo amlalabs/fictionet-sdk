@@ -7,7 +7,7 @@ import DhcpEngine.Lemmas.Server.Select.Items
 `receive payload interface out`: refused, changing nothing, when `out`
 cannot hold a reply (`REPLY_BYTES_MAX`); else the payload is read into the
 joined arena (`Request::read`): refused when it is no request, else handed
-by its message type to `discover`, `acknowledge::Server::request`,
+by its message type to `discover`, `acknowledge::State::request`,
 `decline`, `release` or `inform`, and silent for the types a server never
 takes (DHCPOFFER, DHCPACK, DHCPNAK).
 
@@ -23,88 +23,90 @@ set_option autoImplicit false
 
 namespace DhcpEffect.Server
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `Server::receive`, one constructor per outcome. -/
-inductive ReceiveRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+inductive ReceiveRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8) :
-    server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
+    server.Outcome × server.State M B O D Pl J Po Va Pa Cl Cs Su × Slice U8 → Prop
   /-- `out` cannot hold a reply: refused. -/
   | short (short : Slice.len out < server.budget.REPLY_BYTES_MAX) :
-      ReceiveRun inst s payload iface out (.Refused, s, out)
+      ReceiveRun inst s config payload iface out (.Refused, s, out)
   /-- The payload is no request: refused, the joined arena as `read` left it. -/
   | unread {sl a1 : Slice U8} {back : Slice U8 → J}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (none, a1)) :
-      ReceiveRun inst s payload iface out
-        (.Refused, { s with arenas := { s.arenas with joined := back a1 } }, out)
+      ReceiveRun inst s config payload iface out
+        (.Refused, { s with joined := back a1 }, out)
   /-- A DHCPDISCOVER: `discover`'s answer. -/
   | discover {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
+      {res : server.Outcome × server.State M B O D Pl J Po Va Pa Cl Cs Su × Slice U8}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
       (kind : r.kind = .Discover)
-      (answer : server.receive.Server.discover inst
-        { s with arenas := { s.arenas with joined := back a1 } } r (num iface) out = ok res) :
-      ReceiveRun inst s payload iface out res
-  /-- A DHCPREQUEST: `acknowledge::Server::request`'s answer. -/
+      (answer : server.receive.State.discover inst
+        { s with joined := back a1 } config r (num iface) out = ok res) :
+      ReceiveRun inst s config payload iface out res
+  /-- A DHCPREQUEST: `acknowledge::State::request`'s answer. -/
   | request {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {res : server.Outcome × server.Server M B O D Pl J × Slice U8}
+      {res : server.Outcome × server.State M B O D Pl J Po Va Pa Cl Cs Su × Slice U8}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
       (kind : r.kind = .Request)
-      (answer : server.acknowledge.Server.request inst
-        { s with arenas := { s.arenas with joined := back a1 } } r (num iface) out = ok res) :
-      ReceiveRun inst s payload iface out res
+      (answer : server.acknowledge.State.request inst
+        { s with joined := back a1 } config r (num iface) out = ok res) :
+      ReceiveRun inst s config payload iface out res
   /-- A DHCPDECLINE: `decline`'s answer, `out` untouched. -/
   | decline {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {o1 : server.Outcome} {x1 : server.Server M B O D Pl J}
+      {o1 : server.Outcome} {x1 : server.State M B O D Pl J Po Va Pa Cl Cs Su}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
       (kind : r.kind = .Decline)
-      (answer : server.notice.Server.decline inst
-        { s with arenas := { s.arenas with joined := back a1 } } r (num iface) = ok (o1, x1)) :
-      ReceiveRun inst s payload iface out (o1, x1, out)
+      (answer : server.notice.State.decline inst
+        { s with joined := back a1 } config r (num iface) = ok (o1, x1)) :
+      ReceiveRun inst s config payload iface out (o1, x1, out)
   /-- A DHCPRELEASE: `release`'s answer, `out` untouched. -/
   | release {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
-      {o1 : server.Outcome} {x1 : server.Server M B O D Pl J}
+      {o1 : server.Outcome} {x1 : server.State M B O D Pl J Po Va Pa Cl Cs Su}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
       (kind : r.kind = .Release)
-      (answer : server.notice.Server.release inst
-        { s with arenas := { s.arenas with joined := back a1 } } r (num iface) = ok (o1, x1)) :
-      ReceiveRun inst s payload iface out (o1, x1, out)
+      (answer : server.notice.State.release inst
+        { s with joined := back a1 } config r (num iface) = ok (o1, x1)) :
+      ReceiveRun inst s config payload iface out (o1, x1, out)
   /-- A DHCPINFORM: `inform`'s answer; the server keeps its state. -/
   | inform {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
       {o1 : server.Outcome} {out1 : Slice U8}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
       (kind : r.kind = .Inform)
-      (answer : server.notice.Server.inform inst
-        { s with arenas := { s.arenas with joined := back a1 } } r out = ok (o1, out1)) :
-      ReceiveRun inst s payload iface out
-        (o1, { s with arenas := { s.arenas with joined := back a1 } }, out1)
+      (answer : server.notice.State.inform inst
+        { s with joined := back a1 } config r out = ok (o1, out1)) :
+      ReceiveRun inst s config payload iface out
+        (o1, { s with joined := back a1 }, out1)
   /-- A DHCPOFFER, DHCPACK or DHCPNAK: silent. -/
   | silent {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request}
       (room : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX)
-      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back))
+      (view : inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.joined = ok (sl, back))
       (read : server.request.Request.read payload sl = ok (some r, a1))
       (kind : r.kind = .Offer ∨ r.kind = .Ack ∨ r.kind = .Nak) :
-      ReceiveRun inst s payload iface out
-        (.Silent, { s with arenas := { s.arenas with joined := back a1 } }, out)
+      ReceiveRun inst s config payload iface out
+        (.Silent, { s with joined := back a1 }, out)
 
-theorem receive_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem receive_to_run (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D Pl J × Slice U8)
-    (h : server.Server.receive inst s payload iface out = ok res) :
-    ReceiveRun inst s payload iface out res := by
-  unfold server.Server.receive at h
+    (res : server.Outcome × server.State M B O D Pl J Po Va Pa Cl Cs Su × Slice U8)
+    (h : server.State.receive inst s config payload iface out = ok res) :
+    ReceiveRun inst s config payload iface out res := by
+  unfold server.State.receive at h
   simp only [DhcpAddress.to_bits_eq, bind_ok] at h
   by_cases hlen : Slice.len out < server.budget.REPLY_BYTES_MAX
   · simp only [hlen, ↓reduceIte] at h
@@ -133,17 +135,19 @@ theorem receive_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     case Ack => cases ok_inj h; exact .silent hlen hmut hrd (Or.inr (Or.inl hk))
     case Nak => cases ok_inj h; exact .silent hlen hmut hrd (Or.inr (Or.inr hk))
 
-theorem receive_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem receive_of_run (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D Pl J × Slice U8)
-    (hr : ReceiveRun inst s payload iface out res) :
-    server.Server.receive inst s payload iface out = ok res := by
-  unfold server.Server.receive
+    (res : server.Outcome × server.State M B O D Pl J Po Va Pa Cl Cs Su × Slice U8)
+    (hr : ReceiveRun inst s config payload iface out res) :
+    server.State.receive inst s config payload iface out = ok res := by
+  unfold server.State.receive
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   cases hr with
   | short hlen => simp only [hlen, ↓reduceIte]
   | unread hlen hmut hrd => simp only [hlen, ↓reduceIte, hmut, bind_ok, uncurry, hrd]
-  | discover hlen hmut hrd hk hc => simp only [hlen, ↓reduceIte, hmut, bind_ok, uncurry, hrd, hk, hc]
+  | discover hlen hmut hrd hk hc => simp only
+      [hlen, ↓reduceIte, hmut, bind_ok, uncurry, hrd, hk, hc]
   | request hlen hmut hrd hk hc => simp only [hlen, ↓reduceIte, hmut, bind_ok, uncurry, hrd, hk, hc]
   | decline hlen hmut hrd hk hc =>
     simp only [hlen, ↓reduceIte, hmut, bind_ok, uncurry, hrd, hk]
@@ -159,11 +163,13 @@ theorem receive_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     rcases hk with hk | hk | hk <;> simp only [hk]
 
 /-- The effect lemma of `Server::receive`. -/
-theorem receive_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem receive_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8)
-    (res : server.Outcome × server.Server M B O D Pl J × Slice U8) :
-    server.Server.receive inst s payload iface out = ok res ↔
-      ReceiveRun inst s payload iface out res :=
-  ⟨receive_to_run inst s payload iface out res, receive_of_run inst s payload iface out res⟩
+    (res : server.Outcome × server.State M B O D Pl J Po Va Pa Cl Cs Su × Slice U8) :
+    server.State.receive inst s config payload iface out = ok res ↔
+      ReceiveRun inst s config payload iface out res :=
+  ⟨receive_to_run inst s config payload iface out res, receive_of_run inst s config payload iface
+      out res⟩
 
 end DhcpEffect.Server

@@ -5,7 +5,7 @@ public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_Hardware
-public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

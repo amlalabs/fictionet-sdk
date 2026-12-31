@@ -37,7 +37,8 @@ theorem to_hardware_eq (own : U32) (r : server.request.Request) (y : U32)
     omega
   obtain ⟨⟨s, back⟩, hs, hsv⟩ := Library.ok_of_spec
     (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 16#usize 0#u8)
-      { «end» := UScalar.cast .Usize r.header.hlen } (by change _ ≤ (16#usize).val; rw [hc]; simp; omega))
+      { «end» := UScalar.cast .Usize r.header.hlen }
+          (by change _ ≤ (16#usize).val; rw [hc]; simp; omega))
   obtain ⟨hsval, hslen, hback⟩ := hsv
   dsimp only at hsval hslen
   rw [hs, DhcpServerDraft.bind_ok₂]

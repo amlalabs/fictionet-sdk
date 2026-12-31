@@ -29,7 +29,7 @@ theorem sel_of_grant {c p k r j m rx out} {prm : server.Params} {B : Option Dhcp
     (hcount : prm.count.val ≤ 154)
     (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) :
     Sel c p k r j prm m (Dhcp.netOf m rx) B where
-  cfg := cfg_of_sound c hp.sound
+  cfg := hp.sound
   pool := hp.pool
   net := by
     show subnetOf c.pools.val (Dhcp.netOf m rx) = _
@@ -195,12 +195,15 @@ def sendOf : server.reply.Answer → Dhcp.Message → Dhcp.ServerSend
 theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
     (rx : Dhcp.IPv4) (db : Dhcp.ServerDb) (answer : server.reply.Answer) (address : U32)
     (lease : Duration) (out : Slice U8) (len : Usize) (dest : server.Dest) (params : server.Params)
-    (out' : Slice U8) (hp : ReplyPremises ctx.config ctx.pool ctx.key ctx.request ctx.joined m rx out)
+    (out' : Slice U8) (hp : ReplyPremises ctx.config ctx.pool ctx.key ctx.request ctx.joined m rx
+        out)
     (hbind : ∀ code, ((db.binding ((specCfg ctx.config).key m rx)).bind fun b => b.params code) =
       paramsOf ctx.binding code)
     (hcount : ctx.binding.count.val ≤ 154)
-    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val ≤ 308)
-    (hcodes : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, Dhcp.isConfigParam (oct e.code) = true)
+    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val
+        ≤ 308)
+    (hcodes : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, Dhcp.isConfigParam
+        (oct e.code) = true)
     (hl0 : lease ≠ .Seconds 0#u32) (hwire : lease ≠ .Seconds 4294967295#u32)
     (hans : (answer = .Offer ∧ m.msgType = some .discover) ∨
       (answer = .Ack ∧ m.msgType = some .request ∧ m.requestAddr = some (ip address)))
@@ -233,10 +236,12 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
   have hsel : CtxSel ctx m (Dhcp.netOf m rx) B := sel_of_grant hp hbind hcount hstored
   have hcfg := hsel.cfg
   obtain ⟨hBc, hBl⟩ := binding_facts ctx.binding B hbind hcodes
-  have hmem : ctx.config.pools.val[ctx.pool.val]'hpool ∈ ctx.config.pools.val := List.getElem_mem hpool
-  have hpoolOf : poolAt ctx.config.pools.val (Dhcp.netOf m rx) = some (ctx.config.pools.val[ctx.pool.val]'hpool) := by
+  have hmem : ctx.config.pools.val[ctx.pool.val]'hpool ∈ ctx.config.pools.val := List.getElem_mem
+      hpool
+  have hpoolOf : poolAt ctx.config.pools.val (Dhcp.netOf m rx) = some
+      (ctx.config.pools.val[ctx.pool.val]'hpool) := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
-  have hpo := (DhcpServerSound.sound_pools ctx.config hp.sound).1 ctx.pool.val hpool
+  have hpo := (hp.sound.pool hpool)
   have hp1 : WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).renewal_time := by
     intro d hd
     cases d with
@@ -281,16 +286,19 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
   -- the codes
   have hparam_sel : ∀ x ∈ paramList ctx 1, selected x.1 = true :=
     fun x hx => (paramList_mem ctx _ 1 rfl x hx).2.2.1
-  have hall : ((gItems answer w lease T1 T2 ctx.request ctx.joined.val ++ paramList ctx 1).map Prod.fst).Nodup := by
+  have hall : ((gItems answer w lease T1 T2 ctx.request ctx.joined.val ++ paramList ctx 1).map
+      Prod.fst).Nodup := by
     rw [List.map_append, List.nodup_append]
-    refine ⟨gitems_nodup answer w lease T1 T2 ctx.request ctx.joined.val, paramList_nodup ctx _ 1 rfl, ?_⟩
+    refine ⟨gitems_nodup answer w lease T1 T2 ctx.request ctx.joined.val, paramList_nodup ctx _ 1
+        rfl, ?_⟩
     intro a ha b' hb hab
     subst hab
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
     obtain ⟨y, hy, hyx⟩ := List.mem_map.mp hb
     have hr := selected_range _ (hparam_sel y hy)
     rw [hyx] at hr
-    rcases gitems_codes answer w lease T1 T2 ctx.request ctx.joined.val x hx with e | e | e | e | e | ⟨e, -⟩ | e <;>
+    rcases gitems_codes answer w lease T1 T2 ctx.request ctx.joined.val x hx with e | e | e | e | e
+        | ⟨e, -⟩ | e <;>
       rw [e] at hr <;> simp at hr
   have hnd : ((itemsOf d4).map Prod.fst).Nodup := by rw [hitems]; exact hall
   -- the recorded parameters
@@ -303,7 +311,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
     intro x hx hc
     rw [hitems] at hx
     rcases List.mem_append.mp hx with hx | hx
-    · rcases mem_gitems answer w lease T1 T2 ctx.request ctx.joined.val x hx with e | e | e | ⟨v, -, e⟩ | ⟨v, -, e⟩ |
+    · rcases mem_gitems answer w lease T1 T2 ctx.request ctx.joined.val x hx with e | e | e |
+        ⟨v, -, e⟩ | ⟨v, -, e⟩ |
           ⟨-, e⟩ | e <;> subst e
       · exact absurd hc (by dsimp only; decide)
       · exact absurd hc (by dsimp only; decide)
@@ -334,14 +343,16 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
       (fun d => ok (some (n, d, P), out1))) = ok (some (len, dest, params), out') at h
   rw [DhcpEncode.slice_idx _ _ hpool, bind_ok] at h
   have henc_spec :=
-    encode_spec ctx.config ctx.request ctx.joined answer fx d4 out n d5 out1 hd4 hnd hp.room hreq.prlIn hfxs.overload henc
+    encode_spec ctx.config ctx.request ctx.joined answer fx d4 out n d5 out1
+      hp.sound hd4 hnd hp.room hreq.prlIn hfxs.overload henc
   have hn548 := henc_spec.len_le_548
   have hnle := henc_spec.len_le_out
   have hconf := henc_spec.conforms
   have hbo := henc_spec.bytes_order
   have hlen548 := henc_spec.out_len
   have hhf :=
-    header_facts ctx.config ctx.request answer address fx m hreq (snameOf ctx.config answer) (fileOf ctx.config answer) (itemsOf d4) hfxs
+    header_facts ctx.config ctx.request answer address fx m hreq (snameOf ctx.config answer)
+        (fileOf ctx.config answer) (itemsOf d4) hfxs
   have hop := hhf.op
   have hht := hhf.htype
   have hhl := hhf.hlen
@@ -356,14 +367,17 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
   have hbr := hhf.broadcast
   obtain ⟨dst, hdst, hsrc, hrdo⟩ := destination_spec ctx.config ctx.request answer address
     (ctx.config.pools.val[ctx.pool.val]'hpool).server_address m
-    (replyMsg fx (snameOf ctx.config answer) (fileOf ctx.config answer) (itemsOf d4)) s hreq hs hans' hyi
+    (replyMsg fx (snameOf ctx.config answer) (fileOf ctx.config answer) (itemsOf d4)) s hreq hs
+        hans' hyi
   rw [hdst, bind_ok] at h
   simp only [Result.ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
   obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := h
   -- the message
-  generalize hmm : replyMsg fx (snameOf ctx.config answer) (fileOf ctx.config answer) (itemsOf d4) = mm at *
+  generalize hmm : replyMsg fx (snameOf ctx.config answer) (fileOf ctx.config answer) (itemsOf d4) =
+      mm at *
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
-  have hopts : mm.opts = optsOf (gItems answer w lease T1 T2 ctx.request ctx.joined.val ++ paramList ctx 1) := by
+  have hopts : mm.opts = optsOf (gItems answer w lease T1 T2 ctx.request ctx.joined.val ++ paramList
+      ctx 1) := by
     rw [← hmm, ← hitems]; rfl
   have hparam_range : ∀ x ∈ paramList ctx 1, x.1.val < 50 ∨ 61 < x.1.val :=
     fun x hx => (selected_range _ (hparam_sel x hx)).2.2
@@ -375,7 +389,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
       have hv : t.toNat = x.1.val := by rw [← he]; rfl
       omega), Option.or_none]
   have hgo := gopts answer w lease T1 T2 ctx.request ctx.joined.val
-  have h53 : mm.opts 53 = some [oct (typeOctet answer)] := by rw [hG 53 (by decide) (by decide), hgo.opt53]
+  have h53 : mm.opts 53 = some [oct (typeOctet answer)] := by rw
+      [hG 53 (by decide) (by decide), hgo.opt53]
   have h54 : mm.opts 54 = some (octs w) := by rw [hG 54 (by decide) (by decide), hgo.opt54]
   have h51 : mm.opts 51 = some (durBytes lease) := by rw [hG 51 (by decide) (by decide), hgo.opt51]
   have h58 : mm.opts 58 = T1.map durBytes := by rw [hG 58 (by decide) (by decide), hgo.opt58]
@@ -404,7 +419,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
       rw [ofNat_toNat t 59 he (by omega)]; rfl))
     have hne : t ≠ 51 ∧ t ≠ 53 ∧ t ≠ 54 ∧ t ≠ 56 ∧ t ≠ 58 ∧ t ≠ 59 ∧ t ≠ 61 := by
       refine ⟨?_, ?_, ?_, ⟨?_, h58n, h59n, ?_⟩⟩ <;> intro he <;> subst he <;> simp at hr
-    rw [hopts, optsOf_append, gitems_none answer w lease T1 T2 ctx.request ctx.joined.val t hne, Option.none_or,
+    rw [hopts, optsOf_append, gitems_none answer w lease T1 T2 ctx.request ctx.joined.val t hne,
+        Option.none_or,
       params_opts_all]
     have hs : selected (DhcpRead.toW t) = true := by
       simp only [selected, Bool.and_eq_true, bne_iff_ne, ne_eq]
@@ -415,7 +431,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
     obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel (DhcpRead.toW t)
     rw [pickOf_eq _ _ pk hpk]
     exact hpb
-  have hpm : Dhcp.ServerParamsMust (selfOf ctx.config) (wantOf ctx.config B (Dhcp.netOf m rx) m) s mm := by
+  have hpm : Dhcp.ServerParamsMust (selfOf ctx.config) (wantOf ctx.config B (Dhcp.netOf m rx) m) s
+      mm := by
     refine params_must (selfOf ctx.config) _ s ?_ mm lease a1 b1 T1 T2 t1 t2
       (fun t ht => want_cfg ctx.config hcfg B _ m hBc t ht) hrest h58 h59
       (by rw [hsreq]; exact hta) (by rw [hsreq]; exact htb) hu1 hu2 hd51
@@ -431,7 +448,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
   have hbl : b.length = n.val := by
     show (octs (out1.val.take n.val)).length = n.val
     simp [octs]; omega
-  obtain ⟨hdsize, hsize, hsrc', hreach⟩ := common_facts ctx.config _ hmem m rx hpoolOf hreq.maxSize dst hsrc b
+  obtain ⟨hdsize, hsize, hsrc', hreach⟩ := common_facts ctx.config _ hmem m rx hpoolOf hreq.maxSize
+      dst hsrc b
     (by omega) mm hsid
   -- the address
   obtain ⟨o', ho', hn', hs'⟩ := draft_mask_spec d4 hd4
@@ -466,7 +484,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
     · intro t ht
       obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ht
       rcases List.mem_append.mp hx with hx | hx
-      · rcases mem_gitems answer w lease T1 T2 ctx.request ctx.joined.val x hx with e | e | e | ⟨v, -, e⟩ | ⟨v, -, e⟩ |
+      · rcases mem_gitems answer w lease T1 T2 ctx.request ctx.joined.val x hx with e | e | e |
+          ⟨v, -, e⟩ | ⟨v, -, e⟩ |
             ⟨e61, e⟩ | e <;> subst e <;> dsimp only
         · rcases hs with rfl | rfl <;> simp [Dhcp.serverOptionRule, oct53]
         · rcases hs with rfl | rfl <;> simp [Dhcp.serverOptionRule, oct54]
@@ -488,7 +507,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
       rw [ite_eq_left hpr]; exact hid
     · cases hid
   have hsend : Dhcp.ServerSendMust (selfOf ctx.config) s mm := by
-    refine send_must (selfOf ctx.config) s mm m hs ?_ hop hht hhl hho hxid hse ?_ ?_ ?_ hres ?_ hgi hch hmt
+    refine send_must (selfOf ctx.config) s mm m hs ?_ hop hht hhl hho hxid hse ?_ ?_ ?_ hres ?_ hgi
+        hch hmt
       hmust (by rw [← hsreq]; exact hcid) ⟨_, hsid, ⟨_, hmem, rfl⟩⟩ (by rw [hd51]; rfl)
     · rcases hfacts with ⟨-, rfl, h1⟩ | ⟨-, rfl, h1, -⟩ <;> exact h1
     · intro he
@@ -518,7 +538,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
       rw [hB]
       exact ⟨⟨wantOf ctx.config B (Dhcp.netOf m rx) m, fun t => wantOf_choices ctx.config B _ m t,
         hconf, ⟨hsend, htimes, hpm, ⟨hbt.1, hbt.2, haddr⟩⟩⟩, hrdo, hdsize, ⟨hsize, hsrc', hreach⟩⟩
-  have htr_s : ∀ want, (specCfg ctx.config).SelectOk (db.binding ((specCfg ctx.config).key m rx)) (Dhcp.netOf m rx) m want →
+  have htr_s : ∀ want, (specCfg ctx.config).SelectOk (db.binding ((specCfg ctx.config).key m rx))
+      (Dhcp.netOf m rx) m want →
       Dhcp.TimersReturned (selfOf ctx.config) want s (msgOf (octs (out1.val.take n.val))) := by
     intro want hw
     rw [hB] at hw
@@ -527,7 +548,8 @@ theorem grant_spec (ctx : server.select.Context) (m : Dhcp.Message)
     rw [hmsg]
     have hsx : (∃ q, s = .offer q) ∨ (∃ q, s = .ackRequest q) :=
       hs.imp (fun h => ⟨m, h⟩) (fun h => ⟨m, h⟩)
-    exact DhcpServerTimersR.timers_returned (selfOf ctx.config) _ s hsx mm lease a1 b1 T1 T2 t1 t2 h58 h59
+    exact DhcpServerTimersR.timers_returned (selfOf ctx.config) _ s hsx mm lease a1 b1 T1 T2 t1 t2
+        h58 h59
       (by rw [hsreq]; exact hta) (by rw [hsreq]; exact htb) ht1s ht2s hu1 hu2 hd51
       (by rw [← hT1, ← hT2]; exact hco.best)
   refine {

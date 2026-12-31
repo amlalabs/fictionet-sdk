@@ -33,11 +33,4 @@ def server.Binding.Insts.CoreCloneClone : core.clone.Clone server.Binding := {
   clone := server.Binding.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Binding}]
-    Source: 'crates/engines/dhcp/src/server.rs' -/
-@[expose, reducible]
-def server.Binding.Insts.CoreMarkerCopy : core.marker.Copy server.Binding := {
-  cloneInst := server.Binding.Insts.CoreCloneClone
-}
-
 end fictionet_engine_dhcp

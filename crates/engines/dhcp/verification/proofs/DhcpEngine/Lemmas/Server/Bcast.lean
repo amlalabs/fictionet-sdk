@@ -5,12 +5,12 @@ import DhcpEngine.Effect.Server.Budget.NthSpan
 import DhcpEngine.Effect.Server.Budget.BroadcastLegal
 import DhcpEngine.Effect.Server.Budget.ConfiguredBroadcastsLegal
 import DhcpEngine.Effect.Server.Budget.DefaultBroadcastLegal
-import DhcpEngine.Effect.Server.Budget.BroadcastsLegal
+import DhcpEngine.Effect.Server.Budget.IllegalBroadcast
 import DhcpEngine.Effect.Server.Budget.Fits
 
 /-! # What `budget`'s broadcast checks establish (`crates/engines/dhcp/src/server/budget.rs`)
 
-`broadcasts_legal` tests, pool by pool, every broadcast address the
+`illegal_broadcast` tests, pool by pool, every broadcast address the
 configuration can put in a reply (option 28: every value configured for the
 pool, and the pool's subnet broadcast when the server recognizes the code)
 against every subnet mask it can put beside it (option 1: the pool's, and
@@ -56,8 +56,8 @@ theorem allSpans_mem (c : server.config.Config) (p : Usize) (code : U8) (sp : se
   · exact Or.inr (Or.inr (Or.inl ⟨r, hr, hc, rfl⟩))
   · exact Or.inr (Or.inr (Or.inr ⟨r, hr, hc, rfl⟩))
 
-theorem allSpans_ok (c : server.config.Config) (hc : CfgOk c) (p : Usize) (code : U8)
-    (sp : server.config.Span) (h : sp ∈ allSpans c p code) : ParamOk c.values code sp := by
+theorem allSpans_ok (c : server.config.Config) (hc : CfgRows c) (p : Usize) (code : U8)
+    (sp : server.config.Span) (h : sp ∈ allSpans c p code) : ParamOk c code sp := by
   rcases allSpans_mem c p code sp h with ⟨r, hr, rfl, rfl⟩ | ⟨r, hr, rfl, rfl⟩ | ⟨r, hr, rfl, rfl⟩ |
     ⟨r, hr, rfl, rfl⟩
   · exact hc.explicit r hr
@@ -66,9 +66,10 @@ theorem allSpans_ok (c : server.config.Config) (hc : CfgOk c) (p : Usize) (code 
   · exact (hc.subnets r hr).param
 
 /-- A configured address or mask is four octets. -/
-theorem span4 (vals : Slice U8) (code : U8) (sp : server.config.Span) (h : ParamOk vals code sp)
+theorem span4 {c : server.config.Config} (code : U8) (sp : server.config.Span) (h :
+    ParamOk c code sp)
     (hcode : code = 28#u8 ∨ code = 1#u8) : sp.length.val = 4 := by
-  obtain ⟨s, hs, hsv⟩ := octets_spec vals sp h.inside
+  obtain ⟨s, hs, hsv⟩ := octets_spec c.values sp h.inside
   have hv := h.valid s hs
   have hsl : s.val.length = sp.length.val := by
     rw [hsv]; have := h.inside; unfold SpanIn at this
@@ -110,7 +111,8 @@ and every configured one. -/
 def LegalB (c : server.config.Config) (p : Usize) (hp : p.val < c.pools.val.length)
     (b : Dhcp.IPv4) : Prop :=
   Dhcp.legalBroadcast (some (ip (c.pools.val[p.val]'hp).mask)) b = true ∧
-  ∀ sp ∈ allSpans c p 1#u8, Dhcp.legalBroadcast (some (Dhcp.word32 (spanOf c.values.val sp) 0)) b = true
+  ∀ sp ∈ allSpans c p 1#u8, Dhcp.legalBroadcast (some (Dhcp.word32 (spanOf c.values.val sp) 0)) b =
+      true
 
 /-- The configured value `j` of option `code`, read as the code reads it
 (`nth_span`, `octets`, `word`): the word of its octets. -/
@@ -122,8 +124,8 @@ theorem nth_word (c : server.config.Config) (hc : CfgOk c) (p : Usize) (code : U
     ip w = Dhcp.word32 (spanOf c.values.val ((allSpans c p code)[u.val]'hu)) 0 := by
   rw [nth_span_spec c p code u hu, ok.injEq] at hsp
   subst hsp
-  have hpo := allSpans_ok c hc _ _ _ (List.getElem_mem hu)
-  obtain ⟨s2, w2, hs2, hw2, hwv⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo hcode)
+  have hpo := allSpans_ok c hc.toCfgRows _ _ _ (List.getElem_mem hu)
+  obtain ⟨s2, w2, hs2, hw2, hwv⟩ := word_spec c.values _ hpo.inside (span4 _ _ hpo hcode)
   rw [hs2, ok.injEq] at hs
   subst hs
   rw [hw2, ok.injEq] at hw
@@ -154,11 +156,18 @@ theorem broadcast_legal_spec (c : server.config.Config) (hc : CfgOk c) (p : Usiz
 theorem fits_bcast (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hp : p.val < c.pools.val.length) :
     (∀ sp ∈ allSpans c p 28#u8, LegalB c p hp (Dhcp.word32 (spanOf c.values.val sp) 0)) ∧
-    (codesHas c.recognized (oct 28#u8) = true →
+    (codesHas c.rules.recognized (oct 28#u8) = true →
       LegalB c p hp (ip (DhcpEffect.broadcastAddress (c.pools.val[p.val]'hp).network
         (c.pools.val[p.val]'hp).mask))) := by
-  obtain ⟨-, hb⟩ := (DhcpServerBudget.fits_true c).1 hc.fits
-  obtain ⟨hcb, hdb⟩ := (DhcpServerBudget.broadcasts_legal_true c).1 hb p hp
+  obtain ⟨hcb, hdb⟩ : server.budget.configured_broadcasts_legal c p = ok true ∧
+      server.budget.default_broadcast_legal c p = ok true := by
+    cases DhcpServerBudget.fits_run hc.fits with
+    | fits _ _ _ h =>
+      rcases (DhcpServerBudget.illegal_broadcast_scans c).reads _ h with ⟨-, h⟩ | ⟨i, hi, h⟩
+      · exact DhcpServerBudget.poolBroadcasts_none (h p hp)
+      · simp only [DhcpServerBudget.poolBroadcasts, DhcpServerEffect.bind_ok_iff] at h
+        obtain ⟨x, -, y, -, h⟩ := h
+        split at h <;> simp at h
   refine ⟨fun sp hsp => ?_, fun hr => ?_⟩
   · obtain ⟨n, hn, hall⟩ := (DhcpServerBudget.configured_broadcasts_legal_true c p).1 hcb
     have hnv := count_all_spec c p 28#u8 n hn

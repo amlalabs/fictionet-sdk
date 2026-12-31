@@ -2,6 +2,7 @@ import FictionetEngineDhcp.Groups.builder_Builder_checked
 import DhcpEngine.Effect.Builder.Store
 import DhcpEngine.Effect.Client.Encode.Accept
 import DhcpEngine.Effect.Values.Address
+import DhcpEngine.Effect.Values.Span
 
 /-! # What the builder's checks say
 
@@ -59,10 +60,10 @@ structure Checked (s : setup.Settings) (waits : setup.Waits) : Prop where
   bound_lease_least : waits.lease_s.val = s.bound_lease_least.seconds.val +
     if s.bound_lease_least.nanoseconds.val = 0 then 0 else 1
 
-theorem hardware_octets_ok (s : setup.Settings) :
-    ∃ n, s.hardware_octets = ok n ∧ n.val = (octetsOf s.hardware).length := by
-  unfold setup.Settings.hardware_octets
-  cases s.hardware with
+theorem hardware_length_ok (h : Hardware) :
+    ∃ n, setup.Hardware.length h = ok n ∧ n.val = (octetsOf h).length := by
+  unfold setup.Hardware.length
+  cases h with
   | Ethernet address => exact ⟨address.to_slice.len, by simp [lift], by simp [octetsOf]⟩
   | Other kind address => exact ⟨_, rfl, rfl⟩
 
@@ -70,7 +71,7 @@ theorem identity_ok {s : setup.Settings} (run : builder.identity s = ok (.Ok ())
     (octetsOf s.hardware).length ≤ 16 ∧ match s.client_id with
       | .Octets x => 2 ≤ x.val.length
       | _ => (octetsOf s.hardware).length ≠ 0 := by
-  obtain ⟨n, size, len⟩ := hardware_octets_ok s
+  obtain ⟨n, size, len⟩ := hardware_length_ok s.hardware
   unfold builder.identity at run
   rw [size, bind_ok] at run
   split at run
@@ -130,7 +131,7 @@ theorem sends_fit_ok {s : setup.Settings} (run : builder.sends_fit s = ok (.Ok (
       max (16 + (if s.requested_lease.isSome then 6 else 0) + listOcts s.request_list +
         listOcts s.vendor_class) 28 ≤ 548 := by
   unfold builder.sends_fit at run
-  obtain ⟨n, size, len⟩ := hardware_octets_ok s
+  obtain ⟨n, size, len⟩ := hardware_length_ok s.hardware
   rw [size, bind_ok] at run
   obtain ⟨id, id_, run⟩ := bind_eq_ok.mp run
   obtain ⟨lease, lease_, run⟩ := bind_eq_ok.mp run
@@ -147,26 +148,26 @@ theorem sends_fit_ok {s : setup.Settings} (run : builder.sends_fit s = ok (.Ok (
     | Hardware =>
       simp only [kind] at id_ ⊢
       obtain ⟨all, sum, id_⟩ := bind_eq_ok.mp id_
-      have sum : all.val = 1 + n.val := add_ok sum
+      have sum : all.val = 1 + n.val := add_val sum
       rw [option_octets_ok id_, sum, len]
     | Octets x => simp only [kind] at id_ ⊢; exact option_octets_ok id_
   have lease_ : lease.val = if s.requested_lease.isSome then 6 else 0 := by
     unfold builder.lease_octets at lease_
     cases kind : s.requested_lease <;> simp only [kind] at lease_ ⊢ <;> rw [← ok_inj lease_] <;> rfl
   rw [← id_, ← lease_, ← list_octets_ok list_, ← list_octets_ok class_]
-  have := add_ok lists_
-  have : a.val = 16 + lease.val := add_ok a_
-  have := add_ok select_
+  have := add_val lists_
+  have : a.val = 16 + lease.val := add_val a_
+  have := add_val select_
   have most {bytes : Usize} (fits : ¬ bytes > MAX_SEND) : bytes.val ≤ 548 := by
     have : ¬ MAX_SEND.val < bytes.val := fits
     rw [DhcpClientEncode.max_send_val] at this
     omega
   have start {b c d e : Usize} (b_ : dhcp.MIN_MESSAGE + 4#usize = ok b) (c_ : b + id = ok c)
       (d_ : c + d = ok e) : e.val = 244 + id.val + d.val := by
-    have : b.val = dhcp.MIN_MESSAGE.val + 4 := add_ok b_
+    have : b.val = dhcp.MIN_MESSAGE.val + 4 := add_val b_
     simp [dhcp.MIN_MESSAGE] at this
-    have := add_ok c_
-    have := add_ok d_
+    have := add_val c_
+    have := add_val d_
     omega
   split at run
   all_goals
@@ -206,23 +207,39 @@ theorem whole_seconds_ok {t : setup.TimeSpan} {n : U32} (run : t.whole_seconds =
     have part : t.nanoseconds.val ≠ 0 := fun none_ => whole (UScalar.eq_of_val_eq none_)
     simpa [part] using this.2.1
 
+/-- What a message says of a lease of the span `t`: its seconds, as `Says` has them. -/
+def Lasts : Option setup.TimeSpan → Duration → Prop
+  | some t, .Seconds n =>
+    n.val = t.seconds.val + (if t.nanoseconds.val = 0 then 0 else 1) ∧ n.val < 4294967295
+  | none, .Infinity => True
+  | _, _ => False
+
+theorem span_carried_ok {t : setup.TimeSpan} {d : Duration} (run : t.carried = ok (.Ok d)) :
+    Lasts (some t) d := by
+  simp only [setup.TimeSpan.carried, lift, bind_ok] at run
+  split at run
+  · next few =>
+    obtain rfl := core.result.Result.Ok.inj (ok_inj run)
+    have most : (UScalar.cast .U64 core.num.U32.MAX).val = 4294967295 := rfl
+    have top := U64.max_eq
+    rw [UScalar.lt_equiv, most] at few
+    simp only [Lasts, UScalar.cast_val_eq, core.num.U64.saturating_add_val_eq,
+      UScalar.cast_fromBool_val_eq, UScalarTy.numBits] at few ⊢
+    by_cases whole : t.nanoseconds.val = 0 <;> simp [whole, Nat.pos_iff_ne_zero] at few ⊢ <;> omega
+  · simp at run
+
 theorem carried_ok {l : LeaseTime} {d : Duration}
     (run : setup.LeaseTime.carried l = ok (.Ok d)) : Says l d := by
   cases l with
-  | NoEnd => obtain rfl := core.result.Result.Ok.inj (ok_inj run); trivial
+  | NoEnd =>
+    rw [carried_no_end] at run
+    obtain rfl := core.result.Result.Ok.inj (ok_inj run)
+    trivial
   | Ends time =>
-    simp only [setup.LeaseTime.carried, core.time.Duration.as_secs,
-      core.time.Duration.subsec_nanos, lift, bind_ok] at run
-    split at run
-    · next few =>
-      obtain rfl := core.result.Result.Ok.inj (ok_inj run)
-      have most : (UScalar.cast .U64 core.num.U32.MAX).val = 4294967295 := rfl
-      have top := U64.max_eq
-      rw [UScalar.lt_equiv, most] at few
-      simp only [Says, UScalar.cast_val_eq, core.num.U64.saturating_add_val_eq,
-        UScalar.cast_fromBool_val_eq, UScalarTy.numBits] at few ⊢
-      by_cases whole : time.nanos.val = 0 <;> simp [whole, Nat.pos_iff_ne_zero] at few ⊢ <;> omega
-    · simp at run
+    rw [carried_ends] at run
+    cases d with
+    | Seconds n => exact span_carried_ok run
+    | Infinity => exact (span_carried_ok run).elim
 
 /-- `waits` are the spans of the settings `s`, in the units the client counts in. -/
 structure WaitsOf (s : setup.Settings) (waits : setup.Waits) : Prop where

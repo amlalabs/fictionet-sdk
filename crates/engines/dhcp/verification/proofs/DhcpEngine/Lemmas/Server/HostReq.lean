@@ -1,6 +1,5 @@
 import DhcpEngine.Lemmas.Server.Picks
 import DhcpEngine.Effect.Server.Select.DefaultPick
-import DhcpEngine.Effect.Server.Config.Contiguous
 import DhcpEngine.Effect.Client.CodesHas
 import DhcpEngine.Effect.Client.HostRequirementBytes
 
@@ -23,19 +22,6 @@ namespace DhcpServerHostReq
 
 /-! ## Pools -/
 
-theorem networks_distinct (c : server.config.Config) (hc : CfgOk c) (i j : Nat)
-    (hi : i < c.pools.val.length) (hj : j < c.pools.val.length)
-    (h : ip c.pools.val[i].network = ip c.pools.val[j].network) : i = j := by
-  have he := ip_inj h
-  by_contra hne
-  rcases Nat.lt_or_gt_of_ne hne with hlt | hlt
-  · have := (hc.disjoint i j hi hj hlt).1
-    rw [he, hc.network j hj] at this
-    exact this rfl
-  · have := (hc.disjoint j i hj hi hlt).1
-    rw [← he, hc.network i hi] at this
-    exact this rfl
-
 /-- Pool row `i`'s subnet number is pool `j`'s exactly when `i = j`. -/
 theorem networkOf_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hp : p.val < c.pools.val.length) (i : Usize) :
@@ -51,7 +37,7 @@ theorem networkOf_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
       simp only [Option.map_some, Option.some.injEq] at h
       obtain ⟨hil, hq⟩ := List.getElem?_eq_some_iff.mp hi
       rw [← hq] at h
-      exact UScalar.eq_of_val_eq (networks_distinct c hc _ _ hil hp h)
+      exact UScalar.eq_of_val_eq (hc.network_inj hil hp (ip_inj h))
   · rintro rfl
     simp [networkOf, List.getElem?_eq_getElem hp]
 
@@ -64,14 +50,15 @@ theorem pool_find (c : server.config.Config) (hc : CfgOk c) (p : Usize)
   refine ⟨by simp, p.val, hp, ⟨rfl, fun k hk => ?_⟩⟩
   have hne : ¬ (ip (c.pools.val[k]'(by omega)).network = ip (c.pools.val[p.val]'hp).network) := by
     intro he
-    have := networks_distinct c hc k p.val (by omega) hp he
+    have := hc.network_inj (by omega) hp (ip_inj he)
     omega
   simpa using hne
 
 /-- The mask of pool row `p` is the spec's mask of its subnet. -/
 theorem subnetMask_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hp : p.val < c.pools.val.length) :
-    (specCfg c).subnetMask (ip (c.pools.val[p.val]'hp).network) = ip (c.pools.val[p.val]'hp).mask := by
+    (specCfg c).subnetMask (ip (c.pools.val[p.val]'hp).network) = ip (c.pools.val[p.val]'hp).mask :=
+        by
   show (match c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) with
     | some q => ip q.mask
     | none => (0xFFFFFFFF : UInt32)) = _
@@ -97,17 +84,20 @@ theorem perSubnet_some {c : server.config.Config} {s : Dhcp.IPv4} {t : UInt8} {x
         by simpa using List.find?_some hq, rfl⟩
     · cases h
 
-/-- A pool's mask meets RFC 2132 section 3.3. -/
-theorem mask_decode (m : U32) (hc : server.config.contiguous m = ok true) (h0 : m ≠ 0#u32) :
-    (Dhcp.Kind.subnetMask.decode (DhcpHostDefaults.wordBytes (ip m))).isSome = true := by
-  rw [DhcpServerEffect.contiguous_eq, ok.injEq, decide_eq_true_eq] at hc
-  have hbits : ~~~ ip m &&& (~~~ ip m + 1) = 0 := by
-    apply UInt32.eq_of_toBitVec_eq
-    have := congrArg UScalar.bv hc
-    simpa [ip, DhcpEngineValues.u32_ofNat_toBitVec] using this
-  have hne : ip m ≠ 0 := fun h => h0 ((ip_eq_zero m).1 h)
+/-- A pool's mask meets RFC 2132 section 3.3: it is not zero, since the pool leases an address
+usable under it. -/
+theorem mask_decode {p : server.config.PoolRow} (hp : PoolOk p) :
+    (Dhcp.Kind.subnetMask.decode (DhcpHostDefaults.wordBytes (ip p.mask))).isSome = true := by
+  have hne : ip p.mask ≠ 0 := fun h => by
+    have hu := hp.firstUsable
+    simp [h, Dhcp.usableAddress, Dhcp.reservedNetwork] at hu
+  have hbits : ~~~ ip p.mask &&& (~~~ ip p.mask + 1) = 0 := by
+    obtain ⟨k, hk, hm⟩ := hp.mask
+    simp only [ip, hm]
+    exact (by decide : ∀ k ≤ 32, ~~~ UInt32.ofNat (2 ^ 32 - 2 ^ k) &&&
+      (~~~ UInt32.ofNat (2 ^ 32 - 2 ^ k) + 1) = 0) k hk
   simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, word32_wordBytes, hbits, hne,
-    show (DhcpHostDefaults.wordBytes (ip m)).length = 4 from rfl]
+    show (DhcpHostDefaults.wordBytes (ip p.mask)).length = 4 from rfl]
 
 /-! ## RFC 1122 defaults -/
 
@@ -204,9 +194,10 @@ theorem default_pick_spec (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     ∃ pk, server.select.default_pick c p code = ok pk ∧ DefaultShape pk ∧
       ∀ prm, (pickBytes c prm pk).map octs = (specCfg c).hostReq net (oct code) := by
   unfold Dhcp.ServerConfig.hostReq
-  have hrec : (specCfg c).recognizesHostParameter (oct code) = codesHas c.recognized (oct code) := rfl
+  have hrec : (specCfg c).recognizesHostParameter (oct code) = codesHas c.rules.recognized
+      (oct code) := rfl
   rw [hrec, hnet, subnetMask_eq c hc p hp]
-  cases hcr : codesHas c.recognized (oct code)
+  cases hcr : codesHas c.rules.recognized (oct code)
   · exact ⟨_, DhcpServerSelect.default_pick_unrecognized c p code (by rw [codes_has_spec, hcr]),
       trivial, fun _ => rfl⟩
   simp only [↓reduceIte]
@@ -220,8 +211,9 @@ theorem default_pick_spec (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     simp only [pickBytes, Option.map_some, DhcpHostDefaults.subnetDefault,
       show (oct 28#u8).toNat = 28 from rfl, beq_self_eq_true, ↓reduceIte,
       DhcpHostDefaults.Value.bytes]
-    rw [← ip_broadcast, ← hav, show (4#usize : Usize).val = 4 from rfl, List.take_of_length_le (by omega)]
-  · obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.host hc.keepalive code
+    rw [← ip_broadcast, ← hav, show (4#usize : Usize).val = 4 from rfl, List.take_of_length_le
+        (by omega)]
+  · obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.rules.host hc.rules.keepalive code
     rw [DhcpServerSelect.default_pick_host c p code len a (by rw [codes_has_spec, hcr]) h28 hl]
     have hne : ((oct code).toNat == 28) = false := by
       have : (oct code).toNat ≠ 28 := fun h => h28 (UScalar.eq_of_val_eq (by
@@ -229,7 +221,7 @@ theorem default_pick_spec (c : server.config.Config) (hc : CfgOk c) (p : Usize)
       simpa using this
     simp only [DhcpHostDefaults.subnetDefault, hne, Bool.false_eq_true, ↓reduceIte]
     have hoct : (oct code).toNat = code.val := rfl
-    have hctx : (specCfg c).hostContext = ctxOf c.host := rfl
+    have hctx : (specCfg c).hostContext = ctxOf c.rules.host := rfl
     rw [hoct, hctx, ← hlv]
     by_cases h0 : len = 0#usize
     · simp only [h0, ↓reduceIte]

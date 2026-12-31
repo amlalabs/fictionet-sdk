@@ -1,7 +1,7 @@
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Lemmas.Server.Select.Items
 
-/-! # `notice::Server::inform`, the one place proofs read it
+/-! # `notice::State::inform`, the one place proofs read it
 
 `inform request out`: silent for a 'ciaddr' of 0 and for one no pool holds
 (`pool_of`); refused for a client identifier longer than
@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace DhcpServerInform
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- What `inform` answers for `parameters_only`'s answer. -/
 def informOutcome : Option (Usize × server.Dest) → server.Outcome
@@ -30,36 +30,38 @@ def informOutcome : Option (Usize × server.Dest) → server.Outcome
   | some (len, dest) => .Reply len dest
 
 /-- A run of `inform`, one constructor per outcome. -/
-inductive InformRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+inductive InformRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (out : Slice U8) : server.Outcome → Slice U8 → Prop
   /-- 'ciaddr' is 0: silent. -/
-  | unaddressed (zero : r.header.ciaddr = 0#u32) : InformRun inst s r out .Silent out
+  | unaddressed (zero : r.header.ciaddr = 0#u32) : InformRun inst s config r out .Silent out
   /-- No pool holds 'ciaddr': silent. -/
   | no_pool (nonzero : r.header.ciaddr ≠ 0#u32)
-      (pool : server.config.pool_of s.config.pools r.header.ciaddr = ok none) :
-      InformRun inst s r out .Silent out
+      (pool : server.config.pool_of config.pools r.header.ciaddr = ok none) :
+      InformRun inst s config r out .Silent out
   /-- The client identifier is longer than `client_id_bytes_max`: refused. -/
   | long (nonzero : r.header.ciaddr ≠ 0#u32) (p : Usize)
-      (pool : server.config.pool_of s.config.pools r.header.ciaddr = ok (some p))
-      (long : r.client_id.length > s.config.client_id_bytes_max) :
-      InformRun inst s r out .Refused out
+      (pool : server.config.pool_of config.pools r.header.ciaddr = ok (some p))
+      (long : r.client_id.length > config.rules.client_id_bytes) :
+      InformRun inst s config r out .Refused out
   /-- `parameters_only` over the pool: its answer. -/
   | answered (nonzero : r.header.ciaddr ≠ 0#u32) (p : Usize)
-      (pool : server.config.pool_of s.config.pools r.header.ciaddr = ok (some p))
-      (fits : ¬ r.client_id.length > s.config.client_id_bytes_max)
+      (pool : server.config.pool_of config.pools r.header.ciaddr = ok (some p))
+      (fits : ¬ r.client_id.length > config.rules.client_id_bytes)
       (j : Slice U8)
-      (joined : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j)
+      (joined : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.joined = ok j)
       (k : server.Key) (key : server.request.Request.key r j = ok k)
       (res : Option (Usize × server.Dest)) (out1 : Slice U8)
-      (params : server.receive.parameters_only s.config r j p k server.Params.EMPTY out =
+      (params : server.receive.parameters_only config r j p k server.Params.EMPTY out =
         ok (res, out1)) :
-      InformRun inst s r out (informOutcome res) out1
+      InformRun inst s config r out (informOutcome res) out1
 
-theorem inform_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem inform_to_run (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (out : Slice U8) (o : server.Outcome) (out' : Slice U8)
-    (h : server.notice.Server.inform inst s r out = ok (o, out')) :
-    InformRun inst s r out o out' := by
-  unfold server.notice.Server.inform at h
+    (h : server.notice.State.inform inst s config r out = ok (o, out')) :
+    InformRun inst s config r out o out' := by
+  unfold server.notice.State.inform at h
   by_cases hz : r.header.ciaddr = 0#u32
   · simp only [eq_true hz, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
@@ -73,7 +75,7 @@ theorem inform_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B
     exact .no_pool hz hpo
   | some p =>
     simp only at h
-    by_cases hlong : r.client_id.length > s.config.client_id_bytes_max
+    by_cases hlong : r.client_id.length > config.rules.client_id_bytes
     · simp only [eq_true hlong, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact .long hz p hpo hlong
@@ -94,11 +96,12 @@ theorem inform_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B
       obtain ⟨rfl, rfl⟩ := h
       exact .answered hz p hpo hlong j hj k hk (some (len, dest)) out1 hq
 
-theorem inform_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem inform_of_run (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (out : Slice U8) (o : server.Outcome) (out' : Slice U8)
-    (hr : InformRun inst s r out o out') :
-    server.notice.Server.inform inst s r out = ok (o, out') := by
-  unfold server.notice.Server.inform
+    (hr : InformRun inst s config r out o out') :
+    server.notice.State.inform inst s config r out = ok (o, out') := by
+  unfold server.notice.State.inform
   cases hr with
   | unaddressed hz => simp only [eq_true hz, ↓reduceIte]
   | no_pool hz hp => simp only [eq_false hz, ↓reduceIte, hp, bind_ok]
@@ -110,10 +113,12 @@ theorem inform_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B
     | none => rfl
     | some ld => obtain ⟨len, dest⟩ := ld; rfl
 
-/-- The effect lemma of `notice::Server::inform`. -/
-theorem inform_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `notice::State::inform`. -/
+theorem inform_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (r : server.request.Request) (out : Slice U8) (o : server.Outcome) (out' : Slice U8) :
-    server.notice.Server.inform inst s r out = ok (o, out') ↔ InformRun inst s r out o out' :=
-  ⟨inform_to_run inst s r out o out', inform_of_run inst s r out o out'⟩
+    server.notice.State.inform inst s config r out = ok (o, out') ↔ InformRun inst s config r out o
+        out' :=
+  ⟨inform_to_run inst s config r out o out', inform_of_run inst s config r out o out'⟩
 
 end DhcpServerInform

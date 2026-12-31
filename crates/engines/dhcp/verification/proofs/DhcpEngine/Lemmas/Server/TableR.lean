@@ -339,11 +339,11 @@ theorem mem_take_of {α : Type _} (l : List α) (n i : Nat) (x : α) (hi : i < n
 /-! ## Rows and clients -/
 
 /-- Pool rows on distinct subnets. -/
-def Distinct (pools : List server.config.Pool) : Prop :=
-  ∀ (i j : Nat) (p q : server.config.Pool), pools[i]? = some p → pools[j]? = some q →
+def Distinct (pools : List server.config.PoolRow) : Prop :=
+  ∀ (i j : Nat) (p q : server.config.PoolRow), pools[i]? = some p → pools[j]? = some q →
     p.network = q.network → i = j
 
-theorem scoped_eq (pools : List server.config.Pool) (hd : Distinct pools) (i j : Usize)
+theorem scoped_eq (pools : List server.config.PoolRow) (hd : Distinct pools) (i j : Usize)
     (ki kj : server.Key) (hi : i.val < pools.length) (hj : j.val < pools.length) :
     scopedOf pools i ki = scopedOf pools j kj ↔ i = j ∧ keyOf ki = keyOf kj := by
   unfold scopedOf networkOf
@@ -358,7 +358,7 @@ theorem scoped_eq (pools : List server.config.Pool) (hd : Distinct pools) (i j :
     subst he
     exact ⟨rfl, hk⟩
 
-theorem is_client_spec (pools : List server.config.Pool) (hd : Distinct pools)
+theorem is_client_spec (pools : List server.config.PoolRow) (hd : Distinct pools)
     (b : server.Binding) (pool : Usize) (key : server.Key)
     (hbp : b.pool.val < pools.length) (hp : pool.val < pools.length)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
@@ -371,19 +371,19 @@ theorem is_client_spec (pools : List server.config.Pool) (hd : Distinct pools)
   rw [decide_eq_true_eq, beq_iff_eq, hiff]
 
 /-- The scoped key of row `b`. -/
-abbrev keyAt (pools : List server.config.Pool) (b : server.Binding) : Dhcp.ClientKey :=
+abbrev keyAt (pools : List server.config.PoolRow) (b : server.Binding) : Dhcp.ClientKey :=
   scopedOf pools b.pool b.key
 
 /-- A row the server reads as a binding: on a pool, with a key it keeps. -/
-structure RowOk (pools : List server.config.Pool) (b : server.Binding) : Prop where
+structure RowOk (pools : List server.config.PoolRow) (b : server.Binding) : Prop where
   pool : b.pool.val < pools.length
   keyLen : b.key.length.val ≤ 255
 
 /-- Rows the server reads as bindings. -/
-def RowsOk (pools : List server.config.Pool) (l : List server.Binding) : Prop :=
+def RowsOk (pools : List server.config.PoolRow) (l : List server.Binding) : Prop :=
   ∀ b ∈ l, RowOk pools b
 
-theorem binding_for_spec (pools : List server.config.Pool) (hd : Distinct pools)
+theorem binding_for_spec (pools : List server.config.PoolRow) (hd : Distinct pools)
     (rows : Slice server.Binding) (len pool : Usize) (key : server.Key)
     (hlen : len.val ≤ rows.val.length) (hrows : RowsOk pools (rows.val.take len.val))
     (hp : pool.val < pools.length) (hk : key.length.val ≤ 255) :
@@ -422,7 +422,7 @@ theorem active_of (db : Dhcp.ServerDb) (k : Dhcp.ClientKey) (b : server.Binding)
     db.active now k = if live b now then some (bindingOf b) else none := by
   simp only [Dhcp.ServerDb.active, h, live_iff]
 
-theorem bound_to_other_spec (pools : List server.config.Pool) (hd : Distinct pools)
+theorem bound_to_other_spec (pools : List server.config.PoolRow) (hd : Distinct pools)
     (b : server.Binding) (pool : Usize) (key : server.Key) (a : U32) (t : U64)
     (hbp : b.pool.val < pools.length) (hp : pool.val < pools.length)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
@@ -439,7 +439,7 @@ theorem bound_to_other_spec (pools : List server.config.Pool) (hd : Distinct poo
     by_cases h : num b.address = a <;> simp [h]
   simp only [DhcpServerEffect.boundToOtherOf, hl, hc, hd']
 
-theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct pools)
+theorem bound_elsewhere_spec (pools : List server.config.PoolRow) (hd : Distinct pools)
     (rows : Slice server.Binding) (len pool : Usize) (key : server.Key) (a : U32) (t : U64)
     (hlen : len.val ≤ rows.val.length) (hrows : RowsOk pools (rows.val.take len.val))
     (hp : pool.val < pools.length) (hk : key.length.val ≤ 255) :
@@ -451,7 +451,8 @@ theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct po
   intro hef b hb hlive haddr
   have hm := hrows b hb
   have hno := List.any_eq_false.1 hef b hb
-  have hv := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b pool key a t hm.keyLen hk).symm.trans
+  have hv := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b pool key a t hm.keyLen
+      hk).symm.trans
     (bound_to_other_spec pools hd b pool key a t hm.pool hp hm.keyLen hk))
   rw [hv] at hno
   simpa [hlive, haddr] using hno

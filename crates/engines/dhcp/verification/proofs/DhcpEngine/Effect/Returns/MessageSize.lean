@@ -38,7 +38,7 @@ private theorem id_bytes (id : ClientId) (n : Usize) (small : n.val ≤ 16) :
 
 theorem sends_fit_returns (s : setup.Settings) (small : (octetsOf s.hardware).length ≤ 16) :
     ∃ out, builder.sends_fit s = ok out := by
-  obtain ⟨n, hn, nv⟩ := hardware_octets_ok s
+  obtain ⟨n, hn, nv⟩ := hardware_length_ok s.hardware
   obtain ⟨id, hi, iv⟩ := id_bytes s.client_id n (by omega)
   obtain ⟨p, hp, pv⟩ := list_bytes s.request_list
   obtain ⟨v, hv, vv⟩ := list_bytes s.vendor_class

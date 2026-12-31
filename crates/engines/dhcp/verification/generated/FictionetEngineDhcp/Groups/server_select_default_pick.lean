@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.broadcast_address
 public import FictionetEngineDhcp.Groups.Codes_has
 public import FictionetEngineDhcp.Groups.host_requirement_bytes
-public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_select_address_octets
 public section
@@ -30,7 +30,7 @@ def server.select.default_pick
   (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
   Result server.select.Pick
   := do
-  let b ← Codes.has config.recognized code
+  let b ← Codes.has config.rules.recognized code
   if b
   then
     if code = 28#u8
@@ -40,7 +40,7 @@ def server.select.default_pick
       let a ← server.select.address_octets i
       ok (server.select.Pick.Default 4#usize a)
     else
-      let (length, bytes) ← host_requirement_bytes config.host code
+      let (length, bytes) ← host_requirement_bytes config.rules.host code
       if length = 0#usize
       then ok server.select.Pick.Nothing
       else ok (server.select.Pick.Default length bytes)

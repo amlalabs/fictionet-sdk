@@ -80,7 +80,8 @@ inductive ServerTimersRun (t1 t2 : Option Duration) (word : U32) :
       (ordered : server.receive.timers_ordered (.Seconds n) (t1.getD (.Seconds (renewWord n word)))
         (t2.getD (.Seconds (rebindWord n word))) = ok true) :
       ServerTimersRun t1 t2 word (.Seconds n)
-        (some (t1.getD (.Seconds (renewWord n word))), some (t2.getD (.Seconds (rebindWord n word))))
+        (some (t1.getD (.Seconds (renewWord n word))), some
+            (t2.getD (.Seconds (rebindWord n word))))
   /-- A finite lease, the timers out of order: the defaults. -/
   | defaults {n : U32}
       (ordered : server.receive.timers_ordered (.Seconds n) (t1.getD (.Seconds (renewWord n word)))

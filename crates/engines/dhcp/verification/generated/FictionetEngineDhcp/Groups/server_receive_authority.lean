@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_pool_of_loop
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,8 +29,8 @@ def server.receive.authority
   match o with
   | none => ok false
   | some p =>
-    let p1 ← Slice.index_usize config.pools p
-    match p1.authority with
+    let pr ← Slice.index_usize config.pools p
+    match pr.authority with
     | server.config.Authority.Extends => ok true
     | server.config.Authority.Defers => ok false
 

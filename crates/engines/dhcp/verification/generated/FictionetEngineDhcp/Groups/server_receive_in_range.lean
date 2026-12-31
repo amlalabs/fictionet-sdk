@@ -22,7 +22,7 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::in_range]:
     Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.in_range
-  (p : server.config.Pool) (a : Std.U32) : Result Bool := do
+  (p : server.config.PoolRow) (a : Std.U32) : Result Bool := do
   ok ((p.first <= a) && (a <= p.last))
 
 end fictionet_engine_dhcp

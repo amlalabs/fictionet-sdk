@@ -1,6 +1,6 @@
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `acknowledge::Server::slot`, the one place proofs read it
+/-! # `acknowledge::State::slot`, the one place proofs read it
 
 `slot row`: where a new binding goes: the client's own row when it has
 one; else the next unused row of the bindings arena, or with none left an
@@ -19,33 +19,35 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `slot`, one constructor per outcome. -/
-inductive SlotRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
+inductive SlotRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
     Option Usize → Option Usize → Prop
   /-- The client's own row. -/
   | own (j : Usize) : SlotRun inst s (some j) (some j)
   /-- No own row, an unused row left: the next one. -/
   | next {sb : Slice server.Binding}
       (view : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-        s.arenas.bindings = ok sb)
+        s.bindings = ok sb)
       (room : s.bindings_len < Slice.len sb) :
       SlotRun inst s none (some s.bindings_len)
   /-- No own row and every row used: the inactive row `inactive_row` finds. -/
   | inactive {sb : Slice server.Binding} {t : U64} {r : Option Usize}
       (view : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-        s.arenas.bindings = ok sb)
+        s.bindings = ok sb)
       (full : ¬ s.bindings_len < Slice.len sb)
-      (now : server.receive.Server.now_s inst s = ok t)
+      (now : server.receive.State.now_s inst s = ok t)
       (pick : server.table.inactive_row sb s.bindings_len t = ok r) :
       SlotRun inst s none r
 
-/-- The effect lemma of `acknowledge::Server::slot`. -/
-theorem slot_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `acknowledge::State::slot`. -/
+theorem slot_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (row r : Option Usize) :
-    server.acknowledge.Server.slot inst s row = ok r ↔ SlotRun inst s row r := by
-  unfold server.acknowledge.Server.slot
+    server.acknowledge.State.slot inst s row = ok r ↔ SlotRun inst s row r := by
+  unfold server.acknowledge.State.slot
   constructor
   · intro h
     cases row with
@@ -66,28 +68,31 @@ theorem slot_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O
     | inactive hsb hlt ht hp => simp only [hsb, bind_ok, hlt, ↓reduceIte, ht, hp]
 
 /-- `slot` of the client's own row: that row. -/
-theorem slot_own (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (j : Usize) :
-    server.acknowledge.Server.slot inst s (some j) = ok (some j) :=
+theorem slot_own (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (j : Usize) :
+    server.acknowledge.State.slot inst s (some j) = ok (some j) :=
   (slot_effect inst s _ _).mpr (.own j)
 
 /-- `slot` with an unused row left: the next one. -/
-theorem slot_next (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem slot_next (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (sb : Slice server.Binding)
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-      s.arenas.bindings = ok sb)
+      s.bindings = ok sb)
     (hlt : s.bindings_len < Slice.len sb) :
-    server.acknowledge.Server.slot inst s none = ok (some s.bindings_len) :=
+    server.acknowledge.State.slot inst s none = ok (some s.bindings_len) :=
   (slot_effect inst s _ _).mpr (.next hsb hlt)
 
 /-- `slot` with every row used: an inactive row at the server's second. -/
-theorem slot_inactive (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem slot_inactive (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (sb : Slice server.Binding) (t : U64)
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-      s.arenas.bindings = ok sb)
+      s.bindings = ok sb)
     (hlt : ¬ s.bindings_len < Slice.len sb)
-    (ht : server.receive.Server.now_s inst s = ok t) :
-    server.acknowledge.Server.slot inst s none = server.table.inactive_row sb s.bindings_len t := by
-  unfold server.acknowledge.Server.slot
+    (ht : server.receive.State.now_s inst s = ok t) :
+    server.acknowledge.State.slot inst s none = server.table.inactive_row sb s.bindings_len t := by
+  unfold server.acknowledge.State.slot
   simp only [hsb, bind_ok, hlt, ↓reduceIte, ht]
 
 end DhcpServerAck

@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace DhcpServerPlaces
 
 /-- A run of `places::note`. -/
-inductive NoteRun (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+inductive NoteRun (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (a : U32) (m : server.places.Mark) : Slice server.places.Place → Prop
   | absent (found : server.places.find pools a = ok none) :
       NoteRun pl pools a m pl
@@ -26,7 +26,7 @@ inductive NoteRun (pl : Slice server.places.Place) (pools : Slice server.config.
       (bumped : server.places.bump pl f.row m = ok pl') :
       NoteRun pl pools a m pl'
 
-theorem NoteRun.det {pl : Slice server.places.Place} {pools : Slice server.config.Pool}
+theorem NoteRun.det {pl : Slice server.places.Place} {pools : Slice server.config.PoolRow}
     {a : U32} {m : server.places.Mark} {r1 r2 : Slice server.places.Place}
     (h1 : NoteRun pl pools a m r1) (h2 : NoteRun pl pools a m r2) : r1 = r2 := by
   match h1, h2 with
@@ -40,7 +40,7 @@ theorem NoteRun.det {pl : Slice server.places.Place} {pools : Slice server.confi
     exact Library.ok_inj (b1.symm.trans b2)
 
 /-- The effect lemma of `places::note`. -/
-theorem note_effect (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+theorem note_effect (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (a : U32) (m : server.places.Mark) (r : Slice server.places.Place) :
     server.places.note pl pools a m = ok r ↔ NoteRun pl pools a m r := by
   unfold server.places.note

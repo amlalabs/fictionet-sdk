@@ -20,9 +20,11 @@ namespace DhcpServerBudget
 /-- The effect lemma of `budget::nth_subnet_span`. -/
 theorem nth_subnet_span_eq (c : server.config.Config) (pool : Usize) (code : U8) (i : Usize) :
     server.budget.nth_subnet_span c pool code i =
-      ok (((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map (·.value))[i.val]?.getD
+      ok (((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map
+          (·.value))[i.val]?.getD
         DhcpBuild.span) := by
-  have h := nth_loop c.subnets.val c.subnets.property (fun r => r.pool == pool && r.code == code) (·.value)
+  have h := nth_loop c.subnets.val c.subnets.property (fun r => r.pool == pool && r.code == code)
+      (·.value)
     (fun k j => server.budget.nth_subnet_span_loop c.subnets pool code k j)
     (fun _ => ok DhcpBuild.span)
     (by
@@ -35,12 +37,12 @@ theorem nth_subnet_span_eq (c : server.config.Config) (pool : Usize) (code : U8)
       intro k j hj
       have hn : ¬ j < Slice.len c.subnets := fun h => by have := (len_lt c.subnets j).1 h; omega
       rw [server.budget.nth_subnet_span_loop]
-      simp only [hn, ↓reduceIte]
-      rfl)
+      simp [hn, server.config.Span.EMPTY])
     i 0#usize (by simp)
   simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at h
   show server.budget.nth_subnet_span_loop c.subnets pool code i 0#usize = _
-  cases hx : ((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map (·.value))[i.val]? with
+  cases hx : ((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map
+      (·.value))[i.val]? with
   | none =>
     rw [List.getElem?_eq_none_iff] at hx
     obtain ⟨k', -, hrun⟩ := h.2 hx

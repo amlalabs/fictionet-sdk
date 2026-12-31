@@ -2,7 +2,7 @@ import DhcpEngine.Lemmas.Server.Stored
 
 /-! # `table::params_vendor`, the one place proofs read it
 
-`params_vendor items params`: every entry of a restored parameter set lies
+`params_vendor several params`: every entry of a restored parameter set lies
 inside the parameter octets and has a value `config::vendor_value_sound`
 accepts. The loop reads each entry without a bound check of its own, so it
 answers `true` only on at most `PARAMS_MAX` entries.
@@ -18,20 +18,20 @@ set_option autoImplicit false
 namespace DhcpServerEffect
 
 /-- What `params_vendor` checks of one entry. -/
-structure ParamsVendorRow (items : server.config.VendorItems) (p : server.Params)
+structure ParamsVendorRow (several : Bool) (p : server.Params)
     (e : server.Stored) : Prop where
   inside : e.start.val + e.length.val ≤ 308
   vendor : ∃ s : Slice U8, s.val = storedOctets p e ∧
-    server.config.vendor_value_sound items e.code s = ok true
+    server.config.vendor_value_sound several e.code s = ok true
 
 /-- The effect lemma of `table::params_vendor`. -/
-theorem params_vendor_true (items : server.config.VendorItems) (p : server.Params) :
-    server.table.params_vendor items p = ok true ↔
+theorem params_vendor_true (several : Bool) (p : server.Params) :
+    server.table.params_vendor several p = ok true ↔
       ∃ _ : p.count.val ≤ 154, ∀ k (hk : k < p.count.val),
-        ParamsVendorRow items p (p.entries.val[k]'(by rw [stored_entries_len]; omega)) := by
-  have h := all_loop p.count.val (by scalar_tac) (server.table.params_vendor_loop items p)
+        ParamsVendorRow several p (p.entries.val[k]'(by rw [stored_entries_len]; omega)) := by
+  have h := all_loop p.count.val (by scalar_tac) (server.table.params_vendor_loop several p)
     (fun j hj => ∃ hj' : j < 154,
-      ParamsVendorRow items p (p.entries.val[j]'(by rw [stored_entries_len]; omega)))
+      ParamsVendorRow several p (p.entries.val[j]'(by rw [stored_entries_len]; omega)))
     (by
       intro i z hi hz
       by_cases h154 : i.val < 154
@@ -60,7 +60,8 @@ theorem params_vendor_true (items : server.config.VendorItems) (p : server.Param
       rw [server.table.params_vendor_loop]
       simp only [hn, ↓reduceIte])
     0#usize
-  have hv : server.table.params_vendor items p = server.table.params_vendor_loop items p 0#usize :=
+  have hv : server.table.params_vendor several p = server.table.params_vendor_loop several p 0#usize
+      :=
     rfl
   rw [hv, h]
   constructor

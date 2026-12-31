@@ -1,16 +1,16 @@
 import FictionetEngineDhcp.Groups.server_quota_same_hardware_loop
 import Library
-import FictionetEngineDhcp.Groups.server_acknowledge_Server_lease_within_quota
-import FictionetEngineDhcp.Groups.server_quota_Server_leases_room
+import FictionetEngineDhcp.Groups.server_acknowledge_State_lease_within_quota
+import FictionetEngineDhcp.Groups.server_quota_State_leases_room
 
-/-! # `acknowledge::Server::lease_within_quota`, the one place proofs read it
+/-! # `acknowledge::State::lease_within_quota`, the one place proofs read it
 
 `lease_within_quota pool key row hw`: `true` when `row` is a live lease of the
 client, else `leases_room pool key hw`.
 
 Form: three outcomes (`no_row`, `live`, `inactive`). `lease_within_quota_effect`
 states a run as `LeaseWithinQuotaRun` and is the only proof that unfolds
-`server.acknowledge.Server.lease_within_quota`. -/
+`server.acknowledge.State.lease_within_quota`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -19,34 +19,36 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
-/-- A run of `acknowledge::Server::lease_within_quota`. -/
-inductive LeaseWithinQuotaRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- A run of `acknowledge::State::lease_within_quota`. -/
+inductive LeaseWithinQuotaRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) (row : Option Usize) (hw : server.Hardware) : Bool → Prop
   | no_row {r : Bool}
       (absent : row = none)
-      (room : server.quota.Server.leases_room inst s pool key hw = ok r) :
-      LeaseWithinQuotaRun inst s pool key row hw r
+      (room : server.quota.State.leases_room inst s config pool key hw = ok r) :
+      LeaseWithinQuotaRun inst s config pool key row hw r
   | live {j : Usize} {b : server.Binding} {now_s : U64}
       (at_row : row = some j)
-      (binding : server.receive.Server.row inst s j = ok b)
-      (clock : server.receive.Server.now_s inst s = ok now_s)
+      (binding : server.receive.State.row inst s j = ok b)
+      (clock : server.receive.State.now_s inst s = ok now_s)
       (is_live : server.table.active b now_s = ok true) :
-      LeaseWithinQuotaRun inst s pool key row hw true
+      LeaseWithinQuotaRun inst s config pool key row hw true
   | inactive {j : Usize} {b : server.Binding} {now_s : U64} {r : Bool}
       (at_row : row = some j)
-      (binding : server.receive.Server.row inst s j = ok b)
-      (clock : server.receive.Server.now_s inst s = ok now_s)
+      (binding : server.receive.State.row inst s j = ok b)
+      (clock : server.receive.State.now_s inst s = ok now_s)
       (not_live : server.table.active b now_s = ok false)
-      (room : server.quota.Server.leases_room inst s pool key hw = ok r) :
-      LeaseWithinQuotaRun inst s pool key row hw r
+      (room : server.quota.State.leases_room inst s config pool key hw = ok r) :
+      LeaseWithinQuotaRun inst s config pool key row hw r
 
-theorem LeaseWithinQuotaRun.det {inst : server.Memory M B O D Pl J}
-    {s : server.Server M B O D Pl J} {pool : Usize} {key : server.Key}
+theorem LeaseWithinQuotaRun.det {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {s : server.State M B O D Pl J Po Va Pa Cl Cs Su} {config : server.config.Config} {pool : Usize}
+        {key : server.Key}
     {row : Option Usize} {hw : server.Hardware} {a b : Bool}
-    (ha : LeaseWithinQuotaRun inst s pool key row hw a)
-    (hb : LeaseWithinQuotaRun inst s pool key row hw b) : a = b := by
+    (ha : LeaseWithinQuotaRun inst s config pool key row hw a)
+    (hb : LeaseWithinQuotaRun inst s config pool key row hw b) : a = b := by
   match ha, hb with
   | .no_row (room := r1) .., .no_row (room := r2) .. =>
     exact Library.ok_inj (r1.symm.trans r2)
@@ -74,13 +76,14 @@ theorem LeaseWithinQuotaRun.det {inst : server.Memory M B O D Pl J}
   | .inactive (room := r1) .., .inactive (room := r2) .. =>
     exact Library.ok_inj (r1.symm.trans r2)
 
-/-- The effect lemma of `acknowledge::Server::lease_within_quota`. -/
-theorem lease_within_quota_effect (inst : server.Memory M B O D Pl J)
-    (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
+/-- The effect lemma of `acknowledge::State::lease_within_quota`. -/
+theorem lease_within_quota_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) (pool : Usize)
+        (key : server.Key)
     (row : Option Usize) (hw : server.Hardware) (r : Bool) :
-    server.acknowledge.Server.lease_within_quota inst s pool key row hw = ok r ↔
-      LeaseWithinQuotaRun inst s pool key row hw r := by
-  unfold server.acknowledge.Server.lease_within_quota
+    server.acknowledge.State.lease_within_quota inst s config pool key row hw = ok r ↔
+      LeaseWithinQuotaRun inst s config pool key row hw r := by
+  unfold server.acknowledge.State.lease_within_quota
   constructor
   · intro h
     cases row with

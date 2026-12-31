@@ -22,10 +22,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv
 open DhcpAddress (num)
+open DhcpServerReplyCfg (CfgOk)
 
 namespace DhcpServerTable
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## Client identities -/
 
@@ -84,7 +85,8 @@ theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (address 
 /-! ## The database from the tables -/
 
 /-- The binding of client key `k` among binding rows `rows`. -/
-def bindingIn (pools : List server.config.Pool) (rows : List server.Binding) (k : Dhcp.ClientKey) :
+def bindingIn (pools : List server.config.PoolRow) (rows : List server.Binding) (k : Dhcp.ClientKey)
+    :
     Option Dhcp.Binding :=
   (rows.find? (fun b => scopedOf pools b.pool b.key == k)).map bindingOf
 
@@ -96,26 +98,27 @@ def unavailableIn (decl : List server.Declined) (a : Dhcp.IPv4) : Prop :=
 def declinedAtIn (decl : List server.Declined) (a : Dhcp.IPv4) : Option Nat :=
   (decl.find? (fun d => ip (num d.address) == a)).map (fun d => d.at_s.val)
 
-theorem dbOf_binding (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
-    (dbOf inst s).binding = bindingIn s.config.pools.val (rowsOf inst s) := rfl
+theorem dbOf_binding (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) :
+    (dbOf inst s config).binding = bindingIn config.pools.val (rowsOf inst s) := rfl
 
-theorem dbOf_unavailable (inst : server.Memory M B O D Pl J)
-    (s : server.Server M B O D Pl J) :
-    (dbOf inst s).unavailable = unavailableIn (declinedOf inst s) := rfl
+theorem dbOf_unavailable (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) :
+    (dbOf inst s config).unavailable = unavailableIn (declinedOf inst s) := rfl
 
-theorem dbOf_declinedAt (inst : server.Memory M B O D Pl J)
-    (s : server.Server M B O D Pl J) :
-    (dbOf inst s).declinedAt = declinedAtIn (declinedOf inst s) := rfl
+theorem dbOf_declinedAt (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) :
+    (dbOf inst s config).declinedAt = declinedAtIn (declinedOf inst s) := rfl
 
 /-- The scoped key of a row on a pool of the configuration. -/
-theorem scopedOf_row {pools : List server.config.Pool} {pool : Usize} (k : server.Key)
+theorem scopedOf_row {pools : List server.config.PoolRow} {pool : Usize} (k : server.Key)
     (h : pool.val < pools.length) :
     scopedOf pools pool k = .scoped (ip pools[pool.val].network) (keyOf k) := by
   simp [scopedOf, networkOf, List.getElem?_eq_getElem h]
 
 /-- On a sound configuration, a row on a pool is the client `key` of pool
 row `p` exactly when it has `p` and `key`. -/
-theorem scopedOf_eq_iff {c : server.config.Config} (hs : server.config.sound c = ok true)
+theorem scopedOf_eq_iff {c : server.config.Config} (hs : CfgOk c)
     {b : server.Binding} (hb : b.pool.val < c.pools.val.length) {p : Usize}
     (hp : p.val < c.pools.val.length) (key : server.Key) :
     scopedOf c.pools.val b.pool b.key = .scoped (ip c.pools.val[p.val].network) (keyOf key) ↔
@@ -123,29 +126,31 @@ theorem scopedOf_eq_iff {c : server.config.Config} (hs : server.config.sound c =
   rw [scopedOf_row _ hb, Dhcp.ClientKey.scoped.injEq, ip_inj]
   constructor
   · rintro ⟨hn, hk⟩
-    exact ⟨UScalar.eq_of_val_eq (network_inj hs hb hp hn), hk⟩
+    exact ⟨UScalar.eq_of_val_eq (hs.network_inj hb hp hn), hk⟩
   · rintro ⟨hn, hk⟩
     subst hn
     exact ⟨rfl, hk⟩
 
 /-- The binding of a client of pool row `p` is the row `binding_for`
 finds. -/
-theorem binding_for_db {inst : server.Memory M B O D Pl J}
-    {config : server.config.Config} {s : server.Server M B O D Pl J} (hinv : Inv inst config s)
+theorem binding_for_db {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config} {s : server.State M B O D Pl J Po Va Pa Cl Cs Su}
+        (hinv : Inv inst config s)
     {sb : Slice server.Binding}
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-      s.arenas.bindings = ok sb)
+      s.bindings = ok sb)
     {p : Usize} (hp : p.val < config.pools.val.length) (key : server.Key)
     (hk : key.length.val ≤ 255) :
     ∃ o, server.table.binding_for sb s.bindings_len p key = ok o ∧
       match o with
-      | none => (dbOf inst s).binding (.scoped (ip config.pools.val[p.val].network) (keyOf key)) = none
+      | none => (dbOf inst s config).binding
+          (.scoped (ip config.pools.val[p.val].network) (keyOf key)) = none
       | some j => ∃ hj : j.val < (rowsOf inst s).length,
           scopedOf config.pools.val (rowsOf inst s)[j.val].pool (rowsOf inst s)[j.val].key =
             .scoped (ip config.pools.val[p.val].network) (keyOf key) ∧
           (∀ x ∈ (rowsOf inst s).take j.val, scopedOf config.pools.val x.pool x.key ≠
             .scoped (ip config.pools.val[p.val].network) (keyOf key)) ∧
-          (dbOf inst s).binding (.scoped (ip config.pools.val[p.val].network) (keyOf key)) =
+          (dbOf inst s config).binding (.scoped (ip config.pools.val[p.val].network) (keyOf key)) =
             some (bindingOf (rowsOf inst s)[j.val]) := by
   have hview := viewOf_ok hsb
   have hrows : rowsOf inst s = sb.val.take s.bindings_len.val := by
@@ -156,7 +161,6 @@ theorem binding_for_db {inst : server.Memory M B O D Pl J}
     intro b hb; rw [← hrows] at hb; exact (hinv.rows b hb).key
   obtain ⟨o, ho, hf⟩ := binding_for_spec sb s.bindings_len p key hlen hkeys hk
   refine ⟨o, ho, ?_⟩
-  have hcfg : s.config = config := hinv.cfg
   -- the spec's search and the Rust search agree on every row in use
   have hcongr : bindingIn config.pools.val (rowsOf inst s)
       (.scoped (ip config.pools.val[p.val].network) (keyOf key)) =
@@ -168,10 +172,11 @@ theorem binding_for_db {inst : server.Memory M B O D Pl J}
     have hbp := (hinv.rows b (hrows ▸ hb)).pool
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
     exact scopedOf_eq_iff hinv.sound hbp hp key
-  have hdb : (dbOf inst s).binding (.scoped (ip config.pools.val[p.val].network) (keyOf key)) =
+  have hdb : (dbOf inst s config).binding (.scoped (ip config.pools.val[p.val].network) (keyOf key))
+      =
       ((sb.val.take s.bindings_len.val).find?
         (fun b => decide (b.pool = p ∧ keyOf b.key = keyOf key))).map bindingOf := by
-    rw [dbOf_binding, hcfg, hcongr]
+    rw [dbOf_binding, hcongr]
   rw [hdb, find?_of_firstFrom hf hlen]
   cases o with
   | none => rfl
@@ -192,34 +197,37 @@ theorem binding_for_db {inst : server.Memory M B O D Pl J}
     · simp [hget, List.getElem?_eq_getElem hjl]
 
 /-- The held offer of address `a` among offer rows `offers`. -/
-def offeredIn (pools : List server.config.Pool) (offers : List server.Offer) (a : Dhcp.IPv4) :
+def offeredIn (pools : List server.config.PoolRow) (offers : List server.Offer) (a : Dhcp.IPv4) :
     Option Dhcp.ClientKey :=
   (offers.find? (fun o => ip (num o.address) == a)).map (fun o => scopedOf pools o.pool o.key)
 
 /-- The database the tables in use are. -/
-def dbFrom (pools : List server.config.Pool) (rows : List server.Binding)
+def dbFrom (pools : List server.config.PoolRow) (rows : List server.Binding)
     (offers : List server.Offer) (decl : List server.Declined) : Dhcp.ServerDb where
   binding := bindingIn pools rows
   unavailable := unavailableIn decl
   offered := offeredIn pools offers
   declinedAt := declinedAtIn decl
 
-theorem dbOf_eq (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
-    dbOf inst s = dbFrom s.config.pools.val (rowsOf inst s) (offersOf inst s) (declinedOf inst s) :=
+theorem dbOf_eq (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) :
+    dbOf inst s config = dbFrom config.pools.val (rowsOf inst s) (offersOf inst s)
+        (declinedOf inst s) :=
   rfl
 
 /-- Two states with the same configuration and tables are one database. -/
-theorem dbOf_congr {inst : server.Memory M B O D Pl J} {s s' : server.Server M B O D Pl J}
-    (hc : s'.config = s.config) (hb : rowsOf inst s' = rowsOf inst s)
+theorem dbOf_congr {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {s s' : server.State M B O D Pl J Po Va Pa Cl Cs Su} {config : server.config.Config}
+    (hb : rowsOf inst s' = rowsOf inst s)
     (ho : offersOf inst s' = offersOf inst s) (hd : declinedOf inst s' = declinedOf inst s) :
-    dbOf inst s' = dbOf inst s := by
-  rw [dbOf_eq, dbOf_eq, hc, hb, ho, hd]
+    dbOf inst s' config = dbOf inst s config := by
+  rw [dbOf_eq, dbOf_eq, hb, ho, hd]
 
 /-! ## A row's state written back -/
 
 /-- The binding of every key after row `j`, the first row of its client,
 is replaced by `v` of the same client. -/
-theorem bindingIn_set {pools : List server.config.Pool} {rows : List server.Binding} {j : Nat}
+theorem bindingIn_set {pools : List server.config.PoolRow} {rows : List server.Binding} {j : Nat}
     (hj : j < rows.length) {v : server.Binding}
     (hv : scopedOf pools v.pool v.key = scopedOf pools rows[j].pool rows[j].key)
     (hfirst : ∀ x ∈ rows.take j,
@@ -242,18 +250,18 @@ theorem bindingOf_released (b : server.Binding) :
     bindingOf { b with state := .Released } = { bindingOf b with released := true } := rfl
 
 /-- The rows in use after row `j` of the arena is written back. -/
-theorem rowsOf_write {inst : server.Memory M B O D Pl J}
-    {s s' : server.Server M B O D Pl J} {sb : Slice server.Binding}
+theorem rowsOf_write {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {s s' : server.State M B O D Pl J Po Va Pa Cl Cs Su} {sb : Slice server.Binding}
     {back : Slice server.Binding → B}
-    (hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val)
+    (hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings = sb.val)
     (hback : ∀ t : Slice server.Binding, t.val.length = sb.val.length →
       viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back t) = t.val)
     (j : Usize) (v : server.Binding)
-    (h' : s'.arenas.bindings = back (sb.set j v)) (hl : s'.bindings_len = s.bindings_len) :
+    (h' : s'.bindings = back (sb.set j v)) (hl : s'.bindings_len = s.bindings_len) :
     rowsOf inst s' = (rowsOf inst s).set j.val v ∧
-      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s'.arenas.bindings).length =
-        (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).length := by
-  have hw : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s'.arenas.bindings =
+      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s'.bindings).length =
+        (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.bindings).length := by
+  have hw : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s'.bindings =
       sb.val.set j.val v := by
     rw [h', hback _ (by simp)]
     simp
@@ -415,42 +423,42 @@ theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : N
 /-- The invariant after a change that keeps the configuration, the clock and
 the offers, keeps the binding rows or changes one row's state, and keeps
 the declined rows or marks one address. -/
-theorem inv_update {inst : server.Memory M B O D Pl J} {config : server.config.Config}
-    {s s' : server.Server M B O D Pl J} (hinv : Inv inst config s)
-    (hcfg : s'.config = s.config) (hnow : s'.now_ms = s.now_ms)
+theorem inv_update {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config}
+    {s s' : server.State M B O D Pl J Po Va Pa Cl Cs Su} (hinv : Inv inst config s)
+    (hnow : s'.now_ms = s.now_ms)
     (hrows : rowsOf inst s' = rowsOf inst s ∨ ∃ j, ∃ hj : j < (rowsOf inst s).length,
       ∃ st, rowsOf inst s' = (rowsOf inst s).set j { (rowsOf inst s)[j] with state := st })
     (hblen : s'.bindings_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s'.arenas.bindings).length)
+      (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s'.bindings).length)
     (hoffers : offersOf inst s' = offersOf inst s)
     (holen : s'.offers_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s'.arenas.offers).length)
+      (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s'.offers).length)
     (hdecl : declinedOf inst s' = declinedOf inst s ∨
       ∃ a t, t.val ≤ nowOf s ∧ Marked (declinedOf inst s) (declinedOf inst s') a t)
     (hdlen : s'.declined_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length)
-    (hjoined : s'.arenas.joined = s.arenas.joined)
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.declined).length)
+    (hjoined : s'.joined = s.joined)
     (hmax : s'.declined_outside_max = s.declined_outside_max)
     (hheads : s'.heads = s.heads)
-    (harena : (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length =
-      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length)
+    (harena : (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.declined).length =
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.declined).length)
     (hout : (declinedOf inst s').countP (fun d => outside config.pools.val (ip (num d.address))) ≤
       s'.declined_outside_max.val)
-    (hpg : PlacesGeom inst s') (hpc : PlacesCounts inst s') :
+    (hpg : PlacesGeom inst s' config) (hpc : PlacesCounts inst s' config) :
     Inv inst config s' := by
   have hn : nowOf s' = nowOf s := by simp [nowOf, hnow]
   have hkeys := hinv.keys
   refine DhcpServerInvFrame.inv_frame inst hinv
-    [.bindingsLen, .offersLen, .declinedLen, .arenasBindings, .arenasOffers, .arenasDeclined,
-      .arenasPlaces]
+    [.bindingsLen, .offersLen, .declinedLen, .bindings, .offers, .declined,
+      .places]
     (by
       intro p hp
       cases p with
       | nowMs => exact hnow
       | declinedOutsideMax => exact hmax
       | heads => exact hheads
-      | config => exact hcfg
-      | arenasJoined => exact hjoined
+      | joined => exact hjoined
       | _ => exact absurd (by decide) hp)
     ?_
   intro f hf
@@ -495,10 +503,12 @@ theorem inv_update {inst : server.Memory M B O D Pl J} {config : server.config.C
             ((rowsOf inst s).map (fun b => scopedOf config.pools.val b.pool b.key))[j]'(by
               simpa using hj) := by simp
         rw [this, List.set_getElem_self]
-      have h1 := (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool b.key)
+      have h1 := (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool
+          b.key)
         (R := (· ≠ ·))).mpr hkeys
       rw [← hmap] at h1
-      exact (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool b.key)
+      exact (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool
+          b.key)
         (R := (· ≠ ·))).mp h1
   | offerAddrs =>
     dsimp only [DhcpServerInvFrame.Fld.holds]

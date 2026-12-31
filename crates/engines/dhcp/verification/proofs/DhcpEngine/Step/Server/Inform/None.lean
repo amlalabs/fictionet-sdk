@@ -8,7 +8,7 @@ import DhcpEngine.Lemmas.Server.Inform.Reply
 `inform_reply_none`: `parameters_only` is silent only when the request's
 client identifier is one no reply may carry (RFC 2132 section 9.14). On a
 sound configuration every other DHCPACK to a DHCPINFORM fits the draft and
-the 548 octets (`budget::sizes_fit`), every value meets RFC 2132
+the 548 octets (`budget::fits`), every value meets RFC 2132
 (`option_valid`), and every broadcast address is legal beside every mask
 (`budget::fits`), so the encoder accepts it.
 
@@ -24,6 +24,17 @@ open DhcpServerView DhcpServerDraft DhcpServerReplyCfg DhcpServerPicks DhcpServe
 namespace DhcpServerInformNone
 
 theorem oct_lit28 : oct 28#u8 = 28 := rfl
+
+/-- 'sname' and 'file' of the settings are ones the codec accepts. -/
+theorem text_ok {c : server.config.Config} {sp : server.config.Span} {most : Nat}
+    (h : DhcpServerReplyCfg.TextOk c.values sp most) :
+    (textOf c sp).val.length ≤ most ∧ 0 ∉ DhcpDecode.wire (textOf c sp) := by
+  have hv : (textOf c sp).val = DhcpServerReplyCfg.spanList c.values.val sp := Slice.from_val _ _
+  refine ⟨?_, fun h0 => ?_⟩
+  · rw [hv, DhcpServerReplyCfg.spanList, List.length_take]
+    exact (Nat.min_le_left _ _).trans h.short
+  · obtain ⟨x, hx, hx0⟩ := List.mem_map.mp h0
+    exact h.text x (hv ▸ hx) (DhcpServerReplyMsg.oct_inj hx0)
 
 theorem inform_opts {ctx m net} (hsel : CtxSel ctx m net none) (r : server.request.Request)
     (jl : List U8) (w : List U8) (t : UInt8) (h1 : t ≠ 53) (h2 : t ≠ 54) (h3 : t ≠ 56)
@@ -103,9 +114,10 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
   obtain ⟨hcl, hcu⟩ := ctrl_bounds r j.val w hwl
   have hpc := paramList_cost hselc _ 1 rfl
   rw [hcx.config] at hpc
-  have hsz := sizes_spec c hcfg ((DhcpServerBudget.fits_true c).1 hcfg.fits).1
-  have hidl : r.client_id.length.val ≤ c.client_id_bytes_max.val := hp.idLen
-  have hcnt2 : d2.count.val = (ctrlItems r j.val w).length := by rw [← itemsOf_length d2 hok2, hitems2]
+  have hsz := sizes_spec c hcfg
+  have hidl : r.client_id.length.val ≤ c.rules.client_id_bytes.val := hp.idLen
+  have hcnt2 : d2.count.val = (ctrlItems r j.val w).length := by rw
+      [← itemsOf_length d2 hok2, hitems2]
   have hused2 : d2.used.val = usedOf (ctrlItems r j.val w) := by rw [hok2.used, hitems2]
   obtain ⟨b3, d3, hc3, ⟨hok3, hi3, hcomp3⟩⟩ := parameters_spec hselc d2 hok2
   have hb3 := hcomp3 (by omega) (by omega)
@@ -150,11 +162,12 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
           split at hq <;> simp [msgText] at hq <;>
             rcases hq with rfl | rfl | rfl | rfl <;> simp [hwl]
           all_goals exact le_trans (DhcpServerStep.valueOf_length_le _ _) this
-        rcases hcode with hc | hc | ⟨hc, _⟩ | hc <;> rw [hc] <;> exact ⟨by decide, by decide, by decide, hlen⟩
+        rcases hcode with hc | hc | ⟨hc, _⟩ | hc <;> rw [hc] <;> exact
+            ⟨by decide, by decide, by decide, hlen⟩
       · obtain ⟨hw', hs⟩ := hparam q hq
         have hr := selected_range _ hs
         have hl := want_len c hcfg _ m q.1 (octs q.2) hw'
-        have hcl' := costOf_le c hcfg q.1
+        have hcl' := costOf_le c hcfg.toCfgRows q.1
         have hlo : (octs q.2).length = q.2.length := by simp [octs]
         refine ⟨fun he => by rw [he] at hr; simp at hr, fun he => by rw [he] at hr; simp at hr,
           fun he => by rw [he] at hr; simp at hr, by omega⟩
@@ -204,16 +217,11 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
       DhcpEncode.FixedInputsOk fx (snameOf c .Inform) (fileOf c .Inform) w' := by
     intro w' hw'
     refine {
-      room := by omega, op := Or.inr (by rw [hfxs.op]; rfl), hlen := by rw [hfxs.hlen]; exact hreq.hlenLe,
-      sname := fun _ => ⟨hcfg.sname.1, ?_⟩, file := fun _ => ⟨hcfg.file.1, ?_⟩ }
-    · intro h0
-      obtain ⟨x, hx, hx0⟩ := List.mem_map.mp h0
-      exact hcfg.sname.2 x hx (DhcpServerReplyMsg.oct_inj hx0)
-    · intro h0
-      obtain ⟨x, hx, hx0⟩ := List.mem_map.mp h0
-      exact hcfg.file.2 x hx (DhcpServerReplyMsg.oct_inj hx0)
-  obtain ⟨n, d4, out1, henc⟩ := encode_ok c r j .Inform fx d3 out hok3 hnd hp.room hreq.prlIn
-    hfxs.overload hfix hitemsok
+      room := by omega, op := Or.inr (by rw [hfxs.op]; rfl), hlen := by rw [hfxs.hlen]; exact
+          hreq.hlenLe,
+      sname := fun _ => text_ok hcfg.rules.sname, file := fun _ => text_ok hcfg.rules.file }
+  obtain ⟨n, d4, out1, henc⟩ := encode_ok c r j .Inform fx d3 out hcfg hok3 hnd hp.room
+    hreq.prlIn hfxs.overload hfix hitemsok
   rw [henc, bind_ok] at h
   change Std.bind (server.reply.destination c r .Inform 0#u32 pl.server_address)
     (fun d => ok (some (n, d), out1)) = ok (none, out') at h

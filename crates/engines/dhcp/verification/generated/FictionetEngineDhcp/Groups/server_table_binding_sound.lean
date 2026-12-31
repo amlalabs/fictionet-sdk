@@ -3,12 +3,13 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_to_bits
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_config_on_pool
+public import FictionetEngineDhcp.Groups.server_config_Rules
+public import FictionetEngineDhcp.Groups.server_builder_BindingError
 public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
-public import FictionetEngineDhcp.Groups.server_table_REMAINING_S
 public import FictionetEngineDhcp.Groups.server_table_stored_sound
+public import FictionetEngineDhcp.Groups.server_table_REMAINING_S
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,40 +31,66 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.binding_sound
   (config : server.config.Config) (b : server.Binding) (now_s : Std.U64) :
-  Result Bool
+  Result (core.result.Result Unit server.builder.BindingError)
   := do
   let i := Slice.len config.pools
   if b.pool >= i
-  then ok false
+  then ok (core.result.Result.Err server.builder.BindingError.Pool)
   else
     if b.key.length > server.KEY_BYTES_MAX
-    then ok false
+    then ok (core.result.Result.Err server.builder.BindingError.Key)
     else
       let b1 ←
         match b.key.kind with
         | server.config.KeyKind.ClientId => ok false
         | server.config.KeyKind.Hardware => ok true
       if b1 && (b.key.length > 16#usize)
-      then ok false
+      then ok (core.result.Result.Err server.builder.BindingError.Key)
       else
         if b.hardware.length > 16#u8
-        then ok false
+        then ok (core.result.Result.Err server.builder.BindingError.Hardware)
         else
-          let p ← Slice.index_usize config.pools b.pool
+          let pr ← Slice.index_usize config.pools b.pool
           let i1 ← core.net.ip_addr.Ipv4Addr.to_bits b.address
-          let b2 ← server.config.on_pool p i1
+          let b2 ← server.config.on_pool pr i1
           if b2
           then
             match b.expires_s with
-            | none => server.table.stored_sound config.vendor_items b.params
+            | none =>
+              let b3 ←
+                server.table.stored_sound config.rules.several_vendor_items
+                  b.params
+              if b3
+              then ok (core.result.Result.Ok ())
+              else
+                ok (core.result.Result.Err
+                  server.builder.BindingError.Parameters)
             | some t =>
               if t > now_s
               then
                 let i2 ← t - now_s
                 if i2 >= server.table.REMAINING_S
-                then ok false
-                else server.table.stored_sound config.vendor_items b.params
-              else server.table.stored_sound config.vendor_items b.params
-          else ok false
+                then
+                  ok (core.result.Result.Err
+                    server.builder.BindingError.Expiry)
+                else
+                  let b3 ←
+                    server.table.stored_sound config.rules.several_vendor_items
+                      b.params
+                  if b3
+                  then ok (core.result.Result.Ok ())
+                  else
+                    ok (core.result.Result.Err
+                      server.builder.BindingError.Parameters)
+              else
+                let b3 ←
+                  server.table.stored_sound config.rules.several_vendor_items
+                    b.params
+                if b3
+                then ok (core.result.Result.Ok ())
+                else
+                  ok (core.result.Result.Err
+                    server.builder.BindingError.Parameters)
+          else ok (core.result.Result.Err server.builder.BindingError.Address)
 
 end fictionet_engine_dhcp

@@ -69,13 +69,15 @@ theorem target_eq (fx : dhcp.Fixed) (sname file : Slice U8) (d : server.select.D
     | none =>
       have hf' : (d.entries.val.take d.count.val).find?
           ((fun p : U8 × List U8 => oct p.1 == c) ∘
-            (fun e => (e.code, d.values.val.slice e.start.val (e.start.val + e.len.val)))) = none := by
+            (fun e => (e.code, d.values.val.slice e.start.val (e.start.val + e.len.val)))) = none :=
+                by
         rw [← hf]; rfl
       rw [hf']; rfl
     | some e =>
       have hf' : (d.entries.val.take d.count.val).find?
           ((fun p : U8 × List U8 => oct p.1 == c) ∘
-            (fun e => (e.code, d.values.val.slice e.start.val (e.start.val + e.len.val)))) = some e := by
+            (fun e => (e.code, d.values.val.slice e.start.val (e.start.val + e.len.val)))) = some e
+                := by
         rw [← hf]; rfl
       rw [hf']
       have hmem := List.mem_of_find?_eq_some hf
@@ -102,7 +104,7 @@ structure FixedFields (c : server.config.Config) (r : server.request.Request)
       then 32768 else 0)
   ciaddr : fx.header.ciaddr = (if isAck answer = true then r.header.ciaddr else 0#u32)
   yiaddr : fx.header.yiaddr = y
-  siaddr : fx.header.siaddr = (if isNak answer = true then 0#u32 else c.boot_server)
+  siaddr : fx.header.siaddr = (if isNak answer = true then 0#u32 else c.rules.boot_server)
   giaddr : fx.header.giaddr = r.header.giaddr
 
 /-- `reply::fixed`: the fixed fields of a reply (RFC 2131 Table 3). -/
@@ -199,13 +201,13 @@ draft's message, within 548 octets, and meets the byte and order MUSTs. -/
 theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
     (n : Usize) (d' : server.select.Draft) (out' : Slice U8)
-    (hd : DraftOk d) (_hnd : ((itemsOf d).map Prod.fst).Nodup)
+    (hc : DhcpServerReplyCfg.CfgOk c) (hd : DraftOk d) (_hnd : ((itemsOf d).map Prod.fst).Nodup)
     (hout : 548 ≤ out.val.length) (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None)
     (h : server.reply.encode c r j answer fx d out = ok (some n, d', out')) :
     EncodeSpec c r j answer fx d out n out' := by
   obtain ⟨ps, s1, e', v', w, w2, enc, -, hps, hs1t, hord, -, hv't, hwt, henc, hans, -,
-    hset⟩ := (encode_effect c r j answer fx d out hd hout _ _ _).1 h
+    hset⟩ := (encode_effect c r j answer fx d out hc hd hout _ _ _).1 h
   obtain ⟨ps', hps', hpsv⟩ := value_spec r.prl j hprl
   obtain rfl : ps = ps' := ok_inj (hps.symm.trans hps')
   have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega

@@ -107,12 +107,14 @@ def CompactStop {α : Type} (len : Usize)
 where `keep` is the negation of the test's answer on each row in use. -/
 theorem compact_loop {α : Type} (orig : List α) (len : Usize) (hlen : len.val ≤ orig.length)
     (t : α → Result Bool) (keep : α → Bool)
-    (hkeep : ∀ j (hj : j < len.val) b, t (orig[j]'(by omega)) = ok b → keep (orig[j]'(by omega)) = !b)
+    (hkeep : ∀ j (hj : j < len.val) b, t (orig[j]'(by omega)) = ok b → keep (orig[j]'(by omega)) =
+        !b)
     (L : Slice α → Usize → Usize → Result (Usize × Slice α))
     (step : CompactStep len t L) (stop : CompactStop len L) :
     ∀ n (rows : Slice α) (kept i : Usize), len.val - i.val = n → i.val ≤ len.val →
       Compacted keep orig rows.val kept.val i.val →
-      ∀ k' rows', L rows kept i = ok (k', rows') → Compacted keep orig rows'.val k'.val len.val := by
+      ∀ k' rows', L rows kept i = ok (k', rows') → Compacted keep orig rows'.val k'.val len.val :=
+          by
   intro n
   induction n with
   | zero =>
@@ -151,7 +153,8 @@ theorem compact_loop {α : Type} (orig : List α) (len : Usize) (hlen : len.val 
 /-- A compaction whose test answers on every row in use answers. -/
 theorem compact_loop_total {α : Type} (orig : List α) (len : Usize)
     (hlen : len.val ≤ orig.length) (t : α → Result Bool) (keep : α → Bool)
-    (hkeep : ∀ j (hj : j < len.val) b, t (orig[j]'(by omega)) = ok b → keep (orig[j]'(by omega)) = !b)
+    (hkeep : ∀ j (hj : j < len.val) b, t (orig[j]'(by omega)) = ok b → keep (orig[j]'(by omega)) =
+        !b)
     (ht : ∀ j (hj : j < len.val), ∃ b, t (orig[j]'(by omega)) = ok b)
     (L : Slice α → Usize → Usize → Result (Usize × Slice α))
     (step : CompactStep len t L) (stop : CompactStop len L) :

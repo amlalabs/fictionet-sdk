@@ -21,7 +21,8 @@ theorem nth_loop {α β : Type} (rows : List α) (hn : rows.length ≤ Usize.max
     (v : α → β) (L : Usize → Usize → Result β) (tail : Usize → Result β)
     (step : ∀ (k j z : Usize) (hj : j.val < rows.length), j + 1#usize = ok z →
       L k j = if p rows[j.val] then
-        (if k = 0#usize then ok (v rows[j.val]) else Aeneas.Std.bind (k - 1#usize) (fun k1 => L k1 z))
+        (if k = 0#usize then ok (v rows[j.val]) else Aeneas.Std.bind (k - 1#usize)
+            (fun k1 => L k1 z))
         else L k z)
     (stop : ∀ k j : Usize, rows.length ≤ j.val → L k j = tail k) :
     ∀ k j : Usize, j.val ≤ rows.length →

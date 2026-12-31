@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_to_bits
 public import FictionetEngineDhcp.Groups.server_Declined
 public import FictionetEngineDhcp.Groups.server_table_declined_row_loop
+public import FictionetEngineDhcp.Groups.server_builder_DeclinedError
+public import FictionetEngineDhcp.Groups.server_builder_PoolError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,35 +27,37 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.declined_sound_loop
-  (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64)
-  (i : Std.Usize) :
-  Result Bool
+  (rows : Slice server.Declined) (now_s : Std.U64) (row : Std.Usize) :
+  Result (core.result.Result Unit server.builder.BuildError)
   := do
-  if i < len
+  let i := Slice.len rows
+  if row < i
   then
-    let d ← Slice.index_usize rows i
+    let d ← Slice.index_usize rows row
     if d.at_s > now_s
-    then ok false
+    then
+      ok (core.result.Result.Err (server.builder.BuildError.Declined row
+        server.builder.DeclinedError.Future))
     else
       let i1 ← core.net.ip_addr.Ipv4Addr.to_bits d.address
-      let o ← server.table.declined_row rows i i1
+      let o ← server.table.declined_row rows row i1
       match o with
       | none =>
-        let i2 ← i + 1#usize
-        server.table.declined_sound_loop rows len now_s i2
-      | some _ => ok false
-  else ok true
+        let row1 ← row + 1#usize
+        server.table.declined_sound_loop rows now_s row1
+      | some same1 =>
+        ok (core.result.Result.Err (server.builder.BuildError.Declined row
+          (server.builder.DeclinedError.SameAddress same1)))
+  else ok (core.result.Result.Ok ())
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::declined_sound]:
     Source: 'crates/engines/dhcp/src/server/table.rs' -/
+@[expose, reducible]
 def server.table.declined_sound
-  (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64) :
-  Result Bool
+  (rows : Slice server.Declined) (now_s : Std.U64) :
+  Result (core.result.Result Unit server.builder.BuildError)
   := do
-  let i := Slice.len rows
-  if len > i
-  then ok false
-  else server.table.declined_sound_loop rows len now_s 0#usize
+  server.table.declined_sound_loop rows now_s 0#usize
 
 end fictionet_engine_dhcp

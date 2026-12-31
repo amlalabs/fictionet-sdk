@@ -4,9 +4,6 @@ import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Effect.Server.Config.OnPool
 import DhcpEngine.Effect.Server.Config.PoolOf
-import DhcpEngine.Effect.Server.Config.PoolSound
-import DhcpEngine.Effect.Server.Config.PoolsSound
-import DhcpEngine.Effect.Server.Config.Sound
 
 /-! # DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5)
 
@@ -29,10 +26,11 @@ case of `Dhcp.ServerStep` allows, because no reply meets every rule:
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
+open DhcpServerReplyCfg (CfgOk)
 
 namespace DhcpServerInform
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## Addresses -/
 
@@ -69,21 +67,21 @@ theorem ip_eq_zero {x : U32} : ip x = 0 ↔ x = 0#u32 := by
 /-! ## Pools -/
 
 /-- Whether the subnet of pool `p` holds `a` (`config::on_pool`). -/
-def holds (p : server.config.Pool) (a : Dhcp.IPv4) : Bool := (a &&& ip p.mask) == ip p.network
+def holds (p : server.config.PoolRow) (a : Dhcp.IPv4) : Bool := (a &&& ip p.mask) == ip p.network
 
-theorem on_pool_spec (p : server.config.Pool) (a : U32) :
+theorem on_pool_spec (p : server.config.PoolRow) (a : U32) :
     server.config.on_pool p a = ok (holds p (ip a)) := by
   rw [DhcpServerEffect.on_pool_eq]
   unfold holds
   rw [← ip_and, ip_beq]
 
-theorem holds_ip (p : server.config.Pool) (a : U32) :
+theorem holds_ip (p : server.config.PoolRow) (a : U32) :
     holds p (ip a) = DhcpServerEffect.onPool a p := by
   unfold holds DhcpServerEffect.onPool
   rw [← ip_and, ip_beq]
 
 /-- `config::pool_of`: the row `poolAt` finds. -/
-theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
+theorem pool_of_spec (pools : Slice server.config.PoolRow) (a : U32) :
     ∃ r, server.config.pool_of pools a = ok r ∧
       match r with
       | none => poolAt pools.val (ip a) = none
@@ -100,20 +98,11 @@ theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
   | none => exact hpa.trans hfind.symm
   | some j => exact ⟨hf.lt, hpa.trans hfind.symm⟩
 
-/-- A pool `pool_sound` accepts has a subnet number inside its mask. -/
-theorem pool_sound_masked (p : server.config.Pool) (h : server.config.pool_sound p = ok true) :
-    p.network &&& p.mask = p.network :=
-  ((DhcpServerEffect.pool_sound_true p).1 h).network
-
-/-- In a configuration `sound` accepts, every pool's subnet number is inside
-its mask. -/
-theorem sound_masked (c : server.config.Config) (h : server.config.sound c = ok true) :
+/-- In a sound configuration every pool's subnet number is inside its mask. -/
+theorem sound_masked (c : server.config.Config) (h : CfgOk c) :
     ∀ p ∈ c.pools.val, ip p.network &&& ip p.mask = ip p.network := by
-  have hpools := ((DhcpServerEffect.sound_true c).1 h).pools
   intro p hp
-  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
-  have hs := (DhcpServerEffect.pools_sound_rows hpools j hj).1
-  rw [← ip_and, pool_sound_masked _ hs]
+  rw [← ip_and, (h.pools p hp).network]
 
 /-! ## The method -/
 
@@ -121,38 +110,39 @@ theorem sound_masked (c : server.config.Config) (h : server.config.sound c = ok 
 holds 'ciaddr', refused for a client identifier longer than
 `client_id_bytes_max`, else `parameters_only` over that pool (with the
 client's key), silent when it writes no reply. -/
-theorem inform_cases (inst : server.Memory M B O D Pl J)
-    (s : server.Server M B O D Pl J) (r : server.request.Request) (out : Slice U8)
+theorem inform_cases (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+        (r : server.request.Request) (out : Slice U8)
     (o : server.Outcome) (out' : Slice U8)
-    (h : server.notice.Server.inform inst s r out = ok (o, out')) :
+    (h : server.notice.State.inform inst s config r out = ok (o, out')) :
     (r.header.ciaddr = 0#u32 ∧ o = .Silent) ∨
-    (r.header.ciaddr ≠ 0#u32 ∧ poolAt s.config.pools.val (ip r.header.ciaddr) = none ∧
+    (r.header.ciaddr ≠ 0#u32 ∧ poolAt config.pools.val (ip r.header.ciaddr) = none ∧
       o = .Silent) ∨
     (r.header.ciaddr ≠ 0#u32 ∧
-      s.config.client_id_bytes_max.val < r.client_id.length.val ∧ o = .Refused) ∨
-    (r.header.ciaddr ≠ 0#u32 ∧ r.client_id.length.val ≤ s.config.client_id_bytes_max.val ∧
+      config.rules.client_id_bytes.val < r.client_id.length.val ∧ o = .Refused) ∨
+    (r.header.ciaddr ≠ 0#u32 ∧ r.client_id.length.val ≤ config.rules.client_id_bytes.val ∧
       ∃ (p : Usize) (j : Slice U8) (k : server.Key) (res : Option (Usize × server.Dest)),
-      p.val < s.config.pools.val.length ∧
-      poolAt s.config.pools.val (ip r.header.ciaddr) = s.config.pools.val[p.val]? ∧
-      inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j ∧
+      p.val < config.pools.val.length ∧
+      poolAt config.pools.val (ip r.header.ciaddr) = config.pools.val[p.val]? ∧
+      inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.joined = ok j ∧
       server.request.Request.key r j = ok k ∧
-      server.receive.parameters_only s.config r j p k server.Params.EMPTY out = ok (res, out') ∧
+      server.receive.parameters_only config r j p k server.Params.EMPTY out = ok (res, out') ∧
       o = match res with
         | none => .Silent
         | some (len, dest) => .Reply len dest) := by
-  cases (DhcpServerInform.inform_effect inst s r out o out').1 h with
+  cases (DhcpServerInform.inform_effect inst s config r out o out').1 h with
   | unaddressed hz => exact Or.inl ⟨hz, rfl⟩
   | no_pool hz hp =>
-    obtain ⟨po, hpo, hspec⟩ := pool_of_spec s.config.pools r.header.ciaddr
+    obtain ⟨po, hpo, hspec⟩ := pool_of_spec config.pools r.header.ciaddr
     obtain rfl : po = none := DhcpServerEffect.ok_inj (hpo.symm.trans hp)
     exact Or.inr (Or.inl ⟨hz, hspec, rfl⟩)
   | long hz p hp hlong => exact Or.inr (Or.inr (Or.inl ⟨hz, hlong, rfl⟩))
   | answered hz p hp hle j hj k hk res out1 hq =>
-    obtain ⟨po, hpo, hspec⟩ := pool_of_spec s.config.pools r.header.ciaddr
+    obtain ⟨po, hpo, hspec⟩ := pool_of_spec config.pools r.header.ciaddr
     obtain rfl : po = some p := DhcpServerEffect.ok_inj (hpo.symm.trans hp)
     obtain ⟨hpl, hpa⟩ := hspec
-    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
-      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hle
+    have hid : r.client_id.length.val ≤ config.rules.client_id_bytes.val := by
+      have : ¬ config.rules.client_id_bytes.val < r.client_id.length.val := hle
       omega
     refine Or.inr (Or.inr (Or.inr ⟨hz, hid, p, j, k, res, hpl, hpa, hj, hk, hq, ?_⟩))
     cases res with
@@ -215,7 +205,8 @@ theorem no_ack_inform_bad_client_id (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.Serv
   obtain ⟨⟨want, -, hconf, ⟨hsend, -⟩⟩, -⟩ := hok
   obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨hcopy, -⟩⟩⟩⟩⟩⟩ := hsend
   have hm61 : m.opts 61 = some id := hcopy id h61
-  obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hall, -⟩⟩⟩⟩⟩⟩⟩⟩ :=
+  obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hall, -⟩⟩⟩⟩⟩⟩⟩⟩
+      :=
     DhcpEncode.conforms_extract b m hconf
   have hdec := hall 61 (by decide) id .clientId hm61 rfl
   rw [Option.isNone_iff_eq_none] at hbad
@@ -251,7 +242,7 @@ theorem reply_step_ok (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (now
 
 /-- DHCPINFORM meets the RFC: from an invariant state, the state is kept,
 the outcome is never a refusal, and the step is one `ServerStepOk` allows. -/
-theorem inform_contract (inst : server.Memory M B O D Pl J)
+theorem inform_contract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     (hi : InformReplyContract) : InformContract inst := by
   intro config s r m iface out o out' hpre hkind h
   have hinv := hpre.inv
@@ -265,24 +256,22 @@ theorem inform_contract (inst : server.Memory M B O D Pl J)
     rw [hkind] at hd
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using hd
   have hci : m.ciaddr = ip r.header.ciaddr := hreq.ciaddr
-  have hcfg : s.config = config := hinv.cfg
   have hnone : ∀ o1 out1, replyOf m o1 out1 = none → Holds inst config s m iface o1 s out1 :=
     fun o1 out1 hr => DhcpServerShouldR.holds_none inst config s m iface o1 s out1 hr
       (fun _ h => h)
-  rcases inform_cases inst s r out o out' h with ⟨hz, rfl⟩ | ⟨hz, hpool, rfl⟩ |
+  rcases inform_cases inst s config r out o out' h with ⟨hz, rfl⟩ | ⟨hz, hpool, rfl⟩ |
     ⟨hz, hlong, rfl⟩ | ⟨hz, hle, p, ⟨j, k, res, ⟨hp, hpa, hj, ⟨hk, hq, rfl⟩⟩⟩⟩
   · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_ciaddr_zero _ _ _ _ _ (by rw [hci, hz]; rfl))
   · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
-    rw [hcfg, ← hci] at hpool
+    rw [← hci] at hpool
     have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_no_pool config (sound_masked config hinv.sound) _ _ _ hty hne hpool)
   · -- a client identifier longer than `client_id_bytes_max`: refused (`MsgRefusal`)
     refine ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inl ⟨hop, hty, ?_⟩⟩, fun h => absurd rfl h⟩,
       hnone _ _ rfl⟩
-    rw [hcfg] at hlong
     have hpres : r.client_id.present = true := by
       cases hpc : r.client_id.present
       · have := hreq.clientIdAbsent hpc; omega
@@ -295,11 +284,10 @@ theorem inform_contract (inst : server.Memory M B O D Pl J)
   · have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
     have hjv : j.val = joinedOf inst s := (joinedOf_of hj).symm
     have hidle : r.client_id.length.val ≤ 255 :=
-      le_trans hle (DhcpServerSound.sound_settings _ (hcfg ▸ hinv.sound)).clientIdMax
+      le_trans hle hinv.sound.rules.clientIdBytes
     obtain ⟨k0, hk0, hkey0, hklen0⟩ := hkf j hjv hidle
     have hkk : k = k0 := by rw [hk] at hk0; exact Result.ok_injective hk0
     subst hkk
-    rw [hcfg] at hp hpa hq hle
     have hcond : (m.msgType == some .inform && m.ciaddr != 0) = true := by simp [hty, hne]
     have hnet : Dhcp.netOf m (ip iface) = ip r.header.ciaddr := by
       unfold Dhcp.netOf
@@ -316,7 +304,7 @@ theorem inform_contract (inst : server.Memory M B O D Pl J)
         keyLen := hklen0
         requests := hrf j hjv
         room := hroom }
-    have hr := hi config p k r j m (ip iface) (dbOf inst s) out res out' prem hty hne hq
+    have hr := hi config p k r j m (ip iface) (dbOf inst s config) out res out' prem hty hne hq
     cases res with
     | none =>
       obtain ⟨id, h61, hbad⟩ := hr

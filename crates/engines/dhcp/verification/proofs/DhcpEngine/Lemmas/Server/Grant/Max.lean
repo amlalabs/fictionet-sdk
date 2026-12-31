@@ -17,7 +17,8 @@ more chosen values in all, since carrying a timer is ranked so
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose DhcpServerRecv
+open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose
+    DhcpServerRecv
   DhcpServerLease
 
 namespace DhcpServerGrantParams
@@ -226,7 +227,8 @@ choose (`want`), and carries the timers `choose_timers` picked from
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose DhcpServerRecv
+open DhcpServerView DhcpServerTimes DhcpServerComputed DhcpServerTimerPick DhcpServerChoose
+    DhcpServerRecv
   DhcpServerLease DhcpServerGrantParams
 
 namespace DhcpServerGrantMax
@@ -287,7 +289,8 @@ theorem params_must (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.By
         · simp [freeB, hv] at hf
   -- a carried timer a rule selects carries the selected value
   have some_of : ∀ (code : UInt8) (x : server.select.Timer) (u : Option Duration)
-      (t : Option Duration) (mmo : Option Dhcp.Bytes), TimerOk (want code) (s.req.requests code) t x →
+      (t : Option Duration) (mmo : Option Dhcp.Bytes), TimerOk (want code) (s.req.requests code) t x
+          →
       Adm x u → mmo = u.map durBytes → ∀ v, want code = some v → mmo = some v ∨ mmo = none := by
     intro code x u t mmo hx hu hm v hwv
     cases u with
@@ -477,7 +480,7 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (B : Option Dhcp.Bind
   · have := DhcpServerFit.want_len c hc net m (DhcpRead.toW t) v (by
       have : oct (DhcpRead.toW t) = t := DhcpRead.ofW_toW t
       rw [this]; exact h1)
-    have := costOf_le c hc (DhcpRead.toW t)
+    have := costOf_le c hc.toCfgRows (DhcpRead.toW t)
     omega
   · exact hB t v h1
 

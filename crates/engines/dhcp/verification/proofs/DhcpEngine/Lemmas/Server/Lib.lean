@@ -9,7 +9,8 @@ that answered `true` through a guard (`guard_true`, `guard_false`,
 `ite_false_true`, `ite_true_false`), a slice read in bounds (`index_ok`),
 the next index (`next`), and the three shapes of the server's scans: every
 row passes (`all_loop`, `all_loop_eq`), some row passes (`any_loop`), and
-the first row that passes (`find_loop`, read as `FirstAt`). Nothing here
+the first row that passes (`find_loop`, read as `FirstAt`); and a scan that
+answers for the first row a check refuses (`Scans`). Nothing here
 names a translated function. -/
 
 open Aeneas Aeneas.Std Result
@@ -62,7 +63,8 @@ theorem bind_pair_ok_iff {α β γ : Type} {x : Result (α × β)} {f : α → �
 
 /-- A check that passes only when `m` answers `true` and then `r` does. -/
 theorem guard_true {m r : Result Bool} :
-    Aeneas.Std.bind m (fun b => if b then r else ok false) = ok true ↔ m = ok true ∧ r = ok true := by
+    Aeneas.Std.bind m (fun b => if b then r else ok false) = ok true ↔ m = ok true ∧ r = ok true :=
+        by
   rw [bind_ok_iff]
   constructor
   · rintro ⟨b, hm, h⟩
@@ -74,7 +76,8 @@ theorem guard_true {m r : Result Bool} :
 
 /-- A check that passes only when `m` answers `false` and then `r` passes. -/
 theorem guard_false {m r : Result Bool} :
-    Aeneas.Std.bind m (fun b => if b then ok false else r) = ok true ↔ m = ok false ∧ r = ok true := by
+    Aeneas.Std.bind m (fun b => if b then ok false else r) = ok true ↔ m = ok false ∧ r = ok true :=
+        by
   rw [bind_ok_iff]
   constructor
   · rintro ⟨b, hm, h⟩
@@ -86,7 +89,8 @@ theorem guard_false {m r : Result Bool} :
 
 /-- A value read, then checked through a guard. -/
 theorem bind_guard_true {α : Type} {m : Result α} {k : α → Result Bool} {r : Result Bool} :
-    Aeneas.Std.bind m (fun s => Aeneas.Std.bind (k s) (fun b => if b then r else ok false)) = ok true ↔
+    Aeneas.Std.bind m (fun s => Aeneas.Std.bind (k s) (fun b => if b then r else ok false)) = ok
+        true ↔
       (∃ s, m = ok s ∧ k s = ok true) ∧ r = ok true := by
   rw [bind_ok_iff]
   constructor
@@ -544,5 +548,116 @@ theorem mem_take_at {α : Type} (l : List α) {n i : Nat} (hi : i < n) (hl : i <
     l[i] ∈ l.take n := by
   have h := List.getElem_mem (show i < (l.take n).length by rw [List.length_take]; omega)
   rwa [List.getElem_take] at h
+
+/-! ## The first row a check refuses -/
+
+/-- Why a check refuses, in the words `w` of its caller; none when it does not. -/
+def refusal {E R : Type} (w : E → R) (m : Result (core.result.Result Unit E)) :
+    Result (Option R) := do
+  let r ← m
+  match r with
+  | .Ok _ => ok none
+  | .Err e => ok (some (w e))
+
+theorem refusal_none {E R : Type} {w : E → R} {m : Result (core.result.Result Unit E)} :
+    refusal w m = ok none ↔ m = ok (.Ok ()) := by
+  cases m with
+  | ret r => cases r <;> simp [refusal]
+  | _ => simp [refusal]
+
+theorem refusal_some {E R : Type} {w : E → R} {m : Result (core.result.Result Unit E)} {r : R} :
+    refusal w m = ok (some r) ↔ ∃ e, m = ok (.Err e) ∧ w e = r := by
+  cases m with
+  | ret r => cases r <;> simp [refusal]
+  | _ => simp [refusal]
+
+theorem refusal_returns {E R : Type} {w : E → R} {m : Result (core.result.Result Unit E)}
+    (h : ∃ r, m = ok r) : ∃ o, refusal w m = ok o := by
+  obtain ⟨_ | _, rfl⟩ := h
+  · exact ⟨none, by simp [refusal]⟩
+  · exact ⟨some (w _), by simp [refusal]; rfl⟩
+
+/-- Two continuations of one step that answer alike. -/
+theorem bind_same {α β : Type} (m : Result α) {f g : α → Result β} (h : ∀ a, f a = g a) :
+    Std.bind m f = Std.bind m g := by
+  rw [funext h]
+
+/-- `m` asks `f` of the rows below `n` in turn and answers what it says of the first it does
+not pass, or `pass`. -/
+structure Scans {R : Type} (n : Nat) (f : (i : Usize) → i.val < n → Result (Option R)) (pass : R)
+    (m : Result R) : Prop where
+  reads : ∀ r, m = ok r → (r = pass ∧ ∀ i hi, f i hi = ok none) ∨ ∃ i hi, f i hi = ok (some r)
+  returns : (∀ i hi, (∀ j hj, j.val < i.val → f j hj = ok none) → ∃ o, f i hi = ok o) →
+    ∃ r, m = ok r
+
+/-- A scan that passed passed every row. -/
+theorem Scans.passed {R : Type} {n : Nat} {f : (i : Usize) → i.val < n → Result (Option R)}
+    {pass : R} {m : Result R} (h : Scans n f pass m) (run : m = ok pass)
+    (never : ∀ i hi, f i hi ≠ ok (some pass)) (i : Usize) (hi : i.val < n) : f i hi = ok none := by
+  rcases h.reads _ run with ⟨-, all⟩ | ⟨j, hj, some_⟩
+  · exact all i hi
+  · exact absurd some_ (never j hj)
+
+/-- A scan passes when every row does. -/
+theorem Scans.passes {R : Type} {n : Nat} {f : (i : Usize) → i.val < n → Result (Option R)}
+    {pass : R} {m : Result R} (h : Scans n f pass m) (rows : ∀ i hi, f i hi = ok none) :
+    m = ok pass := by
+  obtain ⟨r, run⟩ := h.returns fun i hi _ => ⟨_, rows i hi⟩
+  rcases h.reads _ run with ⟨rfl, -⟩ | ⟨i, hi, some_⟩
+  · exact run
+  · simp [rows i hi] at some_
+
+/-- The loops that are such scans. -/
+theorem scans {R : Type} {n : Nat} (hn : n ≤ Usize.max) {pass : R}
+    {f : (i : Usize) → i.val < n → Result (Option R)} (L : Usize → Result R)
+    (step : ∀ (i z : Usize) (hi : i.val < n), i + 1#usize = ok z →
+      L i = do
+        let o ← f i hi
+        match o with
+        | none => L z
+        | some r => ok r)
+    (stop : ∀ i : Usize, n ≤ i.val → L i = ok pass) : Scans n f pass (L 0#usize) := by
+  suffices key : ∀ k (i : Usize), n - i.val = k →
+      (∀ r, L i = ok r → (r = pass ∧ ∀ j hj, i.val ≤ j.val → f j hj = ok none) ∨
+        ∃ j hj, f j hj = ok (some r)) ∧
+      ((∀ i hi, (∀ j hj, j.val < i.val → f j hj = ok none) → ∃ o, f i hi = ok o) →
+        (∀ j hj, j.val < i.val → f j hj = ok none) → ∃ r, L i = ok r) by
+    obtain ⟨h1, h2⟩ := key _ 0#usize rfl
+    exact ⟨fun r hr => (h1 r hr).imp_left fun h => ⟨h.1, fun j hj => h.2 j hj (by simp)⟩,
+      fun rows => h2 rows fun j _ before => by simp at before⟩
+  intro k
+  induction k with
+  | zero =>
+    intro i hk
+    rw [stop i (by omega)]
+    exact ⟨fun r hr => .inl ⟨(ok_inj hr).symm, fun j hj hij => by omega⟩, fun _ _ => ⟨_, rfl⟩⟩
+  | succ k ih =>
+    intro i hk
+    have hi : i.val < n := by omega
+    obtain ⟨z, hz, hzv⟩ := next i (by omega)
+    obtain ⟨h1, h2⟩ := ih z (by omega)
+    rw [step i z hi hz]
+    refine ⟨fun r hr => ?_, fun hf before => ?_⟩
+    · obtain ⟨o, ho, hr⟩ := bind_ok_iff.1 hr
+      cases o with
+      | none =>
+        refine (h1 r hr).imp_left fun h => ⟨h.1, fun j hj hij => ?_⟩
+        by_cases he : j = i
+        · subst he
+          exact ho
+        · exact h.2 j hj (by have : j.val ≠ i.val := fun h => he (UScalar.eq_of_val_eq h); omega)
+      | some r' =>
+        cases ok_inj hr
+        exact .inr ⟨i, hi, ho⟩
+    · obtain ⟨o, ho⟩ := hf i hi before
+      rw [ho, bind_ok]
+      cases o with
+      | none =>
+        refine h2 hf fun j hj past => ?_
+        by_cases same : j.val = i.val
+        · obtain rfl := UScalar.eq_of_val_eq same
+          exact ho
+        · exact before j hj (by omega)
+      | some r => exact ⟨r, rfl⟩
 
 end DhcpServerEffect

@@ -27,22 +27,23 @@ def FromCfg (c : server.config.Config) (p : Usize) (hp : p.val < c.pools.val.len
     (specCfg c).hostReq net t = some x ∨
     (t = 1 ∧ x = DhcpHostDefaults.wordBytes (ip (c.pools.val[p.val]'hp).mask))
 
-theorem mem_allSpans_explicit (c : server.config.Config) (p : Usize) (r : server.config.Param)
+theorem mem_allSpans_explicit (c : server.config.Config) (p : Usize) (r : server.config.ParamRow)
     (hr : r ∈ c.explicit.val) : r.value ∈ allSpans c p r.code := by
   simp only [allSpans, List.mem_append, List.mem_map, List.mem_filter]
   exact Or.inl ⟨r, ⟨hr, by simp⟩, rfl⟩
 
-theorem mem_allSpans_clients (c : server.config.Config) (r : server.config.ClientParam)
+theorem mem_allSpans_clients (c : server.config.Config) (r : server.config.ClientParamRow)
     (hr : r ∈ c.clients.val) : r.value ∈ allSpans c r.pool r.code := by
   simp only [allSpans, List.mem_append, List.mem_map, List.mem_filter]
   exact Or.inr (Or.inl ⟨r, ⟨hr, by simp⟩, rfl⟩)
 
-theorem mem_allSpans_classes (c : server.config.Config) (p : Usize) (r : server.config.ClassParam)
+theorem mem_allSpans_classes (c : server.config.Config) (p : Usize)
+    (r : server.config.ClassParamRow)
     (hr : r ∈ c.classes.val) : r.value ∈ allSpans c p r.code := by
   simp only [allSpans, List.mem_append, List.mem_map, List.mem_filter]
   exact Or.inr (Or.inr (Or.inl ⟨r, ⟨hr, by simp⟩, rfl⟩))
 
-theorem mem_allSpans_subnets (c : server.config.Config) (r : server.config.SubnetParam)
+theorem mem_allSpans_subnets (c : server.config.Config) (r : server.config.SubnetParamRow)
     (hr : r ∈ c.subnets.val) : r.value ∈ allSpans c r.pool r.code := by
   simp only [allSpans, List.mem_append, List.mem_map, List.mem_filter]
   exact Or.inr (Or.inr (Or.inr ⟨r, ⟨hr, by simp⟩, rfl⟩))
@@ -61,7 +62,8 @@ theorem want_from (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     simp only [specCfg, Option.map_eq_some_iff] at hx
     obtain ⟨r, hr, rfl⟩ := hx
     have hc : oct r.code = t := by simpa using List.find?_some hr
-    exact Or.inl ⟨r.code, r.value, hc, ⟨mem_allSpans_explicit c p r (List.mem_of_find?_eq_some hr), rfl⟩⟩
+    exact Or.inl ⟨r.code, r.value, hc, ⟨mem_allSpans_explicit c p r (List.mem_of_find?_eq_some hr),
+        rfl⟩⟩
   have hcli : ∀ key x, (specCfg c).perClient (.scoped ((specCfg c).subnetOf net) key) t = some x →
       FromCfg c p hp net t x := by
     intro key x hx
@@ -77,14 +79,15 @@ theorem want_from (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     obtain ⟨r, hr, rfl⟩ := hx
     have hq := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hq
-    exact Or.inl ⟨r.code, r.value, hq.2, mem_allSpans_classes c p r (List.mem_of_find?_eq_some hr), rfl⟩
+    exact Or.inl ⟨r.code, r.value, hq.2, mem_allSpans_classes c p r (List.mem_of_find?_eq_some hr),
+        rfl⟩
   have hsub : ∀ x, (specCfg c).perSubnet ((specCfg c).subnetOf net) t = some x →
       FromCfg c p hp net t x := by
     intro x hx
     rcases perSubnet_some hx with ⟨r, hr, hpool, hcode, rfl⟩ | ⟨h1, q, hq, hqn, rfl⟩
     · exact Or.inl ⟨r.code, r.value, hcode, hrow r.pool hpool ▸ mem_allSpans_subnets c r hr, rfl⟩
     · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hq
-      obtain rfl := networks_distinct c hc i p.val hi hp (hqn.trans hnet)
+      obtain rfl := hc.network_inj hi hp (ip_inj (hqn.trans hnet))
       exact Or.inr (Or.inr ⟨h1, rfl⟩)
   unfold wantOf Dhcp.ServerConfig.configured Dhcp.ServerConfig.later at h
   simp only [Option.bind_none] at h
@@ -147,7 +150,7 @@ theorem want_kind (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     ∀ k, Dhcp.kindOf t = some k → (k.decode x).isSome = true := by
   intro k hk
   rcases h with ⟨code, sp, hct, ⟨hsp, rfl⟩⟩ | h | ⟨rfl, rfl⟩
-  · have hpo := allSpans_ok c hc p code sp hsp
+  · have hpo := allSpans_ok c hc.toCfgRows p code sp hsp
     obtain ⟨s, hs, hsv⟩ := octets_spec c.values sp hpo.inside
     have hv := hpo.valid s hs
     rw [DhcpRfc.option_valid_rfc code s (by
@@ -185,7 +188,7 @@ theorem want_kind (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     · simp at h
   · rw [show Dhcp.kindOf 1 = some .subnetMask from rfl, Option.some.injEq] at hk
     subst hk
-    exact mask_decode _ (hc.mask _ (List.getElem_mem hp)).1 (hc.mask _ (List.getElem_mem hp)).2
+    exact mask_decode (hc.pool hp)
 
 /-- The rules always choose a subnet mask: Host Requirements gives none, and
 the pool's is the subnet's when no row gives one. -/
@@ -197,7 +200,8 @@ theorem want_mask (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     rw [hnet]
     simp [specCfg, pool_find c hc p hp]
   have hreq : (specCfg c).hostReq net 1 = none := by
-    simp [Dhcp.ServerConfig.hostReq, DhcpHostDefaults.subnetDefault, DhcpHostDefaults.hostRequirement]
+    simp [Dhcp.ServerConfig.hostReq, DhcpHostDefaults.subnetDefault,
+        DhcpHostDefaults.hostRequirement]
   obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.1 hsub
   unfold wantOf Dhcp.ServerConfig.configured Dhcp.ServerConfig.later
   simp only [hy, hreq]

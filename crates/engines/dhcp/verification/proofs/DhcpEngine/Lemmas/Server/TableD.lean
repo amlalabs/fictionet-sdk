@@ -26,10 +26,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerPoolsD
 open DhcpAddress (num)
+open DhcpServerReplyCfg (CfgOk)
 
 namespace DhcpServerTableD
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## Slices -/
 
@@ -130,7 +131,7 @@ theorem is_client_spec (b : server.Binding) (p : Usize) (key : server.Key)
   (DhcpServerEffect.is_client_eq b p key hb hk).trans (by unfold clientB; rw [Bool.decide_and])
 
 /-- The binding of `key` on pool row `p` reads as the spec's scoped key. -/
-theorem clientB_scoped {pools : List server.config.Pool} {p : Usize} {key : server.Key}
+theorem clientB_scoped {pools : List server.config.PoolRow} {p : Usize} {key : server.Key}
     {b : server.Binding} (h : clientB p key b = true) :
     scopedOf pools b.pool b.key = scopedOf pools p key := by
   simp only [clientB, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -138,7 +139,7 @@ theorem clientB_scoped {pools : List server.config.Pool} {p : Usize} {key : serv
 
 /-- On a sound configuration, a row on a pool reads as the scoped key of
 pool row `p` only when it is the binding of `key` on `p`. -/
-theorem scoped_clientB {c : server.config.Config} (hs : server.config.sound c = ok true)
+theorem scoped_clientB {c : server.config.Config} (hs : CfgOk c)
     {p : Usize} {key : server.Key} (hp : p.val < c.pools.val.length) {b : server.Binding}
     (hb : b.pool.val < c.pools.val.length) :
     (scopedOf c.pools.val b.pool b.key == scopedOf c.pools.val p key) = clientB p key b := by
@@ -219,7 +220,8 @@ theorem bound_elsewhere_spec (rows : Slice server.Binding) (len : Usize) (p : Us
     fun hv b hb => ?_⟩
   have hno := List.any_eq_false.1 hv b hb
   have hbk := hrows b hb
-  have he := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b p key a n hbk hk).symm.trans
+  have he := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b p key a n hbk
+      hk).symm.trans
     (bound_to_other_spec b p key a n hbk hk))
   rw [he] at hno
   simpa using hno
@@ -227,27 +229,29 @@ theorem bound_elsewhere_spec (rows : Slice server.Binding) (len : Usize) (p : Us
 /-! ## The tables of a server -/
 
 /-- Result of `Server::tables`: the slice views of rows in use and the clock. -/
-structure TablesResult (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) where
+structure TablesResult (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) where
   tables : server.receive.Tables
-  result : server.receive.Server.tables inst s = ok tables
+  result : server.receive.State.tables inst s = ok tables
   bindings : tables.bindings.val = rowsOf inst s
   offers : tables.offers.val = offersOf inst s
   declined : tables.declined.val = declinedOf inst s
   now_ms : tables.now_ms = s.now_ms
 
 /-- `tables`: the rows in use and the clock. -/
-theorem tables_spec (inst : server.Memory M B O D Pl J) (config : server.config.Config)
-    (s : server.Server M B O D Pl J) (laws : Laws inst) (inv : Inv inst config s) :
+theorem tables_spec (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst) (inv : Inv inst config s) :
     Nonempty (TablesResult inst s) := by
-  obtain ⟨sb, hsb, hvb⟩ := as_ref_view laws.bindings s.arenas.bindings
-  obtain ⟨so, hso, hvo⟩ := as_ref_view laws.offers s.arenas.offers
-  obtain ⟨sd, hsd, hvd⟩ := as_ref_view laws.declined s.arenas.declined
+  obtain ⟨sb, hsb, hvb⟩ := as_ref_view laws.bindings s.bindings
+  obtain ⟨so, hso, hvo⟩ := as_ref_view laws.offers s.offers
+  obtain ⟨sd, hsd, hvd⟩ := as_ref_view laws.declined s.declined
   obtain ⟨tb, htb, htbv⟩ := index_to sb s.bindings_len (by rw [← hvb]; exact inv.blen)
   obtain ⟨tof, hto, htov⟩ := index_to so s.offers_len (by rw [← hvo]; exact inv.olen)
   obtain ⟨td, htd, htdv⟩ := index_to sd s.declined_len (by rw [← hvd]; exact inv.dlen)
   -- the tables the code builds
   obtain ⟨tbl, hres, htf⟩ : ∃ tbl : server.receive.Tables,
-      server.receive.Server.tables inst s = ok tbl ∧
+      server.receive.State.tables inst s = ok tbl ∧
         (tbl.bindings = tb ∧ tbl.offers = tof ∧ tbl.declined = td ∧ tbl.now_ms = s.now_ms) := by
     exact ⟨_, DhcpServerRecv.tables_eq inst s hsb htb hso hto hsd htd, rfl, rfl, rfl, rfl⟩
   obtain ⟨hfb, hfo, hfd, hfn⟩ := htf
@@ -293,11 +297,12 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
 
 /-- `Server::may_give` accepts `a`: no declined row holds it, and every
 row holding a live lease of it is the binding of `key` on pool row `p`. -/
-theorem may_give_spec (inst : server.Memory M B O D Pl J)
-    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
+theorem may_give_spec (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+        (laws : Laws inst)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (a : U32) :
-    ∃ v, server.receive.Server.may_give inst s p key a = ok v ∧
+    ∃ v, server.receive.State.may_give inst s p key a = ok v ∧
       (v = true → (∀ d ∈ declinedOf inst s, num d.address ≠ a) ∧
         ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) := by
   obtain ⟨rt⟩ := tables_spec inst config s laws inv
@@ -314,14 +319,14 @@ theorem may_give_spec (inst : server.Memory M B O D Pl J)
 
 /-- The spec's binding of the scoped key of `key` on pool row `p` is the
 first row `binding_for` finds. -/
-theorem dbOf_binding (inst : server.Memory M B O D Pl J)
-    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
+theorem dbOf_binding (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
+        (inv : Inv inst config s)
     (p : Usize) (key : server.Key) (hp : p.val < config.pools.val.length) :
-    (dbOf inst s).binding (scopedOf config.pools.val p key) =
+    (dbOf inst s config).binding (scopedOf config.pools.val p key) =
       ((rowsOf inst s).find? (clientB p key)).map bindingOf := by
   unfold rowsOf
   simp only [dbOf]
-  rw [inv.cfg]
   congr 1
   apply List.find?_congr
   intro b hb
@@ -329,14 +334,14 @@ theorem dbOf_binding (inst : server.Memory M B O D Pl J)
 
 /-- A current binding the spec reads is a row of the server's, active, of
 that scoped key. -/
-theorem dbOf_active (inst : server.Memory M B O D Pl J)
-    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
+theorem dbOf_active (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (k : Dhcp.ClientKey) (bb : Dhcp.Binding) (now : Nat)
-    (h : (dbOf inst s).active now k = some bb) :
+    (h : (dbOf inst s config).active now k = some bb) :
     ∃ b ∈ rowsOf inst s, bb = bindingOf b ∧ scopedOf config.pools.val b.pool b.key = k ∧
       activeB b now = true := by
   unfold Dhcp.ServerDb.active at h
-  cases hb : (dbOf inst s).binding k with
+  cases hb : (dbOf inst s config).binding k with
   | none => simp [hb] at h
   | some b0 =>
     rw [hb] at h
@@ -349,23 +354,23 @@ theorem dbOf_active (inst : server.Memory M B O D Pl J)
       have hm := List.mem_of_find?_eq_some hf
       have hp := List.find?_some hf
       simp only [beq_iff_eq] at hp
-      refine ⟨b, hm, rfl, ⟨by rw [← inv.cfg]; exact hp, ?_⟩⟩
+      refine ⟨b, hm, rfl, ⟨hp, ?_⟩⟩
       rw [activeB_iff]
       simpa using hc
     · simp at h
 
 /-- `mayGive` from what `Server::may_give` checked. -/
-theorem mayGive_of (inst : server.Memory M B O D Pl J)
-    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
+theorem mayGive_of (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (config : server.config.Config) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (p : Usize) (key : server.Key) (a : U32)
     (hd : ∀ d ∈ declinedOf inst s, num d.address ≠ a)
     (hb : ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) :
-    (dbOf inst s).mayGive (nowOf s) (scopedOf config.pools.val p key) (ip a) := by
+    (dbOf inst s config).mayGive (nowOf s) (scopedOf config.pools.val p key) (ip a) := by
   refine ⟨?_, ?_⟩
   · rintro ⟨d, hdm, hda⟩
     exact hd d hdm (ip_inj hda)
   · intro k' hk' bb hbb hba
-    obtain ⟨b, hbm, rfl, ⟨hsk, hact⟩⟩ := dbOf_active inst config s inv k' bb (nowOf s) hbb
+    obtain ⟨b, hbm, rfl, ⟨hsk, hact⟩⟩ := dbOf_active inst config s k' bb (nowOf s) hbb
     have hb' := hb b hbm
     have hba' : num b.address = a := ip_inj hba
     simp only [boundToOther, hact, hba', decide_true, Bool.true_and, Bool.not_eq_false'] at hb'

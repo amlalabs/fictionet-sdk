@@ -37,7 +37,7 @@ macro_rules
 
 namespace DhcpServerTotalGrant
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 theorem nge {ty : UScalarTy} {a b : UScalar ty} (h : ¬ a ≥ b) : a.val < b.val := by
   have : ¬ b.val ≤ a.val := fun h' => h ((UScalar.le_equiv _ _).2 h')
@@ -88,7 +88,9 @@ theorem recorded_loop_total (d : server.select.Draft) (hd : DraftOk d) :
         have := nge hfull; simpa [DhcpServerEffect.PARAMS_MAX_eq] using this
       obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := server.PARAM_BYTES_MAX)
         (y := used) (by simp [DhcpServerEffect.PARAM_BYTES_MAX_eq]; omega))
-      have hi1' : i1.val = 308 - used.val := by simp [DhcpServerEffect.PARAM_BYTES_MAX_eq] at hi1v; omega
+      have hi1' : i1.val = 308 - used.val := by
+        simp [DhcpServerEffect.PARAM_BYTES_MAX_eq] at hi1v
+        omega
       rw [hi1, bind_ok]
       split
       · exact ⟨_, rfl⟩
@@ -139,14 +141,15 @@ theorem recorded_loop_total (d : server.select.Draft) (hd : DraftOk d) :
 
 theorem recorded_total (d : server.select.Draft) (hd : DraftOk d) :
     ∃ r, server.receive.recorded d = ok r :=
-  recorded_loop_total d hd _ _ 0#usize 0#usize rfl (by simp) (by simp [DhcpServerEffect.Params_EMPTY_count])
+  recorded_loop_total d hd _ _ 0#usize 0#usize rfl (by simp)
+      (by simp [DhcpServerEffect.Params_EMPTY_count])
     (by simp)
 
 /-! ## `encode` -/
 
 theorem encode_total (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
-    (hd : DraftOk d) (hout : 548 ≤ out.val.length)
+    (hc : DhcpServerReplyCfg.CfgOk c) (hd : DraftOk d) (hout : 548 ≤ out.val.length)
     (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None) :
     ∃ x, server.reply.encode c r j answer fx d out = ok x := by
@@ -164,7 +167,7 @@ theorem encode_total (c : server.config.Config) (r : server.request.Request) (j 
   have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega
   obtain ⟨⟨res, w2⟩, henc⟩ := DhcpEncodeTotal.encode_message_total fx (snameOf c answer)
     (fileOf c answer) s2 v' w hov (by omega) (by omega)
-  obtain ⟨d', out', he, -⟩ := encode_of c r j answer fx d out hd hout ps s1 s2 v' w w2 res
+  obtain ⟨d', out', he, -⟩ := encode_of c r j answer fx d out hc hd hout ps s1 s2 v' w w2 res
     hps hs1t hs2 hv't hwt henc
   exact ⟨_, he⟩
 
@@ -190,11 +193,11 @@ theorem destination_total (c : server.config.Config) (r : server.request.Request
       by_cases h6 : r.header.hlen = 6#u8
       swap
       · exact ⟨_, (destination_hlen c r a y own hans h1 h2 hbe h6).trans (broadcast_eq _)⟩
-      cases hu : c.unicast with
-      | Possible =>
+      cases hu : c.rules.unicasts_unconfigured with
+      | true =>
         obtain ⟨d, ha, -⟩ := to_hardware_eq own r y hl
         exact ⟨_, (destination_unicast c r a y own hans h1 h2 hbe h6 hu).trans ha⟩
-      | Impossible =>
+      | false =>
         exact ⟨_, (destination_no_unicast c r a y own hans h1 h2 hbe h6 hu).trans (broadcast_eq _)⟩
     · rw [hd] at hbe
       exact ⟨_, (destination_flag c r a y own hans h1 h2 hbe).trans (broadcast_eq _)⟩
@@ -202,10 +205,12 @@ theorem destination_total (c : server.config.Config) (r : server.request.Request
   | Offer => exact key _ (Or.inl rfl)
   | Ack => exact key _ (Or.inr rfl)
   | Inform =>
-    exact ⟨_, (DhcpServerRoute.destination_inform c r y own).trans (DhcpServerRoute.to_client_eq _ _)⟩
+    exact ⟨_, (DhcpServerRoute.destination_inform c r y own).trans
+        (DhcpServerRoute.to_client_eq _ _)⟩
   | Nak =>
     by_cases hg : r.header.giaddr = 0#u32
-    · exact ⟨_, (DhcpServerRoute.destination_nak c r y own hg).trans (DhcpServerRoute.broadcast_eq _)⟩
+    · exact ⟨_, (DhcpServerRoute.destination_nak c r y own hg).trans
+        (DhcpServerRoute.broadcast_eq _)⟩
     · exact ⟨_, DhcpServerRoute.destination_relay c r .Nak y own (by simp) hg⟩
 
 /-! ## Replies -/
@@ -215,7 +220,7 @@ client's pool row, the request the spec reads as `m`, the client's key and
 request list as the spec's, a reply buffer of 548 octets or more. -/
 structure Prem (c : server.config.Config) (p : Usize) (k : server.Key)
     (r : server.request.Request) (j : Slice U8) (m : Dhcp.Message) (out : Slice U8) : Prop where
-  sound : server.config.sound c = ok true
+  sound : CfgOk c
   pool : p.val < c.pools.val.length
   req : ReqOf r m j.val
   key : keyOf k = m.key
@@ -238,10 +243,10 @@ theorem sel_of {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params
     Sel c p k r j prm m (ip (c.pools.val[p.val]'h.pool).network)
       (some { addr := 0, expiry := none, t1 := none, t2 := none, params := paramsOf prm,
               released := false }) where
-  cfg := cfg_of_sound c h.sound
+  cfg := h.sound
   pool := h.pool
   net := DhcpServerPoolsD.subnetOf_of_on h.sound p.val h.pool _
-    ((DhcpServerSound.sound_pools c h.sound).1 p.val h.pool).network
+    ((h.sound.pool h.pool).network)
   key := h.key
   keyLen := h.keyLen
   req := h.req
@@ -253,19 +258,22 @@ theorem sel_of {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params
 theorem grant_total {ctx m out}
     (h : Prem ctx.config ctx.pool ctx.key ctx.request ctx.joined m out)
     (hcount : ctx.binding.count.val ≤ 154)
-    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val ≤ 308)
+    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val
+        ≤ 308)
     (answer : server.reply.Answer) (address : U32) (lease : Duration)
     (hl0 : lease ≠ .Seconds 0#u32) :
     ∃ x, server.receive.grant ctx answer address lease out = ok x := by
   have hsel := sel_of h ctx.binding hcount hstored
   have hpool := h.pool
-  have hpo := (DhcpServerSound.sound_pools ctx.config h.sound).1 ctx.pool.val hpool
-  have hp1 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).renewal_time := by
+  have hpo := (h.sound.pool hpool)
+  have hp1 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).renewal_time :=
+      by
     intro d hd
     cases d with
     | Seconds n => exact hpo.renewal n hd
     | Infinity => trivial
-  have hp2 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).rebinding_time := by
+  have hp2 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).rebinding_time :=
+      by
     intro d hd
     cases d with
     | Seconds n => exact hpo.rebinding n hd
@@ -291,21 +299,24 @@ theorem grant_total {ctx m out}
   try dsimp only
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec ctx.config ctx.request answer address
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total ctx.config ctx.request ctx.joined answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total ctx.config ctx.request ctx.joined answer fx d4 out
+      h.sound hd4 h.room h.req.prlIn hfxs.overload
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
   | some n =>
     simp only [DhcpEncode.slice_idx _ _ hpool, bind_ok]
-    obtain ⟨dst, hdst⟩ := destination_total ctx.config ctx.request answer address (ctx.config.pools.val[ctx.pool.val]'hpool).server_address h.req.hlenLe
+    obtain ⟨dst, hdst⟩ := destination_total ctx.config ctx.request answer address
+        (ctx.config.pools.val[ctx.pool.val]'hpool).server_address h.req.hlenLe
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 
-theorem nak_total (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
-    {p k r j m out} (h : Prem s.config p k r j m out)
-    (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j) :
-    ∃ x, server.acknowledge.Server.nak inst s r p out = ok x := by
-  have eff := DhcpServerAck.nak_effect inst s r p out
+theorem nak_total (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    {p k r j m out} (h : Prem config p k r j m out)
+    (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.joined = ok j) :
+    ∃ x, server.acknowledge.State.nak inst s config r p out = ok x := by
+  have eff := DhcpServerAck.nak_effect inst s config r p out
   have hpool := DhcpEncode.slice_idx _ _ h.pool
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   obtain ⟨b, d1, hc, ⟨hd1, -⟩⟩ := controls_spec d0 .Nak _ hok0
@@ -314,14 +325,14 @@ theorem nak_total (inst : server.Memory M B O D Pl J) (s : server.Server M B O D
   obtain ⟨b2, d2, hcl, ⟨hd2, -⟩⟩ := closing_spec d1 r j .Nak hd1 h.req.clientIdIn
   cases b2
   · exact ⟨_, (eff _).2 (.unclosed hpool hd0 hc hj hcl)⟩
-  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec s.config r .Nak 0#u32
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total s.config r j .Nak fx d2 out hd2 h.room
-    h.req.prlIn hfxs.overload
+  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec config r .Nak 0#u32
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total config r j .Nak fx d2 out h.sound hd2
+    h.room h.req.prlIn hfxs.overload
   cases o1 with
   | none => exact ⟨_, (eff _).2 (.unencoded hpool hd0 hc hj hcl hfx henc)⟩
   | some n =>
-    obtain ⟨dst, hdst⟩ := destination_total s.config r .Nak 0#u32
-      (s.config.pools.val[p.val]'h.pool).server_address h.req.hlenLe
+    obtain ⟨dst, hdst⟩ := destination_total config r .Nak 0#u32
+      (config.pools.val[p.val]'h.pool).server_address h.req.hlenLe
     exact ⟨_, (eff _).2 (.sent hpool hd0 hc hj hcl hfx henc hdst)⟩
 
 theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
@@ -355,13 +366,14 @@ theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
   simp only [↓reduceIte]
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r .Inform 0#u32
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j .Inform fx d3 out hd3 h.room
-    h.req.prlIn hfxs.overload
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j .Inform fx d3 out h.sound hd3
+    h.room h.req.prlIn hfxs.overload
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
   | some n =>
-    obtain ⟨dst, hdst⟩ := destination_total c r .Inform 0#u32 (c.pools.val[p.val]'h.pool).server_address h.req.hlenLe
+    obtain ⟨dst, hdst⟩ := destination_total c r .Inform 0#u32
+        (c.pools.val[p.val]'h.pool).server_address h.req.hlenLe
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 

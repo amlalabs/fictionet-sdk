@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Span
-public import FictionetEngineDhcp.Groups.server_config_SubnetParam
-public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_SubnetParamRow
+public import FictionetEngineDhcp.Groups.server_config_Rules
+public import FictionetEngineDhcp.Groups.server_config_Span_EMPTY
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,7 +26,7 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.nth_subnet_span_loop
-  (s : Slice server.config.SubnetParam) (pool : Std.Usize) (code : Std.U8)
+  (s : Slice server.config.SubnetParamRow) (pool : Std.Usize) (code : Std.U8)
   (k : Std.Usize) (j : Std.Usize) :
   Result server.config.Span
   := do
@@ -44,7 +45,7 @@ def server.budget.nth_subnet_span_loop
     else
       let j1 ← j + 1#usize
       server.budget.nth_subnet_span_loop s pool code k j1
-  else ok { start := 0#usize, length := 0#usize }
+  else ok server.config.Span.EMPTY
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::nth_subnet_span]:

@@ -1,7 +1,7 @@
 import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `acknowledge::Server::notion_wrong`, the one place proofs read it
+/-! # `acknowledge::State::notion_wrong`, the one place proofs read it
 
 `notion_wrong pool key row a`: for an INIT-REBOOT request, whether the
 client's notion of its address is wrong (RFC 2131 section 4.3.2). Never
@@ -22,43 +22,45 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `notion_wrong`, one constructor per outcome. -/
-inductive NotionRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+inductive NotionRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) (row : Usize) (a : U32) : Bool → Prop
   /-- The binding is owned elsewhere: no. -/
   | owned {b : server.Binding} {t : U64}
-      (read : server.receive.Server.row inst s row = ok b)
-      (now : server.receive.Server.now_s inst s = ok t)
-      (elsewhere : server.acknowledge.owned_elsewhere s.config b t = ok true) :
-      NotionRun inst s pool key row a false
+      (read : server.receive.State.row inst s row = ok b)
+      (now : server.receive.State.now_s inst s = ok t)
+      (elsewhere : server.acknowledge.owned_elsewhere config b t = ok true) :
+      NotionRun inst s config pool key row a false
   /-- The row holds another address: yes. -/
   | moved {b : server.Binding} {t : U64}
-      (read : server.receive.Server.row inst s row = ok b)
-      (now : server.receive.Server.now_s inst s = ok t)
-      (elsewhere : server.acknowledge.owned_elsewhere s.config b t = ok false)
+      (read : server.receive.State.row inst s row = ok b)
+      (now : server.receive.State.now_s inst s = ok t)
+      (elsewhere : server.acknowledge.owned_elsewhere config b t = ok false)
       (differs : num b.address ≠ a) :
-      NotionRun inst s pool key row a true
+      NotionRun inst s config pool key row a true
   /-- The row holds `a`: unless `a` is in range or the active lease, and
   available. -/
-  | same {b : server.Binding} {t : U64} {p : server.config.Pool} {held inRange v : Bool}
-      (read : server.receive.Server.row inst s row = ok b)
-      (now : server.receive.Server.now_s inst s = ok t)
-      (elsewhere : server.acknowledge.owned_elsewhere s.config b t = ok false)
+  | same {b : server.Binding} {t : U64} {p : server.config.PoolRow} {held inRange v : Bool}
+      (read : server.receive.State.row inst s row = ok b)
+      (now : server.receive.State.now_s inst s = ok t)
+      (elsewhere : server.acknowledge.owned_elsewhere config b t = ok false)
       (holds : num b.address = a)
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
+      (pool_ : Slice.index_usize config.pools pool = ok p)
       (active : server.table.active b t = ok held)
       (range : server.receive.in_range p a = ok inRange)
-      (available : server.receive.Server.available inst s pool key a = ok v) :
-      NotionRun inst s pool key row a (!((inRange || held) && v))
+      (available : server.receive.State.available inst s pool key a = ok v) :
+      NotionRun inst s config pool key row a (!((inRange || held) && v))
 
-/-- The effect lemma of `acknowledge::Server::notion_wrong`. -/
-theorem notion_wrong_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `acknowledge::State::notion_wrong`. -/
+theorem notion_wrong_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) (row : Usize) (a : U32) (res : Bool) :
-    server.acknowledge.Server.notion_wrong inst s pool key row a = ok res ↔
-      NotionRun inst s pool key row a res := by
-  unfold server.acknowledge.Server.notion_wrong
+    server.acknowledge.State.notion_wrong inst s config pool key row a = ok res ↔
+      NotionRun inst s config pool key row a res := by
+  unfold server.acknowledge.State.notion_wrong
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h

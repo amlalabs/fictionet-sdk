@@ -4,8 +4,8 @@ import DhcpServerProofs
 /-! # The server's SHOULDs over its runs
 
 `server_meets_shoulds`: in every run of the translated server
-(`crates/engines/dhcp/src/server.rs`) from `Server::new`, on every configuration
-the constructor accepts and every lawful memory (`MeetsShoulds`):
+(`crates/engines/dhcp/src/server.rs`) from a state its invariant holds in, on
+every lawful memory (`ShouldsOk`):
 
 * every `tick` that reports `true` lets go of each offer whose hold has
   ended (RFC 2131 section 3.1 step 2, section 4.3.2;
@@ -36,7 +36,7 @@ open DhcpAddress (num)
 
 namespace DhcpServerShould
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## The orders of the selected values -/
 
@@ -124,7 +124,8 @@ theorem opts_selected {self : Dhcp.IPv4 → Prop} {want : UInt8 → Option Dhcp.
 /-- A typed option value of a reply carrying the selected value is the
 selected value's. -/
 theorem value_selected {want : UInt8 → Option Dhcp.Bytes} {m : Dhcp.Message} {c : UInt8}
-    (h : ∀ v, m.opts c = some v → want c = some v) : ∀ x, m.value c = some x → valueOf want c = some x := by
+    (h : ∀ v, m.opts c = some v → want c = some v) : ∀ x, m.value c = some x → valueOf want c = some
+        x := by
   intro x hx
   unfold Dhcp.Message.value at hx
   unfold valueOf
@@ -167,18 +168,19 @@ theorem order_of_reply {self : Dhcp.IPv4 → Prop} {cfg : Dhcp.ServerConfig} {rx
 
 /-- Address `a` has timed out at the call from `s` to `s'`: every offer row
 held for it in `s` is held until a moment at or before the clock of `s'`. -/
-def TimedOut (inst : server.Memory M B O D Pl J) (s s' : server.Server M B O D Pl J)
+def TimedOut (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s s' : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (a : Dhcp.IPv4) : Prop :=
   ∀ o ∈ offersOf inst s, ip (num o.address) = a → o.held_until_ms.val ≤ s'.now_ms.val
 
 /-- A `tick` that reports `true` keeps exactly the offers still held at the
 new clock. -/
-theorem tick_offers {inst : server.Memory M B O D Pl J}
-    {config : server.config.Config} {s : server.Server M B O D Pl J} {ms : U64}
-    {s' : server.Server M B O D Pl J} (laws : Laws inst) (hinv : Inv inst config s)
-    (h : server.Server.tick inst s ms = ok (true, s')) :
+theorem tick_offers {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config} {s : server.State M B O D Pl J Po Va Pa Cl Cs Su} {ms : U64}
+    {s' : server.State M B O D Pl J Po Va Pa Cl Cs Su} (laws : Laws inst) (hinv : Inv inst config s)
+    (h : server.State.tick inst s config ms = ok (true, s')) :
     offersOf inst s' = (offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms) := by
-  cases hrun : (DhcpEffect.Server.tick_effect inst s ms true s').mp h with
+  cases hrun : (DhcpEffect.Server.tick_effect inst s config ms true s').mp h with
   | @moves left before_s now secs s1 s2 s3 offs offs' back k2 decl decl' back1 k4
       hroom hwithin hbef hclock hsecs hunmExp hunmOff hof hdo hunmProb hde hdd =>
     have hbefv : before_s.val = nowOf s := by
@@ -200,14 +202,15 @@ theorem tick_offers {inst : server.Memory M B O D Pl J}
       rw [hq] at hsecs; cases DhcpServerEffect.ok_inj hsecs; exact hqv
     have hle : before_s.val ≤ secs.val := by
       rw [hbefv, hsecsv, hnowv]; unfold nowOf; exact Nat.div_le_div_right (by omega)
-    obtain ⟨p1, hp1, hpg1, hpc1⟩ := DhcpServerPlacesInv.unmark_expired_inv inst laws s before_s
+    obtain ⟨p1, hp1, hpg1, hpc1⟩ := DhcpServerPlacesInv.unmark_expired_inv inst laws s config
+        before_s
       now secs hbefv hsecsv hle hinv.blen hinv.placesGeom hinv.placesCounts
     rw [hp1] at hunmExp; cases DhcpServerEffect.ok_inj hunmExp
     obtain ⟨p2, hp2, hpg2, hpc2⟩ := DhcpServerPlacesInv.unmark_ended_offers_inv inst laws
-      { s with now_ms := now, arenas := { s.arenas with places := p1 } } now
+      { s with now_ms := now, places := p1 } config now
       hinv.olen hpg1 hpc1
     rw [hp2] at hunmOff; cases DhcpServerEffect.ok_inj hunmOff
-    obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.arenas.offers
+    obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.offers
     rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof
     obtain ⟨rfl, rfl⟩ := hof
     have hvo := DhcpServerSound.viewOf_of _ _ _ hro
@@ -219,9 +222,10 @@ theorem tick_offers {inst : server.Memory M B O D Pl J}
       { s with
         now_ms := now
         offers_len := k'
-        arenas := { s.arenas with offers := bo rows', places := p2 } } secs
-      s.config.decline_probation_s hinv.dlen
-      (fun d hd => (hinv.declTimes d hd).trans (by change nowOf s ≤ secs.val; rw [← hbefv]; exact hle))
+        offers := bo rows', places := p2 } config secs
+      config.rules.decline_probation_s hinv.dlen
+      (fun d hd => (hinv.declTimes d hd).trans
+          (by change nowOf s ≤ secs.val; rw [← hbefv]; exact hle))
       ⟨hpg2.sum, hpg2.len, hpg2.links⟩ ⟨hpc2.recorded, hpc2.live⟩
     rw [hp3] at hunmProb; cases DhcpServerEffect.ok_inj hunmProb
     have hvo' := DhcpServerSound.viewOf_of _ _ _ (hbo rows' hl')
@@ -230,11 +234,11 @@ theorem tick_offers {inst : server.Memory M B O D Pl J}
 
 /-- RFC 2131 section 3.1 step 2: a `tick` that reports `true` lets go of
 every offer whose hold has ended. -/
-theorem reclaim_of_tick {inst : server.Memory M B O D Pl J}
-    {config : server.config.Config} {s : server.Server M B O D Pl J} {ms : U64}
-    {s' : server.Server M B O D Pl J} (laws : Laws inst) (hinv : Inv inst config s)
-    (h : server.Server.tick inst s ms = ok (true, s')) :
-    Dhcp.OfferReclaimShould (TimedOut inst s s') (dbOf inst s') := by
+theorem reclaim_of_tick {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {config : server.config.Config} {s : server.State M B O D Pl J Po Va Pa Cl Cs Su} {ms : U64}
+    {s' : server.State M B O D Pl J Po Va Pa Cl Cs Su} (laws : Laws inst) (hinv : Inv inst config s)
+    (h : server.State.tick inst s config ms = ok (true, s')) :
+    Dhcp.OfferReclaimShould (TimedOut inst s s') (dbOf inst s' config) := by
   intro a ha
   rw [DhcpServerTick.dbOf_offered, tick_offers laws hinv h]
   have : ((offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms)).find?
@@ -254,51 +258,34 @@ theorem reclaim_of_tick {inst : server.Memory M B O D Pl J}
 /-- What the first `n` calls of a run do for the SHOULDs: each `tick`
 reporting `true` lets go of the offers that timed out, and each reply keeps
 the orders of the selected values. -/
-def ShouldsOk (inst : server.Memory M B O D Pl J) (config : server.config.Config)
-    (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned) (n : Nat) :
+def ShouldsOk (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (st : Nat → server.State M B O D Pl J Po Va Pa Cl Cs Su) (call : Nat → Call)
+        (ans : Nat → Returned) (n : Nat) :
     Prop :=
   ∀ i < n,
     (∀ ms, call i = .tick ms → ans i = .ticked true →
-      Dhcp.OfferReclaimShould (TimedOut inst (st i) (st (i + 1))) (dbOf inst (st (i + 1)))) ∧
+      Dhcp.OfferReclaimShould (TimedOut inst (st i) (st (i + 1))) (dbOf inst (st (i + 1)) config)) ∧
     (∀ payload iface out o out', call i = .recv payload iface out → ans i = .received o out' →
       ∀ x, replyOf (msgOf (octs payload.val)) o out' = some x →
-        OrderOk (specCfg config) (ip (num iface)) (dbOf inst (st i)) (msgOf (octs payload.val)) x)
+        OrderOk (specCfg config) (ip (num iface)) (dbOf inst (st i) config)
+          (msgOf (octs payload.val)) x)
 
-/-- The statement: every run of the translated server from its constructor,
-every configuration, meets the SHOULDs of `ShouldsOk`. -/
-def MeetsShoulds (inst : server.Memory M B O D Pl J) : Prop :=
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-      inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
-      inst.coreconvertAsMutSelf_OffersSliceOfferInst →
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
-      inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_PlacesSlicePlaceInst
-      inst.coreconvertAsMutSelf_PlacesSlicePlaceInst →
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
-      inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
-  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D Pl J),
-    server.Server.new inst config arenas now restored = ok (some s0) →
-    ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned),
-      st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
-      ShouldsOk inst config st call ans n
-
-/-- Every run of the translated server meets the SHOULDs. -/
-theorem server_meets_shoulds (inst : server.Memory M B O D Pl J) :
-    MeetsShoulds inst := by
-  intro hb ho hd hp hj config arenas now restored s0 hs0 n st call ans hst hcalls i hi
-  have laws : Laws inst := ⟨hb, ho, hd, hp, hj⟩
-  have hc := DhcpServerTop.server_call_contract inst laws config
-  have h0 : Inv inst config (st 0) := hst ▸ DhcpServerRestore.new_contract inst laws config
-    arenas now restored s0 hs0
-  have hinv : Inv inst config (st i) :=
-    (prefix_ok inst config hc st call ans h0 i (fun j hj => hcalls j (by omega))).1
+/-- Every run from an invariant state meets the SHOULDs. -/
+theorem server_meets_shoulds (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws :
+    Laws inst)
+    (config : server.config.Config) (st : Nat → server.State M B O D Pl J Po Va Pa Cl Cs Su)
+    (call : Nat → Call) (ans : Nat → Returned) (h0 : Inv inst config (st 0)) (n : Nat)
+    (hcalls : ∀ i < n, Called inst (st i) config (call i) (ans i) (st (i + 1))) :
+    ShouldsOk inst config st call ans n := by
+  intro i hi
+  have hinv := (DhcpServerTop.server_meets_rfc inst laws config st call ans h0 i
+    (fun j hj => hcalls j (by omega))).1
   have hcall := hcalls i hi
   refine ⟨fun ms hci hai => ?_, fun payload iface out o out' hci hai x hx => ?_⟩
   · rw [hci, hai] at hcall
     exact reclaim_of_tick laws hinv hcall
-  · obtain ⟨_, _, _, hok⟩ := hc _ _ _ _ hinv hcall
+  · obtain ⟨_, _, _, hok⟩ :=
+      DhcpServerTop.server_call_contract inst laws config _ _ _ _ hinv hcall
     rw [hci, hai] at hok
     cases o with
     | Reply len dest =>

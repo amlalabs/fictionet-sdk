@@ -32,7 +32,7 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.lease_options
   (draft : server.select.Draft) (ctx : server.select.Context) (d : Duration)
-  (pool : server.config.Pool) :
+  (pool : server.config.PoolRow) :
   Result (Bool × server.select.Draft)
   := do
   let a ← server.reply.duration_octets d

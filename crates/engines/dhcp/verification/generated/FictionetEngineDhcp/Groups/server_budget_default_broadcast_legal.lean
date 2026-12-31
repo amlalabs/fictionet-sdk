@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.broadcast_address
 public import FictionetEngineDhcp.Groups.Codes_has
-public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_budget_broadcast_legal_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +26,7 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.default_broadcast_legal
   (config : server.config.Config) (pool : Std.Usize) : Result Bool := do
-  let b ← Codes.has config.recognized 28#u8
+  let b ← Codes.has config.rules.recognized 28#u8
   if b
   then
     let p ← Slice.index_usize config.pools pool

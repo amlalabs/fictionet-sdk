@@ -5,8 +5,8 @@ import DhcpSpecFacts
 
 /-! # The refutation for the vendor acceptance test
 
-The configuration of `DhcpServerCheck` says option 43 holds several items
-(`vendor_items := .Several`). The mutant `mutReceive` is a `receive` that
+The settings of `DhcpServerCheck.sample` say that option 43 holds several items
+(`several_vendor_items`). The mutant `mutReceive` is a `receive` that
 answers every datagram with a DHCPOFFER whose option 43 is the one octet 1:
 option 1 with no length octet, a value that does not scan as encapsulated
 vendor-specific options. `refutes_raw`: the vendor statement fails for it,
@@ -20,7 +20,7 @@ open DhcpEngineRfc DhcpServerCheck
 
 namespace DhcpServerVendorCheck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A DHCPOFFER whose option 43 is [1]. -/
 def offerBytes : Dhcp.Bytes := Dhcp.Examples.packet [53, 1, 2, 43, 1, 1, 255]
@@ -57,9 +57,10 @@ def dest0 : server.Dest where
 
 /-- The mutant: a `receive` that answers every datagram with the offer
 whose option 43 is [1], changing nothing. -/
-def mutReceive (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+def mutReceive (_inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.Server M B O D Pl J Po Va Pa Cl Cs Su)
     (_payload : Slice U8) (_iface : core.net.ip_addr.Ipv4Addr) (_out : Slice U8) :
-    Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
+    Result (server.Outcome × server.Server M B O D Pl J Po Va Pa Cl Cs Su × Slice U8) :=
   ok (.Reply 247#usize dest0, s, offerWire)
 
 /-- RFC 2132 §8.4: with several items in option 43, a server whose replies
@@ -67,7 +68,7 @@ carry option 43 values that do not scan as encapsulated options breaks the
 statement on the one-call run from `s0`. -/
 theorem refutes_raw : ¬ (srvVendorRfc @mutReceive) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
+  have hrun := h mem lawful sample 1000#u64 arenas s0 build_ok 1
     (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false) (fun _ => Slice.new U8)
     (fun _ => DhcpAddress.unspecified) (fun _ => Slice.new U8) (fun _ => .Reply 247#usize dest0)
     (fun _ => offerWire) rfl

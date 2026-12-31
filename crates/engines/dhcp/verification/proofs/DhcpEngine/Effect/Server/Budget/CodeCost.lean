@@ -33,7 +33,8 @@ theorem code_cost_eq (c : server.config.Config) (code : U8) (e cl cs sn d : Usiz
     (hd : server.budget.default_longest c code = ok d)
     (h1 : e.val ≤ 256) (h2 : cl.val ≤ 256) (h3 : cs.val ≤ 256) (h4 : sn.val ≤ 256)
     (h5 : d.val ≤ 256) :
-    ∃ x, server.budget.code_cost c code = ok x ∧ x.val = costFrom e.val cl.val cs.val sn.val d.val := by
+    ∃ x, server.budget.code_cost c code = ok x ∧ x.val = costFrom e.val cl.val cs.val sn.val d.val
+        := by
   unfold server.budget.code_cost
   rw [he, bind_ok, hcl, bind_ok, longer_eq, bind_ok, hcs, bind_ok, longer_eq, bind_ok,
     hsn, bind_ok, longer_eq, bind_ok, hd, bind_ok, longer_eq, bind_ok]

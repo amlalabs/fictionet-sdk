@@ -12,7 +12,7 @@
 //! doubly linked through the heads: a row joins or leaves a list in a
 //! constant number of steps.
 
-use super::config::Pool;
+use super::config::PoolRow;
 
 /// Which list a place is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +75,7 @@ pub(super) struct Found {
 }
 
 /// The place of `a`, when a pool leases it.
-pub(super) fn find(pools: &[Pool], a: u32) -> Option<Found> {
+pub(super) fn find(pools: &[PoolRow], a: u32) -> Option<Found> {
     let mut base = 0;
     let mut i = 0;
     while i < pools.len() {
@@ -182,7 +182,7 @@ fn bump(places: &mut [Place], i: usize, mark: Mark) {
 
 /// Applies `mark` to the place of `a`, and moves it to its list. Nothing
 /// for an address no pool leases.
-pub(super) fn mark(places: &mut [Place], pools: &[Pool], heads: usize, a: u32, mark: Mark) {
+pub(super) fn mark(places: &mut [Place], pools: &[PoolRow], heads: usize, a: u32, mark: Mark) {
     if let Some(found) = find(pools, a) {
         bump(places, found.row, mark);
         settle(places, heads, found);
@@ -224,7 +224,7 @@ fn clear(places: &mut [Place], i: usize, address: u32) {
 }
 
 /// Every place of `pools` with no marks, and every list empty.
-pub(super) fn reset(places: &mut [Place], pools: &[Pool], heads: usize) {
+pub(super) fn reset(places: &mut [Place], pools: &[PoolRow], heads: usize) {
     let mut base = 0;
     let mut i = 0;
     while i < pools.len() {
@@ -245,7 +245,7 @@ pub(super) fn reset(places: &mut [Place], pools: &[Pool], heads: usize) {
 }
 
 /// Applies `mark` to the place of `a`, leaving lists as they are.
-pub(super) fn note(places: &mut [Place], pools: &[Pool], a: u32, mark: Mark) {
+pub(super) fn note(places: &mut [Place], pools: &[PoolRow], a: u32, mark: Mark) {
     if let Some(found) = find(pools, a) {
         bump(places, found.row, mark);
     }
@@ -253,7 +253,7 @@ pub(super) fn note(places: &mut [Place], pools: &[Pool], a: u32, mark: Mark) {
 
 /// Puts every place of `pools` on the list its marks put it on, in
 /// address order.
-pub(super) fn link_all(places: &mut [Place], pools: &[Pool], heads: usize) {
+pub(super) fn link_all(places: &mut [Place], pools: &[PoolRow], heads: usize) {
     let mut base = 0;
     let mut i = 0;
     while i < pools.len() {

@@ -1,11 +1,6 @@
 import DhcpEngine.Inv.Server
 import DhcpEngine.Lemmas.Server.Sound
 import DhcpEngine.Lemmas.Server.HostReq
-import DhcpEngine.Effect.Server.Config.ClassesVendor
-import DhcpEngine.Effect.Server.Config.ClientsVendor
-import DhcpEngine.Effect.Server.Config.ExplicitVendor
-import DhcpEngine.Effect.Server.Config.SubnetsVendor
-import DhcpEngine.Effect.Server.Config.VendorSound
 import DhcpEngine.Effect.Server.Config.VendorValueSound
 import DhcpEngine.Effect.Server.Table.StoredSound
 import DhcpEngine.Effect.Server.Table.ParamsVendor
@@ -19,7 +14,7 @@ reply then meets the vendor SHOULDs:
 * `class_defined`: a class row of a sound configuration is in a code RFC
   2132 defines (`Dhcp.kindOf`), so no class value goes out in a code RFC
   2132 gives no meaning (RFC 2132 §9.13, `Dhcp.VendorReplyShould`).
-* `cfg_enc`: with several items in option 43 (`VendorItems.Several`), every
+* `cfg_enc`: with several items in option 43 (`several_vendor_items`), every
   option 43 value a rule of the configuration gives is encapsulated
   vendor-specific options (RFC 2132 §8.4, `VendorEnc`).
 * `params_vendor_ok`: a restored binding `stored_sound` passed holds an
@@ -35,7 +30,7 @@ open DhcpServerView DhcpServerInv DhcpServerReplyCfg DhcpServerPicks
 
 namespace DhcpServerVendor
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-! ## The selection, in the RFC spec -/
 
@@ -179,69 +174,13 @@ theorem reply_enc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (rx : Dh
 /-- With several items, an option 43 value `vendor_value_sound` passes is
 encapsulated. -/
 theorem value_enc (s : Slice U8)
-    (h : server.config.vendor_value_sound .Several 43#u8 s = ok true) : VendorEnc (octs s.val) := by
-  rw [DhcpServerEffect.vendor_value_sound_eq] at h
-  split at h
-  · simp only [DhcpServerEffect.vendorValueCheck] at h
-    rw [DhcpRfc.encapsulated_rfc, ok.injEq, decide_eq_true_eq] at h
-    exact h
-  · rename_i hne
-    exact absurd rfl hne
+    (h : server.config.vendor_value_sound true 43#u8 s = ok true) : VendorEnc (octs s.val) := by
+  rw [DhcpServerEffect.vendor_value_sound_eq, ite_eq_left ⟨rfl, rfl⟩, DhcpRfc.encapsulated_rfc,
+    ok.injEq, decide_eq_true_eq] at h
+  exact h
 
 theorem oct_43 {x : U8} (h : oct x = 43) : x = 43#u8 :=
   DhcpServerReplyMsg.oct_inj (y := 43#u8) h
-
-/-! ## The configuration's tables (`vendor_sound`) -/
-
-/-- What `vendor_sound` checks, row by row. -/
-structure VendorOk (c : server.config.Config) : Prop where
-  explicit : ∀ r ∈ c.explicit.val, ∀ s, server.config.octets c.values r.value = ok s →
-    server.config.vendor_value_sound c.vendor_items r.code s = ok true
-  clients : ∀ r ∈ c.clients.val, ∀ s, server.config.octets c.values r.value = ok s →
-    server.config.vendor_value_sound c.vendor_items r.code s = ok true
-  classes : ∀ r ∈ c.classes.val, dhcp.option_defined r.code = ok true ∧
-    ∀ s, server.config.octets c.values r.value = ok s →
-      server.config.vendor_value_sound c.vendor_items r.code s = ok true
-  subnets : ∀ r ∈ c.subnets.val, ∀ s, server.config.octets c.values r.value = ok s →
-    server.config.vendor_value_sound c.vendor_items r.code s = ok true
-
-theorem vendor_sound_ok (c : server.config.Config) (h : server.config.vendor_sound c = ok true) :
-    VendorOk c := by
-  have r := (DhcpServerEffect.vendor_sound_true c).1 h
-  have h1 := (DhcpServerEffect.explicit_vendor_true _ _ _).1 r.explicit
-  have h2 := (DhcpServerEffect.clients_vendor_true _ _ _).1 r.clients
-  have h3 := (DhcpServerEffect.classes_vendor_true _ _ _).1 r.classes
-  have h4 := (DhcpServerEffect.subnets_vendor_true _ _ _).1 r.subnets
-  refine ⟨fun x hx => ?_, fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
-    intro s hs
-    obtain ⟨s', hs', hv⟩ := h1 k hk
-    rw [hs, ok.injEq] at hs'
-    subst hs'
-    exact hv
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
-    intro s hs
-    obtain ⟨s', hs', hv⟩ := h2 k hk
-    rw [hs, ok.injEq] at hs'
-    subst hs'
-    exact hv
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
-    refine ⟨(h3 k hk).defined, fun s hs => ?_⟩
-    obtain ⟨s', hs', hv⟩ := (h3 k hk).value
-    rw [hs, ok.injEq] at hs'
-    subst hs'
-    exact hv
-  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
-    intro s hs
-    obtain ⟨s', hs', hv⟩ := h4 k hk
-    rw [hs, ok.injEq] at hs'
-    subst hs'
-    exact hv
-
-/-- A sound configuration passed `vendor_sound`. -/
-theorem sound_vendor (c : server.config.Config) (h : server.config.sound c = ok true) :
-    VendorOk c :=
-  vendor_sound_ok c (cfg_of_sound c h).vendor
 
 /-! ## The configuration, in the RFC spec -/
 
@@ -254,7 +193,7 @@ theorem span_value (values : Slice U8) (sp : server.config.Span) (h : SpanIn val
 
 /-- A class row of a sound configuration is in a code RFC 2132 defines:
 `perClass` gives a value only for such a code. -/
-theorem class_defined (c : server.config.Config) (h : server.config.sound c = ok true)
+theorem class_defined (c : server.config.Config) (h : CfgOk c)
     (cl : Dhcp.Bytes) (code : UInt8) (v : Dhcp.Bytes)
     (hv : (specCfg c).perClass cl code = some v) : (Dhcp.kindOf code).isSome = true := by
   simp only [specCfg, Option.map_eq_some_iff] at hv
@@ -262,24 +201,20 @@ theorem class_defined (c : server.config.Config) (h : server.config.sound c = ok
   have hmem := List.mem_of_find?_eq_some hr
   have hcode := List.find?_some hr
   simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-  have hd := ((sound_vendor c h).classes r hmem).1
+  have hd := (h.classes r hmem).defined
   rw [DhcpRfc.option_defined_rfc, ok.injEq] at hd
   rw [← hcode.2]
   exact hd
 
 /-- With several items, every option 43 value of a sound configuration's
 rules is encapsulated. -/
-theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
-    (hsev : c.vendor_items = .Several) : CfgEnc (specCfg c) := by
-  have hv := sound_vendor c h
-  have hok := cfg_of_sound c h
-  have enc : ∀ (code : U8) (sp : server.config.Span), oct code = 43 → SpanIn c.values sp →
-      (∀ s, server.config.octets c.values sp = ok s →
-        server.config.vendor_value_sound c.vendor_items code s = ok true) →
+theorem cfg_enc (c : server.config.Config) (h : CfgOk c)
+    (hsev : c.rules.several_vendor_items = true) : CfgEnc (specCfg c) := by
+  have enc : ∀ (code : U8) (sp : server.config.Span), oct code = 43 → ParamOk c code sp →
       VendorEnc (spanOf c.values.val sp) := by
-    intro code sp hc hin hall
-    obtain ⟨s, hs, hsv⟩ := span_value c.values sp hin
-    have := hall s hs
+    intro code sp hc hp
+    obtain ⟨s, hs, hsv⟩ := span_value c.values sp hp.inside
+    have := hp.vendor s hs
     rw [hsev, oct_43 hc] at this
     rw [hsv]
     exact value_enc s this
@@ -291,7 +226,7 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
     have hmem := List.mem_of_find?_eq_some hr
     have hcode := List.find?_some hr
     simp only [beq_iff_eq] at hcode
-    exact enc r.code r.value hcode (hok.explicit r hmem).inside (hv.explicit r hmem)
+    exact enc r.code r.value hcode (h.explicit r hmem)
   · simp only [specCfg] at hw
     split at hw
     · simp only [Option.map_eq_some_iff] at hw
@@ -299,16 +234,16 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
       have hmem := List.mem_of_find?_eq_some hr
       have hcode := List.find?_some hr
       simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-      exact enc r.code r.value hcode.2 (hok.clients r hmem).param.inside (hv.clients r hmem)
+      exact enc r.code r.value hcode.2 (h.clients r hmem).param
     · cases hw
   · simp only [specCfg, Option.map_eq_some_iff] at hw
     obtain ⟨r, hr, rfl⟩ := hw
     have hmem := List.mem_of_find?_eq_some hr
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-    exact enc r.code r.value hcode.2 (hok.classes r hmem).param.inside (hv.classes r hmem).2
+    exact enc r.code r.value hcode.2 (h.classes r hmem).param
   · rcases DhcpServerHostReq.perSubnet_some hw with ⟨r, hr, -, hcode, rfl⟩ | ⟨h1, -⟩
-    · exact enc r.code r.value hcode (hok.subnets r hr).param.inside (hv.subnets r hr)
+    · exact enc r.code r.value hcode (h.subnets r hr).param
     · exact absurd h1 (by decide)
   · simp [Dhcp.ServerConfig.hostReq, DhcpHostDefaults.subnetDefault,
       DhcpHostDefaults.hostRequirement]
@@ -317,9 +252,10 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
 
 /-- With several items, the option 43 value of every binding the database
 view shows is encapsulated. -/
-theorem db_enc (inst : server.Memory M B O D Pl J) (config : server.config.Config)
-    (s : server.Server M B O D Pl J) (hI : Inv inst config s) (hsev : config.vendor_items = .Several) :
-    ∀ k b v, (dbOf inst s).binding k = some b → b.params 43 = some v → VendorEnc v := by
+theorem db_enc (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (hI : Inv inst config s)
+        (hsev : config.rules.several_vendor_items = true) :
+    ∀ k b v, (dbOf inst s config).binding k = some b → b.params 43 = some v → VendorEnc v := by
   intro k b v hb hv
   simp only [dbOf, Option.map_eq_some_iff] at hb
   obtain ⟨r, hr, rfl⟩ := hb
@@ -330,16 +266,16 @@ theorem db_enc (inst : server.Memory M B O D Pl J) (config : server.config.Confi
 
 /-- A stored parameter set `stored_sound` passed: what `params_sound`
 checks, and with several items an encapsulated option 43 value. -/
-theorem stored_sound_ok (items : server.config.VendorItems) (p : server.Params)
-    (h : server.table.stored_sound items p = ok true) :
+theorem stored_sound_ok (several : Bool) (p : server.Params)
+    (h : server.table.stored_sound several p = ok true) :
     server.table.params_sound p = ok true ∧
-      (items = .Several → (p.count.val ≤ 154 ∧
+      (several = true → (p.count.val ≤ 154 ∧
         ∀ e ∈ p.entries.val.take p.count.val, e.start.val + e.length.val ≤ 308) →
         ∀ v, paramsOf p 43 = some v → VendorEnc v) := by
-  obtain ⟨hb, hpv⟩ := (DhcpServerEffect.stored_sound_true items p).1 h
+  obtain ⟨hb, hpv⟩ := (DhcpServerEffect.stored_sound_true several p).1 h
   refine ⟨hb, fun hsev _ v hv => ?_⟩
   subst hsev
-  obtain ⟨_, hrow⟩ := (DhcpServerEffect.params_vendor_true .Several p).1 hpv
+  obtain ⟨_, hrow⟩ := (DhcpServerEffect.params_vendor_true true p).1 hpv
   simp only [paramsOf, Option.map_eq_some_iff] at hv
   obtain ⟨e, he, rfl⟩ := hv
   obtain ⟨k, hk, hke⟩ := List.mem_iff_getElem.1 (List.mem_of_find?_eq_some he)

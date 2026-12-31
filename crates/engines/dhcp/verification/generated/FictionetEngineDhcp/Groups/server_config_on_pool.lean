@@ -22,7 +22,7 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::on_pool]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.on_pool
-  (pool : server.config.Pool) (address : Std.U32) : Result Bool := do
+  (pool : server.config.PoolRow) (address : Std.U32) : Result Bool := do
   let i ← lift (address &&& pool.mask)
   ok (i = pool.network)
 

@@ -165,10 +165,6 @@ def declined (address : core.net.ip_addr.Ipv4Addr := DhcpAddress.unspecified)
     (at_s : U64 := 0#u64) : server.Declined :=
   { address, at_s }
 
-/-- What a restore brought back. -/
-@[simp] def restored (bindings : Usize := 0#usize) (declined : Usize := 0#usize) : server.Restored :=
-  { bindings, declined }
-
 /-- A client key (an empty hardware key by default). -/
 @[simp] def key (kind : server.config.KeyKind := .Hardware) (htype : U8 := 0#u8)
     (length : Usize := 0#usize) (octets : Std.Array U8 255#usize := Array.repeat 255#usize 0#u8) :

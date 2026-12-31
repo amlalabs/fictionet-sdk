@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_encapsulated
-public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,15 +22,9 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::vendor_value_sound]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.vendor_value_sound
-  (items : server.config.VendorItems) (code : Std.U8) (value : Slice Std.U8) :
-  Result Bool
-  := do
-  if code != 43#u8
+  (several : Bool) (code : Std.U8) (value : Slice Std.U8) : Result Bool := do
+  if (code != 43#u8) || (¬ several)
   then ok true
-  else
-    match items with
-    | server.config.VendorItems.One => ok true
-    | server.config.VendorItems.Several =>
-      fictionet_proto_dhcp.dhcp.encapsulated value
+  else fictionet_proto_dhcp.dhcp.encapsulated value
 
 end fictionet_engine_dhcp

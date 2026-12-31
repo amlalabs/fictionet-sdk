@@ -5,12 +5,9 @@
 //! answers with the reply's length and destination, and says what the
 //! caller must store before sending it.
 //!
-//! Memory comes from the caller. [`layout`] computes what the
-//! [`Limits`] and the configuration's pools need: one row per lease and
-//! per held offer, one declined row for every address of every pool and
-//! the [`Limits`]' rows for addresses outside them, one place for every
-//! address of every pool and two list heads per pool ([`Place`]), and the
-//! joined values of the options the server reads ([`JOINED_BYTES`]).
+//! [`Server::builder`] makes one. It takes all its memory then, one row for
+//! each lease and each held offer, and rows for every address of every pool,
+//! and copies the settings into it. It allocates nothing after.
 //!
 //! Cost: each received datagram takes a number of steps bounded by the
 //! arenas' sizes and the configuration, not by the pools' sizes: the free
@@ -19,7 +16,7 @@
 //!
 //! Quota: one normalized client hardware address (the 16 octets of 'chaddr'
 //! with octets past 'hlen' zeroed, ignoring 'htype' and 'hlen') holds held
-//! offers for at most [`Config::hardware_clients_max`] clients, and live
+//! offers for at most [`Builder::clients_per_hardware`] clients, and live
 //! leases for at most as many; requests with 'hlen' 0 share the all-zero
 //! bucket. A further client in that bucket gets no offer and no new lease
 //! (RFC 2131 section 4.3.1: the server "may refuse to allocate an address
@@ -27,16 +24,13 @@
 //! Because [`Server::receive`] sees only UDP payloads and no link-layer
 //! source address, arbitrary spoofed 'chaddr' floods require link-layer
 //! filtering (such as switch DHCP snooping), while total server memory stays
-//! bounded by [`Limits`]. The caller makes
-//! each arena once and hands them to
-//! [`Server::new`] as [`Arenas`]; the server allocates nothing after. The
-//! configuration ([`Config`]) is read in place for the server's whole life.
+//! bounded by [`Limits`].
 //!
 //! Durability (RFC 2131 section 3.1, "commits the binding for the client
 //! to persistent storage and responds with a DHCPACK"): a DHCPACK comes as
 //! [`Outcome::Commit`], naming the binding row the caller writes to its
 //! store before it sends the reply. A restart hands the stored rows back
-//! to [`Server::new`].
+//! to [`Builder::bindings`] and [`Builder::declined`].
 //!
 //! Times: the clock is in milliseconds; a lease's expiry is a moment in
 //! whole seconds on the same clock (RFC 2131 section 3.3: "times are to be
@@ -46,28 +40,38 @@ use core::net::Ipv4Addr;
 
 use fictionet_proto_dhcp::dhcp;
 
-use crate::{Duration, LIMIT};
+use crate::LIMIT;
 
 mod acknowledge;
 mod budget;
+mod builder;
 mod config;
 mod notice;
+mod owned;
 mod places;
 mod quota;
 mod receive;
 mod reply;
 mod request;
 mod select;
+mod setup;
 mod table;
 mod upkeep;
 
 pub use budget::REPLY_BYTES_MAX;
-pub use config::{
-    Authority, ClassParam, ClientParam, Config, KeyKind, KeySpan, LeaseRequests, Param, Pool, Span,
-    SubnetParam, Unicast, VendorItems,
+pub use builder::{
+    BindingError, BuildError, Builder, DeclinedError, Layout, ParameterError, ParameterList,
+    PoolError, Table, TextError,
 };
+pub use config::{
+    Authority, ClassParamRow, ClientParamRow, KeyKind, ParamRow, PoolRow, Span, SubnetParamRow,
+};
+pub use owned::Owned;
 pub use places::{Place, Standing};
 pub use request::JOINED_BYTES;
+pub use setup::{ClassParam, ClientKey, ClientParam, Param, Pool, SubnetParam};
+
+use config::{Config, Rules};
 
 /// The longest client identity a row keeps: a 'client identifier' of up
 /// to 255 octets (RFC 2132 section 9.14), or a hardware address of up to
@@ -210,8 +214,8 @@ pub struct Offer {
     /// The 'xid' of the DHCPDISCOVER, which the DHCPOFFER carries (RFC
     /// 2131 Table 3). A retransmission can have a different identifier.
     pub xid: u32,
-    /// The lease the DHCPOFFER gave.
-    pub lease: Duration,
+    /// The lease the DHCPOFFER gave, in seconds; `None` for an infinite one.
+    pub lease_s: Option<u32>,
     /// The configuration parameters the DHCPOFFER carried.
     pub params: Params,
     /// Held while the clock is before this moment, in milliseconds.
@@ -226,7 +230,7 @@ impl Offer {
         hardware: Hardware::EMPTY,
         address: Ipv4Addr::UNSPECIFIED,
         xid: 0,
-        lease: Duration::Infinity,
+        lease_s: None,
         params: Params::EMPTY,
         held_until_ms: 0,
     };
@@ -240,7 +244,21 @@ pub struct Declined {
     pub at_s: u64,
 }
 
-/// Every arena of one server, named by one type.
+impl Declined {
+    /// The value of a row not yet written.
+    pub const EMPTY: Self = Self {
+        address: Ipv4Addr::UNSPECIFIED,
+        at_s: 0,
+    };
+}
+
+/// The types of the [`Arenas`]. [`Owned`] is on a heap, and
+/// [`Builder::build_in`] shows one of arrays.
+///
+/// Arrays, `&mut [T]` and vectors do what the server needs of each type here.
+/// If you write a type of your own, you have to see to this: its `as_ref` and
+/// `as_mut` always return, and both give the same slice. That slice keeps its
+/// length and what was last written to it: only the server changes it.
 pub trait Memory: Sized {
     /// The bindings: a table arena, one row per lease.
     type Bindings: AsRef<[Binding]> + AsMut<[Binding]>;
@@ -251,14 +269,23 @@ pub trait Memory: Sized {
     /// The pools' addresses and their free lists: a table arena.
     type Places: AsRef<[Place]> + AsMut<[Place]>;
     /// The joined values of the options a received message carries (RFC
-    /// 3396 section 7): an octet arena of at least [`JOINED_BYTES`].
+    /// 3396 section 7): [`JOINED_BYTES`] octets.
     type Joined: AsRef<[u8]> + AsMut<[u8]>;
+    type Pools: AsRef<[PoolRow]> + AsMut<[PoolRow]>;
+    /// The octets of the settings' lists.
+    type Values: AsRef<[u8]> + AsMut<[u8]>;
+    type Parameters: AsRef<[ParamRow]> + AsMut<[ParamRow]>;
+    type ClientParameters: AsRef<[ClientParamRow]> + AsMut<[ClientParamRow]>;
+    type ClassParameters: AsRef<[ClassParamRow]> + AsMut<[ClassParamRow]>;
+    type SubnetParameters: AsRef<[SubnetParamRow]> + AsMut<[SubnetParamRow]>;
 }
 
-/// How many of each thing the server keeps.
+/// How much a server holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
+    /// The clients it remembers, each with its last lease.
     pub leases: usize,
+    /// The addresses held for clients they were offered to.
     pub offers: usize,
     /// Declined addresses outside every pool (RFC 2131 section 4.3.3: the
     /// server marks whatever address a client declines). Every address of
@@ -266,77 +293,19 @@ pub struct Limits {
     pub declined: usize,
 }
 
-/// What [`Limits`] and a configuration need: places in each table arena,
-/// and octets of the joined-value arena.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Layout {
-    pub bindings: usize,
-    pub offers: usize,
-    pub declined: usize,
-    pub places: usize,
-    pub joined: usize,
-}
-
-/// What `limits` need on the pools `pools`. `None` when the declined rows
-/// or the places do not fit a `usize`.
-#[must_use]
-pub const fn layout(limits: &Limits, pools: &[Pool]) -> Option<Layout> {
-    let addresses = config::pool_addresses(pools);
-    if addresses > usize::MAX as u64 {
-        return None;
-    }
-    let inside = addresses as usize;
-    if limits.declined > usize::MAX - inside {
-        return None;
-    }
-    let heads = pools.len();
-    if heads > (usize::MAX - inside) / 2 {
-        return None;
-    }
-    Some(Layout {
-        bindings: limits.leases,
-        offers: limits.offers,
-        declined: inside + limits.declined,
-        places: inside + 2 * heads,
-        joined: JOINED_BYTES,
-    })
-}
-
-/// One value of each arena of `M`, handed to the server once.
+/// The memory of a server, each part as long as [`Builder::layout`] says.
 pub struct Arenas<M: Memory> {
     pub bindings: M::Bindings,
     pub offers: M::Offers,
     pub declined: M::Declined,
     pub places: M::Places,
     pub joined: M::Joined,
-}
-
-impl<M: Memory> Clone for Arenas<M>
-where
-    M::Bindings: Clone,
-    M::Offers: Clone,
-    M::Declined: Clone,
-    M::Places: Clone,
-    M::Joined: Clone,
-{
-    fn clone(&self) -> Self {
-        Self {
-            bindings: self.bindings.clone(),
-            offers: self.offers.clone(),
-            declined: self.declined.clone(),
-            places: self.places.clone(),
-            joined: self.joined.clone(),
-        }
-    }
-}
-
-/// Rows of the arenas the caller restores from its store after a restart:
-/// the first `bindings` binding rows and the first `declined` declined
-/// rows hold what was stored.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Restored {
-    pub bindings: usize,
-    pub declined: usize,
+    pub pools: M::Pools,
+    pub values: M::Values,
+    pub parameters: M::Parameters,
+    pub client_parameters: M::ClientParameters,
+    pub class_parameters: M::ClassParameters,
+    pub subnet_parameters: M::SubnetParameters,
 }
 
 /// Where a reply goes (`Dest`, RFC 2131 section 4.1).
@@ -366,7 +335,7 @@ pub enum Outcome {
     /// Not taken, nothing changed: the reply buffer is shorter than
     /// [`REPLY_BYTES_MAX`]; the datagram is not a DHCP message (the codec
     /// does not decode it) or not one a client sends; a DHCPINFORM's
-    /// client identifier is longer than [`Config::client_id_bytes_max`];
+    /// client identifier is longer than [`Builder::client_id_bytes`];
     /// or a DHCPDECLINE names an address outside every pool and the
     /// declined rows for such addresses ([`Limits::declined`]) are all in
     /// use.
@@ -391,124 +360,117 @@ pub enum Outcome {
     Released { address: Ipv4Addr },
 }
 
-/// The server. Hot fields first.
-///
-/// A clone copies the mutable arenas and shares the borrowed configuration.
-pub struct Server<'c, M: Memory> {
+/// The server, from [`Server::builder`].
+pub struct Server<M: Memory> {
+    kept: Kept<M>,
+    state: State<M>,
+}
+
+/// The settings, in the server's memory.
+struct Kept<M: Memory> {
+    pools: M::Pools,
+    values: M::Values,
+    parameters: M::Parameters,
+    client_parameters: M::ClientParameters,
+    class_parameters: M::ClassParameters,
+    subnet_parameters: M::SubnetParameters,
+    rules: Rules,
+}
+
+impl<M: Memory> Kept<M> {
+    fn view(&self) -> Config<'_> {
+        Config {
+            pools: self.pools.as_ref(),
+            values: self.values.as_ref(),
+            explicit: self.parameters.as_ref(),
+            clients: self.client_parameters.as_ref(),
+            classes: self.class_parameters.as_ref(),
+            subnets: self.subnet_parameters.as_ref(),
+            rules: self.rules,
+        }
+    }
+}
+
+/// What changes from call to call. Hot fields first.
+struct State<M: Memory> {
     now_ms: u64,
     bindings_len: usize,
     offers_len: usize,
     declined_len: usize,
-    /// How many declined rows may hold addresses outside every pool: the
-    /// declined arena less a row per pool address.
+    /// How many declined rows may hold addresses outside every pool.
     declined_outside_max: usize,
-    /// The row of the first list head in the places arena: the number of
-    /// pool addresses.
+    /// The row of the first list head in `places`: the number of pool
+    /// addresses.
     heads: usize,
-    config: Config<'c>,
-    arenas: Arenas<M>,
+    bindings: M::Bindings,
+    offers: M::Offers,
+    declined: M::Declined,
+    places: M::Places,
+    joined: M::Joined,
 }
 
-impl<M: Memory> Clone for Server<'_, M>
+impl<M: Memory> Clone for Server<M>
 where
-    Arenas<M>: Clone,
+    M::Bindings: Clone,
+    M::Offers: Clone,
+    M::Declined: Clone,
+    M::Places: Clone,
+    M::Joined: Clone,
+    M::Pools: Clone,
+    M::Values: Clone,
+    M::Parameters: Clone,
+    M::ClientParameters: Clone,
+    M::ClassParameters: Clone,
+    M::SubnetParameters: Clone,
 {
     fn clone(&self) -> Self {
+        let (kept, state) = (&self.kept, &self.state);
         Self {
-            now_ms: self.now_ms,
-            bindings_len: self.bindings_len,
-            offers_len: self.offers_len,
-            declined_len: self.declined_len,
-            declined_outside_max: self.declined_outside_max,
-            heads: self.heads,
-            config: self.config,
-            arenas: self.arenas.clone(),
+            kept: Kept {
+                pools: kept.pools.clone(),
+                values: kept.values.clone(),
+                parameters: kept.parameters.clone(),
+                client_parameters: kept.client_parameters.clone(),
+                class_parameters: kept.class_parameters.clone(),
+                subnet_parameters: kept.subnet_parameters.clone(),
+                rules: kept.rules,
+            },
+            state: State {
+                now_ms: state.now_ms,
+                bindings_len: state.bindings_len,
+                offers_len: state.offers_len,
+                declined_len: state.declined_len,
+                declined_outside_max: state.declined_outside_max,
+                heads: state.heads,
+                bindings: state.bindings.clone(),
+                offers: state.offers.clone(),
+                declined: state.declined.clone(),
+                places: state.places.clone(),
+                joined: state.joined.clone(),
+            },
         }
     }
 }
 
-impl<'c, M: Memory> Server<'c, M> {
-    /// A server on `config` at `now_ms`, its bindings and declined
-    /// addresses the `restored` rows of `arenas` (RFC 2131 section 3.3: the
-    /// clock and the leases survive a restart). `None` when the
-    /// configuration is not sound (`config::sound`), the clock is past
-    /// [`LIMIT`], an arena is smaller than [`layout`] says, or a restored
-    /// row is not one this server writes.
-    pub fn new(
-        config: Config<'c>,
-        arenas: Arenas<M>,
-        now_ms: u64,
-        restored: Restored,
-    ) -> Option<Self> {
-        if now_ms > LIMIT {
-            return None;
-        }
-        if !config::sound(config) {
-            return None;
-        }
-        if arenas.joined.as_ref().len() < JOINED_BYTES {
-            return None;
-        }
-        let rows = arenas.declined.as_ref().len() as u64;
-        let inside = config::pool_addresses(config.pools);
-        if rows < inside {
-            return None;
-        }
-        let outside_max = (rows - inside) as usize;
-        let heads = inside as usize;
-        let lists = 2 * config.pools.len() as u64;
-        if (arenas.places.as_ref().len() as u64) < inside + lists {
-            return None;
-        }
-        let now_s = now_ms / 1000;
-        if !table::bindings_sound(config, arenas.bindings.as_ref(), restored.bindings, now_s) {
-            return None;
-        }
-        if !table::declined_sound(arenas.declined.as_ref(), restored.declined, now_s) {
-            return None;
-        }
-        let outside =
-            table::outside_rows(arenas.declined.as_ref(), restored.declined, config.pools);
-        if outside > outside_max {
-            return None;
-        }
-        let mut built = Self {
-            now_ms,
-            bindings_len: restored.bindings,
-            offers_len: 0,
-            declined_len: restored.declined,
-            declined_outside_max: outside_max,
-            heads,
-            config,
-            arenas,
-        };
-        built.build_places();
-        Some(built)
-    }
-
+impl<M: Memory> Server<M> {
     /// The clock, in milliseconds.
     pub const fn now_ms(&self) -> u64 {
-        self.now_ms
-    }
-
-    /// The configuration.
-    pub const fn config(&self) -> Config<'c> {
-        self.config
+        self.state.now_ms
     }
 
     /// The bindings, live and kept (RFC 2131 sections 3.1 and 4.3.4).
     pub fn bindings(&self) -> &[Binding] {
-        &self.arenas.bindings.as_ref()[..self.bindings_len]
+        &self.state.bindings.as_ref()[..self.state.bindings_len]
     }
 
     /// The held offers.
     pub fn offers(&self) -> &[Offer] {
-        &self.arenas.offers.as_ref()[..self.offers_len]
+        &self.state.offers.as_ref()[..self.state.offers_len]
     }
 
     /// The addresses marked not available.
     pub fn declined(&self) -> &[Declined] {
-        &self.arenas.declined.as_ref()[..self.declined_len]
+        &self.state.declined.as_ref()[..self.state.declined_len]
     }
 
     /// `ServerTickStep`: `elapsed_ms` have passed. Offers past their hold
@@ -518,26 +480,7 @@ impl<'c, M: Memory> Server<'c, M> {
     /// address (RFC 2131 section 4.3.1). `false`, with nothing changed,
     /// when the clock would pass [`LIMIT`].
     pub fn tick(&mut self, elapsed_ms: u64) -> bool {
-        if elapsed_ms > LIMIT - self.now_ms {
-            return false;
-        }
-        let before_s = self.now_ms / 1000;
-        let now = self.now_ms + elapsed_ms;
-        self.now_ms = now;
-        self.unmark_expired(before_s, now / 1000);
-        self.unmark_ended_offers(now);
-        let held = self.offers_len;
-        self.offers_len = table::drop_offers(self.arenas.offers.as_mut(), held, now);
-        let probation = self.config.decline_probation_s;
-        self.unmark_probation_over(now / 1000, probation);
-        let declined = self.declined_len;
-        self.declined_len = table::drop_declined(
-            self.arenas.declined.as_mut(),
-            declined,
-            now / 1000,
-            probation,
-        );
-        true
+        self.state.tick(self.kept.view(), elapsed_ms)
     }
 
     /// RFC 2131 section 4.3: the server receives `payload`, a UDP payload
@@ -552,21 +495,95 @@ impl<'c, M: Memory> Server<'c, M> {
     /// independently select the returned value. The expired offer can
     /// no longer tell us whether the client saw the old class values.
     pub fn receive(&mut self, payload: &[u8], interface: Ipv4Addr, out: &mut [u8]) -> Outcome {
+        self.state
+            .receive(self.kept.view(), payload, interface, out)
+    }
+}
+
+impl<M: Memory> State<M> {
+    /// Takes on the rows an earlier server had stored, when this one could
+    /// have written them (RFC 2131 section 3.3: the clock and the leases
+    /// survive a restart).
+    fn restore(
+        &mut self,
+        config: Config<'_>,
+        bindings: &[Binding],
+        declined: &[Declined],
+    ) -> Result<(), BuildError> {
+        fits(
+            Table::Bindings,
+            bindings.len(),
+            self.bindings.as_ref().len(),
+        )?;
+        fits(
+            Table::Declined,
+            declined.len(),
+            self.declined.as_ref().len(),
+        )?;
+        let now_s = self.now_s();
+        table::bindings_sound(config, bindings, now_s)?;
+        table::declined_sound(declined, now_s)?;
+        let outside = table::outside_rows(declined, declined.len(), config.pools);
+        fits(Table::Declined, outside, self.declined_outside_max)?;
+        self.bindings.as_mut()[..bindings.len()].copy_from_slice(bindings);
+        self.declined.as_mut()[..declined.len()].copy_from_slice(declined);
+        self.bindings_len = bindings.len();
+        self.declined_len = declined.len();
+        self.build_places(config);
+        Ok(())
+    }
+
+    fn tick(&mut self, config: Config<'_>, elapsed_ms: u64) -> bool {
+        if elapsed_ms > LIMIT - self.now_ms {
+            return false;
+        }
+        let before_s = self.now_ms / 1000;
+        let now = self.now_ms + elapsed_ms;
+        self.now_ms = now;
+        self.unmark_expired(config, before_s, now / 1000);
+        self.unmark_ended_offers(config, now);
+        let held = self.offers_len;
+        self.offers_len = table::drop_offers(self.offers.as_mut(), held, now);
+        let probation = config.rules.decline_probation_s;
+        self.unmark_probation_over(config, now / 1000, probation);
+        let declined = self.declined_len;
+        self.declined_len =
+            table::drop_declined(self.declined.as_mut(), declined, now / 1000, probation);
+        true
+    }
+
+    fn receive(
+        &mut self,
+        config: Config<'_>,
+        payload: &[u8],
+        interface: Ipv4Addr,
+        out: &mut [u8],
+    ) -> Outcome {
         if out.len() < REPLY_BYTES_MAX {
             return Outcome::Refused;
         }
-        let request = match request::Request::read(payload, self.arenas.joined.as_mut()) {
+        let request = match request::Request::read(payload, self.joined.as_mut()) {
             Some(r) => r,
             None => return Outcome::Refused,
         };
         let kind = request.kind;
         match kind {
-            dhcp::MessageType::Discover => self.discover(&request, interface.to_bits(), out),
-            dhcp::MessageType::Request => self.request(&request, interface.to_bits(), out),
-            dhcp::MessageType::Decline => self.decline(&request, interface.to_bits()),
-            dhcp::MessageType::Release => self.release(&request, interface.to_bits()),
-            dhcp::MessageType::Inform => self.inform(&request, out),
+            dhcp::MessageType::Discover => {
+                self.discover(config, &request, interface.to_bits(), out)
+            }
+            dhcp::MessageType::Request => self.request(config, &request, interface.to_bits(), out),
+            dhcp::MessageType::Decline => self.decline(config, &request, interface.to_bits()),
+            dhcp::MessageType::Release => self.release(config, &request, interface.to_bits()),
+            dhcp::MessageType::Inform => self.inform(config, &request, out),
             _ => Outcome::Silent,
         }
     }
+}
+
+/// Whether there is room for the stored rows.
+fn fits(table: Table, rows: usize, room: usize) -> Result<(), BuildError> {
+    if rows > room {
+        return Err(BuildError::Restored { table, rows, room });
+    }
+    Ok(())
 }

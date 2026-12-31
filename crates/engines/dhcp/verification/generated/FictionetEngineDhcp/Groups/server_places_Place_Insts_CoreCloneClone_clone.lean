@@ -34,12 +34,4 @@ def server.places.Place.Insts.CoreCloneClone : core.clone.Clone
   clone := server.places.Place.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::marker::Copy for fictionet_engine_dhcp::server::places::Place}]
-    Source: 'crates/engines/dhcp/src/server/places.rs' -/
-@[expose, reducible]
-def server.places.Place.Insts.CoreMarkerCopy : core.marker.Copy
-  server.places.Place := {
-  cloneInst := server.places.Place.Insts.CoreCloneClone
-}
-
 end fictionet_engine_dhcp

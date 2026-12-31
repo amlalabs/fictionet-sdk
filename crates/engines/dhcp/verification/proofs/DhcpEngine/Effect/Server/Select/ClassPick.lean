@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace DhcpServerSelect
 
-theorem class_pick_loop_eq (vals : Slice U8) (s : Slice server.config.ClassParam) (code : U8)
+theorem class_pick_loop_eq (vals : Slice U8) (s : Slice server.config.ClassParamRow) (code : U8)
     (cv : Slice U8) (hin : ∀ r ∈ s.val, SpanIn vals r.class) :
     ∀ n (i : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
       server.select.class_pick_loop vals s code cv i =
@@ -104,7 +104,8 @@ theorem class_pick_present (c : server.config.Config) (r : server.request.Reques
     (h : r.class.present = true) (hv : server.request.Octets.value r.class j = ok cv) :
     server.select.class_pick c r j code =
       ok (firstPick c.classes.val
-        (fun x => x.code == code && decide (spanList c.values.val x.class = cv.val)) (·.value)) := by
+        (fun x => x.code == code && decide (spanList c.values.val x.class = cv.val)) (·.value)) :=
+            by
   refine (class_pick_effect c r j code _).mpr (.present h hv ?_)
   rw [class_pick_loop_eq c.values c.classes code cv hin _ 0#usize rfl (by simp)]
   simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero]

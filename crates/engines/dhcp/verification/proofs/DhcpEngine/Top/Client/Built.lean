@@ -42,8 +42,8 @@ theorem waits_ok (octet : U8) :
   have none' : (0#u64 + 0#u64 : Result U64) = ok 0#u64 := rfl
   have minute : (60#u64 * 1000#u64 : Result U64) = ok 60000#u64 := rfl
   have minute' : (60000#u64 + 0#u64 : Result U64) = ok 60000#u64 := rfl
-  simp [builder.waits, setup.LeaseTime.carried,
-    core.time.Duration.as_secs, core.time.Duration.subsec_nanos,
+  simp [builder.waits, setup.LeaseTime.carried, setup.LeaseTime.span, setup.TimeSpan.of,
+    setup.TimeSpan.carried, core.time.Duration.as_secs, core.time.Duration.subsec_nanos,
     core.num.U64.saturating_add_val_eq, UScalar.cast_fromBool_val_eq, setup.TimeSpan.milliseconds,
     setup.TimeSpan.whole_seconds, DhcpAddress.max_eq,
     DhcpEngineClient.limit_eq, sampleBuilder, lift, most, up, part, none_, none', minute, minute']
@@ -56,7 +56,7 @@ theorem identity_ok (octet : U8) :
     builder.identity (sampleBuilder octet).settings = ok (.Ok ()) := by
   have six : Slice.len (Array.repeat 6#usize octet).to_slice = 6#usize :=
     UScalar.eq_of_val_eq (by simp)
-  simp [builder.identity, sampleBuilder, setup.Settings.hardware_octets, lift, six,
+  simp [builder.identity, sampleBuilder, setup.Hardware.length, lift, six,
     builder.HARDWARE_MOST]
 
 theorem fallback_ok (octet : U8) :
@@ -72,7 +72,7 @@ theorem sends_ok (octet : U8) :
     builder.sends_fit (sampleBuilder octet).settings = ok (.Ok ()) := by
   have run : builder.sends_fit (sampleBuilder octet).settings ⦃ fun r => r = .Ok () ⦄ := by
     unfold builder.sends_fit
-    simp only [sampleBuilder, setup.Settings.hardware_octets, builder.id_octets,
+    simp only [sampleBuilder, setup.Hardware.length, builder.id_octets,
       builder.lease_octets, builder.list_octets, lift, DhcpBuild.settings, bind_ok]
     step*
     all_goals simp [dhcp.MIN_MESSAGE, MAX_SEND] at *

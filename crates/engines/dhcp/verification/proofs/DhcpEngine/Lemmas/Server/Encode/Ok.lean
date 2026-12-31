@@ -68,7 +68,8 @@ structure ItemsOk (fx : dhcp.Fixed) (l : List (U8 × List U8)) : Prop where
   type : ∃ t mt, (53#u8, [t]) ∈ l ∧ Dhcp.MessageType.ofCode t.val = some mt ∧
     ((fx.header.op = 1#u8) = (mt.fromClient = true))
   bcast : ∀ v, (28#u8, v) ∈ l →
-    Dhcp.legalBroadcast ((optsOf l 1).map (fun x => Dhcp.word32 x 0)) (Dhcp.word32 (octs v) 0) = true
+    Dhcp.legalBroadcast ((optsOf l 1).map (fun x => Dhcp.word32 x 0)) (Dhcp.word32 (octs v) 0) =
+        true
   cost : usedOf l + 2 * l.length ≤ 307
 
 theorem slice_take' {α : Type} (l : List α) (u p q : Nat) (h : q ≤ u) :
@@ -193,7 +194,7 @@ theorem optionsValid_of_items (fx : dhcp.Fixed) (hov : fx.overload = .None)
 /-- `reply::encode` succeeds on a draft `encode_message` accepts. -/
 theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
-    (hd : DraftOk d) (hnd : ((itemsOf d).map Prod.fst).Nodup)
+    (hc : DhcpServerReplyCfg.CfgOk c) (hd : DraftOk d) (hnd : ((itemsOf d).map Prod.fst).Nodup)
     (hout : 548 ≤ out.val.length) (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None)
     (hfix : ∀ w : Slice U8, w.val.length = 548 →
@@ -220,7 +221,7 @@ theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : S
   obtain ⟨hval, hcost⟩ := optionsValid_of_items fx hov d hd hnd hok s2 hp' v' hv't
   obtain ⟨n, w2, henc⟩ := encode_message_ok fx (snameOf c answer) (fileOf c answer) s2 v' w hwl
     (hfix w hwl) hval hcost
-  obtain ⟨d', out', he, -⟩ := encode_of c r j answer fx d out hd hout ps s1 s2 v' w w2 (.Ok n)
+  obtain ⟨d', out', he, -⟩ := encode_of c r j answer fx d out hc hd hout ps s1 s2 v' w w2 (.Ok n)
     hps hs1t hs2 hv't hwt henc
   exact ⟨n, d', out', he⟩
 

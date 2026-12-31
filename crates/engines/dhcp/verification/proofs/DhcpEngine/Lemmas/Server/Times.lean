@@ -524,7 +524,8 @@ theorem best_of (lease : Duration) (a b : server.select.Timer) (R : Nat)
       rankN a b v1.isSome v2.isSome ≤ R := by
   intro v1 v2 ha hb ht
   have hf : FitE lease a b v1.isSome v2.isSome :=
-    ⟨{ v1 := v1, v2 := v2, ok := { adm1 := ha, adm2 := hb, some1 := rfl, some2 := rfl, fit := ht } }⟩
+    ⟨{ v1 := v1, v2 := v2, ok := { adm1 := ha, adm2 := hb, some1 := rfl, some2 := rfl, fit := ht }
+        }⟩
   cases h1 : v1.isSome <;> cases h2 : v2.isSome <;> rw [h1, h2] at hf
   · simp [rankN]
   · exact h01 hf

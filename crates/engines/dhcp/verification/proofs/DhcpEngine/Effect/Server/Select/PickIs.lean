@@ -28,7 +28,7 @@ theorem pick_is_spec (ctx : server.select.Context) (pk : server.select.Pick)
   | Nothing => simp [pickBytes]
   | Configured sp =>
     obtain ⟨s, hs, hsv⟩ := octets_eq ctx.config.values sp hok
-    simp [hs, same_octets_eq, hsv, pickBytes, spanList]
+    simp [hs, same_octets_eq, hsv, pickBytes, DhcpServerReplyCfg.spanList]
   | Stored st ln =>
     obtain ⟨i, s, hi, hs, hsv⟩ := stored_slice ctx.binding.octets st ln hok
     dsimp only

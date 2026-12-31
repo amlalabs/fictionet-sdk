@@ -34,7 +34,8 @@ theorem params_sound_true (p : server.Params) :
   unfold server.table.params_sound
   rw [PARAMS_MAX_eq]
   by_cases hgt : p.count > 154#usize
-  · have hn : ¬ p.count.val ≤ 154 := by have : (154#usize).val < p.count.val := hgt; simpa using this
+  · have hn : ¬ p.count.val ≤ 154 := by have : (154#usize).val < p.count.val := hgt; simpa using
+      this
     simp only [hgt, ↓reduceIte]
     exact ⟨fun h => by simp at h, fun ⟨h, _⟩ => absurd h hn⟩
   · have hc : p.count.val ≤ 154 := by

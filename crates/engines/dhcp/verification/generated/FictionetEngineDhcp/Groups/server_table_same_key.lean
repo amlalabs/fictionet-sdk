@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_table_same_kind
 public section

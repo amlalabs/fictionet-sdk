@@ -15,38 +15,45 @@ use core::net::Ipv4Addr;
 
 use super::config::{Authority, Config, on_pool, own_address, pool_of};
 use super::receive::{
-    RequestKind, authority, deadline_s, in_range, net_of, policy_duration, remaining, request_kind,
+    RequestKind, authority, deadline_s, in_range, lease_of, net_of, policy_duration, remaining,
+    request_kind,
 };
 use super::reply::{self, Answer};
 use super::request::{Address, Request};
 use super::select::{Context, Draft};
 use super::table::{self, active, inactive_row};
-use super::{Binding, Key, LeaseState, Memory, Offer, Outcome, Params, Server};
+use super::{Binding, Key, LeaseState, Memory, Offer, Outcome, Params, State};
 use crate::{Duration, dur_le};
 
-impl<M: Memory> Server<'_, M> {
+impl<M: Memory> State<M> {
     /// RFC 2131 section 4.3.2. Silent for a client identifier longer than
-    /// `client_id_bytes_max`, which no binding keeps (section 4.2: "DHCP
+    /// `client_id_bytes`, which no binding keeps (section 4.2: "DHCP
     /// servers are not required to respond to every DHCPDISCOVER and
     /// DHCPREQUEST message they receive").
-    pub(super) fn request(&mut self, request: &Request, interface: u32, out: &mut [u8]) -> Outcome {
-        if request.client_id.length > self.config.client_id_bytes_max {
+    pub(super) fn request(
+        &mut self,
+        config: Config<'_>,
+        request: &Request,
+        interface: u32,
+        out: &mut [u8],
+    ) -> Outcome {
+        if request.client_id.length > config.rules.client_id_bytes {
             return Outcome::Silent;
         }
-        let key = request.key(self.arenas.joined.as_ref());
+        let key = request.key(self.joined.as_ref());
         match request.server_id {
             Address::Valid(chosen) => {
-                if !own_address(self.config.pools, chosen) {
+                if !own_address(config.pools, chosen) {
                     // Section 3.1 step 4: a server not selected takes the
                     // request as notice that its offer was declined.
-                    self.forget_offer(&key);
+                    self.forget_offer(config, &key);
                     return Outcome::Silent;
                 }
             }
             Address::Invalid => return Outcome::Silent,
             Address::Absent => {}
         }
-        let pool = match pool_of(self.config.pools, net_of(request, interface)) {
+        let pool = match pool_of(config.pools, net_of(request, interface)) {
             Some(p) => p,
             None => return Outcome::Silent,
         };
@@ -57,25 +64,25 @@ impl<M: Memory> Server<'_, M> {
         if !request.identified() {
             return Outcome::Silent;
         }
-        if self.may_acknowledge(pool, &key, kind) {
-            if let Some(outcome) = self.acknowledge(request, pool, &key, kind, out) {
+        if self.may_acknowledge(config, pool, &key, kind) {
+            if let Some(outcome) = self.acknowledge(config, request, pool, &key, kind, out) {
                 return outcome;
             }
         }
         // Section 3.1 step 4: "If the selected server is unable to satisfy
         // the DHCPREQUEST message (e.g., the requested network address has
         // been allocated), the server SHOULD respond with a DHCPNAK".
-        if self.should_nak(pool, &key, kind) {
-            return self.nak(request, pool, out);
+        if self.should_nak(config, pool, &key, kind) {
+            return self.nak(config, request, pool, out);
         }
         Outcome::Silent
     }
 
     /// Lets go of `key`'s held offers on every pool.
-    pub(super) fn forget_offer(&mut self, key: &Key) {
-        self.unmark_key_offers(key);
+    pub(super) fn forget_offer(&mut self, config: Config<'_>, key: &Key) {
+        self.unmark_key_offers(config, key);
         let len = self.offers_len;
-        self.offers_len = table::drop_key_offers(self.arenas.offers.as_mut(), len, key);
+        self.offers_len = table::drop_key_offers(self.offers.as_mut(), len, key);
     }
 
     /// The form's test (RFC 2131 sections 3.1, 3.2 and 4.3.2). SELECTING:
@@ -85,8 +92,14 @@ impl<M: Memory> Server<'_, M> {
     /// and it is available. RENEWING or REBINDING: an available address on
     /// the subnet that the server may lease on its own authority, or that
     /// the client's live lease holds.
-    fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
-        let p = self.config.pools[pool];
+    fn may_acknowledge(
+        &self,
+        config: Config<'_>,
+        pool: usize,
+        key: &Key,
+        kind: RequestKind,
+    ) -> bool {
+        let p = config.pools[pool];
         match kind {
             RequestKind::Selecting(_, a) => self.available(pool, key, a),
             RequestKind::Rebooting(a) => {
@@ -102,7 +115,7 @@ impl<M: Memory> Server<'_, M> {
                 if !on_pool(&p, a) {
                     return false;
                 }
-                if !self.extendable(pool, key, a) {
+                if !self.extendable(config, pool, key, a) {
                     return false;
                 }
                 self.available(pool, key, a)
@@ -112,9 +125,9 @@ impl<M: Memory> Server<'_, M> {
 
     /// The server may lease `a` of pool `pool` on its own authority, or
     /// `key`'s live lease holds it.
-    fn extendable(&self, pool: usize, key: &Key, a: u32) -> bool {
-        let p = self.config.pools[pool];
-        if authority(self.config, a) & in_range(&p, a) {
+    fn extendable(&self, config: Config<'_>, pool: usize, key: &Key, a: u32) -> bool {
+        let p = config.pools[pool];
+        if authority(config, a) & in_range(&p, a) {
             return true;
         }
         match self.binding_of(pool, key) {
@@ -132,8 +145,8 @@ impl<M: Memory> Server<'_, M> {
     /// not the client's ([`Self::notion_wrong`]). RENEWING or REBINDING,
     /// only with authority for the pool: off the subnet, or the client's
     /// binding holds another address.
-    fn should_nak(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
-        let p = self.config.pools[pool];
+    fn should_nak(&self, config: Config<'_>, pool: usize, key: &Key, kind: RequestKind) -> bool {
+        let p = config.pools[pool];
         match kind {
             RequestKind::Selecting(_, _) => true,
             RequestKind::Rebooting(a) => {
@@ -141,7 +154,7 @@ impl<M: Memory> Server<'_, M> {
                     return true;
                 }
                 match self.binding_of(pool, key) {
-                    Some(j) => self.notion_wrong(pool, key, j, a),
+                    Some(j) => self.notion_wrong(config, pool, key, j, a),
                     None => false,
                 }
             }
@@ -170,15 +183,15 @@ impl<M: Memory> Server<'_, M> {
     /// pool whose leases another mechanism owns: section 3.2, "a server
     /// that identifies a request for an expired binding that is owned by
     /// another server SHOULD NOT respond with a DHCPNAK".
-    fn notion_wrong(&self, pool: usize, key: &Key, row: usize, a: u32) -> bool {
+    fn notion_wrong(&self, config: Config<'_>, pool: usize, key: &Key, row: usize, a: u32) -> bool {
         let b = self.row(row);
-        if owned_elsewhere(self.config, &b, self.now_s()) {
+        if owned_elsewhere(config, &b, self.now_s()) {
             return false;
         }
         if b.address.to_bits() != a {
             return true;
         }
-        let p = self.config.pools[pool];
+        let p = config.pools[pool];
         let held = active(&b, self.now_s());
         !((in_range(&p, a) | held) & self.available(pool, key, a))
     }
@@ -204,7 +217,7 @@ impl<M: Memory> Server<'_, M> {
     fn answered(&self, pool: usize, key: &Key, kind: RequestKind) -> Option<Offer> {
         match kind {
             RequestKind::Selecting(_, a) => {
-                let rows = self.arenas.offers.as_ref();
+                let rows = self.offers.as_ref();
                 match table::offer_row(rows, self.offers_len, pool, key, a) {
                     Some(j) => Some(rows[j]),
                     None => None,
@@ -249,12 +262,13 @@ impl<M: Memory> Server<'_, M> {
     /// lease from now.
     fn ack_lease(
         &self,
+        config: Config<'_>,
         request: &Request,
         row: Option<usize>,
         offer: Option<Offer>,
         a: u32,
     ) -> Option<(Duration, Option<u64>)> {
-        let auth = authority(self.config, a);
+        let auth = authority(config, a);
         let kept = if !auth | keeps_expiry(request) {
             self.live_binding(row, a)
         } else {
@@ -262,7 +276,7 @@ impl<M: Memory> Server<'_, M> {
         };
         match kept {
             Some(b) => Some((remaining(self.now_s(), b.expires_s), b.expires_s)),
-            None => self.new_lease(request, offer, auth),
+            None => self.new_lease(config, request, offer, auth),
         }
     }
 
@@ -271,17 +285,19 @@ impl<M: Memory> Server<'_, M> {
     /// without either.
     fn new_lease(
         &self,
+        config: Config<'_>,
         request: &Request,
         offer: Option<Offer>,
         auth: bool,
     ) -> Option<(Duration, Option<u64>)> {
         if let Some(o) = offer {
-            return Some((o.lease, deadline_s(self.now_s(), o.lease)));
+            let lease = lease_of(o.lease_s);
+            return Some((lease, deadline_s(self.now_s(), lease)));
         }
         if !auth {
             return None;
         }
-        let d = policy_duration(self.config, request.lease);
+        let d = policy_duration(config, request.lease);
         Some((d, deadline_s(self.now_s(), d)))
     }
 
@@ -291,14 +307,10 @@ impl<M: Memory> Server<'_, M> {
         if let Some(j) = row {
             return Some(j);
         }
-        if self.bindings_len < self.arenas.bindings.as_ref().len() {
+        if self.bindings_len < self.bindings.as_ref().len() {
             return Some(self.bindings_len);
         }
-        inactive_row(
-            self.arenas.bindings.as_ref(),
-            self.bindings_len,
-            self.now_s(),
-        )
+        inactive_row(self.bindings.as_ref(), self.bindings_len, self.now_s())
     }
 
     /// A DHCPACK of the requested address, its binding committed (RFC 2131
@@ -308,6 +320,7 @@ impl<M: Memory> Server<'_, M> {
     /// 3.1 step 4: they "SHOULD NOT conflict").
     fn acknowledge(
         &mut self,
+        config: Config<'_>,
         request: &Request,
         pool: usize,
         key: &Key,
@@ -319,15 +332,15 @@ impl<M: Memory> Server<'_, M> {
             None => return None,
         };
         let row = self.binding_of(pool, key);
-        if !self.grantable(pool, key, row, a) {
+        if !self.grantable(config, pool, key, row, a) {
             return None;
         }
         let hardware = request.hardware();
-        if !self.lease_within_quota(pool, key, row, &hardware) {
+        if !self.lease_within_quota(config, pool, key, row, &hardware) {
             return None;
         }
         let offer = self.answered(pool, key, kind);
-        let (lease, expires_s) = match self.ack_lease(request, row, offer, a) {
+        let (lease, expires_s) = match self.ack_lease(config, request, row, offer, a) {
             Some(l) => l,
             None => return None,
         };
@@ -337,11 +350,11 @@ impl<M: Memory> Server<'_, M> {
         };
         let params = self.params_of(row);
         let ctx = Context {
-            config: self.config,
+            config,
             pool,
             key,
             request,
-            joined: self.arenas.joined.as_ref(),
+            joined: self.joined.as_ref(),
             binding: &params,
         };
         let (length, dest, recorded) = match acked(ctx, a, lease, out) {
@@ -349,9 +362,10 @@ impl<M: Memory> Server<'_, M> {
             None => return None,
         };
         if let Some(o) = offer {
-            let same_lease = dur_le(o.lease, lease) & dur_le(lease, o.lease);
+            let offered = lease_of(o.lease_s);
+            let same_lease = dur_le(offered, lease) & dur_le(lease, offered);
             if table::conflicts(&o.params, &recorded, same_lease) {
-                return Some(self.nak(request, pool, out));
+                return Some(self.nak(config, request, pool, out));
             }
         } else if !self.retry_ok(kind, row, ctx, &recorded) {
             return None;
@@ -365,11 +379,11 @@ impl<M: Memory> Server<'_, M> {
             state: LeaseState::Live,
             params: recorded,
         };
-        self.commit(slot, binding);
+        self.commit(config, slot, binding);
         // The offer a SELECTING request answers stays held, so that a
         // retransmitted request gets the same DHCPACK.
         if let None = offer {
-            self.forget_offer(key);
+            self.forget_offer(config, key);
         }
         Some(Outcome::Commit {
             row: slot,
@@ -379,16 +393,16 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// Writes `binding` into row `slot`.
-    fn commit(&mut self, slot: usize, binding: Binding) {
+    fn commit(&mut self, config: Config<'_>, slot: usize, binding: Binding) {
         if slot < self.bindings_len {
-            self.unmark_live(slot);
-            self.unmark_recorded(slot);
+            self.unmark_live(config, slot);
+            self.unmark_recorded(config, slot);
         }
-        self.arenas.bindings.as_mut()[slot] = binding;
+        self.bindings.as_mut()[slot] = binding;
         if slot == self.bindings_len {
             self.bindings_len += 1;
         }
-        self.mark_binding(&binding);
+        self.mark_binding(config, &binding);
     }
 
     /// Whether a lease of `key` on `pool`, whose binding is row `row`,
@@ -397,6 +411,7 @@ impl<M: Memory> Server<'_, M> {
     /// fewer than the quota.
     fn lease_within_quota(
         &self,
+        config: Config<'_>,
         pool: usize,
         key: &Key,
         row: Option<usize>,
@@ -407,24 +422,24 @@ impl<M: Memory> Server<'_, M> {
                 return true;
             }
         }
-        self.leases_room(pool, key, hw)
+        self.leases_room(config, pool, key, hw)
     }
 
     /// A DHCPNAK (RFC 2131 Table 3): no address, no parameters, the message
     /// "NAK".
-    fn nak(&self, request: &Request, pool: usize, out: &mut [u8]) -> Outcome {
-        let own = self.config.pools[pool].server_address;
+    fn nak(&self, config: Config<'_>, request: &Request, pool: usize, out: &mut [u8]) -> Outcome {
+        let own = config.pools[pool].server_address;
         let mut draft = Draft::new();
         if !reply::controls(&mut draft, Answer::Nak, own) {
             return Outcome::Silent;
         }
-        let joined = self.arenas.joined.as_ref();
+        let joined = self.joined.as_ref();
         if !reply::closing(&mut draft, request, joined, Answer::Nak) {
             return Outcome::Silent;
         }
-        let fixed = reply::fixed(self.config, request, Answer::Nak, 0);
+        let fixed = reply::fixed(config, request, Answer::Nak, 0);
         match reply::encode(
-            self.config,
+            config,
             request,
             joined,
             Answer::Nak,
@@ -433,7 +448,7 @@ impl<M: Memory> Server<'_, M> {
             out,
         ) {
             Some(length) => {
-                let dest = reply::destination(self.config, request, Answer::Nak, 0, own);
+                let dest = reply::destination(config, request, Answer::Nak, 0, own);
                 Outcome::Reply { length, dest }
             }
             None => Outcome::Silent,

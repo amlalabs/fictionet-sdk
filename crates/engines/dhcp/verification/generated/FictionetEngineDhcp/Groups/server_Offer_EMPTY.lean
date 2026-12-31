@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_UNSPECIFIED
-public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.hardware
-public import FictionetEngineDhcp.Groups.server_Key
+public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_Key_EMPTY
 public import FictionetEngineDhcp.Groups.server_Hardware_EMPTY
 public import FictionetEngineDhcp.Groups.server_Params_EMPTY
@@ -38,7 +37,7 @@ def server.Offer.EMPTY : Result server.Offer := do
       hardware := server.Hardware.EMPTY,
       address := ia,
       xid := 0#u32,
-      lease := Duration.Infinity,
+      lease_s := none,
       params := server.Params.EMPTY,
       held_until_ms := 0#u64
     }

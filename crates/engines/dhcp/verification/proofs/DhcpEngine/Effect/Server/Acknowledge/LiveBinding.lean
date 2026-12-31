@@ -1,7 +1,7 @@
 import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `acknowledge::Server::live_binding`, the one place proofs read it
+/-! # `acknowledge::State::live_binding`, the one place proofs read it
 
 `live_binding row address`: the binding at `row` (`Server::row`) when it is
 active at the server's second (`now_s`, `active`) and holds `address`;
@@ -20,24 +20,25 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `live_binding`, one constructor per outcome. -/
-inductive LiveRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (a : U32) :
+inductive LiveRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (a : U32) :
     Option Usize → Option server.Binding → Prop
   /-- No row: none. -/
   | no_row : LiveRun inst s a none none
   /-- Row `j` holds `a` and is active at the server's second: its binding. -/
   | live {j : Usize} {b : server.Binding} {ns : U64} {act : Bool}
-      (row : server.receive.Server.row inst s j = ok b)
-      (now : server.receive.Server.now_s inst s = ok ns)
+      (row : server.receive.State.row inst s j = ok b)
+      (now : server.receive.State.now_s inst s = ok ns)
       (active : server.table.active b ns = ok act)
       (holds : act = true ∧ num b.address = a) :
       LiveRun inst s a (some j) (some b)
   /-- Row `j` is not active, or holds another address: none. -/
   | dead {j : Usize} {b : server.Binding} {ns : U64} {act : Bool}
-      (row : server.receive.Server.row inst s j = ok b)
-      (now : server.receive.Server.now_s inst s = ok ns)
+      (row : server.receive.State.row inst s j = ok b)
+      (now : server.receive.State.now_s inst s = ok ns)
       (active : server.table.active b ns = ok act)
       (notHeld : ¬ (act = true ∧ num b.address = a)) :
       LiveRun inst s a (some j) none
@@ -46,11 +47,12 @@ private theorem live_cond (act : Bool) (b : server.Binding) (a : U32) :
     (act && decide (num b.address = a)) = true ↔ (act = true ∧ num b.address = a) := by
   simp
 
-/-- The effect lemma of `acknowledge::Server::live_binding`. -/
-theorem live_binding_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `acknowledge::State::live_binding`. -/
+theorem live_binding_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (row : Option Usize) (a : U32) (r : Option server.Binding) :
-    server.acknowledge.Server.live_binding inst s row a = ok r ↔ LiveRun inst s a row r := by
-  unfold server.acknowledge.Server.live_binding
+    server.acknowledge.State.live_binding inst s row a = ok r ↔ LiveRun inst s a row r := by
+  unfold server.acknowledge.State.live_binding
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
@@ -77,18 +79,20 @@ theorem live_binding_effect (inst : server.Memory M B O D Pl J) (s : server.Serv
       rw [ite_eq_right (fun h' => hc ((live_cond _ _ a).1 h'))]
 
 /-- `live_binding` without a row: none. -/
-theorem live_binding_none (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) (a : U32) :
-    server.acknowledge.Server.live_binding inst s none a = ok none :=
+theorem live_binding_none (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (a : U32) :
+    server.acknowledge.State.live_binding inst s none a = ok none :=
   (live_binding_effect inst s none a none).mpr .no_row
 
 /-- `live_binding` of row `j`, through the answers of `Server::row`, `now_s`
 and `active`. -/
-theorem live_binding_some (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+theorem live_binding_some (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
     (j : Usize) (a : U32) (b : server.Binding) (ns : U64) (act : Bool)
-    (hr : server.receive.Server.row inst s j = ok b)
-    (hn : server.receive.Server.now_s inst s = ok ns)
+    (hr : server.receive.State.row inst s j = ok b)
+    (hn : server.receive.State.now_s inst s = ok ns)
     (ha : server.table.active b ns = ok act) :
-    server.acknowledge.Server.live_binding inst s (some j) a =
+    server.acknowledge.State.live_binding inst s (some j) a =
       ok (if act = true ∧ num b.address = a then some b else none) := by
   by_cases hc : act = true ∧ num b.address = a
   · rw [ite_eq_left hc]; exact (live_binding_effect inst s _ a _).mpr (.live hr hn ha hc)

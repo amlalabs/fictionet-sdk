@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_config_Rules
 public import FictionetEngineDhcp.Groups.server_reply_Answer
 public import FictionetEngineDhcp.Groups.server_reply_siaddr
 public import FictionetEngineDhcp.Groups.server_reply_ciaddr

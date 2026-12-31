@@ -18,17 +18,17 @@ use crate::{
 };
 
 /// The most octets of a hardware address (RFC 2131 section 2, 'chaddr').
-const HARDWARE_MOST: usize = 16;
+pub(crate) const HARDWARE_MOST: usize = 16;
 /// The least octets of a client identifier (RFC 2132 section 9.14).
 const CLIENT_ID_LEAST: usize = 2;
 /// The least size of a message a client takes (RFC 2132 section 9.10).
 const MESSAGE_LEAST: u16 = 576;
 /// The least interval of TCP keepalives, two hours (RFC 1122 section
 /// 4.2.3.6).
-const KEEPALIVE_LEAST_S: u32 = 7200;
+pub(crate) const KEEPALIVE_LEAST_S: u32 = 7200;
 /// The longest lease that ends: 0xffffffff means no end (RFC 2132 section
 /// 9.2).
-const LEASE_MOST_S: u32 = u32::MAX - 1;
+pub(crate) const LEASE_MOST_S: u32 = u32::MAX - 1;
 /// The least offers a client chooses from.
 const OFFERS_LEAST: usize = 1;
 /// The least outputs that may wait: three of one input, and three of the
@@ -558,7 +558,7 @@ fn client<B, M: Memory<B>>(
 /// RFC 2132 section 9.14): without a hardware address, a client identifier
 /// and no unicast before configuration.
 fn identity(settings: &Settings<'_>) -> Result<(), BuildError> {
-    let hardware = settings.hardware_octets();
+    let hardware = settings.hardware.length();
     if hardware > HARDWARE_MOST {
         return Err(BuildError::HardwareAddress {
             octets: hardware,
@@ -713,7 +713,7 @@ const fn lease_octets(lease: Option<LeaseTime>) -> usize {
 /// offer (50, 54, 51 when a lease is requested, 55, 57 and 60) or a
 /// DHCPDECLINE (50, 54 and 56 holding "Address in use").
 fn sends_fit(settings: &Settings<'_>) -> Result<(), BuildError> {
-    let id = id_octets(settings.client_id, settings.hardware_octets());
+    let id = id_octets(settings.client_id, settings.hardware.length());
     let lease = lease_octets(settings.requested_lease);
     let lists = list_octets(settings.request_list) + list_octets(settings.vendor_class);
     let select = 16 + lease + lists;

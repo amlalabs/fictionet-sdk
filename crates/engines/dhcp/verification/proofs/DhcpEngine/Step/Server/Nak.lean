@@ -17,7 +17,7 @@ open DhcpServerView DhcpServerDraft DhcpServerEncode DhcpServerStep DhcpServerRe
 namespace DhcpServerNak
 
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- The options of a DHCPNAK. -/
 def nakItems (r : server.request.Request) (j : List U8) (w : List U8) : List (U8 × List U8) :=
@@ -37,14 +37,14 @@ theorem nakItems_codes (r : server.request.Request) (j : List U8) (w : List U8) 
     simp [msgText, oct53, oct54, oct56, oct61, or_comm]
 
 /-- `nak` meets `NakContract`. -/
-theorem nak_contract (inst : server.Memory M B O D Pl J) :
+theorem nak_contract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) :
     DhcpServerStep.NakContract inst := by
-  intro s p k r j m rx db out o out' hj hp htype h
+  intro config s p k r j m rx db out o out' hj hp htype h
   have hpool := hp.pool
   have hreq := hp.req
   obtain ⟨d0, hd0, hok0, hi0⟩ := new_spec
   generalize hres : (o, out') = res at h
-  cases (DhcpServerAck.nak_effect inst s r p out _).1 h with
+  cases (DhcpServerAck.nak_effect inst s config r p out _).1 h with
   | uncontrolled => left; obtain ⟨rfl, -⟩ := Prod.mk.inj hres.symm; rfl
   | unclosed => left; obtain ⟨rfl, -⟩ := Prod.mk.inj hres.symm; rfl
   | unencoded => left; obtain ⟨rfl, -⟩ := Prod.mk.inj hres.symm; rfl
@@ -58,7 +58,7 @@ theorem nak_contract (inst : server.Memory M B O D Pl J) :
   rw [hj] at hj'
   cases DhcpServerEffect.ok_inj hj'
   obtain ⟨b1, d1', hc1', ⟨hok1, hi1, -⟩⟩ :=
-    controls_spec d0 .Nak (s.config.pools.val[p.val]'hpool).server_address hok0
+    controls_spec d0 .Nak (config.pools.val[p.val]'hpool).server_address hok0
   rw [hc1] at hc1'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj hc1')
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
@@ -68,32 +68,34 @@ theorem nak_contract (inst : server.Memory M B O D Pl J) :
   have hi2 := hi2 rfl
   have hitems : itemsOf d2 = nakItems r j.val w := by
     rw [hi2, hi1, hi0]; rfl
-  obtain ⟨fx', hfx', hfxs⟩ := fixed_spec s.config r .Nak 0#u32
+  obtain ⟨fx', hfx', hfxs⟩ := fixed_spec config r .Nak 0#u32
   rw [hfx] at hfx'
   cases DhcpServerEffect.ok_inj hfx'
-  set pl := s.config.pools.val[p.val]'hpool with hpl
-  have hmem : pl ∈ s.config.pools.val := List.getElem_mem hpool
-  have hpoolOf : poolAt s.config.pools.val (Dhcp.netOf m rx) = some pl := by
+  set pl := config.pools.val[p.val]'hpool with hpl
+  have hmem : pl ∈ config.pools.val := List.getElem_mem hpool
+  have hpoolOf : poolAt config.pools.val (Dhcp.netOf m rx) = some pl := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
   -- the destination
-  obtain ⟨dst, hdst, hdi⟩ := DhcpServerRoute.nak_is s.config r pl.server_address
+  obtain ⟨dst, hdst, hdi⟩ := DhcpServerRoute.nak_is config r pl.server_address
   rw [hdest] at hdst
   cases DhcpServerEffect.ok_inj hdst
   refine ⟨len, dest, rfl, ?_⟩
   -- the encoding
   have hnd : ((itemsOf d2).map Prod.fst).Nodup := by rw [hitems]; exact nakItems_nodup r j.val w
   have henc_spec :=
-    encode_spec s.config r j .Nak fx d2 out len d3 out1 hok2 hnd hp.room hreq.prlIn hfxs.overload henc
+    encode_spec config r j .Nak fx d2 out len d3 out1 hp.sound hok2 hnd hp.room hreq.prlIn
+      hfxs.overload henc
   have hn548 := henc_spec.len_le_548
   have hnle := henc_spec.len_le_out
   have hconf := henc_spec.conforms
   have hbo := henc_spec.bytes_order
   set b := octs (out1.val.take len.val) with hb
-  set mm := replyMsg fx (snameOf s.config .Nak) (fileOf s.config .Nak) (itemsOf d2) with hmm
+  set mm := replyMsg fx (snameOf config .Nak) (fileOf config .Nak) (itemsOf d2) with hmm
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
   have hopts : mm.opts = optsOf (nakItems r j.val w) := by rw [hmm, ← hitems]; rfl
   have hbl : b.length = len.val := by simp [hb, octs]; omega
-  have hlist : nakItems r j.val w = [(53#u8, [6#u8]), (54#u8, w)] ++ closingItems r j.val .Nak := rfl
+  have hlist : nakItems r j.val w = [(53#u8, [6#u8]), (54#u8, w)] ++ closingItems r j.val .Nak :=
+      rfl
   have h53 : mm.opts 53 = some [oct 6#u8] := by
     rw [hopts, ← oct53]
     exact optsOf_unique _ 53#u8 [6#u8] (by simp [nakItems]) (nakItems_nodup r j.val w)
@@ -117,7 +119,7 @@ theorem nak_contract (inst : server.Memory M B O D Pl J) :
   have hdur : ∀ c : UInt8, mm.opts c = none → mm.durationOpt c = none := by
     intro c hc; simp [Dhcp.Message.durationOpt, Dhcp.Message.value, hc]
   have hhf :=
-    header_facts s.config r .Nak 0#u32 fx m hreq (snameOf s.config .Nak) (fileOf s.config .Nak)
+    header_facts config r .Nak 0#u32 fx m hreq (snameOf config .Nak) (fileOf config .Nak)
       (itemsOf d2) hfxs
   have hop := hhf.op
   have hht := hhf.htype
@@ -133,7 +135,7 @@ theorem nak_contract (inst : server.Memory M B O D Pl J) :
   have hsi := hhf.siaddr
   have hbr := hhf.broadcast
   obtain ⟨hdsize, hsize, hsrc, hreach⟩ :=
-    common_facts s.config pl hmem m rx hpoolOf hreq.maxSize dest
+    common_facts config pl hmem m rx hpoolOf hreq.maxSize dest
       hdi.source b (by omega) mm hsid
   change mm.ciaddr = _ at hci
   change mm.yiaddr = _ at hyi
@@ -154,14 +156,18 @@ theorem nak_contract (inst : server.Memory M B O D Pl J) :
   have hgz : (m.giaddr ≠ 0) ↔ r.header.giaddr ≠ 0#u32 := by
     rw [hreq.giaddr, ne_eq, ip_eq_zero]
   refine ⟨⟨fun c => if m.requests c then
-      ((specCfg s.config).configured (db.binding ((specCfg s.config).key m rx)) (Dhcp.netOf m rx) m c <|>
-        (specCfg s.config).hostReq (Dhcp.netOf m rx) c)
-      else (specCfg s.config).later (db.binding ((specCfg s.config).key m rx)) (Dhcp.netOf m rx) m c,
-    fun c => by unfold Dhcp.ServerConfig.choices; split <;> simp_all, ?_⟩, ?_, hdsize, ⟨hsize, hsrc, hreach⟩⟩
+      ((specCfg config).configured (db.binding ((specCfg config).key m rx)) (Dhcp.netOf m rx) m c
+          <|>
+        (specCfg config).hostReq (Dhcp.netOf m rx) c)
+      else (specCfg config).later (db.binding ((specCfg config).key m rx)) (Dhcp.netOf m rx) m c,
+    fun c => by unfold Dhcp.ServerConfig.choices; split <;> simp_all, ?_⟩, ?_, hdsize,
+        ⟨hsize, hsrc, hreach⟩⟩
   · refine ⟨hconf, ?_, ?_, ⟨trivial, (hbo (.nak m) (prl_of hreq) hreq.maxSize).1,
       (hbo (.nak m) (prl_of hreq) hreq.maxSize).2, trivial⟩⟩
     · -- ServerSendMust
-      refine ⟨htype, hop, hht, ⟨hhl, hho, hxid, ⟨hse, hci, ⟨hyi', hsi⟩, ⟨Or.inl hres, ?_, hgi, ⟨hch, hmt, ?_, ⟨?_, ⟨_, hsid, pl, ⟨hmem, rfl⟩⟩,
+      refine ⟨htype, hop, hht, ⟨hhl, hho, hxid,
+          ⟨hse, hci, ⟨hyi', hsi⟩, ⟨Or.inl hres, ?_, hgi,
+              ⟨hch, hmt, ?_, ⟨?_, ⟨_, hsid, pl, ⟨hmem, rfl⟩⟩,
         trivial⟩⟩⟩⟩⟩⟩
       · simp only [Dhcp.ServerSend.req]
         by_cases hg : m.giaddr = 0

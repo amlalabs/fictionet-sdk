@@ -17,7 +17,8 @@ set_option autoImplicit false
 
 namespace DhcpServerSelect
 
-theorem client_pick_loop_eq (vals : Slice U8) (s : Slice server.config.ClientParam) (pool : Usize)
+theorem client_pick_loop_eq (vals : Slice U8) (s : Slice server.config.ClientParamRow)
+    (pool : Usize)
     (k : server.Key) (code : U8) (hk : k.length.val ≤ 255)
     (hin : ∀ r ∈ s.val, SpanIn vals r.key.octets) :
     ∀ n (i : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
@@ -52,7 +53,8 @@ theorem client_pick_loop_eq (vals : Slice U8) (s : Slice server.config.ClientPar
       · simp only [Bool.false_eq_true, ↓reduceIte]
         rw [hi2, bind_ok, hrest]
       · simp
-    · have hf : (decide (s.val[i.val].pool = pool) && decide (s.val[i.val].code = code)) = false := by
+    · have hf : (decide (s.val[i.val].pool = pool) && decide (s.val[i.val].code = code)) = false :=
+        by
         simpa using hc
       have hf' : (s.val[i.val].pool == pool && s.val[i.val].code == code) = false := by
         simpa using hc

@@ -77,13 +77,13 @@ theorem encode_message_len (fixed : dhcp.Fixed) (sname file : Slice U8)
 without. -/
 theorem encode_len (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
-    (hd : DraftOk d) (hout : 548 ≤ out.val.length)
+    (hc : DhcpServerReplyCfg.CfgOk c) (hd : DraftOk d) (hout : 548 ≤ out.val.length)
     (_hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None) (o : Option Usize) (d' : server.select.Draft) (out' : Slice U8)
     (h : server.reply.encode c r j answer fx d out = ok (o, d', out')) :
     out'.val.length = out.val.length := by
   obtain ⟨ps, s1, e', v', w, w2, enc, -, -, -, -, -, hv't, hwt, henc, -, -, hset⟩ :=
-    (encode_effect c r j answer fx d out hd hout _ _ _).1 h
+    (encode_effect c r j answer fx d out hc hd hout _ _ _).1 h
   have hvl := values_length d
   have hv'l : v'.val.length ≤ 548 := by rw [hv't, List.length_take]; omega
   have hwl : w.val.length = 548 := by rw [hwt, List.length_take]; omega
@@ -99,20 +99,23 @@ theorem encode_len (c : server.config.Config) (r : server.request.Request) (j : 
 theorem grant_len {ctx m out}
     (h : Prem ctx.config ctx.pool ctx.key ctx.request ctx.joined m out)
     (hcount : ctx.binding.count.val ≤ 154)
-    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val ≤ 308)
+    (hstored : ∀ e ∈ ctx.binding.entries.val.take ctx.binding.count.val, e.start.val + e.length.val
+        ≤ 308)
     (answer : server.reply.Answer) (address : U32) (lease : Duration)
     (hl0 : lease ≠ .Seconds 0#u32) (x)
     (hx : server.receive.grant ctx answer address lease out = ok x) :
     x.2.val.length = out.val.length := by
   have hsel := sel_of h ctx.binding hcount hstored
   have hpool := h.pool
-  have hpo := (DhcpServerSound.sound_pools ctx.config h.sound).1 ctx.pool.val hpool
-  have hp1 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).renewal_time := by
+  have hpo := (h.sound.pool hpool)
+  have hp1 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).renewal_time :=
+      by
     intro d hd
     cases d with
     | Seconds n => exact hpo.renewal n hd
     | Infinity => trivial
-  have hp2 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).rebinding_time := by
+  have hp2 : DhcpServerComputed.WireOpt (ctx.config.pools.val[ctx.pool.val]'hpool).rebinding_time :=
+      by
     intro d hd
     cases d with
     | Seconds n => exact hpo.rebinding n hd
@@ -143,8 +146,10 @@ theorem grant_len {ctx m out}
   try dsimp only at hx
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec ctx.config ctx.request answer address
   rw [hfx, bind_ok] at hx
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total ctx.config ctx.request ctx.joined answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload
-  have hl := encode_len ctx.config ctx.request ctx.joined answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload o1 d5 out1 henc
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total ctx.config ctx.request ctx.joined answer fx d4 out
+      h.sound hd4 h.room h.req.prlIn hfxs.overload
+  have hl := encode_len ctx.config ctx.request ctx.joined answer fx d4 out h.sound hd4 h.room
+      h.req.prlIn hfxs.overload o1 d5 out1 henc
   simp only [henc, bind_ok, uncurry_apply_pair] at hx
   cases o1 with
   | none =>

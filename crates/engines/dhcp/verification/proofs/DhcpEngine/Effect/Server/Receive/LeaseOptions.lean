@@ -25,7 +25,7 @@ namespace DhcpServerRecv
 /-- The lease time added to `draft` (giving `d1`) and the timers `tm`
 chosen. -/
 inductive LeaseChosen (draft : server.select.Draft) (ctx : server.select.Context)
-    (d : Duration) (pool : server.config.Pool) :
+    (d : Duration) (pool : server.config.PoolRow) :
     server.select.Draft → server.receive.Timers → Prop
   | mk {a : Array U8 4#usize} {d1 : server.select.Draft} {w : U32} {t1 t2 : Option Duration}
       {a1 b1 : server.select.Timer} {tm : server.receive.Timers}
@@ -41,7 +41,7 @@ inductive LeaseChosen (draft : server.select.Draft) (ctx : server.select.Context
 
 /-- A run of `lease_options`, one constructor per outcome. -/
 inductive LeaseOptionsRun (draft : server.select.Draft) (ctx : server.select.Context)
-    (d : Duration) (pool : server.config.Pool) : Bool × server.select.Draft → Prop
+    (d : Duration) (pool : server.config.PoolRow) : Bool × server.select.Draft → Prop
   /-- No room for the lease time. -/
   | no_room {a : Array U8 4#usize} {d1 : server.select.Draft}
       (octets : server.reply.duration_octets d = ok a)
@@ -86,7 +86,7 @@ inductive LeaseOptionsRun (draft : server.select.Draft) (ctx : server.select.Con
 
 /-- The effect lemma of `receive::lease_options`. -/
 theorem lease_options_effect (draft : server.select.Draft) (ctx : server.select.Context)
-    (d : Duration) (pool : server.config.Pool) (r : Bool × server.select.Draft) :
+    (d : Duration) (pool : server.config.PoolRow) (r : Bool × server.select.Draft) :
     server.receive.lease_options draft ctx d pool = ok r ↔ LeaseOptionsRun draft ctx d pool r := by
   unfold server.receive.lease_options
   constructor

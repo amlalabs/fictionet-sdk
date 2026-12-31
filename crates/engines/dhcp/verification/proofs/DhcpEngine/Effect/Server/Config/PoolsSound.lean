@@ -1,70 +1,59 @@
-import DhcpEngine.Effect.Server.Config.OverlapsLater
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `config::pools_sound`, the one place proofs read it
 
-`pools_sound pools`: every pool row is sound (`pool_sound`), no later pool
-overlaps it (`overlaps_later`), and its server address is leased by no
-pool (`leased`). `pools_sound_rows` reads it by row: every pool sound and
-no two overlapping.
+`pools_sound pools`: every pool row is sound (`pool_sound`), overlaps no later one
+(`overlaps_later`), and no pool leases its server address (`leasing`); the answer is the first
+row that fails, with the reason.
 
-Form: a check answering a `Bool`. `pools_sound_true` is the iff for `true`
-(`PoolsRow` per row); every other run answers `false`. `pools_sound_rows`
-reads a run. -/
+Form: `pools_sound_scans`, over the reason `poolRefusal` gives of a row. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_engine_dhcp
+open fictionet_engine_dhcp fictionet_proto_dhcp
 
 set_option autoImplicit false
 
 namespace DhcpServerEffect
 
-/-- What `pools_sound` checks of pool row `j`. -/
-structure PoolsRow (pools : Slice server.config.Pool) (j : Nat) (hj : j < pools.val.length) :
-    Prop where
-  sound : server.config.pool_sound pools.val[j] = ok true
-  alone : ∀ u : Usize, u.val = j → server.config.overlaps_later pools u = ok false
-  free : server.config.leased pools pools.val[j].server_address = ok false
+/-- Why `pools_sound` refuses the pools at row `i`. -/
+def poolRefusal (pools : Slice server.config.PoolRow) (i : Usize) (hi : i.val < pools.val.length) :
+    Result (Option (core.result.Result Unit server.builder.BuildError)) := do
+  let r ← server.config.pool_sound pools.val[i.val]
+  match r with
+  | .Err e => ok (some (.Err (.Pool i e)))
+  | .Ok _ =>
+    let later ← server.config.overlaps_later pools i
+    match later with
+    | some q => ok (some (.Err (.Pool i (.Overlaps q))))
+    | none =>
+      let leasing ← server.config.leasing pools pools.val[i.val].server_address
+      match leasing with
+      | some q => ok (some (.Err (.Pool q (.LeasesServerAddress i))))
+      | none => ok none
 
 /-- The effect lemma of `config::pools_sound`. -/
-theorem pools_sound_true (pools : Slice server.config.Pool) :
-    server.config.pools_sound pools = ok true ↔
-      ∀ j (hj : j < pools.val.length), PoolsRow pools j hj := by
-  have h := all_loop pools.val.length pools.property (server.config.pools_sound_loop pools)
-    (PoolsRow pools)
-    (by
-      intro i z hi hz
+theorem pools_sound_scans (pools : Slice server.config.PoolRow) :
+    Scans pools.val.length (poolRefusal pools) (.Ok ()) (server.config.pools_sound pools) :=
+  scans pools.property (server.config.pools_sound_loop pools)
+    (fun i z hi hz => by
       rw [server.config.pools_sound_loop]
-      simp only [(len_lt pools i).2 hi, ↓reduceIte, index_ok pools i hi, bind_ok, guard_true,
-        guard_false, hz]
-      constructor
-      · rintro ⟨hs, ho, hl, hr⟩
-        refine ⟨{ sound := hs, alone := fun u hu => ?_, free := hl }, hr⟩
-        rw [show u = i from UScalar.eq_of_val_eq hu]
-        exact ho
-      · rintro ⟨row, hr⟩
-        exact ⟨row.sound, row.alone i rfl, row.free, hr⟩)
-    (by
-      intro i hi
-      have hn : ¬ i < Slice.len pools := fun h => by have := (len_lt pools i).1 h; omega
-      rw [server.config.pools_sound_loop]
-      simp only [hn, ↓reduceIte])
-    0#usize
-  unfold server.config.pools_sound
-  rw [h]
-  exact ⟨fun hall j hj => hall j hj (Nat.zero_le _), fun hall j hj _ => hall j hj⟩
-
-/-- Sound pools by row: each `pool_sound`, and no later pool overlapping it. -/
-theorem pools_sound_rows {pools : Slice server.config.Pool}
-    (h : server.config.pools_sound pools = ok true) (j : Nat) (hj : j < pools.val.length) :
-    server.config.pool_sound pools.val[j] = ok true ∧
-      ∀ k (hk : k < pools.val.length), j < k →
-        server.config.overlap pools.val[j] pools.val[k] = ok false := by
-  have row := (pools_sound_true pools).1 h j hj
-  refine ⟨row.sound, fun k hk hjk => ?_⟩
-  obtain ⟨u, hu⟩ := usize_of pools j hj
-  have ho := row.alone u hu
-  subst hu
-  exact overlaps_later_false hj ho k hk hjk
+      simp only [(len_lt pools i).2 hi, ↓reduceIte, index_ok pools i hi, bind_ok, hz, poolRefusal,
+        Std.bind_assoc]
+      refine bind_same _ fun r => ?_
+      cases r with
+      | Err e => simp
+      | Ok u =>
+        simp only [Std.bind_assoc]
+        refine bind_same _ fun r => ?_
+        cases r with
+        | some q => simp
+        | none =>
+          simp only [Std.bind_assoc]
+          refine bind_same _ fun r => ?_
+          cases r <;> simp)
+    (fun i hi => by
+      rw [server.config.pools_sound_loop, ite_eq_right]
+      rw [len_lt]
+      omega)
 
 end DhcpServerEffect

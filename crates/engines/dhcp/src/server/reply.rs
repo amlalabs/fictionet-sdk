@@ -8,7 +8,7 @@ use core::net::Ipv4Addr;
 use fictionet_proto_dhcp::dhcp;
 
 use super::budget::REPLY_BYTES_MAX;
-use super::config::{Config, Unicast};
+use super::config::{Config, octets};
 use super::request::Request;
 use super::select::Draft;
 use super::{Dest, Link};
@@ -100,7 +100,7 @@ const fn ciaddr(request: &Request, answer: Answer) -> u32 {
 const fn siaddr(config: Config<'_>, answer: Answer) -> u32 {
     match answer {
         Answer::Nak => 0,
-        _ => config.boot_server,
+        _ => config.rules.boot_server,
     }
 }
 
@@ -154,8 +154,8 @@ pub(super) fn encode(
     } else {
         dhcp::encode_message(
             fixed,
-            config.server_name,
-            config.boot_file,
+            octets(config.values, config.rules.server_name),
+            octets(config.values, config.rules.boot_file),
             entries,
             values,
             window,
@@ -242,9 +242,9 @@ pub(super) fn destination(
     if request.header.hlen != 6 {
         return broadcast(own);
     }
-    let unicast = config.unicast;
-    match unicast {
-        Unicast::Possible => to_hardware(own, request, yiaddr),
-        Unicast::Impossible => broadcast(own),
+    if config.rules.unicasts_unconfigured {
+        to_hardware(own, request, yiaddr)
+    } else {
+        broadcast(own)
     }
 }

@@ -2,7 +2,7 @@ import FictionetEngineDhcp.Groups.server_places_Found
 import Library
 import FictionetEngineDhcp.Groups.server_places_find_loop
 import FictionetEngineDhcp.Groups.server_places_mark
-import FictionetEngineDhcp.Groups.server_upkeep_Server_mark
+import FictionetEngineDhcp.Groups.server_upkeep_State_mark
 
 /-! # `places::mark`, the one place proofs read it
 
@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace DhcpServerPlaces
 
 /-- A run of `places::mark`. -/
-inductive MarkRun (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+inductive MarkRun (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (heads : Usize) (a : U32) (m : server.places.Mark) : Slice server.places.Place → Prop
   | absent (found : server.places.find pools a = ok none) :
       MarkRun pl pools heads a m pl
@@ -30,7 +30,7 @@ inductive MarkRun (pl : Slice server.places.Place) (pools : Slice server.config.
       (settled : server.places.settle pl1 heads f = ok pl2) :
       MarkRun pl pools heads a m pl2
 
-theorem MarkRun.det {pl : Slice server.places.Place} {pools : Slice server.config.Pool}
+theorem MarkRun.det {pl : Slice server.places.Place} {pools : Slice server.config.PoolRow}
     {heads : Usize} {a : U32} {m : server.places.Mark} {r1 r2 : Slice server.places.Place}
     (h1 : MarkRun pl pools heads a m r1) (h2 : MarkRun pl pools heads a m r2) : r1 = r2 := by
   match h1, h2 with
@@ -46,7 +46,7 @@ theorem MarkRun.det {pl : Slice server.places.Place} {pools : Slice server.confi
     exact Library.ok_inj (s1.symm.trans s2)
 
 /-- The effect lemma of `places::mark`. -/
-theorem mark_effect (pl : Slice server.places.Place) (pools : Slice server.config.Pool)
+theorem mark_effect (pl : Slice server.places.Place) (pools : Slice server.config.PoolRow)
     (heads : Usize) (a : U32) (m : server.places.Mark) (r : Slice server.places.Place) :
     server.places.mark pl pools heads a m = ok r ↔ MarkRun pl pools heads a m r := by
   unfold server.places.mark

@@ -1,5 +1,5 @@
 //! What a configuration lets a reply carry, tested once by
-//! [`Server::new`](super::Server::new).
+//! [`Builder::build_in`](super::Builder::build_in).
 //!
 //! A reply holds at most one value per option code. For every code the
 //! longest value any rule can select is known from the configuration: the
@@ -17,7 +17,8 @@
 //! (RFC 2132 section 5.3), is tested on every pair the configuration can
 //! put together on one pool.
 
-use super::config::{Config, octets};
+use super::builder::BuildError;
+use super::config::{Config, Span, octets};
 use crate::{broadcast_address, host_requirement_bytes};
 
 /// The octets of a reply the server sends in a 576-octet datagram (RFC 2131
@@ -97,13 +98,13 @@ fn subnets_longest(config: Config<'_>, code: u8) -> usize {
 /// than its length; `0` when the server does not recognize the code or
 /// there is no default. Option 28's default is an address.
 fn default_longest(config: Config<'_>, code: u8) -> usize {
-    if !config.recognized.has(code) {
+    if !config.rules.recognized.has(code) {
         return 0;
     }
     if code == 28 {
         return 5;
     }
-    let (present, _) = host_requirement_bytes(&config.host, code);
+    let (present, _) = host_requirement_bytes(&config.rules.host, code);
     if present == 0 { 0 } else { present + 1 }
 }
 
@@ -118,16 +119,16 @@ fn code_cost(config: Config<'_>, code: u8) -> usize {
     if best == 0 { 0 } else { best + 1 }
 }
 
-/// Whether the worst-case reply fits [`REPLY_BYTES_MAX`]. Each code's cost
-/// is at most 258 and there are 254 codes, so the sum does not overflow.
-fn sizes_fit(config: Config<'_>) -> bool {
-    let mut total = CONTROL_BYTES + 2 + config.client_id_bytes_max;
+/// The octets of the worst-case reply. Each code's cost is at most 258 and
+/// there are 254 codes, so the sum does not overflow.
+fn reply_bytes(config: Config<'_>) -> usize {
+    let mut total = CONTROL_BYTES + 2 + config.rules.client_id_bytes;
     let mut code: usize = 1;
     while code < 255 {
         total += code_cost(config, code as u8);
         code += 1;
     }
-    total <= REPLY_BYTES_MAX
+    total
 }
 
 /// The big-endian word of a 4-octet value.
@@ -219,7 +220,7 @@ fn count_subnets(config: Config<'_>, pool: usize, code: u8) -> usize {
 /// The value of the `i`th row of `code` for pool `pool`, tables in the
 /// order explicit, client, class, subnet. `i` is below the count of such
 /// rows.
-fn nth_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
+fn nth_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> Span {
     let mut k = i;
     let mut j = 0;
     while j < config.explicit.len() {
@@ -236,7 +237,7 @@ fn nth_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::confi
 }
 
 /// [`nth_span`] past the explicit table.
-fn nth_client_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
+fn nth_client_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> Span {
     let mut k = i;
     let mut j = 0;
     while j < config.clients.len() {
@@ -253,7 +254,7 @@ fn nth_client_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super
 }
 
 /// [`nth_span`] past the client table.
-fn nth_class_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
+fn nth_class_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> Span {
     let mut k = i;
     let mut j = 0;
     while j < config.classes.len() {
@@ -270,7 +271,7 @@ fn nth_class_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super:
 }
 
 /// [`nth_span`] past the class table.
-fn nth_subnet_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
+fn nth_subnet_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> Span {
     let mut k = i;
     let mut j = 0;
     while j < config.subnets.len() {
@@ -283,10 +284,7 @@ fn nth_subnet_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super
         }
         j += 1;
     }
-    super::config::Span {
-        start: 0,
-        length: 0,
-    }
+    Span::EMPTY
 }
 
 /// Every broadcast address (option 28) configured for pool `pool` legal.
@@ -305,29 +303,35 @@ fn configured_broadcasts_legal(config: Config<'_>, pool: usize) -> bool {
 /// Pool `pool`'s subnet broadcast default legal, when the server
 /// recognizes option 28.
 fn default_broadcast_legal(config: Config<'_>, pool: usize) -> bool {
-    if !config.recognized.has(28) {
+    if !config.rules.recognized.has(28) {
         return true;
     }
     let p = config.pools[pool];
     broadcast_legal(config, pool, broadcast_address(p.network, p.mask))
 }
 
-/// Every broadcast address a reply can carry legal under every mask that
-/// can go with it.
-fn broadcasts_legal(config: Config<'_>) -> bool {
+/// The first pool where a reply can carry a broadcast address illegal under
+/// a mask that can go with it.
+fn illegal_broadcast(config: Config<'_>) -> Option<usize> {
     let mut i = 0;
-    let mut ok = true;
     while i < config.pools.len() {
-        ok &= configured_broadcasts_legal(config, i) & default_broadcast_legal(config, i);
+        if !(configured_broadcasts_legal(config, i) & default_broadcast_legal(config, i)) {
+            return Some(i);
+        }
         i += 1;
     }
-    ok
+    None
 }
 
-/// Whether every reply the configuration can make fits and is consistent.
-pub(super) fn fits(config: Config<'_>) -> bool {
-    if !sizes_fit(config) {
-        return false;
+/// Whether every reply the settings can make fits and is consistent.
+pub(super) fn fits(config: Config<'_>) -> Result<(), BuildError> {
+    let bytes = reply_bytes(config);
+    if bytes > REPLY_BYTES_MAX {
+        let most = REPLY_BYTES_MAX;
+        return Err(BuildError::ReplyTooLong { bytes, most });
     }
-    broadcasts_legal(config)
+    match illegal_broadcast(config) {
+        Some(pool) => Err(BuildError::Broadcast { pool }),
+        None => Ok(()),
+    }
 }

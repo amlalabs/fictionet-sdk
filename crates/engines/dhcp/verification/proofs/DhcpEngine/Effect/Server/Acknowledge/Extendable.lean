@@ -1,7 +1,7 @@
 import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
-/-! # `acknowledge::Server::extendable`, the one place proofs read it
+/-! # `acknowledge::State::extendable`, the one place proofs read it
 
 `extendable pool key a`: the server may lease `a` of pool `pool` on its
 own authority (`authority`, `in_range`), or the client's row
@@ -20,45 +20,47 @@ set_option autoImplicit false
 
 namespace DhcpServerAck
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- A run of `extendable`, one constructor per outcome. -/
-inductive ExtendableRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+inductive ExtendableRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) (a : U32) : Bool → Prop
   /-- On the server's own authority, in the pool's range: yes. -/
-  | authorized {p : server.config.Pool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
-      (authority : server.receive.authority s.config a = ok true)
+  | authorized {p : server.config.PoolRow}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
+      (authority : server.receive.authority config a = ok true)
       (range : server.receive.in_range p a = ok true) :
-      ExtendableRun inst s pool key a true
+      ExtendableRun inst s config pool key a true
   /-- Not on its own authority, and the client has no row: no. -/
-  | no_row {p : server.config.Pool} {auth inRange : Bool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
-      (authority : server.receive.authority s.config a = ok auth)
+  | no_row {p : server.config.PoolRow} {auth inRange : Bool}
+      (pool_ : Slice.index_usize config.pools pool = ok p)
+      (authority : server.receive.authority config a = ok auth)
       (range : server.receive.in_range p a = ok inRange)
       (notOwn : (auth && inRange) = false)
-      (binding : server.receive.Server.binding_of inst s pool key = ok none) :
-      ExtendableRun inst s pool key a false
+      (binding : server.receive.State.binding_of inst s pool key = ok none) :
+      ExtendableRun inst s config pool key a false
   /-- Not on its own authority: whether the client's row is an active lease
   of `a`. -/
-  | row {p : server.config.Pool} {auth inRange : Bool} {j : Usize} {b : server.Binding}
+  | row {p : server.config.PoolRow} {auth inRange : Bool} {j : Usize} {b : server.Binding}
       {t : U64} {act : Bool}
-      (pool_ : Slice.index_usize s.config.pools pool = ok p)
-      (authority : server.receive.authority s.config a = ok auth)
+      (pool_ : Slice.index_usize config.pools pool = ok p)
+      (authority : server.receive.authority config a = ok auth)
       (range : server.receive.in_range p a = ok inRange)
       (notOwn : (auth && inRange) = false)
-      (binding : server.receive.Server.binding_of inst s pool key = ok (some j))
-      (read : server.receive.Server.row inst s j = ok b)
-      (now : server.receive.Server.now_s inst s = ok t)
+      (binding : server.receive.State.binding_of inst s pool key = ok (some j))
+      (read : server.receive.State.row inst s j = ok b)
+      (now : server.receive.State.now_s inst s = ok t)
       (active : server.table.active b t = ok act) :
-      ExtendableRun inst s pool key a (act && decide (num b.address = a))
+      ExtendableRun inst s config pool key a (act && decide (num b.address = a))
 
-/-- The effect lemma of `acknowledge::Server::extendable`. -/
-theorem extendable_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+/-- The effect lemma of `acknowledge::State::extendable`. -/
+theorem extendable_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (pool : Usize) (key : server.Key) (a : U32) (res : Bool) :
-    server.acknowledge.Server.extendable inst s pool key a = ok res ↔
-      ExtendableRun inst s pool key a res := by
-  unfold server.acknowledge.Server.extendable
+    server.acknowledge.State.extendable inst s config pool key a = ok res ↔
+      ExtendableRun inst s config pool key a res := by
+  unfold server.acknowledge.State.extendable
   simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h

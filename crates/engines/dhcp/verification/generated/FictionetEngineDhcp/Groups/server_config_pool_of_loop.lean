@@ -24,14 +24,14 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.pool_of_loop
-  (pools : Slice server.config.Pool) (address : Std.U32) (i : Std.Usize) :
+  (pools : Slice server.config.PoolRow) (address : Std.U32) (i : Std.Usize) :
   Result (Option Std.Usize)
   := do
   let i1 := Slice.len pools
   if i < i1
   then
-    let p ← Slice.index_usize pools i
-    let b ← server.config.on_pool p address
+    let pr ← Slice.index_usize pools i
+    let b ← server.config.on_pool pr address
     if b
     then ok (some i)
     else let i2 ← i + 1#usize
@@ -43,7 +43,7 @@ partial_fixpoint
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.pool_of
-  (pools : Slice server.config.Pool) (address : Std.U32) :
+  (pools : Slice server.config.PoolRow) (address : Std.U32) :
   Result (Option Std.Usize)
   := do
   server.config.pool_of_loop pools address 0#usize

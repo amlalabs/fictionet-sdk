@@ -24,26 +24,28 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.overlaps_later_loop
-  (pools : Slice server.config.Pool) (i : Std.Usize) (j : Std.Usize) :
-  Result Bool
+  (pools : Slice server.config.PoolRow) (i : Std.Usize) (j : Std.Usize) :
+  Result (Option Std.Usize)
   := do
   let i1 := Slice.len pools
   if j < i1
   then
-    let p ← Slice.index_usize pools i
-    let p1 ← Slice.index_usize pools j
-    let b ← server.config.overlap p p1
+    let pr ← Slice.index_usize pools i
+    let pr1 ← Slice.index_usize pools j
+    let b ← server.config.overlap pr pr1
     if b
-    then ok true
+    then ok (some j)
     else let j1 ← j + 1#usize
          server.config.overlaps_later_loop pools i j1
-  else ok false
+  else ok none
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::overlaps_later]:
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.overlaps_later
-  (pools : Slice server.config.Pool) (i : Std.Usize) : Result Bool := do
+  (pools : Slice server.config.PoolRow) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
   let j ← i + 1#usize
   server.config.overlaps_later_loop pools i j
 

@@ -45,7 +45,8 @@ theorem param_of_eq (prm : server.Params) (code : U8) (hc : prm.count.val ≤ 15
       have hi : i.val < prm.count.val := by omega
       have hil : i.val < (prm.entries.val.take prm.count.val).length := by simp; omega
       have hidx : Array.index_usize prm.entries i = ok (prm.entries.val[i.val]'(by omega)) := by
-        simp [Array.index_usize, List.getElem?_eq_getElem (show i.val < prm.entries.val.length by omega)]
+        simp [Array.index_usize, List.getElem?_eq_getElem
+            (show i.val < prm.entries.val.length by omega)]
       rw [server.table.param_of_loop]
       have hlt : i < prm.count := hi
       simp only [hlt, ↓reduceIte, hidx, bind_ok]

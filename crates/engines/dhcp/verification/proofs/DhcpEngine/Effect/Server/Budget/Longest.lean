@@ -42,7 +42,8 @@ theorem longestOf_ge_best {α : Type} (l : List α) (code : U8) (cd : α → U8)
     split <;> omega
 
 theorem longestOf_ge {α : Type} (l : List α) (code : U8) (cd : α → U8) (ln : α → Nat)
-    (best : Nat) (r : α) (hr : r ∈ l) (hc : cd r = code) : ln r + 1 ≤ longestOf l code cd ln best := by
+    (best : Nat) (r : α) (hr : r ∈ l) (hc : cd r = code) : ln r + 1 ≤ longestOf l code cd ln best :=
+        by
   induction l generalizing best with
   | nil => cases hr
   | cons a l ih =>
@@ -66,10 +67,12 @@ theorem longest_loop {α : Type} (rows : List α) (hn : rows.length ≤ Usize.ma
         else L best z)
     (stop : ∀ best j : Usize, rows.length ≤ j.val → L best j = ok best) :
     ∀ best j : Usize, j.val ≤ rows.length → best.val ≤ 256 →
-      ∃ x, L best j = ok x ∧ x.val = longestOf (rows.drop j.val) code cd (fun r => (ln r).val) best.val := by
+      ∃ x, L best j = ok x ∧ x.val = longestOf (rows.drop j.val) code cd (fun r => (ln r).val)
+          best.val := by
   suffices key : ∀ m (best j : Usize), rows.length - j.val = m → j.val ≤ rows.length →
       best.val ≤ 256 →
-      ∃ x, L best j = ok x ∧ x.val = longestOf (rows.drop j.val) code cd (fun r => (ln r).val) best.val from
+      ∃ x, L best j = ok x ∧ x.val = longestOf (rows.drop j.val) code cd (fun r => (ln r).val)
+          best.val from
     fun best j => key _ best j rfl
   intro m
   induction m with
@@ -85,7 +88,8 @@ theorem longest_loop {α : Type} (rows : List α) (hn : rows.length ≤ Usize.ma
     simp only [longestOf, List.foldl_cons]
     have hrow := hl _ (List.getElem_mem hjl)
     by_cases hc : cd rows[j.val] = code
-    · obtain ⟨i2, hi2, hi2v⟩ := DhcpServerEffect.ok_of_spec (Usize.add_spec (x := ln rows[j.val]) (y := 1#usize)
+    · obtain ⟨i2, hi2, hi2v⟩ := DhcpServerEffect.ok_of_spec
+        (Usize.add_spec (x := ln rows[j.val]) (y := 1#usize)
         (by scalar_tac))
       have hi2v' : i2.val = (ln rows[j.val]).val + 1 := by rw [hi2v]; simp
       simp only [hc, ↓reduceIte, hi2, bind_ok]

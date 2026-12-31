@@ -1,6 +1,6 @@
 //! The quota of one normalized client hardware address ('chaddr', RFC 2131
 //! section 2): held offers for at most
-//! [`Config::hardware_clients_max`](super::Config::hardware_clients_max)
+//! [`Builder::clients_per_hardware`](super::Builder::clients_per_hardware)
 //! clients, and live leases for at most as many.
 //!
 //! Hardware addresses are compared by their 16-octet normalized 'chaddr'
@@ -8,15 +8,17 @@
 //! 'hlen'), so varying 'htype' or padding 'hlen' on the same 'chaddr' cannot
 //! escape the quota, and requests with 'hlen' 0 share the all-zero bucket
 //! rather than being unlimited. On links where every client sends 'hlen' 0
-//! (such as RFC 4390 InfiniBand), raise [`Config::hardware_clients_max`] to
+//! (such as RFC 4390 InfiniBand), raise
+//! [`Builder::clients_per_hardware`](super::Builder::clients_per_hardware) to
 //! suit the pool. Because [`Server::receive`](super::Server::receive) reads
 //! UDP payloads without a link-layer source address, arbitrary forged
 //! 'chaddr' floods remain the link layer's or caller's responsibility (such
 //! as switch DHCP snooping), while total server memory and work stay bounded
 //! by the caller's [`Limits`](super::Limits).
 
+use super::config::Config;
 use super::table::{active, same_key};
-use super::{Binding, Hardware, Key, Memory, Offer, Server};
+use super::{Binding, Hardware, Key, Memory, Offer, State};
 
 /// Whether two hardware addresses share a quota bucket: identical 16-octet
 /// normalized 'chaddr' octets, treating indices at or past `length` as zero
@@ -114,22 +116,34 @@ fn other_leases(
     count
 }
 
-impl<M: Memory> Server<'_, M> {
+impl<M: Memory> State<M> {
     /// Whether a new offer to `key` on `pool` would pass the quota of
     /// `hw`: other clients in `hw`'s normalized hardware bucket hold fewer
     /// offers than it allows.
-    pub(super) fn offers_room(&self, pool: usize, key: &Key, hw: &Hardware) -> bool {
-        let rows = self.arenas.offers.as_ref();
+    pub(super) fn offers_room(
+        &self,
+        config: Config<'_>,
+        pool: usize,
+        key: &Key,
+        hw: &Hardware,
+    ) -> bool {
+        let rows = self.offers.as_ref();
         let count = other_offers(rows, self.offers_len, self.now_ms, pool, key, hw);
-        count < self.config.hardware_clients_max
+        count < config.rules.clients_per_hardware
     }
 
     /// Whether a new lease of `key` on `pool` would pass the quota of
     /// `hw`: other clients in `hw`'s normalized hardware bucket hold fewer
     /// live leases than it allows.
-    pub(super) fn leases_room(&self, pool: usize, key: &Key, hw: &Hardware) -> bool {
-        let rows = self.arenas.bindings.as_ref();
+    pub(super) fn leases_room(
+        &self,
+        config: Config<'_>,
+        pool: usize,
+        key: &Key,
+        hw: &Hardware,
+    ) -> bool {
+        let rows = self.bindings.as_ref();
         let count = other_leases(rows, self.bindings_len, self.now_s(), pool, key, hw);
-        count < self.config.hardware_clients_max
+        count < config.rules.clients_per_hardware
     }
 }

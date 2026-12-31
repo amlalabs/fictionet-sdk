@@ -1,18 +1,18 @@
 import DhcpEngine.Record.Address
-import FictionetEngineDhcp.Groups.server_upkeep_Server_build_places_loop0
+import FictionetEngineDhcp.Groups.server_upkeep_State_build_places_loop0
 import DhcpEngine.Lemmas.Server.Lib
 import CoreProofs.Lemmas.Loop.For
 
-/-! # `upkeep::Server::build_places`, the one place proofs read it
+/-! # `upkeep::State::build_places`, the one place proofs read it
 
-`upkeep.Server.build_places`: resets `self.arenas.places`, notes every binding
+`upkeep.Server.build_places`: resets `self.places`, notes every binding
 (as `Recorded` and, when active, `Live`) and every declined row (as
 `Declined`), and links all rows into their free lists via `places::link_all`.
 
 Form: straight-line sequence of two `Loop.LoopFold` passes (`BuildBindingsStep`
 and `BuildDeclinedStep`). `build_places_effect` states a run as
 `BuildPlacesRun` and is the only proof that unfolds
-`server.upkeep.Server.build_places`, `build_places_loop0`, or
+`server.upkeep.State.build_places`, `build_places_loop0`, or
 `build_places_loop1`. -/
 
 open Aeneas Aeneas.Std Result
@@ -24,11 +24,11 @@ set_option autoImplicit false
 
 namespace DhcpServerUpkeep
 
-variable {M B O D Pl J : Type}
+variable {M B O D Pl J Po Va Pa Cl Cs Su : Type}
 
 /-- One binding step of `build_places_loop0`. -/
-inductive BuildBindingStep (inst : server.Memory M B O D Pl J) (bindings : B)
-    (pools : Slice server.config.Pool) (now_s : U64) : Usize → Pl → Pl → Prop
+inductive BuildBindingStep (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (bindings : B)
+    (pools : Slice server.config.PoolRow) (now_s : U64) : Usize → Pl → Pl → Prop
   | live {i : Usize} {sb : Slice server.Binding} {b : server.Binding}
       {p p' : Pl} {pl1 pl2 pl3 pl4 : Slice server.places.Place}
       {back1 back2 : Slice server.places.Place → Pl}
@@ -53,8 +53,8 @@ inductive BuildBindingStep (inst : server.Memory M B O D Pl J) (bindings : B)
       BuildBindingStep inst bindings pools now_s i p p'
 
 /-- One declined-row step of `build_places_loop1`. -/
-inductive BuildDeclinedStep (inst : server.Memory M B O D Pl J) (declined : D)
-    (pools : Slice server.config.Pool) : Usize → Pl → Pl → Prop
+inductive BuildDeclinedStep (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (declined : D)
+    (pools : Slice server.config.PoolRow) : Usize → Pl → Pl → Prop
   | noted {j : Usize} {sd : Slice server.Declined} {d : server.Declined}
       {p p' : Pl} {pl1 pl2 : Slice server.places.Place}
       {back : Slice server.places.Place → Pl}
@@ -65,39 +65,40 @@ inductive BuildDeclinedStep (inst : server.Memory M B O D Pl J) (declined : D)
       (result : p' = back pl2) :
       BuildDeclinedStep inst declined pools j p p'
 
-/-- A run of `upkeep::Server::build_places`. -/
-inductive BuildPlacesRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
-    server.Server M B O D Pl J → Prop
+/-- A run of `upkeep::State::build_places`. -/
+inductive BuildPlacesRun (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) :
+    server.State M B O D Pl J Po Va Pa Cl Cs Su → Prop
   | built {pl0 pl1 pl2 pl3 : Slice server.places.Place}
       {back0 back1 : Slice server.places.Place → Pl} {now_s : U64} {p1 p2 : Pl}
-      (mut_reset : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut s.arenas.places =
+      (mut_reset : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut s.places =
         ok (pl0, back0))
-      (reset_done : server.places.reset pl0 s.config.pools s.heads = ok pl1)
-      (clock : server.receive.Server.now_s inst
-        { s with arenas := { s.arenas with places := back0 pl1 } } = ok now_s)
+      (reset_done : server.places.reset pl0 config.pools s.heads = ok pl1)
+      (clock : server.receive.State.now_s inst
+        { s with places := back0 pl1 } = ok now_s)
       (bindings_noted : Loop.LoopFold s.bindings_len
-        (BuildBindingStep inst s.arenas.bindings s.config.pools now_s) 0#usize (back0 pl1) p1)
+        (BuildBindingStep inst s.bindings config.pools now_s) 0#usize (back0 pl1) p1)
       (declined_noted : Loop.LoopFold s.declined_len
-        (BuildDeclinedStep inst s.arenas.declined s.config.pools) 0#usize p1 p2)
+        (BuildDeclinedStep inst s.declined config.pools) 0#usize p1 p2)
       (mut_link : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut p2 = ok (pl2, back1))
-      (linked : server.places.link_all pl2 s.config.pools s.heads = ok pl3) :
-      BuildPlacesRun inst s { s with arenas := { s.arenas with places := back1 pl3 } }
+      (linked : server.places.link_all pl2 config.pools s.heads = ok pl3) :
+      BuildPlacesRun inst s config { s with places := back1 pl3 }
 
-private theorem build_places_loop0_effect (inst : server.Memory M B O D Pl J)
-    (len : Usize) (bindings : B) (pools : Slice server.config.Pool) (now_s : U64) :
+private theorem build_places_loop0_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (len : Usize) (bindings : B) (pools : Slice server.config.PoolRow) (now_s : U64) :
     ∀ i p r,
-      server.upkeep.Server.build_places_loop0 inst len bindings p pools now_s i = ok r ↔
+      server.upkeep.State.build_places_loop0 inst len bindings p pools now_s i = ok r ↔
         Loop.LoopFold len (BuildBindingStep inst bindings pools now_s) i p r := by
   apply Loop.loopFold_iff
-    (fun p i => server.upkeep.Server.build_places_loop0 inst len bindings p pools now_s i)
+    (fun p i => server.upkeep.State.build_places_loop0 inst len bindings p pools now_s i)
     len (BuildBindingStep inst bindings pools now_s)
   · intro p i r hge
-    rw [server.upkeep.Server.build_places_loop0]
+    rw [server.upkeep.State.build_places_loop0]
     have hnot : ¬ (i < len) := fun h => hge ((UScalar.lt_equiv _ _).1 h)
     simp only [hnot, ↓reduceIte, ok.injEq, eq_comm]
   · intro p i i1 r hlt hi1
     have hlt' : i < len := (UScalar.lt_equiv _ _).2 hlt
-    rw [server.upkeep.Server.build_places_loop0]
+    rw [server.upkeep.State.build_places_loop0]
     simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
     constructor
     · intro h
@@ -134,21 +135,21 @@ private theorem build_places_loop0_effect (inst : server.Memory M B O D Pl J)
         simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hi1]
         exact hrest
 
-private theorem build_places_loop1_effect (inst : server.Memory M B O D Pl J)
-    (len : Usize) (declined : D) (pools : Slice server.config.Pool) :
+private theorem build_places_loop1_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (len : Usize) (declined : D) (pools : Slice server.config.PoolRow) :
     ∀ j p r,
-      server.upkeep.Server.build_places_loop1 inst len declined p pools j = ok r ↔
+      server.upkeep.State.build_places_loop1 inst len declined p pools j = ok r ↔
         Loop.LoopFold len (BuildDeclinedStep inst declined pools) j p r := by
   apply Loop.loopFold_iff
-    (fun p j => server.upkeep.Server.build_places_loop1 inst len declined p pools j)
+    (fun p j => server.upkeep.State.build_places_loop1 inst len declined p pools j)
     len (BuildDeclinedStep inst declined pools)
   · intro p j r hge
-    rw [server.upkeep.Server.build_places_loop1]
+    rw [server.upkeep.State.build_places_loop1]
     have hnot : ¬ (j < len) := fun h => hge ((UScalar.lt_equiv _ _).1 h)
     simp only [hnot, ↓reduceIte, ok.injEq, eq_comm]
   · intro p j j1 r hlt hj1
     have hlt' : j < len := (UScalar.lt_equiv _ _).2 hlt
-    rw [server.upkeep.Server.build_places_loop1]
+    rw [server.upkeep.State.build_places_loop1]
     simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
     constructor
     · intro h
@@ -160,15 +161,17 @@ private theorem build_places_loop1_effect (inst : server.Memory M B O D Pl J)
       exact ⟨back pl2, .noted hvd hrd hmp hnd rfl, h⟩
     · rintro ⟨p', hst, hrest⟩
       match hst with
-      | .noted (view_d := hvd) (read_d := hrd) (mut_p := hmp) (noted_decl := hnd) (result := hres) .. =>
+      | .noted (view_d := hvd) (read_d := hrd) (mut_p := hmp) (noted_decl := hnd) (result := hres)
+          .. =>
         subst hres
         rw [hvd, bind_ok, hrd, bind_ok, bind_pair _ _ _ _ hmp, hnd, bind_ok, hj1, bind_ok]
         exact hrest
 
-/-- The effect lemma of `upkeep::Server::build_places`. -/
-theorem build_places_effect (inst : server.Memory M B O D Pl J) (s s' : server.Server M B O D Pl J) :
-    server.upkeep.Server.build_places inst s = ok s' ↔ BuildPlacesRun inst s s' := by
-  unfold server.upkeep.Server.build_places
+/-- The effect lemma of `upkeep::State::build_places`. -/
+theorem build_places_effect (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
+    (s s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config) :
+    server.upkeep.State.build_places inst s config = ok s' ↔ BuildPlacesRun inst s config s' := by
+  unfold server.upkeep.State.build_places
   constructor
   · intro h
     obtain ⟨⟨pl0, back0⟩, hm0, h⟩ := Library.bind_eq_ok.1 h
@@ -180,8 +183,9 @@ theorem build_places_effect (inst : server.Memory M B O D Pl J) (s s' : server.S
     obtain ⟨pl3, hlk, h⟩ := Library.bind_eq_ok.1 h
     cases Library.ok_inj h
     exact .built hm0 hrst hns
-      ((build_places_loop0_effect inst s.bindings_len s.arenas.bindings s.config.pools ns 0#usize _ p1).1 hp1)
-      ((build_places_loop1_effect inst s.declined_len s.arenas.declined s.config.pools 0#usize p1 p2).1 hp2)
+      ((build_places_loop0_effect inst s.bindings_len s.bindings config.pools ns 0#usize _ p1).1
+          hp1)
+      ((build_places_loop1_effect inst s.declined_len s.declined config.pools 0#usize p1 p2).1 hp2)
       hm1 hlk
   · intro hr
     match hr with
@@ -190,9 +194,9 @@ theorem build_places_effect (inst : server.Memory M B O D Pl J) (s s' : server.S
       rw [bind_pair _ _ _ _ hm0, hrst, bind_ok]
       dsimp only
       rw [hns, bind_ok,
-        (build_places_loop0_effect inst s.bindings_len s.arenas.bindings s.config.pools _ 0#usize _ _).2 hb,
+        (build_places_loop0_effect inst s.bindings_len s.bindings config.pools _ 0#usize _ _).2 hb,
         bind_ok,
-        (build_places_loop1_effect inst s.declined_len s.arenas.declined s.config.pools 0#usize _ _).2 hd,
+        (build_places_loop1_effect inst s.declined_len s.declined config.pools 0#usize _ _).2 hd,
         bind_ok, bind_pair _ _ _ _ hm1, hlk, bind_ok]
 
 end DhcpServerUpkeep
