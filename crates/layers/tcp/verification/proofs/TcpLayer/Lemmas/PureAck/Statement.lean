@@ -163,6 +163,24 @@ theorem Plain.frame {x y : conn.Conn Bf Rn} (plain : Plain x) (same : PlainReads
     by rw [lossEnd, recovery, sacked]; exact plain.loss, dups.trans plain.sackDups,
     reopened.trans plain.reopened, advice.trans plain.advice, mask⟩
 
+/-- A plain row without Timestamps, with an open window and nothing held out of order, has no `COLD_TX` condition. -/
+theorem Plain.coldTxClear {row : conn.Conn Bf Rn} (plain : Plain row) (stamps : row.agreed.stamps = .Off)
+    (early : row.early.len = 0#usize) (window : 0 < row.send.window.val) : ColdTxClear row where
+  sacked := by rw [plain.loss.2.2]; rfl
+  tos := plain.tos
+  hopLimit := plain.hopLimit
+  ecn := plain.ecn.1
+  agreedEcn := plain.ecn.2.1
+  stamps := stamps
+  timerHold := plain.ecn.2.2.1
+  eceOwed := plain.ecn.2.2.2.1
+  cwrOwed := plain.ecn.2.2.2.2
+  urgent := plain.urgent.1
+  lossEnd := plain.loss.1
+  recovery := plain.loss.2.1
+  window := fun shut => absurd (congrArg UScalar.val shut) (Nat.ne_of_gt window)
+  early := by rw [early]; rfl
+
 /-- A plain row stays plain, and its congestion window does not fall. -/
 def PlainAfter (b : conn.Conn Bf Rn) (ack : U64) (a : conn.Conn Bf Rn) : Prop :=
   Plain b → 0 < a.send.window.val →

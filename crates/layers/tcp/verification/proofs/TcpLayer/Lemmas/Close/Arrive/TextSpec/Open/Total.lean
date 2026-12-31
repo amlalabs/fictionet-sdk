@@ -258,10 +258,13 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             intro x hxst htos hhl hecn hag hsc hcg hsnd hear hcc hsk hftw hret hrc hcm
             constructor
             · intro htx
-              rw [hcm]; apply hcms3.1
-              unfold coldTx at htx ⊢; dsimp only
-              rw [htos, hhl, hecn, hag, hsc, hcg, hsnd, hear, hcc, hsk] at htx
-              rcases hxst with hx | hx | hx <;> (rw [hx] at htx; rcases hstate with hs | hs | hs <;> (rw [h2_st, hs]; exact htx))
+              rw [hcm]
+              exact hcms3.1 (coldTx_mono htx fun clear => clear.frame htos hhl hecn hag (by rw [hsc]) (by rw [hsc])
+                (recovery := by rw [hcg]; exact clear.recovery)
+                (window := fun shut => by
+                  have := clear.window (by rw [← hsnd]; exact shut)
+                  rcases hstate with hs | hs | hs <;> simp_all)
+                (early := by rw [hear]; rfl) (sacked := by rw [hsk]; exact clear.sacked))
             · intro hrx
               rw [hcm]; apply hcms3.2
               unfold coldRx at hrx ⊢; dsimp only

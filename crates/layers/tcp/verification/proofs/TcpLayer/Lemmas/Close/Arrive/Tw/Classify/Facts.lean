@@ -423,12 +423,15 @@ theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     (hdups : c2.send_cold.sack_dups = c1.send_cold.sack_dups) :
     ColdMaskSound c2 := by
   apply coldMaskSound_of_mono hs1 hcm
-  · intro h
-    unfold coldTx at h ⊢
-    rw [htos, hhop, he_en, hag_e, hag_s, he_cw, hsu, hple, hrec, hst, hwin, her, hcc, hsck] at h
-    revert h he_th he_ec
-    cases c2.ecn.timer_hold <;> cases c2.ecn.ece_owed <;> cases c1.ecn.timer_hold <;>
-      cases c1.ecn.ece_owed <;> simp
+  · exact fun cold => coldTx_mono cold fun clear => {
+      tos := htos.trans clear.tos, hopLimit := hhop.trans clear.hopLimit, ecn := he_en.trans clear.ecn
+      agreedEcn := hag_e.trans clear.agreedEcn, stamps := hag_s.trans clear.stamps
+      timerHold := Bool.eq_false_iff.mpr fun held => Bool.eq_false_iff.mp clear.timerHold (he_th held)
+      eceOwed := Bool.eq_false_iff.mpr fun owed => Bool.eq_false_iff.mp clear.eceOwed (he_ec owed)
+      cwrOwed := he_cw.trans clear.cwrOwed, urgent := hsu.trans clear.urgent, lossEnd := hple.trans clear.lossEnd
+      recovery := hrec.trans clear.recovery, window := by rw [hst, hwin]; exact clear.window
+      early := by rw [her]; exact clear.early
+      sacked := by rw [hsck]; exact clear.sacked }
   · intro h
     unfold coldRx at h ⊢
     rw [hsu, hple, hrec, hsck, hftw, hr1, hag_e, hcc, hru, hdups] at h

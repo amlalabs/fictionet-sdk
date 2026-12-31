@@ -769,20 +769,10 @@ theorem write_wire_facts {B E : Type}
       have hsyn_f : b.plan.flags.val.testBit 1 = false := by
         have h1 := (Bool.or_eq_false_iff.mp hor_f).1
         rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
-      have hcm0 : (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
-        have h2 := (Bool.or_eq_false_iff.mp hor_f).2
-        have heq := bne_eq_false_iff_eq.mp h2
-        have hv := congrArg UScalar.val heq
-        rwa [UScalar.val_and] at hv
-      have hcold_f : coldTx c = false := by
-        by_contra hne_c
-        exact ready.cold_tx_sound (Bool.eq_true_of_not_eq_false hne_c) hcm0
-      have hece_f : c.incarnation.ecn.ece_owed = false := by
-        unfold coldTx at hcold_f; simp only [Bool.or_eq_false_iff] at hcold_f; exact hcold_f.1.1.1.1.1.1.1.2
-      have hcwr_f : c.incarnation.ecn.cwr_owed = false := by
-        unfold coldTx at hcold_f; simp only [Bool.or_eq_false_iff] at hcold_f; exact hcold_f.1.1.1.1.1.1.2
-      have hurg_f : c.incarnation.send_cold.urgent_active = false := by
-        unfold coldTx at hcold_f; simp only [Bool.or_eq_false_iff] at hcold_f; exact hcold_f.1.1.1.1.1.2
+      have warm := coldTxClear_of_bit ready.cold_tx_sound (bne_eq_false_iff_eq.mp (Bool.or_eq_false_iff.mp hor_f).2)
+      have hece_f : c.incarnation.ecn.ece_owed = false := warm.eceOwed
+      have hcwr_f : c.incarnation.ecn.cwr_owed = false := warm.cwrOwed
+      have hurg_f : c.incarnation.send_cold.urgent_active = false := warm.urgent
       have hts_facts : timestamps.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
           ∀ tv te, timestamps = some (tv, te) → conn.Conn.tx_tsval iR iM eR eM c = ok tv ∧ te = c.incarnation.ts_recent := by
         cases hts_run with

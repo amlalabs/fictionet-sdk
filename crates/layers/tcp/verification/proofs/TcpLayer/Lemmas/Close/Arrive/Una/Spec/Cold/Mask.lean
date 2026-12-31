@@ -50,18 +50,13 @@ theorem coldMaskSound_of_fields {c c' : conn.Conn B E}
     ColdMaskSound c' := by
   constructor
   · intro htx
-    rw [h16]; apply hc.1
-    unfold coldTx at htx ⊢
-    rw [h1, h2, h3, h4, h5, h6, h8, h9, h10, h11] at htx
-    cases hrec' : c'.congestion.recovery with
-    | Fast =>
-      have hrf : (match c.congestion.recovery with | .Fast => true | _ => false) = true := h7 (by simp [hrec'])
-      cases hrc : c.congestion.recovery <;> simp_all
-    | Timeout =>
-      simp [hrec', hTimeout hrec']
-    | None =>
-      simp only [hrec', Bool.or_false] at htx
-      cases hrec : c.congestion.recovery <;> simp_all
+    rw [h16]
+    exact hc.1 (coldTx_mono htx fun clear => clear.frame h1 h2 h3 h4 h5 h6
+      (recovery := by
+        have := clear.recovery
+        cases now : c'.congestion.recovery <;> simp_all)
+      (window := by rw [h8, h9]; exact clear.window)
+      (early := by rw [h10]; exact clear.early) (sacked := by rw [h12]; exact clear.sacked))
   · intro hrx
     rw [h16]; apply hc.2
     unfold coldRx at hrx ⊢

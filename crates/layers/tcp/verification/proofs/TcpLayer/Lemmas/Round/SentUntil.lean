@@ -344,20 +344,7 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     intro h; rw [h] at occ5; exact Nat.lt_irrefl _ occ5
   have htx : (old.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 := by
     intro h0
-    have hnot : coldTx old = false := by
-      cases hct : coldTx old
-      · rfl
-      · exfalso
-        apply sound.1 hct
-        have := congrArg UScalar.val h0
-        rw [UScalar.val_and] at this
-        exact this
-    unfold coldTx at hnot
-    simp only [Bool.or_eq_false_iff] at hnot
-    have hrec := hnot.1.1.1.2
-    simp only [conn.Conn.congestion] at hrec
-    rw [fast] at hrec
-    cases hrec
+    cases fast.symm.trans (coldTxClear_of_bit sound.1 h0).recovery
   have T := retrans_until retransRun
   have A := control_until controlRun
   have tail : sent.incarnation.send_cold = self7.incarnation.send_cold :=

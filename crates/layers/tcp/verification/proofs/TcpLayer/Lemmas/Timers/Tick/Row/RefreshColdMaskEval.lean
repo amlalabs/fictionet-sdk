@@ -70,15 +70,13 @@ theorem refresh_cold_mask_eval {B E : Type}
   rw [hstep (a := (c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .On => true | .Off => false))
     (by cases c.incarnation.agreed.stamps <;> rfl)]
   simp only [uncurry_apply_pair]
+  rw [hstep (a := (match c.incarnation.agreed.ecn with | .On => true | .Off => false))
+    (by cases c.incarnation.agreed.ecn <;> rfl)]
   rw [hstep (a := (c.settings.algorithm, match c.settings.algorithm with | .Reno => true | .Cubic => false))
     (by cases c.settings.algorithm <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (match c.incarnation.agreed.ecn with | .On => true | .Off => false))
-    (by cases c.incarnation.agreed.ecn <;> rfl)]
-  rw [hstep (a := (match c.settings.algorithm with | .Reno => true | .Cubic => false))
-    (by cases c.settings.algorithm <;> rfl)]
   have htx_eq :
-      ((((((((((((((((c.settings.tos != 0#u8) || c.settings.hop_limit.isSome) ||
+      (((((((((((((((c.settings.tos != 0#u8) || c.settings.hop_limit.isSome) ||
         (match c.incarnation.ecn.enabled with | .On => true | .Off => false)) ||
         (match c.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
         c.incarnation.ecn.timer_hold) || c.incarnation.ecn.ece_owed) || c.incarnation.ecn.cwr_owed) ||
@@ -88,26 +86,21 @@ theorem refresh_cold_mask_eval {B E : Type}
         (decide (¬ (match c.incarnation.state with | .Closed | .Listen | .SynSent => true | _ => false) = true) &&
           decide (c.incarnation.send.window = 0#u64))) ||
         decide (c.early.len > 0#usize)) || decide (c.sacked.len > 0#usize)) ||
-        (match c.incarnation.agreed.stamps with | .On => true | .Off => false)) ||
-        decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true)) = coldTx c := by
+        (match c.incarnation.agreed.stamps with | .On => true | .Off => false)) = coldTx c := by
     have hst_not :
         decide (¬ (match c.incarnation.state with | .Closed | .Listen | .SynSent => true | _ => false) = true) =
         (match c.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
       cases c.incarnation.state <;> rfl
-    have halg_not :
-        decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true) =
-        (match c.settings.algorithm with | .Reno => false | .Cubic => true) := by
-      cases c.settings.algorithm <;> rfl
     have hwin_eq : decide (c.incarnation.send.window = 0#u64) = (c.incarnation.send.window == 0#u64) := by
       cases c.incarnation.send.window; simp [BEq.beq]; exact ⟨fun h => congrArg UScalar.bv h, fun h => by rw [h]; rfl⟩
     have hearly_eq : decide (c.early.len > 0#usize) = decide (0 < c.early.len.val) := by
       show decide ((0#usize).val < c.early.len.val) = decide (0 < c.early.len.val); rfl
     have hsack_eq : decide (c.sacked.len > 0#usize) = decide (0 < c.sacked.len.val) := rfl
-    rw [hst_not, halg_not, hwin_eq, hearly_eq, hsack_eq]
+    rw [hst_not, hwin_eq, hearly_eq, hsack_eq]
     unfold coldTx
     dsimp only [conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn, conn.Conn.agreed, conn.Conn.send_cold,
       conn.Conn.congestion, conn.Conn.state, conn.Conn.send]
-    cases c.incarnation.congestion.recovery <;> cases c.incarnation.agreed.stamps <;> cases c.settings.algorithm <;>
+    cases c.incarnation.congestion.recovery <;> cases c.incarnation.agreed.stamps <;>
       simp only [Bool.or_true, Bool.true_or, Bool.or_false]
     ac_rfl
   have hrx_eq :

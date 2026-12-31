@@ -507,8 +507,7 @@ fn kept_join_timers_every_idle_and_ack_delay() {
             || r.send_cold.prev_loss_end != 0
             || matches!(r.congestion.recovery, Recovery::Fast | Recovery::Timeout)
             || r.send.window == 0
-            || c.early.len > 0
-            || !matches!(c.settings.algorithm, Algorithm::Reno);
+            || c.early.len > 0;
         let cold_rx = r.send_cold.urgent_active
             || r.send_cold.prev_loss_end != 0
             || matches!(r.congestion.recovery, Recovery::Fast)

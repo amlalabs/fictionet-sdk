@@ -372,16 +372,8 @@ theorem write_urgent {B E : Type}
       rw [TcpEffect.needs_full_header_val] at hnf
       have hor_f : ((b.plan.flags &&& arrive.SYN != 0#u8) || (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
         ok_inj hnf
-      have hcm0 : (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
-        have h2 := (Bool.or_eq_false_iff.mp hor_f).2
-        have heq := bne_eq_false_iff_eq.mp h2
-        have hv := congrArg UScalar.val heq
-        rwa [UScalar.val_and] at hv
-      have hcold_f : coldTx c = false := by
-        by_contra hne_c
-        exact ready.cold_tx_sound (Bool.eq_true_of_not_eq_false hne_c) hcm0
-      have hurg_f : c.incarnation.send_cold.urgent_active = false := by
-        unfold coldTx at hcold_f; simp only [Bool.or_eq_false_iff] at hcold_f; exact hcold_f.1.1.1.1.1.2
+      have warm := coldTxClear_of_bit ready.cold_tx_sound (bne_eq_false_iff_eq.mp (Bool.or_eq_false_iff.mp hor_f).2)
+      have hurg_f : c.incarnation.send_cold.urgent_active = false := warm.urgent
       obtain ⟨⟨s1', back'⟩, hs1', _, hs1l, hback⟩ := ok_of_spec
         (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
           (by show b.header.val ≤ out.length; omega))

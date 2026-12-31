@@ -428,8 +428,8 @@ private theorem early_release_slot {config : RowPlaces}
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed_of_challenge_count (row1 := next) old window rfl (Nat.le_refl _)
     (fun h => (Bool.or_eq_false_iff.mp h).2) old.advice_owed_sound
     (TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed rfl
-      (fun cold => old.cold_mask_sound.1 (TcpLayerTopTimersTickCloseRow.coldTx_close_row
-        cold rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl (Nat.le_refl _)))
+      (fun cold => old.cold_mask_sound.1 (coldTx_mono cold fun clear =>
+        { clear with window := fun _ => .inl rfl }))
       (fun cold => old.cold_mask_sound.2 (TcpLayerTopTimersTickCloseRow.coldRx_close_row
         cold rfl rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl)))
     rfl sendStorage rfl rfl old.slot_wf.recv_ring sendRing old.slot_wf.sack_board old.slot_wf.early_runs

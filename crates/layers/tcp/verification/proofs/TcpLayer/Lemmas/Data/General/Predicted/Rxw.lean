@@ -177,9 +177,9 @@ theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
   refine bind_ok_step h4 ?_
   obtain ⟨⟨s5, f5⟩, h5, h⟩ := bind_ok_inv h
   refine bind_ok_step h5 ?_
-  obtain ⟨⟨g6, f6⟩, h6, h⟩ := bind_ok_inv h
+  obtain ⟨k6, h6, h⟩ := bind_ok_inv h
   refine bind_ok_step h6 ?_
-  obtain ⟨k7, h7, h⟩ := bind_ok_inv h
+  obtain ⟨⟨g7, f7⟩, h7, h⟩ := bind_ok_inv h
   refine bind_ok_step h7 ?_
   obtain ⟨k8, h8, h⟩ := bind_ok_inv h
   refine bind_ok_step h8 ?_
@@ -197,8 +197,6 @@ theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
   refine bind_ok_step h14 ?_
   obtain ⟨k15, h15, h⟩ := bind_ok_inv h
   refine bind_ok_step h15 ?_
-  obtain ⟨k16, h16, h⟩ := bind_ok_inv h
-  refine bind_ok_step h16 ?_
   obtain rfl := ok_inj h
   rfl
 

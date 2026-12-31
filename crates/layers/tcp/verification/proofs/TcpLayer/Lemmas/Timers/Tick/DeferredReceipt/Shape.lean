@@ -53,7 +53,7 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft
   ne_listen_of_ft)
 open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
-open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
+open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
   ringWf_cleared runsInv_cleared)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
   proj_timerCloseEntries validTraceUntimed_snoc_closed)

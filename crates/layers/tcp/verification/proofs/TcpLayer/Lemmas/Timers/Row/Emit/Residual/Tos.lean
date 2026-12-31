@@ -103,35 +103,11 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
           Bool.eq_false_iff.mpr hct
         simp only [hct_f, Bool.false_eq_true, ↓reduceIte] at hbo
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbo)
-        have hzero : (row.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
-          have heq0 : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 :=
-            bne_eq_false_iff_eq.mp hct_f
-          simpa [UScalar.val_and] using congrArg UScalar.val heq0
-        have hnct : coldTx row = false := by
-          cases hc : coldTx row
-          · rfl
-          · exact absurd hzero (hcms hc)
-        have htos0 : row.settings.tos = 0#u8 := by
-          by_contra hne_t
-          have : coldTx row = true := by
-            unfold coldTx
-            have hb : (row.tos != 0#u8) = true := bne_iff_ne.mpr hne_t
-            simp [hb]
-          rw [hnct] at this; cases this
-        have hecn0 : row.incarnation.agreed.ecn = .Off := by
-          cases he : row.incarnation.agreed.ecn with
-          | Off => rfl
-          | On =>
-            exfalso
-            have : coldTx row = true := by
-              unfold coldTx
-              change (_ || _ || _ || (match row.incarnation.agreed.ecn with | .On => true | .Off => false) ||
-                _ || _ || _ || _ || _ || _ || _ || _ || _ || _) = true
-              simp [he]
-            rw [hnct] at this; cases this
+        have warm := coldTxClear_of_bit hcms (bne_eq_false_iff_eq.mp hct_f)
         refine ⟨0#u8, rfl, ?_⟩
         rewrite [conn.Conn.tx_tos_eq]
-        simp only [hecn0, bind_ok, Bool.false_eq_true, ↓reduceIte, htos0]
+        simp only [show row.incarnation.agreed.ecn = .Off from warm.agreedEcn, bind_ok, Bool.false_eq_true, ↓reduceIte,
+          show row.settings.tos = 0#u8 from warm.tos]
         rfl
     obtain ⟨tos, hrt, htx⟩ := htos_hop
     exact ⟨tos, htx, hrq.trans hrt⟩

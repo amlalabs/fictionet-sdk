@@ -114,23 +114,8 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
       old.incarnation.send_cold.prev_loss_end = 0#u64 ∧
       old.incarnation.congestion.recovery ≠ .Fast := by
     intro h0
-    have hnot : coldTx old = false := by
-      cases hct : coldTx old
-      · rfl
-      · exfalso
-        apply sound.1 hct
-        have := congrArg UScalar.val h0
-        rw [UScalar.val_and] at this
-        exact this
-    unfold coldTx at hnot
-    simp only [Bool.or_eq_false_iff] at hnot
-    have hple := hnot.1.1.1.1.2
-    have hrec := hnot.1.1.1.2
-    refine ⟨?_, fun hf => ?_⟩
-    · simpa using hple
-    · simp only [conn.Conn.congestion] at hrec
-      rw [hf] at hrec
-      cases hrec
+    have warm := coldTxClear_of_bit sound.1 h0
+    exact ⟨warm.lossEnd, fun fast => by cases fast.symm.trans warm.recovery⟩
   have hres : (built.plan.seq.val < end1.val ∧ CongCold self5 sent built.plan end1 now) ∨
       (CongSame self5 sent ∧
         (old.incarnation.send_cold.prev_loss_end = 0#u64 ∧

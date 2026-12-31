@@ -123,17 +123,8 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
   have maskA : ColdMaskSound a := by
     have stampsA : a.agreed.stamps = .Off := quiet.stamps
     have earlyA : a.early.len = 0#usize := rfl
-    have openA : (a.send.window == 0#u64) = false := by
-      rw [beq_eq_false_iff_ne]
-      intro same
-      have v : wnd.val = 0 := by
-        show a.send.window.val = 0
-        rw [same]; rfl
-      omega
     refine ⟨fun t => absurd t ?_, fun r => absurd r ?_⟩
-    · unfold coldTx
-      simp [show a.tos = 0#u8 from plainA.tos, show a.hop_limit = none from plainA.hopLimit,
-        plainA.ecn, stampsA, plainA.urgent, plainA.loss, openA, earlyA, plainA.algorithm]
+    · exact Bool.eq_false_iff.mp (coldTx_eq_false_iff.mpr (plainA.coldTxClear stampsA earlyA wndPos))
     · unfold coldRx
       simp [plainA.ecn, plainA.urgent, plainA.loss, plainA.sackDups, plainA.reopened, plainA.advice,
         plainA.algorithm]

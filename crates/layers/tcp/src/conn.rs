@@ -1177,7 +1177,7 @@ impl<B: Clone, E: Clone> Clone for Conn<B, E> {
 }
 
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
-/// SACK blocks, or non-Reno congestion control).
+/// Timestamps, or SACK blocks).
 pub const COLD_TX: u8 = 0x01;
 /// Bit in `Conn::cold_mask`: cold RX/ACK features active (URG, `SACKed`
 /// scoreboard, TIME-WAIT reopen, R1 advised, ECN, or non-Reno congestion
@@ -1587,8 +1587,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             ) & (self.incarnation.send.window == 0))
             | (self.early.len > 0)
             | (self.sacked.len > 0)
-            | matches!(self.incarnation.agreed.stamps, Stamps::On)
-            | !matches!(self.settings.algorithm, Algorithm::Reno);
+            | matches!(self.incarnation.agreed.stamps, Stamps::On);
         let rx = self.incarnation.send_cold.urgent_active
             | (self.incarnation.send_cold.prev_loss_end != 0)
             | in_fast

@@ -54,25 +54,8 @@ theorem call_abort_r1_cold_and_slot_wf
   refine ⟨?_, ?_⟩
   · have h0 := hrows.cold_mask_sound nm.row r hslI
     have hcd := coldMask_clear_deferred_iw r.cold_mask
-    have htx_imp : coldTx r1 = true → coldTx r = true := by
-      intro htx
-      unfold coldTx at htx ⊢
-      rw [hr1_eq] at htx
-      simp only [Bool.false_and, Bool.or_false, Bool.or_eq_true] at htx ⊢
-      rcases htx with ((((((((((((h|h)|h)|h)|h)|h)|h)|h)|h)|h)|h)|h)|h)
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))
-      · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
-      · simp at h
-      · exact Or.inr h
+    have htx_imp : coldTx r1 = true → coldTx r = true :=
+      fun cold => coldTx_mono cold fun clear => by rw [hr1_eq]; exact { clear with window := fun _ => .inl rfl, early := rfl }
     have hrx_imp : coldRx r1 = true → coldRx r = true := by
       intro hrx; unfold coldRx at hrx ⊢; rw [hr1_eq] at hrx
       simp only [TcpLayerTopCloseSpec.reopenStateNoneVal, Bool.or_false, Bool.or_eq_true] at hrx ⊢

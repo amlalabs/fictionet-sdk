@@ -96,7 +96,7 @@ open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEnt
 open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
   tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
-open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
+open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
   ringWf_cleared runsInv_cleared)
 open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
   coldMaskSound_clearLimitedTransmit tick_tail_closed)
@@ -324,10 +324,8 @@ theorem deferred_r2_abort_branch
     (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide)
     (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_RX_eq]; decide)
     (by rw [hrowF])
-    (fun hc => coldTx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
-      (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
-      (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]; simp [cleared]) (by rw [hrowF])
-      (by rw [hrowF]; simp [cleared]))
+    (fun cold => coldTx_mono cold fun clear => by
+      rw [hrowF]; exact { clear with window := fun _ => .inl rfl, early := rfl, sacked := rfl })
     (fun ha hc => coldRx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]; simp [cleared]) (by rw [hrowF]; exact hftw0)
       (by rw [hrowF]; exact ha.symm) (by rw [hrowF]) (by rw [hrowF])

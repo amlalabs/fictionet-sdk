@@ -439,14 +439,12 @@ theorem idle_due_preserves_wf {B E : Type}
       have hut_d : userTimeoutDeadline updated = userTimeoutDeadline row1 := rfl
       have cold : ColdTxSound updated := by
         intro hct
-        unfold coldTx at hct
-        have tosSame : updated.tos = row.tos := congrArg conn.Settings.tos settingsSame
-        have hopsSame : updated.hop_limit = row.hop_limit := congrArg conn.Settings.hop_limit settingsSame
-        rw [sackedSame, tosSame, hopsSame, ecnSame, agreedSame, coldSame, congestionSame, stateSame, sendSame,
-          earlySame, settingsSame] at hct
-        change (updated.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
         rw [maskSame]
-        exact hcm hct
+        exact hcm (coldTx_mono hct fun clear => clear.frame (congrArg conn.Settings.tos settingsSame)
+          (congrArg conn.Settings.hop_limit settingsSame) ecnSame agreedSame (by rw [coldSame]) (by rw [coldSame])
+          (recovery := by rw [congestionSame]; exact clear.recovery)
+          (window := by rw [stateSame, sendSame]; exact clear.window)
+          (early := by rw [earlySame]; exact clear.early) (sacked := by rw [sackedSame]; exact clear.sacked))
       have checksum : TxChecksumAndMtuOk updated := by
         unfold TxChecksumAndMtuOk at htx ⊢
         rwa [endsSame, sumSame, lengthSame]

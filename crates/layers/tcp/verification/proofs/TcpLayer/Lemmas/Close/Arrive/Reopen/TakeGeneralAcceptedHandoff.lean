@@ -632,9 +632,7 @@ theorem AcceptedHandoff.donor_slot_inv {config : RowPlaces}
   have cold := TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed (row0 := previous)
     (row1 := closed) (by rw [← shape])
     (fun flagged => before.cold_mask_sound.1
-      (TcpLayerTopTimersTickCloseRow.coldTx_close_row flagged run.donor_closed
-        (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])
-        (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])))
+      (coldTx_mono flagged fun clear => by rw [← shape]; exact { clear with window := fun _ => .inl rfl }))
     (fun flagged => before.cold_mask_sound.2
       (TcpLayerTopTimersTickCloseRow.coldRx_close_row flagged
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]; rfl)

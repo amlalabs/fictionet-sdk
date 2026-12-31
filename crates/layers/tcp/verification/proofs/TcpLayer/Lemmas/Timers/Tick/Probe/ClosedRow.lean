@@ -113,8 +113,7 @@ theorem coldMaskSound_probeClosed {row : conn.Conn Bf Rn} (sound : ColdMaskSound
     rw [r1]
     change _ = (if row.incarnation.retrans.r1_advised then _ else _) &&& _
     cases row.incarnation.retrans.r1_advised <;> rfl
-  · intro cold
-    exact coldTx_close_row cold rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl (Nat.zero_le _)
+  · exact fun cold => coldTx_mono cold fun clear => { clear with window := fun _ => .inl rfl, early := rfl, sacked := rfl }
   · intro told cold
     have same : (probeClosed row).retrans.r1_advised = row.retrans.r1_advised := by
       change (r1Reached row || row.incarnation.retrans.r1_advised) = row.incarnation.retrans.r1_advised

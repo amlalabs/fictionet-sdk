@@ -68,33 +68,28 @@ theorem conn.Conn.refresh_cold_mask_eq
     match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
     | conn.Stamps.On => ok (conn.Stamps.On, true)
-  let (a, b5) ←
+  let b5 ← match e1 with
+             | conn.Ecn.Off => ok false
+             | conn.Ecn.On => ok true
+  let (a, b6) ←
     match self.settings.algorithm with
     | congestion.Algorithm.Reno => ok (congestion.Algorithm.Reno, true)
     | congestion.Algorithm.Cubic => ok (congestion.Algorithm.Cubic, false)
-  let b6 ← match e1 with
-             | conn.Ecn.Off => ok false
-             | conn.Ecn.On => ok true
-  let b7 ←
-    match a with
-    | congestion.Algorithm.Reno => ok true
-    | congestion.Algorithm.Cubic => ok false
   let i ←
-    lift (UScalar.cast_fromBool .U8 ((((((((((((((((self.settings.tos != 0#u8)
+    lift (UScalar.cast_fromBool .U8 (((((((((((((((self.settings.tos != 0#u8)
       || b) || b1) || b2) || self.incarnation.ecn.timer_hold) ||
       self.incarnation.ecn.ece_owed) || self.incarnation.ecn.cwr_owed) ||
       self.incarnation.send_cold.urgent_active) ||
       (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
       in_timeout) || ((¬ b3) && (self.incarnation.send.window = 0#u64))) ||
-      (self.early.len > 0#usize)) || (self.sacked.len > 0#usize)) || b4) || (¬
-      b5)))
+      (self.early.len > 0#usize)) || (self.sacked.len > 0#usize)) || b4))
   let i1 ←
     lift (UScalar.cast_fromBool .U8
       ((((((((((self.incarnation.send_cold.urgent_active ||
       (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
       (self.sacked.len > 0#usize)) || (self.incarnation.send_cold.sack_dups >
       0#u8)) || self.reopen.from_tw) || self.incarnation.retrans.r1_advised) ||
-      self.incarnation.ecn.timer_hold) || b6) || (¬ b7)) ||
+      self.incarnation.ecn.timer_hold) || b5) || (¬ b6)) ||
       self.incarnation.recv_cold.urgent_signaled))
   let i2 ← i1 <<< 1#i32
   let i3 ← lift (i ||| i2)
@@ -167,14 +162,13 @@ theorem refresh_cold_mask_eq {B E : Type}
                 · refine ⟨(c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .Off => false | .On => true),
                     by cases c.incarnation.agreed.stamps <;> rfl, ?_⟩
                   apply mkMatch
-                  · refine ⟨(c.settings.algorithm, match c.settings.algorithm with | .Reno => true | .Cubic => false),
-                      by cases c.settings.algorithm <;> rfl, ?_⟩
+                  · refine ⟨match c.incarnation.agreed.ecn with | .Off => false | .On => true,
+                      by cases c.incarnation.agreed.ecn <;> rfl, ?_⟩
                     apply mkMatch
-                    · refine ⟨match c.incarnation.agreed.ecn with | .Off => false | .On => true,
-                        by cases c.incarnation.agreed.ecn <;> rfl, ?_⟩
+                    · refine ⟨(c.settings.algorithm, match c.settings.algorithm with | .Reno => true | .Cubic => false),
+                        by cases c.settings.algorithm <;> rfl, ?_⟩
                       apply mkMatch
-                      · refine ⟨match c.settings.algorithm with | .Reno => true | .Cubic => false,
-                          by cases c.settings.algorithm <;> rfl, ?_⟩
+                      · refine ⟨_, rfl, ?_⟩
                         simp only [lift, bind_ok]
                         obtain ⟨y, hy, _⟩ := ok_of_spec
                           (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
@@ -208,12 +202,11 @@ theorem refresh_cold_mask_eq {B E : Type}
     have hs1_eq : s1 = c.incarnation.agreed.stamps := by
       cases hx : c.incarnation.agreed.stamps <;> rw [hx] at hs1 <;> exact (Prod.mk.inj (Result.ok_injective hs1)).1.symm
     subst hs1_eq
-    obtain ⟨⟨a, b3⟩, ha, hd⟩ := bind_ok_inv hd
+    obtain ⟨_, -, hd⟩ := bind_ok_inv hd
+    obtain ⟨⟨a, _⟩, ha, hd⟩ := bind_ok_inv hd
     have ha_eq : a = c.settings.algorithm := by
       cases hx : c.settings.algorithm <;> rw [hx] at ha <;> exact (Prod.mk.inj (Result.ok_injective ha)).1.symm
     subst ha_eq
-    obtain ⟨b4, -, hd⟩ := bind_ok_inv hd
-    obtain ⟨b5, -, hd⟩ := bind_ok_inv hd
     simp only [lift, bind_ok] at hd
     obtain ⟨i2, -, hd⟩ := bind_ok_inv hd
     exact ⟨_, (Result.ok_injective hd).symm⟩

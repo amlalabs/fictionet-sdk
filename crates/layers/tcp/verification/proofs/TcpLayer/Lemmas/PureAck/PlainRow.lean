@@ -72,15 +72,7 @@ theorem refresh_plain {x y : conn.Conn B E}
     y.cold_mask.val &&& conn.COLD_TX.val = 0 ∧
     y.cold_mask.val &&& (conn.COLD_RX.val ||| conn.COLD_LIMITED.val) = 0 ∧
     y.cold_mask.val &&& conn.COLD_IW.val = x.cold_mask.val &&& conn.COLD_IW.val := by
-  have open_ : (x.send.window == 0#u64) = false := by
-    rw [beq_eq_false_iff_ne]
-    intro same
-    rw [same] at window
-    exact absurd window (by decide)
-  have tx : coldTx x = false := by
-    unfold coldTx
-    simp [show x.tos = 0#u8 from plain.tos, show x.hop_limit = none from plain.hopLimit,
-      plain.ecn, stamps, plain.urgent, plain.loss, open_, early, plain.algorithm]
+  have tx : coldTx x = false := coldTx_eq_false_iff.mpr (plain.coldTxClear stamps early window)
   have rx : coldRx x = false := by
     unfold coldRx
     simp [plain.ecn, plain.urgent, plain.loss, plain.sackDups, plain.reopened, plain.advice, plain.algorithm]

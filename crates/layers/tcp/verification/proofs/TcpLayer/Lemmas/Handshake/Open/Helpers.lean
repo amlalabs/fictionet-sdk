@@ -298,13 +298,7 @@ theorem open_passive_cold_mask_sound {B E : Type}
   refine ⟨⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · intro htx
     rw [htx_eq]
-    apply hsound.1
-    simp only [coldTx, Bool.or_eq_true] at htx ⊢
-    rcases htx with (((h1 | h0) | h2) | h3)
-    · exact Or.inl (Or.inl (Or.inl h1))
-    · simp at h0
-    · simp at h2
-    · exact Or.inr h3
+    exact hsound.1 (coldTx_mono htx fun clear => { clear with window := fun _ => .inr (.inl rfl), early := rfl })
   · intro hrx
     rw [hrx_eq]
     apply hsound.2

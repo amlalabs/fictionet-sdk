@@ -88,24 +88,6 @@ LISTEN row (`closed = false`).
 SYN transmission chronology is derived by the RFC threshold proof.
 -/
 
-/-- The LISTEN row is cold for sending only where the row it came from was (`listen_again`
-keeps the fields `coldTx` reads, and LISTEN and an empty reassembly queue add nothing). -/
-theorem coldTx_listen {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
-    (h : coldTx row1 = true) (hst : row1.state = .Listen)
-    (e1 : row1.tos = row.tos) (e2 : row1.hop_limit = row.hop_limit) (e3 : row1.ecn = row.ecn)
-    (e4 : row1.agreed = row.agreed) (e5 : row1.send_cold = row.send_cold)
-    (e6 : row1.congestion = row.congestion)
-    (e7 : row1.early.len.val ≤ row.early.len.val) (e8 : row1.settings.algorithm = row.settings.algorithm)
-    (e9 : row1.sacked.len.val ≤ row.sacked.len.val) :
-    coldTx row = true := by
-  unfold coldTx at h ⊢
-  rw [e1, e2, e3, e4, e5, e6, e8, hst] at h
-  simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.false_eq_true, false_and, or_false,
-    decide_eq_true_eq] at h ⊢
-  have : 0 < row1.early.len.val → 0 < row.early.len.val := fun h0 => by omega
-  have : 0 < row1.sacked.len.val → 0 < row.sacked.len.val := fun h0 => by omega
-  tauto
-
 /-- **The arrival tick of an R2 return to LISTEN.** -/
 theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
@@ -188,8 +170,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       (~~~conn.COLD_DEFERRED)
       (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)
       (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide) rfl
-      (fun ht => coldTx_listen (row := opened) ht rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl
-        (Nat.le_refl _))
+      (fun cold => coldTx_mono cold fun clear => { clear with window := fun _ => .inr (.inl rfl), early := rfl })
       (fun ha hr => TcpLayerTopTimersTickCloseRow.coldRx_close_row (row := opened) hr rfl rfl
         (Nat.le_refl _) hrs1 (by rw [ha]; rfl) rfl rfl rfl rfl)
   have hk' : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI

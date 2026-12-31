@@ -302,11 +302,8 @@ theorem tick_row_r2_rel_with_timing_cs
     (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide)
     (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_RX_eq]; decide)
     (by rw [hrowF])
-    (fun hc => coldTx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
-      (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
-      (by rw [hrowF]) (by rw [hrowF])
-      (by rw [hrowF]; simp [cleared])
-      (by rw [hrowF]) (by rw [hrowF]; simp [cleared]))
+    (fun cold => coldTx_mono cold fun clear => by
+      rw [hrowF]; exact { clear with window := fun _ => .inl rfl, early := rfl, sacked := rfl })
     (fun ha hc => coldRx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF])
       (by rw [hrowF]; simp [cleared])

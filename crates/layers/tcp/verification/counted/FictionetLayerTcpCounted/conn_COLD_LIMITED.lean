@@ -62,33 +62,28 @@ def conn.Conn.refresh_cold_mask
     match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
     | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
-  let (a, b5) ←
+  let b5 ← match e1 with
+             | conn.Ecn.Off => _root_.Counted.C.pure false
+             | conn.Ecn.On => _root_.Counted.C.pure true
+  let (a, b6) ←
     match self.settings.algorithm with
     | congestion.Algorithm.Reno => _root_.Counted.C.pure (congestion.Algorithm.Reno, true)
     | congestion.Algorithm.Cubic => _root_.Counted.C.pure (congestion.Algorithm.Cubic, false)
-  let b6 ← match e1 with
-             | conn.Ecn.Off => _root_.Counted.C.pure false
-             | conn.Ecn.On => _root_.Counted.C.pure true
-  let b7 ←
-    match a with
-    | congestion.Algorithm.Reno => _root_.Counted.C.pure true
-    | congestion.Algorithm.Cubic => _root_.Counted.C.pure false
   let i ←
-    _root_.Counted.lift (lift (UScalar.cast_fromBool .U8 ((((((((((((((((self.settings.tos != 0#u8)
+    _root_.Counted.lift (lift (UScalar.cast_fromBool .U8 (((((((((((((((self.settings.tos != 0#u8)
       || b) || b1) || b2) || self.incarnation.ecn.timer_hold) ||
       self.incarnation.ecn.ece_owed) || self.incarnation.ecn.cwr_owed) ||
       self.incarnation.send_cold.urgent_active) ||
       (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
       in_timeout) || ((¬ b3) && (self.incarnation.send.window = 0#u64))) ||
-      (self.early.len > 0#usize)) || (self.sacked.len > 0#usize)) || b4) || (¬
-      b5))))
+      (self.early.len > 0#usize)) || (self.sacked.len > 0#usize)) || b4)))
   let i1 ←
     _root_.Counted.lift (lift (UScalar.cast_fromBool .U8
       ((((((((((self.incarnation.send_cold.urgent_active ||
       (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
       (self.sacked.len > 0#usize)) || (self.incarnation.send_cold.sack_dups >
       0#u8)) || self.reopen.from_tw) || self.incarnation.retrans.r1_advised) ||
-      self.incarnation.ecn.timer_hold) || b6) || (¬ b7)) ||
+      self.incarnation.ecn.timer_hold) || b5) || (¬ b6)) ||
       self.incarnation.recv_cold.urgent_signaled)))
   let i2 ← _root_.Counted.lift (i1 <<< 1#i32)
   let i3 ← _root_.Counted.lift (lift (i ||| i2))

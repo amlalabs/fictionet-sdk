@@ -133,10 +133,8 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold, rfl⟩
   intro beforeHot
-  have hot : TcpLayerTopInv.coldTx received = false := by
-    unfold TcpLayerTopInv.coldTx at beforeHot ⊢
-    simp only [Bool.or_eq_false_iff] at beforeHot ⊢
-    exact ⟨⟨beforeHot.1.1, by change decide (0 < (0#usize).val) = false; decide⟩, beforeHot.2⟩
+  have hot : TcpLayerTopInv.coldTx received = false :=
+    TcpLayerTopInv.coldTx_eq_false_iff.mpr { TcpLayerTopInv.coldTx_eq_false_iff.mp beforeHot with early := rfl }
   change mask &&& conn.COLD_TX = 0#u8
   apply UScalar.eq_of_val_eq
   have kept : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&& conn.COLD_TX.val = 0 := by

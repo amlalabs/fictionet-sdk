@@ -591,16 +591,8 @@ private theorem mask_of_state {z : conn.Conn Bf Rn} (mask : ColdMaskSound z)
       incarnation.tw_at_far := far, incarnation.keep_alive_at := ka
       incarnation.user_timeout_at := ut } := by
   refine ⟨fun tx => mask.1 ?_, mask.2⟩
-  obtain ⟨h1, h2, h3⟩ := before
-  unfold coldTx at tx ⊢
-  simp only [Bool.or_eq_true, Bool.and_eq_true] at tx ⊢
-  rcases tx with ((other | ⟨_, closed⟩) | early) | cubic
-  · exact Or.inl (Or.inl (Or.inl other))
-  · refine Or.inl (Or.inl (Or.inr ⟨?_, closed⟩))
-    cases live : z.state <;>
-      first | exact absurd live h1 | exact absurd live h2 | exact absurd live h3 | simp
-  · exact Or.inl (Or.inr early)
-  · exact Or.inr cubic
+  exact coldTx_mono tx fun clear => { clear with
+    window := fun shut => absurd (clear.window shut) (by simp [before]) }
 
 private theorem owes_more (row : conn.Conn Bf Rn) (unsent : U64) :
     TcpEffect.moreOwed row unsent = true ↔ row.ack_owed = true ∨ 0 < unsent.val ∨

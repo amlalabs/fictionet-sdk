@@ -42,9 +42,8 @@ user-timeout and R2 closes:
 * `tick_premises`: the premises of `TcpLayerTopTimersTickRto.output_tick_spec`, read
   off the slot facts of a row with a four-tuple;
 * `bumped_le`: the row clock `Conn::tick` moves to is at most the host clock;
-* `coldTx_close_row`, `coldRx_close_row`: the cold conditions of the closed row are
-  covered by those of the row before (so the cold mask, with only the deferral bit
-  cleared, stays sound);
+* `coldRx_close_row`: the `COLD_RX` conditions of the closed row are covered by those of
+  the row before (so the cold mask, with only the deferral bit cleared, stays sound);
 * `ringWf_cleared`, `runsInv_cleared`: the cleared buffers and run tables are
   well formed.
 -/
@@ -378,24 +377,6 @@ theorem bumped_le {Bf Rn : Type} {row : conn.Conn Bf Rn} {now clk : U64} (hnow :
     (if row.now.val < now.val then now else row.now).val ≤ clk.val := by
   subst hnow; split <;> omega
 
-/-- `coldTx` of a row closed by `close_row` (state CLOSED, the early and SACK runs possibly
-cleared, all else as before) is covered by `coldTx` of the row. -/
-theorem coldTx_close_row {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
-    (h : coldTx row1 = true) (hst : row1.state = .Closed)
-    (e1 : row1.tos = row.tos) (e2 : row1.hop_limit = row.hop_limit) (e3 : row1.ecn = row.ecn)
-    (e4 : row1.agreed = row.agreed) (e5 : row1.send_cold = row.send_cold)
-    (e6 : row1.congestion = row.congestion)
-    (e7 : row1.early.len.val ≤ row.early.len.val) (e8 : row1.settings.algorithm = row.settings.algorithm)
-    (e9 : row1.sacked.len.val ≤ row.sacked.len.val) :
-    coldTx row = true := by
-  unfold coldTx at h ⊢
-  rw [e1, e2, e3, e4, e5, e6, e8, hst] at h
-  simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.false_eq_true, false_and, or_false,
-    decide_eq_true_eq] at h ⊢
-  have : 0 < row1.early.len.val → 0 < row.early.len.val := fun h0 => by omega
-  have : 0 < row1.sacked.len.val → 0 < row.sacked.len.val := fun h0 => by omega
-  tauto
-
 /-- `coldRx` of a row closed by `close_row` (SACK runs possibly cleared, the reopen
 state reset) is covered by `coldRx` of the row. -/
 theorem coldRx_close_row {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
@@ -457,9 +438,8 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed (row0 := row) (row1 := row1) hold live (by rw [rowEq]) clock
     (fun h => (Bool.or_eq_false_iff.1 h).1) (fun h => (Bool.or_eq_false_iff.1 h).1)
     (TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed (row0 := row) (row1 := row1) (by rw [rowEq])
-      (fun h => mask.1 (coldTx_close_row (row := row) (row1 := row1) h (by rw [rowEq])
-        (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
-        (by rw [rowEq]) (by rw [rowEq]; exact Nat.zero_le _) (by rw [rowEq]) (by rw [rowEq]; exact Nat.zero_le _)))
+      (fun h => mask.1 (coldTx_mono h fun clear => by
+        rw [rowEq]; exact { clear with window := fun _ => .inl rfl, early := rfl, sacked := rfl }))
       (fun h => mask.2 (coldRx_close_row (row := row) (row1 := row1) h
         (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]; exact Nat.zero_le _) (by rw [rowEq]; rfl)
         (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]))))

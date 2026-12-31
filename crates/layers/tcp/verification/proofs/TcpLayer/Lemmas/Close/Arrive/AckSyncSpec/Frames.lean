@@ -69,10 +69,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-private theorem or3_mono {a b c x y : Bool} (hxy : x = true → y = true) :
-    (((a || x) || b) || c) = true → (((a || y) || b) || c) = true := by
-  cases a <;> cases x <;> cases y <;> cases b <;> cases c <;> simp_all
-
 private theorem or_mono {a b c d : Bool} (h1 : a = true → c = true) (h2 : b = true → d = true) :
     (a || b) = true → (c || d) = true := by
   cases a <;> cases b <;> simp_all
@@ -94,12 +90,11 @@ theorem coldMaskSound_of_window_nz {c c' : conn.Conn B E}
     ColdMaskSound c' := by
   constructor
   · intro htx
-    rw [h16]; apply hc.1
-    unfold coldTx at htx ⊢
-    rw [h1, h2, h3, h4, h5, h6, h7, h8, h10, h11, h12] at htx
-    exact or3_mono (fun hx => by
-      rw [Bool.and_eq_true] at hx ⊢
-      exact ⟨hx.1, beq_iff_eq.mpr (h9 (beq_iff_eq.mp hx.2))⟩) htx
+    rw [h16]
+    exact hc.1 (coldTx_mono htx fun clear => clear.frame h1 h2 h3 h4 h5 h6
+      (recovery := h7.trans clear.recovery)
+      (window := by rw [h8]; exact fun shut => clear.window (h9 shut))
+      (early := by rw [h10]; exact clear.early) (sacked := by rw [h12]; exact clear.sacked))
   · intro hrx
     rw [h16]; apply hc.2
     unfold coldRx at hrx ⊢
@@ -124,12 +119,13 @@ theorem coldMaskSound_of_state_change {c c' : conn.Conn B E}
     ColdMaskSound c' := by
   constructor
   · intro htx
-    rw [h16]; apply hc.1
-    unfold coldTx at htx ⊢
-    rw [h1, h2, h3, h4, h5, h6, h7, h9, h10, h11, h12] at htx
-    exact or3_mono (fun hx => by
-      rw [Bool.and_eq_true] at hx ⊢
-      exact ⟨h8 hx.1, hx.2⟩) htx
+    rw [h16]
+    exact hc.1 (coldTx_mono htx fun clear => clear.frame h1 h2 h3 h4 h5 h6
+      (recovery := h7.trans clear.recovery)
+      (window := fun shut => by
+        have before := clear.window (h9.symm.trans shut)
+        cases state : c'.state <;> rcases before with old | old | old <;> simp_all)
+      (early := by rw [h10]; exact clear.early) (sacked := by rw [h12]; exact clear.sacked))
   · intro hrx
     rw [h17]; apply hc.2
     unfold coldRx at hrx ⊢

@@ -113,7 +113,7 @@ open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEnt
 open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
   tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
-open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
+open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
   ringWf_cleared runsInv_cleared)
 open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
   coldMaskSound_clearLimitedTransmit tick_tail_closed)
@@ -277,8 +277,7 @@ theorem deferred_return_listen_branch
       (~~~conn.COLD_DEFERRED)
       (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)
       (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide) rfl
-      (fun ht => TcpLayerTopTimersTickReturnListenRel.coldTx_listen (row := opened) ht
-        rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl (Nat.le_refl _))
+      (fun cold => coldTx_mono cold fun clear => { clear with window := fun _ => .inr (.inl rfl), early := rfl })
       (fun ha hr => coldRx_close_row (row := opened) hr rfl rfl (Nat.le_refl _) hrs1
         (by rw [ha]; rfl) rfl rfl rfl rfl)
   set nm := slotRecordId at_ row

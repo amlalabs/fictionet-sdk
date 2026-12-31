@@ -42,7 +42,7 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
   obtain ⟨⟨state, _⟩, read, h⟩ := Library.bind_ok_inv h
   have listens : state = .Listen → self.incarnation.state = .Listen := by state_by read
   have dials : state = .SynSent → self.incarnation.state = .SynSent := by state_by read
-  iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, shifted, h⟩ := Library.bind_ok_inv h
   have cold := shifted_bit shifted

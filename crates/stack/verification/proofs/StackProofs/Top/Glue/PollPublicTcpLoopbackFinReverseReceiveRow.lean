@@ -71,10 +71,8 @@ private theorem reverse_fin_refresh (row : LoopbackTcpRow) (next : U64) :
   obtain ⟨mask, run, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bRef bMut eRef eMut ready
   refine ⟨_, run, rfl, ?_⟩
   intro warm
-  have warmReady : TcpLayerTopInv.coldTx ready = false := by
-    simp only [TcpLayerTopInv.coldTx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn, conn.Conn.agreed,
-      conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.state, conn.Conn.send, Bool.or_eq_false_iff] at warm ⊢
-    exact ⟨⟨warm.1.1, rfl⟩, warm.2⟩
+  have warmReady : TcpLayerTopInv.coldTx ready = false :=
+    TcpLayerTopInv.coldTx_eq_false_iff.mpr { TcpLayerTopInv.coldTx_eq_false_iff.mp warm with early := rfl }
   obtain ⟨refreshed, coldRun, _, clear⟩ := refresh_cold_tx_clear ready warmReady
   exact (Result.ok_injective (run.symm.trans coldRun)).symm ▸ clear
 

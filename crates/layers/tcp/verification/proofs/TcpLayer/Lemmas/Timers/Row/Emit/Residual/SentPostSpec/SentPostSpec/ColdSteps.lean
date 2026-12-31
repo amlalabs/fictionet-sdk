@@ -44,11 +44,9 @@ structure SentCold (row sent : conn.Conn B E) (plan : output.Plan) (prevMax now 
 private theorem cold_tx_of_shut (sound : ColdMaskSound row) (shut : row.incarnation.send.window = 0#u64)
     (synced : (match row.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true) :
     (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 := by
-  have cold : coldTx row = true := by
-    unfold coldTx
-    simp [conn.Conn.send, conn.Conn.state, shut]
-    exact Or.inl (Or.inl (Or.inr synced))
-  exact fun clear => sound.1 cold (congrArg UScalar.val clear)
+  intro clear
+  rcases (coldTxClear_of_bit sound.1 clear).window shut with state | state | state <;>
+    rw [show row.incarnation.state = _ from state] at synced <;> cases synced
 
 /-- `sent_cold` itself. -/
 theorem sent_cold_all (sound : ColdMaskSound row)
