@@ -27,13 +27,11 @@ theorem HasRows.congr (has : HasRows p q full qn any n) (same : Dns.Name.Equiv n
     chosen kind asksAny one ⟨y, InAnswer.congr said same, owner.trans same, type⟩
 
 theorem HasTried.congr (has : HasTried any p.zones q qn n) (same : Dns.Name.Equiv n m) : HasTried any p.zones q qn m :=
-  fun kind asksAny one z speaks =>
-    let ⟨x, said, owner, type⟩ := has kind asksAny one z (SpeaksFor.congr speaks same.symm)
-    ⟨x, InAnswer.congr said same, owner.trans same, type⟩
-
-/-- A lookup that tries no TYPE of its own has nothing to find. -/
-theorem hasTried_first (on : responder.Transport) : HasTried (anyOf on) p.zones q qn n := by
-  cases on <;> exact fun _ _ one => nomatch one
+  fun kind one =>
+    let ⟨asksAny, ⟨z, speaks⟩, row⟩ := has kind one
+    ⟨asksAny, ⟨z, SpeaksFor.congr speaks same⟩, fun z speaks =>
+      let ⟨x, said, owner, type⟩ := row z (SpeaksFor.congr speaks same.symm)
+      ⟨x, InAnswer.congr said same, owner.trans same, type⟩⟩
 
 theorem ByZones.many (by_ : ByZones p q full qn minimalAny) (formed : Formed p.zones) (addresses : Dns.AdditionalAddresses use full)
     (rows : minimalAny = true → qn.qtype.val = Dns.RRType.any → HasRows p q full qn any qn.qname) (tried : HasTried any p.zones q qn qn.qname)
@@ -47,7 +45,7 @@ theorem ByZones.many (by_ : ByZones p q full qn minimalAny) (formed : Formed p.z
     · exact absurd asksAny is.notAny
   have asks {m} (reaches : Reaches p.zones q qn m) : Asks (demandOf full) p.zones use q qn any m :=
     by_.asks (by_.reaches reaches) formed (fun minimal asksAny => (rows minimal asksAny).congr (here reaches asksAny)) addresses
-      fun kind asksAny => HasTried.congr tried (here reaches asksAny) kind asksAny
+      fun kind one => HasTried.congr tried (here reaches (tried kind one).asksAny) kind one
   obtain ⟨_, due, many⟩ := stops.many (demandOf full) trivial nofun
     (fun x mem => let ⟨_, z, reaches, speaks, asked⟩ := stops.asked x mem; (asks reaches).answer z speaks x asked) (asks stops.reaches)
   exact many.trans_le due.count

@@ -7,7 +7,7 @@ A lookup goes from name to name. `Asks` says that the records that go in the rep
 the server's rows. A name gets its records from its own zone, from the wildcard that covers it, or from the DNAME above it. The first two are alike,
 and `Source` is what they have in common. -/
 
-open fictionet_engine_dns
+open Aeneas fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupNegative DnsResponderLookupChain
 
 set_option autoImplicit false
@@ -49,10 +49,15 @@ structure Silent (qn : Dns.Question) (z : HeldZone) (n : Dns.Name) : Prop where
   nothing : ∀ x, InAnswer qn z n x → ¬ Dns.Name.Equiv x.name n
   noDname : ¬ z.1.DnameMatch z.2.1 z.2.2 n
 
+/-- The query is for ANY, and the name `n` has a record of the TYPE `kind`. -/
+structure HasType (zones : List HeldZone) (q : Dns.Message) (qn : Dns.Question) (n : Dns.Name) (kind : Std.U16) : Prop where
+  asksAny : qn.qtype.val = Dns.RRType.any
+  spoken : ∃ z, SpeaksFor zones q qn z n
+  row : ∀ z, SpeaksFor zones q qn z n → ∃ x, InAnswer qn z n x ∧ Dns.Name.Equiv x.name n ∧ x.type.val = kind.val
+
 /-- When the lookup tries a TYPE for ANY, the name `n` has a record of that TYPE. -/
 def HasTried (any : responder.write.AnyAnswer) (zones : List HeldZone) (q : Dns.Message) (qn : Dns.Question) (n : Dns.Name) : Prop :=
-  ∀ kind, qn.qtype.val = Dns.RRType.any → any = .One (some kind) → ∀ z, SpeaksFor zones q qn z n →
-    ∃ x, InAnswer qn z n x ∧ Dns.Name.Equiv x.name n ∧ x.type.val = kind.val
+  ∀ kind, any = .One (some kind) → HasType zones q qn n kind
 
 /-- What the reply gets for the name `n` is demanded. -/
 structure Asks (demand : Demand) (zones : List HeldZone) (use : Dns.RR → Prop) (q : Dns.Message) (qn : Dns.Question)

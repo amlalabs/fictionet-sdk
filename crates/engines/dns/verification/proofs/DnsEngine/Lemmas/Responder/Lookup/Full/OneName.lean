@@ -1,7 +1,9 @@
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Next
+import DnsEngine.Lemmas.Responder.Lookup.Chain.OneSpeaker
 import DnsEngine.Lemmas.Responder.Lookup.Full.Absent
 import DnsEngine.Lemmas.Responder.Lookup.Full.Dname
 import DnsEngine.Lemmas.Responder.Lookup.Full.FromAsks
+import DnsEngine.Lemmas.Responder.Lookup.Full.Kept
 import DnsEngine.Lemmas.Responder.Lookup.Full.Node
 import DnsEngine.Lemmas.Responder.Lookup.Full.Referral
 import DnsEngine.Lemmas.Responder.Lookup.Misc.Ttl
@@ -61,6 +63,16 @@ theorem one_name_full (law : DnsResponderArena.MemoryLawful MI) (one : q.questio
     obtain ⟨_, octets⟩ := drop_of_at (inv.named.2.2 _ view)
     obtain ⟨-, inUse, rclass, here⟩ := inzone MI law good view _ _ _ m _ inv.named.1 octets best ds cut
     exact ⟨inUse, here, inv.speaks MI one inUse rclass here (nc_cutnone MI law inv view best ds cut), fresh, _, octets⟩
+  -- a name at or below a cut is left to another zone
+  have left {st : Slice U8} {z cut : Usize} {atOwner : Bool} (zoned : OneName.Zoned MI s rp at_ first st z (some cut))
+      (atCut : responder.resolve.Server.at_cut MI s cut at_ = ok atOwner) (notDs : (rp.qtype = responder.store.DS && atOwner) = false) :
+      ∃ (inUse : z.val < (zoneRows MI s).length) (inRows : cut.val < (recordRows MI s).length) (y : Dns.RR) (c : Dns.Name),
+        rrOf (octetsOf MI s) (recordRows MI s)[cut.val] = some y ∧ Dns.Name.Equiv y.name c ∧
+          LeftAt zones qn (zoneOf MI s z.val (zoneRows MI s)[z.val]) c m := by
+    obtain ⟨⟨-, -, view, best⟩, ds, cut⟩ := zoned
+    have notDs : ¬ (rp.qtype = responder.store.DS ∧ atOwner = true) := by simpa using notDs
+    obtain ⟨-, inUse, inRows, y, c, rr, atName, above⟩ := referral_cut MI law inv view best ds cut atCut notDs
+    exact ⟨inUse, inRows, y, c, rr, atName, above.left MI good (nc_referral MI law inv view best ds cut atCut notDs)⟩
   cases (one_name_effect ..).mp run with
   | loop => exact .on ends
   | outsideFirst _ _ outside =>
@@ -89,6 +101,14 @@ theorem one_name_full (law : DnsResponderArena.MemoryLawful MI) (one : q.questio
       (fun _ encloser isHeld => asks.owed good speaks (.star (rules inUse) (encloser.covers good isHeld here none_)) inv.qtype)
       (fun noStar => asks.soaOwed speaks (silent_of_none (rules inUse) none_ (not_covered good noStar)
         (no_dname_above MI law good _ inUse _ _ m _ inv.named.1 octets noDname))) absent
+  | triedCut zoned atCut notDs tried =>
+    -- no zone speaks for the name, so it has no record of the TYPE that is tried
+    obtain ⟨_, _, _, _, -, -, left⟩ := left zoned atCut notDs
+    refine .full saying.due fun isTried => ?_
+    obtain ⟨kind, one⟩ : ∃ kind, rp.any = .One (some kind) := by
+      rcases is : rp.any with _ | (_ | kind) <;> simp [DnsEffect.Responder.Resolve.isTried, is] at tried ⊢
+    obtain ⟨_, speaks⟩ := (asks.tried isTried kind one).spoken
+    exact absurd speaks (left.no_speaker (inv.zones ▸ wellKept_of good))
   | dname zoned _ _ above dname =>
     obtain ⟨inUse, -, speaks, fresh, _, octets⟩ := uncut zoned
     obtain ⟨inRows, y, above⟩ := dname_above_some MI law good _ _ _ m _ inv.named.1 octets _ above
@@ -111,11 +131,8 @@ theorem one_name_full (law : DnsResponderArena.MemoryLawful MI) (one : q.questio
     exact node_full law (saying.head _ (aaOf first rp) _) inv.named.1 inv.named.2.2 (lt inUse) fresh
       (asks.owed good (inv.speaksDs MI law view cut atCut isDs inUse rclass) (.own (rules inUse) (exists_of_owner (rules inUse) isNs.mem
         (isNs.owner.trans same))) inv.qtype) node
-  | @referral _ _ _ same _ _ _ zoned atCut notDs ref =>
-    obtain ⟨⟨-, -, view, best⟩, ds, cut⟩ := zoned
-    have notDs : ¬ (rp.qtype = responder.store.DS ∧ same = true) := by simpa using notDs
-    obtain ⟨-, _, _, _, c, rr, atName, above⟩ := referral_cut MI law inv view best ds cut atCut notDs
-    have left := above.left MI good (nc_referral MI law inv view best ds cut atCut notDs)
+  | referral zoned atCut notDs _ ref =>
+    obtain ⟨_, _, _, c, rr, atName, left⟩ := left zoned atCut notDs
     exact (referral_full law saying rr (fun r mem type owner => asks.referral _ c left r mem type (owner.trans atName)) asks.addresses ref).done
 
 end DnsResponderFull

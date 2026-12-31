@@ -64,7 +64,7 @@ theorem Asks.owed (good : StoreGood MI config s) {inUse : z.val < (zoneRows MI s
       exact alone r mem atSource (type.trans same), mem, owner, type⟩
   refine ⟨fun y led => asks.answer _ speaks _ (.alias (follows led)), fun notLed w answered y mem ⟨owner, selects⟩ => ?_,
     fun notLed w answered none_ => asks.soaOwed speaks ⟨fun x said owner => ?_, src.noDname⟩, asks.addresses,
-    fun tried any kind one => ?_⟩
+    fun tried kind one => ?_⟩
   · have selected := same ▸ answered.sel_imp selects
     refine asks.answer _ speaks _ (.row (src.told y mem owner (.inl selected)) (src.owner y owner) (fun x is => ?_) (by rw [src.type]; exact selected)
       fun kind asksAny chosen ⟨x, said, atName, type⟩ => ?_)
@@ -91,7 +91,7 @@ theorem Asks.owed (good : StoreGood MI config s) {inUse : z.val < (zoneRows MI s
     · exact notLed r (leads mem atSource type (fun is => none_ mem atSource (.inl (is.trans type.symm)))
       (fun is => none_ mem atSource (.inr (.inl is)))
         fun r mem atSource type => none_ mem atSource (.inl type.symm))
-  · obtain ⟨x, said, owner, type⟩ := asks.tried tried kind (isAny.mp any) one _ speaks
+  · obtain ⟨x, said, owner, type⟩ := (asks.tried tried kind one).row _ speaks
     obtain ⟨r, mem, atSource, same, -⟩ := src.back x said owner
     exact ⟨r, mem, atSource, same ▸ type⟩
 

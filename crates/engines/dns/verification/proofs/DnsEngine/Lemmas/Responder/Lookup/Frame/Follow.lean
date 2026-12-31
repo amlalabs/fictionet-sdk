@@ -350,6 +350,7 @@ theorem one_name_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     exact ⟨this.1.from, this.2⟩
   | .referral (ref := ref) .. =>
     exact ⟨referral_moves MI hlaw k L s rp _ _ hk hL ref, stepIn_doneOr L _⟩
+  | .triedCut .. => exact ⟨.refl MI s rp hk, stepIn_err L _⟩
 
 /-- The walk of `follow` over its turns. -/
 theorem follow_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

@@ -447,7 +447,8 @@ theorem one_name_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     obtain ⟨hj, y, hdas⟩ := dname_above_some MI hlaw hg _ _ at_ m rest hmv hrest _ ho1
     exact hnext e1 (dname_ag MI hlaw (hb1 _) _ at_ len hdas.in_records (fun hj' => hdas.kind_dname)
       (hn.head rp.rcode _ rp.blocked) hdn)
-  | referral _ _ _ href =>
+  | triedCut => exact hdone nofun nofun
+  | referral _ _ _ _ href =>
     obtain ⟨A, hA, hp⟩ := hI
     obtain ⟨-, -, -, hn1⟩ := referral_ainv MI hlaw hA (by simp [rank]) _ _ href
     have hq := doneOr_out (Q := AG MI config held .Extra A0 _ _) fun hr => ⟨A, hn1 hr, hp⟩

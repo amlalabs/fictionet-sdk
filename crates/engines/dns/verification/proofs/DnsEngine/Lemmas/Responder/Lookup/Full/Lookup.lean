@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupBuilt DnsResponderLookupFrame DnsResponderLookupNegative DnsResponderLookupChain
 open DnsResponderLookupDone DnsResponderLookupSets
 open DnsEffect.Responder.Resolve (isOne)
-open DnsResponderEchoed (echoReply)
+open DnsResponderEchoed (anyOf echoReply)
 open DnsResponderLookup (staged0)
 
 set_option autoImplicit false
@@ -22,6 +22,10 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : 
   {s s0 s' : responder.Server M Z R B O S X} {query : Slice U8} {q : Dns.Message} {qn : Dns.Question} {Q : responder.read.Query}
   {asked : responder.read.Asked} {t : S} {len : Usize} {s1 : Slice U8} {opt : Bool} {any : responder.write.AnyAnswer} {ask : responder.Ask}
   {rp' : responder.write.Reply}
+
+/-- The first run of a lookup tries no TYPE of its own. -/
+theorem hasTried_first {zones : List HeldZone} {n : Dns.Name} (on : responder.Transport) : HasTried (anyOf on) zones q qn n := by
+  cases on <;> exact fun _ one => nomatch one
 
 /-- The sections of a server have a row for OPT. -/
 theorem seats_of (good : StoreGood MI config s) : ∃ most, Seats MI s most := by

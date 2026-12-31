@@ -442,6 +442,12 @@ impl<M: Memory> Server<M> {
                 }
                 return self.node(reply, z, at, len);
             }
+            // `lookup` tries a TYPE only when the first try had no room, and a
+            // referral is the same for every TYPE.
+            let any = reply.any;
+            if matches!(any, AnyAnswer::One(Some(_))) {
+                return Err(Full);
+            }
             self.referral(reply, z, cut)?;
             return Ok(Step::Done);
         }

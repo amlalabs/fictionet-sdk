@@ -104,8 +104,8 @@ theorem star_full (law : DnsResponderArena.MemoryLawful MI) {at_ len star : Usiz
   have good := saying.good
   cases (wildcard_effect ..).mp run with
   | unheld answered =>
-    obtain ⟨isAny, none_⟩ := answered_type_none MI law good z star source valid starNamed answered
-    exact .full saying.due (absurd · (owed.untried isAny none_))
+    have none_ := answered_type_none MI law good z star source valid starNamed answered
+    exact .full saying.due (absurd · (owed.untried none_))
   | @mk wanted b _ _ _ answered beside walk =>
   obtain ⟨_, beside', besideAt⟩ := beside_answers_spec MI law good z star wanted source valid starNamed
   obtain rfl := DnsEffect.Lib.ok_inj (beside.symm.trans beside')

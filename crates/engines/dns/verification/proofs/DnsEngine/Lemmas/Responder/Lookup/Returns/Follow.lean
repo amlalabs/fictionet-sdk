@@ -10,7 +10,7 @@ import DnsEngine.Lemmas.Responder.Lookup.Returns.Referral
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupBuilt
-open DnsEffect.Responder.Resolve (OneName.Look OneName.Zoned loopB aaOf Follow.Walk one_name_effect follow_effect)
+open DnsEffect.Responder.Resolve (OneName.Look OneName.Zoned loopB aaOf isTried Follow.Walk one_name_effect follow_effect)
 
 namespace DnsResponderLookupReturns
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
@@ -63,8 +63,11 @@ theorem one_name_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : respond
       obtain ⟨_, _, _, node⟩ := node_returns hlaw inv' inUse named'
       exact ⟨_, _, _, (one_name_effect ..).mpr (.dsAtCut zoned isAtCut isDs node)⟩
     | false =>
+      cases tried : isTried rp.any with
+      | true => exact ⟨_, _, _, (one_name_effect ..).mpr (.triedCut zoned isAtCut isDs tried)⟩
+      | false =>
       obtain ⟨_, _, _, referral⟩ := referral_returns hlaw inv (by simp [rank]) z cutInUse
-      exact ⟨_, _, _, (one_name_effect ..).mpr (.referral zoned isAtCut isDs referral)⟩
+      exact ⟨_, _, _, (one_name_effect ..).mpr (.referral zoned isAtCut isDs tried referral)⟩
   | none =>
   obtain ⟨data, isData⟩ := exists_at_returns hlaw inv.good z here
   cases data with

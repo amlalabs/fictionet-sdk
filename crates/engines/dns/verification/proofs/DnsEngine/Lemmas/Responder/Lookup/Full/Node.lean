@@ -79,8 +79,8 @@ theorem node_full (law : DnsResponderArena.MemoryLawful MI) (saying : Saying MI 
     obtain rfl := Option.some.inj is
     exact UScalar.eq_of_val_eq (by rw [CNAME_val, ← fin16_val, ← (rrOf_fields rr).1, isCname]; rfl)
   | unheld _ _ answered =>
-    obtain ⟨isAny, none_⟩ := answered_type_none MI law good z at_ m valid staged answered
-    exact .full saying.due (absurd · (owed.untried isAny none_))
+    have none_ := answered_type_none MI law good z at_ m valid staged answered
+    exact .full saying.due (absurd · (owed.untried none_))
   | data beside notWanted answered rows =>
     obtain rfl := DnsEffect.Lib.ok_inj (besideRun.symm.trans beside)
     refine walk (fun y led => ?_) answered rows

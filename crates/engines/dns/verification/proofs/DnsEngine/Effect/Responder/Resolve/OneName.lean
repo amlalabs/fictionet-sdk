@@ -29,6 +29,11 @@ def loopB (first followed : Bool) : Bool := (¬ first) && followed
 otherwise. -/
 def aaOf (first : Bool) (reply : responder.write.Reply) : Bool := if first then true else reply.aa
 
+/-- Whether one TYPE is tried for QTYPE ANY, after the first try had no room. -/
+def isTried : responder.write.AnyAnswer → Bool
+  | .One (some _) => true
+  | _ => false
+
 variable {M Z R B O S X : Type}
 
 namespace OneName
@@ -117,9 +122,15 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       (zoned : Zoned MI s reply at_ first st z (some c))
       (atCut : responder.resolve.Server.at_cut MI s c at_ = ok b)
-      (notDs : ((reply.qtype = responder.store.DS) && b) = false)
+      (notDs : ((reply.qtype = responder.store.DS) && b) = false) (notTried : isTried reply.any = false)
       (ref : responder.resolve.Server.referral MI s reply z c = ok (r, s1, reply1)) :
       Run MI s reply at_ len first ask (doneOr r) s1 reply1
+  /-- A referral is the same for every TYPE, and has been tried. -/
+  | triedCut {st : Slice U8} {z c : Usize} {b : Bool}
+      (zoned : Zoned MI s reply at_ first st z (some c))
+      (atCut : responder.resolve.Server.at_cut MI s c at_ = ok b)
+      (notDs : ((reply.qtype = responder.store.DS) && b) = false) (tried : isTried reply.any = true) :
+      Run MI s reply at_ len first ask (.Err ()) s reply
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -179,12 +190,19 @@ theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   | dsAtCut zoned atCut isDs node =>
     zoned_mpr
     simp only [atCut, bind_ok, isDs, ↓reduceIte, aa_ok, node]
-  | @referral st z c b r s1 reply1 zoned atCut notDs ref =>
+  | @referral st z c b r s1 reply1 zoned atCut notDs notTried ref =>
     zoned_mpr
-    simp only [atCut, bind_ok, notDs, Bool.false_eq_true, ↓reduceIte, ref, uncurry_apply_pair]
-    cases r with
-    | Ok u => simp only [branch_ok, bind_ok, doneOr]
-    | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
+    rcases is : reply.any with _ | (_ | _)
+    case One.some => rw [is] at notTried; cases notTried
+    all_goals
+      simp only [atCut, bind_ok, notDs, Bool.false_eq_true, ↓reduceIte, ref, uncurry_apply_pair]
+      cases r with
+      | Ok u => simp only [branch_ok, bind_ok, doneOr]
+      | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
+  | triedCut zoned atCut notDs tried =>
+    zoned_mpr
+    rcases is : reply.any with _ | (_ | _) <;> rw [is] at tried <;> cases tried
+    simp only [atCut, bind_ok, notDs, Bool.false_eq_true, ↓reduceIte]
 
 theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {at_ len : Usize}
     {first : Bool} {ask : responder.Ask}
@@ -251,6 +269,16 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
         obtain ⟨b1, atCut, h⟩ := bind_inv h
         cases hds : ((reply.qtype = responder.store.DS) && b1)
         · simp only [hds, Bool.false_eq_true, ↓reduceIte] at h
+          cases tried : isTried reply.any
+          case true =>
+            rcases is : reply.any with _ | (_ | _) <;> rw [is] at tried <;> cases tried
+            simp only [is, bind_ok, ↓reduceIte] at h
+            obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
+            exact .triedCut zoned atCut hds (by rw [is]; rfl)
+          obtain ⟨b2, same, h⟩ := bind_inv h
+          obtain rfl : b2 = false := by
+            rcases is : reply.any with _ | (_ | _) <;> rw [is] at tried same <;> cases tried <;> exact (Lib.ok_inj same).symm
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
           obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
           have ref := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
@@ -258,12 +286,12 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
           | Ok u =>
             simp only [branch_ok, bind_ok] at h
             obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-            exact .referral (r := .Ok u) zoned atCut hds ref
+            exact .referral (r := .Ok u) zoned atCut hds tried ref
           | Err u =>
             cases u
             simp only [branch_err, bind_ok, residual_err] at h
             obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
-            exact .referral (r := .Err ()) zoned atCut hds ref
+            exact .referral (r := .Err ()) zoned atCut hds tried ref
         · simp only [hds, ↓reduceIte, aa_ok, bind_ok] at h
           exact .dsAtCut zoned atCut hds h
   · simp only [hl, ↓reduceIte] at h

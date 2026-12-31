@@ -119,11 +119,11 @@ theorem answered_type_none (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hg : StoreGood MI config s)
     (z at_ : Usize) (m : Dns.Name) (hmv : m.Valid) (hm : StagedName MI s rp at_ m)
     (h : responder.resolve.Server.answered_type MI s rp z at_ = ok (.Err ())) :
-    rp.qtype = responder.resolve.ANY ∧ ∃ kind, rp.any = .One (some kind) ∧
+    ∃ kind, rp.any = .One (some kind) ∧
       ∀ y ∈ zoneRRs MI s z.val, Dns.Name.Equiv y.name m → y.type.val ≠ kind.val := by
   cases (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ _).mp h with
-  | unheld isAny one view scan =>
-    refine ⟨isAny, _, one, fun y mem owner same => first_at_none MI hlaw hg hmv hm view scan mem (fun k is => ?_) owner⟩
+  | unheld _ one view scan =>
+    refine ⟨_, one, fun y mem owner same => first_at_none MI hlaw hg hmv hm view scan mem (fun k is => ?_) owner⟩
     cases is
     exact same
 

@@ -43,7 +43,7 @@ theorem outside_follow (hlaw : DnsResponderArena.MemoryLawful MI) (taken : Quest
     | loop _ isLoop => cases isLoop
     | outsideFirst _ _ outside => exact ⟨rfl, outside⟩
     | outsideLater _ notFirst => cases notFirst
-    | node zoned | nodata zoned | absent zoned | dname zoned | dsAtCut zoned | referral zoned => exact (noZone zoned).elim
+    | node zoned | nodata zoned | absent zoned | dname zoned | dsAtCut zoned | referral zoned | triedCut zoned => exact (noZone zoned).elim
   cases (follow_effect ..).mp run with | mk _ turns walk =>
   cases walk with
   | next _ run | missing _ run => cases (ends run).1

@@ -526,6 +526,7 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   | .dsAtCut (zoned := zoned) (node := node) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     exact node_inv MI hlaw (hb1 _) _ at_ len hzl (hn.head rp.rcode _ rp.blocked) node
+  | .triedCut .. => exact stepOk_err ..
   | .referral (zoned := zoned) (ref := ref) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     obtain ⟨-, -, -, hn1⟩ := referral_inv MI hlaw hI (by simp [rank]) _ _ ref

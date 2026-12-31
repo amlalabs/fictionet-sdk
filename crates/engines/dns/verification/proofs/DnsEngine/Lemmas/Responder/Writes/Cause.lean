@@ -43,7 +43,7 @@ theorem TooMany.gives {MI : responder.Memory M Z R B O S X} {s : responder.Serve
   · exact tooMany.notTransfer transfer
   · exact noData tooMany.rclass
   · obtain ⟨_, _, stops⟩ := tooMany.stops seats
-    obtain ⟨z, isZone, rclass, below⟩ := stops.inside kept
+    obtain ⟨z, isZone, rclass, below⟩ := stops.inside kept (hasTried_first on)
     exact outside z isZone rclass below
 
 /-- What the RCODE of a reply to `query` says of the query. -/

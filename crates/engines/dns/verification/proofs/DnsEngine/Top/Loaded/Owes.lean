@@ -138,11 +138,12 @@ theorem ByZones.one_rrset (by_ : ByZones p q full qn true) (led : Dns.AnswerName
     obtain ⟨y, held, atSource, rows⟩ := found.oneType rfl asksAny some_
     refine .inr ⟨z, speaks.isZone, y, held, fun kind isKind => ?_⟩
     have tried : HasTried (.One (some kind)) p.zones q qn n := by
-      rintro _ - ⟨⟩ z' speaks'
+      rintro _ ⟨⟩
+      refine ⟨asksAny, ⟨z, speaks⟩, fun z' speaks' => ?_⟩
       obtain rfl := one_speaker by_.kept by_.isQuestion speaks speaks'
       exact ⟨put y, found.src.told y held atSource (.inl (.inr (.inl asksAny))), found.src.owner y atSource, by rw [found.src.type, isKind]⟩
     refine ⟨fun z' speaks' x said owner chosen => ?_, tried⟩
-    have ofKind := chosen kind asksAny rfl (tried kind asksAny rfl z' speaks')
+    have ofKind := chosen kind asksAny rfl ((tried kind rfl).row z' speaks')
     obtain rfl := one_speaker by_.kept by_.isQuestion speaks speaks'
     obtain ⟨r, held', atSource', type, -, same⟩ := found.src.back x said owner
     exact copy_trans (rows r held' atSource' (by rw [← type, ofKind, isKind])) same

@@ -216,7 +216,8 @@ theorem one_name_cases (MI : responder.Memory M Z R B O S X) (s : responder.Serv
     | mk look ds cut =>
       cases look with
       | mk followed noLoop view best => exact OneName.dsNode (nl followed noLoop) view best ds cut atCut hq node
-  | @referral st z c b r0 s1 rp1 zoned atCut notDs ref =>
+  | triedCut => cases hv
+  | @referral st z c b r0 s1 rp1 zoned atCut notDs _ ref =>
     have hc' : ¬ (rp.qtype = responder.store.DS ∧ b = true) := by
       intro hc; rw [hc.1, hc.2] at notDs; simp at notDs
     cases r0 with

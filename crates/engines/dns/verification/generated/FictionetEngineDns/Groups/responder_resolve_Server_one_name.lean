@@ -129,18 +129,28 @@ def responder.resolve.Server.one_name
           responder.resolve.Server.node MemoryInst self { reply with aa := b2 }
             z «at» len
         else
-          let (r, self1, reply1) ←
-            responder.resolve.Server.referral MemoryInst self reply z cut
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok responder.resolve.Step.Done, self1,
-              reply1)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                responder.resolve.Step (core.convert.FromSame
-                responder.resolve.Full) residual
-            ok (r1, self1, reply1)
+          let b2 ←
+            match reply.any with
+            | responder.write.AnyAnswer.All => ok false
+            | responder.write.AnyAnswer.One o1 =>
+              match o1 with
+              | none => ok false
+              | some _ => ok true
+          if b2
+          then ok (core.result.Result.Err (), self, reply)
+          else
+            let (r, self1, reply1) ←
+              responder.resolve.Server.referral MemoryInst self reply z cut
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok responder.resolve.Step.Done, self1,
+                reply1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r1 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  responder.resolve.Step (core.convert.FromSame
+                  responder.resolve.Full) residual
+              ok (r1, self1, reply1)
 
 end fictionet_engine_dns

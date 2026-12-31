@@ -12,7 +12,8 @@ set_option autoImplicit false
 namespace DnsResponderFull
 
 theorem Stops.inside {most : Nat} {zones : List HeldZone} {q : Dns.Message} {qn : Dns.Question} {use : Dns.RR → Prop}
-    {any : responder.write.AnyAnswer} {said : List Dns.RR} {n : Dns.Name} (stops : Stops most zones q qn use any said n) (kept : WellKept zones) :
+    {any : responder.write.AnyAnswer} {said : List Dns.RR} {n : Dns.Name} (stops : Stops most zones q qn use any said n) (kept : WellKept zones)
+    (tried : HasTried any zones q qn n) :
     ∃ z ∈ zones, z.2.1 = qn.qclass ∧ Dns.Name.AtOrBelow qn.qname z.1.origin := by
   by_contra outside
   have silent {z} : ¬ SpeaksFor zones q qn z qn.qname := fun speaks =>
@@ -32,7 +33,7 @@ theorem Stops.inside {most : Nat} {zones : List HeldZone} {q : Dns.Message} {qn 
         (DnsResponderStore.eqv_refl _) (DnsResponderStore.below_trans left.below
           ((DnsResponderStore.zoneStructure_fields.mp (kept.rules z left.isZone).zone_structure).cuts_ok cut left.isCut).below)⟩).elim
       addresses := fun _ asked x mem => ((asked x mem).elim id id).elim
-      tried := fun _ _ _ _ _ speaks => (unspoken stops.reaches speaks).elim }
+      tried := fun _ => tried }
   have an := List.eq_nil_iff_forall_not_mem.mpr due.answer
   have ns := List.eq_nil_iff_forall_not_mem.mpr due.authority
   have rest := List.eq_nil_iff_forall_not_mem.mpr due.additional
