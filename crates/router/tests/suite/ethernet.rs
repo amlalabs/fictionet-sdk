@@ -572,3 +572,230 @@ fn a_full_ipv6_neighbor_table_drops_silently_without_address_unreachable() {
     assert_eq!(counts.full, 1);
     assert_eq!(counts.no_answer, 0);
 }
+
+#[test]
+fn neighbor_solicitation_does_not_use_anycast_source_while_unicast_is_tentative() {
+    let p0 = port(Wire::new(Medium::Ip, 1500), 0);
+    let p1 = Port::new(
+        Wire::new(Medium::Ethernet, 1500),
+        hardware(Medium::Ethernet, 1),
+        link_secrets(1),
+        &[cidr(v6(ula(1, 1)), 64)],
+    )
+    .unwrap();
+    let mut r = Rig {
+        router: Router::builder(vec![p0, p1], vec![Slot::EMPTY; 9])
+            .routes(vec![])
+            .build()
+            .unwrap(),
+    };
+
+    // At time 0 the port's unicast address is still tentative under duplicate
+    // address detection, while its subnet-router anycast address is assigned.
+    // A Neighbor Solicitation for B6 must not use the anycast address as source.
+    let sent = r.give(0, 0, &packet6(A6, B6, 100, 64));
+    let anycast = ula(1, 0).to_be_bytes();
+    let from_anycast = sent.iter().any(|(port, f)| {
+        *port == 1
+            && f.len() >= 78
+            && f[12..14] == [0x86, 0xdd]
+            && f[20] == 58
+            && f[54] == 135
+            && f[62..78] == B6.to_be_bytes()
+            && f[22..38] == anycast
+    });
+    assert!(
+        !from_anycast,
+        "Neighbor Solicitation must not be sent from the subnet-router anycast address"
+    );
+}
+
+#[test]
+fn an_ipv6_packet_does_not_wait_past_three_retrans_timers_while_addresses_stay_tentative() {
+    let far = ula(9, 5);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    // Queue an IPv6 packet waiting for B6 on port 1; its first solicitation goes at now + 1.
+    let _ = r.give(now + 1, 0, &packet6(A6, far, 100, 64));
+
+    // Repeatedly replace port 1's IPv6 address with fresh tentative /128 addresses
+    // before duplicate address detection finishes.
+    for (i, at) in [now + 100, now + 900, now + 1_700, now + 2_500, now + 3_300]
+        .into_iter()
+        .enumerate()
+    {
+        r.router
+            .set_ip_addrs(1, &[cidr(v6(ula(1, (i + 2) as u64)), 128)])
+            .unwrap();
+        let _ = r.poll(at);
+    }
+
+    // By now + 3_001 (three RetransTimers after the solicitation at now + 1) the
+    // lookup and queued packet must have ended, so a late Neighbor Advertisement
+    // for B6 must not forward the stale packet.
+    let all_nodes: u128 = (0xff02 << 112) | 1;
+    let mut na = vec![136, 0, 0, 0, 0x20, 0, 0, 0];
+    na.extend(B6.to_be_bytes());
+    na.extend([2, 1]);
+    na.extend(HOST);
+    let na_frame = nd_frame([0x33, 0x33, 0, 0, 0, 1], B6, all_nodes, &na);
+    r.wire(1).received.push_back(na_frame);
+    let sent = r.poll(now + 3_310);
+
+    let forwarded = sent.iter().any(|(port, f)| {
+        *port == 1
+            && f.len() >= 14 + 40
+            && f[12..14] == [0x86, 0xdd]
+            && f[14 + 24..14 + 40] == far.to_be_bytes()
+    });
+    assert!(
+        !forwarded,
+        "IPv6 packet must not stay queued past three RetransTimers while addresses stay tentative"
+    );
+}
+
+fn conflict_na(target: u128) -> Vec<u8> {
+    let all_nodes: u128 = (0xff02 << 112) | 1;
+    let mut na = vec![136, 0, 0, 0, 0x20, 0, 0, 0];
+    na.extend(target.to_be_bytes());
+    na.extend([2, 1]);
+    na.extend(HOST);
+    nd_frame([0x33, 0x33, 0, 0, 0, 1], target, all_nodes, &na)
+}
+
+fn is_dad_ns_for(f: &[u8], target: u128) -> bool {
+    f.len() >= 14 + 40 + 24
+        && f[12..14] == [0x86, 0xdd]
+        && f[14 + 6] == 58
+        && f[14 + 8..14 + 24] == [0u8; 16]
+        && f[14 + 40] == 135
+        && f[14 + 48..14 + 64] == target.to_be_bytes()
+}
+
+fn is_nud_ns_from(f: &[u8], src: u128, target: u128) -> bool {
+    f.len() >= 14 + 40 + 24
+        && f[12..14] == [0x86, 0xdd]
+        && f[14 + 6] == 58
+        && f[14 + 8..14 + 24] == src.to_be_bytes()
+        && f[14 + 40] == 135
+        && f[14 + 48..14 + 64] == target.to_be_bytes()
+}
+
+#[test]
+fn a_late_poll_conflict_fails_unprobed_address_while_probing_the_next() {
+    let far = ula(9, 5);
+    let a1 = ula(1, 0x11);
+    let a2 = ula(1, 0x22);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    let first = r.give(now, 0, &packet6(A6, far, 100, 64));
+    assert!(
+        first
+            .iter()
+            .any(|(p, f)| *p == 1 && f.len() >= 78 && f[54] == 135)
+    );
+
+    // Replace port 1's IPv6 addresses with two tentative /128 addresses and do not poll for 1.5 s.
+    r.router
+        .set_ip_addrs(1, &[cidr(v6(a1), 128), cidr(v6(a2), 128)])
+        .unwrap();
+
+    // At now + 1_500 with transmission open, a conflicting advertisement arrives for a1 before
+    // any probe has gone out: a1 fails without being probed, a2 is probed immediately, and the
+    // waiting lookup stays alive until a2 becomes assigned.
+    r.wire(1).received.push_back(conflict_na(a1));
+    let at_late = r.poll(now + 1_500);
+    assert!(
+        !at_late.iter().any(|(p, f)| *p == 1 && is_dad_ns_for(f, a1)),
+        "conflicted unprobed address must not be probed"
+    );
+    assert!(
+        at_late.iter().any(|(p, f)| *p == 1 && is_dad_ns_for(f, a2)),
+        "remaining tentative address must be probed on the first open poll"
+    );
+
+    let at_assigned = r.poll(now + 2_500);
+    assert!(
+        at_assigned
+            .iter()
+            .any(|(p, f)| *p == 1 && is_nud_ns_from(f, a2, B6)),
+        "waiting lookup must send its solicitation once the second address finishes testing"
+    );
+}
+
+#[test]
+fn a_post_refusal_conflict_fails_unprobed_address_while_probing_the_next() {
+    let far = ula(9, 5);
+    let a1 = ula(1, 0x11);
+    let a2 = ula(1, 0x22);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    let _ = r.give(now, 0, &packet6(A6, far, 100, 64));
+    r.router
+        .set_ip_addrs(1, &[cidr(v6(a1), 128), cidr(v6(a2), 128)])
+        .unwrap();
+
+    // Refuse transmission past one second so neither tentative address can emit its probe yet.
+    r.wire(1).room = 0;
+    r.router.poll(at_ms(now));
+    r.router.poll(at_ms(now + 1_000));
+    assert_eq!(r.wire(1).sent.len(), 0);
+
+    // Once transmission opens alongside a conflicting advertisement for a1, a1 fails without a
+    // probe, a2 emits its probe at once, and the waiting lookup sends from a2 once tested.
+    r.wire(1).room = usize::MAX;
+    r.wire(1).received.push_back(conflict_na(a1));
+    let at_open = r.poll(now + 1_500);
+    assert!(!at_open.iter().any(|(p, f)| *p == 1 && is_dad_ns_for(f, a1)));
+    assert!(at_open.iter().any(|(p, f)| *p == 1 && is_dad_ns_for(f, a2)));
+
+    let at_assigned = r.poll(now + 2_500);
+    assert!(
+        at_assigned
+            .iter()
+            .any(|(p, f)| *p == 1 && is_nud_ns_from(f, a2, B6))
+    );
+}
+
+#[test]
+fn a_late_poll_conflict_on_the_sole_unprobed_address_reports_address_unreachable() {
+    let far = ula(9, 5);
+    let a1 = ula(1, 0x11);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    r.give(now, 0, &packet4(A, B, 100, 0, 64));
+    let _ = r.give(now + 1, 0, &packet6(A6, far, 100, 64));
+
+    r.wire(1).room = 0;
+    r.wire(1).received.push_back(tells_its_address(1));
+    r.router.poll(at_ms(now + 2));
+
+    let v4_own = cidr(v4([10, 0, 1, 1]), 24);
+    r.router
+        .set_ip_addrs(1, &[v4_own, cidr(v6(a1), 128)])
+        .unwrap();
+
+    // A conflicting advertisement arrives past one second while a1 is still unprobed.
+    r.wire(1).received.push_back(conflict_na(a1));
+    r.router.poll(at_ms(now + 1_500));
+
+    r.wire(1).room = usize::MAX;
+    let sent = r.poll(now + 1_501);
+    assert!(
+        sent.iter().any(|(port, pkt)| *port == 0
+            && pkt.len() >= 48
+            && pkt[0] >> 4 == 6
+            && pkt[6] == 58
+            && pkt[40] == 1
+            && pkt[41] == 3),
+        "conflict failing the sole unprobed IPv6 address must emit ICMPv6 Address Unreachable"
+    );
+}

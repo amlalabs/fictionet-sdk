@@ -3846,3 +3846,129 @@ fn a_solicitation_does_not_rewrite_a_no_source_notice_as_place_needed() {
     }
     assert!(saw_no_source);
 }
+
+#[test]
+fn a_lookup_ends_after_three_retrans_timers_while_addresses_are_replaced() {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    assert_eq!(solicited(drain(&mut l, 3000)), vec![YOU]);
+
+    // Withdraw the assigned unicast address and keep replacing tentative
+    // addresses before duplicate address detection finishes.
+    let mut current = ME + 1;
+    l.request(3100, AddressRequest::Withdraw(ME));
+    install(&mut l, current);
+    drain(&mut l, 3100);
+
+    for (at, next) in [(3900, ME + 2), (4700, ME + 3), (5500, ME + 4)] {
+        drain(&mut l, at);
+        assert!(
+            l.resolving(Address::v6(YOU)),
+            "lookup should still wait under test before three RetransTimers (at {at})"
+        );
+        l.request(at, AddressRequest::Withdraw(current));
+        current = next;
+        install(&mut l, current);
+        drain(&mut l, at);
+    }
+
+    assert!(
+        l.wake() <= 6000,
+        "link must schedule a wake by three RetransTimers after the last solicitation, got {}",
+        l.wake()
+    );
+    let _ = drain(&mut l, 6000);
+    assert!(
+        !l.resolving(Address::v6(YOU)),
+        "lookup must end after three RetransTimers without a usable source"
+    );
+    assert!(
+        !l.resolution_failed(Address::v6(YOU)),
+        "ending without a source must not remember a failure cooldown"
+    );
+    let mut saw_no_source = false;
+    while let Pulled::Up(item) = l.pull(6000) {
+        if let ToIp::Unreachable(report) = item
+            && report.next_hop == Address::v6(YOU)
+            && matches!(
+                report.reason,
+                fictionet_interface_packets::UnreachableReason::NoSource
+            )
+        {
+            saw_no_source = true;
+        }
+    }
+    assert!(
+        saw_no_source,
+        "IP must be told the lookup ended without a source"
+    );
+
+    // Once the latest tentative address finishes testing, a fresh lookup sends
+    // all three solicitations.
+    let _ = drain(&mut l, 6600);
+    let _ = pull_all(&mut l, 6600);
+    l.want(6600, &hop(YOU));
+    let mut sent = 0;
+    for at in [6600, 7600, 8600] {
+        sent += solicited(drain(&mut l, at))
+            .into_iter()
+            .filter(|&a| a == YOU)
+            .count();
+    }
+    assert_eq!(sent, 3, "next lookup must send all three solicitations");
+}
+
+#[test]
+fn a_lookup_with_no_solicitation_sent_ends_after_three_retrans_timers_under_test() {
+    let mut l = assigned();
+    // Start a lookup while ME is assigned, then replace ME with tentative
+    // addresses before its first solicitation is emitted.
+    l.want(3000, &hop(YOU));
+    let mut current = ME + 1;
+    l.request(3000, AddressRequest::Withdraw(ME));
+    install(&mut l, current);
+    drain(&mut l, 3000);
+
+    for (at, next) in [(3800, ME + 2), (4600, ME + 3), (5400, ME + 4)] {
+        drain(&mut l, at);
+        assert!(
+            l.resolving(Address::v6(YOU)),
+            "lookup should still wait under test before three RetransTimers (at {at})"
+        );
+        l.request(at, AddressRequest::Withdraw(current));
+        current = next;
+        install(&mut l, current);
+        drain(&mut l, at);
+    }
+
+    assert!(
+        l.wake() <= 6000,
+        "link must schedule a wake by three RetransTimers after lookup start, got {}",
+        l.wake()
+    );
+    let _ = drain(&mut l, 6000);
+    assert!(
+        !l.resolving(Address::v6(YOU)),
+        "unsent lookup must end after three RetransTimers without a usable source"
+    );
+    assert!(
+        !l.resolution_failed(Address::v6(YOU)),
+        "ending without a source must not remember a failure cooldown"
+    );
+    let mut saw_no_source = false;
+    while let Pulled::Up(item) = l.pull(6000) {
+        if let ToIp::Unreachable(report) = item
+            && report.next_hop == Address::v6(YOU)
+            && matches!(
+                report.reason,
+                fictionet_interface_packets::UnreachableReason::NoSource
+            )
+        {
+            saw_no_source = true;
+        }
+    }
+    assert!(
+        saw_no_source,
+        "IP must be told the lookup ended without a source"
+    );
+}
