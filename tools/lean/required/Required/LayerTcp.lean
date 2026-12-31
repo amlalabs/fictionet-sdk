@@ -1,4 +1,9 @@
+import LayerTcpAcceptance.MemoryOfEachCall
+import LayerTcpAcceptance.OneSizeHolds
+import LayerTcpAcceptance.RefitKeepsBuffer
 import LayerTcpAcceptance.SentOnce
+import LayerTcpAcceptance.SettleAnswersWrong
+import LayerTcpAcceptance.WrongSizes
 import RestsOnFoundations
 import RfcFormTcpCalls.UnsentKept
 import StatementPin
@@ -26,6 +31,22 @@ foundations alone (`RestsOnFoundations`). -/
   TcpLayerAcceptance.sent_time_from_log
   TcpLayerAcceptance.never_measured_refuted
   TcpLayerAcceptance.sent_twice_refuted
+  TcpLayerAcceptance.every_refit_answers
+  TcpLayerAcceptance.two_refits_of_one_size
+  TcpLayerAcceptance.settle_yes_refused
+  TcpLayerAcceptance.settle_no_refused
+  TcpLayerAcceptance.refit_yes_refused
+  TcpLayerAcceptance.refit_no_refused
+  TcpLayerAcceptance.failing_settle_refused
+  TcpLayerAcceptance.failing_refit_refused
+  TcpLayerAcceptance.kept_memory_refused
+  TcpLayerAcceptance.kept_send_buffer_refused
+  TcpLayerAcceptance.kept_receive_buffer_refused
+  TcpLayerAcceptance.taken_send_fits
+  TcpLayerAcceptance.OneSize.allowed_iff
+  TcpLayerAcceptance.memory_for_an_open_place_refused
+  TcpLayerAcceptance.window_of_another_row_refused
+  TcpLayerAcceptance.one_buffer
 
 /-! The pins of what the packet table answers. The two statements rest on definitions of the layer (`SentOnceFrom`,
 `FlightSentOnce`), so `#rfc_acceptance` does not take them. Both hold of the translated `Flight::sent_once`. -/
@@ -75,8 +96,8 @@ TcpWireSpec 1476806533150989362
 #guard_msgs in
 #statement_pin TcpLayerFlight.SendTimesFromLog
 
-/-! The pins of the other theorems on the list. Those of `TcpTop.startTcp_some_iff` and
-`TcpTop.TcpRel.run_timers_leaves_none_to_start` are in `LayerTcpStatements`. -/
+/-! The pins of the other theorems on the list. That of `TcpTop.startTcp_some_iff` is in `LayerTcpHostStatements`, that of
+`TcpTop.TcpRel.run_timers_leaves_none_to_start` in `LayerTcpStatements`. -/
 
 /--
 info: AddressesRoutes 17492511649517119631
@@ -85,20 +106,20 @@ LayerRfc.CallForm 2262319591187248600
 LayerRfc.Form 8369752706388573354
 LayerRfc.Items 1229553790257048989
 RfcFormTcp 16650817975706648777
-RfcFormTcpCalls 3943248030719166761
+RfcFormTcpCalls 7815752183160873562
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
-RfcFormTcpHost 14348948902576567558
+RfcFormTcpHost 12538791316834620487
 RfcFormTcpInPlace 18245988007108166584
-RfcFormTcpReading 9074647515843164114
-RfcFormTcpRowRuns 16704121174191512289
-RfcFormTcpSettle.Events 10026360509635400826
-RfcFormTcpSettle.Form 16515334823181514455
+RfcFormTcpReading 14236865227492806932
+RfcFormTcpRowPlaces 16030459189718811166
+RfcFormTcpSettle.Events 15890273752601891342
+RfcFormTcpSettle.Form 3544646826176799267
 RfcRefines 11904851335197930146
 SerialArithmetic 8923958445104064056
 StackBoundary 14669549868964185790
 StorageLaws 3095842273577075836
-TcpLayer.Top.Calls.MeetsRfc 17181765369545272219
+TcpLayer.Top.Calls.MeetsRfc 16814303762835189803
 TcpProtoSpec.Cookie 10984785489288842206
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
@@ -157,18 +178,18 @@ LayerRfc.Form 13183904435510456514
 LayerRfc.Items 4720747307064956402
 Pool 3158299175251792861
 RfcFormTcp 16650817975706648777
-RfcFormTcpCalls 3943248030719166761
+RfcFormTcpCalls 7815752183160873562
 RfcFormTcpCalls.OwedResets 5414655723974805908
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCalls.SendsCover 8649747865435817442
 RfcFormTcpCookieTag 423932629095924819
 RfcFormTcpDataPutOff 7955346529941187830
 RfcFormTcpHeldReadingsBase 12089872769942066447
-RfcFormTcpHost 1377398851792697680
-RfcFormTcpReading 10859288564816763818
-RfcFormTcpRowRuns 11722474511789482480
-RfcFormTcpSettle.Events 10026360509635400826
-RfcFormTcpSettle.Form 16515334823181514455
+RfcFormTcpHost 17845128803522495877
+RfcFormTcpReading 2300218432948092081
+RfcFormTcpRowPlaces 16709398825487219069
+RfcFormTcpSettle.Events 15890273752601891342
+RfcFormTcpSettle.Form 3544646826176799267
 RfcFormTcpTimerRecords 47499848317342188
 RfcRefines 11904851335197930146
 RttProofs 9837699273739578012
@@ -233,21 +254,21 @@ TcpLayer.Inv.TopInv.RowDefs.R2Blocked 2506651484897592220
 TcpLayer.Inv.TopInv.RowDefs.RowEnd 9545071141758006824
 TcpLayer.Inv.TopInv.RowDefs.RowMatchesIncDef 6536496140705186944
 TcpLayer.Inv.TopInv.RowDefs.SendEnds 9538987977429491885
-TcpLayer.Inv.TopInv.RowDefs.SlotWf 9812951897819250924
+TcpLayer.Inv.TopInv.RowDefs.SlotWf 9303130831938202578
 TcpLayer.Inv.TopInv.RowDefs.TextKept 14009911712392893847
 TcpLayer.Inv.TopInv.RowDefs.TimerStart 7831213287257808884
 TcpLayer.Inv.TopInv.RowDefs.TsOffset 14112966452690354644
 TcpLayer.Inv.TopInv.RowDefs.UnconnectedEmpty 4088671012735798973
 TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync 9248137691139111539
 TcpLayer.Inv.TopInv.RowDefs.WindowWaits 12874557519665681319
-TcpLayer.Inv.TopInv.RowsInv 4102643583765492404
+TcpLayer.Inv.TopInv.RowsInv 15300360195239256011
 TcpLayer.Inv.TopInv.RtoFloor 14048736681698035776
 TcpLayer.Inv.TopInv.SendsCovered 7216624240794099057
 TcpLayer.Inv.TopInv.SynAckHeld 4344710440669726129
 TcpLayer.Inv.TopInv.SynExpiry 18246827822517559919
 TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil 3701132786688620203
 TcpLayer.Inv.TopInv.TaggedList 12316029672559761444
-TcpLayer.Inv.TopInv.TcpTopRel 12372864150688751794
+TcpLayer.Inv.TopInv.TcpTopRel 4628528296307990843
 TcpLayer.Lemmas.Challenge.Count 10753032429191376157
 TcpLayer.Lemmas.Cookie.Tag 4285722221541378696
 TcpLayer.Lemmas.Flight.Packet 14506352079475443868
@@ -279,10 +300,10 @@ TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory 9885849791332985064
 TcpLayer.Lemmas.Row.Sack.SackedRuns 6005227723414148773
 TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced 10489721166377383439
 TcpLayer.Lemmas.Row.TimerRun 7387668263146593065
-TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple 15602712687008757914
+TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple 4711934102978719456
 TcpLayer.Lemmas.Sack.Inv.PruneBelowLen 17335555917271059967
 TcpLayer.Lemmas.Sack.SendCursor 12962367372141326306
-TcpLayer.Lemmas.Sack.SkipsReported 13165082042103526039
+TcpLayer.Lemmas.Sack.SkipsReported 16173247261884775064
 TcpLayer.Lemmas.Scoreboard.LostEdge 6209275961567591539
 TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec 1961977219628025360
 TcpLayer.Lemmas.Timers.RowUnsent.LossesDue 11291262459425760975
@@ -293,11 +314,11 @@ TcpLayer.Top.Join.NamesCounted 7867282878923163863
 TcpLayer.Top.Join.NamesGiven 643352054104229795
 TcpLayer.Top.Join.NamesKept 17464857063519814085
 TcpLayer.Top.Join.NamesOpened 5497957271344794526
-TcpLayer.Top.Join.ResolutionActiveFailure 15957540076478874352
+TcpLayer.Top.Join.ResolutionActiveFailure 73640488403621584
 TcpLayer.Top.Join.RowNamed 4445164322342480633
 TcpLayer.Top.Join.RowsKept 717251793386872214
-TcpLayer.Top.Join.SettleRel 13986020925568298450
-TcpLayer.Top.Join.SettleSpec 4826669985815163269
+TcpLayer.Top.Join.SettleRel 1459246524337182774
+TcpLayer.Top.Join.SettleSpec 7345423633029407397
 TcpLayer.Top.Join.TimersRun 5201815156208455583
 TcpLayer.Top.Join.Waiters 9117056236680474129
 TcpLayer.Top.Join.WaitersHeld 17207381403457120120
@@ -384,10 +405,10 @@ TcpWireSpec 2508015591804581297
 /--
 info: AddressesRoutes 538207870738805031
 RfcFormTcp 5626772825859169793
-RfcFormTcpCalls 2192428844309631722
+RfcFormTcpCalls 1390008332088968254
 RfcFormTcpCalls.Resolution 15231341064917969189
-RfcFormTcpCalls.UnsentKept 16040452618675274703
-RfcFormTcpHost 12215431186486920031
+RfcFormTcpCalls.UnsentKept 9255758805695107078
+RfcFormTcpHost 5342166964023971497
 StackBoundary 16625860768587079683
 TcpProtoSpec.Core.Config 11034939380278200658
 TcpProtoSpec.Core.Log 3483291573560411458
@@ -404,10 +425,10 @@ TcpWireSpec 1217113972607173913
 /--
 info: AddressesRoutes 17492511649517119631
 RfcFormTcp 14394636477095163079
-RfcFormTcpCalls 716198096503247687
+RfcFormTcpCalls 1629598927925385477
 RfcFormTcpCalls.Resolution 17597973989633391829
-RfcFormTcpCalls.UnsentKept 16111597333518912563
-RfcFormTcpHost 12663442498903869091
+RfcFormTcpCalls.UnsentKept 2263166677544822504
+RfcFormTcpHost 16980357852302489262
 RfcRefines 5607907801396655659
 SerialArithmetic 8923958445104064056
 StackBoundary 14669549868964185790
@@ -464,10 +485,10 @@ TcpWireSpec 2508015591804581297
 /--
 info: AddressesRoutes 538207870738805031
 RfcFormTcp 5626772825859169793
-RfcFormTcpCalls 14076920423601464148
+RfcFormTcpCalls 13885674392402975496
 RfcFormTcpCalls.Resolution 15231341064917969189
-RfcFormTcpCalls.UnsentKept 11769376492537983152
-RfcFormTcpHost 12215431186486920031
+RfcFormTcpCalls.UnsentKept 12646753186788318836
+RfcFormTcpHost 5342166964023971497
 StackBoundary 16625860768587079683
 TcpProtoSpec.Core.Config 11034939380278200658
 TcpProtoSpec.Core.Log 11169755142451035543
@@ -484,10 +505,10 @@ TcpWireSpec 1217113972607173913
 /--
 info: AddressesRoutes 538207870738805031
 RfcFormTcp 5626772825859169793
-RfcFormTcpCalls 14076920423601464148
+RfcFormTcpCalls 13885674392402975496
 RfcFormTcpCalls.Resolution 15231341064917969189
-RfcFormTcpCalls.UnsentKept 1349262541759189883
-RfcFormTcpHost 12215431186486920031
+RfcFormTcpCalls.UnsentKept 12784916392758488880
+RfcFormTcpHost 5342166964023971497
 StackBoundary 16625860768587079683
 TcpProtoSpec.Core.Config 11034939380278200658
 TcpProtoSpec.Core.Log 11169755142451035543

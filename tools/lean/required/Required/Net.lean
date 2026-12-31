@@ -1,10 +1,12 @@
 import RestsOnFoundations
 import NetProofs.Top.WakeTime
 import NetProofs.Acceptance.CloneHeaps
+import NetProofs.Acceptance.HeapOfAllocator
 import NetProofs.Lemmas.Calls.GrowAlike
 import NetProofs.Acceptance.WakeTimeWithoutIp
 import NetProofs.Acceptance.WakeTimeWithoutLink
 import NetProofs.Acceptance.WakeTimeWrong
+import NetProofs.Top.Calls.SetOf
 import NetProofs.Top.NewNetwork
 import NetProofs.Acceptance.NewNetworkWrongHeap
 import NetProofs.Acceptance.NewNetworkWrongLent
@@ -26,12 +28,19 @@ foundations alone (`RestsOnFoundations`). -/
 #rests_on_foundations
   NetClone.owned_net_clone
   NetClone.owned_net_copies
+  NetCalls.grow_tcp_alike
   NetCalls.grow_udp_alike
   NetClone.counted_net_copies
   NetClone.global_net_copies
   NetClone.counted_alike
   NetClone.anew_alike
   NetClone.another_refuted
+
+#rests_on_foundations
+  NetCalls.owned_tcp_memory
+  NetCalls.owned_udp_memory
+  NetAccept.noHeap_grows
+  NetAccept.noHeap_later
 
 #rests_on_foundations
   NetAccept.new_network_is_as_asked
@@ -50,22 +59,26 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.refusesAll_refuted
   NetAccept.refusesAcquiring_refuted
   NetAccept.oneNumber_refuted
-  NetAccept.swapsCapacities_refuted
+  NetAccept.swapsPlaces_refuted
   NetAccept.blamesLayout_refuted
   NetAccept.limitsFirst_refuted
   NetAccept.swapsBuffers_refuted
-  NetAccept.forgetsRuns_refuted
   NetAccept.acquiringForgets_refuted
   NetAccept.cookieForIsn_refuted
   NetAccept.forgetsNeighbours_refuted
   NetAccept.noRows_refuted
   NetAccept.shortBuffer_refuted
+  NetAccept.forgetsRuns_refuted
   NetAccept.shortFlights_refuted
   NetAccept.asksFirst_refuted
   NetAccept.asksLater_refuted
   NetAccept.heapThat_keeps
   NetAccept.counted_grows
   NetAccept.counted_counts
+  NetAccept.on_allocator_grows
+  NetAccept.on_allocator_counts
+  NetAccept.shut_grows
+  NetAccept.fitsAtStart_refuted
   NetAccept.keepsFirst_refuted
   NetAccept.losesFirst_refuted
   NetAccept.givesLonger_refuted
@@ -79,3 +92,6 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.oneOver_refuted
   NetAccept.skipsSize_refuted
   NetAccept.sizeFirst_refuted
+  NetAccept.firstGroup_refuted
+  NetAccept.firstSizes_refuted
+  NetAccept.swapsCapacities_refuted

@@ -8,7 +8,10 @@ import StackProofs.Acceptance.ProbeWrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
 import StackProofs.Acceptance.OnePairRight
 import StackProofs.Acceptance.OnePairWrong
+import StackProofs.Acceptance.WrongRefusedListener
 import StackProofs.Acceptance.WrongTakenBack
+import StackProofs.Acceptance.WrongTcpSizes
+import StackProofs.Acceptance.FixedMemory
 import StackProofs.Acceptance.WrongBackOff
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
@@ -20,6 +23,7 @@ import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongSynLeft
 import StackProofs.Acceptance.WrongListen
+import StackProofs.Acceptance.WrongListeners
 import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongGateway
 import StackProofs.Acceptance.WrongHiddenOpen
@@ -36,9 +40,11 @@ import StackProofs.Acceptance.WrongSilentHosts
 import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnreachable
+import StackProofs.Acceptance.WrongUdpSizes
 import StackProofs.Acceptance.WrongUnsent
 import StackProofs.Acceptance.WrongUntold
 import StackProofs.Acceptance.WrongWay
+import StackProofs.Top.Accept.PassedOverRuns
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
 clauses let pass; the last ones are for `StackAccept.OnePair.PairDelivers`, the statement on one connection between two hosts. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is proved in
@@ -73,6 +79,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.swappedUdp_taken
   StackAccept.right_segments
   StackAccept.right_answered
+  StackAccept.MadeAsAsked.keeps_memory
+  StackAccept.MadeAsAsked.no_place
   StackAccept.now_every
   StackAccept.now_one
   StackAccept.rest_goes_on
@@ -80,7 +88,13 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
 
 #rests_on_foundations
   StackAccept.refusesEvery_refuted
+  StackAccept.other_memory_refuted
+  StackAccept.refuses_every_tcp_opening_refuted
+  StackAccept.memory_taken_away_refuted
   StackAccept.refused_opens_nothing
+  StackAccept.refused_listener_leaves_nothing
+  StackAccept.refused_accept_keeps_listening
+  StackAccept.left_listening_refuted
   StackAccept.refused_router_refuted
   StackAccept.readsZeros_refuted
   StackAccept.readsNone_refuted
@@ -89,6 +103,11 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.queuedEvery_refuted
   StackAccept.closesEvery_refuted
   StackAccept.other_socket_refuted
+  StackAccept.other_queues_refuted
+  StackAccept.own_size_refuted
+  StackAccept.small_refuses
+  StackAccept.taken_away_refuted
+  StackAccept.refuses_every_opening_refuted
   StackAccept.sent_more_refuted
   StackAccept.took_second_refuted
   StackAccept.gives_up_after_taught_refuted
@@ -185,6 +204,18 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.swappedPath_refuted
   StackAccept.swappedUdp_refuted
   StackAccept.without_way_refuted
+  StackAccept.fewer_refuted
+  StackAccept.deaf_refuted
+  StackAccept.unfinished_refuted
+  StackAccept.left_closed_refuted
+  StackAccept.left_closed_run
+  StackAccept.turned_down_refuted
+  StackAccept.kept_on_full_refuted
+  StackAccept.place_left_empty_refuted
+  StackAccept.later_first_refuted
+  StackAccept.later_first_run
+  StackAccept.spare_place_refuted
+  StackAccept.one_left_open_refuted
 
 #rests_on_foundations
   StackAccept.OnePair.joined

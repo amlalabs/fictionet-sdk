@@ -1,6 +1,8 @@
 import RestsOnFoundations
+import StackProofs.Acceptance.WrongListening
 import StackProofs.OnePair.Delivers
 import StackProofs.Top.Accept.Final
+import StackProofs.Top.Glue.ListenerMinted
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
 import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Top.Glue.PollNetTraceLoopbackExchange
@@ -44,4 +46,6 @@ what one program reads is the start of what the other wrote. -/
 
 #rests_on_foundations
   StackGlue.Poll.public_net_calls_return
+  StackGlue.Poll.listener_minted
+  StackAccept.accepts_nothing_wrong
   StackGlue.Poll.loopback_poll_returns
