@@ -5,7 +5,7 @@ import Smollet.Spec.Rfc9293
 
 Each `Departure` is one entry of `rfc/tcp/DEVIATIONS.md`, by its title: the
 TCBs the entry allows after an event beside those smollet's specification
-lists. One is added only for an entry of that file, allows no more than the
+lists, or the ACK it lets the host leave out. One is added only for an entry of that file, allows no more than the
 entry says, and has a run in `tests/suite/second_judge.rs` that is refused
 without it. The relaxations of smollet's own list are departures of
 smollet's, and none of them is enabled for a run.
@@ -43,9 +43,9 @@ structure Reading where
   saysTime : Bool := false
   tsRecent : Option (SeqNum × Instant) := none
   lastAck : SeqNum := ⟨0⟩
-  /-- Whether a segment that R1 of RFC 7323 5.3 drops still waits for its
-  ACK. -/
-  owesAck : Bool := false
+  /-- The first segment of this run of the stack that waits for its ACK, and
+  the rule it rests on (`Reading.draws`). -/
+  owed : Option String := none
   /-- When a segment last drew an ACK that the host paces (`pacedAnswer`). -/
   drawnAt : Option Instant := none
   /-- When such an ACK last went. -/
@@ -120,6 +120,20 @@ def Reading.drawsPaced (r : Reading) (l : Step) (p : Packet) : Bool :=
     if p.seg.rst then t.acceptable p.seg && p.seg.seq != t.rcvNxt
     else p.seg.syn || r.isOld l || !t.acceptable p.seg || t.rcvWnd == 0 || isOutOfRange
 
+/-- What `p` is if it draws an ACK at once, and the rule. Smollet's specification
+allows the ACK and does not ask for it. A segment that is answered with a reset
+is not here. Nor are two for which RFC 5961 has an ACK too: a SYN in the window
+(4.2), and an ACK of octets acknowledged long ago (5.2). -/
+def Reading.draws (r : Reading) (l : Step) (p : Packet) : Option String :=
+  let t := r.tcb
+  if !t.receives p || p.seg.rst || [.closed, .listen, .synSent].contains t.state then none
+  else if r.isOld l then some "a segment with an old timestamp (RFC 7323 5.3, R1)"
+  else if !t.acceptable p.seg then
+    some "a segment that is not acceptable (RFC 9293 3.10.7.4, first step, a small \"should\")"
+  else if !p.seg.syn && t.state != .synReceived && p.seg.ack.any (SeqNum.slt t.sndNxt ·) then
+    some "an ACK of something not yet sent (RFC 5961 5.2, a MUST)"
+  else none
+
 /-- `r` after the segment `p` came and left the TCB `t`. TS.Recent is as in RFC
 7323 4.3: "(2) If: SEG.TSval >= TS.Recent and SEG.SEQ <= Last.ACK.sent then
 SEG.TSval is copied to TS.Recent". -/
@@ -136,6 +150,7 @@ def Reading.took (r : Reading) (l : Step) (p : Packet) (t : Tcb) : Reading :=
   let isAnswer := isMoved ||
     isTaken && (isIdle r.tcb || r.tcb.sndWnd == some 0 || t.sndWnd == some 0)
   { r with
+    owed := r.owed.or (r.draws l p)
     tsRecent
     finAt := (earlyFin r.tcb p).or r.finAt
     drawnAt := if r.drawsPaced l p && !r.isPaced l.now then some l.now else r.drawnAt
@@ -152,7 +167,7 @@ def Reading.sent (r : Reading) (l : Step) (p : Packet) : Reading :=
   { r with
     lastAck := p.seg.ack.getD r.lastAck
     saysTime := if p.seg.syn then l.tsval.isSome else r.saysTime
-    owesAck := r.owesAck && !isAck
+    owed := if isAck then none else r.owed
     pacedAt := if isAck && r.drawnAt == some l.now then r.drawnAt else r.pacedAt
     since := if asks || p.seg.len != 0 then r.since.or (some l.now) else r.since
     asked := if asks then r.asked + 1 else r.asked
@@ -166,11 +181,11 @@ def Reading.to (r : Reading) (l : Step) (t : Tcb) : Reading :=
     | _ => r
   let r := { r with tcb := t }
   match t.state with
-  | .closed => { r with owesAck := false }
+  | .closed => { r with owed := none }
   | .listen | .synSent =>
     { r with
       gotFin := false, finAt := none, tsRecent := none, drawnAt := none, pacedAt := none,
-      owesAck := false }
+      owed := none }
   | s => { r with gotFin := s.finReceived }
 
 /-- One entry of `rfc/tcp/DEVIATIONS.md`. -/
@@ -178,10 +193,12 @@ structure Departure where
   /-- The entry's title. -/
   title : String
   /-- What the entry allows beside the RFC. -/
-  next : Reading → Step → List Reading
+  next : Reading → Step → List Reading := fun _ _ => []
   /-- Whether what it allows stands in the place of what smollet's
   specification allows then. -/
   isInstead : Bool := false
+  /-- Whether the ACK that a segment draws may stay away. -/
+  excuses : Reading → Step → Bool := fun _ _ => false
 
 /-- In CLOSING, LAST-ACK and TIME-WAIT a RECEIVE gives the octets received in
 order and not yet read. -/
@@ -232,14 +249,12 @@ def mssFloor : Departure where
     | _ => []
 
 /-- An ACK for an unacceptable segment without text or FIN goes at most once
-per 500 ms. Which of them gets none is seen only where the ACK is owed
-(`oldTimestamp`). -/
+per 500 ms. -/
 def pacedAnswer : Departure where
   title := "Answers to unacceptable segments are paced per connection"
-  next r l := match l.event with
-    | .arrive p _ =>
-      if r.isOld l && isEmpty p.seg && r.isPaced l.now then [r.to l r.tcb] else []
-    | _ => []
+  excuses r l := match l.event with
+    | .arrive p _ => isEmpty p.seg && r.isPaced l.now
+    | _ => false
 
 /-- A keep-alive limit reached with no user timeout set resets the peer. -/
 def keepAliveReset : Departure where
@@ -275,12 +290,12 @@ def heldFin : Departure where
     | _, _ => []
 
 /-- "then treat the arriving segment as not acceptable: Send an acknowledgment
-in reply ... and drop the segment." smollet's specification has no timestamps.
-The ACK is owed in the same run of the stack; one may answer several. -/
+in reply ... and drop the segment." smollet's specification has no
+timestamps. -/
 def oldTimestamp : Departure where
   title := "RFC 7323 5.3, R1: a segment with an old timestamp is dropped"
   isInstead := true
-  next r l := if r.isOld l then [{ r.to l r.tcb with owesAck := true }] else []
+  next r l := if r.isOld l then [r.to l r.tcb] else []
 
 /-- The places a run needs. -/
 def leftOut : List Departure := [heldFin, oldTimestamp]

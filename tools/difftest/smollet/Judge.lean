@@ -172,7 +172,7 @@ def add (rs : List Reading) (r : Reading) : List Reading :=
   | [] => [r]
   | s :: rest =>
     if s.finAt == r.finAt && s.tsRecent == r.tsRecent && s.saysTime == r.saysTime &&
-        s.lastAck == r.lastAck && s.owesAck == r.owesAck && s.drawnAt == r.drawnAt &&
+        s.lastAck == r.lastAck && s.owed == r.owed && s.drawnAt == r.drawnAt &&
         s.pacedAt == r.pacedAt && s.since == r.since && s.asked == r.asked && s.askedAt == r.askedAt &&
         s.heardAt == r.heardAt &&
         s.tcb.rcvNxt == r.tcb.rcvNxt && s.tcb.held.length == r.tcb.held.length && s.tcb == r.tcb then
@@ -229,6 +229,8 @@ def after (ds : List Departure) (r : Reading) (l : Step) : List Reading :=
   let plain := if others.any (·.1.isInstead) then [] else plain
   let out : List Reading := plain.map (r.to l) ++ others.flatMap fun (d, rs) =>
     rs.map ({ · with used := r.used.insert d.title })
+  let out := out.flatMap fun s => s :: if s.owed == r.owed then [] else
+    (ds.filter (·.excuses r l)).map fun d => { s with owed := r.owed, used := s.used.insert d.title }
   -- They differ in what they hold of the one segment that came.
   if out.length < 2 then out
   else out.map fun s => { s with hasAll := s.hasAll && out.all (hasMore s) }
@@ -289,9 +291,11 @@ def orders (rules : Rules) (now : Instant) (iss : SeqNum) (taken sent : List Seg
     best := further i row best
   return (row.getLastD [], best)
 
-/-- The readings of `rs` in the state `s` that owe no ACK. -/
+/-- The readings of `rs` in the state `s` that owe no ACK. A run of the stack
+ends here, so what a segment in it draws has gone by now; one ACK may answer
+several. -/
 def inState (s : Option State) (rs : List Reading) : List Reading :=
-  rs.filter fun r => !r.owesAck && s.all (says · r.tcb)
+  rs.filter fun r => r.owed.isNone && s.all (says · r.tcb)
 
 /-- One order of the segments taken and sent that leads to a reading in the
 state `s`, sending each as soon as it is allowed. Tries each place, a number
@@ -324,8 +328,11 @@ def told (t : Tcb) : String :=
   s!"{repr t.state} SND.UNA={t.sndUna.val} SND.NXT={t.sndNxt.val} SND.WND={t.sndWnd} RCV.NXT={t.rcvNxt.val} RCV.WND={t.rcvWnd} queued={t.sendQueue.length} unread={t.received.length} held={t.held.length} MSS={t.sndMss}"
 
 def toldEnd (s : Option State) (rs : List Reading) : String :=
-  if !rs.isEmpty && rs.all (·.owesAck) then "no ACK for a segment with an old timestamp"
-  else s.elim "no reading left" fun s => s!"state {repr s}"
+  match rs with
+  | { owed := some what, .. } :: rest =>
+    if rest.all (·.owed.isSome) then s!"no ACK for {what}" else state
+  | _ => state
+where state := s.elim "no reading left" fun s => s!"state {repr s}"
 
 def Seg.told (s : Seg) : String :=
   let flags := (if s.syn then "S" else "") ++ (if s.fin then "F" else "") ++ (if s.rst then "R" else "")
