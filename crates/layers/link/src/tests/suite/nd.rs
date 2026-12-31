@@ -380,6 +380,109 @@ fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
     );
 }
 
+fn testing<M: Memory>(mut link: Link<M>) -> Link<M> {
+    install(&mut link, ME);
+    drain(&mut link, 0);
+    assert_eq!(link.report(ME), None);
+    link
+}
+
+#[test]
+fn duplicate_advertised_to_all_routers() {
+    let mut link = testing(made_router());
+    let frame = icmp6(
+        group_mac(ALL_ROUTERS),
+        PEER,
+        ME,
+        ALL_ROUTERS,
+        255,
+        &na(false, false, true, ME, Some(PEER)),
+    );
+    assert!(matches!(
+        link.arrive(10, Wire { bytes: &frame }),
+        Arrival::Done
+    ));
+    let duplicate = Some(AddressReport::Duplicate {
+        address: ME,
+        ipv6_disabled: false,
+    });
+    assert_eq!(link.report(ME), duplicate);
+    assert!(not_rs(drain(&mut link, 5000)).is_empty());
+    assert_eq!(link.report(ME), duplicate);
+}
+
+fn ignored_during_test<M: Memory>(mut link: Link<M>, frames: &[Vec<u8>]) {
+    let before = link.parameters();
+    for frame in frames {
+        assert!(matches!(
+            link.arrive(10, Wire { bytes: frame }),
+            Arrival::Done
+        ));
+        assert_eq!(link.report(ME), None);
+        assert_eq!(link.parameters(), before);
+        assert!(drain(&mut link, 10).is_empty());
+    }
+    drain(&mut link, 1000);
+    assert_eq!(link.report(ME), Some(AddressReport::Assigned(ME)));
+}
+
+/// RFC 4862 section 5.4 explicitly includes a solicitation or advertisement
+/// with the tentative address as both destination and target in the discard.
+#[test]
+fn a_tentative_unicast_destination_does_not_receive_discovery() {
+    let frames = [
+        icmp6(
+            OURS,
+            PEER,
+            ME,
+            ME,
+            255,
+            &na(false, false, true, ME, Some(PEER)),
+        ),
+        icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, Some(PEER))),
+        icmp6(OURS, PEER, 0, ME, 255, &ns(ME, None)),
+        icmp6(
+            OURS,
+            PEER,
+            YOU,
+            ME,
+            255,
+            &ra(42, 600, 0, 0, Some(PEER), None),
+        ),
+    ];
+    ignored_during_test(testing(made(Medium::Ethernet, OURS, 7)), &frames);
+    ignored_during_test(testing(made_router()), &frames);
+}
+
+#[test]
+fn all_routers_does_not_bypass_neighbor_validation_or_reach_hosts() {
+    let to = group_mac(ALL_ROUTERS);
+    let advertised = na(false, false, true, ME, Some(PEER));
+    let mut bad_sum = icmp6(to, PEER, ME, ALL_ROUTERS, 255, &advertised);
+    bad_sum[HEADER + 40 + 2] ^= 1;
+    ignored_during_test(
+        testing(made_router()),
+        &[
+            bad_sum,
+            icmp6(to, PEER, ME, ALL_ROUTERS, 254, &advertised),
+            icmp6(
+                to,
+                PEER,
+                ME,
+                ALL_ROUTERS,
+                255,
+                &na(false, true, true, ME, Some(PEER)),
+            ),
+            icmp6(to, PEER, YOU, ALL_ROUTERS, 255, &ns(ME, Some(PEER))),
+            icmp6(to, PEER, 0, ALL_ROUTERS, 255, &ns(ME, None)),
+        ],
+    );
+    ignored_during_test(
+        testing(made(Medium::Ethernet, OURS, 7)),
+        &[icmp6(to, PEER, ME, ALL_ROUTERS, 255, &advertised)],
+    );
+}
+
 #[test]
 fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_a_duplicate() {
     let mut l = made(Medium::Ethernet, OURS, 7);
