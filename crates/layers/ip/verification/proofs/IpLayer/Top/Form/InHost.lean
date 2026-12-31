@@ -22,15 +22,24 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 /-- `cfg` for a datagram that crosses no link: an address of the host may be its source, and every destination is reached directly.
-So the 576 octets that RFC 1122 3.3.3 recommends for a destination off the connected networks are no bound here either. The MTU
-stays: a longer datagram is refused or goes in fragments, as on a link. -/
+So the 576 octets that RFC 1122 3.3.3 recommends for a destination off the connected networks are no bound here either. -/
 def insideHost (cfg : HostConfig) : HostConfig :=
   { cfg with rejectOwnSource4 := false, masks4 := fun _ => [0#32], onLink6 := fun _ => true }
 
-/-- `cfg` for the event `ev`. A message that was owed is as long as IP allows: no link's MTU bounds one that crosses none. -/
-def owedInside (ev : Whole.Ev) (cfg : HostConfig) : HostConfig :=
+/-- EMTU_R, the longest packet of each version that the host receives (RFC 1122 3.3.2, RFC 8200 5). A host puts one number of octets
+aside for the data of a packet that it reassembles, for both versions (`reassembly_data4`). An IPv6 packet is no longer than its
+header and the 65,535 octets that Payload Length can say. -/
+def receives4 (cfg : HostConfig) (q : Whole.State) : Nat := emtu4Of cfg q.reassembly_data4
+def receives6 (cfg : HostConfig) (q : Whole.State) : Nat :=
+  40 + min 65535 (max (q.reassembly_data4.getD (cfg.emtu6 - 40)) (cfg.mtu6 - 40))
+
+/-- `cfg` for the event `ev` of the host in `q`: no link's MTU bounds a datagram that crosses none. A message that was owed is
+as long as IP allows. One that a transport sends is as long as the host receives (`rfc/ip/DEVIATIONS.md`); a longer one is
+refused or goes in fragments, as on a link. -/
+def sizesInside (ev : Whole.Ev) (q : Whole.State) (cfg : HostConfig) : HostConfig :=
   match ev with
   | .out .. => { cfg with mtu4 := 65535, mtu6 := 40 + 65535 }
+  | .send4 .. | .send4Refused .. | .send6 .. | .send6Refused .. => { cfg with mtu4 := receives4 cfg q, mtu6 := receives6 cfg q }
   | _ => cfg
 
 /-- `frames`, one after the other among the messages owed, are the datagram `f`, which is no fragment: `f` itself, or all its
@@ -66,23 +75,26 @@ def cameTo : Whole.Ev → Option (List UInt8)
   | .handBack6 _ p .unicast .. => some (destination6 p)
   | _ => none
 
+/-- `q` without the sizes the host learned: the MTU of a router (RFC 4861 6.3.4) and the estimates of paths. -/
+def _root_.FictionetSpec.Ip.Host.Whole.State.withoutSizes (q : Whole.State) : Whole.State :=
+  { q with linkMtu6 := none, pmtu4 := .empty q.pmtu4.count, paths := { q.paths with paths := [] } }
+
 /-- `ev`, at `now`, starts from `q`: the records of the host, and of the messages owed the one that leaves alone, the others
 `behind`. A message for the host itself waits for no neighbor, so it goes before older ones that are not for the host (Linux
 delivers it at once). It has its own destination as next hop, whichever hop it had been given. A datagram that has begun to leave on
 the link goes on there, also when its destination has become the host's: the next hop is chosen "for each datagram" (RFC 1122
 3.3.1), and Linux chooses it before it cuts one into fragments.
 
-No size that the host learned bounds such a message, neither the MTU of a router (RFC 4861 6.3.4) nor the estimate of a path. Both
-speak of links, and the message crosses none. It goes whole, though it was cut into fragments for the link when it was made. One
-that stands first may still be dropped when the queue is full (`outTooBig`; `rfc/ip/DEVIATIONS.md`). -/
+No size that the host learned bounds what it sends to itself (`withoutSizes`): those speak of links, and it crosses none. An owed
+message goes whole, though it was cut into fragments for the link when it was made. One that stands first may still be dropped when
+the queue is full (`outTooBig`; `rfc/ip/DEVIATIONS.md`). -/
 def IpEvolvedState.LeavesFirst (c₀ : Config) (st : IpEvolvedState) (now : Nat) (ev : Whole.Ev) (q : Whole.State)
     (behind : List StackBoundary.Frame) : Prop :=
   match ev with
   | .out .. => ∃ older f frames newer, st.q.owed = older ++ frames ++ newer ∧ IsDatagram (st.hostConfig c₀) f frames ∧
       (∀ g ∈ older.dropWhile laterFragment, ¬ st.ToSelf c₀ now (frameKey g).destination) ∧
-      q = { st.q with owed := [{ f with nextHop := (frameKey f).destination }], linkMtu6 := none,
-                      paths := { st.q.paths with paths := [] } } ∧ behind = older ++ newer
-  | _ => q = st.q ∧ behind = []
+      q = { st.q.withoutSizes with owed := [{ f with nextHop := (frameKey f).destination }] } ∧ behind = older ++ newer
+  | _ => q = (if sentTo ev = none then st.q else st.q.withoutSizes) ∧ behind = []
 
 /-- The event `ev`, at `now`, about a datagram to an address of the host. A send and an owed message go to the destination itself,
 so none is refused because there is no route, and no route is remembered for it. What arrives, or is handed back, is judged with its
@@ -91,15 +103,18 @@ destination among the host's addresses, `taken` naming the one it only takes in;
 Identifications is asked of those the host drew (`RoutedDraws4`), as for every event. -/
 def IpEvolvedState.InsideStep (c₀ : Config) (st : IpEvolvedState) (now : Nat) (ev : Whole.Ev) (taken : TakenAddress)
     (st' : IpEvolvedState) : Prop :=
-  let own := owedInside ev (insideHost (hostConfigTaking (st.hostConfig c₀) taken))
+  let own := sizesInside ev st.q (insideHost (hostConfigTaking (st.hostConfig c₀) taken))
   st.q.aged ≤ now ∧ (∀ t, ipEvolvedTime c₀ (.normal ev) = some t → t = now) ∧
   (∃ at_ : U64, at_.val = now ∧ st.Taking c₀ at_ taken none) ∧
   (∃ address, st.ToSelf c₀ now address ∧ (sentTo ev = some address ∨
     cameTo ev = some address ∧ (own.local4 address = true ∨ own.own6 address = true))) ∧
-  ∃ q q' behind, st.LeavesFirst c₀ now ev q behind ∧ AnyIds4 (TakenStep own (owedInside ev (insideHost (st.hostConfig c₀)))
+  ∃ q q' behind, st.LeavesFirst c₀ now ev q behind ∧ AnyIds4 (TakenStep own (sizesInside ev st.q (insideHost (st.hostConfig c₀)))
       ipChoices) q ev q' ∧
     (sentTo ev ≠ none → q'.paths = q.paths) ∧
-    st' = { st with q := { q' with owed := q'.owed ++ behind, linkMtu6 := st.q.linkMtu6, paths := if sentTo ev = none then q'.paths
-        else st.q.paths } }
+    st' = { st with q := { q' with
+      owed := q'.owed ++ behind
+      linkMtu6 := st.q.linkMtu6
+      pmtu4 := if sentTo ev = none then q'.pmtu4 else st.q.pmtu4
+      paths := if sentTo ev = none then q'.paths else st.q.paths } }
 
 end IpLayerTop

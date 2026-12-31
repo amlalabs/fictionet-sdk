@@ -96,6 +96,45 @@
   them.
 - **Goes away** Open.
 
+## A program sends its own host no datagram longer than the host receives
+
+- **Does** A datagram to an address of the host itself crosses no link, so no
+  link's MTU bounds it, neither one that a router names nor the estimate of a
+  path. It is at most as long as a datagram that the host receives, which
+  `Limits::data_max` sets and which is never less than the MTU of the device. A
+  longer one is refused, and the refusal names this length. Linux sends such a
+  datagram over `lo`, whose MTU is 65,536 (v6.12, `loopback_setup` in
+  drivers/net/loopback.c). A loopback device that takes IP packets without
+  Ethernet carries the host's own packets itself, so there the device's MTU
+  still bounds them, as that of `lo` does.
+- **RFC 1122 section 3.3.2** "We designate the largest datagram size that can be
+  reassembled by EMTU_R".
+- **Kind** Adds a limit.
+- **Why** Ours: the host sets aside the memory for one packet to itself when it
+  is made, so that it has that packet without a heap too.
+- **Goes away** No.
+
+## A Fragmentation Needed about a datagram inside the host changes nothing there
+
+- **Does** When an ICMP Fragmentation Needed quotes a datagram that the host
+  sent to an address of its own, later datagrams to that address stay as they
+  were: whole, and with DF set unless the program asks for no path MTU
+  discovery. Linux takes such a message. On Linux 7.3.9 one that named an MTU
+  of 300 and quoted a datagram of a connected UDP socket under
+  `IP_PMTUDISC_DO` set the MTU of the local route to 552. After it, datagrams
+  of 1,028 octets that sockets under `IP_PMTUDISC_WANT` sent to that address
+  went over `lo` in fragments with DF clear. One that quoted a datagram of an
+  unconnected socket under `IP_PMTUDISC_WANT` changed nothing.
+- **RFC 1191 section 4** "When a router is unable to forward a datagram because
+  it exceeds the MTU of the next-hop network and its Don't Fragment bit is set,
+  the router is required to return an ICMP Destination Unreachable message to
+  the source of the datagram".
+- **Kind** Ignores a message.
+- **Why** No router lies on the way of such a datagram, so no router can have
+  sent the message in truth. A host that took it would let anyone on the link
+  change how it talks to itself.
+- **Goes away** No.
+
 ## IPv4 source routes are discarded on ingress
 
 - **Does** The host discards an incoming IPv4 datagram carrying a Loose
